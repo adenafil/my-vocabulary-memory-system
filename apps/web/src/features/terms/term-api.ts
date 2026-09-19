@@ -1,5 +1,5 @@
 import { api } from "@/lib/api-client";
-import type { Encounter, Recognition, SearchHit, StatsOverview, Term, TermDetail, TermStat } from "@/types/api";
+import type { Encounter, Recognition, SearchHit, StatsActivity, StatsOverview, Term, TermDetail, TermStat } from "@/types/api";
 
 export function searchTerms(query: string, signal?: AbortSignal) {
   const parameters = new URLSearchParams({ query, limit: "8" });
@@ -22,6 +22,10 @@ export function searchEncounters(query: string, limit = 20) {
 
 export function getStatsOverview() {
   return api<StatsOverview>("/api/v1/stats/overview");
+}
+
+export function getStatsActivity(days: 7 | 30) {
+  return api<StatsActivity>(`/api/v1/stats/activity?days=${days}`);
 }
 
 export function createTerm(input: { canonicalForm: string; partOfSpeech: string | null }) {

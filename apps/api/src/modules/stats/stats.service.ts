@@ -5,6 +5,29 @@ type Recognition = (typeof recognitionValues)[number];
 
 export type TermStat = TermAggregate & { recognitionSequence: Recognition[] };
 
+export type ActivityDay = {
+  date: string;
+  uploads: number;
+  curated: number;
+  encounters: number;
+};
+
+export type ActivitySummary = {
+  days: number;
+  startDate: string;
+  endDate: string;
+  totals: { uploads: number; curated: number; encounters: number };
+  buckets: ActivityDay[];
+};
+
+export function startOfUtcDay(date: Date): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}
+
+export function toUtcDateString(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
 export function isLearnedJourney(sequence: readonly Recognition[]): boolean {
   return sequence.length > 0 && sequence[0] === "unknown" && sequence.at(-1) === "known";
 }
@@ -73,5 +96,35 @@ export class StatsService {
       return b.encounterCount - a.encounterCount || a.canonicalForm.localeCompare(b.canonicalForm);
     });
     return sorted.slice(0, limit).map((row) => ({ ...row, recognitionSequence: sequences.get(row.termId) ?? [] }));
+  }
+
+  async activity(days: 7 | 30, now = new Date()): Promise<ActivitySummary> {
+    const today = startOfUtcDay(now);
+    const start = new Date(today.getTime() - (days - 1) * 24 * 60 * 60 * 1_000);
+    const endExclusive = new Date(today.getTime() + 24 * 60 * 60 * 1_000);
+    const counts = await this.repository.activityCounts(start, endExclusive);
+    const uploads = new Map(counts.uploads.map((row) => [row.day, row.count]));
+    const curated = new Map(counts.curated.map((row) => [row.day, row.count]));
+    const encounterCounts = new Map(counts.encounters.map((row) => [row.day, row.count]));
+    const buckets: ActivityDay[] = [];
+    for (let index = 0; index < days; index += 1) {
+      const date = new Date(start.getTime() + index * 24 * 60 * 60 * 1_000);
+      const key = toUtcDateString(date);
+      buckets.push({
+        date: key,
+        uploads: uploads.get(key) ?? 0,
+        curated: curated.get(key) ?? 0,
+        encounters: encounterCounts.get(key) ?? 0,
+      });
+    }
+    const totals = buckets.reduce(
+      (sum, bucket) => ({
+        uploads: sum.uploads + bucket.uploads,
+        curated: sum.curated + bucket.curated,
+        encounters: sum.encounters + bucket.encounters,
+      }),
+      { uploads: 0, curated: 0, encounters: 0 },
+    );
+    return { days, startDate: toUtcDateString(start), endDate: toUtcDateString(today), totals, buckets };
   }
 }

@@ -131,6 +131,7 @@ The API currently exposes health, authentication, and capture endpoints:
 - `GET /api/v1/search` across canonical forms, surface forms, meanings, notes, and capture context
 - `GET /api/v1/stats/overview`
 - `GET /api/v1/stats/terms`
+- `GET /api/v1/stats/activity?days=7|30` with zero-filled UTC daily buckets for uploads, curated captures, and natural encounters
 - `GET /api/v1/export` downloads the personal archive (sessions, captures, terms, encounters, preferences) as a dated JSON file
 - `GET /api/v1/reviews/next` serves one random rated encounter, optionally filtered by latest recognition
 - `POST /api/v1/terms/:termId/reviews` records a deliberate review without touching encounter history
@@ -219,8 +220,12 @@ search, deliberate reviews kept separate from natural history, and personal
 statistics. You can use **Sessions** to group one source
 or **Inbox** to work across every Session, and select either as the default
 landing page. Term names inside a capture link to their timeline, and the Stats
-page reports totals, frequent terms, learned terms, and slipping terms without
-treating unrated encounters as unknown.
+page reports totals, frequent terms, learned terms, slipping terms, and a
+quiet 7/30-day activity summary (uploads, curated captures, new encounters)
+without treating unrated encounters as unknown. Press `/` anywhere outside a
+text field to focus term search, `?` for the shortcut list, and `Esc` to close
+it; shortcuts never fire while typing and there are no capture-navigation keys
+in this release.
 
 The web app is an installable PWA: `public/manifest.webmanifest` declares the
 Wordkeep icons, standalone display, and a Web Share Target at `/share`, while
@@ -265,6 +270,5 @@ deploying, verify installability and sharing on the live domain:
 
 ## Next steps
 
-The remaining comfort work is extra keyboard shortcuts (`/` to focus search,
-`?` for a shortcut list), personal data import to complement the existing
+The remaining comfort work is personal data import to complement the existing
 export, and on-device testing of the installed PWA and share flow.

@@ -4,3 +4,7 @@ export const statsTermsQuerySchema = z.strictObject({
   sort: z.enum(["frequent", "recent", "alpha"]).default("frequent"),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
+
+export const statsActivityQuerySchema = z.strictObject({
+  days: z.coerce.number().int().refine((value) => value === 7 || value === 30, { message: "Days must be 7 or 30." }).default(30),
+});

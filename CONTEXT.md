@@ -41,4 +41,13 @@ cascade-deletes its Encounters.
 
 A Review is a deliberate check-in on a Term, stored in `term_reviews` apart
 from natural Encounters. Reviews never rewrite encounter history and never
-feed statistics, Learned/Slipping classification, or recognition sequences.
+feed statistics, Learned/Slipping classification, recognition sequences, or
+the curation activity summary.
+
+## Curation activity
+
+Curation activity is a descriptive reflection over the last 7 or 30 UTC
+calendar days, not a goal or streak. It counts uploaded Captures by
+`uploadedAt`, curated Captures by `curatedAt`, and natural Encounters by
+`createdAt`, with inactive days shown as zero. Reviews are excluded by
+construction because they live in a separate table.

@@ -1,9 +1,12 @@
-import { Moon, SignOut, Sun } from "@phosphor-icons/react";
+import { Moon, Question, SignOut, Sun } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { InstallButton } from "@/features/pwa/install-button";
+import { ShortcutHelpDialog } from "@/features/shortcuts/shortcut-help-dialog";
+import { useGlobalShortcuts } from "@/features/shortcuts/use-global-shortcuts";
 import { logout } from "@/features/auth/auth";
 import { useTheme } from "@/features/theme/theme-provider";
 import { api } from "@/lib/api-client";
@@ -13,6 +16,10 @@ export function AppShell() {
   const queryClient = useQueryClient();
   const { theme, toggleTheme } = useTheme();
   const preferences = useQuery({ queryKey: ["preferences"], queryFn: () => api<{ defaultWorkspace: "sessions" | "inbox" }>("/api/v1/me/preferences") });
+  const [helpOpen, setHelpOpen] = useState(false);
+  const openHelp = useCallback(() => setHelpOpen(true), []);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
+  useGlobalShortcuts({ helpOpen, onOpenHelp: openHelp, onCloseHelp: closeHelp });
   const preferenceMutation = useMutation({ mutationFn: (defaultWorkspace: "sessions" | "inbox") => api<{ defaultWorkspace: "sessions" | "inbox" }>("/api/v1/me/preferences", { method: "PATCH", body: JSON.stringify({ defaultWorkspace }) }), onSuccess: data => queryClient.setQueryData(["preferences"], data) });
   const logoutMutation = useMutation({
     mutationFn: logout,
@@ -33,6 +40,7 @@ export function AppShell() {
         <nav aria-label="Workspace" className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 border-2 border-ink bg-background p-1 md:flex"><NavLink to="/sessions" className={({ isActive }) => `flex min-h-9 items-center px-3 py-1.5 text-xs font-black uppercase tracking-wider ${isActive ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>Sessions</NavLink><NavLink to="/inbox" className={({ isActive }) => `flex min-h-9 items-center px-3 py-1.5 text-xs font-black uppercase tracking-wider ${isActive ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>Inbox</NavLink><NavLink to="/terms" className={({ isActive }) => `flex min-h-9 items-center px-3 py-1.5 text-xs font-black uppercase tracking-wider ${isActive ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>Terms</NavLink><NavLink to="/review" className={({ isActive }) => `flex min-h-9 items-center px-3 py-1.5 text-xs font-black uppercase tracking-wider ${isActive ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>Review</NavLink><NavLink to="/stats" className={({ isActive }) => `flex min-h-9 items-center px-3 py-1.5 text-xs font-black uppercase tracking-wider ${isActive ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>Stats</NavLink></nav>
         <div className="flex items-center gap-2">
           <button type="button" className="mr-2 hidden font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground lg:inline" onClick={() => preferenceMutation.mutate(preferences.data?.defaultWorkspace === "inbox" ? "sessions" : "inbox")} title="Change the page opened after login">Default: {preferences.data?.defaultWorkspace ?? "sessions"}</button>
+          <Button variant="ghost" size="icon" onClick={openHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Question weight="bold" /></Button>
           <InstallButton />
           <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label={`Use ${theme === "dark" ? "light" : "dark"} theme`}>
             {theme === "dark" ? <Sun weight="bold" /> : <Moon weight="bold" />}
@@ -45,5 +53,6 @@ export function AppShell() {
       </div>
     </header>
     <Outlet />
+    <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
   </div>;
 }

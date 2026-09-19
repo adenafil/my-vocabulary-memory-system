@@ -108,6 +108,21 @@ export type StatsOverview = {
   distinctSources: { titles: number; types: number };
 };
 
+export type StatsActivityDay = {
+  date: string;
+  uploads: number;
+  curated: number;
+  encounters: number;
+};
+
+export type StatsActivity = {
+  days: number;
+  startDate: string;
+  endDate: string;
+  totals: { uploads: number; curated: number; encounters: number };
+  buckets: StatsActivityDay[];
+};
+
 export type SearchHit = {
   id: string;
   surfaceForm: string | null;

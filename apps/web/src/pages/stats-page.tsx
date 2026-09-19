@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getStatsOverview } from "@/features/terms/term-api";
+import { ActivitySection } from "@/features/stats/activity-section";
 import { ApiError } from "@/lib/api-client";
 import { formatDate } from "@/lib/utils";
 
@@ -54,6 +55,8 @@ export function StatsPage() {
       <StatCard label="Encounters" value={String(value.encounters.total)} />
       <StatCard label="Seen 2× / 3×+" value={`${value.repeatedTerms.twice} / ${value.repeatedTerms.thriceOrMore}`} hint={`${value.distinctSources.titles} source titles · ${value.distinctSources.types} source types`} />
     </section>
+
+    <ActivitySection />
 
     <section className="mt-10 grid gap-8 lg:grid-cols-2">
       <div>
