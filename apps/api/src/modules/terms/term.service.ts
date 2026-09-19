@@ -1,5 +1,5 @@
 import { AppError } from "../../http/errors";
-import { normalizeTerm } from "../../db/schema";
+import { normalizePartOfSpeech, normalizeTerm } from "../../db/schema";
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
 import type { CaptureRepository } from "../captures/capture.repository";
 import type { EncounterRepository, EncounterSortOrder } from "../encounters/encounter.repository";
@@ -20,14 +20,15 @@ export class TermService {
 
   async create(input: { canonicalForm: string; partOfSpeech?: string | null | undefined; generalNote?: string | null | undefined }) {
     const normalizedForm = normalizeTerm(input.canonicalForm);
-    if (await this.repository.findByNormalizedForm(normalizedForm)) {
-      throw new AppError("TERM_ALREADY_EXISTS", "A term with this normalized form already exists.", 409);
+    const partOfSpeech = normalizePartOfSpeech(input.partOfSpeech);
+    if (await this.repository.findByNormalizedFormAndPos(normalizedForm, partOfSpeech)) {
+      throw new AppError("TERM_ALREADY_EXISTS", "A term with this form and part of speech already exists.", 409);
     }
     return this.repository.create({
       id: crypto.randomUUID(),
       canonicalForm: input.canonicalForm.trim(),
       normalizedForm,
-      partOfSpeech: input.partOfSpeech ?? null,
+      partOfSpeech,
       generalNote: input.generalNote ?? null,
     });
   }

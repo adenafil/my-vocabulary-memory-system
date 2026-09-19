@@ -1,4 +1,4 @@
-import { asc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import { encounters, terms } from "../../db/schema";
 
@@ -8,7 +8,7 @@ export type NewTerm = typeof terms.$inferInsert;
 export interface TermRepository {
   create(input: NewTerm): Promise<TermRecord>;
   findById(id: string): Promise<TermRecord | null>;
-  findByNormalizedForm(normalizedForm: string): Promise<TermRecord | null>;
+  findByNormalizedFormAndPos(normalizedForm: string, partOfSpeech: string): Promise<TermRecord | null>;
   search(query: string, limit: number): Promise<TermRecord[]>;
 }
 
@@ -26,11 +26,11 @@ export class DrizzleTermRepository implements TermRepository {
     return record ?? null;
   }
 
-  async findByNormalizedForm(normalizedForm: string): Promise<TermRecord | null> {
+  async findByNormalizedFormAndPos(normalizedForm: string, partOfSpeech: string): Promise<TermRecord | null> {
     const [record] = await this.db
       .select()
       .from(terms)
-      .where(eq(terms.normalizedForm, normalizedForm))
+      .where(and(eq(terms.normalizedForm, normalizedForm), eq(terms.partOfSpeech, partOfSpeech)))
       .limit(1);
     return record ?? null;
   }

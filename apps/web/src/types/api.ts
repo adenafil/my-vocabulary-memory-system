@@ -7,7 +7,7 @@ export type Term = {
   id: string;
   canonicalForm: string;
   normalizedForm: string;
-  partOfSpeech: string | null;
+  partOfSpeech: string;
   generalNote?: string | null;
 };
 

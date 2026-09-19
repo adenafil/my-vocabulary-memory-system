@@ -15,9 +15,9 @@ import { testConfig } from "../helpers/test-config";
 
 class FakeTermRepository implements TermRepository {
   terms = new Map<string, TermRecord>();
-  async create(input: NewTerm) { const record = { ...input, partOfSpeech: input.partOfSpeech ?? null, generalNote: input.generalNote ?? null, createdAt: new Date(), updatedAt: new Date() } as TermRecord; this.terms.set(record.id, record); return record; }
+  async create(input: NewTerm) { const record = { ...input, partOfSpeech: input.partOfSpeech ?? "", generalNote: input.generalNote ?? null, createdAt: new Date(), updatedAt: new Date() } as TermRecord; this.terms.set(record.id, record); return record; }
   async findById(id: string) { return this.terms.get(id) ?? null; }
-  async findByNormalizedForm(form: string) { return [...this.terms.values()].find(term => term.normalizedForm === form) ?? null; }
+  async findByNormalizedFormAndPos(form: string, partOfSpeech: string) { return [...this.terms.values()].find(term => term.normalizedForm === form && term.partOfSpeech === partOfSpeech) ?? null; }
   async search(query: string, limit: number) { return [...this.terms.values()].filter(term => term.normalizedForm.includes(query)).slice(0, limit); }
 }
 
@@ -78,11 +78,21 @@ describe("curation API", () => {
     expect(created.status).toBe(201);
     const { term } = await created.json() as { term: TermRecord };
     expect(term.normalizedForm).toBe("shell out");
-    const duplicate = await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "SHELL OUT" }) });
+    const duplicate = await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "SHELL OUT", partOfSpeech: "phrasal verb" }) });
     expect(duplicate.status).toBe(409);
     const linked = await app.request(`/api/v1/captures/${captureId}/encounters`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ termId: term.id, surfaceForm: "shelled out", recognition: null }) });
     expect(linked.status).toBe(201);
     const detail = await app.request(`/api/v1/captures/${captureId}`, { headers: { cookie } });
     expect(await detail.json()).toMatchObject({ capture: { encounters: [{ recognition: null, surfaceForm: "shelled out", term: { canonicalForm: "Shell   Out" } }] } });
+  });
+
+  test("allows the same spelling as separate terms per part of speech", async () => {
+    const noun = await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "light", partOfSpeech: "noun" }) });
+    expect(noun.status).toBe(201);
+    const adjective = await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "Light", partOfSpeech: "adjective" }) });
+    expect(adjective.status).toBe(201);
+    const { term } = await adjective.json() as { term: TermRecord };
+    expect(term.normalizedForm).toBe("light");
+    expect(term.partOfSpeech).toBe("adjective");
   });
 });

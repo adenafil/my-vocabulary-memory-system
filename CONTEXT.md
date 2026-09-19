@@ -26,7 +26,10 @@ doesn't own or group Captures.
 
 ## Term
 
-A Term is the canonical form of a word or phrase. Deleting its last Capture or
+A Term is the canonical form of a word or phrase plus its part of speech. The
+same spelling with a different part of speech is a separate Term, so `light`
+as a noun and `light` as an adjective have independent timelines. An
+unspecified part of speech is its own variant. Deleting its last Capture or
 Encounter doesn't delete the Term.
 
 ## Encounter

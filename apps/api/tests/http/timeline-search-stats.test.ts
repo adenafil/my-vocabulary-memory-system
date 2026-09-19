@@ -20,9 +20,9 @@ import { testConfig } from "../helpers/test-config";
 
 class FakeTermRepository implements TermRepository {
   terms = new Map<string, TermRecord>();
-  async create(input: NewTerm) { const record = { ...input, partOfSpeech: input.partOfSpeech ?? null, generalNote: input.generalNote ?? null, createdAt: new Date(), updatedAt: new Date() } as TermRecord; this.terms.set(record.id, record); return record; }
+  async create(input: NewTerm) { const record = { ...input, partOfSpeech: input.partOfSpeech ?? "", generalNote: input.generalNote ?? null, createdAt: new Date(), updatedAt: new Date() } as TermRecord; this.terms.set(record.id, record); return record; }
   async findById(id: string) { return this.terms.get(id) ?? null; }
-  async findByNormalizedForm(form: string) { return [...this.terms.values()].find(term => term.normalizedForm === form) ?? null; }
+  async findByNormalizedFormAndPos(form: string, partOfSpeech: string) { return [...this.terms.values()].find(term => term.normalizedForm === form && term.partOfSpeech === partOfSpeech) ?? null; }
   async search(query: string, limit: number) { return [...this.terms.values()].filter(term => term.normalizedForm.includes(query)).slice(0, limit); }
 }
 
@@ -152,7 +152,7 @@ describe("timeline, search, and stats API", () => {
   });
 
   test("returns a term timeline with recognition history and capture media", async () => {
-    const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: null, generalNote: null });
+    const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: "", generalNote: null });
     const first = await seedCapture("curated", { contextText: "shelled out for pay-per-view" });
     const second = await seedCapture("curated", { contextText: "shell out for a new laptop" });
     await encounters.create({ id: crypto.randomUUID(), captureId: first.id, termId: term.id, surfaceForm: "shelled out", meaningInContext: "mengeluarkan uang", recognition: "unknown", note: null });
@@ -180,7 +180,7 @@ describe("timeline, search, and stats API", () => {
   });
 
   test("searches across surface forms and capture context", async () => {
-    const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: null, generalNote: null });
+    const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: "", generalNote: null });
     const capture = await seedCapture("inbox", { contextText: "shelled out for pay-per-view" });
     await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: term.id, surfaceForm: "shelled out", meaningInContext: "mengeluarkan uang", recognition: "unknown", note: null });
 
@@ -198,8 +198,8 @@ describe("timeline, search, and stats API", () => {
   });
 
   test("reports overview statistics with learned and forgotten terms", async () => {
-    const learned = await terms.create({ id: crypto.randomUUID(), canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: null, generalNote: null });
-    const forgotten = await terms.create({ id: crypto.randomUUID(), canonicalForm: "run into", normalizedForm: "run into", partOfSpeech: null, generalNote: null });
+    const learned = await terms.create({ id: crypto.randomUUID(), canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: "", generalNote: null });
+    const forgotten = await terms.create({ id: crypto.randomUUID(), canonicalForm: "run into", normalizedForm: "run into", partOfSpeech: "", generalNote: null });
     const once = await seedCapture("curated", { sourceTitle: "Movie A", sourceType: "film" });
     const twice = await seedCapture("curated", { sourceTitle: "Movie A", sourceType: "film" });
     const third = await seedCapture("inbox", { sourceTitle: "Article B", sourceType: "article" });
