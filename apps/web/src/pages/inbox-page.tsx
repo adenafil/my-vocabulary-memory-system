@@ -1,6 +1,6 @@
 import { Trash, Tray } from "@phosphor-icons/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Alert } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -14,6 +14,23 @@ import type { CaptureStatus } from "@/types/api";
 
 const statuses: Array<{ value: CaptureStatus; label: string }> = [{ value: "inbox", label: "Inbox" }, { value: "in_progress", label: "In progress" }, { value: "curated", label: "Curated" }, { value: "archived", label: "Archived" }];
 
+type SavedPosition = { captureId: string; scrollY: number };
+const positionKey = (value: CaptureStatus) => `wordkeep:inbox-position:${value}`;
+
+function saveInboxPosition(value: CaptureStatus, captureId: string) {
+  try { window.sessionStorage.setItem(positionKey(value), JSON.stringify({ captureId, scrollY: window.scrollY } satisfies SavedPosition)); }
+  catch { /* private mode: skip position recall */ }
+}
+
+function readInboxPosition(value: CaptureStatus): SavedPosition | null {
+  try {
+    const raw = window.sessionStorage.getItem(positionKey(value));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedPosition>;
+    return typeof parsed.captureId === "string" && typeof parsed.scrollY === "number" ? { captureId: parsed.captureId, scrollY: parsed.scrollY } : null;
+  } catch { return null; }
+}
+
 export function InboxPage() {
   const [params, setParams] = useSearchParams();
   const [selecting, setSelecting] = useState(false); const [selected, setSelected] = useState<string[]>([]); const [confirmDelete, setConfirmDelete] = useState(false); const client = useQueryClient();
@@ -22,6 +39,21 @@ export function InboxPage() {
   const captures = useInfiniteQuery({ queryKey: ["captures", status], queryFn: ({ pageParam }) => listCaptures({ status, ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined });
   const items = captures.data?.pages.flatMap(page => page.captures) ?? [];
   const counts = useQuery({ queryKey: ["capture-counts"], queryFn: getCaptureCounts, staleTime: 30_000 });
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const restoredFor = useRef<CaptureStatus | null>(null);
+  useEffect(() => {
+    if (captures.isPending || captures.isError || restoredFor.current === status) return;
+    restoredFor.current = status;
+    const saved = readInboxPosition(status);
+    if (!saved) return;
+    if (items.some(item => item.id === saved.captureId)) {
+      setHighlightId(saved.captureId);
+      requestAnimationFrame(() => document.getElementById(`capture-${saved.captureId}`)?.scrollIntoView({ block: "center" }));
+      const timer = window.setTimeout(() => setHighlightId(null), 2500);
+      return () => window.clearTimeout(timer);
+    }
+    window.scrollTo(0, saved.scrollY);
+  }, [captures.isPending, captures.isError, status, items]);
   const deletion = useMutation({ mutationFn: () => deleteCaptures(selected), onSuccess: async () => { setSelected([]); setSelecting(false); setConfirmDelete(false); await Promise.all([client.invalidateQueries({ queryKey: ["captures"] }), client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["capture-counts"] })]); } });
 
   return <main className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
@@ -36,7 +68,7 @@ export function InboxPage() {
     {captures.isPending && <div className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{[1, 2, 3, 4, 5, 6, 7, 8].map(item => <Skeleton key={item} className="aspect-[16/10] border-2 border-ink" />)}</div>}
     {captures.isError && <Alert>{captures.error.message}</Alert>}
     {!captures.isPending && !captures.isError && items.length === 0 && <section className="paper-grid grid min-h-80 place-items-center border-2 border-dashed border-ink p-8 text-center"><div><Tray size={48} weight="bold" className="mx-auto text-primary" /><h2 className="mt-5 text-2xl font-black tracking-tight">Nothing waiting here.</h2><p className="mt-2 text-muted-foreground">Add a screenshot and let it wait without pressure.</p></div></section>}
-    {items.length > 0 && <section className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} search={`?from=inbox&status=${status}`} onToggle={() => setSelected(current => current.includes(capture.id) ? current.filter(id => id !== capture.id) : [...current, capture.id])} />)}</section>}
+    {items.length > 0 && <section className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} highlighted={highlightId === capture.id} search={`?from=inbox&status=${status}`} onOpen={() => saveInboxPosition(status, capture.id)} onToggle={() => setSelected(current => current.includes(capture.id) ? current.filter(id => id !== capture.id) : [...current, capture.id])} />)}</section>}
     {captures.hasNextPage && <div className="mt-10 flex justify-center md:mt-14"><Button variant="secondary" className="w-full sm:w-auto" onClick={() => void captures.fetchNextPage()} disabled={captures.isFetchingNextPage}>{captures.isFetchingNextPage ? "Loading…" : "Load more encounters"}</Button></div>}
     <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Permanently delete {selected.length} screenshots?</AlertDialogTitle><AlertDialogDescription>This also removes their metadata and linked encounters. Canonical terms remain available.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={deletion.isPending} onClick={() => deletion.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </main>;

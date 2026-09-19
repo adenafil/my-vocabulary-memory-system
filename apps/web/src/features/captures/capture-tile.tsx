@@ -11,9 +11,11 @@ type CaptureTileProps = {
   onToggle: () => void;
   showSession?: boolean;
   search?: string;
+  highlighted?: boolean;
+  onOpen?: () => void;
 };
 
-export function CaptureTile({ capture, selected, selecting, onToggle, showSession = true, search = "" }: CaptureTileProps) {
+export function CaptureTile({ capture, selected, selecting, onToggle, showSession = true, search = "", highlighted = false, onOpen }: CaptureTileProps) {
   const title = capture.contextText || capture.originalFilename || "Uncurated encounter";
   const sessionLabel = showSession ? `${capture.sessionName || "No Session"} · ` : "";
 
@@ -29,8 +31,8 @@ export function CaptureTile({ capture, selected, selecting, onToggle, showSessio
   </>;
 
   if (selecting) {
-    return <button type="button" onClick={onToggle} aria-pressed={selected} className={`group block w-full min-w-0 border-t-2 pt-3 text-left ${selected ? "border-primary bg-primary/10" : "border-ink"}`}>{content}</button>;
+    return <button type="button" id={`capture-${capture.id}`} onClick={onToggle} aria-pressed={selected} className={`group block w-full min-w-0 border-t-2 pt-3 text-left ${selected || highlighted ? "border-primary bg-primary/10" : "border-ink"}`}>{content}</button>;
   }
 
-  return <Link to={`/captures/${capture.id}${search}`} className="group block w-full min-w-0 border-t-2 border-ink pt-3">{content}</Link>;
+  return <Link to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onClick={onOpen} className={`group block w-full min-w-0 border-t-2 pt-3 ${highlighted ? "border-primary bg-primary/10 shadow-hard-lg" : "border-ink"}`}>{content}</Link>;
 }
