@@ -1,0 +1,151 @@
+# Personal vocabulary memory system
+
+This repository contains the backend foundation for a private, single-user
+vocabulary memory system. The current implementation provides a Bun workspace,
+a Hono API, PostgreSQL migrations, server-side session authentication, and a
+private Cloudflare R2 adapter. Capture upload and the frontend are not included
+yet.
+
+## Requirements
+
+You need the following software and services before you run the API:
+
+- Bun 1.4 or later.
+- PostgreSQL with a dedicated application database and non-superuser role.
+- A private Cloudflare R2 bucket with bucket-scoped credentials.
+
+Do not use PostgreSQL's `postgres` superuser as `DATABASE_URL`. Do not enable an
+R2 public development URL or public bucket access.
+
+## Install and configure
+
+Set up a local development environment with these steps:
+
+1. Install dependencies:
+
+   ```sh
+   bun install
+   ```
+
+2. Copy the environment template and replace every placeholder:
+
+   ```sh
+   cp .env.example .env
+   ```
+
+3. Create a dedicated PostgreSQL database and login role through your approved
+   administrative connection. Grant the role only the privileges needed to
+   connect to its database and create or modify objects in the application
+   schema.
+
+4. Generate or review the checked-in migration, then apply it:
+
+   ```sh
+   bun run db:check
+   bun run db:migrate
+   ```
+
+5. Create the only application user. Pass the password through a one-time
+   environment variable and remove it from your shell history or secret source
+   afterward:
+
+   ```sh
+   BOOTSTRAP_USERNAME=owner \
+   BOOTSTRAP_PASSWORD='use-a-long-unique-password' \
+   bun run user:bootstrap
+   ```
+
+   The command refuses to create a second user and never prints the password or
+   password hash.
+
+6. Start the API:
+
+   ```sh
+   bun run dev
+   ```
+
+The liveness endpoint is `GET /health/live`. The readiness endpoint is
+`GET /health/ready`; it verifies PostgreSQL without uploading an R2 object.
+
+## Verify the foundation
+
+Run local checks that don't require network services with these commands:
+
+```sh
+bun run typecheck
+bun run test
+```
+
+Database integration tests are opt-in and refuse to run against a database
+whose name doesn't contain `test`. Create a disposable test database, then run:
+
+```sh
+TEST_DATABASE_URL='postgresql://app_test:secret@localhost:5432/vocabulary_test' \
+  bun run test:integration
+```
+
+The private R2 diagnostic uploads, checks, signs, and deletes a small object. It
+doesn't print the presigned URL. Run it only when PostgreSQL and R2 credentials
+in `.env` point to the intended resources:
+
+```sh
+bun run connections:check
+```
+
+## API endpoints
+
+The foundation exposes only health and authentication endpoints:
+
+- `GET /health/live`
+- `GET /health/ready`
+- `POST /api/v1/auth/login`
+- `POST /api/v1/auth/logout`
+- `GET /api/v1/auth/session`
+
+There is no signup, OAuth, JWT, password-reset, OCR, translation, or AI
+processing endpoint.
+
+## Migration workflow
+
+Edit the Drizzle schema under `apps/api/src/db/schema/`, generate a migration,
+review the SQL, and apply it in a controlled deployment:
+
+```sh
+bun run db:generate
+bun run db:check
+bun run db:migrate
+```
+
+Commit generated SQL and metadata under `apps/api/drizzle/`. Never use
+`drizzle-kit push` against production.
+
+## Backup and recovery
+
+Before storing irreplaceable personal data, configure an automated encrypted
+`pg_dump` job with an offsite destination. Keep daily, weekly, and monthly
+retention copies. Monitor job failures and destination capacity.
+
+Test recovery regularly by restoring a backup into a separate database, running
+the migrations, and checking login and representative records. Never test a
+restore by overwriting the active production database.
+
+R2 objects require a separate backup or replication policy. PostgreSQL backups
+contain only metadata and private object keys; they don't contain image bytes.
+
+## Production safeguards
+
+Before production use, complete these operational controls:
+
+- Terminate HTTPS at a reverse proxy on the same origin as the future frontend.
+- Run the API under a service manager with automatic restart and graceful stop.
+- Restrict PostgreSQL with a firewall and `pg_hba.conf`, or use an SSH tunnel
+  for approved remote administration.
+- Restrict R2 credentials to the private application bucket.
+- Monitor API readiness, PostgreSQL health, disk space, and backup jobs.
+- Test database and R2 recovery before relying on the system as the only copy.
+
+## Next steps
+
+The next vertical slice is one-image-per-request capture upload with signature,
+size, dimension, and pixel-count validation; WebP display and thumbnail output;
+private R2 storage; inbox persistence; and authenticated temporary read URLs.

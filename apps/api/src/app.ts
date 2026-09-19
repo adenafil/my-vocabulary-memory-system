@@ -1,0 +1,34 @@
+import { Hono } from "hono";
+import { secureHeaders } from "hono/secure-headers";
+import type { AppConfig } from "./config/env";
+import { errorHandler, notFoundHandler } from "./http/error-handler";
+import { requestContext, type AppVariables } from "./http/request-context";
+import { requestLogger } from "./http/request-logger";
+import { createAuthRoutes } from "./modules/auth/auth.routes";
+import { sessionMiddleware } from "./modules/auth/auth.middleware";
+import type { AuthService } from "./modules/auth/auth.service";
+import { createHealthRoutes } from "./modules/health/health.routes";
+import type { ReadinessCheck } from "./modules/health/health.service";
+
+export type AppDependencies = {
+  config: AppConfig;
+  authService: AuthService;
+  readiness: ReadinessCheck;
+  writeLog?: (entry: string) => void;
+};
+
+export function createApp(dependencies: AppDependencies) {
+  const app = new Hono<{ Variables: AppVariables }>();
+
+  app.use("*", requestContext);
+  app.use("*", requestLogger(dependencies.writeLog));
+  app.use("*", secureHeaders());
+  app.use("/api/*", sessionMiddleware(dependencies.authService, dependencies.config));
+
+  app.route("/health", createHealthRoutes(dependencies.readiness));
+  app.route("/api/v1/auth", createAuthRoutes(dependencies.authService, dependencies.config));
+
+  app.notFound(notFoundHandler);
+  app.onError(errorHandler);
+  return app;
+}

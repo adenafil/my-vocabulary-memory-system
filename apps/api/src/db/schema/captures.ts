@@ -1,0 +1,45 @@
+import {
+  bigint,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { captureStatusEnum } from "./enums";
+
+export const captures = pgTable(
+  "captures",
+  {
+    id: uuid("id").primaryKey(),
+    status: captureStatusEnum("status").notNull().default("inbox"),
+    objectKey: text("object_key").notNull(),
+    thumbnailObjectKey: text("thumbnail_object_key"),
+    originalFilename: text("original_filename"),
+    mimeType: text("mime_type").notNull(),
+    byteSize: bigint("byte_size", { mode: "number" }).notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    contentHash: text("content_hash"),
+    contextText: text("context_text"),
+    translation: text("translation"),
+    personalNote: text("personal_note"),
+    sourceType: text("source_type"),
+    sourceTitle: text("source_title"),
+    sourceDetail: text("source_detail"),
+    sourceUrl: text("source_url"),
+    encounteredAt: timestamp("encountered_at", { withTimezone: true }),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+    curatedAt: timestamp("curated_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("captures_object_key_unique").on(table.objectKey),
+    uniqueIndex("captures_thumbnail_object_key_unique").on(table.thumbnailObjectKey),
+    index("captures_status_idx").on(table.status),
+    index("captures_uploaded_at_idx").on(table.uploadedAt),
+    index("captures_encountered_at_idx").on(table.encounteredAt),
+  ],
+);

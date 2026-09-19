@@ -1,0 +1,28 @@
+import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { captures } from "./captures";
+import { recognitionEnum } from "./enums";
+import { terms } from "./terms";
+
+export const encounters = pgTable(
+  "encounters",
+  {
+    id: uuid("id").primaryKey(),
+    captureId: uuid("capture_id")
+      .notNull()
+      .references(() => captures.id, { onDelete: "cascade" }),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id, { onDelete: "restrict" }),
+    surfaceForm: text("surface_form"),
+    meaningInContext: text("meaning_in_context"),
+    recognition: recognitionEnum("recognition"),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("encounters_capture_id_idx").on(table.captureId),
+    index("encounters_term_id_idx").on(table.termId),
+    index("encounters_term_created_at_idx").on(table.termId, table.createdAt),
+  ],
+);

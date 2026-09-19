@@ -1,0 +1,66 @@
+import { z } from "zod";
+
+const placeholderValues = new Set(["replace-me", "changeme"]);
+
+const secret = z.string().min(1).refine((value) => !placeholderValues.has(value), {
+  message: "Must not use a placeholder value.",
+});
+
+export const envSchema = z
+  .object({
+    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    HOST: z.string().min(1).default("127.0.0.1"),
+    PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+    APP_ORIGIN: z.url(),
+    DATABASE_URL: secret.refine((value) => /^postgres(?:ql)?:\/\//.test(value), {
+      message: "Must be a PostgreSQL connection URL.",
+    }),
+    DATABASE_POOL_SIZE: z.coerce.number().int().min(1).max(20).default(5),
+    SESSION_COOKIE_NAME: z.string().min(1).default("vocabulary_session"),
+    SESSION_TTL_SECONDS: z.coerce.number().int().min(300).default(2_592_000),
+    R2_ACCOUNT_ID: secret,
+    R2_ACCESS_KEY_ID: secret,
+    R2_SECRET_ACCESS_KEY: secret,
+    R2_BUCKET_NAME: secret,
+    R2_PRESIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(1).max(604_800).default(900),
+  })
+  .superRefine((environment, context) => {
+    if (environment.NODE_ENV === "production" && !environment.APP_ORIGIN.startsWith("https://")) {
+      context.addIssue({
+        code: "custom",
+        message: "APP_ORIGIN must use HTTPS in production.",
+        path: ["APP_ORIGIN"],
+      });
+    }
+  });
+
+export type AppConfig = z.infer<typeof envSchema>;
+
+export class EnvironmentValidationError extends Error {
+  constructor(readonly issues: ReadonlyArray<{ path: string; message: string }>) {
+    super(`Invalid environment configuration: ${issues.map((issue) => issue.path).join(", ")}`);
+    this.name = "EnvironmentValidationError";
+  }
+}
+
+export function parseEnvironment(input: Record<string, string | undefined>): AppConfig {
+  const result = envSchema.safeParse(input);
+
+  if (!result.success) {
+    throw new EnvironmentValidationError(
+      result.error.issues.map((issue) => ({
+        path: issue.path.join(".") || "environment",
+        message: issue.message,
+      })),
+    );
+  }
+
+  return result.data;
+}
+
+let cachedConfig: AppConfig | undefined;
+
+export function getConfig(): AppConfig {
+  cachedConfig ??= parseEnvironment(Bun.env);
+  return cachedConfig;
+}
