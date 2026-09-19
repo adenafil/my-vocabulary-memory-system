@@ -5,7 +5,7 @@ import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
 import type { CaptureService } from "./capture.service";
-import { captureIdSchema, captureListQuerySchema } from "./capture.schemas";
+import { captureIdSchema, captureListQuerySchema, updateCaptureSchema } from "./capture.schemas";
 
 export function createCaptureRoutes(captureService: CaptureService) {
   const routes = new Hono<{ Variables: AppVariables }>();
@@ -28,6 +28,29 @@ export function createCaptureRoutes(captureService: CaptureService) {
         limit: query.limit,
         ...(query.cursor ? { cursor: query.cursor } : {}),
       }));
+    },
+  );
+
+  routes.patch(
+    "/:captureId",
+    requireSession,
+    zValidator("param", captureIdSchema, (result, context) => {
+      if (!result.success) return validationErrorResponse(result, context as never);
+    }),
+    zValidator("json", updateCaptureSchema, (result, context) => {
+      if (!result.success) return validationErrorResponse(result, context as never);
+    }),
+    async (context) => {
+      const input = context.req.valid("json");
+      const update = Object.fromEntries(
+        Object.entries(input).filter(([, value]) => value !== undefined),
+      ) as Parameters<CaptureService["update"]>[1];
+      if (input.encounteredAt !== undefined) {
+        update.encounteredAt = input.encounteredAt ? new Date(input.encounteredAt) : null;
+      }
+      return context.json({
+        capture: await captureService.update(context.req.valid("param").captureId, update),
+      });
     },
   );
 

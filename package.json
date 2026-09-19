@@ -6,9 +6,12 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "bun --filter @vocabulary-memory/api dev",
+    "dev": "bun run --parallel dev:api dev:web",
+    "dev:api": "bun --filter @vocabulary-memory/api dev",
+    "dev:web": "bun --filter @vocabulary-memory/web dev",
     "start": "bun --filter @vocabulary-memory/api start",
-    "typecheck": "bun --filter @vocabulary-memory/api typecheck",
+    "typecheck": "bun --filter '*' typecheck",
+    "build": "bun --filter @vocabulary-memory/web build",
     "test": "bun --filter @vocabulary-memory/api test",
     "test:integration": "bun --filter @vocabulary-memory/api test:integration",
     "db:generate": "bun --filter @vocabulary-memory/api db:generate",

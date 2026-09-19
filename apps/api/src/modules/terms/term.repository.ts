@@ -1,0 +1,44 @@
+import { asc, eq, ilike, or } from "drizzle-orm";
+import type { Database } from "../../db/client";
+import { terms } from "../../db/schema";
+
+export type TermRecord = typeof terms.$inferSelect;
+export type NewTerm = typeof terms.$inferInsert;
+
+export interface TermRepository {
+  create(input: NewTerm): Promise<TermRecord>;
+  findById(id: string): Promise<TermRecord | null>;
+  findByNormalizedForm(normalizedForm: string): Promise<TermRecord | null>;
+  search(query: string, limit: number): Promise<TermRecord[]>;
+}
+
+export class DrizzleTermRepository implements TermRepository {
+  constructor(private readonly db: Database) {}
+
+  async create(input: NewTerm): Promise<TermRecord> {
+    const [record] = await this.db.insert(terms).values(input).returning();
+    if (!record) throw new Error("Term insert did not return the created record.");
+    return record;
+  }
+
+  async findById(id: string): Promise<TermRecord | null> {
+    const [record] = await this.db.select().from(terms).where(eq(terms.id, id)).limit(1);
+    return record ?? null;
+  }
+
+  async findByNormalizedForm(normalizedForm: string): Promise<TermRecord | null> {
+    const [record] = await this.db
+      .select()
+      .from(terms)
+      .where(eq(terms.normalizedForm, normalizedForm))
+      .limit(1);
+    return record ?? null;
+  }
+
+  async search(query: string, limit: number): Promise<TermRecord[]> {
+    const condition = query
+      ? or(ilike(terms.canonicalForm, `%${query}%`), ilike(terms.normalizedForm, `%${query}%`))
+      : undefined;
+    return this.db.select().from(terms).where(condition).orderBy(asc(terms.canonicalForm)).limit(limit);
+  }
+}

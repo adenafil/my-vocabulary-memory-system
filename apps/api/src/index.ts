@@ -8,6 +8,10 @@ import { R2ObjectStorage } from "./infrastructure/storage/r2-object-storage";
 import { SharpImageProcessor } from "./infrastructure/image/sharp-image-processor";
 import { DrizzleCaptureRepository } from "./modules/captures/capture.repository";
 import { CaptureService } from "./modules/captures/capture.service";
+import { DrizzleTermRepository } from "./modules/terms/term.repository";
+import { TermService } from "./modules/terms/term.service";
+import { DrizzleEncounterRepository } from "./modules/encounters/encounter.repository";
+import { EncounterService } from "./modules/encounters/encounter.service";
 
 const config = getConfig();
 const database = createDatabase(config);
@@ -15,16 +19,24 @@ const authService = new AuthService(
   new DrizzleAuthRepository(database.db),
   config.SESSION_TTL_SECONDS,
 );
+const captureRepository = new DrizzleCaptureRepository(database.db);
+const termRepository = new DrizzleTermRepository(database.db);
+const encounterRepository = new DrizzleEncounterRepository(database.db);
+const termService = new TermService(termRepository);
+const encounterService = new EncounterService(encounterRepository, captureRepository, termRepository);
 const captureService = new CaptureService(
-  new DrizzleCaptureRepository(database.db),
+  captureRepository,
   new R2ObjectStorage(config),
   new SharpImageProcessor(),
   config.R2_PRESIGNED_URL_TTL_SECONDS,
+  encounterRepository,
 );
 const app = createApp({
   config,
   authService,
   captureService,
+  termService,
+  encounterService,
   readiness: new PostgresReadinessCheck(database.client),
 });
 

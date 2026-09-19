@@ -1,0 +1,82 @@
+---
+import AppLayout from "../../layouts/AppLayout.astro";
+const { captureId } = Astro.params;
+---
+<AppLayout title="Curate" section="Curation workspace">
+  <div class="workspace" data-capture-id={captureId}>
+    <section class="visual-pane">
+      <a class="back-link" href="/inbox">← Back to inbox</a>
+      <div class="image-stage" id="image-stage"><span>Loading capture…</span></div>
+      <div class="capture-meta"><span id="capture-date"></span><span id="save-state">Loading</span></div>
+    </section>
+    <section class="curation-pane">
+      <header><div><span class="step">CURATE / CAPTURE</span><h1>What happened here?</h1></div><select id="status" class="status-select" aria-label="Capture status"><option value="inbox">Inbox</option><option value="in_progress">In progress</option><option value="curated">Curated</option><option value="archived">Archived</option></select></header>
+      <form id="capture-form" class="capture-form">
+        <div class="field wide"><label for="contextText">Context</label><textarea class="input" id="contextText" placeholder="Write the sentence or surrounding dialogue"></textarea></div>
+        <div class="field wide"><label for="translation">Translation</label><textarea class="input" id="translation" placeholder="Your translation, in your own words"></textarea></div>
+        <div class="field"><label for="sourceType">Source type</label><input class="input" id="sourceType" placeholder="Film, article, conversation…" /></div>
+        <div class="field"><label for="sourceTitle">Source title</label><input class="input" id="sourceTitle" /></div>
+        <div class="field wide"><label for="sourceDetail">Source detail</label><input class="input" id="sourceDetail" placeholder="Episode, timestamp, chapter…" /></div>
+        <div class="field wide"><label for="personalNote">Personal note</label><textarea class="input" id="personalNote"></textarea></div>
+        <p class="error wide" id="capture-error" hidden></p>
+        <div class="form-actions wide"><button class="button secondary" type="submit" data-status="in_progress">Save draft</button><button class="button accent" type="submit" data-status="curated">Mark curated</button></div>
+      </form>
+      <section class="terms-section">
+        <div class="terms-heading"><div><h2>Terms in this moment</h2><p>Link the phrase to a word you already know, or make a new one.</p></div><button class="button secondary" id="add-term" type="button">Add term</button></div>
+        <div id="encounter-list" class="encounter-list"></div>
+        <form id="term-form" class="term-form" hidden>
+          <div class="field term-search"><label for="termQuery">Canonical term</label><input class="input" id="termQuery" autocomplete="off" placeholder="shell out" required /><div id="term-results" class="term-results"></div></div>
+          <div class="field"><label for="surfaceForm">Form shown</label><input class="input" id="surfaceForm" placeholder="shelled out" /></div>
+          <div class="field wide"><label for="meaningInContext">Meaning here</label><textarea class="input" id="meaningInContext"></textarea></div>
+          <div class="field"><label for="recognition">Recognition</label><select class="input" id="recognition"><option value="">Not assessed</option><option value="unknown">Unknown</option><option value="familiar">Familiar</option><option value="uncertain">Uncertain</option><option value="known">Known</option></select></div>
+          <div class="field"><label for="partOfSpeech">Part of speech</label><input class="input" id="partOfSpeech" placeholder="phrasal verb" /></div>
+          <p class="error wide" id="term-error" hidden></p>
+          <div class="form-actions wide"><button type="button" class="text-button" id="cancel-term">Cancel</button><button type="submit" class="button">Save term</button></div>
+        </form>
+      </section>
+    </section>
+  </div>
+  <script>
+    import { api } from "../../lib/api";
+    type Term = { id: string; canonicalForm: string; partOfSpeech: string | null };
+    type Encounter = { id: string; surfaceForm: string | null; meaningInContext: string | null; recognition: string | null; term: Term };
+    type Capture = { id: string; status: string; imageUrl: string; contextText: string | null; translation: string | null; personalNote: string | null; sourceType: string | null; sourceTitle: string | null; sourceDetail: string | null; uploadedAt: string; encounters: Encounter[] };
+    const root = document.querySelector<HTMLElement>(".workspace")!; const id = root.dataset.captureId!; let capture: Capture; let selectedTerm: Term | null = null; let dirty = false;
+    const value = (id: string) => (document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${id}`)?.value.trim() || null);
+    const set = (id: string, v: string | null) => { const el = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${id}`); if (el) el.value = v ?? ""; };
+    function toast(message: string) { const el = document.querySelector<HTMLElement>("#toast")!; el.textContent = message; el.classList.add("visible"); setTimeout(() => el.classList.remove("visible"), 2200); }
+    function renderEncounters(items: Encounter[]) { const list = document.querySelector<HTMLElement>("#encounter-list")!; list.replaceChildren(); if (!items.length) { const empty = document.createElement("div"); empty.className = "term-empty"; empty.textContent = "No terms yet. Start with the phrase that caught your attention."; list.append(empty); return; } items.forEach(item => { const el = document.createElement("article"); el.className = "encounter"; const identity = document.createElement("div"); const term = document.createElement("strong"); term.textContent = item.term.canonicalForm; const form = document.createElement("span"); form.textContent = `${item.surfaceForm || "Canonical form"}${item.term.partOfSpeech ? ` · ${item.term.partOfSpeech}` : ""}`; identity.append(term, form); const meaning = document.createElement("p"); meaning.textContent = item.meaningInContext || "No meaning added yet."; const recognition = document.createElement("span"); recognition.className = "recognition"; recognition.textContent = item.recognition || "not assessed"; const remove = document.createElement("button"); remove.type = "button"; remove.setAttribute("aria-label", `Remove ${item.term.canonicalForm}`); remove.textContent = "Remove"; remove.addEventListener("click", async () => { if (!confirm("Remove this encounter? The term itself will remain.")) return; await api(`/api/v1/encounters/${item.id}`, { method: "DELETE" }); await load(); }); el.append(identity, meaning, recognition, remove); list.append(el); }); }
+    async function load() { capture = (await api<{capture: Capture}>(`/api/v1/captures/${id}`)).capture; const stage = document.querySelector("#image-stage")!; const image = document.createElement("img"); image.src = capture.imageUrl; image.alt = "Capture being curated"; stage.replaceChildren(image); document.querySelector("#capture-date")!.textContent = new Date(capture.uploadedAt).toLocaleString(); (document.querySelector<HTMLSelectElement>("#status")!).value = capture.status; ["contextText","translation","personalNote","sourceType","sourceTitle","sourceDetail"].forEach(k => set(k, capture[k as keyof Capture] as string | null)); renderEncounters(capture.encounters); document.querySelector("#save-state")!.textContent = "All changes saved"; dirty = false; }
+    load().catch(e => { document.querySelector("#image-stage")!.textContent = e.message; });
+    document.querySelectorAll("#capture-form input, #capture-form textarea, #capture-form select").forEach(el => el.addEventListener("input", () => { dirty = true; document.querySelector("#save-state")!.textContent = "Unsaved changes"; }));
+    window.addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
+    document.querySelector<HTMLFormElement>("#capture-form")!.addEventListener("submit", async e => { e.preventDefault(); const submitter = (e as SubmitEvent).submitter as HTMLButtonElement; const status = submitter.dataset.status ?? (document.querySelector<HTMLSelectElement>("#status")!).value; const err = document.querySelector<HTMLElement>("#capture-error")!; err.hidden = true; try { await api(`/api/v1/captures/${id}`, { method: "PATCH", body: JSON.stringify({ status, contextText: value("contextText"), translation: value("translation"), personalNote: value("personalNote"), sourceType: value("sourceType"), sourceTitle: value("sourceTitle"), sourceDetail: value("sourceDetail") }) }); dirty = false; await load(); toast(status === "curated" ? "Capture marked as curated." : "Draft saved."); } catch (error) { err.textContent = error instanceof Error ? error.message : "Could not save."; err.hidden = false; } });
+    document.querySelector("#status")!.addEventListener("change", async e => { await api(`/api/v1/captures/${id}`, { method: "PATCH", body: JSON.stringify({ status: (e.target as HTMLSelectElement).value }) }); await load(); toast("Status updated."); });
+    const termForm = document.querySelector<HTMLFormElement>("#term-form")!; const query = document.querySelector<HTMLInputElement>("#termQuery")!; const results = document.querySelector<HTMLElement>("#term-results")!;
+    document.querySelector("#add-term")!.addEventListener("click", () => { termForm.hidden = false; query.focus(); }); document.querySelector("#cancel-term")!.addEventListener("click", () => { termForm.hidden = true; selectedTerm = null; termForm.reset(); results.innerHTML = ""; });
+    let searchTimer: ReturnType<typeof setTimeout>; query.addEventListener("input", () => { selectedTerm = null; clearTimeout(searchTimer); searchTimer = setTimeout(async () => { if (!query.value.trim()) { results.replaceChildren(); return; } const data = await api<{terms: Term[]}>(`/api/v1/terms?query=${encodeURIComponent(query.value)}&limit=6`); results.replaceChildren(); data.terms.forEach(term => { const b = document.createElement("button"); b.type = "button"; const name = document.createElement("strong"); name.textContent = term.canonicalForm; const detail = document.createElement("span"); detail.textContent = term.partOfSpeech || "Existing term"; b.append(name, detail); b.addEventListener("click", () => { selectedTerm = term; query.value = term.canonicalForm; results.replaceChildren(); }); results.append(b); }); }, 220); });
+    termForm.addEventListener("submit", async e => { e.preventDefault(); const err = document.querySelector<HTMLElement>("#term-error")!; err.hidden = true; try { let term = selectedTerm; if (!term) { term = (await api<{term: Term}>("/api/v1/terms", { method: "POST", body: JSON.stringify({ canonicalForm: query.value, partOfSpeech: value("partOfSpeech") }) })).term; } await api(`/api/v1/captures/${id}/encounters`, { method: "POST", body: JSON.stringify({ termId: term.id, surfaceForm: value("surfaceForm"), meaningInContext: value("meaningInContext"), recognition: value("recognition") }) }); termForm.reset(); termForm.hidden = true; selectedTerm = null; await load(); toast("Term linked to this capture."); } catch (error) { err.textContent = error instanceof Error ? error.message : "Could not save the term."; err.hidden = false; } });
+  </script>
+</AppLayout>
+<style>
+  .workspace { min-height: calc(100dvh - 68px); display: grid; grid-template-columns: minmax(380px, 1.08fr) minmax(500px, .92fr); }
+  .visual-pane { position: sticky; top: 68px; height: calc(100dvh - 68px); background: #11120f; color: #ebede5; padding: clamp(20px, 3.5vw, 50px); display: flex; flex-direction: column; }
+  .back-link { color: #b9bcb2; text-decoration: none; font-size: 13px; }
+  .image-stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 25px 0; color: #8c9086; }
+  .image-stage :global(img) { display: block; max-width: 100%; max-height: 100%; object-fit: contain; box-shadow: 0 25px 80px rgba(0,0,0,.35); }
+  .capture-meta { display: flex; justify-content: space-between; gap: 20px; color: #94988e; font-size: 12px; }
+  .curation-pane { padding: clamp(28px, 5vw, 72px); overflow: hidden; }
+  .curation-pane > header { display: flex; align-items: start; justify-content: space-between; gap: 25px; border-bottom: 1px solid var(--line); padding-bottom: 30px; }
+  .step { font-size: 10px; letter-spacing: .17em; color: var(--accent); }
+  h1 { margin: 10px 0 0; font-size: clamp(34px, 4vw, 55px); line-height: 1; letter-spacing: -.055em; }
+  .status-select { border: 1px solid var(--line); border-radius: 999px; padding: 8px 12px; background: transparent; }
+  .capture-form, .term-form { display: grid; grid-template-columns: 1fr 1fr; gap: 19px; padding: 30px 0; }
+  .wide { grid-column: 1/-1; }.form-actions { display: flex; justify-content: flex-end; gap: 10px; }
+  .terms-section { border-top: 1px solid var(--line); padding-top: 34px; }
+  .terms-heading { display: flex; justify-content: space-between; align-items: start; gap: 25px; }.terms-heading h2 { margin: 0; font-size: 25px; letter-spacing: -.035em; }.terms-heading p { color: var(--muted); margin: 8px 0 0; max-width: 47ch; line-height: 1.45; }
+  .encounter-list { margin-top: 24px; }.term-empty { padding: 28px 0; color: var(--muted); }
+  .encounter { display: grid; grid-template-columns: 1fr 1.7fr auto auto; align-items: center; gap: 18px; border-top: 1px solid var(--line); padding: 18px 0; }.encounter div { display: grid; gap: 5px; }.encounter span, .encounter p { color: var(--muted); font-size: 13px; margin: 0; }.encounter button { border: 0; background: transparent; color: var(--danger); cursor: pointer; }.recognition { border: 1px solid var(--line); border-radius: 999px; padding: 5px 9px; white-space: nowrap; }
+  .term-form { position: relative; margin-top: 20px; padding: 23px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }.term-search { position: relative; }.term-results { position: absolute; z-index: 3; top: 69px; left: 0; right: 0; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 10px; overflow: hidden; }.term-results:empty { display: none; }.term-results button { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: transparent; text-align: left; padding: 10px 12px; display: flex; justify-content: space-between; cursor: pointer; }.term-results button:hover { background: var(--soft); }.term-results span { color: var(--muted); font-size: 12px; }
+  @media (max-width: 920px) { .workspace { grid-template-columns: 1fr; }.visual-pane { position: relative; top: 0; height: 55dvh; }.curation-pane { padding: 32px 20px 70px; } }
+  @media (max-width: 560px) { .capture-form, .term-form { grid-template-columns: 1fr; }.wide { grid-column: auto; }.curation-pane > header, .terms-heading { flex-direction: column; }.encounter { grid-template-columns: 1fr auto; }.encounter p { grid-column: 1/-1; }.form-actions { justify-content: stretch; }.form-actions .button { flex: 1; } }
+</style>

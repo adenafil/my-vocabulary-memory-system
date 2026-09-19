@@ -31,6 +31,7 @@ export type NewCapture = {
 export type CaptureRecord = NewCapture & {
   status: CaptureStatus;
   uploadedAt: Date;
+  updatedAt: Date;
 };
 
 export type CaptureWithCuration = Omit<CaptureRecord, "thumbnailObjectKey" | "contentHash"> & {
@@ -51,7 +52,20 @@ export interface CaptureRepository {
   create(input: NewCapture): Promise<CaptureRecord>;
   list(input: ListCapturesInput): Promise<CaptureWithCuration[]>;
   findById(id: string): Promise<CaptureWithCuration | null>;
+  update(id: string, input: UpdateCapture): Promise<CaptureWithCuration | null>;
 }
+
+export type UpdateCapture = Partial<{
+  status: CaptureStatus;
+  contextText: string | null;
+  translation: string | null;
+  personalNote: string | null;
+  sourceType: string | null;
+  sourceTitle: string | null;
+  sourceDetail: string | null;
+  sourceUrl: string | null;
+  encounteredAt: Date | null;
+}>;
 
 const captureSelection = {
   id: captures.id,
@@ -74,6 +88,7 @@ const captureSelection = {
   encounteredAt: captures.encounteredAt,
   uploadedAt: captures.uploadedAt,
   curatedAt: captures.curatedAt,
+  updatedAt: captures.updatedAt,
 };
 
 export class DrizzleCaptureRepository implements CaptureRepository {
@@ -95,6 +110,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         height: captures.height,
         contentHash: captures.contentHash,
         uploadedAt: captures.uploadedAt,
+        updatedAt: captures.updatedAt,
       });
 
     if (!capture || !capture.thumbnailObjectKey || !capture.contentHash) {
@@ -129,6 +145,21 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       .from(captures)
       .where(eq(captures.id, id))
       .limit(1);
+    return record ?? null;
+  }
+
+
+  async update(id: string, input: UpdateCapture): Promise<CaptureWithCuration | null> {
+    const statusDates = input.status === "curated"
+      ? { curatedAt: new Date() }
+      : input.status
+        ? { curatedAt: null }
+        : {};
+    const [record] = await this.db
+      .update(captures)
+      .set({ ...input, ...statusDates, updatedAt: new Date() })
+      .where(eq(captures.id, id))
+      .returning(captureSelection);
     return record ?? null;
   }
 }

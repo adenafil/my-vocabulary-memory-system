@@ -61,6 +61,7 @@ function addCapture(overrides: Partial<CaptureRecord> = {}): CaptureRecord {
     height: 540,
     contentHash: "private-content-hash",
     uploadedAt: new Date("2026-09-19T00:00:00Z"),
+    updatedAt: new Date("2026-09-19T00:00:00Z"),
     ...overrides,
   };
   captureRepository.captures.set(id, {

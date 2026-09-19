@@ -10,7 +10,9 @@ import type {
   CaptureRepository,
   CaptureStatus,
   CaptureWithCuration,
+  UpdateCapture,
 } from "./capture.repository";
+import type { EncounterRepository } from "../encounters/encounter.repository";
 
 export type CaptureUpload = {
   bytes: Uint8Array;
@@ -24,6 +26,7 @@ export class CaptureService {
     private readonly storage: ObjectStorage,
     private readonly imageProcessor: ImageProcessor,
     private readonly temporaryUrlTtlSeconds: number,
+    private readonly encounters?: EncounterRepository,
   ) {}
 
   async upload(input: CaptureUpload): Promise<CaptureRecord> {
@@ -106,13 +109,22 @@ export class CaptureService {
   async getById(id: string) {
     const capture = await this.repository.findById(id);
     if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+    const encounters = this.encounters ? await this.encounters.listByCapture(id) : [];
     return {
       ...toPublicCapture(capture),
       imageUrl: await this.storage.createTemporaryReadUrl(
         capture.objectKey,
         this.temporaryUrlTtlSeconds,
       ),
+      encounters,
     };
+  }
+
+
+  async update(id: string, input: UpdateCapture) {
+    const capture = await this.repository.update(id, input);
+    if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+    return toPublicCapture(capture);
   }
 }
 
@@ -135,5 +147,6 @@ function toPublicCapture(capture: CaptureWithCuration) {
     encounteredAt: capture.encounteredAt,
     uploadedAt: capture.uploadedAt,
     curatedAt: capture.curatedAt,
+    updatedAt: capture.updatedAt,
   };
 }

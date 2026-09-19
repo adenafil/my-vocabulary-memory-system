@@ -1,10 +1,9 @@
 # Personal vocabulary memory system
 
-This repository contains the backend foundation for a private, single-user
-vocabulary memory system. The current implementation provides a Bun workspace,
-a Hono API, PostgreSQL migrations, server-side session authentication, private
-Cloudflare R2 storage, capture upload, and authenticated capture read APIs. The
-frontend is not included yet.
+This repository contains a private, single-user vocabulary memory system. The
+current implementation provides a Bun workspace, a Hono API, PostgreSQL
+migrations, server-side session authentication, private Cloudflare R2 storage,
+capture upload and curation, terms and encounters, and an Astro web interface.
 
 ## Requirements
 
@@ -62,13 +61,15 @@ Set up a local development environment with these steps:
    The command refuses to create a second user and never prints the password or
    password hash.
 
-6. Start the API:
+6. Start the API and web application:
 
    ```sh
    bun run dev
    ```
 
-The liveness endpoint is `GET /health/live`. The readiness endpoint is
+The web application runs at `http://localhost:4321`, and its development server
+proxies API requests to `http://localhost:3000`. The liveness endpoint is
+`GET /health/live`. The readiness endpoint is
 `GET /health/ready`; it verifies PostgreSQL without uploading an R2 object.
 
 ## Verify the foundation
@@ -108,6 +109,13 @@ The API currently exposes health, authentication, and capture endpoints:
 - `POST /api/v1/captures` with one authenticated multipart `image` file
 - `GET /api/v1/captures` with optional `status`, `limit`, and opaque `cursor`
 - `GET /api/v1/captures/:captureId`
+- `PATCH /api/v1/captures/:captureId`
+- `GET /api/v1/terms`
+- `POST /api/v1/terms`
+- `GET /api/v1/terms/:termId`
+- `POST /api/v1/captures/:captureId/encounters`
+- `PATCH /api/v1/encounters/:encounterId`
+- `DELETE /api/v1/encounters/:encounterId`
 
 There is no signup, OAuth, JWT, password-reset, OCR, translation, or AI
 processing endpoint.
@@ -173,7 +181,14 @@ Before production use, complete these operational controls:
 - Monitor API readiness, PostgreSQL health, disk space, and backup jobs.
 - Test database and R2 recovery before relying on the system as the only copy.
 
+## Web workflow
+
+The Astro interface supports login, concurrent multi-file upload, capture
+filtering, draft curation, explicit status changes, term search and creation,
+and encounter creation or removal. Open a capture from the inbox to add its
+context and connect it to canonical terms.
+
 ## Next steps
 
-The next vertical slice is the Astro frontend for login, capture upload, inbox
-browsing, and capture detail.
+The next vertical slice is the term detail timeline, followed by capture
+deletion with R2 cleanup and personal statistics.

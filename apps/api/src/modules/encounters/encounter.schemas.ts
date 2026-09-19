@@ -1,0 +1,21 @@
+import { z } from "zod";
+import { recognitionValues } from "../../db/schema";
+
+export const encounterIdSchema = z.strictObject({ encounterId: z.uuid() });
+
+const encounterFields = {
+  surfaceForm: z.string().trim().max(200).nullable().optional(),
+  meaningInContext: z.string().trim().max(10_000).nullable().optional(),
+  recognition: z.enum(recognitionValues).nullable().optional(),
+  note: z.string().trim().max(10_000).nullable().optional(),
+};
+
+export const createEncounterSchema = z.strictObject({
+  termId: z.uuid(),
+  ...encounterFields,
+});
+
+export const updateEncounterSchema = z.strictObject(encounterFields).refine(
+  (input) => Object.keys(input).length > 0,
+  { message: "At least one field is required." },
+);

@@ -5,6 +5,7 @@ import type {
   CaptureWithCuration,
   ListCapturesInput,
   NewCapture,
+  UpdateCapture,
 } from "../../src/modules/captures/capture.repository";
 
 export class FakeCaptureRepository implements CaptureRepository {
@@ -17,6 +18,7 @@ export class FakeCaptureRepository implements CaptureRepository {
       ...input,
       status: "inbox",
       uploadedAt: new Date("2026-09-19T00:00:00Z"),
+      updatedAt: new Date("2026-09-19T00:00:00Z"),
     };
     this.captures.set(capture.id, withEmptyCuration(capture));
     return capture;
@@ -33,6 +35,20 @@ export class FakeCaptureRepository implements CaptureRepository {
   async findById(id: string): Promise<CaptureWithCuration | null> {
     const capture = this.captures.get(id);
     return capture ?? null;
+  }
+
+
+  async update(id: string, input: UpdateCapture): Promise<CaptureWithCuration | null> {
+    const current = this.captures.get(id);
+    if (!current) return null;
+    const updated = {
+      ...current,
+      ...input,
+      curatedAt: input.status === "curated" ? new Date() : input.status ? null : current.curatedAt,
+      updatedAt: new Date(),
+    };
+    this.captures.set(id, updated);
+    return updated;
   }
 }
 

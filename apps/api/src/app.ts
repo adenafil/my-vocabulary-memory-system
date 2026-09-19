@@ -11,11 +11,17 @@ import { createCaptureRoutes } from "./modules/captures/capture.routes";
 import type { CaptureService } from "./modules/captures/capture.service";
 import { createHealthRoutes } from "./modules/health/health.routes";
 import type { ReadinessCheck } from "./modules/health/health.service";
+import { createTermRoutes } from "./modules/terms/term.routes";
+import type { TermService } from "./modules/terms/term.service";
+import { createCaptureEncounterRoutes, createEncounterRoutes } from "./modules/encounters/encounter.routes";
+import type { EncounterService } from "./modules/encounters/encounter.service";
 
 export type AppDependencies = {
   config: AppConfig;
   authService: AuthService;
   captureService?: CaptureService;
+  termService?: TermService;
+  encounterService?: EncounterService;
   readiness: ReadinessCheck;
   writeLog?: (entry: string) => void;
 };
@@ -32,6 +38,11 @@ export function createApp(dependencies: AppDependencies) {
   app.route("/api/v1/auth", createAuthRoutes(dependencies.authService, dependencies.config));
   if (dependencies.captureService) {
     app.route("/api/v1/captures", createCaptureRoutes(dependencies.captureService));
+  }
+  if (dependencies.termService) app.route("/api/v1/terms", createTermRoutes(dependencies.termService));
+  if (dependencies.encounterService) {
+    app.route("/api/v1/captures", createCaptureEncounterRoutes(dependencies.encounterService));
+    app.route("/api/v1/encounters", createEncounterRoutes(dependencies.encounterService));
   }
 
   app.notFound(notFoundHandler);

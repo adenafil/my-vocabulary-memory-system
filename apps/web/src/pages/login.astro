@@ -1,0 +1,59 @@
+---
+import "../styles/global.css";
+---
+<!doctype html>
+<html lang="en">
+  <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width" /><title>Sign in · Wordkeep</title></head>
+  <body class="login-body">
+    <main class="login-shell">
+      <section class="login-intro">
+        <a class="brand" href="/login"><span class="brand-mark">W</span><span>Wordkeep</span></a>
+        <div>
+          <p class="kicker">Personal language archive</p>
+          <h1>Remember the moment,<br />not only the meaning.</h1>
+          <p>Keep the screenshots, phrases, and small contexts that made a word matter.</p>
+        </div>
+        <span class="intro-foot">Private by design.</span>
+      </section>
+      <section class="login-panel">
+        <form id="login-form" class="login-form">
+          <div><h2>Welcome back</h2><p>Sign in to continue curating your archive.</p></div>
+          <div class="field"><label for="username">Username</label><input class="input" id="username" name="username" autocomplete="username" required /></div>
+          <div class="field"><label for="password">Password</label><input class="input" id="password" name="password" type="password" autocomplete="current-password" required /></div>
+          <p class="error" id="form-error" hidden></p>
+          <button class="button accent" id="submit-button" type="submit">Sign in</button>
+        </form>
+      </section>
+    </main>
+    <script>
+      import { api } from "../lib/api";
+      const form = document.querySelector<HTMLFormElement>("#login-form")!;
+      const button = document.querySelector<HTMLButtonElement>("#submit-button")!;
+      const error = document.querySelector<HTMLElement>("#form-error")!;
+      api("/api/v1/auth/session").then(() => location.assign("/inbox")).catch(() => {});
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault(); error.hidden = true; button.disabled = true; button.textContent = "Signing in…";
+        const data = new FormData(form);
+        try {
+          await api("/api/v1/auth/login", { method: "POST", body: JSON.stringify({ username: data.get("username"), password: data.get("password") }) });
+          const next = new URLSearchParams(location.search).get("next");
+          location.assign(next?.startsWith("/") ? next : "/inbox");
+        } catch { error.textContent = "The username or password is incorrect."; error.hidden = false; button.disabled = false; button.textContent = "Sign in"; }
+      });
+    </script>
+  </body>
+</html>
+<style>
+  .login-body { min-height: 100dvh; }
+  .login-shell { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(380px, .85fr); }
+  .login-intro { padding: clamp(28px, 5vw, 70px); display: flex; flex-direction: column; justify-content: space-between; background: var(--ink); color: var(--paper); }
+  .login-intro h1 { font-size: clamp(44px, 6vw, 85px); line-height: .96; letter-spacing: -.065em; font-weight: 580; margin: 16px 0 24px; }
+  .login-intro p { max-width: 47ch; line-height: 1.55; color: color-mix(in srgb, var(--paper) 70%, transparent); }
+  .kicker { text-transform: uppercase; letter-spacing: .16em; font-size: 11px; }
+  .intro-foot { color: color-mix(in srgb, var(--paper) 55%, transparent); font-size: 13px; }
+  .login-panel { display: grid; place-items: center; padding: 32px; }
+  .login-form { width: min(410px, 100%); display: grid; gap: 22px; }
+  .login-form h2 { font-size: 32px; margin: 0; letter-spacing: -.04em; }
+  .login-form p { color: var(--muted); margin: 8px 0 0; }
+  @media (max-width: 760px) { .login-shell { grid-template-columns: 1fr; } .login-intro { min-height: 42dvh; gap: 55px; } .login-intro h1 { font-size: 43px; } .intro-foot { display: none; } .login-panel { padding: 42px 22px 70px; } }
+</style>
