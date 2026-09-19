@@ -1,6 +1,6 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { captures, encounters, terms } from "../../db/schema";
+import { captures, captureSessions, encounters, terms } from "../../db/schema";
 import type { CaptureStatus } from "../captures/capture.repository";
 import type { recognitionValues } from "../../db/schema";
 
@@ -85,9 +85,10 @@ export class DrizzleStatsRepository implements StatsRepository {
 
   async countDistinctSources(): Promise<{ titles: number; types: number }> {
     const [row] = await this.db.select({
-      titles: sql<number>`count(distinct ${captures.sourceTitle})::int`,
-      types: sql<number>`count(distinct ${captures.sourceType})::int`,
-    }).from(captures);
+      titles: sql<number>`count(distinct coalesce(${captures.sourceTitle}, ${captureSessions.sourceTitle}))::int`,
+      types: sql<number>`count(distinct coalesce(${captures.sourceType}, ${captureSessions.sourceType}))::int`,
+    }).from(captures)
+      .leftJoin(captureSessions, eq(captures.captureSessionId, captureSessions.id));
     return { titles: row?.titles ?? 0, types: row?.types ?? 0 };
   }
 }
