@@ -46,6 +46,26 @@ export type Capture = {
   thumbnailUrl?: string | null;
   imageUrl?: string;
   encounters?: Encounter[];
+  captureSessionId: string | null;
+  sessionName: string | null;
+  sourceOverrides: Pick<Capture, "sourceType" | "sourceTitle" | "sourceDetail" | "sourceUrl" | "encounteredAt">;
+};
+
+export type CaptureSession = {
+  id: string;
+  name: string | null;
+  sourceType: string | null;
+  sourceTitle: string | null;
+  sourceDetail: string | null;
+  sourceUrl: string | null;
+  encounteredAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  captureCount?: number;
+  inboxCount?: number;
+  inProgressCount?: number;
+  curatedCount?: number;
+  archivedCount?: number;
 };
 
 export type ApiErrorPayload = {

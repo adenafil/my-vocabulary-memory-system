@@ -75,6 +75,11 @@ function addCapture(overrides: Partial<CaptureRecord> = {}): CaptureRecord {
     sourceUrl: null,
     encounteredAt: null,
     curatedAt: null,
+    captureSessionId: capture.captureSessionId ?? null,
+    sessionName: null,
+    batchCreatedAt: null,
+    batchPosition: capture.batchPosition ?? null,
+    sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
   });
   storage.objects.set(capture.objectKey, {
     bytes: new Uint8Array(),

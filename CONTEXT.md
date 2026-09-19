@@ -1,0 +1,35 @@
+# Domain context
+
+This glossary defines the product language used in the API and interface.
+
+## Capture
+
+A Capture is a private screenshot and its optional curation metadata. A Capture
+can belong to one Capture Session or remain ungrouped.
+
+## Capture Session
+
+A Capture Session, labeled **Session** in the interface, groups Captures from
+one activity or source, such as an episode, chapter, article, game, or
+conversation. It is distinct from an authentication session. The database and
+TypeScript code use `capture_sessions` and `CaptureSession` to keep that
+distinction explicit.
+
+A Session's source metadata is optional. A Capture inherits any source field
+that doesn't have a Capture-specific value. Detaching a Capture materializes
+its effective source metadata before removing the association.
+
+## Inbox
+
+The Inbox is a cross-Session workflow view of Captures by curation status. It
+doesn't own or group Captures.
+
+## Term
+
+A Term is the canonical form of a word or phrase. Deleting its last Capture or
+Encounter doesn't delete the Term.
+
+## Encounter
+
+An Encounter records one Term found in one Capture. Deleting the Capture
+cascade-deletes its Encounters.

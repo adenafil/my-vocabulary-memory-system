@@ -9,11 +9,15 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { captureStatusEnum } from "./enums";
+import { captureSessions, captureUploadBatches } from "./capture-sessions";
 
 export const captures = pgTable(
   "captures",
   {
     id: uuid("id").primaryKey(),
+    captureSessionId: uuid("capture_session_id").references(() => captureSessions.id, { onDelete: "set null" }),
+    uploadBatchId: uuid("upload_batch_id").references(() => captureUploadBatches.id, { onDelete: "set null" }),
+    batchPosition: integer("batch_position"),
     status: captureStatusEnum("status").notNull().default("inbox"),
     objectKey: text("object_key").notNull(),
     thumbnailObjectKey: text("thumbnail_object_key"),
@@ -41,5 +45,7 @@ export const captures = pgTable(
     index("captures_status_idx").on(table.status),
     index("captures_uploaded_at_idx").on(table.uploadedAt),
     index("captures_encountered_at_idx").on(table.encounteredAt),
+    index("captures_session_id_idx").on(table.captureSessionId),
+    uniqueIndex("captures_upload_batch_position_unique").on(table.uploadBatchId, table.batchPosition),
   ],
 );

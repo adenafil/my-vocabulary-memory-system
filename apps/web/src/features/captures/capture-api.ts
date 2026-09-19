@@ -1,10 +1,17 @@
 import { api } from "@/lib/api-client";
 import type { Capture, CaptureStatus } from "@/types/api";
 
-export function listCaptures(input: { status: CaptureStatus; cursor?: string }) {
+export function listCaptures(input: { status: CaptureStatus; cursor?: string; captureSessionId?: string | null }) {
   const query = new URLSearchParams({ status: input.status, limit: "20" });
   if (input.cursor) query.set("cursor", input.cursor);
+  if (input.captureSessionId !== undefined) query.set("captureSessionId", input.captureSessionId ?? "none");
   return api<{ captures: Capture[]; nextCursor: string | null }>(`/api/v1/captures?${query}`);
+}
+
+export function listSessionCaptures(input: { sessionId: string; status?: CaptureStatus | "all"; cursor?: string }) {
+  const query = new URLSearchParams({ status: input.status ?? "all", limit: "20" });
+  if (input.cursor) query.set("cursor", input.cursor);
+  return api<{ captures: Capture[]; nextCursor: string | null }>(`/api/v1/capture-sessions/${input.sessionId}/captures?${query}`);
 }
 
 export function getCapture(id: string) {
@@ -15,8 +22,13 @@ export function updateCapture(id: string, input: Record<string, string | null>) 
   return api<{ capture: Capture }>(`/api/v1/captures/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 }
 
-export function uploadCapture(file: File) {
+export function uploadCapture(file: File, batch?: { id: string; position: number }) {
   const body = new FormData();
   body.set("image", file);
+  if (batch) { body.set("uploadBatchId", batch.id); body.set("batchPosition", String(batch.position)); }
   return api<{ capture: Capture }>("/api/v1/captures", { method: "POST", body });
 }
+
+export const deleteCapture = (id: string) => api<void>(`/api/v1/captures/${id}`, { method: "DELETE" });
+export const deleteCaptures = (captureIds: string[]) => api<{ deletedCount: number }>("/api/v1/captures/bulk-delete", { method: "POST", body: JSON.stringify({ captureIds }) });
+export const setCaptureSession = (captureIds: string[], captureSessionId: string | null, sourceStrategy: "adopt_destination" | "preserve_current") => api<{ updatedCount: number }>("/api/v1/captures/session", { method: "PATCH", body: JSON.stringify({ captureIds, captureSessionId, sourceStrategy }) });

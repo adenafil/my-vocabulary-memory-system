@@ -5,7 +5,7 @@ import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
 import type { CaptureService } from "./capture.service";
-import { captureIdSchema, captureListQuerySchema, updateCaptureSchema } from "./capture.schemas";
+import { bulkDeleteCapturesSchema, captureIdSchema, captureListQuerySchema, setCaptureSessionSchema, updateCaptureSchema } from "./capture.schemas";
 
 export function createCaptureRoutes(captureService: CaptureService) {
   const routes = new Hono<{ Variables: AppVariables }>();
@@ -27,9 +27,19 @@ export function createCaptureRoutes(captureService: CaptureService) {
         status: query.status,
         limit: query.limit,
         ...(query.cursor ? { cursor: query.cursor } : {}),
+        ...(query.captureSessionId !== undefined ? { captureSessionId: query.captureSessionId === "none" ? null : query.captureSessionId } : {}),
       }));
     },
   );
+
+  routes.patch("/session", requireSession, zValidator("json", setCaptureSessionSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }), async (context) => {
+    const input = context.req.valid("json");
+    return context.json(await captureService.setSession(input.captureIds, input.captureSessionId, input.sourceStrategy));
+  });
+
+  routes.post("/bulk-delete", requireSession, zValidator("json", bulkDeleteCapturesSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }), async (context) => {
+    return context.json(await captureService.deleteMany(context.req.valid("json").captureIds));
+  });
 
   routes.patch(
     "/:captureId",
@@ -68,6 +78,11 @@ export function createCaptureRoutes(captureService: CaptureService) {
     async (context) => context.json({ capture: await captureService.getById(context.req.valid("param").captureId) }),
   );
 
+  routes.delete("/:captureId", requireSession, zValidator("param", captureIdSchema), async (context) => {
+    await captureService.deleteMany([context.req.valid("param").captureId]);
+    return context.body(null, 204);
+  });
+
   routes.post("/", requireSession, async (context) => {
     let body: Record<string, string | File>;
     try {
@@ -84,6 +99,8 @@ export function createCaptureRoutes(captureService: CaptureService) {
       bytes: new Uint8Array(await image.arrayBuffer()),
       contentType: image.type,
       originalFilename: image.name || null,
+      uploadBatchId: typeof body.uploadBatchId === "string" && body.uploadBatchId ? body.uploadBatchId : null,
+      batchPosition: typeof body.batchPosition === "string" ? Number(body.batchPosition) : null,
     });
 
     return context.json(

@@ -13,11 +13,14 @@ import type {
   UpdateCapture,
 } from "./capture.repository";
 import type { EncounterRepository } from "../encounters/encounter.repository";
+import type { CaptureSessionRepository } from "../capture-sessions/capture-session.repository";
 
 export type CaptureUpload = {
   bytes: Uint8Array;
   contentType: string;
   originalFilename: string | null;
+  uploadBatchId?: string | null;
+  batchPosition?: number | null;
 };
 
 export class CaptureService {
@@ -27,6 +30,7 @@ export class CaptureService {
     private readonly imageProcessor: ImageProcessor,
     private readonly temporaryUrlTtlSeconds: number,
     private readonly encounters?: EncounterRepository,
+    private readonly captureSessions?: CaptureSessionRepository,
   ) {}
 
   async upload(input: CaptureUpload): Promise<CaptureRecord> {
@@ -46,6 +50,15 @@ export class CaptureService {
     }
 
     const processed = await this.imageProcessor.process(input.bytes);
+    let membership = { captureSessionId: null as string | null, uploadBatchId: null as string | null, batchPosition: null as number | null };
+    if (input.uploadBatchId) {
+      const batch = await this.captureSessions?.findUploadBatch(input.uploadBatchId);
+      if (!batch) throw new AppError("UPLOAD_BATCH_NOT_FOUND", "Upload batch was not found.", 404);
+      if (input.batchPosition === null || input.batchPosition === undefined || input.batchPosition < 0 || input.batchPosition >= batch.expectedCount) {
+        throw new AppError("INVALID_BATCH_POSITION", "Batch position is outside the upload manifest.", 400);
+      }
+      membership = { captureSessionId: batch.captureSessionId, uploadBatchId: batch.id, batchPosition: input.batchPosition };
+    }
     const id = crypto.randomUUID();
     const keys = captureObjectKeys(id);
     const attemptedKeys: string[] = [];
@@ -70,6 +83,7 @@ export class CaptureService {
         width: processed.display.width,
         height: processed.display.height,
         contentHash: processed.contentHash,
+        ...membership,
       });
     } catch (error) {
       await Promise.allSettled(attemptedKeys.map((key) => this.storage.delete(key)));
@@ -77,12 +91,13 @@ export class CaptureService {
     }
   }
 
-  async list(input: { status: CaptureStatus; limit: number; cursor?: string }) {
+  async list(input: { status?: CaptureStatus; limit: number; cursor?: string; captureSessionId?: string | null }) {
     const cursor = input.cursor ? decodeCaptureCursor(input.cursor) : undefined;
     const records = await this.repository.list({
-      status: input.status,
+      ...(input.status ? { status: input.status } : {}),
       limit: input.limit + 1,
       ...(cursor ? { cursor } : {}),
+      ...(input.captureSessionId !== undefined ? { captureSessionId: input.captureSessionId } : {}),
     });
     const hasNextPage = records.length > input.limit;
     const page = records.slice(0, input.limit);
@@ -101,7 +116,7 @@ export class CaptureService {
     return {
       captures,
       nextCursor: hasNextPage && lastCapture
-        ? encodeCaptureCursor({ uploadedAt: lastCapture.uploadedAt, id: lastCapture.id })
+        ? encodeCaptureCursor({ uploadedAt: lastCapture.uploadedAt, id: lastCapture.id, ...(input.captureSessionId && lastCapture.batchCreatedAt ? { batchCreatedAt: lastCapture.batchCreatedAt, batchPosition: lastCapture.batchPosition ?? 0 } : {}) })
         : null,
     };
   }
@@ -126,6 +141,26 @@ export class CaptureService {
     if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
     return toPublicCapture(capture);
   }
+
+  async setSession(ids: string[], captureSessionId: string | null, sourceStrategy: "adopt_destination" | "preserve_current") {
+    if (captureSessionId && !(await this.captureSessions?.findById(captureSessionId))) throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);
+    const count = await this.repository.setSession(ids, captureSessionId, sourceStrategy === "preserve_current" || captureSessionId === null);
+    if (count !== ids.length) throw new AppError("CAPTURE_NOT_FOUND", "One or more captures were not found.", 404);
+    return { updatedCount: count };
+  }
+
+  async deleteMany(ids: string[]) {
+    const records = await Promise.all(ids.map((id) => this.repository.findById(id)));
+    if (records.some((record) => !record)) throw new AppError("CAPTURE_NOT_FOUND", "One or more captures were not found.", 404);
+    const jobs = await this.repository.deleteMany(ids);
+    const completed: string[] = [];
+    await Promise.all(jobs.map(async (job) => {
+      try { await this.storage.delete(job.objectKey); completed.push(job.jobId); }
+      catch (error) { await this.repository.failDeletionJob(job.jobId, error instanceof Error ? error.message : "Unknown storage error"); }
+    }));
+    await this.repository.completeDeletionJobs(completed);
+    return { deletedCount: records.length };
+  }
 }
 
 function toPublicCapture(capture: CaptureWithCuration) {
@@ -148,5 +183,8 @@ function toPublicCapture(capture: CaptureWithCuration) {
     uploadedAt: capture.uploadedAt,
     curatedAt: capture.curatedAt,
     updatedAt: capture.updatedAt,
+    captureSessionId: capture.captureSessionId,
+    sessionName: capture.sessionName,
+    sourceOverrides: capture.sourceOverrides,
   };
 }

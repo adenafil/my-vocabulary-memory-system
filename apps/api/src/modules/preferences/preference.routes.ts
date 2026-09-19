@@ -1,0 +1,16 @@
+import { zValidator } from "@hono/zod-validator";
+import { Hono } from "hono";
+import { z } from "zod";
+import { defaultWorkspaceValues } from "../../db/schema";
+import type { AppVariables } from "../../http/request-context";
+import { validationErrorResponse } from "../../http/validation";
+import { requireSession } from "../auth/auth.middleware";
+import type { PreferenceRepository } from "./preference.repository";
+
+export function createPreferenceRoutes(repository: PreferenceRepository) {
+  const routes = new Hono<{ Variables: AppVariables }>();
+  routes.use("*", requireSession);
+  routes.get("/", async (context) => context.json({ defaultWorkspace: await repository.get(context.get("user")!.id) }));
+  routes.patch("/", zValidator("json", z.strictObject({ defaultWorkspace: z.enum(defaultWorkspaceValues) }), (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }), async (context) => context.json({ defaultWorkspace: await repository.update(context.get("user")!.id, context.req.valid("json").defaultWorkspace) }));
+  return routes;
+}

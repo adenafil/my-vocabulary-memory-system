@@ -3,7 +3,8 @@
 This repository contains a private, single-user vocabulary memory system. The
 current implementation provides a Bun workspace, a Hono API, PostgreSQL
 migrations, server-side session authentication, private Cloudflare R2 storage,
-capture upload and curation, terms and encounters, and a Vite/React web interface.
+Capture Sessions, capture upload and curation, terms and encounters, and a
+Vite/React web interface.
 
 ## Requirements
 
@@ -110,6 +111,18 @@ The API currently exposes health, authentication, and capture endpoints:
 - `GET /api/v1/captures` with optional `status`, `limit`, and opaque `cursor`
 - `GET /api/v1/captures/:captureId`
 - `PATCH /api/v1/captures/:captureId`
+- `DELETE /api/v1/captures/:captureId`
+- `POST /api/v1/captures/bulk-delete`
+- `PATCH /api/v1/captures/session`
+- `GET /api/v1/capture-sessions`
+- `POST /api/v1/capture-sessions`
+- `GET /api/v1/capture-sessions/:sessionId`
+- `PATCH /api/v1/capture-sessions/:sessionId`
+- `DELETE /api/v1/capture-sessions/:sessionId`
+- `GET /api/v1/capture-sessions/:sessionId/captures`
+- `POST /api/v1/capture-upload-batches`
+- `GET /api/v1/me/preferences`
+- `PATCH /api/v1/me/preferences`
 - `GET /api/v1/terms`
 - `POST /api/v1/terms`
 - `GET /api/v1/terms/:termId`
@@ -125,6 +138,11 @@ validates the file signature, limits decoded pixels, removes metadata, creates
 bounded WebP display and thumbnail objects, stores them privately in R2, and
 creates an `inbox` row. If object upload or the database insert fails, it
 removes objects already uploaded during that request.
+
+One upload action accepts at most 200 files. The browser uploads up to three
+files concurrently through independent requests, and the upload manifest
+preserves the selected order. Run `bun run media:cleanup` from a scheduled VPS
+job to retry any R2 deletion that failed after its database transaction.
 
 To exercise the complete image pipeline against the isolated test database and
 private R2, run the opt-in integration test:
@@ -184,10 +202,12 @@ Before production use, complete these operational controls:
 ## Web workflow
 
 The React interface uses Tailwind CSS and shadcn/ui components with a restrained
-neobrutalist visual system. It supports login, concurrent multi-file upload,
-capture filtering, draft curation, explicit status changes, term search and
-creation, and encounter creation or removal. Open a capture from the inbox to
-add its context and connect it to canonical terms.
+neobrutalist visual system. It supports login, optional Capture Sessions,
+concurrent multi-file upload, capture filtering and selection, permanent
+deletion, draft curation, explicit status changes, term search and creation,
+and encounter creation or removal. You can use **Sessions** to group one source
+or **Inbox** to work across every Session, and select either as the default
+landing page.
 
 ## Deploy the frontend to Cloudflare Pages
 
@@ -209,5 +229,5 @@ Pages domain; the Pages Function communicates with the private API origin.
 
 ## Next steps
 
-The next vertical slice is the term detail timeline, followed by capture
-deletion with R2 cleanup and personal statistics.
+The next vertical slice is the term detail timeline, followed by personal
+statistics.

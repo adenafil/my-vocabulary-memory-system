@@ -170,6 +170,14 @@ Istilah berikut memastikan setiap bagian produk menggunakan bahasa yang sama.
 Capture adalah bahan mentah yang diunggah pengguna. Capture biasanya berupa
 screenshot dan dapat disimpan tanpa metadata tambahan.
 
+### Session
+
+Session adalah pengelompokan opsional untuk capture yang berasal dari satu
+kegiatan atau sumber, misalnya satu episode, chapter, artikel, game, atau
+percakapan. Session berbeda dari authentication session dan tidak menggantikan
+Inbox. Metadata sumber pada Session bersifat opsional dan dapat diwarisi oleh
+capture di dalamnya.
+
 ### Inbox
 
 Inbox adalah kumpulan capture yang belum selesai dikurasi. Inbox merupakan

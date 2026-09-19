@@ -19,6 +19,7 @@
     "db:check": "bun --filter @vocabulary-memory/api db:check",
     "db:studio": "bun --filter @vocabulary-memory/api db:studio",
     "user:bootstrap": "bun --filter @vocabulary-memory/api user:bootstrap",
-    "connections:check": "bun --filter @vocabulary-memory/api connections:check"
+    "connections:check": "bun --filter @vocabulary-memory/api connections:check",
+    "media:cleanup": "bun --filter @vocabulary-memory/api media:cleanup"
   }
 }

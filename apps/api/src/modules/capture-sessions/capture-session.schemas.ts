@@ -1,0 +1,20 @@
+import { z } from "zod";
+import { captureStatusValues } from "../../db/schema";
+
+const nullableText = (maximum: number) => z.string().trim().max(maximum).nullable();
+export const captureSessionInputSchema = z.strictObject({
+  name: nullableText(500).optional(),
+  sourceType: nullableText(100).optional(),
+  sourceTitle: nullableText(500).optional(),
+  sourceDetail: nullableText(1_000).optional(),
+  sourceUrl: z.url().max(2_000).nullable().optional(),
+  encounteredAt: z.iso.datetime({ offset: true }).nullable().optional(),
+});
+export const captureSessionIdSchema = z.strictObject({ sessionId: z.uuid() });
+export const deleteCaptureSessionQuerySchema = z.strictObject({ captureDisposition: z.enum(["detach", "delete"]) });
+export const createUploadBatchSchema = z.strictObject({ captureSessionId: z.uuid().nullable().optional(), expectedCount: z.number().int().min(1).max(200) });
+export const sessionCaptureListSchema = z.strictObject({
+  status: z.enum([...captureStatusValues, "all"]).default("all"),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  cursor: z.string().min(1).optional(),
+});

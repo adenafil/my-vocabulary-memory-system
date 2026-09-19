@@ -1,6 +1,6 @@
-import { and, desc, eq, lt, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { captures } from "../../db/schema";
+import { captures, captureSessions, captureUploadBatches, mediaDeletionJobs } from "../../db/schema";
 import type { captureStatusValues } from "../../db/schema";
 
 export type CaptureStatus = (typeof captureStatusValues)[number];
@@ -8,12 +8,15 @@ export type CaptureStatus = (typeof captureStatusValues)[number];
 export type CaptureCursor = {
   uploadedAt: Date;
   id: string;
+  batchCreatedAt?: Date;
+  batchPosition?: number;
 };
 
 export type ListCapturesInput = {
-  status: CaptureStatus;
+  status?: CaptureStatus;
   limit: number;
   cursor?: CaptureCursor;
+  captureSessionId?: string | null;
 };
 
 export type NewCapture = {
@@ -26,6 +29,9 @@ export type NewCapture = {
   width: number;
   height: number;
   contentHash: string;
+  captureSessionId?: string | null;
+  uploadBatchId?: string | null;
+  batchPosition?: number | null;
 };
 
 export type CaptureRecord = NewCapture & {
@@ -46,6 +52,17 @@ export type CaptureWithCuration = Omit<CaptureRecord, "thumbnailObjectKey" | "co
   sourceUrl: string | null;
   encounteredAt: Date | null;
   curatedAt: Date | null;
+  captureSessionId: string | null;
+  sessionName: string | null;
+  batchCreatedAt: Date | null;
+  batchPosition: number | null;
+  sourceOverrides: {
+    sourceType: string | null;
+    sourceTitle: string | null;
+    sourceDetail: string | null;
+    sourceUrl: string | null;
+    encounteredAt: Date | null;
+  };
 };
 
 export interface CaptureRepository {
@@ -53,6 +70,10 @@ export interface CaptureRepository {
   list(input: ListCapturesInput): Promise<CaptureWithCuration[]>;
   findById(id: string): Promise<CaptureWithCuration | null>;
   update(id: string, input: UpdateCapture): Promise<CaptureWithCuration | null>;
+  setSession(ids: string[], captureSessionId: string | null, preserveCurrent: boolean): Promise<number>;
+  deleteMany(ids: string[]): Promise<Array<{ jobId: string; objectKey: string }>>;
+  completeDeletionJobs(ids: string[]): Promise<void>;
+  failDeletionJob(id: string, message: string): Promise<void>;
 }
 
 export type UpdateCapture = Partial<{
@@ -65,6 +86,7 @@ export type UpdateCapture = Partial<{
   sourceDetail: string | null;
   sourceUrl: string | null;
   encounteredAt: Date | null;
+  captureSessionId: string | null;
 }>;
 
 const captureSelection = {
@@ -81,11 +103,20 @@ const captureSelection = {
   contextText: captures.contextText,
   translation: captures.translation,
   personalNote: captures.personalNote,
-  sourceType: captures.sourceType,
-  sourceTitle: captures.sourceTitle,
-  sourceDetail: captures.sourceDetail,
-  sourceUrl: captures.sourceUrl,
-  encounteredAt: captures.encounteredAt,
+  sourceType: sql<string | null>`coalesce(${captures.sourceType}, ${captureSessions.sourceType})`,
+  sourceTitle: sql<string | null>`coalesce(${captures.sourceTitle}, ${captureSessions.sourceTitle})`,
+  sourceDetail: sql<string | null>`coalesce(${captures.sourceDetail}, ${captureSessions.sourceDetail})`,
+  sourceUrl: sql<string | null>`coalesce(${captures.sourceUrl}, ${captureSessions.sourceUrl})`,
+  encounteredAt: sql<Date | null>`coalesce(${captures.encounteredAt}, ${captureSessions.encounteredAt})`,
+  captureSessionId: captures.captureSessionId,
+  sessionName: captureSessions.name,
+  batchCreatedAt: captureUploadBatches.createdAt,
+  batchPosition: captures.batchPosition,
+  sourceTypeOverride: captures.sourceType,
+  sourceTitleOverride: captures.sourceTitle,
+  sourceDetailOverride: captures.sourceDetail,
+  sourceUrlOverride: captures.sourceUrl,
+  encounteredAtOverride: captures.encounteredAt,
   uploadedAt: captures.uploadedAt,
   curatedAt: captures.curatedAt,
   updatedAt: captures.updatedAt,
@@ -120,32 +151,46 @@ export class DrizzleCaptureRepository implements CaptureRepository {
   }
 
   async list(input: ListCapturesInput): Promise<CaptureWithCuration[]> {
-    const cursorCondition = input.cursor
+    const cursorCondition = input.cursor && input.captureSessionId && input.cursor.batchCreatedAt !== undefined && input.cursor.batchPosition !== undefined
       ? or(
-          lt(captures.uploadedAt, input.cursor.uploadedAt),
-          and(
-            eq(captures.uploadedAt, input.cursor.uploadedAt),
-            lt(captures.id, input.cursor.id),
-          ),
+          sql`${captureUploadBatches.createdAt} > ${input.cursor.batchCreatedAt}`,
+          and(eq(captureUploadBatches.createdAt, input.cursor.batchCreatedAt), sql`${captures.batchPosition} > ${input.cursor.batchPosition}`),
+          and(eq(captureUploadBatches.createdAt, input.cursor.batchCreatedAt), eq(captures.batchPosition, input.cursor.batchPosition), sql`${captures.id} > ${input.cursor.id}`),
         )
+      : input.cursor ? or(
+        lt(captures.uploadedAt, input.cursor.uploadedAt),
+        and(eq(captures.uploadedAt, input.cursor.uploadedAt), lt(captures.id, input.cursor.id)),
+      )
       : undefined;
 
     const records = await this.db
       .select(captureSelection)
       .from(captures)
-      .where(and(eq(captures.status, input.status), cursorCondition))
-      .orderBy(desc(captures.uploadedAt), desc(captures.id))
+      .leftJoin(captureSessions, eq(captures.captureSessionId, captureSessions.id))
+      .leftJoin(captureUploadBatches, eq(captures.uploadBatchId, captureUploadBatches.id))
+      .where(and(
+        input.status ? eq(captures.status, input.status) : undefined,
+        input.captureSessionId === null
+          ? isNull(captures.captureSessionId)
+          : input.captureSessionId
+            ? eq(captures.captureSessionId, input.captureSessionId)
+            : undefined,
+        cursorCondition,
+      ))
+      .orderBy(input.captureSessionId ? asc(captureUploadBatches.createdAt) : desc(captures.uploadedAt), input.captureSessionId ? asc(captures.batchPosition) : desc(captures.id), asc(captures.id))
       .limit(input.limit);
-    return records;
+    return records.map(toCaptureWithOverrides);
   }
 
   async findById(id: string): Promise<CaptureWithCuration | null> {
     const [record] = await this.db
       .select(captureSelection)
       .from(captures)
+      .leftJoin(captureSessions, eq(captures.captureSessionId, captureSessions.id))
+      .leftJoin(captureUploadBatches, eq(captures.uploadBatchId, captureUploadBatches.id))
       .where(eq(captures.id, id))
       .limit(1);
-    return record ?? null;
+    return record ? toCaptureWithOverrides(record) : null;
   }
 
 
@@ -155,11 +200,60 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       : input.status
         ? { curatedAt: null }
         : {};
-    const [record] = await this.db
+    const [updated] = await this.db
       .update(captures)
       .set({ ...input, ...statusDates, updatedAt: new Date() })
       .where(eq(captures.id, id))
-      .returning(captureSelection);
-    return record ?? null;
+      .returning({ id: captures.id });
+    return updated ? this.findById(updated.id) : null;
   }
+
+  async setSession(ids: string[], captureSessionId: string | null, preserveCurrent: boolean): Promise<number> {
+    if (ids.length === 0) return 0;
+    return this.db.transaction(async (tx) => {
+      const existing = await tx.select({ id: captures.id }).from(captures).where(inArray(captures.id, ids));
+      if (existing.length !== ids.length) return 0;
+      if (preserveCurrent) {
+        const current = await tx.select({
+          id: captures.id,
+          sourceType: sql<string | null>`coalesce(${captures.sourceType}, ${captureSessions.sourceType})`,
+          sourceTitle: sql<string | null>`coalesce(${captures.sourceTitle}, ${captureSessions.sourceTitle})`,
+          sourceDetail: sql<string | null>`coalesce(${captures.sourceDetail}, ${captureSessions.sourceDetail})`,
+          sourceUrl: sql<string | null>`coalesce(${captures.sourceUrl}, ${captureSessions.sourceUrl})`,
+          encounteredAt: sql<Date | null>`coalesce(${captures.encounteredAt}, ${captureSessions.encounteredAt})`,
+        }).from(captures).leftJoin(captureSessions, eq(captures.captureSessionId, captureSessions.id)).where(inArray(captures.id, ids));
+        await Promise.all(current.map(({ id, ...source }) => tx.update(captures).set(source).where(eq(captures.id, id))));
+      } else {
+        await tx.update(captures).set({ sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null }).where(inArray(captures.id, ids));
+      }
+      const rows = await tx.update(captures).set({ captureSessionId, updatedAt: new Date() }).where(inArray(captures.id, ids)).returning({ id: captures.id });
+      return rows.length;
+    });
+  }
+
+  async deleteMany(ids: string[]): Promise<Array<{ jobId: string; objectKey: string }>> {
+    if (ids.length === 0) return [];
+    return this.db.transaction(async (tx) => {
+      const rows = await tx.select({ objectKey: captures.objectKey, thumbnailObjectKey: captures.thumbnailObjectKey }).from(captures).where(inArray(captures.id, ids));
+      const jobs = rows.flatMap((row) => [row.objectKey, row.thumbnailObjectKey].filter((key): key is string => Boolean(key)).map((objectKey) => ({ id: crypto.randomUUID(), objectKey })));
+      if (jobs.length > 0) await tx.insert(mediaDeletionJobs).values(jobs);
+      await tx.delete(captures).where(inArray(captures.id, ids));
+      return jobs.map(({ id: jobId, objectKey }) => ({ jobId, objectKey }));
+    });
+  }
+
+  async completeDeletionJobs(ids: string[]): Promise<void> {
+    if (ids.length > 0) await this.db.delete(mediaDeletionJobs).where(inArray(mediaDeletionJobs.id, ids));
+  }
+
+  async failDeletionJob(id: string, message: string): Promise<void> {
+    await this.db.update(mediaDeletionJobs).set({ attempts: sql`${mediaDeletionJobs.attempts} + 1`, lastError: message.slice(0, 2_000) }).where(eq(mediaDeletionJobs.id, id));
+  }
+}
+
+function toCaptureWithOverrides(record: Omit<CaptureWithCuration, "sourceOverrides"> & {
+  sourceTypeOverride: string | null; sourceTitleOverride: string | null; sourceDetailOverride: string | null; sourceUrlOverride: string | null; encounteredAtOverride: Date | null;
+}): CaptureWithCuration {
+  const { sourceTypeOverride, sourceTitleOverride, sourceDetailOverride, sourceUrlOverride, encounteredAtOverride, ...capture } = record;
+  return { ...capture, sourceOverrides: { sourceType: sourceTypeOverride, sourceTitle: sourceTitleOverride, sourceDetail: sourceDetailOverride, sourceUrl: sourceUrlOverride, encounteredAt: encounteredAtOverride } };
 }

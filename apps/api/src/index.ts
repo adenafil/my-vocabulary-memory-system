@@ -12,6 +12,9 @@ import { DrizzleTermRepository } from "./modules/terms/term.repository";
 import { TermService } from "./modules/terms/term.service";
 import { DrizzleEncounterRepository } from "./modules/encounters/encounter.repository";
 import { EncounterService } from "./modules/encounters/encounter.service";
+import { DrizzleCaptureSessionRepository } from "./modules/capture-sessions/capture-session.repository";
+import { CaptureSessionService } from "./modules/capture-sessions/capture-session.service";
+import { PreferenceRepository } from "./modules/preferences/preference.repository";
 
 const config = getConfig();
 const database = createDatabase(config);
@@ -22,21 +25,27 @@ const authService = new AuthService(
 const captureRepository = new DrizzleCaptureRepository(database.db);
 const termRepository = new DrizzleTermRepository(database.db);
 const encounterRepository = new DrizzleEncounterRepository(database.db);
+const captureSessionRepository = new DrizzleCaptureSessionRepository(database.db);
+const objectStorage = new R2ObjectStorage(config);
 const termService = new TermService(termRepository);
 const encounterService = new EncounterService(encounterRepository, captureRepository, termRepository);
 const captureService = new CaptureService(
   captureRepository,
-  new R2ObjectStorage(config),
+  objectStorage,
   new SharpImageProcessor(),
   config.R2_PRESIGNED_URL_TTL_SECONDS,
   encounterRepository,
+  captureSessionRepository,
 );
+const captureSessionService = new CaptureSessionService(captureSessionRepository, captureRepository, objectStorage);
 const app = createApp({
   config,
   authService,
   captureService,
   termService,
   encounterService,
+  captureSessionService,
+  preferenceRepository: new PreferenceRepository(database.db),
   readiness: new PostgresReadinessCheck(database.client),
 });
 

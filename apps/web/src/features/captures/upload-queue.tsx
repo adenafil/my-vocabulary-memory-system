@@ -1,9 +1,11 @@
 import { ArrowClockwise, Check, FileImage, Trash, UploadSimple, Warning } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { uploadCapture } from "./capture-api";
+import { createUploadBatch } from "@/features/sessions/session-api";
 
 type QueueStatus = "waiting" | "uploading" | "saved" | "failed";
 type QueueItem = { id: string; file: File; status: QueueStatus; message?: string | undefined };
@@ -16,7 +18,7 @@ function validate(file: File) {
   return null;
 }
 
-export function UploadQueue() {
+export function UploadQueue({ captureSessionId = null, label = "Add screenshots" }: { captureSessionId?: string | null; label?: string }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<QueueItem[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -27,34 +29,40 @@ export function UploadQueue() {
 
   const process = useCallback(async (newItems: QueueItem[]) => {
     setProcessing(true);
+    const uploadable = newItems.filter(item => item.status !== "failed");
+    if (uploadable.length === 0) { setProcessing(false); return; }
+    let batch: { id: string };
+    try { ({ batch } = await createUploadBatch(uploadable.length, captureSessionId)); }
+    catch (error) { const message = error instanceof Error ? error.message : "Could not start the upload."; uploadable.forEach(item => update(item.id, { status: "failed", message })); setProcessing(false); return; }
     let cursor = 0;
     await Promise.all(Array.from({ length: Math.min(3, newItems.length) }, async () => {
       while (cursor < newItems.length) {
         const item = newItems[cursor++];
         if (!item || item.status === "failed") continue;
         update(item.id, { status: "uploading" });
-        try { await uploadCapture(item.file); update(item.id, { status: "saved" }); }
+        try { await uploadCapture(item.file, { id: batch.id, position: uploadable.indexOf(item) }); update(item.id, { status: "saved" }); }
         catch (error) { update(item.id, { status: "failed", message: error instanceof Error ? error.message : "Upload failed." }); }
       }
     }));
-    await queryClient.invalidateQueries({ queryKey: ["captures"] });
+    await Promise.all([queryClient.invalidateQueries({ queryKey: ["captures"] }), queryClient.invalidateQueries({ queryKey: ["sessions"] })]);
     setProcessing(false);
-  }, [queryClient, update]);
+  }, [captureSessionId, queryClient, update]);
 
   const addFiles = useCallback((files: File[]) => {
     if (processing) return;
-    const next = files.map(file => { const message = validate(file); return { id: crypto.randomUUID(), file, status: message ? "failed" : "waiting", ...(message ? { message } : {}) } satisfies QueueItem; });
+    if (files.length > 200) toast.warning("Only the first 200 screenshots were queued.");
+    const next = files.slice(0, 200).map(file => { const message = validate(file); return { id: crypto.randomUUID(), file, status: message ? "failed" : "waiting", ...(message ? { message } : {}) } satisfies QueueItem; });
     setItems(current => [...current, ...next]); setOpen(true); void process(next);
   }, [process, processing]);
 
-  const retry = async (item: QueueItem) => { update(item.id, { status: "uploading", message: undefined }); try { await uploadCapture(item.file); update(item.id, { status: "saved" }); await queryClient.invalidateQueries({ queryKey: ["captures"] }); } catch (error) { update(item.id, { status: "failed", message: error instanceof Error ? error.message : "Upload failed." }); } };
+  const retry = async (item: QueueItem) => { update(item.id, { status: "uploading", message: undefined }); try { const { batch } = await createUploadBatch(1, captureSessionId); await uploadCapture(item.file, { id: batch.id, position: 0 }); update(item.id, { status: "saved" }); await queryClient.invalidateQueries({ queryKey: ["captures"] }); } catch (error) { update(item.id, { status: "failed", message: error instanceof Error ? error.message : "Upload failed." }); } };
   const saved = items.filter(item => item.status === "saved").length;
   const failed = items.filter(item => item.status === "failed").length;
 
   return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger asChild><Button><UploadSimple weight="bold" /> Add screenshots</Button></DialogTrigger>
+    <DialogTrigger asChild><Button><UploadSimple weight="bold" /> {label}</Button></DialogTrigger>
     <DialogContent>
-      <DialogHeader><DialogTitle>Upload encounters</DialogTitle><DialogDescription>Drop several screenshots here. Wordkeep uploads up to three at once and keeps every file independent.</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>Upload encounters</DialogTitle><DialogDescription>Select up to 200 screenshots. Wordkeep uploads three at once, preserves selection order, and keeps every file independent.</DialogDescription></DialogHeader>
       <button type="button" disabled={processing} className={`grid min-h-40 w-full place-items-center border-2 border-dashed p-6 text-center transition-colors disabled:cursor-wait disabled:opacity-55 ${dragging ? "border-primary bg-primary/10" : "border-ink bg-muted/50 hover:bg-secondary"}`} onClick={() => inputRef.current?.click()} onDragOver={event => { event.preventDefault(); if (!processing) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={event => { event.preventDefault(); setDragging(false); addFiles([...event.dataTransfer.files]); }}>
         <span><UploadSimple size={32} weight="bold" className="mx-auto text-primary" /><strong className="mt-3 block">Drop screenshots or browse</strong><small className="mt-1 block text-muted-foreground">JPEG, PNG, or WebP · up to 20 MiB</small></span>
       </button>

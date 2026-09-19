@@ -1,0 +1,40 @@
+import { AppError } from "../../http/errors";
+import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
+import type { CaptureRepository } from "../captures/capture.repository";
+import type { CaptureSessionInput, CaptureSessionRepository } from "./capture-session.repository";
+
+export class CaptureSessionService {
+  constructor(private readonly repository: CaptureSessionRepository, private readonly captures: CaptureRepository, private readonly storage: ObjectStorage) {}
+
+  create(input: CaptureSessionInput) { return this.repository.create({ id: crypto.randomUUID(), ...input }); }
+  list() { return this.repository.list(); }
+  async get(id: string) {
+    const session = await this.repository.findById(id);
+    if (!session) throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);
+    return session;
+  }
+  async update(id: string, input: Partial<CaptureSessionInput>) {
+    const session = await this.repository.update(id, input);
+    if (!session) throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);
+    return session;
+  }
+  async createUploadBatch(captureSessionId: string | null, expectedCount: number) {
+    if (captureSessionId && !(await this.repository.findById(captureSessionId))) throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);
+    const id = crypto.randomUUID();
+    await this.repository.createUploadBatch({ id, captureSessionId, expectedCount });
+    return { id, captureSessionId, expectedCount };
+  }
+  async delete(id: string, disposition: "detach" | "delete") {
+    const jobs = await this.repository.delete(id, disposition);
+    if (!jobs) throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);
+    await this.clean(jobs);
+  }
+  private async clean(jobs: Array<{ jobId: string; objectKey: string }>) {
+    const completed: string[] = [];
+    await Promise.all(jobs.map(async (job) => {
+      try { await this.storage.delete(job.objectKey); completed.push(job.jobId); }
+      catch (error) { await this.captures.failDeletionJob(job.jobId, error instanceof Error ? error.message : "Unknown storage error"); }
+    }));
+    await this.captures.completeDeletionJobs(completed);
+  }
+}

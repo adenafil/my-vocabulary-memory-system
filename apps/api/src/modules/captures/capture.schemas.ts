@@ -5,6 +5,7 @@ export const captureListQuerySchema = z.strictObject({
   status: z.enum(captureStatusValues).default("inbox"),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   cursor: z.string().min(1).optional(),
+  captureSessionId: z.union([z.uuid(), z.literal("none")]).optional(),
 });
 
 export const captureIdSchema = z.strictObject({
@@ -28,3 +29,11 @@ export const updateCaptureSchema = z
   .refine((input) => Object.keys(input).length > 0, {
     message: "At least one field is required.",
   });
+
+export const setCaptureSessionSchema = z.strictObject({
+  captureIds: z.array(z.uuid()).min(1).max(200),
+  captureSessionId: z.uuid().nullable(),
+  sourceStrategy: z.enum(["adopt_destination", "preserve_current"]),
+});
+
+export const bulkDeleteCapturesSchema = z.strictObject({ captureIds: z.array(z.uuid()).min(1).max(200) });

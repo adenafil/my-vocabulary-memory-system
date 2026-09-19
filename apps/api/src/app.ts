@@ -15,6 +15,10 @@ import { createTermRoutes } from "./modules/terms/term.routes";
 import type { TermService } from "./modules/terms/term.service";
 import { createCaptureEncounterRoutes, createEncounterRoutes } from "./modules/encounters/encounter.routes";
 import type { EncounterService } from "./modules/encounters/encounter.service";
+import { createCaptureSessionRoutes, createUploadBatchRoutes } from "./modules/capture-sessions/capture-session.routes";
+import type { CaptureSessionService } from "./modules/capture-sessions/capture-session.service";
+import { createPreferenceRoutes } from "./modules/preferences/preference.routes";
+import type { PreferenceRepository } from "./modules/preferences/preference.repository";
 
 export type AppDependencies = {
   config: AppConfig;
@@ -22,6 +26,8 @@ export type AppDependencies = {
   captureService?: CaptureService;
   termService?: TermService;
   encounterService?: EncounterService;
+  captureSessionService?: CaptureSessionService;
+  preferenceRepository?: PreferenceRepository;
   readiness: ReadinessCheck;
   writeLog?: (entry: string) => void;
 };
@@ -39,6 +45,11 @@ export function createApp(dependencies: AppDependencies) {
   if (dependencies.captureService) {
     app.route("/api/v1/captures", createCaptureRoutes(dependencies.captureService));
   }
+  if (dependencies.captureService && dependencies.captureSessionService) {
+    app.route("/api/v1/capture-sessions", createCaptureSessionRoutes(dependencies.captureSessionService, dependencies.captureService));
+    app.route("/api/v1/capture-upload-batches", createUploadBatchRoutes(dependencies.captureSessionService));
+  }
+  if (dependencies.preferenceRepository) app.route("/api/v1/me/preferences", createPreferenceRoutes(dependencies.preferenceRepository));
   if (dependencies.termService) app.route("/api/v1/terms", createTermRoutes(dependencies.termService));
   if (dependencies.encounterService) {
     app.route("/api/v1/captures", createCaptureEncounterRoutes(dependencies.encounterService));

@@ -50,6 +50,27 @@ export class FakeCaptureRepository implements CaptureRepository {
     this.captures.set(id, updated);
     return updated;
   }
+  async setSession(ids: string[], captureSessionId: string | null): Promise<number> {
+    let count = 0;
+    for (const id of ids) {
+      const current = this.captures.get(id);
+      if (current) { this.captures.set(id, { ...current, captureSessionId }); count += 1; }
+    }
+    return count;
+  }
+  async deleteMany(ids: string[]): Promise<Array<{ jobId: string; objectKey: string }>> {
+    const jobs: Array<{ jobId: string; objectKey: string }> = [];
+    for (const id of ids) {
+      const current = this.captures.get(id);
+      if (!current) continue;
+      jobs.push({ jobId: `${id}-display`, objectKey: current.objectKey });
+      if (current.thumbnailObjectKey) jobs.push({ jobId: `${id}-thumbnail`, objectKey: current.thumbnailObjectKey });
+      this.captures.delete(id);
+    }
+    return jobs;
+  }
+  async completeDeletionJobs(): Promise<void> {}
+  async failDeletionJob(): Promise<void> {}
 }
 
 function compareCapturesDescending(first: CaptureWithCuration, second: CaptureWithCuration): number {
@@ -74,5 +95,10 @@ function withEmptyCuration(capture: CaptureRecord): CaptureWithCuration {
     sourceUrl: null,
     encounteredAt: null,
     curatedAt: null,
+    captureSessionId: capture.captureSessionId ?? null,
+    sessionName: null,
+    batchCreatedAt: null,
+    batchPosition: capture.batchPosition ?? null,
+    sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
   };
 }

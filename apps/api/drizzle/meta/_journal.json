@@ -8,6 +8,13 @@
       "when": 1789794656668,
       "tag": "0000_good_fallen_one",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1789809381658,
+      "tag": "0001_serious_silver_sable",
+      "breakpoints": true
     }
   ]
 }
