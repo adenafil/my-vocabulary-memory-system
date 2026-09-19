@@ -27,11 +27,15 @@ Set up a local development environment with these steps:
    bun install
    ```
 
-2. Copy the environment template and replace every placeholder:
+2. Copy the environment template to the repository root and replace every
+   placeholder:
 
    ```sh
    cp .env.example .env
    ```
+
+   Workspace scripts load this root `.env` explicitly, even though Bun runs the
+   API package from `apps/api`.
 
 3. Create a dedicated PostgreSQL database and login role through your approved
    administrative connection. Grant the role only the privileges needed to
