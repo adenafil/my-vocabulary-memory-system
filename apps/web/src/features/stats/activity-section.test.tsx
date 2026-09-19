@@ -26,28 +26,49 @@ function activityPayload(days: number, totals = { uploads: 2, curated: 1, encoun
   return {
     days,
     startDate: "2026-09-13",
-    endDate: "2026-09-19",
+    endDate: "2026-10-12",
     totals,
     buckets: [
-      { date: "2026-09-18", uploads: 2, curated: 1, encounters: 1 },
-      { date: "2026-09-19", uploads: 0, curated: 0, encounters: 2 },
+      { date: "2026-10-11", uploads: 2, curated: 1, encounters: 1 },
+      { date: "2026-10-12", uploads: 0, curated: 0, encounters: 2 },
     ],
   };
 }
 
 describe("activity section", () => {
-  test("renders totals and daily buckets", async () => {
+  test("defaults to the yearly heatmap", async () => {
+    mockedActivity.mockImplementation(async (days: 7 | 30 | 365) => activityPayload(days));
+    renderSection();
+    expect(await screen.findByText("Recent activity")).toBeInTheDocument();
+    await waitFor(() => expect(mockedActivity).toHaveBeenCalledWith(365));
+    expect(screen.getByRole("button", { name: "1y" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByText("6 activity events in the last year")).toBeInTheDocument();
+  });
+
+  test("renders totals and a GitHub-style heatmap", async () => {
     mockedActivity.mockResolvedValue(activityPayload(30));
     renderSection();
     expect(await screen.findByText("Recent activity")).toBeInTheDocument();
-    expect(await screen.findByText("2 uploads · 1 curated · 1 encounters")).toBeInTheDocument();
+    expect(await screen.findByText("6 activity events in the last year")).toBeInTheDocument();
     expect(screen.getByText("Uploads")).toBeInTheDocument();
+    expect(await screen.findByRole("list", { name: "Daily activity" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /Oct 11, 2026: 4 events/ })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /Oct 12, 2026: 2 events/ })).toBeInTheDocument();
+  });
+
+  test("renders a horizontal strip for the 7-day range", async () => {
+    mockedActivity.mockImplementation(async (days: 7 | 30 | 365) => activityPayload(days));
+    renderSection();
+    await userEvent.click(await screen.findByRole("button", { name: "7d" }));
+    await waitFor(() => expect(mockedActivity).toHaveBeenCalledWith(7));
+    expect(await screen.findByText("6 activity events in the last 7 days")).toBeInTheDocument();
+    expect(screen.getByText("Sun")).toBeInTheDocument();
   });
 
   test("shows a calm empty state when there is no activity", async () => {
-    mockedActivity.mockResolvedValue({ days: 7, startDate: "2026-09-13", endDate: "2026-09-19", totals: { uploads: 0, curated: 0, encounters: 0 }, buckets: [] });
+    mockedActivity.mockResolvedValue({ days: 365, startDate: "2025-09-20", endDate: "2026-09-19", totals: { uploads: 0, curated: 0, encounters: 0 }, buckets: [] });
     renderSection();
-    expect(await screen.findByText(/No activity in the last 30 days/)).toBeInTheDocument();
+    expect(await screen.findByText(/No activity in the last year/)).toBeInTheDocument();
   });
 
   test("shows an error state when the activity request fails", async () => {
@@ -56,12 +77,15 @@ describe("activity section", () => {
     expect(await screen.findByText("Activity unavailable")).toBeInTheDocument();
   });
 
-  test("switches between 7-day and 30-day ranges", async () => {
-    mockedActivity.mockImplementation(async (days: 7 | 30) => activityPayload(days));
+  test("switches between yearly, 7-day, and 30-day ranges", async () => {
+    mockedActivity.mockImplementation(async (days: 7 | 30 | 365) => activityPayload(days));
     renderSection();
     await screen.findByText("Recent activity");
-    await waitFor(() => expect(mockedActivity).toHaveBeenCalledWith(30));
+    await waitFor(() => expect(mockedActivity).toHaveBeenCalledWith(365));
     await userEvent.click(screen.getByRole("button", { name: "7d" }));
     await waitFor(() => expect(mockedActivity).toHaveBeenCalledWith(7));
+    await userEvent.click(screen.getByRole("button", { name: "30d" }));
+    await waitFor(() => expect(mockedActivity).toHaveBeenCalledWith(30));
+    expect(await screen.findByText("6 activity events in the last 30 days")).toBeInTheDocument();
   });
 });

@@ -6,5 +6,5 @@ export const statsTermsQuerySchema = z.strictObject({
 });
 
 export const statsActivityQuerySchema = z.strictObject({
-  days: z.coerce.number().int().refine((value) => value === 7 || value === 30, { message: "Days must be 7 or 30." }).default(30),
+  days: z.coerce.number().int().refine((value) => value === 7 || value === 30 || value === 365, { message: "Days must be 7, 30, or 365." }).default(30),
 });

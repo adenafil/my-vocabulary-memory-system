@@ -98,7 +98,7 @@ export class StatsService {
     return sorted.slice(0, limit).map((row) => ({ ...row, recognitionSequence: sequences.get(row.termId) ?? [] }));
   }
 
-  async activity(days: 7 | 30, now = new Date()): Promise<ActivitySummary> {
+  async activity(days: 7 | 30 | 365, now = new Date()): Promise<ActivitySummary> {
     const today = startOfUtcDay(now);
     const start = new Date(today.getTime() - (days - 1) * 24 * 60 * 60 * 1_000);
     const endExclusive = new Date(today.getTime() + 24 * 60 * 60 * 1_000);

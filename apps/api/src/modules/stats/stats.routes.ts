@@ -13,7 +13,7 @@ export function createStatsRoutes(service: StatsService) {
     if (!result.success) return validationErrorResponse(result, context as never);
   }), async (context) => {
     const query = context.req.valid("query");
-    return context.json(await service.activity(query.days as 7 | 30));
+    return context.json(await service.activity(query.days as 7 | 30 | 365));
   });
   routes.get("/terms", requireSession, zValidator("query", statsTermsQuerySchema, (result, context) => {
     if (!result.success) return validationErrorResponse(result, context as never);

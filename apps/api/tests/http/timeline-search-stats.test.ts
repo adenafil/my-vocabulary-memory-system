@@ -265,7 +265,18 @@ describe("timeline, search, and stats API", () => {
 
   test("rejects unsupported activity ranges", async () => {
     expect((await app.request("/api/v1/stats/activity?days=10", { headers: { cookie } })).status).toBe(400);
+    expect((await app.request("/api/v1/stats/activity?days=366", { headers: { cookie } })).status).toBe(400);
     expect((await app.request("/api/v1/stats/activity?days=abc", { headers: { cookie } })).status).toBe(400);
+  });
+
+  test("returns a full year of activity buckets", async () => {
+    const response = await app.request("/api/v1/stats/activity?days=365", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as { days: number; startDate: string; endDate: string; buckets: Array<{ date: string }> };
+    expect(body.days).toBe(365);
+    expect(body.buckets).toHaveLength(365);
+    expect(body.buckets[0]?.date).toBe(body.startDate);
+    expect(body.buckets.at(-1)?.date).toBe(body.endDate);
   });
 
   test("returns zero-filled activity buckets when there is no data", async () => {

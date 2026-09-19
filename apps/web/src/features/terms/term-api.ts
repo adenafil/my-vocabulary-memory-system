@@ -24,7 +24,7 @@ export function getStatsOverview() {
   return api<StatsOverview>("/api/v1/stats/overview");
 }
 
-export function getStatsActivity(days: 7 | 30) {
+export function getStatsActivity(days: 7 | 30 | 365) {
   return api<StatsActivity>(`/api/v1/stats/activity?days=${days}`);
 }
 
