@@ -61,7 +61,10 @@ export function CapturePage() {
   const [pendingStep, setPendingStep] = useState<1 | -1 | null>(null);
   const contextSearch = navFromSession ? `?from=session&sessionId=${navSessionId}` : `?from=inbox&status=${navStatus}`;
   const backTo = navFromSession ? `/sessions/${navSessionId}` : navFromInbox && navStatus !== "inbox" ? `/inbox?status=${navStatus}` : "/inbox";
-  const backLabel = navFromSession ? "Back to session" : "Back to inbox";
+  const goBack = () => {
+    if (typeof window !== "undefined" && typeof window.history.state?.idx === "number" && window.history.state.idx > 0) navigate(-1);
+    else void navigate(backTo);
+  };
   const go = (step: 1 | -1) => {
     if (navIndex < 0) return;
     const target = navItems[navIndex + step];
@@ -120,7 +123,7 @@ export function CapturePage() {
   return <main className="grid min-h-[calc(100dvh-70px)] lg:grid-cols-[minmax(380px,1.03fr)_minmax(520px,0.97fr)]">
     <section className="flex min-h-[55dvh] flex-col bg-ink p-5 text-white lg:sticky lg:top-[70px] lg:h-[calc(100dvh-70px)] lg:p-8 xl:p-12">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button asChild variant="ghost" className="w-fit border-white/30 text-white hover:bg-white/10"><Link to={backTo}><ArrowLeft weight="bold" /> {backLabel}</Link></Button>
+        <Button type="button" variant="ghost" className="w-fit border-white/30 text-white hover:bg-white/10" onClick={goBack}><ArrowLeft weight="bold" /> Back</Button>
         {navEnabled && navIndex >= 0 && <div className="flex items-center gap-2">
           <Button variant="ghost" size="sm" className="border-white/30 text-white hover:bg-white/10" disabled={navIndex <= 0} onClick={() => go(-1)} aria-label="Previous screenshot"><ArrowLeft weight="bold" /></Button>
           <span className="min-w-16 text-center font-mono text-[10px] uppercase tracking-[0.12em] text-white/65">{navIndex + 1} / {navList.hasNextPage ? `${navItems.length}+` : navItems.length}</span>
