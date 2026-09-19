@@ -33,11 +33,13 @@ integrationTest("initial migration enforces domain and authentication constraint
       passwordHash: "argon2id-test-hash",
     });
     await expect(
-      db.insert(schema.users).values({
-        id: crypto.randomUUID(),
-        username: "owner",
-        passwordHash: "another-hash",
-      }),
+      (async () => {
+        await db.insert(schema.users).values({
+          id: crypto.randomUUID(),
+          username: "owner",
+          passwordHash: "another-hash",
+        });
+      })(),
     ).rejects.toBeTruthy();
 
     const captureId = crypto.randomUUID();
@@ -60,11 +62,13 @@ integrationTest("initial migration enforces domain and authentication constraint
       normalizedForm: "shelled out",
     });
     await expect(
-      db.insert(schema.terms).values({
-        id: crypto.randomUUID(),
-        canonicalForm: "SHELLED OUT",
-        normalizedForm: "shelled out",
-      }),
+      (async () => {
+        await db.insert(schema.terms).values({
+          id: crypto.randomUUID(),
+          canonicalForm: "SHELLED OUT",
+          normalizedForm: "shelled out",
+        });
+      })(),
     ).rejects.toBeTruthy();
 
     const encounterId = crypto.randomUUID();

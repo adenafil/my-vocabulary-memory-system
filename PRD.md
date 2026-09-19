@@ -3,8 +3,9 @@
 Dokumen ini mendefinisikan kebutuhan produk untuk aplikasi pribadi yang
 menyimpan screenshot berisi bahasa Inggris, membantu proses kurasi manual, dan
 merekam perkembangan pemahaman terhadap kata atau frasa dari waktu ke waktu.
-Dokumen ini berfokus pada pengalaman produk dan tidak menentukan teknologi,
-arsitektur, atau detail implementasi.
+Dokumen ini berfokus pada pengalaman produk dan mencatat arah teknologi yang
+telah disepakati. Detail model data, kontrak API, deployment, dan implementasi
+akan ditentukan dalam spesifikasi teknis terpisah.
 
 ## Ringkasan produk
 
@@ -95,7 +96,8 @@ Hal-hal berikut tidak termasuk dalam cakupan awal:
 - Menyediakan fitur sosial, berbagi koleksi, atau katalog screenshot publik.
 - Menyediakan sistem spaced repetition yang kompleks.
 - Menilai benar atau salahnya definisi yang ditulis pengguna.
-- Menentukan teknologi, framework, database, atau detail API dalam PRD ini.
+- Menentukan detail model data, kontrak API, atau prosedur deployment dalam PRD
+  ini.
 
 ## Pengguna sasaran
 
@@ -554,6 +556,133 @@ menyimpan dan memulihkan data lebih penting daripada fitur otomatisasi.
 - Produk harus menyediakan jalur pemulihan data jika penyimpanan utama gagal.
 - Pengguna harus dapat mengekspor data personal pada pengembangan berikutnya.
 
+Karena PostgreSQL dikelola sendiri di VPS, backup di luar VPS utama merupakan
+kebutuhan wajib. Backup yang hanya tersimpan pada server yang sama tidak cukup
+untuk melindungi data dari kegagalan server atau disk.
+
+- Backup database harus berjalan secara otomatis dan terjadwal.
+- Backup harus disimpan secara privat di lokasi terpisah dari VPS utama.
+- Beberapa versi backup lama harus dipertahankan untuk menghindari overwrite
+  oleh backup yang rusak.
+- Prosedur restore harus didokumentasikan dan diuji secara berkala.
+- Penggunaan disk dan kegagalan backup harus dapat dipantau.
+- Migration database harus dapat dijalankan secara terkontrol dan dilacak.
+
+## Arah teknologi
+
+Arah teknologi berikut telah dipilih untuk MVP. Keputusan ini menjaga sistem
+tetap ringan, menyediakan kontrol atas data utama, dan tidak mengubah tujuan
+produk yang berfokus pada manual curation.
+
+| Layer | Pilihan | Peran |
+| --- | --- | --- |
+| Runtime dan bahasa | Bun dan TypeScript | Menjalankan API dan menjaga type safety. |
+| API framework | Hono | Menyediakan HTTP API yang ringan. |
+| Database | PostgreSQL di VPS | Menyimpan metadata, term, encounter, dan statistik. |
+| Database access | Drizzle dan Bun SQL | Mengelola schema, migration, dan query PostgreSQL. |
+| Media storage | Private Cloudflare R2 | Menyimpan screenshot dan turunannya. |
+| Authentication | Server-side session | Mengamankan aplikasi single-user. |
+| Frontend | Astro | Menyediakan application shell dan halaman produk. |
+| Hosting aplikasi | VPS | Menjalankan API dan menyajikan frontend. |
+
+### Topologi aplikasi
+
+Frontend dan API direncanakan berjalan pada VPS yang sama agar aplikasi dapat
+menggunakan satu origin. Pendekatan ini menyederhanakan cookie authentication,
+menghindari kebutuhan CORS antara frontend dan API, dan mengurangi bagian
+deployment yang perlu dikelola.
+
+```text
+Browser
+   ↓ HTTPS
+Reverse proxy on VPS
+   ├── Astro frontend
+   └── /api → Bun + Hono
+                   ├── Drizzle + Bun SQL → PostgreSQL
+                   └── Private Cloudflare R2
+```
+
+Hono mendukung beberapa runtime, tetapi portabilitas runtime bukan sasaran MVP.
+API akan dioptimalkan untuk Bun di VPS karena PostgreSQL juga dikelola pada
+infrastruktur tersebut.
+
+### PostgreSQL
+
+PostgreSQL telah tersedia pada VPS dan dapat diakses untuk administrasi dari
+komputer lokal. Detail host, port, dan perintah akses tetap berada dalam catatan
+infrastruktur lokal dan tidak disalin ke PRD.
+
+Konfigurasi database aplikasi harus memenuhi ketentuan berikut:
+
+- API menggunakan database dan role khusus aplikasi.
+- API tidak menggunakan role superuser `postgres` untuk operasi normal.
+- Role aplikasi hanya mendapat hak yang dibutuhkan oleh schema aplikasi.
+- Kredensial database tidak disimpan di source code atau committed file.
+- Koneksi database dari internet dibatasi berdasarkan kebutuhan dan sumber
+  akses.
+- Jika memungkinkan, API terhubung ke PostgreSQL melalui jaringan lokal VPS.
+- Koneksi administratif remote menggunakan kanal terenkripsi dan akses yang
+  dibatasi.
+- Backup database disimpan di luar VPS utama.
+
+### Authentication
+
+Produk menggunakan session yang disimpan di server, bukan Lucia atau custom
+JWT. Lucia tidak digunakan karena package tersebut telah deprecated, sedangkan
+JWT tidak memberikan keuntungan penting untuk aplikasi web single-user dengan
+satu API.
+
+Authentication MVP memiliki batasan berikut:
+
+- Produk menyediakan satu akun tanpa public registration.
+- Password disimpan sebagai password hash yang kuat.
+- Login menghasilkan opaque random session token.
+- Database hanya menyimpan hash dari session token.
+- Browser menerima session melalui cookie `HttpOnly`, `Secure`, dan
+  `SameSite`.
+- Pengguna dapat logout dan mencabut session aktif.
+- OAuth dan social login tidak termasuk dalam scope MVP.
+
+### Frontend
+
+Astro digunakan sebagai frontend dan application shell. Workflow yang sangat
+interaktif, seperti batch upload, inbox, dan curation workspace, dapat memakai
+interactive island yang terisolasi.
+
+- Satu workflow kompleks menggunakan satu application island utama jika
+  komponennya perlu berbagi state.
+- Produk menghindari banyak island kecil yang saling bergantung.
+- Static rendering bukan requirement untuk halaman privat.
+- Frontend dapat dievaluasi ulang jika sebagian besar aplikasi berkembang
+  menjadi satu client-side application besar.
+
+### Media storage
+
+Cloudflare R2 menyimpan screenshot secara privat. PostgreSQL hanya menyimpan
+metadata dan object key, bukan binary image atau temporary access URL.
+
+- Bucket media tidak memiliki public access.
+- Produk menyimpan object key yang stabil di database.
+- Produk membuat temporary access URL ketika media perlu ditampilkan.
+- Temporary URL tidak disimpan sebagai data permanen.
+- Image validation dan compression merupakan bagian dari upload, bukan OCR atau
+  AI processing.
+- Produk dapat membuat thumbnail untuk inbox dan timeline.
+- Original image dapat dihapus setelah turunan tervalidasi jika kebijakan
+  penyimpanan memilih untuk tidak mempertahankannya.
+- Backup database disimpan terpisah dari media operasional jika R2 juga dipakai
+  sebagai lokasi backup.
+
+### Pencarian
+
+Pencarian awal menggunakan kemampuan PostgreSQL tanpa search service tambahan.
+Implementasi dimulai dari kebutuhan term, bentuk aktual, context, translation,
+dan personal note.
+
+Full-text search dan index khusus hanya ditambahkan setelah volume data dan pola
+pencarian menunjukkan kebutuhan nyata. Produk harus mempertimbangkan bahwa data
+pencarian dapat berisi campuran bahasa Inggris dan Indonesia.
+
 ## Pengalaman yang tidak diinginkan
 
 Produk harus menghindari pola yang bertentangan dengan kebiasaan pengguna dan
@@ -724,12 +853,22 @@ nyata menunjukkan kebutuhan untuk mengubahnya.
 - Recognition disimpan sebagai riwayat per encounter.
 - Produk menampilkan statistik untuk refleksi, bukan untuk memberi tekanan.
 - Screenshot disimpan secara privat dan tidak dibagikan kepada publik.
-- Detail teknologi dan arsitektur akan ditentukan dalam dokumen terpisah.
+- API menggunakan Bun, TypeScript, dan Hono.
+- Metadata disimpan di PostgreSQL yang dikelola sendiri pada VPS.
+- Database diakses melalui Drizzle dan Bun SQL.
+- Screenshot disimpan dalam private Cloudflare R2.
+- Authentication menggunakan server-side session, bukan Lucia atau JWT.
+- Frontend menggunakan Astro dan direncanakan berjalan pada VPS yang sama dengan
+  API.
+- Detail implementasi dan operasional akan ditentukan dalam dokumen teknis
+  terpisah.
 
 ## Langkah berikutnya
 
 Setelah PRD ini disetujui, pekerjaan berikutnya adalah menentukan scope MVP
 secara final, menyusun alur layar utama, dan membuat spesifikasi teknis terpisah.
 Spesifikasi teknis tersebut dapat membahas model data, kontrak API, pengelolaan
-media, autentikasi, dan strategi penyimpanan tanpa mengubah tujuan produk yang
-ditetapkan dalam dokumen ini.
+media, autentikasi, migration, deployment, backup, dan restore tanpa mengubah
+tujuan produk yang ditetapkan dalam dokumen ini. Sebelum API terhubung ke
+PostgreSQL, siapkan database dan role khusus aplikasi serta batasi akses remote
+yang saat ini digunakan untuk administrasi.
