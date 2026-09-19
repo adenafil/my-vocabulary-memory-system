@@ -1,0 +1,89 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: "Space Grotesk", "Aptos", "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", "Cascadia Mono", monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ink: var(--ink);
+  --shadow-hard-sm: 2px 2px 0 var(--ink);
+  --shadow-hard: 4px 4px 0 var(--ink);
+  --shadow-hard-lg: 6px 6px 0 var(--ink);
+  --shadow-hard-xl: 10px 10px 0 color-mix(in oklab, var(--ink) 90%, transparent);
+}
+
+:root {
+  color-scheme: light;
+  --background: oklch(95.9% 0.012 95);
+  --foreground: oklch(19% 0.025 264);
+  --card: oklch(99% 0.005 95);
+  --card-foreground: var(--foreground);
+  --popover: oklch(99% 0.005 95);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(54% 0.225 263);
+  --primary-foreground: oklch(98% 0.01 95);
+  --secondary: oklch(88% 0.035 255);
+  --muted: oklch(89% 0.014 95);
+  --muted-foreground: oklch(43% 0.025 260);
+  --destructive: oklch(55% 0.22 27);
+  --border: oklch(27% 0.025 264);
+  --input: oklch(99% 0.005 95);
+  --ring: var(--primary);
+  --ink: oklch(16% 0.025 264);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(17% 0.02 264);
+  --foreground: oklch(94% 0.012 95);
+  --card: oklch(22% 0.025 264);
+  --card-foreground: var(--foreground);
+  --popover: oklch(22% 0.025 264);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(68% 0.19 260);
+  --primary-foreground: oklch(14% 0.025 264);
+  --secondary: oklch(30% 0.05 260);
+  --muted: oklch(27% 0.02 264);
+  --muted-foreground: oklch(73% 0.02 95);
+  --destructive: oklch(65% 0.2 27);
+  --border: oklch(82% 0.015 95);
+  --input: oklch(21% 0.025 264);
+  --ink: oklch(7% 0.02 264);
+}
+
+* { border-color: var(--border); }
+html { background: var(--background); color: var(--foreground); font-family: var(--font-sans); }
+body { margin: 0; min-width: 320px; min-height: 100dvh; background: var(--background); }
+button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+::selection { background: var(--primary); color: var(--primary-foreground); }
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: var(--muted); }
+::-webkit-scrollbar-thumb { border: 2px solid var(--muted); background: var(--primary); }
+
+.paper-grid {
+  background-color: var(--background);
+  background-image: radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--foreground) 13%, transparent) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

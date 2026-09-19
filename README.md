@@ -3,7 +3,7 @@
 This repository contains a private, single-user vocabulary memory system. The
 current implementation provides a Bun workspace, a Hono API, PostgreSQL
 migrations, server-side session authentication, private Cloudflare R2 storage,
-capture upload and curation, terms and encounters, and an Astro web interface.
+capture upload and curation, terms and encounters, and a Vite/React web interface.
 
 ## Requirements
 
@@ -67,7 +67,7 @@ Set up a local development environment with these steps:
    bun run dev
    ```
 
-The web application runs at `http://localhost:4321`, and its development server
+The React application runs at `http://localhost:4321`, and its Vite development server
 proxies API requests to `http://localhost:3000`. The liveness endpoint is
 `GET /health/live`. The readiness endpoint is
 `GET /health/ready`; it verifies PostgreSQL without uploading an R2 object.
@@ -173,7 +173,7 @@ contain only metadata and private object keys; they don't contain image bytes.
 
 Before production use, complete these operational controls:
 
-- Terminate HTTPS at a reverse proxy on the same origin as the future frontend.
+- Terminate HTTPS for the VPS API origin and keep Bun's listener private.
 - Run the API under a service manager with automatic restart and graceful stop.
 - Restrict PostgreSQL with a firewall and `pg_hba.conf`, or use an SSH tunnel
   for approved remote administration.
@@ -183,10 +183,29 @@ Before production use, complete these operational controls:
 
 ## Web workflow
 
-The Astro interface supports login, concurrent multi-file upload, capture
-filtering, draft curation, explicit status changes, term search and creation,
-and encounter creation or removal. Open a capture from the inbox to add its
-context and connect it to canonical terms.
+The React interface uses Tailwind CSS and shadcn/ui components with a restrained
+neobrutalist visual system. It supports login, concurrent multi-file upload,
+capture filtering, draft curation, explicit status changes, term search and
+creation, and encounter creation or removal. Open a capture from the inbox to
+add its context and connect it to canonical terms.
+
+## Deploy the frontend to Cloudflare Pages
+
+Create a Cloudflare Pages project with `apps/web` as its root directory. Use
+`bun run build` as the build command and `dist` as the output directory. The
+checked-in `_redirects` file serves `index.html` for direct visits to React
+routes such as `/captures/:captureId`.
+
+Set `API_ORIGIN` in the Pages production and preview environments to the HTTPS
+origin of the Hono API on the VPS, for example `https://api-origin.example.com`.
+Do not prefix the value with credentials or include a path. The Pages Function
+under `apps/web/functions/api/` streams same-origin `/api/*` requests to that
+origin, including multipart uploads and `Set-Cookie` responses. `API_ORIGIN`
+remains server-side and is not included in the browser bundle.
+
+For production, expose the API through an HTTPS reverse proxy or Cloudflare
+Tunnel. Keep Bun's port `3000` private. The browser only communicates with the
+Pages domain; the Pages Function communicates with the private API origin.
 
 ## Next steps
 

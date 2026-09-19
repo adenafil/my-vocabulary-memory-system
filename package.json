@@ -12,7 +12,7 @@
     "start": "bun --filter @vocabulary-memory/api start",
     "typecheck": "bun --filter '*' typecheck",
     "build": "bun --filter @vocabulary-memory/web build",
-    "test": "bun --filter @vocabulary-memory/api test",
+    "test": "bun --filter '*' test",
     "test:integration": "bun --filter @vocabulary-memory/api test:integration",
     "db:generate": "bun --filter @vocabulary-memory/api db:generate",
     "db:migrate": "bun --filter @vocabulary-memory/api db:migrate",

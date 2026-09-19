@@ -1,0 +1,83 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { ArrowLeft, CheckCircle, FloppyDisk, ImageBroken, LinkSimple, NotePencil } from "@phosphor-icons/react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { Link, useBlocker, useParams } from "react-router";
+import { toast } from "sonner";
+import { z } from "zod";
+import { Alert } from "@/components/ui/alert";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { getCapture, updateCapture } from "@/features/captures/capture-api";
+import { EncounterList } from "@/features/terms/encounter-list";
+import { TermDialog } from "@/features/terms/term-dialog";
+import { emptyToNull, formatDate } from "@/lib/utils";
+import type { CaptureStatus } from "@/types/api";
+
+const formSchema = z.object({ contextText: z.string().max(10_000), translation: z.string().max(10_000), personalNote: z.string().max(10_000), sourceType: z.string().max(100), sourceTitle: z.string().max(500), sourceDetail: z.string().max(1_000), sourceUrl: z.union([z.literal(""), z.url("Enter a valid URL.")]), encounteredAt: z.string() });
+type FormValues = z.infer<typeof formSchema>;
+
+export function CapturePage() {
+  const { captureId = "" } = useParams();
+  const queryClient = useQueryClient();
+  const captureQuery = useQuery({ queryKey: ["capture", captureId], queryFn: () => getCapture(captureId), enabled: Boolean(captureId) });
+  const form = useForm<FormValues>({ resolver: zodResolver(formSchema), defaultValues: { contextText: "", translation: "", personalNote: "", sourceType: "", sourceTitle: "", sourceDetail: "", sourceUrl: "", encounteredAt: "" } });
+  const capture = captureQuery.data?.capture;
+  useEffect(() => { if (!capture) return; form.reset({ contextText: capture.contextText ?? "", translation: capture.translation ?? "", personalNote: capture.personalNote ?? "", sourceType: capture.sourceType ?? "", sourceTitle: capture.sourceTitle ?? "", sourceDetail: capture.sourceDetail ?? "", sourceUrl: capture.sourceUrl ?? "", encounteredAt: capture.encounteredAt ? capture.encounteredAt.slice(0, 16) : "" }); }, [capture, form]);
+  useEffect(() => { const onBeforeUnload = (event: BeforeUnloadEvent) => { if (form.formState.isDirty) event.preventDefault(); }; window.addEventListener("beforeunload", onBeforeUnload); return () => window.removeEventListener("beforeunload", onBeforeUnload); }, [form.formState.isDirty]);
+  const blocker = useBlocker(form.formState.isDirty);
+
+  const mutation = useMutation({
+    mutationFn: ({ values, status }: { values: FormValues; status?: CaptureStatus }) => updateCapture(captureId, {
+      ...(status ? { status } : {}), contextText: emptyToNull(values.contextText), translation: emptyToNull(values.translation), personalNote: emptyToNull(values.personalNote), sourceType: emptyToNull(values.sourceType), sourceTitle: emptyToNull(values.sourceTitle), sourceDetail: emptyToNull(values.sourceDetail), sourceUrl: emptyToNull(values.sourceUrl), encounteredAt: values.encounteredAt ? new Date(values.encounteredAt).toISOString() : null,
+    }),
+    onSuccess: async (_, variables) => { await queryClient.invalidateQueries({ queryKey: ["capture", captureId] }); await queryClient.invalidateQueries({ queryKey: ["captures"] }); form.reset(form.getValues()); toast.success(variables.status === "curated" ? "Capture marked as curated." : "Capture saved."); },
+  });
+  const statusMutation = useMutation({
+    mutationFn: (status: CaptureStatus) => updateCapture(captureId, { status }),
+    onSuccess: async data => {
+      queryClient.setQueryData(["capture", captureId], current => {
+        const cached = current as { capture: typeof capture } | undefined;
+        return cached?.capture ? { capture: { ...cached.capture, ...data.capture, encounters: cached.capture.encounters, ...(cached.capture.imageUrl ? { imageUrl: cached.capture.imageUrl } : {}) } } : current;
+      });
+      await queryClient.invalidateQueries({ queryKey: ["captures"] });
+      toast.success("Status updated. Your unsaved fields are still here.");
+    },
+  });
+
+  if (captureQuery.isPending) return <main className="grid min-h-[calc(100dvh-70px)] lg:grid-cols-2"><Skeleton className="min-h-[55dvh]" /><div className="space-y-6 p-8"><Skeleton className="h-16 w-3/4" /><Skeleton className="h-32" /><Skeleton className="h-32" /></div></main>;
+  if (captureQuery.isError || !capture) return <main className="mx-auto max-w-3xl p-8"><Alert>{captureQuery.error?.message ?? "Capture not found."}</Alert></main>;
+
+  return <main className="grid min-h-[calc(100dvh-70px)] lg:grid-cols-[minmax(380px,1.03fr)_minmax(520px,0.97fr)]">
+    <section className="flex min-h-[55dvh] flex-col bg-ink p-5 text-white lg:sticky lg:top-[70px] lg:h-[calc(100dvh-70px)] lg:p-8 xl:p-12">
+      <Button asChild variant="ghost" className="w-fit border-white/30 text-white hover:bg-white/10"><Link to="/inbox"><ArrowLeft weight="bold" /> Back to inbox</Link></Button>
+      <div className="grid min-h-0 flex-1 place-items-center py-6">{capture.imageUrl ? <img src={capture.imageUrl} alt="Screenshot being curated" className="max-h-full max-w-full border-2 border-white/30 object-contain shadow-[10px_10px_0_rgba(255,255,255,0.12)]" /> : <ImageBroken size={52} className="text-white/45" />}</div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/25 pt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-white/65"><span>{formatDate(capture.uploadedAt, { dateStyle: "medium", timeStyle: "short" })}</span><span>{form.formState.isDirty ? "Unsaved changes" : "All changes saved"}</span></div>
+    </section>
+    <section className="p-5 pb-28 md:p-9 md:pb-32 xl:p-14">
+      <header className="flex flex-col gap-6 border-b-2 border-ink pb-8 sm:flex-row sm:items-start sm:justify-between"><div><p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-primary">Curate / capture</p><h1 className="mt-3 text-[clamp(2.5rem,5vw,4.6rem)] font-black leading-[0.92] tracking-[-0.04em]">What happened here?</h1></div><div className="min-w-40"><Label>Status</Label><Select value={capture.status} onValueChange={value => statusMutation.mutate(value as CaptureStatus)} disabled={statusMutation.isPending}><SelectTrigger className="mt-2"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="inbox">Inbox</SelectItem><SelectItem value="in_progress">In progress</SelectItem><SelectItem value="curated">Curated</SelectItem><SelectItem value="archived">Archived</SelectItem></SelectContent></Select></div></header>
+      <form className="grid gap-6 py-9 sm:grid-cols-2" onSubmit={form.handleSubmit(values => mutation.mutate({ values }))}>
+        <div className="space-y-2 sm:col-span-2"><Label htmlFor="contextText">Context</Label><Textarea id="contextText" placeholder="The sentence or surrounding dialogue" {...form.register("contextText")} /></div>
+        <div className="space-y-2 sm:col-span-2"><Label htmlFor="translation">Translation</Label><Textarea id="translation" placeholder="Your translation, in your own words" {...form.register("translation")} /></div>
+        <div className="space-y-2"><Label htmlFor="sourceType">Source type</Label><Input id="sourceType" placeholder="Film, article, conversation…" {...form.register("sourceType")} /></div>
+        <div className="space-y-2"><Label htmlFor="sourceTitle">Source title</Label><Input id="sourceTitle" {...form.register("sourceTitle")} /></div>
+        <div className="space-y-2"><Label htmlFor="sourceDetail">Source detail</Label><Input id="sourceDetail" placeholder="Episode, timestamp, chapter…" {...form.register("sourceDetail")} /></div>
+        <div className="space-y-2"><Label htmlFor="encounteredAt">Encountered at</Label><Input id="encounteredAt" type="datetime-local" {...form.register("encounteredAt")} /></div>
+        <div className="space-y-2 sm:col-span-2"><Label htmlFor="sourceUrl">Source URL</Label><div className="relative"><LinkSimple className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="sourceUrl" type="url" className="pl-10" placeholder="https://…" {...form.register("sourceUrl")} /></div>{form.formState.errors.sourceUrl && <p className="text-sm font-semibold text-destructive">{form.formState.errors.sourceUrl.message}</p>}</div>
+        <div className="space-y-2 sm:col-span-2"><Label htmlFor="personalNote">Personal note</Label><Textarea id="personalNote" {...form.register("personalNote")} /></div>
+        {mutation.isError && <Alert className="sm:col-span-2">{mutation.error.message}</Alert>}
+        <div className="flex flex-col-reverse gap-3 sm:col-span-2 sm:flex-row sm:justify-end"><Button type="submit" variant="secondary" disabled={mutation.isPending}><FloppyDisk weight="bold" /> Save without changing status</Button><Button type="button" disabled={mutation.isPending} onClick={form.handleSubmit(values => mutation.mutate({ values, status: "curated" }))}><CheckCircle weight="bold" /> Mark curated</Button></div>
+      </form>
+      <section className="border-t-2 border-ink pt-9"><div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-end"><div><div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-primary"><NotePencil weight="bold" /> Terms in this moment</div><h2 className="mt-2 text-3xl font-black tracking-[-0.035em]">Language worth keeping.</h2><p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">Link this moment to a canonical term while preserving the exact form and meaning you encountered.</p></div><TermDialog captureId={captureId} /></div><div className="mt-7"><EncounterList captureId={captureId} encounters={capture.encounters ?? []} /></div></section>
+      <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between border-t-2 border-ink bg-background px-4 py-3 lg:left-[50.75%] lg:px-8"><span className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{form.formState.isDirty ? "Draft has unsaved changes" : `Last saved ${formatDate(capture.updatedAt, { timeStyle: "short" })}`}</span><Button size="sm" disabled={!form.formState.isDirty || mutation.isPending} onClick={form.handleSubmit(values => mutation.mutate({ values }))}><FloppyDisk /> Save</Button></div>
+    </section>
+    <AlertDialog open={blocker.state === "blocked"}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Leave with unsaved changes?</AlertDialogTitle><AlertDialogDescription>Your edits to this capture have not been saved. Leaving now will discard them.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel onClick={() => blocker.reset?.()}>Keep editing</AlertDialogCancel><AlertDialogAction onClick={() => blocker.proceed?.()}>Discard and leave</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+  </main>;
+}

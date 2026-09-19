@@ -1,0 +1,18 @@
+import { lazy, Suspense, type ReactNode } from "react";
+import { Navigate, createBrowserRouter } from "react-router";
+import { AppShell } from "@/components/shell/app-shell";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorPage } from "./error-page";
+import { ProtectedRoute } from "./protected-route";
+
+const LoginPage = lazy(() => import("@/pages/login-page").then(module => ({ default: module.LoginPage })));
+const InboxPage = lazy(() => import("@/pages/inbox-page").then(module => ({ default: module.InboxPage })));
+const CapturePage = lazy(() => import("@/pages/capture-page").then(module => ({ default: module.CapturePage })));
+const pending = <div className="grid min-h-[calc(100dvh-70px)] place-items-center"><div className="w-64 space-y-4"><Skeleton className="h-12" /><Skeleton className="h-4 w-4/5" /></div></div>;
+const suspended = (page: ReactNode) => <Suspense fallback={pending}>{page}</Suspense>;
+
+export const router = createBrowserRouter([
+  { path: "/login", element: suspended(<LoginPage />), errorElement: <ErrorPage /> },
+  { Component: ProtectedRoute, errorElement: <ErrorPage />, children: [{ Component: AppShell, children: [{ index: true, element: <Navigate to="/inbox" replace /> }, { path: "inbox", element: suspended(<InboxPage />) }, { path: "captures/:captureId", element: suspended(<CapturePage />) }] }] },
+  { path: "*", element: <ErrorPage notFound /> },
+]);
