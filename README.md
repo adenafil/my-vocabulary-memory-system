@@ -209,6 +209,45 @@ Before production use, complete these operational controls:
 - Monitor API readiness, PostgreSQL health, disk space, and backup jobs.
 - Test database and R2 recovery before relying on the system as the only copy.
 
+## Deploy the API to the VPS
+
+The API runs on the VPS as the dedicated `wordkeep` user on
+`127.0.0.1:3100` (port `3000` is taken by another app on this host).
+Production layout:
+
+- Code: `/opt/wordkeep` (cloned via the read-only `wordkeep-vps-read`
+  GitHub deploy key, tracking `origin/main`).
+- Environment: `/etc/wordkeep/api.env` (`root:wordkeep`, `640`), symlinked
+  from `/opt/wordkeep/.env` so `bun --env-file=../../.env` resolves it.
+- Service: `wordkeep-api.service` (systemd, auto-restart, enabled at boot).
+  Logs: `/var/log/wordkeep/api.out.log` and `api.err.log`.
+- CI deploys with its own SSH key (`DEPLOY_*` GitHub secrets) and may only
+  run `sudo /usr/bin/systemctl restart wordkeep-api.service`.
+
+`GET http://127.0.0.1:3100/health/ready` must return `{"status":"ready"}`
+after every deploy. The port is never exposed publicly; Cloudflare Tunnel
+routes `https://api.wordkeep.my.id` to it.
+
+### CI/CD
+
+`.github/workflows/ci.yml` runs on every pull request and push to `main`
+with Bun `1.4.0`:
+
+```text
+bun install --frozen-lockfile
+bun run typecheck
+bun run test
+bun run build
+```
+
+Pushes to `main` continue to the `deploy-api` job (`production`
+environment), which pulls `main` on the VPS, reinstalls, runs
+`bun run db:migrate`, restarts the service, and checks `/health/ready`.
+
+Required GitHub secrets: `DEPLOY_HOST`, `DEPLOY_PORT`, `DEPLOY_USER`,
+`DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`. Database and R2 credentials live
+only in `/etc/wordkeep/api.env` on the VPS, never in GitHub Actions.
+
 ## Web workflow
 
 The React interface uses Tailwind CSS and shadcn/ui components with a restrained
@@ -243,15 +282,16 @@ Create a Cloudflare Pages project with `apps/web` as its root directory. Use
 checked-in `_redirects` file serves `index.html` for direct visits to React
 routes such as `/captures/:captureId`.
 
-Set `API_ORIGIN` in the Pages production and preview environments to the HTTPS
-origin of the Hono API on the VPS, for example `https://api-origin.example.com`.
-Do not prefix the value with credentials or include a path. The Pages Function
+Set `API_ORIGIN` in the Pages production and preview environments to
+`https://api.wordkeep.my.id`. Do not prefix the value with credentials or
+include a path. The Pages Function
 under `apps/web/functions/api/` streams same-origin `/api/*` requests to that
 origin, including multipart uploads and `Set-Cookie` responses. `API_ORIGIN`
 remains server-side and is not included in the browser bundle.
 
-For production, expose the API through an HTTPS reverse proxy or Cloudflare
-Tunnel. Keep Bun's port `3000` private. The browser only communicates with the
+For production, the API is exposed through the existing Cloudflare Tunnel
+(`api.wordkeep.my.id` → `http://127.0.0.1:3100`). Keep Bun's port private.
+The browser only communicates with the
 Pages domain; the Pages Function communicates with the private API origin.
 
 Attach the `wordkeep.my.id` custom domain to the Pages project so the PWA,
