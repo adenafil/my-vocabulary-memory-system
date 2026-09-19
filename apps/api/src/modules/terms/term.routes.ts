@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
-import { createTermSchema, termDetailQuerySchema, termIdSchema, termSearchSchema } from "./term.schemas";
+import { createTermSchema, termDetailQuerySchema, termIdSchema, termSearchSchema, updateTermSchema } from "./term.schemas";
 import type { TermService } from "./term.service";
 
 export function createTermRoutes(service: TermService) {
@@ -18,6 +18,11 @@ export function createTermRoutes(service: TermService) {
   routes.post("/", zValidator("json", createTermSchema, (result, context) => {
     if (!result.success) return validationErrorResponse(result, context as never);
   }), async (context) => context.json({ term: await service.create(context.req.valid("json")) }, 201));
+  routes.patch("/:termId", zValidator("param", termIdSchema, (result, context) => {
+    if (!result.success) return validationErrorResponse(result, context as never);
+  }), zValidator("json", updateTermSchema, (result, context) => {
+    if (!result.success) return validationErrorResponse(result, context as never);
+  }), async (context) => context.json({ term: await service.update(context.req.valid("param").termId, context.req.valid("json")) }));
   routes.get("/:termId", zValidator("param", termIdSchema, (result, context) => {
     if (!result.success) return validationErrorResponse(result, context as never);
   }), zValidator("query", termDetailQuerySchema, (result, context) => {

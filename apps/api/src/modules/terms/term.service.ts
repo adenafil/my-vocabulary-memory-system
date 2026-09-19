@@ -39,6 +39,25 @@ export class TermService {
     return term;
   }
 
+  async update(id: string, input: { canonicalForm?: string | undefined; partOfSpeech?: string | null | undefined; generalNote?: string | null | undefined }) {
+    const current = await this.getById(id);
+    const canonicalForm = input.canonicalForm !== undefined ? input.canonicalForm.trim() : current.canonicalForm;
+    const normalizedForm = normalizeTerm(canonicalForm);
+    const partOfSpeech = input.partOfSpeech !== undefined ? normalizePartOfSpeech(input.partOfSpeech) : current.partOfSpeech;
+    const clash = await this.repository.findByNormalizedFormAndPos(normalizedForm, partOfSpeech);
+    if (clash && clash.id !== id) {
+      throw new AppError("TERM_ALREADY_EXISTS", "Another term with this form and part of speech already exists.", 409);
+    }
+    const updated = await this.repository.update(id, {
+      canonicalForm,
+      normalizedForm,
+      partOfSpeech,
+      ...(input.generalNote !== undefined ? { generalNote: input.generalNote } : {}),
+    });
+    if (!updated) throw new AppError("TERM_NOT_FOUND", "Term was not found.", 404);
+    return updated;
+  }
+
   async getDetail(id: string, order: EncounterSortOrder = "asc") {
     if (!this.detail) throw new AppError("TERM_TIMELINE_UNAVAILABLE", "Term timelines are not available.", 500);
     const term = await this.getById(id);

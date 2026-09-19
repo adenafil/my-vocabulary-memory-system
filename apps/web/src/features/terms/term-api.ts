@@ -28,6 +28,10 @@ export function createTerm(input: { canonicalForm: string; partOfSpeech: string 
   return api<{ term: Term }>("/api/v1/terms", { method: "POST", body: JSON.stringify(input) });
 }
 
+export function updateTerm(id: string, input: { canonicalForm?: string; partOfSpeech?: string | null; generalNote?: string | null }) {
+  return api<{ term: Term }>(`/api/v1/terms/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+}
+
 export function createEncounter(captureId: string, input: { termId: string; surfaceForm: string | null; meaningInContext: string | null; recognition: Recognition | null; note: string | null }) {
   return api<{ encounter: Encounter }>(`/api/v1/captures/${captureId}/encounters`, { method: "POST", body: JSON.stringify(input) });
 }

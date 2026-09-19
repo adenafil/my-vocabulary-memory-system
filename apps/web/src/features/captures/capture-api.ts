@@ -8,6 +8,10 @@ export function listCaptures(input: { status: CaptureStatus; cursor?: string; ca
   return api<{ captures: Capture[]; nextCursor: string | null }>(`/api/v1/captures?${query}`);
 }
 
+export function getCaptureCounts() {
+  return api<{ total: number; byStatus: Record<CaptureStatus, number> }>("/api/v1/captures/counts");
+}
+
 export function listSessionCaptures(input: { sessionId: string; status?: CaptureStatus | "all"; cursor?: string }) {
   const query = new URLSearchParams({ status: input.status ?? "all", limit: "20" });
   if (input.cursor) query.set("cursor", input.cursor);

@@ -24,7 +24,7 @@ const schema = z.object({
   recognition: z.enum(["not_assessed", "unknown", "familiar", "uncertain", "known"]),
   note: z.string().max(10_000),
 });
-const partOfSpeechOptions = ["noun", "pronoun", "verb", "adjective", "adverb", "preposition", "conjunction", "interjection", "determiner", "phrasal verb"] as const;
+export const partOfSpeechOptions = ["noun", "pronoun", "verb", "adjective", "adverb", "preposition", "conjunction", "interjection", "determiner", "phrasal verb"] as const;
 type Values = z.infer<typeof schema>;
 
 export function TermDialog({ captureId }: { captureId: string }) {

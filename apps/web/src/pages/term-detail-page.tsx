@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
+import { TermEditDialog } from "@/features/terms/term-edit-dialog";
 import { getTermDetail } from "@/features/terms/term-api";
 import { formatDate } from "@/lib/utils";
 
@@ -21,7 +22,7 @@ export function TermDetailPage() {
 
   const value = detail.data;
   return <main className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
-    <Button asChild variant="ghost"><Link to="/terms"><ArrowLeft /> Terms</Link></Button>
+    <div className="flex items-center justify-between gap-3"><Button asChild variant="ghost"><Link to="/terms"><ArrowLeft /> Terms</Link></Button><TermEditDialog term={value.term} /></div>
     <header className="mt-6 border-b-2 border-ink pb-8">
       <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-primary">Term timeline / {value.encounterCount} encounter{value.encounterCount === 1 ? "" : "s"}</p>
       <h1 className="mt-3 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{value.term.canonicalForm}</h1>

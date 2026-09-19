@@ -18,6 +18,7 @@ class FakeTermRepository implements TermRepository {
   async create(input: NewTerm) { const record = { ...input, partOfSpeech: input.partOfSpeech ?? "", generalNote: input.generalNote ?? null, createdAt: new Date(), updatedAt: new Date() } as TermRecord; this.terms.set(record.id, record); return record; }
   async findById(id: string) { return this.terms.get(id) ?? null; }
   async findByNormalizedFormAndPos(form: string, partOfSpeech: string) { return [...this.terms.values()].find(term => term.normalizedForm === form && term.partOfSpeech === partOfSpeech) ?? null; }
+  async update(id: string, input: Partial<TermRecord>) { const current = this.terms.get(id); if (!current) return null; const updated = { ...current, ...input, updatedAt: new Date() }; this.terms.set(id, updated); return updated; }
   async search(query: string, limit: number) { return [...this.terms.values()].filter(term => term.normalizedForm.includes(query)).slice(0, limit); }
 }
 
@@ -94,5 +95,17 @@ describe("curation API", () => {
     const { term } = await adjective.json() as { term: TermRecord };
     expect(term.normalizedForm).toBe("light");
     expect(term.partOfSpeech).toBe("adjective");
+  });
+
+  test("updates a term and rejects a move onto an existing form and part of speech", async () => {
+    const noun = await (await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "light", partOfSpeech: "noun" }) })).json() as { term: TermRecord };
+    const adjective = await (await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "light", partOfSpeech: "adjective" }) })).json() as { term: TermRecord };
+    const renamed = await app.request(`/api/v1/terms/${noun.term.id}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ generalNote: "Not heavy." }) });
+    expect(renamed.status).toBe(200);
+    expect(await renamed.json()).toMatchObject({ term: { generalNote: "Not heavy." } });
+    const clash = await app.request(`/api/v1/terms/${noun.term.id}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ partOfSpeech: "adjective" }) });
+    expect(clash.status).toBe(409);
+    expect((await app.request(`/api/v1/terms/${crypto.randomUUID()}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ generalNote: "Missing." }) })).status).toBe(404);
+    expect((await app.request(`/api/v1/terms/${adjective.term.id}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({}) })).status).toBe(400);
   });
 });

@@ -9,6 +9,7 @@ export interface TermRepository {
   create(input: NewTerm): Promise<TermRecord>;
   findById(id: string): Promise<TermRecord | null>;
   findByNormalizedFormAndPos(normalizedForm: string, partOfSpeech: string): Promise<TermRecord | null>;
+  update(id: string, input: Partial<Pick<TermRecord, "canonicalForm" | "normalizedForm" | "partOfSpeech" | "generalNote">>): Promise<TermRecord | null>;
   search(query: string, limit: number): Promise<TermRecord[]>;
 }
 
@@ -23,6 +24,15 @@ export class DrizzleTermRepository implements TermRepository {
 
   async findById(id: string): Promise<TermRecord | null> {
     const [record] = await this.db.select().from(terms).where(eq(terms.id, id)).limit(1);
+    return record ?? null;
+  }
+
+  async update(id: string, input: Partial<Pick<TermRecord, "canonicalForm" | "normalizedForm" | "partOfSpeech" | "generalNote">>): Promise<TermRecord | null> {
+    const [record] = await this.db
+      .update(terms)
+      .set({ ...input, updatedAt: new Date() })
+      .where(eq(terms.id, id))
+      .returning();
     return record ?? null;
   }
 

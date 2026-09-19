@@ -1,5 +1,5 @@
 import { Trash, Tray } from "@phosphor-icons/react";
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { Alert } from "@/components/ui/alert";
@@ -7,7 +7,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { deleteCaptures, listCaptures } from "@/features/captures/capture-api";
+import { deleteCaptures, getCaptureCounts, listCaptures } from "@/features/captures/capture-api";
 import { CaptureTile } from "@/features/captures/capture-tile";
 import { UploadQueue } from "@/features/captures/upload-queue";
 import type { CaptureStatus } from "@/types/api";
@@ -21,15 +21,16 @@ export function InboxPage() {
   const status: CaptureStatus = statuses.some(item => item.value === rawStatus) ? rawStatus as CaptureStatus : "inbox";
   const captures = useInfiniteQuery({ queryKey: ["captures", status], queryFn: ({ pageParam }) => listCaptures({ status, ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined });
   const items = captures.data?.pages.flatMap(page => page.captures) ?? [];
-  const deletion = useMutation({ mutationFn: () => deleteCaptures(selected), onSuccess: async () => { setSelected([]); setSelecting(false); setConfirmDelete(false); await Promise.all([client.invalidateQueries({ queryKey: ["captures"] }), client.invalidateQueries({ queryKey: ["sessions"] })]); } });
+  const counts = useQuery({ queryKey: ["capture-counts"], queryFn: getCaptureCounts, staleTime: 30_000 });
+  const deletion = useMutation({ mutationFn: () => deleteCaptures(selected), onSuccess: async () => { setSelected([]); setSelecting(false); setConfirmDelete(false); await Promise.all([client.invalidateQueries({ queryKey: ["captures"] }), client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["capture-counts"] })]); } });
 
   return <main className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <section className="flex flex-col gap-6 border-b-2 border-ink pb-8 md:flex-row md:items-end md:justify-between md:gap-8 md:pb-9">
-      <div className="min-w-0"><p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-primary">Capture inbox / {String(items.length).padStart(2, "0")}</p><h1 className="mt-3 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em] md:max-w-[11ch] md:text-[clamp(3rem,7vw,6rem)] md:leading-[0.9]">Words arrive with baggage.</h1><p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base md:mt-6">Keep the screenshot first. Return when you have the attention to record why the language mattered.</p></div>
+      <div className="min-w-0"><p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-primary">Capture inbox / {counts.data ? `${counts.data.byStatus[status]} total · ${items.length} loaded` : `${String(items.length).padStart(2, "0")} loaded`}</p><h1 className="mt-3 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em] md:max-w-[11ch] md:text-[clamp(3rem,7vw,6rem)] md:leading-[0.9]">Words arrive with baggage.</h1><p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base md:mt-6">Keep the screenshot first. Return when you have the attention to record why the language mattered.</p></div>
       <div className="w-full md:w-auto md:shrink-0"><UploadQueue /></div>
     </section>
     <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between md:py-7">
-      <Tabs value={status} onValueChange={value => setParams(value === "inbox" ? {} : { status: value })} className="w-full sm:w-auto"><TabsList className="flex w-full sm:inline-flex sm:w-auto">{statuses.map(item => <TabsTrigger key={item.value} value={item.value} className="flex-1 sm:flex-none">{item.label}</TabsTrigger>)}</TabsList></Tabs>
+      <Tabs value={status} onValueChange={value => setParams(value === "inbox" ? {} : { status: value })} className="w-full sm:w-auto"><TabsList className="flex w-full sm:inline-flex sm:w-auto">{statuses.map(item => <TabsTrigger key={item.value} value={item.value} className="flex-1 sm:flex-none">{item.label}{counts.data ? ` · ${counts.data.byStatus[item.value]}` : ""}</TabsTrigger>)}</TabsList></Tabs>
       <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">{selecting && selected.length > 0 && <Button variant="destructive" className="w-full sm:w-auto" onClick={() => setConfirmDelete(true)}><Trash /> Delete {selected.length}</Button>}<Button variant="secondary" className="w-full sm:w-auto" onClick={() => { setSelecting(value => !value); setSelected([]); }}>{selecting ? "Cancel selection" : "Select"}</Button></div>
     </div>
     {captures.isPending && <div className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{[1, 2, 3, 4, 5, 6, 7, 8].map(item => <Skeleton key={item} className="aspect-[16/10] border-2 border-ink" />)}</div>}

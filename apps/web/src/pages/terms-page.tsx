@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -73,10 +74,10 @@ export function TermsPage() {
       <h2 className="text-xl font-black">Matches for “{debounced.trim()}”</h2>
       {search.isPending ? <Skeleton className="mt-4 h-32" /> : search.isError ? <Alert className="mt-4">{search.error.message}</Alert>
         : !search.data.encounters.length ? <p className="mt-4 text-sm text-muted-foreground">No encounters match yet.</p>
-          : <div className="mt-4 divide-y-2 divide-border border-y-2 border-border">{search.data.encounters.map(hit => <Link key={hit.id} to={`/captures/${hit.capture.id}`} className="flex items-center justify-between gap-4 py-4 hover:bg-secondary/40">
-            <div className="min-w-0"><p className="truncate font-bold">{hit.term.canonicalForm}</p><p className="mt-1 truncate text-sm text-muted-foreground">{hit.surfaceForm || hit.capture.contextText || "No context recorded"}</p></div>
-            <Badge variant="outline" className="shrink-0">{hit.recognition ?? "not assessed"}</Badge>
-          </Link>)}</div>}
+          : <div className="mt-4 divide-y-2 divide-border border-y-2 border-border">{search.data.encounters.map(hit => <div key={hit.id} className="flex items-center justify-between gap-4 py-4">
+            <div className="min-w-0"><p className="truncate font-bold"><Link to={`/terms/${hit.term.id}`} className="underline decoration-primary decoration-2 underline-offset-4 hover:bg-primary hover:text-primary-foreground">{hit.term.canonicalForm}</Link></p><p className="mt-1 truncate text-sm text-muted-foreground">{hit.surfaceForm || hit.capture.contextText || "No context recorded"}</p></div>
+            <div className="flex shrink-0 items-center gap-2"><Badge variant="outline">{hit.recognition ?? "not assessed"}</Badge><Button asChild variant="ghost" size="sm"><Link to={`/captures/${hit.capture.id}`}>Capture</Link></Button></div>
+          </div>)}</div>}
     </section>}
 
     <section className="mt-8">

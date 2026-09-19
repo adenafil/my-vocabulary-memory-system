@@ -1,0 +1,70 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { PencilSimple } from "@phosphor-icons/react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { z } from "zod";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { HelpLabel } from "@/components/ui/field-help";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { emptyToNull } from "@/lib/utils";
+import type { Term } from "@/types/api";
+import { updateTerm } from "./term-api";
+import { partOfSpeechOptions } from "./term-dialog";
+
+const schema = z.object({
+  canonicalForm: z.string().trim().min(1, "Enter a canonical term.").max(200),
+  partOfSpeech: z.string(),
+  generalNote: z.string().max(10_000),
+});
+type Values = z.infer<typeof schema>;
+
+export function TermEditDialog({ term }: { term: Term }) {
+  const [open, setOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const form = useForm<Values>({
+    resolver: zodResolver(schema),
+    defaultValues: { canonicalForm: term.canonicalForm, partOfSpeech: term.partOfSpeech, generalNote: term.generalNote ?? "" },
+  });
+  const mutation = useMutation({
+    mutationFn: (values: Values) => updateTerm(term.id, {
+      canonicalForm: values.canonicalForm,
+      partOfSpeech: emptyToNull(values.partOfSpeech === "unspecified" ? "" : values.partOfSpeech),
+      generalNote: emptyToNull(values.generalNote),
+    }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["term-detail"] }),
+        queryClient.invalidateQueries({ queryKey: ["term-stats"] }),
+        queryClient.invalidateQueries({ queryKey: ["terms"] }),
+        queryClient.invalidateQueries({ queryKey: ["stats-overview"] }),
+      ]);
+      toast.success("Term updated. Its timeline follows the term, not its wording.");
+      setOpen(false);
+    },
+  });
+
+  const onOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (next) form.reset({ canonicalForm: term.canonicalForm, partOfSpeech: term.partOfSpeech, generalNote: term.generalNote ?? "" });
+  };
+
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogTrigger asChild><Button variant="secondary" size="sm"><PencilSimple /> Edit term</Button></DialogTrigger>
+    <DialogContent>
+      <DialogHeader><DialogTitle>Edit term</DialogTitle><DialogDescription>Renaming or reclassifying keeps every encounter — the timeline follows the term. Moving onto an existing form and part of speech is rejected.</DialogDescription></DialogHeader>
+      <form className="grid gap-5 sm:grid-cols-2" onSubmit={form.handleSubmit(values => mutation.mutate(values))}>
+        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="edit-canonical" label="canonical term" help="The base form you want to remember. Renaming updates how it displays everywhere.">Canonical term</HelpLabel><Input id="edit-canonical" {...form.register("canonicalForm")} />{form.formState.errors.canonicalForm && <p className="text-sm font-semibold text-destructive">{form.formState.errors.canonicalForm.message}</p>}</div>
+        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="edit-pos" label="part of speech" help="Pick the grammar role. Each spelling plus part of speech is its own timeline.">Part of speech</HelpLabel><Select value={form.watch("partOfSpeech") || "unspecified"} onValueChange={value => form.setValue("partOfSpeech", value === "unspecified" ? "" : value)}><SelectTrigger id="edit-pos"><SelectValue placeholder="Not specified" /></SelectTrigger><SelectContent><SelectItem value="unspecified">Not specified</SelectItem>{partOfSpeechOptions.map(option => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select></div>
+        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="edit-note" label="general note" help="A note about the term in general, shown on its timeline — separate from per-encounter meanings and notes.">General note</HelpLabel><Textarea id="edit-note" {...form.register("generalNote")} /></div>
+        {mutation.isError && <Alert className="sm:col-span-2">{mutation.error.message}</Alert>}
+        <div className="flex justify-end gap-3 sm:col-span-2"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? "Saving…" : "Save changes"}</Button></div>
+      </form>
+    </DialogContent>
+  </Dialog>;
+}

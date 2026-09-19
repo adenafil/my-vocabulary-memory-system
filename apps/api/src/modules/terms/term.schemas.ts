@@ -16,3 +16,13 @@ export const createTermSchema = z.strictObject({
   partOfSpeech: z.string().trim().max(100).nullable().optional(),
   generalNote: z.string().trim().max(10_000).nullable().optional(),
 });
+
+export const updateTermSchema = z
+  .strictObject({
+    canonicalForm: z.string().trim().min(1).max(200).optional(),
+    partOfSpeech: z.string().trim().max(100).nullable().optional(),
+    generalNote: z.string().trim().max(10_000).nullable().optional(),
+  })
+  .refine((input) => Object.keys(input).length > 0, {
+    message: "At least one field is required.",
+  });
