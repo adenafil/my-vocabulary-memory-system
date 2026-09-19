@@ -73,7 +73,7 @@ export function StatsPage() {
         <div>
           <h2 className="flex items-center gap-2 text-2xl font-black"><Warning weight="bold" /> Slipping <span className="font-mono text-xs font-bold uppercase text-muted-foreground">knew it, now unsure</span></h2>
           {value.forgotten.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No slipping terms. Revisit any term to keep its contexts fresh.</p>
-            : <div className="mt-4 flex flex-wrap gap-2">{value.forgotten.map(item => <Link key={item.term.id} to={`/terms/${item.term.id}`}><Badge variant="outline" className="px-3 py-1.5">{item.term.canonicalForm}</Badge></Link>)}</div>}
+            : <><div className="mt-4 flex flex-wrap gap-2">{value.forgotten.map(item => <Link key={item.term.id} to={`/terms/${item.term.id}`}><Badge variant="outline" className="px-3 py-1.5">{item.term.canonicalForm}</Badge></Link>)}</div><Button asChild variant="secondary" size="sm" className="mt-4"><Link to="/review?recognition=familiar,uncertain,unknown">Review shaky terms</Link></Button></>}
         </div>
         <div className="flex items-center gap-2 border-2 border-dashed border-ink p-4 text-sm text-muted-foreground"><ChartBar weight="bold" className="shrink-0" /> Deleting a capture updates every number here automatically.</div>
         <div className="border-2 border-ink bg-card p-5 shadow-hard">

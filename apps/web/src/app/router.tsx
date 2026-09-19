@@ -14,11 +14,12 @@ const SessionPage = lazy(() => import("@/pages/session-page").then(module => ({ 
 const TermsPage = lazy(() => import("@/pages/terms-page").then(module => ({ default: module.TermsPage })));
 const TermDetailPage = lazy(() => import("@/pages/term-detail-page").then(module => ({ default: module.TermDetailPage })));
 const StatsPage = lazy(() => import("@/pages/stats-page").then(module => ({ default: module.StatsPage })));
+const ReviewPage = lazy(() => import("@/pages/review-page").then(module => ({ default: module.ReviewPage })));
 const pending = <div className="grid min-h-[calc(100dvh-70px)] place-items-center"><div className="w-64 space-y-4"><Skeleton className="h-12" /><Skeleton className="h-4 w-4/5" /></div></div>;
 const suspended = (page: ReactNode) => <Suspense fallback={pending}>{page}</Suspense>;
 
 export const router = createBrowserRouter([
   { path: "/login", element: suspended(<LoginPage />), errorElement: <ErrorPage /> },
-  { Component: ProtectedRoute, errorElement: <ErrorPage />, children: [{ Component: AppShell, children: [{ index: true, element: <HomeRedirect /> }, { path: "sessions", element: suspended(<SessionsPage />) }, { path: "sessions/:sessionId", element: suspended(<SessionPage />) }, { path: "inbox", element: suspended(<InboxPage />) }, { path: "terms", element: suspended(<TermsPage />) }, { path: "terms/:termId", element: suspended(<TermDetailPage />) }, { path: "stats", element: suspended(<StatsPage />) }, { path: "captures/:captureId", element: suspended(<CapturePage />) }] }] },
+  { Component: ProtectedRoute, errorElement: <ErrorPage />, children: [{ Component: AppShell, children: [{ index: true, element: <HomeRedirect /> }, { path: "sessions", element: suspended(<SessionsPage />) }, { path: "sessions/:sessionId", element: suspended(<SessionPage />) }, { path: "inbox", element: suspended(<InboxPage />) }, { path: "terms", element: suspended(<TermsPage />) }, { path: "terms/:termId", element: suspended(<TermDetailPage />) }, { path: "stats", element: suspended(<StatsPage />) }, { path: "review", element: suspended(<ReviewPage />) }, { path: "captures/:captureId", element: suspended(<CapturePage />) }] }] },
   { path: "*", element: <ErrorPage notFound /> },
 ]);

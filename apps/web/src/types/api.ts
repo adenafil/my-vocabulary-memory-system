@@ -48,6 +48,45 @@ export type TermDetail = {
   encounters: TimelineEncounter[];
 };
 
+export type TermReview = {
+  id: string;
+  termId: string;
+  encounterId: string | null;
+  recognition: Recognition;
+  note: string | null;
+  createdAt: string;
+  term: Pick<Term, "id" | "canonicalForm" | "partOfSpeech">;
+  encounter: {
+    id: string;
+    surfaceForm: string | null;
+    meaningInContext: string | null;
+    recognition: Recognition | null;
+    createdAt: string;
+  } | null;
+};
+
+export type ReviewCandidate = {
+  term: Pick<Term, "id" | "canonicalForm" | "partOfSpeech">;
+  encounter: {
+    id: string;
+    surfaceForm: string | null;
+    meaningInContext: string | null;
+    recognition: Recognition | null;
+    note: string | null;
+    createdAt: string;
+    capture: {
+      id: string;
+      status: CaptureStatus;
+      contextText: string | null;
+      sourceType: string | null;
+      sourceTitle: string | null;
+      sourceDetail: string | null;
+      uploadedAt: string;
+      thumbnailUrl: string | null;
+      imageUrl: string;
+    };
+  };
+};
 export type TermStat = {
   termId: string;
   canonicalForm: string;

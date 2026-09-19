@@ -131,6 +131,9 @@ The API currently exposes health, authentication, and capture endpoints:
 - `GET /api/v1/stats/overview`
 - `GET /api/v1/stats/terms`
 - `GET /api/v1/export` downloads the personal archive (sessions, captures, terms, encounters, preferences) as a dated JSON file
+- `GET /api/v1/reviews/next` serves one random rated encounter, optionally filtered by latest recognition
+- `POST /api/v1/terms/:termId/reviews` records a deliberate review without touching encounter history
+- `GET /api/v1/terms/:termId/reviews` lists a term's reviews, newest first
 - `POST /api/v1/captures/:captureId/encounters`
 - `PATCH /api/v1/encounters/:encounterId`
 - `DELETE /api/v1/encounters/:encounterId`
@@ -211,7 +214,8 @@ neobrutalist visual system. It supports login, optional Capture Sessions,
 concurrent multi-file upload, capture filtering and selection, permanent
 deletion, draft curation, explicit status changes, term search and creation,
 encounter creation or removal, chronological term timelines, cross-encounter
-search, and personal statistics. You can use **Sessions** to group one source
+search, deliberate reviews kept separate from natural history, and personal
+statistics. You can use **Sessions** to group one source
 or **Inbox** to work across every Session, and select either as the default
 landing page. Term names inside a capture link to their timeline, and the Stats
 page reports totals, frequent terms, learned terms, and slipping terms without

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
+import { listTermReviews } from "@/features/reviews/review-api";
 import { TermEditDialog } from "@/features/terms/term-edit-dialog";
 import { getTermDetail } from "@/features/terms/term-api";
 import { formatDate } from "@/lib/utils";
@@ -16,6 +17,7 @@ export function TermDetailPage() {
   const [params, setParams] = useSearchParams();
   const order = params.get("order") === "desc" ? "desc" : "asc";
   const detail = useQuery({ queryKey: ["term-detail", termId, order], queryFn: () => getTermDetail(termId, order), enabled: Boolean(termId) });
+  const reviews = useQuery({ queryKey: ["term-reviews", termId], queryFn: () => listTermReviews(termId), enabled: Boolean(termId) });
 
   if (detail.isPending) return <main className="mx-auto w-full max-w-[1100px] px-4 py-8 md:px-8 md:py-16"><Skeleton className="h-48" /><Skeleton className="mt-6 h-96" /></main>;
   if (detail.isError || !detail.data) return <main className="mx-auto max-w-3xl p-8"><Alert>{detail.error?.message ?? "Term not found."}</Alert></main>;
@@ -71,5 +73,19 @@ export function TermDetailPage() {
           </article>
         </li>)}
       </ol>}
+
+    <section className="mt-12 border-t-2 border-ink pt-8">
+      <h2 className="text-2xl font-black">Reviews</h2>
+      <p className="mt-1 max-w-xl text-sm text-muted-foreground">Deliberate check-ins, kept apart from the natural encounter history above.</p>
+      {reviews.isPending ? <Skeleton className="mt-4 h-24" />
+        : reviews.isError ? <Alert className="mt-4">{reviews.error.message}</Alert>
+          : reviews.data.reviews.length === 0 ? <p className="mt-4 border-2 border-dashed border-ink p-6 text-center text-sm text-muted-foreground">No reviews yet. Meet this term again from the Review page.</p>
+            : <div className="mt-4 divide-y-2 divide-border border-y-2 border-border">{reviews.data.reviews.map(review => <div key={review.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4">
+              <RecognitionBadge value={review.recognition} />
+              <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{formatDate(review.createdAt, { dateStyle: "medium", timeStyle: "short" })}</span>
+              {review.encounter && <span className="truncate text-sm text-muted-foreground">on “{review.encounter.surfaceForm || "this moment"}”</span>}
+              {review.note && <p className="w-full text-sm leading-relaxed">{review.note}</p>}
+            </div>)}</div>}
+    </section>
   </main>;
 }

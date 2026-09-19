@@ -36,3 +36,9 @@ Encounter doesn't delete the Term.
 
 An Encounter records one Term found in one Capture. Deleting the Capture
 cascade-deletes its Encounters.
+
+## Review
+
+A Review is a deliberate check-in on a Term, stored in `term_reviews` apart
+from natural Encounters. Reviews never rewrite encounter history and never
+feed statistics, Learned/Slipping classification, or recognition sequences.
