@@ -1,11 +1,14 @@
 import type {
+  CaptureCursor,
   CaptureRecord,
   CaptureRepository,
+  CaptureWithCuration,
+  ListCapturesInput,
   NewCapture,
 } from "../../src/modules/captures/capture.repository";
 
 export class FakeCaptureRepository implements CaptureRepository {
-  readonly captures = new Map<string, CaptureRecord>();
+  readonly captures = new Map<string, CaptureWithCuration>();
   failOnCreate = false;
 
   async create(input: NewCapture): Promise<CaptureRecord> {
@@ -15,7 +18,45 @@ export class FakeCaptureRepository implements CaptureRepository {
       status: "inbox",
       uploadedAt: new Date("2026-09-19T00:00:00Z"),
     };
-    this.captures.set(capture.id, capture);
+    this.captures.set(capture.id, withEmptyCuration(capture));
     return capture;
   }
+
+  async list(input: ListCapturesInput): Promise<CaptureWithCuration[]> {
+    return [...this.captures.values()]
+      .filter((capture) => capture.status === input.status)
+      .filter((capture) => !input.cursor || isAfterCursor(capture, input.cursor))
+      .sort(compareCapturesDescending)
+      .slice(0, input.limit);
+  }
+
+  async findById(id: string): Promise<CaptureWithCuration | null> {
+    const capture = this.captures.get(id);
+    return capture ?? null;
+  }
+}
+
+function compareCapturesDescending(first: CaptureWithCuration, second: CaptureWithCuration): number {
+  const timeDifference = second.uploadedAt.getTime() - first.uploadedAt.getTime();
+  return timeDifference || second.id.localeCompare(first.id);
+}
+
+function isAfterCursor(capture: CaptureWithCuration, cursor: CaptureCursor): boolean {
+  return capture.uploadedAt < cursor.uploadedAt ||
+    (capture.uploadedAt.getTime() === cursor.uploadedAt.getTime() && capture.id < cursor.id);
+}
+
+function withEmptyCuration(capture: CaptureRecord): CaptureWithCuration {
+  return {
+    ...capture,
+    contextText: null,
+    translation: null,
+    personalNote: null,
+    sourceType: null,
+    sourceTitle: null,
+    sourceDetail: null,
+    sourceUrl: null,
+    encounteredAt: null,
+    curatedAt: null,
+  };
 }

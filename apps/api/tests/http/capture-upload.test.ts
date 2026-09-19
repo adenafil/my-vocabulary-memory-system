@@ -13,7 +13,7 @@ const authRepository = new FakeAuthRepository();
 const authService = new AuthService(authRepository, testConfig.SESSION_TTL_SECONDS);
 const captureRepository = new FakeCaptureRepository();
 const storage = new FakeObjectStorage();
-const captureService = new CaptureService(captureRepository, storage, new FakeImageProcessor());
+const captureService = new CaptureService(captureRepository, storage, new FakeImageProcessor(), 60);
 const app = createApp({
   config: testConfig,
   authService,

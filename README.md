@@ -2,9 +2,9 @@
 
 This repository contains the backend foundation for a private, single-user
 vocabulary memory system. The current implementation provides a Bun workspace,
-a Hono API, PostgreSQL migrations, server-side session authentication, and a
-private Cloudflare R2 adapter. Capture upload and the frontend are not included
-yet.
+a Hono API, PostgreSQL migrations, server-side session authentication, private
+Cloudflare R2 storage, capture upload, and authenticated capture read APIs. The
+frontend is not included yet.
 
 ## Requirements
 
@@ -98,7 +98,7 @@ bun run connections:check
 
 ## API endpoints
 
-The API currently exposes health, authentication, and capture upload endpoints:
+The API currently exposes health, authentication, and capture endpoints:
 
 - `GET /health/live`
 - `GET /health/ready`
@@ -106,15 +106,17 @@ The API currently exposes health, authentication, and capture upload endpoints:
 - `POST /api/v1/auth/logout`
 - `GET /api/v1/auth/session`
 - `POST /api/v1/captures` with one authenticated multipart `image` file
+- `GET /api/v1/captures` with optional `status`, `limit`, and opaque `cursor`
+- `GET /api/v1/captures/:captureId`
 
 There is no signup, OAuth, JWT, password-reset, OCR, translation, or AI
 processing endpoint.
 
-The capture endpoint accepts JPEG, PNG, or WebP input up to 20 MiB. It validates
-the file signature, limits decoded pixels, removes metadata, creates bounded
-WebP display and thumbnail objects, stores them privately in R2, and creates an
-`inbox` row. If object upload or the database insert fails, it removes objects
-already uploaded during that request.
+The capture upload endpoint accepts JPEG, PNG, or WebP input up to 20 MiB. It
+validates the file signature, limits decoded pixels, removes metadata, creates
+bounded WebP display and thumbnail objects, stores them privately in R2, and
+creates an `inbox` row. If object upload or the database insert fails, it
+removes objects already uploaded during that request.
 
 To exercise the complete image pipeline against the isolated test database and
 private R2, run the opt-in integration test:
@@ -125,6 +127,12 @@ RUN_R2_INTEGRATION=1 bun run test:integration
 
 The test uses `apps/api/tests/fixtures/contoh.jpeg` and deletes its database row
 and R2 objects in a `finally` block.
+
+The capture list defaults to `status=inbox` and `limit=20`, orders results from
+newest to oldest, and returns a `nextCursor` when another page exists. Each list
+item contains a short-lived `thumbnailUrl`. Capture detail contains a
+short-lived `imageUrl`. Neither response exposes private object keys or content
+hashes.
 
 ## Migration workflow
 
@@ -167,6 +175,5 @@ Before production use, complete these operational controls:
 
 ## Next steps
 
-The next vertical slice is one-image-per-request capture upload with signature,
-size, dimension, and pixel-count validation; WebP display and thumbnail output;
-private R2 storage; inbox persistence; and authenticated temporary read URLs.
+The next vertical slice is the Astro frontend for login, capture upload, inbox
+browsing, and capture detail.

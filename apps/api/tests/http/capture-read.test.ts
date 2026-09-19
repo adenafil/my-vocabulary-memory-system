@@ -1,0 +1,173 @@
+import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { createApp } from "../../src/app";
+import { AuthService } from "../../src/modules/auth/auth.service";
+import type { CaptureRecord } from "../../src/modules/captures/capture.repository";
+import { CaptureService } from "../../src/modules/captures/capture.service";
+import { StaticReadinessCheck } from "../../src/modules/health/health.service";
+import { FakeAuthRepository } from "../helpers/fake-auth-repository";
+import { FakeCaptureRepository } from "../helpers/fake-capture-repository";
+import { FakeImageProcessor } from "../helpers/fake-image-processor";
+import { FakeObjectStorage } from "../helpers/fake-object-storage";
+import { testConfig } from "../helpers/test-config";
+
+const authRepository = new FakeAuthRepository();
+const captureRepository = new FakeCaptureRepository();
+const storage = new FakeObjectStorage();
+const authService = new AuthService(authRepository, testConfig.SESSION_TTL_SECONDS);
+const captureService = new CaptureService(captureRepository, storage, new FakeImageProcessor(), 60);
+const app = createApp({
+  config: testConfig,
+  authService,
+  captureService,
+  readiness: new StaticReadinessCheck(),
+  writeLog: () => {},
+});
+let cookie = "";
+
+beforeAll(async () => {
+  authRepository.users.set("owner", {
+    id: crypto.randomUUID(),
+    username: "owner",
+    passwordHash: await Bun.password.hash("correct horse battery staple", {
+      algorithm: "argon2id",
+      memoryCost: 4_096,
+      timeCost: 1,
+    }),
+  });
+  const response = await app.request("/api/v1/auth/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "owner", password: "correct horse battery staple" }),
+  });
+  cookie = response.headers.get("set-cookie") ?? "";
+});
+
+beforeEach(() => {
+  captureRepository.captures.clear();
+  storage.reset();
+});
+
+function addCapture(overrides: Partial<CaptureRecord> = {}): CaptureRecord {
+  const id = overrides.id ?? crypto.randomUUID();
+  const capture: CaptureRecord = {
+    id,
+    status: "inbox",
+    objectKey: `captures/2026/09/${id}/display.webp`,
+    thumbnailObjectKey: `captures/2026/09/${id}/thumbnail.webp`,
+    originalFilename: "example.jpeg",
+    mimeType: "image/webp",
+    byteSize: 10_000,
+    width: 1204,
+    height: 540,
+    contentHash: "private-content-hash",
+    uploadedAt: new Date("2026-09-19T00:00:00Z"),
+    ...overrides,
+  };
+  captureRepository.captures.set(id, {
+    ...capture,
+    contextText: null,
+    translation: null,
+    personalNote: null,
+    sourceType: null,
+    sourceTitle: null,
+    sourceDetail: null,
+    sourceUrl: null,
+    encounteredAt: null,
+    curatedAt: null,
+  });
+  storage.objects.set(capture.objectKey, {
+    bytes: new Uint8Array(),
+    metadata: { contentType: "image/webp" },
+  });
+  storage.objects.set(capture.thumbnailObjectKey, {
+    bytes: new Uint8Array(),
+    metadata: { contentType: "image/webp" },
+  });
+  return capture;
+}
+
+describe("capture read API", () => {
+  test("requires authentication for inbox and detail", async () => {
+    expect((await app.request("/api/v1/captures")).status).toBe(401);
+    expect((await app.request(`/api/v1/captures/${crypto.randomUUID()}`)).status).toBe(401);
+  });
+
+  test("lists newest inbox captures with temporary thumbnail URLs", async () => {
+    addCapture({ id: "00000000-0000-4000-8000-000000000001", uploadedAt: new Date("2026-09-18T00:00:00Z") });
+    const newest = addCapture({ id: "00000000-0000-4000-8000-000000000002", uploadedAt: new Date("2026-09-19T00:00:00Z") });
+    addCapture({ id: "00000000-0000-4000-8000-000000000003", status: "archived", uploadedAt: new Date("2026-09-20T00:00:00Z") });
+
+    const response = await app.request("/api/v1/captures?status=inbox&limit=1", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as {
+      captures: Array<Record<string, unknown> & { id: string; thumbnailUrl: string }>;
+      nextCursor: string | null;
+    };
+    expect(body.captures).toHaveLength(1);
+    expect(body.captures[0]).toMatchObject({ id: newest.id, status: "inbox" });
+    expect(body.captures[0]?.thumbnailUrl).toContain("ttl=60");
+    expect(body.captures[0]?.objectKey).toBeUndefined();
+    expect(body.captures[0]?.thumbnailObjectKey).toBeUndefined();
+    expect(body.captures[0]?.contentHash).toBeUndefined();
+    expect(body.nextCursor).toBeTruthy();
+
+    const nextResponse = await app.request(
+      `/api/v1/captures?status=inbox&limit=1&cursor=${encodeURIComponent(body.nextCursor!)}`,
+      { headers: { cookie } },
+    );
+    const nextBody = await nextResponse.json() as { captures: Array<{ id: string }>; nextCursor: string | null };
+    expect(nextBody.captures[0]?.id).toBe("00000000-0000-4000-8000-000000000001");
+    expect(nextBody.nextCursor).toBeNull();
+  });
+
+  test("returns capture detail with a temporary display URL and nullable curation fields", async () => {
+    const capture = addCapture();
+    const response = await app.request(`/api/v1/captures/${capture.id}`, { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as { capture: Record<string, unknown> & { imageUrl: string } };
+    expect(body.capture).toMatchObject({
+      id: capture.id,
+      status: "inbox",
+      contextText: null,
+      translation: null,
+      encounteredAt: null,
+    });
+    expect(body.capture.imageUrl).toContain("ttl=60");
+    expect(body.capture.objectKey).toBeUndefined();
+    expect(body.capture.thumbnailObjectKey).toBeUndefined();
+    expect(body.capture.contentHash).toBeUndefined();
+  });
+
+  test("lists a partial capture without a thumbnail as a null thumbnail URL", async () => {
+    const capture = addCapture();
+    captureRepository.captures.set(capture.id, {
+      ...captureRepository.captures.get(capture.id)!,
+      thumbnailObjectKey: null,
+      contentHash: null,
+    });
+    const response = await app.request("/api/v1/captures", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      captures: [{ id: capture.id, thumbnailUrl: null }],
+    });
+  });
+
+  test("returns structured errors for unknown captures and invalid query values", async () => {
+    expect((await app.request(`/api/v1/captures/${crypto.randomUUID()}`, { headers: { cookie } })).status).toBe(404);
+
+    const invalidId = await app.request("/api/v1/captures/not-a-uuid", { headers: { cookie } });
+    expect(invalidId.status).toBe(400);
+
+    const invalidLimit = await app.request("/api/v1/captures?limit=51", { headers: { cookie } });
+    expect(invalidLimit.status).toBe(400);
+    expect(await invalidLimit.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+
+    const invalidStatus = await app.request("/api/v1/captures?status=deleted", { headers: { cookie } });
+    expect(invalidStatus.status).toBe(400);
+    expect(await invalidStatus.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+
+    const invalidCursor = await app.request("/api/v1/captures?cursor=not-a-cursor", { headers: { cookie } });
+    expect(invalidCursor.status).toBe(400);
+    expect(await invalidCursor.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+  });
+});

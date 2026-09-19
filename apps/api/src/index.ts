@@ -19,6 +19,7 @@ const captureService = new CaptureService(
   new DrizzleCaptureRepository(database.db),
   new R2ObjectStorage(config),
   new SharpImageProcessor(),
+  config.R2_PRESIGNED_URL_TTL_SECONDS,
 );
 const app = createApp({
   config,

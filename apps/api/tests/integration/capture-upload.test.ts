@@ -43,6 +43,7 @@ integrationTest("processes the screenshot fixture through test PostgreSQL and pr
     new DrizzleCaptureRepository(db),
     storage,
     new SharpImageProcessor(),
+    60,
   );
   let captureId: string | undefined;
   let objectKey: string | undefined;
@@ -70,6 +71,18 @@ integrationTest("processes the screenshot fixture through test PostgreSQL and pr
     });
     expect(await storage.exists(objectKey)).toBeTrue();
     expect(await storage.exists(thumbnailObjectKey)).toBeTrue();
+
+    const list = await service.list({ status: "inbox", limit: 50 });
+    const listedCapture = list.captures.find((item) => item.id === capture.id);
+    expect(listedCapture?.thumbnailUrl).toBeString();
+    const thumbnailResponse = await fetch(listedCapture!.thumbnailUrl!);
+    expect(thumbnailResponse.status).toBe(200);
+    expect(thumbnailResponse.headers.get("content-type")).toBe("image/webp");
+
+    const detail = await service.getById(capture.id);
+    const displayResponse = await fetch(detail.imageUrl);
+    expect(displayResponse.status).toBe(200);
+    expect(displayResponse.headers.get("content-type")).toBe("image/webp");
   } finally {
     if (captureId) await db.delete(schema.captures).where(eq(schema.captures.id, captureId));
     if (objectKey) await storage.delete(objectKey);

@@ -1,11 +1,49 @@
-import { Hono } from "hono";
+import { zValidator } from "@hono/zod-validator";
+import { Hono, type Context } from "hono";
 import { AppError } from "../../http/errors";
 import type { AppVariables } from "../../http/request-context";
+import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
 import type { CaptureService } from "./capture.service";
+import { captureIdSchema, captureListQuerySchema } from "./capture.schemas";
 
 export function createCaptureRoutes(captureService: CaptureService) {
   const routes = new Hono<{ Variables: AppVariables }>();
+
+  routes.get(
+    "/",
+    requireSession,
+    zValidator("query", captureListQuerySchema, (result, context) => {
+      if (!result.success) {
+        return validationErrorResponse(
+          result,
+          context as unknown as Context<{ Variables: AppVariables }>,
+        );
+      }
+    }),
+    async (context) => {
+      const query = context.req.valid("query");
+      return context.json(await captureService.list({
+        status: query.status,
+        limit: query.limit,
+        ...(query.cursor ? { cursor: query.cursor } : {}),
+      }));
+    },
+  );
+
+  routes.get(
+    "/:captureId",
+    requireSession,
+    zValidator("param", captureIdSchema, (result, context) => {
+      if (!result.success) {
+        return validationErrorResponse(
+          result,
+          context as unknown as Context<{ Variables: AppVariables }>,
+        );
+      }
+    }),
+    async (context) => context.json({ capture: await captureService.getById(context.req.valid("param").captureId) }),
+  );
 
   routes.post("/", requireSession, async (context) => {
     let body: Record<string, string | File>;

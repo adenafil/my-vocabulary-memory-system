@@ -4,7 +4,13 @@ import { imagePolicy } from "../../infrastructure/image/image-policy";
 import { detectImageMimeType } from "../../infrastructure/image/image-signature";
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
 import { captureObjectKeys } from "../../infrastructure/storage/storage-keys";
-import type { CaptureRecord, CaptureRepository } from "./capture.repository";
+import { decodeCaptureCursor, encodeCaptureCursor } from "./capture-cursor";
+import type {
+  CaptureRecord,
+  CaptureRepository,
+  CaptureStatus,
+  CaptureWithCuration,
+} from "./capture.repository";
 
 export type CaptureUpload = {
   bytes: Uint8Array;
@@ -17,6 +23,7 @@ export class CaptureService {
     private readonly repository: CaptureRepository,
     private readonly storage: ObjectStorage,
     private readonly imageProcessor: ImageProcessor,
+    private readonly temporaryUrlTtlSeconds: number,
   ) {}
 
   async upload(input: CaptureUpload): Promise<CaptureRecord> {
@@ -66,4 +73,67 @@ export class CaptureService {
       throw error;
     }
   }
+
+  async list(input: { status: CaptureStatus; limit: number; cursor?: string }) {
+    const cursor = input.cursor ? decodeCaptureCursor(input.cursor) : undefined;
+    const records = await this.repository.list({
+      status: input.status,
+      limit: input.limit + 1,
+      ...(cursor ? { cursor } : {}),
+    });
+    const hasNextPage = records.length > input.limit;
+    const page = records.slice(0, input.limit);
+    const captures = await Promise.all(
+      page.map(async (capture) => ({
+        ...toPublicCapture(capture),
+        thumbnailUrl: capture.thumbnailObjectKey
+          ? await this.storage.createTemporaryReadUrl(
+              capture.thumbnailObjectKey,
+              this.temporaryUrlTtlSeconds,
+            )
+          : null,
+      })),
+    );
+    const lastCapture = page.at(-1);
+    return {
+      captures,
+      nextCursor: hasNextPage && lastCapture
+        ? encodeCaptureCursor({ uploadedAt: lastCapture.uploadedAt, id: lastCapture.id })
+        : null,
+    };
+  }
+
+  async getById(id: string) {
+    const capture = await this.repository.findById(id);
+    if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+    return {
+      ...toPublicCapture(capture),
+      imageUrl: await this.storage.createTemporaryReadUrl(
+        capture.objectKey,
+        this.temporaryUrlTtlSeconds,
+      ),
+    };
+  }
+}
+
+function toPublicCapture(capture: CaptureWithCuration) {
+  return {
+    id: capture.id,
+    status: capture.status,
+    originalFilename: capture.originalFilename,
+    mimeType: capture.mimeType,
+    byteSize: capture.byteSize,
+    width: capture.width,
+    height: capture.height,
+    contextText: capture.contextText,
+    translation: capture.translation,
+    personalNote: capture.personalNote,
+    sourceType: capture.sourceType,
+    sourceTitle: capture.sourceTitle,
+    sourceDetail: capture.sourceDetail,
+    sourceUrl: capture.sourceUrl,
+    encounteredAt: capture.encounteredAt,
+    uploadedAt: capture.uploadedAt,
+    curatedAt: capture.curatedAt,
+  };
 }
