@@ -35,3 +35,7 @@ export function createEncounter(captureId: string, input: { termId: string; surf
 export function deleteEncounter(id: string) {
   return api<void>(`/api/v1/encounters/${id}`, { method: "DELETE" });
 }
+
+export function updateEncounter(id: string, input: { surfaceForm: string | null; meaningInContext: string | null; recognition: Recognition | null; note: string | null }) {
+  return api<{ encounter: Encounter }>(`/api/v1/encounters/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+}
