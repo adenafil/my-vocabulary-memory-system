@@ -7,12 +7,15 @@ import { requestLogger } from "./http/request-logger";
 import { createAuthRoutes } from "./modules/auth/auth.routes";
 import { sessionMiddleware } from "./modules/auth/auth.middleware";
 import type { AuthService } from "./modules/auth/auth.service";
+import { createCaptureRoutes } from "./modules/captures/capture.routes";
+import type { CaptureService } from "./modules/captures/capture.service";
 import { createHealthRoutes } from "./modules/health/health.routes";
 import type { ReadinessCheck } from "./modules/health/health.service";
 
 export type AppDependencies = {
   config: AppConfig;
   authService: AuthService;
+  captureService?: CaptureService;
   readiness: ReadinessCheck;
   writeLog?: (entry: string) => void;
 };
@@ -27,6 +30,9 @@ export function createApp(dependencies: AppDependencies) {
 
   app.route("/health", createHealthRoutes(dependencies.readiness));
   app.route("/api/v1/auth", createAuthRoutes(dependencies.authService, dependencies.config));
+  if (dependencies.captureService) {
+    app.route("/api/v1/captures", createCaptureRoutes(dependencies.captureService));
+  }
 
   app.notFound(notFoundHandler);
   app.onError(errorHandler);

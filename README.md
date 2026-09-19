@@ -98,16 +98,33 @@ bun run connections:check
 
 ## API endpoints
 
-The foundation exposes only health and authentication endpoints:
+The API currently exposes health, authentication, and capture upload endpoints:
 
 - `GET /health/live`
 - `GET /health/ready`
 - `POST /api/v1/auth/login`
 - `POST /api/v1/auth/logout`
 - `GET /api/v1/auth/session`
+- `POST /api/v1/captures` with one authenticated multipart `image` file
 
 There is no signup, OAuth, JWT, password-reset, OCR, translation, or AI
 processing endpoint.
+
+The capture endpoint accepts JPEG, PNG, or WebP input up to 20 MiB. It validates
+the file signature, limits decoded pixels, removes metadata, creates bounded
+WebP display and thumbnail objects, stores them privately in R2, and creates an
+`inbox` row. If object upload or the database insert fails, it removes objects
+already uploaded during that request.
+
+To exercise the complete image pipeline against the isolated test database and
+private R2, run the opt-in integration test:
+
+```sh
+RUN_R2_INTEGRATION=1 bun run test:integration
+```
+
+The test uses `apps/api/tests/fixtures/contoh.jpeg` and deletes its database row
+and R2 objects in a `finally` block.
 
 ## Migration workflow
 
