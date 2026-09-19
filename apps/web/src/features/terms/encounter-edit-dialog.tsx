@@ -9,7 +9,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { HelpLabel } from "@/components/ui/field-help";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { emptyToNull } from "@/lib/utils";
@@ -63,10 +63,10 @@ export function EncounterEditDialog({ captureId, encounter }: { captureId: strin
     <DialogContent>
       <DialogHeader><DialogTitle>Edit encounter</DialogTitle><DialogDescription>Update how “{encounter.term.canonicalForm}” appeared in this moment. The canonical term itself stays unchanged.</DialogDescription></DialogHeader>
       <form className="grid gap-5 sm:grid-cols-2" onSubmit={form.handleSubmit(values => mutation.mutate(values))}>
-        <div className="space-y-2"><Label htmlFor={`surface-${encounter.id}`}>Form shown</Label><Input id={`surface-${encounter.id}`} placeholder="shelled out" {...form.register("surfaceForm")} /></div>
-        <div className="space-y-2"><Label>Recognition</Label><Select value={form.watch("recognition")} onValueChange={value => form.setValue("recognition", value as Values["recognition"])}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="not_assessed">Not assessed</SelectItem><SelectItem value="unknown">Unknown</SelectItem><SelectItem value="familiar">Familiar</SelectItem><SelectItem value="uncertain">Uncertain</SelectItem><SelectItem value="known">Known</SelectItem></SelectContent></Select></div>
-        <div className="space-y-2 sm:col-span-2"><Label htmlFor={`meaning-${encounter.id}`}>Meaning in this context</Label><Textarea id={`meaning-${encounter.id}`} {...form.register("meaningInContext")} /></div>
-        <div className="space-y-2 sm:col-span-2"><Label htmlFor={`note-${encounter.id}`}>Encounter note</Label><Input id={`note-${encounter.id}`} {...form.register("note")} /></div>
+        <div className="space-y-2"><HelpLabel htmlFor={`surface-${encounter.id}`} label="form shown" help="The exact form as it appeared in this screenshot — for example shelled out.">Form shown</HelpLabel><Input id={`surface-${encounter.id}`} placeholder="shelled out" {...form.register("surfaceForm")} /></div>
+        <div className="space-y-2"><HelpLabel label="recognition" help="How well you knew the term before looking it up. Not assessed means you skipped rating; Unknown means you rated it as not knowing.">Recognition</HelpLabel><Select value={form.watch("recognition")} onValueChange={value => form.setValue("recognition", value as Values["recognition"])}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="not_assessed">Not assessed</SelectItem><SelectItem value="unknown">Unknown</SelectItem><SelectItem value="familiar">Familiar</SelectItem><SelectItem value="uncertain">Uncertain</SelectItem><SelectItem value="known">Known</SelectItem></SelectContent></Select></div>
+        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor={`meaning-${encounter.id}`} label="meaning in this context" help="What the term means right here, in this specific moment — not its general dictionary meaning.">Meaning in this context</HelpLabel><Textarea id={`meaning-${encounter.id}`} {...form.register("meaningInContext")} /></div>
+        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor={`note-${encounter.id}`} label="encounter note" help="Anything worth remembering about this single encounter — tone, surprise, or confusion. Not the meaning itself.">Encounter note</HelpLabel><Input id={`note-${encounter.id}`} {...form.register("note")} /></div>
         {mutation.isError && <Alert className="sm:col-span-2">{mutation.error.message}</Alert>}
         <div className="flex justify-end gap-3 sm:col-span-2"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? "Saving…" : "Save changes"}</Button></div>
       </form>
