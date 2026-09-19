@@ -1,10 +1,11 @@
-# Personal vocabulary memory system
+# Wordkeep — personal vocabulary memory system
 
-This repository contains a private, single-user vocabulary memory system. The
-current implementation provides a Bun workspace, a Hono API, PostgreSQL
-migrations, server-side session authentication, private Cloudflare R2 storage,
-Capture Sessions, capture upload and curation, terms and encounters, and a
-Vite/React web interface.
+Wordkeep (*your personal language archive*) is a private, single-user
+vocabulary memory system. The current implementation provides a Bun workspace,
+a Hono API, PostgreSQL migrations, server-side session authentication, private
+Cloudflare R2 storage, Capture Sessions, capture upload and curation, terms
+and encounters, deliberate reviews, personal statistics, duplicate detection,
+data export, and an installable Vite/React PWA with a Web Share Target.
 
 ## Requirements
 
@@ -221,6 +222,15 @@ landing page. Term names inside a capture link to their timeline, and the Stats
 page reports totals, frequent terms, learned terms, and slipping terms without
 treating unrated encounters as unknown.
 
+The web app is an installable PWA: `public/manifest.webmanifest` declares the
+Wordkeep icons, standalone display, and a Web Share Target at `/share`, while
+`public/sw.js` stashes shared screenshots in IndexedDB and caches only the
+static app shell (never API responses or capture media). Sharing from another
+Android app lands on `/share`, which uploads each file to the inbox through
+the normal authenticated upload flow. Brand icons live under
+`public/icons/`; regenerate the PNGs with
+`python3 apps/web/scripts/generate-icons.py` after editing the SVG master.
+
 ## Deploy the frontend to Cloudflare Pages
 
 Create a Cloudflare Pages project with `apps/web` as its root directory. Use
@@ -239,7 +249,22 @@ For production, expose the API through an HTTPS reverse proxy or Cloudflare
 Tunnel. Keep Bun's port `3000` private. The browser only communicates with the
 Pages domain; the Pages Function communicates with the private API origin.
 
+Attach the `wordkeep.my.id` custom domain to the Pages project so the PWA,
+its manifest, and the share target all run on one HTTPS origin. After
+deploying, verify installability and sharing on the live domain:
+
+- DevTools → Application → Manifest reports no errors and lists the icons.
+- DevTools → Application → Service Workers shows `sw.js` active.
+- Install the app from the browser menu or the in-app install button.
+- Share one screenshot and several screenshots from another Android app; each
+  file arrives at `/share` and uploads to the inbox independently.
+- Sharing while signed out keeps the files queued; signing in continues the
+  upload from `/share`.
+- Going offline still opens the installed shell; API and media requests are
+  never served from cache.
+
 ## Next steps
 
-The remaining MVP-adjacent work is previous/next capture navigation, last-position
-recall in curation, duplicate-file detection, and personal data export.
+The remaining comfort work is extra keyboard shortcuts (`/` to focus search,
+`?` for a shortcut list), personal data import to complement the existing
+export, and on-device testing of the installed PWA and share flow.

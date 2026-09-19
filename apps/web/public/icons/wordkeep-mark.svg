@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Wordkeep mark">
+  <rect x="34" y="34" width="444" height="444" rx="118" fill="#3b5bfe" stroke="#1f2130" stroke-width="36"/>
+  <path d="M181 148 H331 V372 L256 308 L181 372 Z" fill="#f4f5f7" stroke="#1f2130" stroke-width="26" stroke-linejoin="miter"/>
+  <polyline points="207,208 227,292 256,242 285,292 305,208" fill="none" stroke="#1f2130" stroke-width="30" stroke-linecap="square" stroke-linejoin="miter"/>
+</svg>

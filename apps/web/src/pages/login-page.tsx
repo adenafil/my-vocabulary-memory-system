@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, BookOpenText, LockKey, Sparkle } from "@phosphor-icons/react";
+import { ArrowRight, LockKey, Sparkle } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
@@ -34,7 +34,7 @@ export function LoginPage() {
   return <main className="grid min-h-dvh lg:grid-cols-[1.08fr_0.92fr]">
     <section className="relative flex min-h-[45dvh] flex-col justify-between overflow-hidden border-b-2 border-ink bg-primary p-6 text-primary-foreground lg:min-h-dvh lg:border-b-0 lg:border-r-2 lg:p-12 xl:p-16">
       <div className="absolute -right-20 -top-20 size-64 rotate-12 border-2 border-ink bg-secondary opacity-35" aria-hidden="true" />
-      <div className="relative flex items-center gap-3 font-black"><span className="grid size-10 place-items-center border-2 border-ink bg-background text-foreground shadow-hard-sm"><BookOpenText size={22} weight="fill" /></span>WORDKEEP</div>
+      <div className="relative flex items-center gap-3 font-black"><span className="grid size-10 place-items-center overflow-hidden border-2 border-ink bg-primary shadow-hard-sm"><img src="/icons/wordkeep-mark.svg" alt="" className="size-10" /></span>WORDKEEP</div>
       <div className="relative max-w-3xl py-14 lg:py-0"><p className="font-mono text-xs font-bold uppercase tracking-[0.18em]">Personal language archive / 001</p><h1 className="mt-5 max-w-[12ch] text-[clamp(3rem,6.6vw,6rem)] font-black leading-[0.92] tracking-[-0.04em]">Keep the moment a word became yours.</h1><p className="mt-7 max-w-[52ch] text-base font-medium leading-relaxed text-primary-foreground/80 lg:text-lg">Save the screenshots, surrounding phrases, and personal notes that make vocabulary worth remembering.</p></div>
       <div className="relative flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.14em]"><LockKey weight="fill" /> Private by design <Sparkle weight="fill" className="ml-3" /> No background AI</div>
     </section>
