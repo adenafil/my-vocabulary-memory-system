@@ -28,8 +28,8 @@ export function CaptureTile({ capture, selected, selecting, onToggle, showSessio
   </>;
 
   if (selecting) {
-    return <button type="button" onClick={onToggle} aria-pressed={selected} className={`group block border-t-2 pt-3 text-left ${selected ? "border-primary bg-primary/10" : "border-ink"}`}>{content}</button>;
+    return <button type="button" onClick={onToggle} aria-pressed={selected} className={`group block w-full border-t-2 pt-3 text-left ${selected ? "border-primary bg-primary/10" : "border-ink"}`}>{content}</button>;
   }
 
-  return <Link to={`/captures/${capture.id}`} className="group block border-t-2 border-ink pt-3">{content}</Link>;
+  return <Link to={`/captures/${capture.id}`} className="group block w-full border-t-2 border-ink pt-3">{content}</Link>;
 }

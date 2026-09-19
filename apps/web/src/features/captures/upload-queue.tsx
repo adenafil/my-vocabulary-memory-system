@@ -60,7 +60,7 @@ export function UploadQueue({ captureSessionId = null, label = "Add screenshots"
   const failed = items.filter(item => item.status === "failed").length;
 
   return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger asChild><Button><UploadSimple weight="bold" /> {label}</Button></DialogTrigger>
+    <DialogTrigger asChild><Button className="w-full sm:w-auto"><UploadSimple weight="bold" /> {label}</Button></DialogTrigger>
     <DialogContent>
       <DialogHeader><DialogTitle>Upload encounters</DialogTitle><DialogDescription>Select up to 200 screenshots. Wordkeep uploads three at once, preserves selection order, and keeps every file independent.</DialogDescription></DialogHeader>
       <button type="button" disabled={processing} className={`grid min-h-40 w-full place-items-center border-2 border-dashed p-6 text-center transition-colors disabled:cursor-wait disabled:opacity-55 ${dragging ? "border-primary bg-primary/10" : "border-ink bg-muted/50 hover:bg-secondary"}`} onClick={() => inputRef.current?.click()} onDragOver={event => { event.preventDefault(); if (!processing) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={event => { event.preventDefault(); setDragging(false); addFiles([...event.dataTransfer.files]); }}>

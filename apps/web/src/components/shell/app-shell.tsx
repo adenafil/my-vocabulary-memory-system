@@ -23,18 +23,23 @@ export function AppShell() {
   });
 
   return <div className="min-h-dvh">
-    <header className="sticky top-0 z-30 flex h-[70px] items-center justify-between border-b-2 border-ink bg-background px-4 md:px-8">
-      <Link to="/" className="group flex items-center gap-3 font-black tracking-[-0.035em]" aria-label="Wordkeep home">
-        <span className="grid size-9 place-items-center border-2 border-ink bg-primary text-primary-foreground shadow-hard-sm transition-transform group-active:translate-x-0.5 group-active:translate-y-0.5 group-active:shadow-none"><BookOpenText size={20} weight="fill" /></span>
-        <span className="text-lg">WORDKEEP</span>
-      </Link>
-      <nav className="absolute left-1/2 flex -translate-x-1/2 items-center gap-1 border-2 border-ink bg-background p-1"><NavLink to="/sessions" className={({ isActive }) => `px-3 py-1.5 text-xs font-black uppercase tracking-wider ${isActive ? "bg-ink text-background" : "hover:bg-muted"}`}>Sessions</NavLink><NavLink to="/inbox" className={({ isActive }) => `px-3 py-1.5 text-xs font-black uppercase tracking-wider ${isActive ? "bg-ink text-background" : "hover:bg-muted"}`}>Inbox</NavLink></nav>
-      <div className="flex items-center gap-2">
-        <button type="button" className="mr-2 hidden font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground lg:inline" onClick={() => preferenceMutation.mutate(preferences.data?.defaultWorkspace === "inbox" ? "sessions" : "inbox")} title="Change the page opened after login">Default: {preferences.data?.defaultWorkspace ?? "sessions"}</button>
-        <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label={`Use ${theme === "dark" ? "light" : "dark"} theme`}>
-          {theme === "dark" ? <Sun weight="bold" /> : <Moon weight="bold" />}
-        </Button>
-        <Button variant="ghost" size="icon" onClick={() => logoutMutation.mutate()} disabled={logoutMutation.isPending} aria-label="Log out"><SignOut weight="bold" /></Button>
+    <header className="sticky top-0 z-30 border-b-2 border-ink bg-background">
+      <div className="relative flex h-16 items-center justify-between px-4 md:h-[70px] md:px-8">
+        <Link to="/" className="group flex items-center gap-3 font-black tracking-[-0.035em]" aria-label="Wordkeep home">
+          <span className="grid size-9 place-items-center border-2 border-ink bg-primary text-primary-foreground shadow-hard-sm transition-transform group-active:translate-x-0.5 group-active:translate-y-0.5 group-active:shadow-none"><BookOpenText size={20} weight="fill" /></span>
+          <span className="text-lg">WORDKEEP</span>
+        </Link>
+        <nav aria-label="Workspace" className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 border-2 border-ink bg-background p-1 md:flex"><NavLink to="/sessions" className={({ isActive }) => `flex min-h-9 items-center px-3 py-1.5 text-xs font-black uppercase tracking-wider ${isActive ? "bg-ink text-background" : "hover:bg-muted"}`}>Sessions</NavLink><NavLink to="/inbox" className={({ isActive }) => `flex min-h-9 items-center px-3 py-1.5 text-xs font-black uppercase tracking-wider ${isActive ? "bg-ink text-background" : "hover:bg-muted"}`}>Inbox</NavLink></nav>
+        <div className="flex items-center gap-2">
+          <button type="button" className="mr-2 hidden font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground lg:inline" onClick={() => preferenceMutation.mutate(preferences.data?.defaultWorkspace === "inbox" ? "sessions" : "inbox")} title="Change the page opened after login">Default: {preferences.data?.defaultWorkspace ?? "sessions"}</button>
+          <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label={`Use ${theme === "dark" ? "light" : "dark"} theme`}>
+            {theme === "dark" ? <Sun weight="bold" /> : <Moon weight="bold" />}
+          </Button>
+          <Button variant="ghost" size="icon" onClick={() => logoutMutation.mutate()} disabled={logoutMutation.isPending} aria-label="Log out"><SignOut weight="bold" /></Button>
+        </div>
+      </div>
+      <div className="px-4 pb-3 md:hidden">
+        <nav aria-label="Workspace" className="grid grid-cols-2 gap-1 border-2 border-ink bg-background p-1"><NavLink to="/sessions" className={({ isActive }) => `flex min-h-11 items-center justify-center px-3 text-xs font-black uppercase tracking-wider ${isActive ? "bg-ink text-background" : "hover:bg-muted"}`}>Sessions</NavLink><NavLink to="/inbox" className={({ isActive }) => `flex min-h-11 items-center justify-center px-3 text-xs font-black uppercase tracking-wider ${isActive ? "bg-ink text-background" : "hover:bg-muted"}`}>Inbox</NavLink></nav>
       </div>
     </header>
     <Outlet />
