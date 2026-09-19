@@ -15,6 +15,10 @@ import { EncounterService } from "./modules/encounters/encounter.service";
 import { DrizzleCaptureSessionRepository } from "./modules/capture-sessions/capture-session.repository";
 import { CaptureSessionService } from "./modules/capture-sessions/capture-session.service";
 import { PreferenceRepository } from "./modules/preferences/preference.repository";
+import { DrizzleSearchRepository } from "./modules/search/search.repository";
+import { SearchService } from "./modules/search/search.service";
+import { DrizzleStatsRepository } from "./modules/stats/stats.repository";
+import { StatsService } from "./modules/stats/stats.service";
 
 const config = getConfig();
 const database = createDatabase(config);
@@ -27,7 +31,12 @@ const termRepository = new DrizzleTermRepository(database.db);
 const encounterRepository = new DrizzleEncounterRepository(database.db);
 const captureSessionRepository = new DrizzleCaptureSessionRepository(database.db);
 const objectStorage = new R2ObjectStorage(config);
-const termService = new TermService(termRepository);
+const termService = new TermService(termRepository, {
+  encounters: encounterRepository,
+  captures: captureRepository,
+  storage: objectStorage,
+  temporaryUrlTtlSeconds: config.R2_PRESIGNED_URL_TTL_SECONDS,
+});
 const encounterService = new EncounterService(encounterRepository, captureRepository, termRepository);
 const captureService = new CaptureService(
   captureRepository,
@@ -38,6 +47,8 @@ const captureService = new CaptureService(
   captureSessionRepository,
 );
 const captureSessionService = new CaptureSessionService(captureSessionRepository, captureRepository, objectStorage);
+const searchService = new SearchService(new DrizzleSearchRepository(database.db), objectStorage, config.R2_PRESIGNED_URL_TTL_SECONDS);
+const statsService = new StatsService(new DrizzleStatsRepository(database.db));
 const app = createApp({
   config,
   authService,
@@ -46,6 +57,8 @@ const app = createApp({
   encounterService,
   captureSessionService,
   preferenceRepository: new PreferenceRepository(database.db),
+  searchService,
+  statsService,
   readiness: new PostgresReadinessCheck(database.client),
 });
 

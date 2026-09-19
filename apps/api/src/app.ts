@@ -19,6 +19,10 @@ import { createCaptureSessionRoutes, createUploadBatchRoutes } from "./modules/c
 import type { CaptureSessionService } from "./modules/capture-sessions/capture-session.service";
 import { createPreferenceRoutes } from "./modules/preferences/preference.routes";
 import type { PreferenceRepository } from "./modules/preferences/preference.repository";
+import { createStatsRoutes } from "./modules/stats/stats.routes";
+import type { StatsService } from "./modules/stats/stats.service";
+import { createSearchRoutes } from "./modules/search/search.routes";
+import type { SearchService } from "./modules/search/search.service";
 
 export type AppDependencies = {
   config: AppConfig;
@@ -28,6 +32,8 @@ export type AppDependencies = {
   encounterService?: EncounterService;
   captureSessionService?: CaptureSessionService;
   preferenceRepository?: PreferenceRepository;
+  statsService?: StatsService;
+  searchService?: SearchService;
   readiness: ReadinessCheck;
   writeLog?: (entry: string) => void;
 };
@@ -50,6 +56,8 @@ export function createApp(dependencies: AppDependencies) {
     app.route("/api/v1/capture-upload-batches", createUploadBatchRoutes(dependencies.captureSessionService));
   }
   if (dependencies.preferenceRepository) app.route("/api/v1/me/preferences", createPreferenceRoutes(dependencies.preferenceRepository));
+  if (dependencies.statsService) app.route("/api/v1/stats", createStatsRoutes(dependencies.statsService));
+  if (dependencies.searchService) app.route("/api/v1/search", createSearchRoutes(dependencies.searchService));
   if (dependencies.termService) app.route("/api/v1/terms", createTermRoutes(dependencies.termService));
   if (dependencies.encounterService) {
     app.route("/api/v1/captures", createCaptureEncounterRoutes(dependencies.encounterService));

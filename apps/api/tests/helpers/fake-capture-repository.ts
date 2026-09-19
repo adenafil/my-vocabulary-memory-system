@@ -2,6 +2,7 @@ import type {
   CaptureCursor,
   CaptureRecord,
   CaptureRepository,
+  CaptureStatus,
   CaptureWithCuration,
   ListCapturesInput,
   NewCapture,
@@ -35,6 +36,16 @@ export class FakeCaptureRepository implements CaptureRepository {
   async findById(id: string): Promise<CaptureWithCuration | null> {
     const capture = this.captures.get(id);
     return capture ?? null;
+  }
+
+  async countByStatus(input?: { captureSessionId?: string | null }): Promise<Record<CaptureStatus, number>> {
+    const counts: Record<CaptureStatus, number> = { inbox: 0, in_progress: 0, curated: 0, archived: 0 };
+    for (const capture of this.captures.values()) {
+      if (input?.captureSessionId === null && capture.captureSessionId !== null) continue;
+      if (input?.captureSessionId && capture.captureSessionId !== input.captureSessionId) continue;
+      counts[capture.status] += 1;
+    }
+    return counts;
   }
 
 

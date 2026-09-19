@@ -1,9 +1,27 @@
 import { api } from "@/lib/api-client";
-import type { Encounter, Recognition, Term } from "@/types/api";
+import type { Encounter, Recognition, SearchHit, StatsOverview, Term, TermDetail, TermStat } from "@/types/api";
 
 export function searchTerms(query: string, signal?: AbortSignal) {
   const parameters = new URLSearchParams({ query, limit: "8" });
   return api<{ terms: Term[] }>(`/api/v1/terms?${parameters}`, signal ? { signal } : {});
+}
+
+export function listTermStats(sort: "frequent" | "recent" | "alpha", limit = 50) {
+  const parameters = new URLSearchParams({ sort, limit: String(limit) });
+  return api<{ terms: TermStat[] }>(`/api/v1/stats/terms?${parameters}`);
+}
+
+export function getTermDetail(id: string, order: "asc" | "desc" = "asc") {
+  return api<TermDetail>(`/api/v1/terms/${id}?order=${order}`);
+}
+
+export function searchEncounters(query: string, limit = 20) {
+  const parameters = new URLSearchParams({ query, limit: String(limit) });
+  return api<{ encounters: SearchHit[] }>(`/api/v1/search?${parameters}`);
+}
+
+export function getStatsOverview() {
+  return api<StatsOverview>("/api/v1/stats/overview");
 }
 
 export function createTerm(input: { canonicalForm: string; partOfSpeech: string | null }) {

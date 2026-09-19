@@ -1,13 +1,23 @@
-import { eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { encounters, terms } from "../../db/schema";
+import { captures, encounters, terms } from "../../db/schema";
 
 export type EncounterRecord = typeof encounters.$inferSelect;
 export type NewEncounter = typeof encounters.$inferInsert;
 export type UpdateEncounter = Partial<Pick<EncounterRecord, "surfaceForm" | "meaningInContext" | "recognition" | "note">>;
+export type EncounterSortOrder = "asc" | "desc";
 
 export type EncounterWithTerm = EncounterRecord & {
   term: Pick<typeof terms.$inferSelect, "id" | "canonicalForm" | "normalizedForm" | "partOfSpeech">;
+};
+
+export type EncounterWithCapture = EncounterRecord & {
+  capture: Pick<
+    typeof captures.$inferSelect,
+    | "id" | "status" | "objectKey" | "thumbnailObjectKey" | "contextText" | "translation"
+    | "personalNote" | "sourceType" | "sourceTitle" | "sourceDetail" | "sourceUrl"
+    | "encounteredAt" | "uploadedAt" | "curatedAt"
+  >;
 };
 
 export interface EncounterRepository {
@@ -15,6 +25,7 @@ export interface EncounterRepository {
   update(id: string, input: UpdateEncounter): Promise<EncounterRecord | null>;
   delete(id: string): Promise<boolean>;
   listByCapture(captureId: string): Promise<EncounterWithTerm[]>;
+  listByTerm(termId: string, order?: EncounterSortOrder): Promise<EncounterWithCapture[]>;
 }
 
 export class DrizzleEncounterRepository implements EncounterRepository {
@@ -40,5 +51,28 @@ export class DrizzleEncounterRepository implements EncounterRepository {
       partOfSpeech: terms.partOfSpeech,
     } }).from(encounters).innerJoin(terms, eq(encounters.termId, terms.id)).where(eq(encounters.captureId, captureId));
     return rows.map(({ encounter, term }) => ({ ...encounter, term }));
+  }
+
+  async listByTerm(termId: string, order: EncounterSortOrder = "asc"): Promise<EncounterWithCapture[]> {
+    const orderBy = order === "desc"
+      ? [desc(encounters.createdAt), desc(encounters.id)]
+      : [asc(encounters.createdAt), asc(encounters.id)];
+    const rows = await this.db.select({ encounter: encounters, capture: {
+      id: captures.id,
+      status: captures.status,
+      objectKey: captures.objectKey,
+      thumbnailObjectKey: captures.thumbnailObjectKey,
+      contextText: captures.contextText,
+      translation: captures.translation,
+      personalNote: captures.personalNote,
+      sourceType: captures.sourceType,
+      sourceTitle: captures.sourceTitle,
+      sourceDetail: captures.sourceDetail,
+      sourceUrl: captures.sourceUrl,
+      encounteredAt: captures.encounteredAt,
+      uploadedAt: captures.uploadedAt,
+      curatedAt: captures.curatedAt,
+    } }).from(encounters).innerJoin(captures, eq(encounters.captureId, captures.id)).where(eq(encounters.termId, termId)).orderBy(...orderBy);
+    return rows.map(({ encounter, capture }) => ({ ...encounter, capture }));
   }
 }

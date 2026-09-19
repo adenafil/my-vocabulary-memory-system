@@ -12,6 +12,10 @@ export const captureIdSchema = z.strictObject({
   captureId: z.uuid(),
 });
 
+export const captureCountsQuerySchema = z.strictObject({
+  captureSessionId: z.union([z.uuid(), z.literal("none")]).optional(),
+});
+
 const nullableText = z.string().trim().max(10_000).nullable();
 
 export const updateCaptureSchema = z

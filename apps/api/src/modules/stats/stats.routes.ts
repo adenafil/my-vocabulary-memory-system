@@ -1,0 +1,19 @@
+import { zValidator } from "@hono/zod-validator";
+import { Hono } from "hono";
+import type { AppVariables } from "../../http/request-context";
+import { validationErrorResponse } from "../../http/validation";
+import { requireSession } from "../auth/auth.middleware";
+import { statsTermsQuerySchema } from "./stats.schemas";
+import type { StatsService } from "./stats.service";
+
+export function createStatsRoutes(service: StatsService) {
+  const routes = new Hono<{ Variables: AppVariables }>();
+  routes.get("/overview", requireSession, async (context) => context.json(await service.overview()));
+  routes.get("/terms", requireSession, zValidator("query", statsTermsQuerySchema, (result, context) => {
+    if (!result.success) return validationErrorResponse(result, context as never);
+  }), async (context) => {
+    const query = context.req.valid("query");
+    return context.json({ terms: await service.terms(query.sort, query.limit) });
+  });
+  return routes;
+}

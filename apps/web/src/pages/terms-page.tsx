@@ -1,0 +1,93 @@
+import { BookOpenText, MagnifyingGlass } from "@phosphor-icons/react";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { listTermStats, searchEncounters } from "@/features/terms/term-api";
+import { formatDate } from "@/lib/utils";
+
+type Sort = "frequent" | "recent" | "alpha";
+
+export function TermsPage() {
+  const [params, setParams] = useSearchParams();
+  const rawSort = params.get("sort");
+  const sort: Sort = rawSort === "recent" || rawSort === "alpha" ? rawSort : "frequent";
+  const [query, setQuery] = useState(params.get("q") ?? "");
+  const [debounced, setDebounced] = useState(params.get("q") ?? "");
+  const stats = useQuery({ queryKey: ["term-stats", sort], queryFn: () => listTermStats(sort, 100) });
+  const search = useQuery({
+    queryKey: ["search", debounced],
+    queryFn: () => searchEncounters(debounced, 20),
+    enabled: debounced.trim().length > 0,
+  });
+
+  const onQueryChange = (value: string) => {
+    setQuery(value);
+    window.clearTimeout((onQueryChange as { timer?: number }).timer);
+    (onQueryChange as { timer?: number }).timer = window.setTimeout(() => {
+      setDebounced(value);
+      setParams(current => {
+        const next = new URLSearchParams(current);
+        if (value.trim()) next.set("q", value.trim());
+        else next.delete("q");
+        return next;
+      });
+    }, 250);
+  };
+
+  const terms = stats.data?.terms ?? [];
+
+  return <main className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
+    <section className="border-b-2 border-ink pb-8 md:pb-9">
+      <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-primary">Terms / {terms.length}</p>
+      <h1 className="mt-3 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em] md:text-[clamp(3rem,7vw,6rem)] md:leading-[0.9]">Where have I seen this?</h1>
+      <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Every canonical term keeps its encounters. Open one to replay each moment in order.</p>
+      <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto]">
+        <div className="space-y-2">
+          <Label htmlFor="term-search">Search encounters</Label>
+          <div className="relative">
+            <MagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Input id="term-search" className="pl-10" placeholder="shelled out, pay-per-view…" value={query} onChange={event => onQueryChange(event.target.value)} autoComplete="off" />
+          </div>
+        </div>
+        <div className="space-y-2">
+          <Label>Sort terms</Label>
+          <Select value={sort} onValueChange={value => setParams(value === "frequent" ? {} : { sort: value })}>
+            <SelectTrigger className="w-full sm:w-44"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="frequent">Most frequent</SelectItem>
+              <SelectItem value="recent">Recently seen</SelectItem>
+              <SelectItem value="alpha">A – Z</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+    </section>
+
+    {debounced.trim() && <section className="mt-8">
+      <h2 className="text-xl font-black">Matches for “{debounced.trim()}”</h2>
+      {search.isPending ? <Skeleton className="mt-4 h-32" /> : search.isError ? <Alert className="mt-4">{search.error.message}</Alert>
+        : !search.data.encounters.length ? <p className="mt-4 text-sm text-muted-foreground">No encounters match yet.</p>
+          : <div className="mt-4 divide-y-2 divide-border border-y-2 border-border">{search.data.encounters.map(hit => <Link key={hit.id} to={`/captures/${hit.capture.id}`} className="flex items-center justify-between gap-4 py-4 hover:bg-secondary/40">
+            <div className="min-w-0"><p className="truncate font-bold">{hit.term.canonicalForm}</p><p className="mt-1 truncate text-sm text-muted-foreground">{hit.surfaceForm || hit.capture.contextText || "No context recorded"}</p></div>
+            <Badge variant="outline" className="shrink-0">{hit.recognition ?? "not assessed"}</Badge>
+          </Link>)}</div>}
+    </section>}
+
+    <section className="mt-8">
+      {stats.isPending ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{[1, 2, 3, 4, 5, 6].map(item => <Skeleton key={item} className="h-36 border-2 border-ink" />)}</div>
+        : stats.isError ? <Alert>{stats.error.message}</Alert>
+          : terms.length === 0 ? <div className="grid min-h-64 place-items-center border-2 border-dashed border-ink p-8 text-center"><div><BookOpenText size={48} weight="bold" className="mx-auto text-primary" /><h2 className="mt-4 text-2xl font-black">No terms yet.</h2><p className="mt-2 text-muted-foreground">Link a term from any capture to start its timeline.</p></div></div>
+            : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{terms.map(term => <Link key={term.termId} to={`/terms/${term.termId}`} className="group border-2 border-ink bg-card p-5 shadow-hard transition-transform hover:-translate-y-1">
+              <div className="flex items-start justify-between gap-3"><h2 className="text-2xl font-black tracking-[-0.03em]">{term.canonicalForm}</h2><Badge>{term.encounterCount}×</Badge></div>
+              <p className="mt-2 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">First {term.firstSeen ? formatDate(term.firstSeen, { dateStyle: "medium" }) : "—"} · Last {term.lastSeen ? formatDate(term.lastSeen, { dateStyle: "medium" }) : "—"}</p>
+              <p className="mt-3 truncate font-mono text-xs text-muted-foreground">{term.recognitionSequence.length ? term.recognitionSequence.join(" → ") : "No recognition rated yet"}</p>
+            </Link>)}</div>}
+    </section>
+  </main>;
+}

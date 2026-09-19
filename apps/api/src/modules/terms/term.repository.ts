@@ -1,6 +1,6 @@
-import { asc, eq, ilike, or } from "drizzle-orm";
+import { asc, eq, ilike, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { terms } from "../../db/schema";
+import { encounters, terms } from "../../db/schema";
 
 export type TermRecord = typeof terms.$inferSelect;
 export type NewTerm = typeof terms.$inferInsert;
@@ -36,9 +36,20 @@ export class DrizzleTermRepository implements TermRepository {
   }
 
   async search(query: string, limit: number): Promise<TermRecord[]> {
-    const condition = query
-      ? or(ilike(terms.canonicalForm, `%${query}%`), ilike(terms.normalizedForm, `%${query}%`))
-      : undefined;
-    return this.db.select().from(terms).where(condition).orderBy(asc(terms.canonicalForm)).limit(limit);
+    if (!query) {
+      return this.db.select().from(terms).orderBy(asc(terms.canonicalForm)).limit(limit);
+    }
+    const pattern = `%${escapeLikePattern(query)}%`;
+    const encounterMatch = sql`exists (select 1 from ${encounters} where ${encounters.termId} = ${terms.id} and (${ilike(encounters.surfaceForm, pattern)} or ${ilike(encounters.meaningInContext, pattern)}))`;
+    return this.db
+      .select()
+      .from(terms)
+      .where(or(ilike(terms.canonicalForm, pattern), ilike(terms.normalizedForm, pattern), encounterMatch))
+      .orderBy(asc(terms.canonicalForm))
+      .limit(limit);
   }
+}
+
+function escapeLikePattern(query: string): string {
+  return query.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
 }

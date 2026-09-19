@@ -5,7 +5,7 @@ import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
 import type { CaptureService } from "./capture.service";
-import { bulkDeleteCapturesSchema, captureIdSchema, captureListQuerySchema, setCaptureSessionSchema, updateCaptureSchema } from "./capture.schemas";
+import { bulkDeleteCapturesSchema, captureCountsQuerySchema, captureIdSchema, captureListQuerySchema, setCaptureSessionSchema, updateCaptureSchema } from "./capture.schemas";
 
 export function createCaptureRoutes(captureService: CaptureService) {
   const routes = new Hono<{ Variables: AppVariables }>();
@@ -61,6 +61,27 @@ export function createCaptureRoutes(captureService: CaptureService) {
       return context.json({
         capture: await captureService.update(context.req.valid("param").captureId, update),
       });
+    },
+  );
+
+  routes.get(
+    "/counts",
+    requireSession,
+    zValidator("query", captureCountsQuerySchema, (result, context) => {
+      if (!result.success) {
+        return validationErrorResponse(
+          result,
+          context as unknown as Context<{ Variables: AppVariables }>,
+        );
+      }
+    }),
+    async (context) => {
+      const query = context.req.valid("query");
+      return context.json(await captureService.counts(
+        query.captureSessionId === undefined
+          ? undefined
+          : { captureSessionId: query.captureSessionId === "none" ? null : query.captureSessionId },
+      ));
     },
   );
 

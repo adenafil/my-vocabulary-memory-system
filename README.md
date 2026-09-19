@@ -109,6 +109,7 @@ The API currently exposes health, authentication, and capture endpoints:
 - `GET /api/v1/auth/session`
 - `POST /api/v1/captures` with one authenticated multipart `image` file
 - `GET /api/v1/captures` with optional `status`, `limit`, and opaque `cursor`
+- `GET /api/v1/captures/counts` with optional `captureSessionId`
 - `GET /api/v1/captures/:captureId`
 - `PATCH /api/v1/captures/:captureId`
 - `DELETE /api/v1/captures/:captureId`
@@ -125,7 +126,10 @@ The API currently exposes health, authentication, and capture endpoints:
 - `PATCH /api/v1/me/preferences`
 - `GET /api/v1/terms`
 - `POST /api/v1/terms`
-- `GET /api/v1/terms/:termId`
+- `GET /api/v1/terms/:termId` with the chronological encounter timeline, recognition sequence, and per-encounter capture media
+- `GET /api/v1/search` across canonical forms, surface forms, meanings, notes, and capture context
+- `GET /api/v1/stats/overview`
+- `GET /api/v1/stats/terms`
 - `POST /api/v1/captures/:captureId/encounters`
 - `PATCH /api/v1/encounters/:encounterId`
 - `DELETE /api/v1/encounters/:encounterId`
@@ -205,9 +209,12 @@ The React interface uses Tailwind CSS and shadcn/ui components with a restrained
 neobrutalist visual system. It supports login, optional Capture Sessions,
 concurrent multi-file upload, capture filtering and selection, permanent
 deletion, draft curation, explicit status changes, term search and creation,
-and encounter creation or removal. You can use **Sessions** to group one source
+encounter creation or removal, chronological term timelines, cross-encounter
+search, and personal statistics. You can use **Sessions** to group one source
 or **Inbox** to work across every Session, and select either as the default
-landing page.
+landing page. Term names inside a capture link to their timeline, and the Stats
+page reports totals, frequent terms, learned terms, and slipping terms without
+treating unrated encounters as unknown.
 
 ## Deploy the frontend to Cloudflare Pages
 
@@ -229,5 +236,5 @@ Pages domain; the Pages Function communicates with the private API origin.
 
 ## Next steps
 
-The next vertical slice is the term detail timeline, followed by personal
-statistics.
+The remaining MVP-adjacent work is previous/next capture navigation, last-position
+recall in curation, duplicate-file detection, and personal data export.

@@ -121,6 +121,11 @@ export class CaptureService {
     };
   }
 
+  async counts(input?: { captureSessionId?: string | null }) {
+    const byStatus = await this.repository.countByStatus(input);
+    return { byStatus, total: Object.values(byStatus).reduce((sum, count) => sum + count, 0) };
+  }
+
   async getById(id: string) {
     const capture = await this.repository.findById(id);
     if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);

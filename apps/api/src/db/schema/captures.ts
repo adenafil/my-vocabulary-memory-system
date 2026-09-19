@@ -45,6 +45,7 @@ export const captures = pgTable(
     index("captures_status_idx").on(table.status),
     index("captures_uploaded_at_idx").on(table.uploadedAt),
     index("captures_encountered_at_idx").on(table.encounteredAt),
+    index("captures_context_text_idx").on(table.contextText),
     index("captures_session_id_idx").on(table.captureSessionId),
     uniqueIndex("captures_upload_batch_position_unique").on(table.uploadBatchId, table.batchPosition),
   ],

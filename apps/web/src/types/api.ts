@@ -11,6 +11,85 @@ export type Term = {
   generalNote?: string | null;
 };
 
+export type TimelineEncounterCapture = {
+  id: string;
+  status: CaptureStatus;
+  contextText: string | null;
+  translation: string | null;
+  personalNote: string | null;
+  sourceType: string | null;
+  sourceTitle: string | null;
+  sourceDetail: string | null;
+  sourceUrl: string | null;
+  encounteredAt: string | null;
+  uploadedAt: string;
+  curatedAt: string | null;
+  thumbnailUrl: string | null;
+  imageUrl: string;
+};
+
+export type TimelineEncounter = {
+  id: string;
+  surfaceForm: string | null;
+  meaningInContext: string | null;
+  recognition: Recognition | null;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+  capture: TimelineEncounterCapture;
+};
+
+export type TermDetail = {
+  term: Term;
+  encounterCount: number;
+  firstSeen: string | null;
+  lastSeen: string | null;
+  recognitionSequence: Array<Recognition>;
+  encounters: TimelineEncounter[];
+};
+
+export type TermStat = {
+  termId: string;
+  canonicalForm: string;
+  normalizedForm: string;
+  encounterCount: number;
+  firstSeen: string | null;
+  lastSeen: string | null;
+  recognitionSequence: Array<Recognition>;
+};
+
+export type StatsOverview = {
+  captures: { total: number; byStatus: Record<CaptureStatus, number> };
+  terms: { total: number };
+  encounters: { total: number };
+  repeatedTerms: { twice: number; thriceOrMore: number };
+  mostFrequent: Array<{ term: Pick<Term, "id" | "canonicalForm" | "normalizedForm">; encounterCount: number; firstSeen: string | null; lastSeen: string | null }>;
+  learned: Array<{ term: Pick<Term, "id" | "canonicalForm"> }>;
+  forgotten: Array<{ term: Pick<Term, "id" | "canonicalForm"> }>;
+  distinctSources: { titles: number; types: number };
+};
+
+export type SearchHit = {
+  id: string;
+  surfaceForm: string | null;
+  meaningInContext: string | null;
+  recognition: Recognition | null;
+  note: string | null;
+  createdAt: string;
+  term: Pick<Term, "id" | "canonicalForm" | "normalizedForm" | "partOfSpeech">;
+  capture: {
+    id: string;
+    status: CaptureStatus;
+    thumbnailUrl: string | null;
+    contextText: string | null;
+    translation: string | null;
+    personalNote: string | null;
+    sourceTitle: string | null;
+    encounteredAt: string | null;
+    uploadedAt: string;
+  };
+};
+
 export type Encounter = {
   id: string;
   captureId: string;

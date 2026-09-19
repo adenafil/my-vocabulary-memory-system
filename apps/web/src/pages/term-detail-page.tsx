@@ -1,0 +1,74 @@
+import { ArrowLeft, ArrowRight } from "@phosphor-icons/react";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useParams, useSearchParams } from "react-router";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RecognitionBadge } from "@/features/terms/recognition-badge";
+import { getTermDetail } from "@/features/terms/term-api";
+import { formatDate } from "@/lib/utils";
+
+export function TermDetailPage() {
+  const { termId = "" } = useParams();
+  const [params, setParams] = useSearchParams();
+  const order = params.get("order") === "desc" ? "desc" : "asc";
+  const detail = useQuery({ queryKey: ["term-detail", termId, order], queryFn: () => getTermDetail(termId, order), enabled: Boolean(termId) });
+
+  if (detail.isPending) return <main className="mx-auto w-full max-w-[1100px] px-4 py-8 md:px-8 md:py-16"><Skeleton className="h-48" /><Skeleton className="mt-6 h-96" /></main>;
+  if (detail.isError || !detail.data) return <main className="mx-auto max-w-3xl p-8"><Alert>{detail.error?.message ?? "Term not found."}</Alert></main>;
+
+  const value = detail.data;
+  return <main className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
+    <Button asChild variant="ghost"><Link to="/terms"><ArrowLeft /> Terms</Link></Button>
+    <header className="mt-6 border-b-2 border-ink pb-8">
+      <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-primary">Term timeline / {value.encounterCount} encounter{value.encounterCount === 1 ? "" : "s"}</p>
+      <h1 className="mt-3 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{value.term.canonicalForm}</h1>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {value.term.partOfSpeech && <Badge variant="outline">{value.term.partOfSpeech}</Badge>}
+        <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">First {value.firstSeen ? formatDate(value.firstSeen, { dateStyle: "medium" }) : "—"} · Last {value.lastSeen ? formatDate(value.lastSeen, { dateStyle: "medium" }) : "—"}</span>
+      </div>
+      {value.term.generalNote && <p className="mt-4 max-w-3xl leading-relaxed text-muted-foreground">{value.term.generalNote}</p>}
+      <div className="mt-5 border-l-4 border-primary bg-muted p-3 font-mono text-xs uppercase tracking-wider text-muted-foreground">
+        {value.recognitionSequence.length ? value.recognitionSequence.join(" → ") : "No recognition rated yet — unrated encounters stay out of this journey."}
+      </div>
+    </header>
+
+    <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+      <h2 className="text-2xl font-black">Encounters</h2>
+      <Tabs value={order} onValueChange={next => setParams(next === "asc" ? {} : { order: next })}>
+        <TabsList className="flex w-full sm:inline-flex sm:w-auto">
+          <TabsTrigger value="asc" className="flex-1 sm:flex-none">Oldest first</TabsTrigger>
+          <TabsTrigger value="desc" className="flex-1 sm:flex-none">Newest first</TabsTrigger>
+        </TabsList>
+      </Tabs>
+    </div>
+
+    {value.encounters.length === 0 ? <div className="border-2 border-dashed border-ink p-12 text-center text-muted-foreground">No encounters yet for this term.</div>
+      : <ol className="relative space-y-6 border-l-2 border-ink pl-5 sm:pl-8">
+        {value.encounters.map((encounter, index) => <li key={encounter.id} className="relative">
+          <span className="absolute -left-[27px] top-6 grid size-5 place-items-center border-2 border-ink bg-primary font-mono text-[10px] font-black text-primary-foreground sm:-left-[43px]">{index + 1}</span>
+          <article className="border-2 border-ink bg-card shadow-hard">
+            <div className="grid gap-0 md:grid-cols-[minmax(220px,0.9fr)_minmax(280px,1.1fr)]">
+              <Link to={`/captures/${encounter.capture.id}`} className="group block border-b-2 border-ink bg-muted md:border-b-0 md:border-r-2">
+                {encounter.capture.thumbnailUrl ? <img src={encounter.capture.thumbnailUrl} alt="" loading="lazy" className="aspect-[16/10] h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.01]" /> : <div className="grid aspect-[16/10] place-items-center text-muted-foreground">No image</div>}
+              </Link>
+              <div className="min-w-0 p-5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <RecognitionBadge value={encounter.recognition} />
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{formatDate(encounter.createdAt, { dateStyle: "medium" })}</span>
+                </div>
+                {encounter.surfaceForm && <p className="mt-3 text-lg font-black">“{encounter.surfaceForm}”</p>}
+                <p className="mt-2 text-sm leading-relaxed">{encounter.meaningInContext || "No contextual meaning added."}</p>
+                {encounter.capture.contextText && <p className="mt-3 border-l-2 border-border pl-3 text-sm italic text-muted-foreground">{encounter.capture.contextText}</p>}
+                <p className="mt-3 truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{[encounter.capture.sourceType, encounter.capture.sourceTitle, encounter.capture.sourceDetail].filter(Boolean).join(" · ") || "No source recorded"}</p>
+                {encounter.note && <p className="mt-2 text-sm text-muted-foreground">Note: {encounter.note}</p>}
+                <Button asChild variant="secondary" size="sm" className="mt-4"><Link to={`/captures/${encounter.capture.id}`}>Open capture <ArrowRight weight="bold" /></Link></Button>
+              </div>
+            </div>
+          </article>
+        </li>)}
+      </ol>}
+  </main>;
+}

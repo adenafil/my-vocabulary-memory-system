@@ -1,9 +1,22 @@
 import { AppError } from "../../http/errors";
 import { normalizeTerm } from "../../db/schema";
+import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
+import type { CaptureRepository } from "../captures/capture.repository";
+import type { EncounterRepository, EncounterSortOrder } from "../encounters/encounter.repository";
 import type { TermRepository } from "./term.repository";
 
+export type TermDetailDependencies = {
+  encounters: EncounterRepository;
+  captures: CaptureRepository;
+  storage: ObjectStorage;
+  temporaryUrlTtlSeconds: number;
+};
+
 export class TermService {
-  constructor(private readonly repository: TermRepository) {}
+  constructor(
+    private readonly repository: TermRepository,
+    private readonly detail?: TermDetailDependencies,
+  ) {}
 
   async create(input: { canonicalForm: string; partOfSpeech?: string | null | undefined; generalNote?: string | null | undefined }) {
     const normalizedForm = normalizeTerm(input.canonicalForm);
@@ -23,6 +36,55 @@ export class TermService {
     const term = await this.repository.findById(id);
     if (!term) throw new AppError("TERM_NOT_FOUND", "Term was not found.", 404);
     return term;
+  }
+
+  async getDetail(id: string, order: EncounterSortOrder = "asc") {
+    if (!this.detail) throw new AppError("TERM_TIMELINE_UNAVAILABLE", "Term timelines are not available.", 500);
+    const term = await this.getById(id);
+    const encounters = await this.detail.encounters.listByTerm(id, order);
+    const chronological = order === "asc" ? encounters : [...encounters].reverse();
+    const rated = chronological.filter((encounter) => encounter.recognition !== null);
+    const timeline = await Promise.all(encounters.map(async (encounter) => ({
+      id: encounter.id,
+      surfaceForm: encounter.surfaceForm,
+      meaningInContext: encounter.meaningInContext,
+      recognition: encounter.recognition,
+      note: encounter.note,
+      createdAt: encounter.createdAt,
+      updatedAt: encounter.updatedAt,
+      capture: {
+        id: encounter.capture.id,
+        status: encounter.capture.status,
+        contextText: encounter.capture.contextText,
+        translation: encounter.capture.translation,
+        personalNote: encounter.capture.personalNote,
+        sourceType: encounter.capture.sourceType,
+        sourceTitle: encounter.capture.sourceTitle,
+        sourceDetail: encounter.capture.sourceDetail,
+        sourceUrl: encounter.capture.sourceUrl,
+        encounteredAt: encounter.capture.encounteredAt,
+        uploadedAt: encounter.capture.uploadedAt,
+        curatedAt: encounter.capture.curatedAt,
+        thumbnailUrl: encounter.capture.thumbnailObjectKey
+          ? await this.detail!.storage.createTemporaryReadUrl(
+            encounter.capture.thumbnailObjectKey,
+            this.detail!.temporaryUrlTtlSeconds,
+          )
+          : null,
+        imageUrl: await this.detail!.storage.createTemporaryReadUrl(
+          encounter.capture.objectKey,
+          this.detail!.temporaryUrlTtlSeconds,
+        ),
+      },
+    })));
+    return {
+      term,
+      encounterCount: encounters.length,
+      firstSeen: chronological[0]?.createdAt ?? null,
+      lastSeen: chronological.at(-1)?.createdAt ?? null,
+      recognitionSequence: rated.map((encounter) => encounter.recognition),
+      encounters: timeline,
+    };
   }
 
   search(query: string, limit: number) {

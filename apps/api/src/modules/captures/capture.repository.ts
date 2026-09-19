@@ -1,7 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { captures, captureSessions, captureUploadBatches, mediaDeletionJobs } from "../../db/schema";
-import type { captureStatusValues } from "../../db/schema";
+import { captures, captureSessions, captureUploadBatches, mediaDeletionJobs, captureStatusValues } from "../../db/schema";
 
 export type CaptureStatus = (typeof captureStatusValues)[number];
 
@@ -68,6 +67,7 @@ export type CaptureWithCuration = Omit<CaptureRecord, "thumbnailObjectKey" | "co
 export interface CaptureRepository {
   create(input: NewCapture): Promise<CaptureRecord>;
   list(input: ListCapturesInput): Promise<CaptureWithCuration[]>;
+  countByStatus(input?: { captureSessionId?: string | null }): Promise<Record<CaptureStatus, number>>;
   findById(id: string): Promise<CaptureWithCuration | null>;
   update(id: string, input: UpdateCapture): Promise<CaptureWithCuration | null>;
   setSession(ids: string[], captureSessionId: string | null, preserveCurrent: boolean): Promise<number>;
@@ -191,6 +191,23 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       .where(eq(captures.id, id))
       .limit(1);
     return record ? toCaptureWithOverrides(record) : null;
+  }
+
+  async countByStatus(input?: { captureSessionId?: string | null }): Promise<Record<CaptureStatus, number>> {
+    const rows = await this.db
+      .select({ status: captures.status, count: sql<number>`count(*)::int` })
+      .from(captures)
+      .where(
+        input?.captureSessionId === null
+          ? isNull(captures.captureSessionId)
+          : input?.captureSessionId
+            ? eq(captures.captureSessionId, input.captureSessionId)
+            : undefined,
+      )
+      .groupBy(captures.status);
+    const counts = Object.fromEntries(captureStatusValues.map((status) => [status, 0])) as Record<CaptureStatus, number>;
+    for (const row of rows) counts[row.status] = row.count;
+    return counts;
   }
 
 
