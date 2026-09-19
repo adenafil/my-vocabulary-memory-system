@@ -60,8 +60,9 @@ integrationTest("processes the screenshot fixture through test PostgreSQL and pr
       originalFilename: "contoh.jpeg",
     });
     captureId = capture.id;
-    objectKey = capture.objectKey;
-    thumbnailObjectKey = capture.thumbnailObjectKey;
+    const [stored] = await db.select({ objectKey: schema.captures.objectKey, thumbnailObjectKey: schema.captures.thumbnailObjectKey }).from(schema.captures).where(eq(schema.captures.id, capture.id)).limit(1);
+    objectKey = stored?.objectKey;
+    thumbnailObjectKey = stored?.thumbnailObjectKey ?? undefined;
 
     expect(capture).toMatchObject({
       status: "inbox",
@@ -69,8 +70,8 @@ integrationTest("processes the screenshot fixture through test PostgreSQL and pr
       width: 1204,
       height: 540,
     });
-    expect(await storage.exists(objectKey)).toBeTrue();
-    expect(await storage.exists(thumbnailObjectKey)).toBeTrue();
+    expect(await storage.exists(objectKey!)).toBeTrue();
+    expect(await storage.exists(thumbnailObjectKey!)).toBeTrue();
 
     const list = await service.list({ status: "inbox", limit: 50 });
     const listedCapture = list.captures.find((item) => item.id === capture.id);

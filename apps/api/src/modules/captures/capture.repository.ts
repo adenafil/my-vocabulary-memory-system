@@ -39,6 +39,8 @@ export type CaptureRecord = NewCapture & {
   updatedAt: Date;
 };
 
+export type DuplicateCapture = Pick<CaptureRecord, "id" | "status" | "mimeType" | "byteSize" | "width" | "height" | "uploadedAt">;
+
 export type CaptureWithCuration = Omit<CaptureRecord, "thumbnailObjectKey" | "contentHash"> & {
   thumbnailObjectKey: string | null;
   contentHash: string | null;
@@ -66,6 +68,7 @@ export type CaptureWithCuration = Omit<CaptureRecord, "thumbnailObjectKey" | "co
 
 export interface CaptureRepository {
   create(input: NewCapture): Promise<CaptureRecord>;
+  findByContentHash(contentHash: string): Promise<DuplicateCapture | null>;
   list(input: ListCapturesInput): Promise<CaptureWithCuration[]>;
   countByStatus(input?: { captureSessionId?: string | null }): Promise<Record<CaptureStatus, number>>;
   findById(id: string): Promise<CaptureWithCuration | null>;
@@ -148,6 +151,23 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       throw new Error("Capture insert did not return the created record.");
     }
     return { ...capture, thumbnailObjectKey: capture.thumbnailObjectKey, contentHash: capture.contentHash };
+  }
+
+  async findByContentHash(contentHash: string): Promise<DuplicateCapture | null> {
+    const [record] = await this.db
+      .select({
+        id: captures.id,
+        status: captures.status,
+        mimeType: captures.mimeType,
+        byteSize: captures.byteSize,
+        width: captures.width,
+        height: captures.height,
+        uploadedAt: captures.uploadedAt,
+      })
+      .from(captures)
+      .where(eq(captures.contentHash, contentHash))
+      .limit(1);
+    return record ?? null;
   }
 
   async list(input: ListCapturesInput): Promise<CaptureWithCuration[]> {

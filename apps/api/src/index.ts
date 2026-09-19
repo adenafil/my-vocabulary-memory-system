@@ -19,6 +19,8 @@ import { DrizzleSearchRepository } from "./modules/search/search.repository";
 import { SearchService } from "./modules/search/search.service";
 import { DrizzleStatsRepository } from "./modules/stats/stats.repository";
 import { StatsService } from "./modules/stats/stats.service";
+import { DrizzleExportRepository } from "./modules/export/export.repository";
+import { ExportService } from "./modules/export/export.service";
 
 const config = getConfig();
 const database = createDatabase(config);
@@ -49,6 +51,7 @@ const captureService = new CaptureService(
 const captureSessionService = new CaptureSessionService(captureSessionRepository, captureRepository, objectStorage);
 const searchService = new SearchService(new DrizzleSearchRepository(database.db), objectStorage, config.R2_PRESIGNED_URL_TTL_SECONDS);
 const statsService = new StatsService(new DrizzleStatsRepository(database.db));
+const exportService = new ExportService(new DrizzleExportRepository(database.db));
 const app = createApp({
   config,
   authService,
@@ -59,6 +62,7 @@ const app = createApp({
   preferenceRepository: new PreferenceRepository(database.db),
   searchService,
   statsService,
+  exportService,
   readiness: new PostgresReadinessCheck(database.client),
 });
 

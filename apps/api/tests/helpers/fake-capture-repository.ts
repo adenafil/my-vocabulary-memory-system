@@ -4,6 +4,7 @@ import type {
   CaptureRepository,
   CaptureStatus,
   CaptureWithCuration,
+  DuplicateCapture,
   ListCapturesInput,
   NewCapture,
   UpdateCapture,
@@ -36,6 +37,13 @@ export class FakeCaptureRepository implements CaptureRepository {
   async findById(id: string): Promise<CaptureWithCuration | null> {
     const capture = this.captures.get(id);
     return capture ?? null;
+  }
+
+  async findByContentHash(contentHash: string): Promise<DuplicateCapture | null> {
+    const found = [...this.captures.values()].find(capture => capture.contentHash === contentHash);
+    if (!found) return null;
+    const { id, status, mimeType, byteSize, width, height, uploadedAt } = found;
+    return { id, status, mimeType, byteSize, width, height, uploadedAt };
   }
 
   async countByStatus(input?: { captureSessionId?: string | null }): Promise<Record<CaptureStatus, number>> {

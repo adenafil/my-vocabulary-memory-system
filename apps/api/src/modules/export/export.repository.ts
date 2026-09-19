@@ -1,0 +1,39 @@
+import type { Database } from "../../db/client";
+import { captures, captureSessions, encounters, terms, users } from "../../db/schema";
+
+export type ExportDump = {
+  version: 1;
+  exportedAt: string;
+  captureSessions: Array<typeof captureSessions.$inferSelect>;
+  captures: Array<typeof captures.$inferSelect>;
+  terms: Array<typeof terms.$inferSelect>;
+  encounters: Array<typeof encounters.$inferSelect>;
+  preferences: { defaultWorkspace: string | null };
+};
+
+export interface ExportRepository {
+  dump(): Promise<ExportDump>;
+}
+
+export class DrizzleExportRepository implements ExportRepository {
+  constructor(private readonly db: Database) {}
+
+  async dump(): Promise<ExportDump> {
+    const [sessions, captureRows, termRows, encounterRows, preferenceRows] = await Promise.all([
+      this.db.select().from(captureSessions),
+      this.db.select().from(captures),
+      this.db.select().from(terms),
+      this.db.select().from(encounters),
+      this.db.select({ defaultWorkspace: users.defaultWorkspace }).from(users).limit(1),
+    ]);
+    return {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      captureSessions: sessions,
+      captures: captureRows,
+      terms: termRows,
+      encounters: encounterRows,
+      preferences: { defaultWorkspace: preferenceRows[0]?.defaultWorkspace ?? null },
+    };
+  }
+}

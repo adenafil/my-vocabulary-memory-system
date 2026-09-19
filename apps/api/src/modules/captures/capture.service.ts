@@ -6,10 +6,10 @@ import type { ObjectStorage } from "../../infrastructure/storage/object-storage"
 import { captureObjectKeys } from "../../infrastructure/storage/storage-keys";
 import { decodeCaptureCursor, encodeCaptureCursor } from "./capture-cursor";
 import type {
-  CaptureRecord,
   CaptureRepository,
   CaptureStatus,
   CaptureWithCuration,
+  DuplicateCapture,
   UpdateCapture,
 } from "./capture.repository";
 import type { EncounterRepository } from "../encounters/encounter.repository";
@@ -23,6 +23,8 @@ export type CaptureUpload = {
   batchPosition?: number | null;
 };
 
+export type CaptureUploadResult = DuplicateCapture & { duplicate: boolean };
+
 export class CaptureService {
   constructor(
     private readonly repository: CaptureRepository,
@@ -33,7 +35,7 @@ export class CaptureService {
     private readonly captureSessions?: CaptureSessionRepository,
   ) {}
 
-  async upload(input: CaptureUpload): Promise<CaptureRecord> {
+  async upload(input: CaptureUpload): Promise<CaptureUploadResult> {
     if (input.bytes.byteLength === 0) {
       throw new AppError("EMPTY_IMAGE", "The uploaded image is empty.", 400);
     }
@@ -50,6 +52,8 @@ export class CaptureService {
     }
 
     const processed = await this.imageProcessor.process(input.bytes);
+    const duplicate = await this.repository.findByContentHash(processed.contentHash);
+    if (duplicate) return { ...duplicate, duplicate: true };
     let membership = { captureSessionId: null as string | null, uploadBatchId: null as string | null, batchPosition: null as number | null };
     if (input.uploadBatchId) {
       const batch = await this.captureSessions?.findUploadBatch(input.uploadBatchId);
@@ -73,7 +77,7 @@ export class CaptureService {
         contentType: processed.thumbnail.mimeType,
       });
 
-      return await this.repository.create({
+      const created = await this.repository.create({
         id,
         objectKey: keys.display,
         thumbnailObjectKey: keys.thumbnail,
@@ -85,6 +89,16 @@ export class CaptureService {
         contentHash: processed.contentHash,
         ...membership,
       });
+      return {
+        id: created.id,
+        status: created.status,
+        mimeType: created.mimeType,
+        byteSize: created.byteSize,
+        width: created.width,
+        height: created.height,
+        uploadedAt: created.uploadedAt,
+        duplicate: false,
+      };
     } catch (error) {
       await Promise.allSettled(attemptedKeys.map((key) => this.storage.delete(key)));
       throw error;

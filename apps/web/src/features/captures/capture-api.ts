@@ -30,7 +30,7 @@ export function uploadCapture(file: File, batch?: { id: string; position: number
   const body = new FormData();
   body.set("image", file);
   if (batch) { body.set("uploadBatchId", batch.id); body.set("batchPosition", String(batch.position)); }
-  return api<{ capture: Capture }>("/api/v1/captures", { method: "POST", body });
+  return api<{ capture: Capture; duplicate: boolean }>("/api/v1/captures", { method: "POST", body });
 }
 
 export const deleteCapture = (id: string) => api<void>(`/api/v1/captures/${id}`, { method: "DELETE" });

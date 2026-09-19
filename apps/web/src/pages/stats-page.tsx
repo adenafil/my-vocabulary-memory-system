@@ -1,10 +1,14 @@
-import { ChartBar, Eye, Brain, Warning } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
+import { ChartBar, DownloadSimple, Eye, Brain, Warning } from "@phosphor-icons/react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router";
+import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getStatsOverview } from "@/features/terms/term-api";
+import { ApiError } from "@/lib/api-client";
 import { formatDate } from "@/lib/utils";
 
 function StatCard({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -13,6 +17,25 @@ function StatCard({ label, value, hint }: { label: string; value: string; hint?:
 
 export function StatsPage() {
   const stats = useQuery({ queryKey: ["stats-overview"], queryFn: getStatsOverview });
+  const [downloading, setDownloading] = useState(false);
+  const download = useMutation({
+    mutationFn: async () => {
+      const response = await fetch("/api/v1/export", { credentials: "include" });
+      if (!response.ok) throw new ApiError(response.status, "EXPORT_FAILED", "The export could not be completed.");
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = response.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "wordkeep-export.json";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    },
+    onSuccess: () => toast.success("Archive downloaded."),
+    onError: (error) => toast.error(error instanceof Error ? error.message : "The export could not be completed."),
+    onSettled: () => setDownloading(false),
+  });
 
   if (stats.isPending) return <main className="mx-auto w-full max-w-[1500px] px-4 py-8 md:px-8 md:py-16"><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[1, 2, 3, 4].map(item => <Skeleton key={item} className="h-36 border-2 border-ink" />)}</div></main>;
   if (stats.isError) return <main className="mx-auto max-w-3xl p-8"><Alert>{stats.error.message}</Alert></main>;
@@ -53,6 +76,11 @@ export function StatsPage() {
             : <div className="mt-4 flex flex-wrap gap-2">{value.forgotten.map(item => <Link key={item.term.id} to={`/terms/${item.term.id}`}><Badge variant="outline" className="px-3 py-1.5">{item.term.canonicalForm}</Badge></Link>)}</div>}
         </div>
         <div className="flex items-center gap-2 border-2 border-dashed border-ink p-4 text-sm text-muted-foreground"><ChartBar weight="bold" className="shrink-0" /> Deleting a capture updates every number here automatically.</div>
+        <div className="border-2 border-ink bg-card p-5 shadow-hard">
+          <h2 className="flex items-center gap-2 text-2xl font-black"><DownloadSimple weight="bold" /> Your data</h2>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Download every session, capture record, term, and encounter as one JSON file. Image bytes stay in private R2; the file references them by object key.</p>
+          <Button className="mt-4 w-full sm:w-auto" disabled={downloading || download.isPending} onClick={() => { setDownloading(true); download.mutate(); }}>{downloading || download.isPending ? "Preparing…" : "Export archive (JSON)"}</Button>
+        </div>
       </div>
     </section>
   </main>;

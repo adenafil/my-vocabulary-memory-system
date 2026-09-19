@@ -116,7 +116,7 @@ export function createCaptureRoutes(captureService: CaptureService) {
       throw new AppError("IMAGE_REQUIRED", "The image field is required.", 400);
     }
 
-    const capture = await captureService.upload({
+    const result = await captureService.upload({
       bytes: new Uint8Array(await image.arrayBuffer()),
       contentType: image.type,
       originalFilename: image.name || null,
@@ -127,16 +127,17 @@ export function createCaptureRoutes(captureService: CaptureService) {
     return context.json(
       {
         capture: {
-          id: capture.id,
-          status: capture.status,
-          mimeType: capture.mimeType,
-          byteSize: capture.byteSize,
-          width: capture.width,
-          height: capture.height,
-          uploadedAt: capture.uploadedAt,
+          id: result.id,
+          status: result.status,
+          mimeType: result.mimeType,
+          byteSize: result.byteSize,
+          width: result.width,
+          height: result.height,
+          uploadedAt: result.uploadedAt,
         },
+        duplicate: result.duplicate,
       },
-      201,
+      result.duplicate ? 200 : 201,
     );
   });
 

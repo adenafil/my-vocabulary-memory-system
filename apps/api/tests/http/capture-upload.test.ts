@@ -84,6 +84,22 @@ describe("POST /api/v1/captures", () => {
     expect([...storage.objects.keys()].join(" ")).not.toContain("Movie Title");
   });
 
+  test("returns the existing capture without storing duplicates", async () => {
+    const first = await uploadRequest(new File([jpegSignature], "first.jpg", { type: "image/jpeg" }));
+    expect(first.status).toBe(201);
+    const firstBody = await first.json() as { capture: { id: string }; duplicate: boolean };
+    expect(firstBody.duplicate).toBe(false);
+    const objectsAfterFirst = storage.objects.size;
+
+    const second = await uploadRequest(new File([jpegSignature], "second.jpg", { type: "image/jpeg" }));
+    expect(second.status).toBe(200);
+    const secondBody = await second.json() as { capture: { id: string }; duplicate: boolean };
+    expect(secondBody.duplicate).toBe(true);
+    expect(secondBody.capture.id).toBe(firstBody.capture.id);
+    expect(captureRepository.captures.size).toBe(1);
+    expect(storage.objects.size).toBe(objectsAfterFirst);
+  });
+
   test("rejects unsupported declared file types before processing", async () => {
     const response = await uploadRequest(new File(["text"], "capture.txt", { type: "text/plain" }));
     expect(response.status).toBe(400);

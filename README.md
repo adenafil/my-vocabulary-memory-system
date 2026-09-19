@@ -130,6 +130,7 @@ The API currently exposes health, authentication, and capture endpoints:
 - `GET /api/v1/search` across canonical forms, surface forms, meanings, notes, and capture context
 - `GET /api/v1/stats/overview`
 - `GET /api/v1/stats/terms`
+- `GET /api/v1/export` downloads the personal archive (sessions, captures, terms, encounters, preferences) as a dated JSON file
 - `POST /api/v1/captures/:captureId/encounters`
 - `PATCH /api/v1/encounters/:encounterId`
 - `DELETE /api/v1/encounters/:encounterId`

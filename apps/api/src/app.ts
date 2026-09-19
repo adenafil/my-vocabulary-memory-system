@@ -21,6 +21,8 @@ import { createPreferenceRoutes } from "./modules/preferences/preference.routes"
 import type { PreferenceRepository } from "./modules/preferences/preference.repository";
 import { createStatsRoutes } from "./modules/stats/stats.routes";
 import type { StatsService } from "./modules/stats/stats.service";
+import { createExportRoutes } from "./modules/export/export.routes";
+import type { ExportService } from "./modules/export/export.service";
 import { createSearchRoutes } from "./modules/search/search.routes";
 import type { SearchService } from "./modules/search/search.service";
 
@@ -33,6 +35,7 @@ export type AppDependencies = {
   captureSessionService?: CaptureSessionService;
   preferenceRepository?: PreferenceRepository;
   statsService?: StatsService;
+  exportService?: ExportService;
   searchService?: SearchService;
   readiness: ReadinessCheck;
   writeLog?: (entry: string) => void;
@@ -57,6 +60,7 @@ export function createApp(dependencies: AppDependencies) {
   }
   if (dependencies.preferenceRepository) app.route("/api/v1/me/preferences", createPreferenceRoutes(dependencies.preferenceRepository));
   if (dependencies.statsService) app.route("/api/v1/stats", createStatsRoutes(dependencies.statsService));
+  if (dependencies.exportService) app.route("/api/v1/export", createExportRoutes(dependencies.exportService));
   if (dependencies.searchService) app.route("/api/v1/search", createSearchRoutes(dependencies.searchService));
   if (dependencies.termService) app.route("/api/v1/terms", createTermRoutes(dependencies.termService));
   if (dependencies.encounterService) {
