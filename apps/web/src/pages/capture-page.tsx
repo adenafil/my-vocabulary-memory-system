@@ -1,9 +1,9 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, CheckCircle, FloppyDisk, ImageBroken, LinkSimple, NotePencil, Trash } from "@phosphor-icons/react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { ArrowLeft, ArrowRight, CheckCircle, FloppyDisk, ImageBroken, LinkSimple, NotePencil, Trash } from "@phosphor-icons/react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { Link, useBlocker, useNavigate, useParams } from "react-router";
+import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Alert } from "@/components/ui/alert";
@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { deleteCapture, getCapture, setCaptureSession, updateCapture } from "@/features/captures/capture-api";
+import { deleteCapture, getCapture, listCaptures, listSessionCaptures, setCaptureSession, updateCapture } from "@/features/captures/capture-api";
 import { listSessions } from "@/features/sessions/session-api";
 import { EncounterList } from "@/features/terms/encounter-list";
 import { TermDialog } from "@/features/terms/term-dialog";
@@ -25,10 +25,58 @@ import type { CaptureStatus } from "@/types/api";
 const formSchema = z.object({ contextText: z.string().max(10_000), translation: z.string().max(10_000), personalNote: z.string().max(10_000), sourceType: z.string().max(100), sourceTitle: z.string().max(500), sourceDetail: z.string().max(1_000), sourceUrl: z.union([z.literal(""), z.url("Enter a valid URL.")]), encounteredAt: z.string() });
 type FormValues = z.infer<typeof formSchema>;
 
+const navStatuses: CaptureStatus[] = ["inbox", "in_progress", "curated", "archived"];
+
 export function CapturePage() {
   const { captureId = "" } = useParams();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const from = params.get("from");
+  const navStatus: CaptureStatus = navStatuses.includes(params.get("status") as CaptureStatus) ? params.get("status") as CaptureStatus : "inbox";
+  const navSessionId = params.get("sessionId") ?? "";
+  const navFromSession = from === "session" && Boolean(navSessionId);
+  const navFromInbox = from === "inbox";
+  const navEnabled = navFromSession || navFromInbox;
+  const navList = useInfiniteQuery({
+    queryKey: navFromSession ? ["captures", "session", navSessionId] : ["captures", navStatus],
+    queryFn: ({ pageParam }) => navFromSession
+      ? listSessionCaptures({ sessionId: navSessionId, ...(pageParam ? { cursor: pageParam } : {}) })
+      : listCaptures({ status: navStatus, ...(pageParam ? { cursor: pageParam } : {}) }),
+    initialPageParam: "",
+    getNextPageParam: page => page.nextCursor ?? undefined,
+    enabled: navEnabled && Boolean(captureId),
+  });
+  const navItems = navList.data?.pages.flatMap(page => page.captures) ?? [];
+  const navIndex = navItems.findIndex(item => item.id === captureId);
+  const [pendingStep, setPendingStep] = useState<1 | -1 | null>(null);
+  const contextSearch = navFromSession ? `?from=session&sessionId=${navSessionId}` : `?from=inbox&status=${navStatus}`;
+  const backTo = navFromSession ? `/sessions/${navSessionId}` : navFromInbox && navStatus !== "inbox" ? `/inbox?status=${navStatus}` : "/inbox";
+  const backLabel = navFromSession ? "Back to session" : "Back to inbox";
+  const go = (step: 1 | -1) => {
+    if (navIndex < 0) return;
+    const target = navItems[navIndex + step];
+    if (target) { setPendingStep(null); void navigate(`/captures/${target.id}${contextSearch}`); }
+    else if (step === 1 && navList.hasNextPage && !navList.isFetchingNextPage) { setPendingStep(1); void navList.fetchNextPage(); }
+  };
+  useEffect(() => {
+    if (pendingStep === 1 && navIndex >= 0 && navItems[navIndex + 1]) {
+      setPendingStep(null);
+      void navigate(`/captures/${navItems[navIndex + 1]!.id}${contextSearch}`);
+    }
+  }, [pendingStep, navIndex, navItems, navigate, contextSearch]);
+  useEffect(() => {
+    if (!navEnabled) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+      event.preventDefault();
+      go(event.key === "ArrowRight" ? 1 : -1);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
   const captureQuery = useQuery({ queryKey: ["capture", captureId], queryFn: () => getCapture(captureId), enabled: Boolean(captureId) });
   const sessionsQuery = useQuery({ queryKey: ["sessions"], queryFn: listSessions });
   const form = useForm<FormValues>({ resolver: zodResolver(formSchema), defaultValues: { contextText: "", translation: "", personalNote: "", sourceType: "", sourceTitle: "", sourceDetail: "", sourceUrl: "", encounteredAt: "" } });
@@ -62,7 +110,14 @@ export function CapturePage() {
 
   return <main className="grid min-h-[calc(100dvh-70px)] lg:grid-cols-[minmax(380px,1.03fr)_minmax(520px,0.97fr)]">
     <section className="flex min-h-[55dvh] flex-col bg-ink p-5 text-white lg:sticky lg:top-[70px] lg:h-[calc(100dvh-70px)] lg:p-8 xl:p-12">
-      <Button asChild variant="ghost" className="w-fit border-white/30 text-white hover:bg-white/10"><Link to="/inbox"><ArrowLeft weight="bold" /> Back to inbox</Link></Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Button asChild variant="ghost" className="w-fit border-white/30 text-white hover:bg-white/10"><Link to={backTo}><ArrowLeft weight="bold" /> {backLabel}</Link></Button>
+        {navEnabled && navIndex >= 0 && <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" className="border-white/30 text-white hover:bg-white/10" disabled={navIndex <= 0} onClick={() => go(-1)} aria-label="Previous screenshot"><ArrowLeft weight="bold" /></Button>
+          <span className="min-w-16 text-center font-mono text-[10px] uppercase tracking-[0.12em] text-white/65">{navIndex + 1} / {navList.hasNextPage ? `${navItems.length}+` : navItems.length}</span>
+          <Button variant="ghost" size="sm" className="border-white/30 text-white hover:bg-white/10" disabled={navIndex >= navItems.length - 1 && !navList.hasNextPage} onClick={() => go(1)} aria-label="Next screenshot"><ArrowRight weight="bold" /></Button>
+        </div>}
+      </div>
       <div className="grid min-h-0 flex-1 place-items-center py-6">{capture.imageUrl ? <img src={capture.imageUrl} alt="Screenshot being curated" className="max-h-full max-w-full border-2 border-white/30 object-contain shadow-[10px_10px_0_rgba(255,255,255,0.12)]" /> : <ImageBroken size={52} className="text-white/45" />}</div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/25 pt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-white/65"><span>{formatDate(capture.uploadedAt, { dateStyle: "medium", timeStyle: "short" })}</span><span>{form.formState.isDirty ? "Unsaved changes" : "All changes saved"}</span></div>
     </section>
