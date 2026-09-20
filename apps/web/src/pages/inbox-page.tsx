@@ -38,7 +38,7 @@ export function InboxPage() {
   const status: CaptureStatus = statuses.some(item => item.value === rawStatus) ? rawStatus as CaptureStatus : "inbox";
   const captures = useInfiniteQuery({ queryKey: ["captures", status], queryFn: ({ pageParam }) => listCaptures({ status, ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined });
   const items = captures.data?.pages.flatMap(page => page.captures) ?? [];
-  const counts = useQuery({ queryKey: ["capture-counts"], queryFn: getCaptureCounts, staleTime: 30_000 });
+  const counts = useQuery({ queryKey: ["capture-counts"], queryFn: () => getCaptureCounts(), staleTime: 30_000 });
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const restoredFor = useRef<CaptureStatus | null>(null);
   useEffect(() => {

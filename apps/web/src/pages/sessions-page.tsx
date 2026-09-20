@@ -11,5 +11,31 @@ import { formatDate } from "@/lib/utils";
 
 export function SessionsPage() {
   const query = useQuery({ queryKey: ["sessions"], queryFn: listSessions });
-  return <main className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16"><header className="flex flex-col gap-7 border-b-2 border-ink pb-9 md:flex-row md:items-end md:justify-between"><div className="min-w-0"><p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-primary">Source workspace</p><h1 className="mt-3 max-w-full text-[clamp(3rem,8vw,7rem)] font-black leading-[0.84] tracking-[-0.055em]">SESSIONS</h1><p className="mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground">Keep one episode, chapter, or reading session together. Your Inbox remains the cross-session curation queue.</p></div><div className="grid w-full grid-cols-1 gap-3 sm:flex sm:w-auto sm:flex-wrap"><UploadQueue label="Quick upload" /><SessionForm /></div></header>{query.isPending ? <div className="mt-10 grid gap-6 md:grid-cols-2 xl:grid-cols-3">{[1,2,3].map(item => <Skeleton key={item} className="h-64" />)}</div> : query.isError ? <Alert className="mt-10">{query.error.message}</Alert> : query.data.sessions.length === 0 ? <section className="mt-12 grid min-h-80 place-items-center border-2 border-dashed border-ink bg-muted/30 p-8 text-center"><div><FolderOpen size={54} className="mx-auto text-primary" /><h2 className="mt-5 text-3xl font-black">No Sessions yet.</h2><p className="mt-2 text-muted-foreground">Create one for your next film, book, or conversation—or use Quick upload.</p></div></section> : <section className="mt-10 grid gap-6 md:grid-cols-2 xl:grid-cols-3">{query.data.sessions.map((session, index) => <Link key={session.id} to={`/sessions/${session.id}`} className={`group flex min-h-64 min-w-0 flex-col justify-between border-2 border-ink p-6 shadow-hard transition-transform hover:-translate-y-1 ${index % 5 === 0 ? "bg-primary text-primary-foreground" : "bg-card"}`}><div className="min-w-0"><div className="flex items-center justify-between"><Stack size={26} weight="bold" /><Badge variant="outline">{session.captureCount ?? 0} captures</Badge></div><h2 className="mt-10 break-words text-3xl font-black leading-none tracking-[-0.04em] [overflow-wrap:anywhere]">{session.name || session.sourceTitle || `Untitled · ${formatDate(session.createdAt, { dateStyle: "medium" })}`}</h2><p className="mt-3 break-words font-mono text-xs uppercase tracking-wider opacity-70 [overflow-wrap:anywhere]">{[session.sourceType, session.sourceDetail].filter(Boolean).join(" · ") || "No source details"}</p></div><div className="mt-8 flex items-end justify-between gap-3 border-t-2 border-current pt-4"><span className="min-w-0 text-sm font-bold">{session.curatedCount ?? 0} curated · {session.inboxCount ?? 0} inbox</span><ArrowRight size={24} weight="bold" className="shrink-0 transition-transform group-hover:translate-x-1" /></div></Link>)}</section>}</main>;
+  return <main className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16">
+    <header className="flex flex-col gap-7 border-b-2 border-ink pb-9 md:flex-row md:items-end md:justify-between">
+      <div className="min-w-0">
+        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-primary">Source workspace</p>
+        <h1 className="mt-3 max-w-full text-[clamp(3rem,8vw,7rem)] font-black leading-[0.84] tracking-[-0.055em]">SESSIONS</h1>
+        <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground">Keep one episode, chapter, or reading session together. Your Inbox remains the cross-session curation queue.</p>
+      </div>
+      <div className="grid w-full grid-cols-1 gap-3 sm:flex sm:w-auto sm:flex-wrap"><UploadQueue label="Quick upload" /><SessionForm /></div>
+    </header>
+
+    {query.isPending ? <div className="mt-10 grid gap-6 md:grid-cols-2 xl:grid-cols-3">{[1, 2, 3].map(item => <Skeleton key={item} className="h-64" />)}</div>
+      : query.isError ? <Alert className="mt-10">{query.error.message}</Alert>
+        : query.data.sessions.length === 0 ? <section className="mt-12 grid min-h-80 place-items-center border-2 border-dashed border-ink bg-muted/30 p-8 text-center"><div><FolderOpen size={54} className="mx-auto text-primary" /><h2 className="mt-5 text-3xl font-black">No Sessions yet.</h2><p className="mt-2 text-muted-foreground">Create one for your next film, book, or conversation—or use Quick upload.</p></div></section>
+          : <section className="mt-10 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+            {query.data.sessions.map((session, index) => <Link key={session.id} to={`/sessions/${session.id}`} className={`group flex min-h-64 min-w-0 flex-col justify-between border-2 border-ink p-6 shadow-hard transition-transform hover:-translate-y-1 ${index % 5 === 0 ? "bg-primary text-primary-foreground" : "bg-card"}`}>
+              <div className="min-w-0">
+                <div className="flex items-center justify-between"><Stack size={26} weight="bold" /><Badge variant="outline">{session.captureCount ?? 0} captures</Badge></div>
+                <h2 className="mt-10 break-words text-3xl font-black leading-none tracking-[-0.04em] [overflow-wrap:anywhere]">{session.name || session.sourceTitle || `Untitled · ${formatDate(session.createdAt, { dateStyle: "medium" })}`}</h2>
+                <p className="mt-3 break-words font-mono text-xs uppercase tracking-wider opacity-70 [overflow-wrap:anywhere]">{[session.sourceType, session.sourceDetail].filter(Boolean).join(" · ") || "No source details"}</p>
+              </div>
+              <div className="mt-8 flex items-end justify-between gap-3 border-t-2 border-current pt-4">
+                <span className="min-w-0 text-sm font-bold leading-relaxed">{session.inboxCount ?? 0} inbox · {session.inProgressCount ?? 0} in progress · {session.curatedCount ?? 0} curated · {session.archivedCount ?? 0} archived</span>
+                <ArrowRight size={24} weight="bold" className="shrink-0 transition-transform group-hover:translate-x-1" />
+              </div>
+            </Link>)}
+          </section>}
+  </main>;
 }

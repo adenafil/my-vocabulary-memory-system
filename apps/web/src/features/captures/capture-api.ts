@@ -8,8 +8,11 @@ export function listCaptures(input: { status: CaptureStatus; cursor?: string; ca
   return api<{ captures: Capture[]; nextCursor: string | null }>(`/api/v1/captures?${query}`);
 }
 
-export function getCaptureCounts() {
-  return api<{ total: number; byStatus: Record<CaptureStatus, number> }>("/api/v1/captures/counts");
+export function getCaptureCounts(input?: { captureSessionId?: string }) {
+  const query = new URLSearchParams();
+  if (input?.captureSessionId) query.set("captureSessionId", input.captureSessionId);
+  const suffix = query.size > 0 ? `?${query}` : "";
+  return api<{ total: number; byStatus: Record<CaptureStatus, number> }>(`/api/v1/captures/counts${suffix}`);
 }
 
 export function listSessionCaptures(input: { sessionId: string; status?: CaptureStatus | "all"; cursor?: string }) {
