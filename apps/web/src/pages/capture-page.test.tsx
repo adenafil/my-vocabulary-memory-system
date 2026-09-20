@@ -1,0 +1,160 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider, useNavigate } from "react-router";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { getCapture, listCaptures, listSessionCaptures } from "@/features/captures/capture-api";
+import { listSessions } from "@/features/sessions/session-api";
+import { CapturePage } from "./capture-page";
+import type { Capture } from "@/types/api";
+
+vi.mock("react-router", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-router")>();
+  return { ...actual, useNavigate: vi.fn() };
+});
+
+vi.mock("@/features/captures/capture-api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/captures/capture-api")>();
+  return { ...actual, getCapture: vi.fn(), listCaptures: vi.fn(), listSessionCaptures: vi.fn() };
+});
+
+vi.mock("@/features/sessions/session-api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/sessions/session-api")>();
+  return { ...actual, listSessions: vi.fn(async () => ({ sessions: [] })) };
+});
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
+
+const mockedNavigateHook = vi.mocked(useNavigate);
+const mockedGet = vi.mocked(getCapture);
+const mockedSessionList = vi.mocked(listSessionCaptures);
+const mockedInboxList = vi.mocked(listCaptures);
+const mockedSessions = vi.mocked(listSessions);
+
+function makeCapture(id: string, status: Capture["status"] = "inbox"): Capture {
+  return {
+    id,
+    status,
+    kind: "image",
+    textContent: null,
+    originalFilename: `${id}.jpeg`,
+    mimeType: "image/webp",
+    byteSize: 100,
+    width: 100,
+    height: 50,
+    contextText: null,
+    translation: null,
+    personalNote: null,
+    sourceType: null,
+    sourceTitle: null,
+    sourceDetail: null,
+    sourceUrl: null,
+    encounteredAt: null,
+    uploadedAt: "2026-09-19T12:00:00.000Z",
+    curatedAt: null,
+    updatedAt: "2026-09-19T12:00:00.000Z",
+    thumbnailUrl: `https://cdn.example/${id}-thumb.webp`,
+    imageUrl: `https://cdn.example/${id}-display.webp`,
+    encounters: [],
+    captureSessionId: "session-1",
+    sessionName: null,
+    sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
+  };
+}
+
+const inbox1 = makeCapture("cap-inbox-1", "inbox");
+const inbox2 = makeCapture("cap-inbox-2", "inbox");
+const inbox3 = makeCapture("cap-inbox-3", "inbox");
+const curated1 = makeCapture("cap-curated-1", "curated");
+const curated2 = makeCapture("cap-curated-2", "curated");
+
+function setupMocks() {
+  const mockNavigate = vi.fn();
+  mockedNavigateHook.mockReturnValue(mockNavigate as never);
+  mockedSessions.mockResolvedValue({ sessions: [] } as never);
+  mockedInboxList.mockResolvedValue({ captures: [], nextCursor: null } as never);
+  mockedGet.mockImplementation(async (id: string) => {
+    const found = [inbox1, inbox2, inbox3].find(item => item.id === id) ?? inbox2;
+    return { capture: found } as never;
+  });
+  mockedSessionList.mockImplementation(async (input: { sessionId: string; status?: string; cursor?: string }) => {
+    if (input.status !== "inbox") {
+      return { captures: [curated1, curated2], nextCursor: null } as never;
+    }
+    if (input.cursor === "cursor-2") {
+      return { captures: [inbox3], nextCursor: null } as never;
+    }
+    return { captures: [inbox1, inbox2], nextCursor: "cursor-2" } as never;
+  });
+  return mockNavigate;
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+function renderCapture(initialEntry: string) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const router = createMemoryRouter([{ path: "/captures/:captureId", Component: CapturePage }], { initialEntries: [initialEntry] });
+  render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+  return router;
+}
+
+describe("capture page session navigation", () => {
+  test("uses the originating session status even when the capture is absent from the unfiltered first page", async () => {
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
+
+    await screen.findByLabelText("Next capture");
+    expect(mockedSessionList).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "session-1", status: "inbox" }));
+    expect(mockedSessionList).not.toHaveBeenCalledWith(expect.objectContaining({ status: "all" }));
+
+    expect(screen.getByLabelText("Previous capture")).toBeInTheDocument();
+    expect(screen.getByLabelText("Next capture")).toBeInTheDocument();
+    expect(screen.getByText("2 / 2+")).toBeInTheDocument();
+    expect(screen.getByLabelText("Previous capture")).not.toBeDisabled();
+    expect(screen.getByLabelText("Next capture")).not.toBeDisabled();
+  });
+
+  test("crosses a cursor boundary without losing the session filter", async () => {
+    const mockNavigate = setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
+
+    await screen.findByLabelText("Next capture");
+    await user.click(screen.getByLabelText("Next capture"));
+
+    await waitFor(() => {
+      expect(mockedSessionList).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "session-1", status: "inbox", cursor: "cursor-2" }));
+    });
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox");
+    });
+  });
+
+  test("keyboard navigation follows the same filtered sequence", async () => {
+    const mockNavigate = setupMocks();
+    renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
+
+    await screen.findByLabelText("Previous capture");
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-1?from=session&sessionId=session-1&status=inbox");
+    });
+  });
+
+  test("fallback back navigation returns to the same session tab", async () => {
+    const mockNavigate = setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
+
+    await screen.findByText("Back");
+    await user.click(screen.getByRole("button", { name: "Back" }));
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/sessions/session-1?status=inbox");
+    });
+  });
+});

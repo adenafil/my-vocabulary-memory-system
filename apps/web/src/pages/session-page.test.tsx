@@ -1,0 +1,115 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { getCaptureCounts, listSessionCaptures } from "@/features/captures/capture-api";
+import { getSession } from "@/features/sessions/session-api";
+import { SessionPage } from "./session-page";
+import type { Capture } from "@/types/api";
+
+vi.mock("@/features/captures/capture-api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/captures/capture-api")>();
+  return { ...actual, getCaptureCounts: vi.fn(), listSessionCaptures: vi.fn() };
+});
+
+vi.mock("@/features/sessions/session-api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/sessions/session-api")>();
+  return { ...actual, getSession: vi.fn() };
+});
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
+
+const mockedCounts = vi.mocked(getCaptureCounts);
+const mockedList = vi.mocked(listSessionCaptures);
+const mockedSession = vi.mocked(getSession);
+
+function makeCapture(id: string): Capture {
+  return {
+    id,
+    status: "inbox",
+    kind: "image",
+    textContent: null,
+    originalFilename: `${id}.jpeg`,
+    mimeType: "image/webp",
+    byteSize: 100,
+    width: 100,
+    height: 50,
+    contextText: null,
+    translation: null,
+    personalNote: null,
+    sourceType: null,
+    sourceTitle: null,
+    sourceDetail: null,
+    sourceUrl: null,
+    encounteredAt: null,
+    uploadedAt: "2026-09-19T12:00:00.000Z",
+    curatedAt: null,
+    updatedAt: "2026-09-19T12:00:00.000Z",
+    thumbnailUrl: `https://cdn.example/${id}-thumb.webp`,
+    captureSessionId: "session-1",
+    sessionName: null,
+    sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
+  };
+}
+
+function setupMocks() {
+  mockedSession.mockResolvedValue({
+    session: {
+      id: "session-1",
+      name: "Pagination session",
+      sourceType: null,
+      sourceTitle: null,
+      sourceDetail: null,
+      sourceUrl: null,
+      encounteredAt: null,
+      createdAt: "2026-09-19T12:00:00.000Z",
+      updatedAt: "2026-09-19T12:00:00.000Z",
+    },
+  } as never);
+  mockedCounts.mockResolvedValue({
+    total: 4,
+    byStatus: { inbox: 1, in_progress: 1, curated: 1, archived: 1 },
+  } as never);
+  mockedList.mockResolvedValue({ captures: [makeCapture("cap-1")], nextCursor: null } as never);
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+function renderSession(initialEntry: string) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const router = createMemoryRouter([{ path: "/sessions/:sessionId", Component: SessionPage }], { initialEntries: [initialEntry] });
+  render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+  return router;
+}
+
+describe("session page capture links", () => {
+  const cases = [
+    { filter: "all", entry: "/sessions/session-1", expectedSearch: "?from=session&sessionId=session-1" },
+    { filter: "inbox", entry: "/sessions/session-1?status=inbox", expectedSearch: "?from=session&sessionId=session-1&status=inbox" },
+    { filter: "in_progress", entry: "/sessions/session-1?status=in_progress", expectedSearch: "?from=session&sessionId=session-1&status=in_progress" },
+    { filter: "curated", entry: "/sessions/session-1?status=curated", expectedSearch: "?from=session&sessionId=session-1&status=curated" },
+    { filter: "archived", entry: "/sessions/session-1?status=archived", expectedSearch: "?from=session&sessionId=session-1&status=archived" },
+  ] as const;
+
+  for (const { filter, entry, expectedSearch } of cases) {
+    test(`preserves the ${filter} filter in capture links`, async () => {
+      setupMocks();
+      renderSession(entry);
+      await screen.findByText(/captures/i);
+      const link = document.querySelector('a[id="capture-cap-1"]');
+      expect(link).not.toBeNull();
+      expect(link!.getAttribute("href")).toBe(`/captures/cap-1${expectedSearch}`);
+    });
+  }
+
+  test("keeps the All tab URL free of a status parameter", async () => {
+    setupMocks();
+    renderSession("/sessions/session-1");
+    await screen.findByText(/captures/i);
+    const link = document.querySelector('a[id="capture-cap-1"]');
+    expect(link!.getAttribute("href")).not.toContain("status=");
+  });
+});

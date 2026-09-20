@@ -26,6 +26,8 @@ const formSchema = z.object({ textContent: z.string().max(10_000), contextText: 
 type FormValues = z.infer<typeof formSchema>;
 
 const navStatuses: CaptureStatus[] = ["inbox", "in_progress", "curated", "archived"];
+const sessionNavStatuses = ["all", "inbox", "in_progress", "curated", "archived"] as const;
+type SessionNavStatus = (typeof sessionNavStatuses)[number];
 
 export function CapturePage() {
   const { captureId = "" } = useParams();
@@ -47,10 +49,12 @@ export function CapturePage() {
   const navFromSession = from === "session" && Boolean(navSessionId);
   const navFromInbox = from === "inbox";
   const navEnabled = navFromSession || navFromInbox;
+  const rawSessionStatus = params.get("status");
+  const navSessionStatus: SessionNavStatus = navFromSession && rawSessionStatus && (sessionNavStatuses as readonly string[]).includes(rawSessionStatus) ? rawSessionStatus as SessionNavStatus : "all";
   const navList = useInfiniteQuery({
-    queryKey: navFromSession ? ["captures", "session", navSessionId] : ["captures", navStatus],
+    queryKey: navFromSession ? ["captures", "session", navSessionId, navSessionStatus] : ["captures", navStatus],
     queryFn: ({ pageParam }) => navFromSession
-      ? listSessionCaptures({ sessionId: navSessionId, ...(pageParam ? { cursor: pageParam } : {}) })
+      ? listSessionCaptures({ sessionId: navSessionId, status: navSessionStatus, ...(pageParam ? { cursor: pageParam } : {}) })
       : listCaptures({ status: navStatus, ...(pageParam ? { cursor: pageParam } : {}) }),
     initialPageParam: "",
     getNextPageParam: page => page.nextCursor ?? undefined,
@@ -59,8 +63,8 @@ export function CapturePage() {
   const navItems = navList.data?.pages.flatMap(page => page.captures) ?? [];
   const navIndex = navItems.findIndex(item => item.id === captureId);
   const [pendingStep, setPendingStep] = useState<1 | -1 | null>(null);
-  const contextSearch = navFromSession ? `?from=session&sessionId=${navSessionId}` : `?from=inbox&status=${navStatus}`;
-  const backTo = navFromSession ? `/sessions/${navSessionId}` : navFromInbox && navStatus !== "inbox" ? `/inbox?status=${navStatus}` : "/inbox";
+  const contextSearch = navFromSession ? `?from=session&sessionId=${navSessionId}${navSessionStatus !== "all" ? `&status=${navSessionStatus}` : ""}` : `?from=inbox&status=${navStatus}`;
+  const backTo = navFromSession ? `/sessions/${navSessionId}${navSessionStatus !== "all" ? `?status=${navSessionStatus}` : ""}` : navFromInbox && navStatus !== "inbox" ? `/inbox?status=${navStatus}` : "/inbox";
   const goBack = () => {
     if (typeof window !== "undefined" && typeof window.history.state?.idx === "number" && window.history.state.idx > 0) navigate(-1);
     else void navigate(backTo);
