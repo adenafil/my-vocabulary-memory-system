@@ -39,7 +39,7 @@ class FakeEncounterRepository implements EncounterRepository {
   async listByTerm(termId: string, order: EncounterSortOrder = "asc"): Promise<EncounterWithCapture[]> {
     const rows = [...this.encounters.values()].filter(e => e.termId === termId).map(e => {
       const capture = this.captures.captures.get(e.captureId)!;
-      return { ...e, capture: { id: capture.id, status: capture.status, objectKey: capture.objectKey, thumbnailObjectKey: capture.thumbnailObjectKey, contextText: capture.contextText, translation: capture.translation, personalNote: capture.personalNote, sourceType: capture.sourceType, sourceTitle: capture.sourceTitle, sourceDetail: capture.sourceDetail, sourceUrl: capture.sourceUrl, encounteredAt: capture.encounteredAt, uploadedAt: capture.uploadedAt, curatedAt: capture.curatedAt } };
+      return { ...e, capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, objectKey: capture.objectKey, thumbnailObjectKey: capture.thumbnailObjectKey, contextText: capture.contextText, translation: capture.translation, personalNote: capture.personalNote, sourceType: capture.sourceType, sourceTitle: capture.sourceTitle, sourceDetail: capture.sourceDetail, sourceUrl: capture.sourceUrl, encounteredAt: capture.encounteredAt, uploadedAt: capture.uploadedAt, curatedAt: capture.curatedAt } };
     });
     rows.sort((a, b) => order === "desc" ? b.createdAt.getTime() - a.createdAt.getTime() || (this.order.get(b.id) ?? 0) - (this.order.get(a.id) ?? 0) : a.createdAt.getTime() - b.createdAt.getTime() || (this.order.get(a.id) ?? 0) - (this.order.get(b.id) ?? 0));
     return rows;
@@ -54,12 +54,12 @@ class FakeSearchRepository implements SearchRepository {
     for (const encounter of this.encounters.encounters.values()) {
       const term = this.terms.terms.get(encounter.termId)!;
       const capture = this.captures.captures.get(encounter.captureId)!;
-      const haystacks = [term.canonicalForm, term.normalizedForm, encounter.surfaceForm, encounter.meaningInContext, encounter.note, capture.contextText, capture.translation, capture.personalNote];
+      const haystacks = [term.canonicalForm, term.normalizedForm, encounter.surfaceForm, encounter.meaningInContext, encounter.note, capture.textContent, capture.contextText, capture.translation, capture.personalNote];
       if (haystacks.some(field => field?.toLowerCase().includes(needle))) {
         hits.push({
           encounter,
           term: { id: term.id, canonicalForm: term.canonicalForm, normalizedForm: term.normalizedForm, partOfSpeech: term.partOfSpeech },
-          capture: { id: capture.id, status: capture.status, thumbnailObjectKey: capture.thumbnailObjectKey, contextText: capture.contextText, translation: capture.translation, personalNote: capture.personalNote, sourceTitle: capture.sourceTitle, encounteredAt: capture.encounteredAt, uploadedAt: capture.uploadedAt },
+          capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, thumbnailObjectKey: capture.thumbnailObjectKey, contextText: capture.contextText, translation: capture.translation, personalNote: capture.personalNote, sourceTitle: capture.sourceTitle, encounteredAt: capture.encounteredAt, uploadedAt: capture.uploadedAt },
         });
       }
     }
@@ -144,12 +144,12 @@ beforeAll(async () => {
 });
 
 async function seedCapture(status: CaptureStatus = "inbox", extra: Record<string, unknown> = {}) {
-  const created = await captures.create({ id: crypto.randomUUID(), objectKey: `display-${crypto.randomUUID()}.webp`, thumbnailObjectKey: `thumb-${crypto.randomUUID()}.webp`, originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: `hash-${crypto.randomUUID()}` });
+  const created = await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: `display-${crypto.randomUUID()}.webp`, thumbnailObjectKey: `thumb-${crypto.randomUUID()}.webp`, originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: `hash-${crypto.randomUUID()}` });
   const current = captures.captures.get(created.id)!;
   captures.captures.set(created.id, { ...current, status, ...extra } as typeof current);
   const updated = captures.captures.get(created.id)!;
-  storage.objects.set(updated.objectKey, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
-  storage.objects.set(updated.thumbnailObjectKey!, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
+  if (updated.objectKey) storage.objects.set(updated.objectKey, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
+  if (updated.thumbnailObjectKey) storage.objects.set(updated.thumbnailObjectKey, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
   return updated;
 }
 

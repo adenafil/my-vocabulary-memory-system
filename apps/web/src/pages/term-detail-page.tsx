@@ -54,7 +54,9 @@ export function TermDetailPage() {
           <span className="absolute -left-[27px] top-6 grid size-5 place-items-center border-2 border-ink bg-primary font-mono text-[10px] font-black text-primary-foreground sm:-left-[43px]">{index + 1}</span>
           <article className="border-2 border-ink bg-card shadow-hard">
             <Link to={`/captures/${encounter.capture.id}`} className="block border-b-2 border-ink bg-muted">
-              {encounter.capture.imageUrl ? <img src={encounter.capture.imageUrl} alt="" loading="lazy" className="max-h-[70vh] w-full object-contain" /> : <div className="grid aspect-[16/10] place-items-center text-muted-foreground">No image</div>}
+              {encounter.capture.kind === "text"
+                ? <div className="max-h-[70vh] overflow-y-auto p-5 md:p-6"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-primary">Text capture</p><blockquote className="mt-2 whitespace-pre-wrap text-base leading-relaxed md:text-lg">{encounter.capture.textContent}</blockquote></div>
+                : encounter.capture.imageUrl ? <img src={encounter.capture.imageUrl} alt="" loading="lazy" className="max-h-[70vh] w-full object-contain" /> : <div className="grid aspect-[16/10] place-items-center text-muted-foreground">No image</div>}
             </Link>
             <div className="min-w-0 p-5">
               <div className="flex flex-wrap items-center gap-2">

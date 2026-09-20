@@ -97,7 +97,7 @@ export class MediaOptimizer {
 
   private async loadRow(captureId: string): Promise<MediaBatchRow | null> {
     const found = await this.deps.repository.findById(captureId);
-    if (!found) return null;
+    if (!found || found.kind !== "image" || !found.objectKey || found.byteSize === null) return null;
     return { id: found.id, objectKey: found.objectKey, thumbnailObjectKey: found.thumbnailObjectKey, byteSize: found.byteSize, mediaVersion: found.mediaVersion };
   }
 

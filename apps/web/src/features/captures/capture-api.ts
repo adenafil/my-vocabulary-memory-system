@@ -30,6 +30,10 @@ export function getCapture(id: string) {
   return api<{ capture: Capture }>(`/api/v1/captures/${id}`);
 }
 
+export function createTextCapture(input: { textContent: string; sourceType?: string | null; sourceTitle?: string | null; sourceUrl?: string | null; captureSessionId?: string | null }) {
+  return api<{ capture: Capture }>("/api/v1/captures/text", { method: "POST", body: JSON.stringify(input) });
+}
+
 export function updateCapture(id: string, input: Record<string, string | null>) {
   return api<{ capture: Capture }>(`/api/v1/captures/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 }

@@ -1,8 +1,9 @@
 import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { captures, captureSessions, captureUploadBatches, mediaDeletionJobs, captureStatusValues } from "../../db/schema";
+import { captures, captureSessions, captureUploadBatches, mediaDeletionJobs, captureKindValues, captureStatusValues } from "../../db/schema";
 
 export type CaptureStatus = (typeof captureStatusValues)[number];
+export type CaptureKind = (typeof captureKindValues)[number];
 
 export type CaptureCursor = {
   uploadedAt: Date;
@@ -20,22 +21,29 @@ export type ListCapturesInput = {
 
 export type NewCapture = {
   id: string;
-  objectKey: string;
-  thumbnailObjectKey: string;
+  kind: CaptureKind;
+  textContent: string | null;
+  objectKey: string | null;
+  thumbnailObjectKey: string | null;
   originalFilename: string | null;
-  mimeType: string;
-  byteSize: number;
+  mimeType: string | null;
+  byteSize: number | null;
   thumbnailByteSize?: number | null;
-  width: number;
-  height: number;
+  width: number | null;
+  height: number | null;
   mediaVersion?: number | null;
-  contentHash: string;
+  contentHash: string | null;
   captureSessionId?: string | null;
   uploadBatchId?: string | null;
   batchPosition?: number | null;
+  sourceType?: string | null;
+  sourceTitle?: string | null;
+  sourceUrl?: string | null;
 };
 
 export type CaptureRecord = NewCapture & {
+  kind: CaptureKind;
+  textContent: string | null;
   thumbnailByteSize: number | null;
   mediaVersion: number;
   status: CaptureStatus;
@@ -48,6 +56,8 @@ export type DuplicateCapture = Pick<CaptureRecord, "id" | "status" | "mimeType" 
 export type CaptureWithCuration = Omit<CaptureRecord, "thumbnailObjectKey" | "contentHash"> & {
   thumbnailObjectKey: string | null;
   contentHash: string | null;
+  kind: CaptureKind;
+  textContent: string | null;
   contextText: string | null;
   translation: string | null;
   personalNote: string | null;
@@ -111,6 +121,7 @@ export interface CaptureRepository {
 
 export type UpdateCapture = Partial<{
   status: CaptureStatus;
+  textContent: string | null;
   contextText: string | null;
   translation: string | null;
   personalNote: string | null;
@@ -124,6 +135,8 @@ export type UpdateCapture = Partial<{
 
 const captureSelection = {
   id: captures.id,
+  kind: captures.kind,
+  textContent: captures.textContent,
   status: captures.status,
   objectKey: captures.objectKey,
   thumbnailObjectKey: captures.thumbnailObjectKey,
@@ -164,12 +177,14 @@ export class DrizzleCaptureRepository implements CaptureRepository {
   constructor(private readonly db: Database) {}
 
   async create(input: NewCapture): Promise<CaptureRecord> {
-    const { mediaVersion, thumbnailByteSize, ...rest } = input;
+    const { mediaVersion, thumbnailByteSize, kind, textContent, ...rest } = input;
     const [capture] = await this.db
       .insert(captures)
-      .values({ ...rest, mediaVersion: mediaVersion ?? 1, thumbnailByteSize: thumbnailByteSize ?? null })
+      .values({ ...rest, kind: kind ?? "image", textContent: textContent ?? null, mediaVersion: mediaVersion ?? 1, thumbnailByteSize: thumbnailByteSize ?? null })
       .returning({
         id: captures.id,
+        kind: captures.kind,
+        textContent: captures.textContent,
         status: captures.status,
         objectKey: captures.objectKey,
         thumbnailObjectKey: captures.thumbnailObjectKey,
@@ -185,10 +200,13 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         updatedAt: captures.updatedAt,
       });
 
-    if (!capture || !capture.thumbnailObjectKey || !capture.contentHash) {
+    if (!capture) {
       throw new Error("Capture insert did not return the created record.");
     }
-    return { ...capture, thumbnailObjectKey: capture.thumbnailObjectKey, contentHash: capture.contentHash };
+    if (capture.kind === "image" && (!capture.objectKey || !capture.thumbnailObjectKey || !capture.contentHash)) {
+      throw new Error("Capture insert did not return the created record.");
+    }
+    return { ...capture, kind: capture.kind, textContent: capture.textContent };
   }
 
   async findByContentHash(contentHash: string): Promise<DuplicateCapture | null> {
@@ -335,7 +353,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
   }
 
   async listMediaBatch(input: { maxMediaVersion: number; limit: number; afterId?: string }): Promise<MediaBatchRow[]> {
-    return this.db
+    const rows = await this.db
       .select({
         id: captures.id,
         objectKey: captures.objectKey,
@@ -345,21 +363,25 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       })
       .from(captures)
       .where(and(
+        eq(captures.kind, "image"),
         sql`${captures.mediaVersion} <= ${input.maxMediaVersion}`,
         input.afterId ? sql`${captures.id} > ${input.afterId}` : undefined,
       ))
       .orderBy(asc(captures.id))
       .limit(input.limit);
+    return rows.flatMap((row) => row.objectKey === null || row.byteSize === null
+      ? []
+      : [{ id: row.id, objectKey: row.objectKey, thumbnailObjectKey: row.thumbnailObjectKey, byteSize: row.byteSize, mediaVersion: row.mediaVersion }]);
   }
 
   async replaceMedia(id: string, input: ReplaceMediaInput): Promise<ReplacedMedia | null> {
     return this.db.transaction(async (tx) => {
       const [current] = await tx
-        .select({ id: captures.id, objectKey: captures.objectKey, thumbnailObjectKey: captures.thumbnailObjectKey, mediaVersion: captures.mediaVersion })
+        .select({ id: captures.id, kind: captures.kind, objectKey: captures.objectKey, thumbnailObjectKey: captures.thumbnailObjectKey, mediaVersion: captures.mediaVersion })
         .from(captures)
         .where(eq(captures.id, id))
         .limit(1);
-      if (!current || current.mediaVersion !== input.expectedMediaVersion) return null;
+      if (!current || current.kind !== "image" || current.mediaVersion !== input.expectedMediaVersion) return null;
       const [updated] = await tx
         .update(captures)
         .set({

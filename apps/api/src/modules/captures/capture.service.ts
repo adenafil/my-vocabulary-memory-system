@@ -25,6 +25,14 @@ export type CaptureUpload = {
 
 export type CaptureUploadResult = DuplicateCapture & { duplicate: boolean };
 
+export type CreateTextCaptureInput = {
+  textContent: string;
+  sourceType?: string | null | undefined;
+  sourceTitle?: string | null | undefined;
+  sourceUrl?: string | null | undefined;
+  captureSessionId?: string | null | undefined;
+};
+
 export class CaptureService {
   constructor(
     private readonly repository: CaptureRepository,
@@ -79,6 +87,8 @@ export class CaptureService {
 
       const created = await this.repository.create({
         id,
+        kind: "image",
+        textContent: null,
         objectKey: keys.display,
         thumbnailObjectKey: keys.thumbnail,
         originalFilename: input.originalFilename,
@@ -105,6 +115,41 @@ export class CaptureService {
       await Promise.allSettled(attemptedKeys.map((key) => this.storage.delete(key)));
       throw error;
     }
+  }
+
+  async createText(input: CreateTextCaptureInput) {
+    const textContent = input.textContent.trim();
+    if (!textContent) {
+      throw new AppError("TEXT_CONTENT_REQUIRED", "Text content is required.", 400);
+    }
+    let captureSessionId: string | null = null;
+    if (input.captureSessionId) {
+      const session = await this.captureSessions?.findById(input.captureSessionId);
+      if (!session) throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);
+      captureSessionId = session.id;
+    }
+    const created = await this.repository.create({
+      id: crypto.randomUUID(),
+      kind: "text",
+      textContent,
+      objectKey: null,
+      thumbnailObjectKey: null,
+      originalFilename: null,
+      mimeType: null,
+      byteSize: null,
+      thumbnailByteSize: null,
+      width: null,
+      height: null,
+      mediaVersion: 1,
+      contentHash: null,
+      captureSessionId,
+      ...(input.sourceType !== undefined ? { sourceType: input.sourceType } : {}),
+      ...(input.sourceTitle !== undefined ? { sourceTitle: input.sourceTitle } : {}),
+      ...(input.sourceUrl !== undefined ? { sourceUrl: input.sourceUrl } : {}),
+    });
+    const record = await this.repository.findById(created.id);
+    if (!record) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+    return toPublicCapture(record);
   }
 
   async list(input: { status?: CaptureStatus; limit: number; cursor?: string; captureSessionId?: string | null }) {
@@ -148,10 +193,12 @@ export class CaptureService {
     const encounters = this.encounters ? await this.encounters.listByCapture(id) : [];
     return {
       ...toPublicCapture(capture),
-      imageUrl: await this.storage.createTemporaryReadUrl(
-        capture.objectKey,
-        this.temporaryUrlTtlSeconds,
-      ),
+      imageUrl: capture.objectKey
+        ? await this.storage.createTemporaryReadUrl(
+          capture.objectKey,
+          this.temporaryUrlTtlSeconds,
+        )
+        : null,
       encounters,
     };
   }
@@ -160,6 +207,15 @@ export class CaptureService {
   async update(id: string, input: UpdateCapture) {
     const existing = await this.repository.findById(id);
     if (!existing) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+    if (input.textContent !== undefined) {
+      if (existing.kind === "text") {
+        if (!input.textContent || !input.textContent.trim()) {
+          throw new AppError("TEXT_CONTENT_REQUIRED", "Text content is required.", 400);
+        }
+      } else if (input.textContent !== null) {
+        throw new AppError("TEXT_CONTENT_UNSUPPORTED", "Only text captures have text content.", 400);
+      }
+    }
     const touchesContent = Object.keys(input).some((key) => key !== "status");
     const effective: UpdateCapture = existing.status === "inbox" && input.status === undefined && touchesContent
       ? { ...input, status: "in_progress" }
@@ -194,15 +250,53 @@ export class CaptureService {
   }
 }
 
-function toPublicCapture(capture: CaptureWithCuration) {
-  return {
+type PublicCaptureBase = {
+  id: string;
+  status: CaptureStatus;
+  originalFilename: string | null;
+  contextText: string | null;
+  translation: string | null;
+  personalNote: string | null;
+  sourceType: string | null;
+  sourceTitle: string | null;
+  sourceDetail: string | null;
+  sourceUrl: string | null;
+  encounteredAt: Date | null;
+  uploadedAt: Date;
+  curatedAt: Date | null;
+  updatedAt: Date;
+  captureSessionId: string | null;
+  sessionName: string | null;
+  sourceOverrides: CaptureWithCuration["sourceOverrides"];
+};
+
+export type PublicImageCapture = PublicCaptureBase & {
+  kind: "image";
+  textContent: null;
+  thumbnailUrl: string | null;
+  mimeType: string | null;
+  byteSize: number | null;
+  width: number | null;
+  height: number | null;
+};
+
+export type PublicTextCapture = PublicCaptureBase & {
+  kind: "text";
+  textContent: string;
+  thumbnailUrl: null;
+  mimeType: null;
+  byteSize: null;
+  width: null;
+  height: null;
+};
+
+export type PublicCapture = PublicImageCapture | PublicTextCapture;
+
+function toPublicCapture(capture: CaptureWithCuration): PublicCapture {
+  const base = {
     id: capture.id,
     status: capture.status,
     originalFilename: capture.originalFilename,
-    mimeType: capture.mimeType,
-    byteSize: capture.byteSize,
-    width: capture.width,
-    height: capture.height,
     contextText: capture.contextText,
     translation: capture.translation,
     personalNote: capture.personalNote,
@@ -217,5 +311,27 @@ function toPublicCapture(capture: CaptureWithCuration) {
     captureSessionId: capture.captureSessionId,
     sessionName: capture.sessionName,
     sourceOverrides: capture.sourceOverrides,
+  };
+  if (capture.kind === "text") {
+    return {
+      ...base,
+      kind: "text",
+      textContent: capture.textContent ?? "",
+      thumbnailUrl: null,
+      mimeType: null,
+      byteSize: null,
+      width: null,
+      height: null,
+    };
+  }
+  return {
+    ...base,
+    kind: capture.kind,
+    textContent: null,
+    thumbnailUrl: capture.thumbnailObjectKey,
+    mimeType: capture.mimeType,
+    byteSize: capture.byteSize,
+    width: capture.width,
+    height: capture.height,
   };
 }

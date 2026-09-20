@@ -51,6 +51,8 @@ function addCapture(overrides: Partial<CaptureRecord> = {}): CaptureRecord {
   const id = overrides.id ?? crypto.randomUUID();
   const capture: CaptureRecord = {
     id,
+    kind: "image",
+    textContent: null,
     status: "inbox",
     objectKey: `captures/2026/09/${id}/display.webp`,
     thumbnailObjectKey: `captures/2026/09/${id}/thumbnail.webp`,
@@ -83,11 +85,11 @@ function addCapture(overrides: Partial<CaptureRecord> = {}): CaptureRecord {
     batchPosition: capture.batchPosition ?? null,
     sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
   });
-  storage.objects.set(capture.objectKey, {
+  storage.objects.set(capture.objectKey!, {
     bytes: new Uint8Array(),
     metadata: { contentType: "image/webp" },
   });
-  storage.objects.set(capture.thumbnailObjectKey, {
+  storage.objects.set(capture.thumbnailObjectKey!, {
     bytes: new Uint8Array(),
     metadata: { contentType: "image/webp" },
   });

@@ -43,6 +43,13 @@
       "when": 1789910037798,
       "tag": "0005_fancy_mad_thinker",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1789921620654,
+      "tag": "0006_sleepy_nextwave",
+      "breakpoints": true
     }
   ]
 }

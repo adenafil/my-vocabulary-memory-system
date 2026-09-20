@@ -1,8 +1,13 @@
-import { ImageSquare } from "@phosphor-icons/react";
+import { ImageSquare, TextAlignLeft } from "@phosphor-icons/react";
 import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/utils";
 import type { Capture } from "@/types/api";
+
+function textExcerpt(value: string, limit = 140) {
+  const singleLine = value.replace(/\s+/g, " ").trim();
+  return singleLine.length > limit ? `${singleLine.slice(0, limit).trimEnd()}…` : singleLine;
+}
 
 type CaptureTileProps = {
   capture: Capture;
@@ -16,12 +21,16 @@ type CaptureTileProps = {
 };
 
 export function CaptureTile({ capture, selected, selecting, onToggle, showSession = true, search = "", highlighted = false, onOpen }: CaptureTileProps) {
-  const title = capture.contextText || capture.originalFilename || "Uncurated encounter";
+  const title = capture.kind === "text"
+    ? capture.contextText || textExcerpt(capture.textContent) || "Uncurated encounter"
+    : capture.contextText || capture.originalFilename || "Uncurated encounter";
   const sessionLabel = showSession ? `${capture.sessionName || "No Session"} · ` : "";
 
   const content = <>
     <div className={`relative aspect-[16/10] overflow-hidden border-2 ${selected ? "border-primary bg-primary/10" : "border-ink bg-muted"} shadow-hard`}>
-      {capture.thumbnailUrl ? <img src={capture.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" /> : <div className="grid h-full place-items-center text-muted-foreground"><ImageSquare size={40} /></div>}
+      {capture.kind === "text"
+        ? <div className="grid h-full place-items-center bg-card p-5 text-left"><div className="min-w-0"><p className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-primary"><TextAlignLeft weight="bold" /> Text</p><p className="mt-2 line-clamp-4 text-sm font-bold leading-snug">{textExcerpt(capture.textContent, 220)}</p></div></div>
+        : capture.thumbnailUrl ? <img src={capture.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" /> : <div className="grid h-full place-items-center text-muted-foreground"><ImageSquare size={40} /></div>}
       <Badge className="absolute right-2 top-2">{selected ? "Selected" : capture.status.replace("_", " ")}</Badge>
     </div>
     <div className="min-w-0 py-4">

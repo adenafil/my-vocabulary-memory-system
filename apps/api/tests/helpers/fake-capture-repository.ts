@@ -21,19 +21,22 @@ export class FakeCaptureRepository implements CaptureRepository {
     if (this.failOnCreate) throw new Error("Simulated database failure.");
     const capture: CaptureRecord = {
       ...input,
+      kind: input.kind ?? "image",
+      textContent: input.textContent ?? null,
       mediaVersion: input.mediaVersion ?? 1,
       thumbnailByteSize: input.thumbnailByteSize ?? null,
       status: "inbox",
       uploadedAt: new Date("2026-09-19T00:00:00Z"),
       updatedAt: new Date("2026-09-19T00:00:00Z"),
     };
-    this.captures.set(capture.id, withEmptyCuration(capture));
+    this.captures.set(capture.id, withEmptyCuration(capture, input));
     return capture;
   }
 
   async list(input: ListCapturesInput): Promise<CaptureWithCuration[]> {
     return [...this.captures.values()]
-      .filter((capture) => capture.status === input.status)
+      .filter((capture) => input.status === undefined || capture.status === input.status)
+      .filter((capture) => input.captureSessionId === undefined || capture.captureSessionId === input.captureSessionId)
       .filter((capture) => !input.cursor || isAfterCursor(capture, input.cursor))
       .sort(compareCapturesDescending)
       .slice(0, input.limit);
@@ -84,11 +87,14 @@ export class FakeCaptureRepository implements CaptureRepository {
   }
   async listMediaBatch(input: { maxMediaVersion: number; limit: number; afterId?: string }): Promise<MediaBatchRow[]> {
     return [...this.captures.values()]
+      .filter(capture => capture.kind === "image")
       .filter(capture => capture.mediaVersion <= input.maxMediaVersion)
       .filter(capture => !input.afterId || capture.id > input.afterId!)
       .sort((first, second) => first.id.localeCompare(second.id))
       .slice(0, input.limit)
-      .map(({ id, objectKey, thumbnailObjectKey, byteSize, mediaVersion }) => ({ id, objectKey, thumbnailObjectKey, byteSize, mediaVersion }));
+      .flatMap(({ id, objectKey, thumbnailObjectKey, byteSize, mediaVersion }) => objectKey === null || byteSize === null
+        ? []
+        : [{ id, objectKey, thumbnailObjectKey, byteSize, mediaVersion }]);
   }
 
   async replaceMedia(id: string, input: ReplaceMediaInput): Promise<ReplacedMedia | null> {
@@ -122,7 +128,7 @@ export class FakeCaptureRepository implements CaptureRepository {
     for (const id of ids) {
       const current = this.captures.get(id);
       if (!current) continue;
-      jobs.push({ jobId: `${id}-display`, objectKey: current.objectKey });
+      if (current.objectKey) jobs.push({ jobId: `${id}-display`, objectKey: current.objectKey });
       if (current.thumbnailObjectKey) jobs.push({ jobId: `${id}-thumbnail`, objectKey: current.thumbnailObjectKey });
       this.captures.delete(id);
     }
@@ -142,22 +148,22 @@ function isAfterCursor(capture: CaptureWithCuration, cursor: CaptureCursor): boo
     (capture.uploadedAt.getTime() === cursor.uploadedAt.getTime() && capture.id < cursor.id);
 }
 
-function withEmptyCuration(capture: CaptureRecord): CaptureWithCuration {
+function withEmptyCuration(capture: CaptureRecord, input: NewCapture): CaptureWithCuration {
   return {
     ...capture,
     contextText: null,
     translation: null,
     personalNote: null,
-    sourceType: null,
-    sourceTitle: null,
+    sourceType: input.sourceType ?? null,
+    sourceTitle: input.sourceTitle ?? null,
     sourceDetail: null,
-    sourceUrl: null,
+    sourceUrl: input.sourceUrl ?? null,
     encounteredAt: null,
     curatedAt: null,
     captureSessionId: capture.captureSessionId ?? null,
     sessionName: null,
     batchCreatedAt: null,
     batchPosition: capture.batchPosition ?? null,
-    sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
+    sourceOverrides: { sourceType: input.sourceType ?? null, sourceTitle: input.sourceTitle ?? null, sourceDetail: null, sourceUrl: input.sourceUrl ?? null, encounteredAt: null },
   };
 }

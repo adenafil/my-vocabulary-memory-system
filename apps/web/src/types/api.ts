@@ -11,9 +11,13 @@ export type Term = {
   generalNote?: string | null;
 };
 
+export type CaptureKind = "image" | "text";
+
 export type TimelineEncounterCapture = {
   id: string;
   status: CaptureStatus;
+  kind: CaptureKind;
+  textContent: string | null;
   contextText: string | null;
   translation: string | null;
   personalNote: string | null;
@@ -25,7 +29,7 @@ export type TimelineEncounterCapture = {
   uploadedAt: string;
   curatedAt: string | null;
   thumbnailUrl: string | null;
-  imageUrl: string;
+  imageUrl: string | null;
 };
 
 export type TimelineEncounter = {
@@ -77,13 +81,15 @@ export type ReviewCandidate = {
     capture: {
       id: string;
       status: CaptureStatus;
+      kind: CaptureKind;
+      textContent: string | null;
       contextText: string | null;
       sourceType: string | null;
       sourceTitle: string | null;
       sourceDetail: string | null;
       uploadedAt: string;
       thumbnailUrl: string | null;
-      imageUrl: string;
+      imageUrl: string | null;
     };
   };
 };
@@ -135,6 +141,8 @@ export type SearchHit = {
   capture: {
     id: string;
     status: CaptureStatus;
+    kind: CaptureKind;
+    textContent: string | null;
     thumbnailUrl: string | null;
     contextText: string | null;
     translation: string | null;
@@ -158,14 +166,11 @@ export type Encounter = {
   term: Term;
 };
 
-export type Capture = {
+type CaptureBase = {
   id: string;
   status: CaptureStatus;
+  kind: CaptureKind;
   originalFilename: string | null;
-  mimeType: string;
-  byteSize: number;
-  width: number;
-  height: number;
   contextText: string | null;
   translation: string | null;
   personalNote: string | null;
@@ -178,12 +183,39 @@ export type Capture = {
   curatedAt: string | null;
   updatedAt: string;
   thumbnailUrl?: string | null;
-  imageUrl?: string;
   encounters?: Encounter[];
   captureSessionId: string | null;
   sessionName: string | null;
-  sourceOverrides: Pick<Capture, "sourceType" | "sourceTitle" | "sourceDetail" | "sourceUrl" | "encounteredAt">;
+  sourceOverrides: {
+    sourceType: string | null;
+    sourceTitle: string | null;
+    sourceDetail: string | null;
+    sourceUrl: string | null;
+    encounteredAt: string | null;
+  };
 };
+
+export type ImageCapture = CaptureBase & {
+  kind: "image";
+  textContent: null;
+  mimeType: string | null;
+  byteSize: number | null;
+  width: number | null;
+  height: number | null;
+  imageUrl?: string;
+};
+
+export type TextCapture = CaptureBase & {
+  kind: "text";
+  textContent: string;
+  mimeType: null;
+  byteSize: null;
+  width: null;
+  height: null;
+  imageUrl?: never;
+};
+
+export type Capture = ImageCapture | TextCapture;
 
 export type CaptureSession = {
   id: string;

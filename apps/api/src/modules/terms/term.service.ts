@@ -75,6 +75,8 @@ export class TermService {
       capture: {
         id: encounter.capture.id,
         status: encounter.capture.status,
+        kind: encounter.capture.kind,
+        textContent: encounter.capture.textContent,
         contextText: encounter.capture.contextText,
         translation: encounter.capture.translation,
         personalNote: encounter.capture.personalNote,
@@ -91,10 +93,12 @@ export class TermService {
             this.detail!.temporaryUrlTtlSeconds,
           )
           : null,
-        imageUrl: await this.detail!.storage.createTemporaryReadUrl(
-          encounter.capture.objectKey,
-          this.detail!.temporaryUrlTtlSeconds,
-        ),
+        imageUrl: encounter.capture.objectKey
+          ? await this.detail!.storage.createTemporaryReadUrl(
+            encounter.capture.objectKey,
+            this.detail!.temporaryUrlTtlSeconds,
+          )
+          : null,
       },
     })));
     return {

@@ -50,7 +50,7 @@ describe("activity section", () => {
     renderSection();
     expect(await screen.findByText("Recent activity")).toBeInTheDocument();
     expect(await screen.findByText("6 activity events in the last year")).toBeInTheDocument();
-    expect(screen.getByText("Uploads")).toBeInTheDocument();
+    expect(screen.getByText("Captures")).toBeInTheDocument();
     expect(await screen.findByRole("list", { name: "Daily activity" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /Oct 11, 2026: 4 events/ })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /Oct 12, 2026: 2 events/ })).toBeInTheDocument();

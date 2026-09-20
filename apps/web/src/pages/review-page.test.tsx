@@ -2,46 +2,85 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { nextReviewCandidate } from "@/features/reviews/review-api";
 import { ReviewPage } from "./review-page";
 
 vi.mock("@/features/reviews/review-api", () => ({
-  nextReviewCandidate: vi.fn(async () => ({
-    candidate: {
-      term: { id: "term-1", canonicalForm: "shell out", partOfSpeech: "phrasal verb" },
-      encounter: {
-        id: "encounter-1",
-        surfaceForm: "shelled out",
-        meaningInContext: "membayar",
-        recognition: "unknown" as const,
-        note: null,
-        createdAt: "2026-09-19T12:00:00.000Z",
-        capture: {
-          id: "capture-1",
-          status: "curated" as const,
-          contextText: "shelled out for pay-per-view",
-          sourceType: null,
-          sourceTitle: null,
-          sourceDetail: null,
-          uploadedAt: "2026-09-19T12:00:00.000Z",
-          thumbnailUrl: "https://cdn.example/thumb.webp",
-          imageUrl: "https://cdn.example/display.webp",
-        },
-      },
-    },
-  })),
+  nextReviewCandidate: vi.fn(),
   createReview: vi.fn(),
 }));
+
+const mockedNext = vi.mocked(nextReviewCandidate);
+
+const imageCandidate = {
+  candidate: {
+    term: { id: "term-1", canonicalForm: "shell out", partOfSpeech: "phrasal verb" },
+    encounter: {
+      id: "encounter-1",
+      surfaceForm: "shelled out",
+      meaningInContext: "membayar",
+      recognition: "unknown" as const,
+      note: null,
+      createdAt: "2026-09-19T12:00:00.000Z",
+      capture: {
+        id: "capture-1",
+        status: "curated" as const,
+        kind: "image" as const,
+        textContent: null,
+        contextText: "shelled out for pay-per-view",
+        sourceType: null,
+        sourceTitle: null,
+        sourceDetail: null,
+        uploadedAt: "2026-09-19T12:00:00.000Z",
+        thumbnailUrl: "https://cdn.example/thumb.webp",
+        imageUrl: "https://cdn.example/display.webp",
+      },
+    },
+  },
+};
+
+const textCandidate = {
+  candidate: {
+    term: { id: "term-2", canonicalForm: "hat-trick", partOfSpeech: "noun" },
+    encounter: {
+      id: "encounter-2",
+      surfaceForm: "hat-trick",
+      meaningInContext: "tiga gol",
+      recognition: "familiar" as const,
+      note: null,
+      createdAt: "2026-09-20T12:00:00.000Z",
+      capture: {
+        id: "capture-2",
+        status: "curated" as const,
+        kind: "text" as const,
+        textContent: "Manchester City 5-3 Sunderland: Brobbey hat-trick proves fruitless",
+        contextText: null,
+        sourceType: "article",
+        sourceTitle: "Football news",
+        sourceDetail: null,
+        uploadedAt: "2026-09-20T12:00:00.000Z",
+        thumbnailUrl: null,
+        imageUrl: null,
+      },
+    },
+  },
+};
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
 });
 
+function renderReview() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const router = createMemoryRouter([{ path: "/review", Component: ReviewPage }], { initialEntries: ["/review"] });
+  render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+}
+
 describe("review page", () => {
   test("renders the full display image without cropping", async () => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    const router = createMemoryRouter([{ path: "/review", Component: ReviewPage }], { initialEntries: ["/review"] });
-    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+    mockedNext.mockResolvedValue(imageCandidate);
+    renderReview();
 
     await screen.findByText("shell out");
     const image = document.querySelector("article img");
@@ -50,5 +89,13 @@ describe("review page", () => {
     expect(image!.getAttribute("src")).not.toContain("thumb");
     expect(image!.className).toContain("object-contain");
     expect(image!.className).not.toContain("object-cover");
+  });
+
+  test("renders saved passages as text panels", async () => {
+    mockedNext.mockResolvedValue(textCandidate);
+    renderReview();
+
+    expect(await screen.findByText(/Brobbey hat-trick proves fruitless/)).toBeInTheDocument();
+    expect(document.querySelector("article img")).toBeNull();
   });
 });

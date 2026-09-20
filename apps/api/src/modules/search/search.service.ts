@@ -22,6 +22,8 @@ export class SearchService {
         capture: {
           id: capture.id,
           status: capture.status,
+          kind: capture.kind,
+          textContent: capture.textContent,
           contextText: capture.contextText,
           translation: capture.translation,
           personalNote: capture.personalNote,

@@ -13,6 +13,8 @@ async function seed() {
   const processor = new FakeImageProcessor();
   await repository.create({
     id: "capture-1",
+    kind: "image",
+    textContent: null,
     objectKey: DISPLAY_KEY,
     thumbnailObjectKey: THUMBNAIL_KEY,
     originalFilename: null,

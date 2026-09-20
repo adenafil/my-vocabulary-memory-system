@@ -18,9 +18,18 @@ export const captureCountsQuerySchema = z.strictObject({
 
 const nullableText = z.string().trim().max(10_000).nullable();
 
+export const createTextCaptureSchema = z.strictObject({
+  textContent: z.string().trim().min(1, "Text content is required.").max(10_000),
+  sourceType: z.string().trim().max(100).nullable().optional(),
+  sourceTitle: z.string().trim().max(500).nullable().optional(),
+  sourceUrl: z.url().max(2_000).nullable().optional(),
+  captureSessionId: z.uuid().nullable().optional(),
+});
+
 export const updateCaptureSchema = z
   .strictObject({
     status: z.enum(captureStatusValues).optional(),
+    textContent: nullableText.optional(),
     contextText: nullableText.optional(),
     translation: nullableText.optional(),
     personalNote: nullableText.optional(),

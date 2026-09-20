@@ -32,7 +32,7 @@ class FakeEncounterRepository implements EncounterRepository {
   async listByTerm(termId: string, order: EncounterSortOrder = "asc"): Promise<EncounterWithCapture[]> {
     const rows = [...this.encounters.values()].filter(e => e.termId === termId).map(e => {
       const capture = this.captures.captures.get(e.captureId)!;
-      return { ...e, capture: { id: capture.id, status: capture.status, objectKey: capture.objectKey, thumbnailObjectKey: capture.thumbnailObjectKey, contextText: capture.contextText, translation: capture.translation, personalNote: capture.personalNote, sourceType: capture.sourceType, sourceTitle: capture.sourceTitle, sourceDetail: capture.sourceDetail, sourceUrl: capture.sourceUrl, encounteredAt: capture.encounteredAt, uploadedAt: capture.uploadedAt, curatedAt: capture.curatedAt } };
+      return { ...e, capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, objectKey: capture.objectKey, thumbnailObjectKey: capture.thumbnailObjectKey, contextText: capture.contextText, translation: capture.translation, personalNote: capture.personalNote, sourceType: capture.sourceType, sourceTitle: capture.sourceTitle, sourceDetail: capture.sourceDetail, sourceUrl: capture.sourceUrl, encounteredAt: capture.encounteredAt, uploadedAt: capture.uploadedAt, curatedAt: capture.curatedAt } };
     });
     rows.sort((a, b) => order === "desc" ? b.createdAt.getTime() - a.createdAt.getTime() : a.createdAt.getTime() - b.createdAt.getTime());
     return rows;
@@ -60,9 +60,9 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   captures.captures.clear(); terms.terms.clear(); encounters.encounters.clear(); storage.reset();
-  const created = await captures.create({ id: crypto.randomUUID(), objectKey: "display.webp", thumbnailObjectKey: "thumb.webp", originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: "hash" });
+  const created = await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: "display.webp", thumbnailObjectKey: "thumb.webp", originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: "hash" });
   captureId = created.id;
-  storage.objects.set(created.objectKey, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
+  if (created.objectKey) storage.objects.set(created.objectKey, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
 });
 
 describe("curation API", () => {

@@ -5,7 +5,7 @@ import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
 import type { CaptureService } from "./capture.service";
-import { bulkDeleteCapturesSchema, captureCountsQuerySchema, captureIdSchema, captureListQuerySchema, setCaptureSessionSchema, updateCaptureSchema } from "./capture.schemas";
+import { bulkDeleteCapturesSchema, captureCountsQuerySchema, captureIdSchema, captureListQuerySchema, createTextCaptureSchema, setCaptureSessionSchema, updateCaptureSchema } from "./capture.schemas";
 
 export function createCaptureRoutes(captureService: CaptureService) {
   const routes = new Hono<{ Variables: AppVariables }>();
@@ -39,6 +39,11 @@ export function createCaptureRoutes(captureService: CaptureService) {
 
   routes.post("/bulk-delete", requireSession, zValidator("json", bulkDeleteCapturesSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }), async (context) => {
     return context.json(await captureService.deleteMany(context.req.valid("json").captureIds));
+  });
+
+  routes.post("/text", requireSession, zValidator("json", createTextCaptureSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }), async (context) => {
+    const input = context.req.valid("json");
+    return context.json({ capture: await captureService.createText(input) }, 201);
   });
 
   routes.patch(

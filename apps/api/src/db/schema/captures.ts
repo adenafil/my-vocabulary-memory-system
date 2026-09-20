@@ -1,5 +1,6 @@
 import {
   bigint,
+  check,
   index,
   integer,
   pgTable,
@@ -8,7 +9,8 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { captureStatusEnum } from "./enums";
+import { sql } from "drizzle-orm";
+import { captureKindEnum, captureStatusEnum } from "./enums";
 import { captureSessions, captureUploadBatches } from "./capture-sessions";
 
 export const captures = pgTable(
@@ -19,14 +21,16 @@ export const captures = pgTable(
     uploadBatchId: uuid("upload_batch_id").references(() => captureUploadBatches.id, { onDelete: "set null" }),
     batchPosition: integer("batch_position"),
     status: captureStatusEnum("status").notNull().default("inbox"),
-    objectKey: text("object_key").notNull(),
+    kind: captureKindEnum("capture_kind").notNull().default("image"),
+    textContent: text("text_content"),
+    objectKey: text("object_key"),
     thumbnailObjectKey: text("thumbnail_object_key"),
     originalFilename: text("original_filename"),
-    mimeType: text("mime_type").notNull(),
-    byteSize: bigint("byte_size", { mode: "number" }).notNull(),
+    mimeType: text("mime_type"),
+    byteSize: bigint("byte_size", { mode: "number" }),
     thumbnailByteSize: bigint("thumbnail_byte_size", { mode: "number" }),
-    width: integer("width").notNull(),
-    height: integer("height").notNull(),
+    width: integer("width"),
+    height: integer("height"),
     mediaVersion: integer("media_version").notNull().default(1),
     contentHash: text("content_hash"),
     contextText: text("context_text"),
@@ -42,12 +46,15 @@ export const captures = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    // Image captures carry storage objects; text captures carry text content.
+    check("captures_kind_check", sql`(${table.kind} = 'image' AND ${table.objectKey} IS NOT NULL) OR (${table.kind} = 'text' AND ${table.textContent} IS NOT NULL AND ${table.objectKey} IS NULL AND ${table.thumbnailObjectKey} IS NULL)`),
     uniqueIndex("captures_object_key_unique").on(table.objectKey),
     uniqueIndex("captures_thumbnail_object_key_unique").on(table.thumbnailObjectKey),
     index("captures_status_idx").on(table.status),
     index("captures_uploaded_at_idx").on(table.uploadedAt),
     index("captures_encountered_at_idx").on(table.encounteredAt),
     index("captures_context_text_idx").on(table.contextText),
+    index("captures_text_content_idx").on(table.textContent),
     index("captures_session_id_idx").on(table.captureSessionId),
     index("captures_media_version_idx").on(table.mediaVersion),
     uniqueIndex("captures_upload_batch_position_unique").on(table.uploadBatchId, table.batchPosition),

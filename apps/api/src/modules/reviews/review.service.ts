@@ -53,6 +53,8 @@ export class ReviewService {
         capture: {
           id: candidate.capture.id,
           status: candidate.capture.status,
+          kind: candidate.capture.kind,
+          textContent: candidate.capture.textContent,
           contextText: candidate.capture.contextText,
           sourceType: candidate.capture.sourceType,
           sourceTitle: candidate.capture.sourceTitle,
@@ -61,7 +63,9 @@ export class ReviewService {
           thumbnailUrl: candidate.capture.thumbnailObjectKey
             ? await this.storage.createTemporaryReadUrl(candidate.capture.thumbnailObjectKey, this.temporaryUrlTtlSeconds)
             : null,
-          imageUrl: await this.storage.createTemporaryReadUrl(candidate.capture.objectKey, this.temporaryUrlTtlSeconds),
+          imageUrl: candidate.capture.objectKey
+            ? await this.storage.createTemporaryReadUrl(candidate.capture.objectKey, this.temporaryUrlTtlSeconds)
+            : null,
         },
       },
     };

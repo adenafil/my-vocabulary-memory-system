@@ -48,7 +48,7 @@ function describe(bucket: StatsActivityDay): string {
   const total = totalOf(bucket);
   const date = formatDate(bucket.date, { month: "short", day: "numeric", year: "numeric" });
   if (total === 0) return `No activity on ${date}`;
-  return `${date}: ${total} event${total === 1 ? "" : "s"} (${bucket.uploads} uploads · ${bucket.curated} curated · ${bucket.encounters} encounters)`;
+  return `${date}: ${total} event${total === 1 ? "" : "s"} (${bucket.uploads} captures · ${bucket.curated} curated · ${bucket.encounters} encounters)`;
 }
 
 function DayCell({ day, max }: { day: StatsActivityDay; max: number }) {

@@ -61,7 +61,7 @@ integrationTest("processes the screenshot fixture through test PostgreSQL and pr
     });
     captureId = capture.id;
     const [stored] = await db.select({ objectKey: schema.captures.objectKey, thumbnailObjectKey: schema.captures.thumbnailObjectKey }).from(schema.captures).where(eq(schema.captures.id, capture.id)).limit(1);
-    objectKey = stored?.objectKey;
+    objectKey = stored?.objectKey ?? undefined;
     thumbnailObjectKey = stored?.thumbnailObjectKey ?? undefined;
 
     expect(capture).toMatchObject({
@@ -81,7 +81,7 @@ integrationTest("processes the screenshot fixture through test PostgreSQL and pr
     expect(thumbnailResponse.headers.get("content-type")).toBe("image/webp");
 
     const detail = await service.getById(capture.id);
-    const displayResponse = await fetch(detail.imageUrl);
+    const displayResponse = await fetch(detail.imageUrl!);
     expect(displayResponse.status).toBe(200);
     expect(displayResponse.headers.get("content-type")).toBe("image/webp");
   } finally {
