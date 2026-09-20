@@ -24,8 +24,10 @@ export const captures = pgTable(
     originalFilename: text("original_filename"),
     mimeType: text("mime_type").notNull(),
     byteSize: bigint("byte_size", { mode: "number" }).notNull(),
+    thumbnailByteSize: bigint("thumbnail_byte_size", { mode: "number" }),
     width: integer("width").notNull(),
     height: integer("height").notNull(),
+    mediaVersion: integer("media_version").notNull().default(1),
     contentHash: text("content_hash"),
     contextText: text("context_text"),
     translation: text("translation"),
@@ -47,6 +49,7 @@ export const captures = pgTable(
     index("captures_encountered_at_idx").on(table.encounteredAt),
     index("captures_context_text_idx").on(table.contextText),
     index("captures_session_id_idx").on(table.captureSessionId),
+    index("captures_media_version_idx").on(table.mediaVersion),
     uniqueIndex("captures_upload_batch_position_unique").on(table.uploadBatchId, table.batchPosition),
   ],
 );

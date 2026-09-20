@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { deleteCaptures, getCaptureCounts, listSessionCaptures, setCaptureSession } from "@/features/captures/capture-api";
+import { deleteCaptures, getCaptureCounts, listSessionCaptures, setCaptureSession, uniqueCaptures } from "@/features/captures/capture-api";
 import { CaptureTile } from "@/features/captures/capture-tile";
 import { UploadQueue } from "@/features/captures/upload-queue";
 import { deleteSession, getSession } from "@/features/sessions/session-api";
@@ -62,7 +62,7 @@ export function SessionPage() {
   if (session.isPending) return <main className="mx-auto max-w-7xl p-8"><Skeleton className="h-72" /></main>;
   if (session.isError) return <main className="mx-auto max-w-3xl p-8"><Alert>{session.error.message}</Alert></main>;
   const value = session.data.session;
-  const items = captures.data?.pages.flatMap(page => page.captures) ?? [];
+  const items = uniqueCaptures(captures.data?.pages.flatMap(page => page.captures) ?? []);
   const toggle = (id: string) => setSelected(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
   const setFilter = (next: CaptureFilter) => {
     setSelected([]);
@@ -98,7 +98,7 @@ export function SessionPage() {
             {filter !== "all" && <Button variant="secondary" className="mt-5" onClick={() => setFilter("all")}>Show all captures</Button>}
           </div>
             : <div className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} search={`?from=session&sessionId=${sessionId}`} onToggle={() => toggle(capture.id)} showSession={false} />)}</div>}
-      {captures.hasNextPage && <Button className="mt-8" variant="secondary" onClick={() => void captures.fetchNextPage()}>Load more</Button>}
+      {captures.hasNextPage && <Button className="mt-8" variant="secondary" disabled={captures.isFetchingNextPage} onClick={() => { if (!captures.isFetchingNextPage) void captures.fetchNextPage(); }}>{captures.isFetchingNextPage ? "Loading…" : "Load more"}</Button>}
     </section>
     <AlertDialog open={confirmBulkDelete} onOpenChange={setConfirmBulkDelete}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Permanently delete {selected.length} screenshots?</AlertDialogTitle><AlertDialogDescription>Their media, metadata, and linked encounters will be removed. Canonical terms remain.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={bulkDelete.isPending} onClick={() => bulkDelete.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </main>;

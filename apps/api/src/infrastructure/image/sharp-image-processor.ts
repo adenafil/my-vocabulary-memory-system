@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { AppError } from "../../http/errors";
-import type { ImageProcessor, ProcessedImage } from "./image-processor";
+import type { ImageProcessor, ProcessedImage, ResizedImageSet } from "./image-processor";
 import { imagePolicy } from "./image-policy";
 
 function toProcessedImage(
@@ -16,6 +16,14 @@ function toProcessedImage(
 
 export class SharpImageProcessor implements ImageProcessor {
   async process(input: Uint8Array) {
+    const [variants, digest] = await Promise.all([
+      this.createVariants(input),
+      crypto.subtle.digest("SHA-256", Buffer.from(input)),
+    ]);
+    return { ...variants, contentHash: Buffer.from(digest).toString("hex") };
+  }
+
+  async createVariants(input: Uint8Array): Promise<ResizedImageSet> {
     try {
       const source = sharp(input, {
         failOn: "warning",
@@ -27,7 +35,7 @@ export class SharpImageProcessor implements ImageProcessor {
         throw new AppError("INVALID_IMAGE", "The uploaded file is not a valid image.", 400);
       }
 
-      const makeVariant = async (maximumDimension: number) =>
+      const makeVariant = async (maximumDimension: number, quality: number) =>
         source
           .clone()
           .autoOrient()
@@ -37,19 +45,17 @@ export class SharpImageProcessor implements ImageProcessor {
             fit: "inside",
             withoutEnlargement: true,
           })
-          .webp({ quality: 88, effort: 4 })
+          .webp({ quality, effort: 4 })
           .toBuffer({ resolveWithObject: true });
 
-      const [display, thumbnail, digest] = await Promise.all([
-        makeVariant(imagePolicy.displayMaximumDimension),
-        makeVariant(imagePolicy.thumbnailMaximumDimension),
-        crypto.subtle.digest("SHA-256", Buffer.from(input)),
+      const [display, thumbnail] = await Promise.all([
+        makeVariant(imagePolicy.display.maximumDimension, imagePolicy.display.quality),
+        makeVariant(imagePolicy.thumbnail.maximumDimension, imagePolicy.thumbnail.quality),
       ]);
 
       return {
         display: toProcessedImage(display),
         thumbnail: toProcessedImage(thumbnail),
-        contentHash: Buffer.from(digest).toString("hex"),
       };
     } catch (error) {
       if (error instanceof AppError) throw error;

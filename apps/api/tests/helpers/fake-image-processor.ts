@@ -1,10 +1,11 @@
 import type {
   ImageProcessor,
   ProcessedImageSet,
+  ResizedImageSet,
 } from "../../src/infrastructure/image/image-processor";
 
 export class FakeImageProcessor implements ImageProcessor {
-  async process(_input: Uint8Array): Promise<ProcessedImageSet> {
+  async createVariants(_input: Uint8Array): Promise<ResizedImageSet> {
     return {
       display: {
         bytes: new TextEncoder().encode("display-webp"),
@@ -15,10 +16,13 @@ export class FakeImageProcessor implements ImageProcessor {
       thumbnail: {
         bytes: new TextEncoder().encode("thumbnail-webp"),
         mimeType: "image/webp",
-        width: 640,
-        height: 287,
+        width: 320,
+        height: 144,
       },
-      contentHash: "fixture-content-hash",
     };
+  }
+
+  async process(_input: Uint8Array): Promise<ProcessedImageSet> {
+    return { ...(await this.createVariants(_input)), contentHash: "fixture-content-hash" };
   }
 }

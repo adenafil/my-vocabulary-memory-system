@@ -6,7 +6,10 @@ import type {
   CaptureWithCuration,
   DuplicateCapture,
   ListCapturesInput,
+  MediaBatchRow,
   NewCapture,
+  ReplacedMedia,
+  ReplaceMediaInput,
   UpdateCapture,
 } from "../../src/modules/captures/capture.repository";
 
@@ -18,6 +21,8 @@ export class FakeCaptureRepository implements CaptureRepository {
     if (this.failOnCreate) throw new Error("Simulated database failure.");
     const capture: CaptureRecord = {
       ...input,
+      mediaVersion: input.mediaVersion ?? 1,
+      thumbnailByteSize: input.thumbnailByteSize ?? null,
       status: "inbox",
       uploadedAt: new Date("2026-09-19T00:00:00Z"),
       updatedAt: new Date("2026-09-19T00:00:00Z"),
@@ -77,8 +82,43 @@ export class FakeCaptureRepository implements CaptureRepository {
     }
     return count;
   }
-  async deleteMany(ids: string[]): Promise<Array<{ jobId: string; objectKey: string }>> {
-    const jobs: Array<{ jobId: string; objectKey: string }> = [];
+  async listMediaBatch(input: { maxMediaVersion: number; limit: number; afterId?: string }): Promise<MediaBatchRow[]> {
+    return [...this.captures.values()]
+      .filter(capture => capture.mediaVersion <= input.maxMediaVersion)
+      .filter(capture => !input.afterId || capture.id > input.afterId!)
+      .sort((first, second) => first.id.localeCompare(second.id))
+      .slice(0, input.limit)
+      .map(({ id, objectKey, thumbnailObjectKey, byteSize, mediaVersion }) => ({ id, objectKey, thumbnailObjectKey, byteSize, mediaVersion }));
+  }
+
+  async replaceMedia(id: string, input: ReplaceMediaInput): Promise<ReplacedMedia | null> {
+    const current = this.captures.get(id);
+    if (!current || current.mediaVersion !== input.expectedMediaVersion) return null;
+    const updated: CaptureWithCuration = {
+      ...current,
+      objectKey: input.objectKey,
+      thumbnailObjectKey: input.thumbnailObjectKey,
+      byteSize: input.byteSize,
+      thumbnailByteSize: input.thumbnailByteSize,
+      width: input.width,
+      height: input.height,
+      mediaVersion: input.mediaVersion,
+      updatedAt: new Date(),
+    };
+    this.captures.set(id, updated);
+    return {
+      id,
+      objectKey: input.objectKey,
+      thumbnailObjectKey: input.thumbnailObjectKey,
+      byteSize: input.byteSize,
+      thumbnailByteSize: input.thumbnailByteSize,
+      width: input.width,
+      height: input.height,
+      mediaVersion: input.mediaVersion,
+    };
+  }
+
+  async deleteMany(ids: string[]): Promise<Array<{ jobId: string; objectKey: string }>> {    const jobs: Array<{ jobId: string; objectKey: string }> = [];
     for (const id of ids) {
       const current = this.captures.get(id);
       if (!current) continue;

@@ -1,15 +1,16 @@
 import type {
   ObjectMetadata,
   ObjectStorage,
+  StoredObject,
 } from "../../src/infrastructure/storage/object-storage";
 
-type StoredObject = {
+type FakeStoredObject = {
   bytes: Uint8Array;
   metadata: ObjectMetadata;
 };
 
 export class FakeObjectStorage implements ObjectStorage {
-  readonly objects = new Map<string, StoredObject>();
+  readonly objects = new Map<string, FakeStoredObject>();
   failPutAt: number | null = null;
   private putCount = 0;
 
@@ -23,6 +24,16 @@ export class FakeObjectStorage implements ObjectStorage {
     this.putCount += 1;
     if (this.failPutAt === this.putCount) throw new Error("Simulated object upload failure.");
     this.objects.set(objectKey, { bytes: bytes.slice(), metadata });
+  }
+
+  async get(objectKey: string): Promise<StoredObject> {
+    const stored = this.objects.get(objectKey);
+    if (!stored) throw new Error(`Object ${objectKey} does not exist.`);
+    return {
+      bytes: stored.bytes.slice(),
+      contentType: stored.metadata.contentType,
+      contentLength: stored.metadata.contentLength ?? stored.bytes.byteLength,
+    };
   }
 
   async exists(objectKey: string): Promise<boolean> {

@@ -9,9 +9,13 @@ test("converts the screenshot fixture to bounded WebP display and thumbnail imag
   expect(result.display.mimeType).toBe("image/webp");
   expect(result.display.width).toBe(1204);
   expect(result.display.height).toBe(540);
-  expect(result.thumbnail.width).toBe(640);
-  expect(result.thumbnail.height).toBe(287);
+  expect(result.display.width).toBeLessThanOrEqual(1280);
+  expect(result.thumbnail.width).toBe(320);
+  expect(result.thumbnail.height).toBe(144);
+  expect(result.thumbnail.width).toBeLessThanOrEqual(320);
+  expect(result.thumbnail.bytes.byteLength).toBeLessThan(result.display.bytes.byteLength);
   expect((await sharp(result.display.bytes).metadata()).format).toBe("webp");
+  expect((await sharp(result.thumbnail.bytes).metadata()).format).toBe("webp");
   expect(result.contentHash).toHaveLength(64);
 });
 

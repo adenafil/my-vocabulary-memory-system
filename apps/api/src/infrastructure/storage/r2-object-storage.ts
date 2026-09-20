@@ -8,7 +8,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { AppConfig } from "../../config/env";
-import type { ObjectMetadata, ObjectStorage } from "./object-storage";
+import type { ObjectMetadata, ObjectStorage, StoredObject } from "./object-storage";
 
 export class R2ObjectStorage implements ObjectStorage {
   private readonly client: S3Client;
@@ -36,6 +36,21 @@ export class R2ObjectStorage implements ObjectStorage {
         ContentLength: metadata.contentLength ?? bytes.byteLength,
       }),
     );
+  }
+
+  async get(objectKey: string): Promise<StoredObject> {
+    const response = await this.client.send(
+      new GetObjectCommand({ Bucket: this.bucket, Key: objectKey }),
+    );
+    const body = response.Body;
+    if (!body) throw new Error(`Object ${objectKey} has an empty body.`);
+    const bytes = new Uint8Array(await body.transformToByteArray());
+    if (bytes.byteLength === 0) throw new Error(`Object ${objectKey} is empty.`);
+    return {
+      bytes,
+      contentType: response.ContentType ?? null,
+      contentLength: response.ContentLength ?? bytes.byteLength,
+    };
   }
 
   async exists(objectKey: string): Promise<boolean> {

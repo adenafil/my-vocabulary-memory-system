@@ -84,8 +84,10 @@ export class CaptureService {
         originalFilename: input.originalFilename,
         mimeType: processed.display.mimeType,
         byteSize: processed.display.bytes.byteLength,
+        thumbnailByteSize: processed.thumbnail.bytes.byteLength,
         width: processed.display.width,
         height: processed.display.height,
+        mediaVersion: imagePolicy.mediaVersion,
         contentHash: processed.contentHash,
         ...membership,
       });
@@ -130,7 +132,7 @@ export class CaptureService {
     return {
       captures,
       nextCursor: hasNextPage && lastCapture
-        ? encodeCaptureCursor({ uploadedAt: lastCapture.uploadedAt, id: lastCapture.id, ...(input.captureSessionId && lastCapture.batchCreatedAt ? { batchCreatedAt: lastCapture.batchCreatedAt, batchPosition: lastCapture.batchPosition ?? 0 } : {}) })
+        ? encodeCaptureCursor({ uploadedAt: lastCapture.uploadedAt, id: lastCapture.id, ...(input.captureSessionId && lastCapture.batchCreatedAt ? { batchCreatedAt: lastCapture.batchCreatedAt, ...(lastCapture.batchPosition != null ? { batchPosition: lastCapture.batchPosition } : {}) } : {}) })
         : null,
     };
   }

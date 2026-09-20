@@ -21,6 +21,11 @@ export function listSessionCaptures(input: { sessionId: string; status?: Capture
   return api<{ captures: Capture[]; nextCursor: string | null }>(`/api/v1/capture-sessions/${input.sessionId}/captures?${query}`);
 }
 
+/** Collapses flattened infinite-query pages by id so a repeated row can never break React keys. */
+export function uniqueCaptures<T extends { id: string }>(items: T[]): T[] {
+  return [...new Map(items.map((item) => [item.id, item])).values()];
+}
+
 export function getCapture(id: string) {
   return api<{ capture: Capture }>(`/api/v1/captures/${id}`);
 }

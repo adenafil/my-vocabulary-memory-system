@@ -25,8 +25,10 @@ export type NewCapture = {
   originalFilename: string | null;
   mimeType: string;
   byteSize: number;
+  thumbnailByteSize?: number | null;
   width: number;
   height: number;
+  mediaVersion?: number | null;
   contentHash: string;
   captureSessionId?: string | null;
   uploadBatchId?: string | null;
@@ -34,6 +36,8 @@ export type NewCapture = {
 };
 
 export type CaptureRecord = NewCapture & {
+  thumbnailByteSize: number | null;
+  mediaVersion: number;
   status: CaptureStatus;
   uploadedAt: Date;
   updatedAt: Date;
@@ -66,6 +70,30 @@ export type CaptureWithCuration = Omit<CaptureRecord, "thumbnailObjectKey" | "co
   };
 };
 
+export type MediaBatchRow = {
+  id: string;
+  objectKey: string;
+  thumbnailObjectKey: string | null;
+  byteSize: number;
+  mediaVersion: number;
+};
+
+export type ReplaceMediaInput = {
+  expectedMediaVersion: number;
+  objectKey: string;
+  thumbnailObjectKey: string;
+  byteSize: number;
+  thumbnailByteSize: number;
+  width: number;
+  height: number;
+  mediaVersion: number;
+};
+
+export type ReplacedMedia = Pick<
+  CaptureRecord,
+  "id" | "objectKey" | "thumbnailObjectKey" | "byteSize" | "thumbnailByteSize" | "width" | "height" | "mediaVersion"
+>;
+
 export interface CaptureRepository {
   create(input: NewCapture): Promise<CaptureRecord>;
   findByContentHash(contentHash: string): Promise<DuplicateCapture | null>;
@@ -74,6 +102,8 @@ export interface CaptureRepository {
   findById(id: string): Promise<CaptureWithCuration | null>;
   update(id: string, input: UpdateCapture): Promise<CaptureWithCuration | null>;
   setSession(ids: string[], captureSessionId: string | null, preserveCurrent: boolean): Promise<number>;
+  listMediaBatch(input: { maxMediaVersion: number; limit: number; afterId?: string }): Promise<MediaBatchRow[]>;
+  replaceMedia(id: string, input: ReplaceMediaInput): Promise<ReplacedMedia | null>;
   deleteMany(ids: string[]): Promise<Array<{ jobId: string; objectKey: string }>>;
   completeDeletionJobs(ids: string[]): Promise<void>;
   failDeletionJob(id: string, message: string): Promise<void>;
@@ -100,8 +130,10 @@ const captureSelection = {
   originalFilename: captures.originalFilename,
   mimeType: captures.mimeType,
   byteSize: captures.byteSize,
+  thumbnailByteSize: captures.thumbnailByteSize,
   width: captures.width,
   height: captures.height,
+  mediaVersion: captures.mediaVersion,
   contentHash: captures.contentHash,
   contextText: captures.contextText,
   translation: captures.translation,
@@ -113,7 +145,10 @@ const captureSelection = {
   encounteredAt: sql<Date | null>`coalesce(${captures.encounteredAt}, ${captureSessions.encounteredAt})`,
   captureSessionId: captures.captureSessionId,
   sessionName: captureSessions.name,
-  batchCreatedAt: captureUploadBatches.createdAt,
+  // Truncated to milliseconds so the value round-trips exactly through the
+  // base64url cursor, which only carries millisecond ISO timestamps. Without
+  // this, PostgreSQL microsecond precision makes the next page overlap rows.
+  batchCreatedAt: sql<Date | null>`date_trunc('milliseconds', ${captureUploadBatches.createdAt})`,
   batchPosition: captures.batchPosition,
   sourceTypeOverride: captures.sourceType,
   sourceTitleOverride: captures.sourceTitle,
@@ -129,9 +164,10 @@ export class DrizzleCaptureRepository implements CaptureRepository {
   constructor(private readonly db: Database) {}
 
   async create(input: NewCapture): Promise<CaptureRecord> {
+    const { mediaVersion, thumbnailByteSize, ...rest } = input;
     const [capture] = await this.db
       .insert(captures)
-      .values(input)
+      .values({ ...rest, mediaVersion: mediaVersion ?? 1, thumbnailByteSize: thumbnailByteSize ?? null })
       .returning({
         id: captures.id,
         status: captures.status,
@@ -140,8 +176,10 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         originalFilename: captures.originalFilename,
         mimeType: captures.mimeType,
         byteSize: captures.byteSize,
+        thumbnailByteSize: captures.thumbnailByteSize,
         width: captures.width,
         height: captures.height,
+        mediaVersion: captures.mediaVersion,
         contentHash: captures.contentHash,
         uploadedAt: captures.uploadedAt,
         updatedAt: captures.updatedAt,
@@ -171,17 +209,38 @@ export class DrizzleCaptureRepository implements CaptureRepository {
   }
 
   async list(input: ListCapturesInput): Promise<CaptureWithCuration[]> {
-    const cursorCondition = input.cursor && input.captureSessionId && input.cursor.batchCreatedAt !== undefined && input.cursor.batchPosition !== undefined
-      ? or(
-          sql`${captureUploadBatches.createdAt} > ${input.cursor.batchCreatedAt}`,
-          and(eq(captureUploadBatches.createdAt, input.cursor.batchCreatedAt), sql`${captures.batchPosition} > ${input.cursor.batchPosition}`),
-          and(eq(captureUploadBatches.createdAt, input.cursor.batchCreatedAt), eq(captures.batchPosition, input.cursor.batchPosition), sql`${captures.id} > ${input.cursor.id}`),
-        )
-      : input.cursor ? or(
-        lt(captures.uploadedAt, input.cursor.uploadedAt),
-        and(eq(captures.uploadedAt, input.cursor.uploadedAt), lt(captures.id, input.cursor.id)),
-      )
-      : undefined;
+    // Same truncation as the selection above: cursor comparisons must use the
+    // exact values the cursor carries, otherwise pages overlap or skip rows.
+    const batchCreatedAtMs = sql<Date | null>`date_trunc('milliseconds', ${captureUploadBatches.createdAt})`;
+    const batchPositionOrFirst = sql<number>`coalesce(${captures.batchPosition}, -1)`;
+    const cursorCondition = (() => {
+      if (!input.cursor) return undefined;
+      const cursor = input.cursor;
+      if (input.captureSessionId) {
+        // Session order: batch captures first (batch time, position, id),
+        // then manually moved captures without a batch (upload time, id).
+        if (cursor.batchCreatedAt !== undefined) {
+          const position = cursor.batchPosition ?? -1;
+          return or(
+            sql`${batchCreatedAtMs} > ${cursor.batchCreatedAt}`,
+            and(sql`${batchCreatedAtMs} = ${cursor.batchCreatedAt}`, sql`${batchPositionOrFirst} > ${position}`),
+            and(sql`${batchCreatedAtMs} = ${cursor.batchCreatedAt}`, sql`${batchPositionOrFirst} = ${position}`, sql`${captures.id} > ${cursor.id}`),
+            isNull(captureUploadBatches.createdAt),
+          );
+        }
+        return and(
+          isNull(captureUploadBatches.createdAt),
+          or(
+            sql`${captures.uploadedAt} > ${cursor.uploadedAt}`,
+            and(eq(captures.uploadedAt, cursor.uploadedAt), sql`${captures.id} > ${cursor.id}`),
+          ),
+        );
+      }
+      return or(
+        lt(captures.uploadedAt, cursor.uploadedAt),
+        and(eq(captures.uploadedAt, cursor.uploadedAt), lt(captures.id, cursor.id)),
+      );
+    })();
 
     const records = await this.db
       .select(captureSelection)
@@ -197,7 +256,14 @@ export class DrizzleCaptureRepository implements CaptureRepository {
             : undefined,
         cursorCondition,
       ))
-      .orderBy(input.captureSessionId ? asc(captureUploadBatches.createdAt) : desc(captures.uploadedAt), input.captureSessionId ? asc(captures.batchPosition) : desc(captures.id), asc(captures.id))
+      .orderBy(
+        ...(input.captureSessionId
+          // Batch captures first (batch time, position), then manually moved
+          // captures without a batch (upload time). The id tie-breaker keeps
+          // every page boundary deterministic.
+          ? [sql`${batchCreatedAtMs} ASC NULLS LAST`, sql`${batchPositionOrFirst} ASC`, asc(captures.uploadedAt), asc(captures.id)]
+          : [desc(captures.uploadedAt), desc(captures.id), asc(captures.id)]),
+      )
       .limit(input.limit);
     return records.map(toCaptureWithOverrides);
   }
@@ -265,6 +331,66 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       }
       const rows = await tx.update(captures).set({ captureSessionId, updatedAt: new Date() }).where(inArray(captures.id, ids)).returning({ id: captures.id });
       return rows.length;
+    });
+  }
+
+  async listMediaBatch(input: { maxMediaVersion: number; limit: number; afterId?: string }): Promise<MediaBatchRow[]> {
+    return this.db
+      .select({
+        id: captures.id,
+        objectKey: captures.objectKey,
+        thumbnailObjectKey: captures.thumbnailObjectKey,
+        byteSize: captures.byteSize,
+        mediaVersion: captures.mediaVersion,
+      })
+      .from(captures)
+      .where(and(
+        sql`${captures.mediaVersion} <= ${input.maxMediaVersion}`,
+        input.afterId ? sql`${captures.id} > ${input.afterId}` : undefined,
+      ))
+      .orderBy(asc(captures.id))
+      .limit(input.limit);
+  }
+
+  async replaceMedia(id: string, input: ReplaceMediaInput): Promise<ReplacedMedia | null> {
+    return this.db.transaction(async (tx) => {
+      const [current] = await tx
+        .select({ id: captures.id, objectKey: captures.objectKey, thumbnailObjectKey: captures.thumbnailObjectKey, mediaVersion: captures.mediaVersion })
+        .from(captures)
+        .where(eq(captures.id, id))
+        .limit(1);
+      if (!current || current.mediaVersion !== input.expectedMediaVersion) return null;
+      const [updated] = await tx
+        .update(captures)
+        .set({
+          objectKey: input.objectKey,
+          thumbnailObjectKey: input.thumbnailObjectKey,
+          byteSize: input.byteSize,
+          thumbnailByteSize: input.thumbnailByteSize,
+          width: input.width,
+          height: input.height,
+          mediaVersion: input.mediaVersion,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(captures.id, id), eq(captures.mediaVersion, input.expectedMediaVersion)))
+        .returning({
+          id: captures.id,
+          objectKey: captures.objectKey,
+          thumbnailObjectKey: captures.thumbnailObjectKey,
+          byteSize: captures.byteSize,
+          thumbnailByteSize: captures.thumbnailByteSize,
+          width: captures.width,
+          height: captures.height,
+          mediaVersion: captures.mediaVersion,
+        });
+      if (!updated || !updated.thumbnailObjectKey || updated.thumbnailByteSize === null) return null;
+      const oldKeys = [current.objectKey, current.thumbnailObjectKey].filter(
+        (key): key is string => Boolean(key) && key !== updated.objectKey && key !== updated.thumbnailObjectKey,
+      );
+      if (oldKeys.length > 0) {
+        await tx.insert(mediaDeletionJobs).values(oldKeys.map((objectKey) => ({ id: crypto.randomUUID(), objectKey })));
+      }
+      return { ...updated, thumbnailObjectKey: updated.thumbnailObjectKey, thumbnailByteSize: updated.thumbnailByteSize };
     });
   }
 
