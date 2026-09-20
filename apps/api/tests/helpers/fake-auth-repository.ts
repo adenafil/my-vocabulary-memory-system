@@ -45,4 +45,13 @@ export class FakeAuthRepository implements AuthRepository {
   async createUser(input: AuthUserRecord): Promise<void> {
     this.users.set(input.username, input);
   }
+
+  async resetPassword(userId: string, passwordHash: string): Promise<void> {
+    const user = [...this.users.values()].find((candidate) => candidate.id === userId);
+    if (!user) throw new Error("Test user does not exist.");
+    this.users.set(user.username, { ...user, passwordHash });
+    for (const [tokenHash, session] of this.sessions) {
+      if (session.userId === userId) this.sessions.delete(tokenHash);
+    }
+  }
 }

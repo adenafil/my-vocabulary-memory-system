@@ -23,6 +23,7 @@ export interface AuthRepository {
   deleteExpiredSessions(now: Date): Promise<void>;
   countUsers(): Promise<number>;
   createUser(input: AuthUserRecord): Promise<void>;
+  resetPassword(userId: string, passwordHash: string): Promise<void>;
 }
 
 export class DrizzleAuthRepository implements AuthRepository {
@@ -71,5 +72,12 @@ export class DrizzleAuthRepository implements AuthRepository {
 
   async createUser(input: AuthUserRecord): Promise<void> {
     await this.db.insert(users).values(input);
+  }
+
+  async resetPassword(userId: string, passwordHash: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx.update(users).set({ passwordHash, updatedAt: new Date() }).where(eq(users.id, userId));
+      await tx.delete(sessions).where(eq(sessions.userId, userId));
+    });
   }
 }

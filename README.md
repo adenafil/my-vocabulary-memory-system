@@ -50,18 +50,17 @@ Set up a local development environment with these steps:
    bun run db:migrate
    ```
 
-5. Create the only application user. Pass the password through a one-time
-   environment variable and remove it from your shell history or secret source
-   afterward:
+5. Create the only application user. Pass the username as an argument; the
+   command prompts for the password twice without displaying it:
 
    ```sh
-   BOOTSTRAP_USERNAME=owner \
-   BOOTSTRAP_PASSWORD='use-a-long-unique-password' \
-   bun run user:bootstrap
+   bun run user:create --username=owner
    ```
 
-   The command refuses to create a second user and never prints the password or
-   password hash.
+   The password must contain 12 to 1,024 characters. The command refuses to
+   create a second user and never prints the password or password hash. Don't
+   pass the password as a command-line argument because shell history, process
+   listings, and deployment logs can expose it.
 
 6. Start the API and web application:
 
@@ -73,6 +72,23 @@ The React application runs at `http://localhost:4321`, and its Vite development 
 proxies API requests to `http://localhost:3000`. The liveness endpoint is
 `GET /health/live`. The readiness endpoint is
 `GET /health/ready`; it verifies PostgreSQL without uploading an R2 object.
+
+## Reset the owner password
+
+If you forget the owner password, run the administrative reset command on the
+machine that has access to the production environment and database:
+
+```sh
+bun run user:reset-password --username=owner
+```
+
+The command prompts for the new password twice without displaying it. A
+successful reset updates the Argon2id password hash and revokes every active
+session for that user in one database transaction. Log in again with the new
+password on each device.
+
+The deprecated `user:bootstrap` command remains available for existing setup
+automation, but new installations must use `user:create`.
 
 ## Verify the foundation
 
@@ -131,7 +147,8 @@ The API currently exposes health, authentication, and capture endpoints:
 - `GET /api/v1/search` across canonical forms, surface forms, meanings, notes, and capture context
 - `GET /api/v1/stats/overview`
 - `GET /api/v1/stats/terms`
-- `GET /api/v1/stats/activity?days=7|30` with zero-filled UTC daily buckets for uploads, curated captures, and natural encounters
+- `GET /api/v1/stats/activity?days=7|30|365` with zero-filled UTC daily buckets
+  for captures, curation, terms, encounters, and reviews
 - `GET /api/v1/export` downloads the personal archive (sessions, captures, terms, encounters, preferences) as a dated JSON file
 - `GET /api/v1/reviews/next` serves one random rated encounter, optionally filtered by latest recognition
 - `POST /api/v1/terms/:termId/reviews` records a deliberate review without touching encounter history
@@ -140,8 +157,9 @@ The API currently exposes health, authentication, and capture endpoints:
 - `PATCH /api/v1/encounters/:encounterId`
 - `DELETE /api/v1/encounters/:encounterId`
 
-There is no signup, OAuth, JWT, password-reset, OCR, translation, or AI
-processing endpoint.
+There is no signup, OAuth, JWT, public password-reset, OCR, translation, or AI
+processing endpoint. Password recovery is available only through the
+administrative `user:reset-password` CLI command.
 
 The capture upload endpoint accepts JPEG, PNG, or WebP input up to 20 MiB. It
 validates the file signature, limits decoded pixels, removes metadata, creates
@@ -259,12 +277,12 @@ search, deliberate reviews kept separate from natural history, and personal
 statistics. You can use **Sessions** to group one source
 or **Inbox** to work across every Session, and select either as the default
 landing page. Term names inside a capture link to their timeline, and the Stats
-page reports totals, frequent terms, learned terms, slipping terms, and a
-quiet 7/30-day activity summary (uploads, curated captures, new encounters)
-without treating unrated encounters as unknown. Press `/` anywhere outside a
-text field to focus term search, `?` for the shortcut list, and `Esc` to close
-it; shortcuts never fire while typing and there are no capture-navigation keys
-in this release.
+page reports totals, frequent terms, learned terms, slipping terms, and a quiet
+7/30/365-day activity summary (captures, curation, new terms, encounters, and
+reviews) without treating unrated encounters as unknown. Press `/` anywhere
+outside a text field to focus term search, `?` for the shortcut list, and `Esc`
+to close it; shortcuts never fire while typing and there are no
+capture-navigation keys in this release.
 
 The web app is an installable PWA: `public/manifest.webmanifest` declares the
 Wordkeep icons, standalone display, and a Web Share Target at `/share`, while

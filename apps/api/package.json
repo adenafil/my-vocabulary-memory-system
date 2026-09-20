@@ -13,6 +13,8 @@
     "db:check": "bun --env-file=../../.env drizzle-kit check",
     "db:studio": "bun --env-file=../../.env drizzle-kit studio",
     "user:bootstrap": "bun --env-file=../../.env scripts/bootstrap-user.ts",
+    "user:create": "bun --env-file=../../.env scripts/create-user.ts",
+    "user:reset-password": "bun --env-file=../../.env scripts/reset-password.ts",
     "connections:check": "bun --env-file=../../.env scripts/check-connections.ts",
     "media:cleanup": "bun --env-file=../../.env scripts/cleanup-media.ts",
     "media:optimize": "bun --env-file=../../.env scripts/media-optimize.ts"
