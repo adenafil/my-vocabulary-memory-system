@@ -14,15 +14,18 @@ export class EncounterService {
   ) {}
 
   async create(captureId: string, input: { termId: string; surfaceForm?: string | null | undefined; meaningInContext?: string | null | undefined; recognition?: Recognition | null | undefined; note?: string | null | undefined }) {
-    if (!await this.captures.findById(captureId)) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+    const capture = await this.captures.findById(captureId);
+    if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
     if (!await this.terms.findById(input.termId)) throw new AppError("TERM_NOT_FOUND", "Term was not found.", 404);
-    return this.repository.create({
+    const encounter = await this.repository.create({
       id: crypto.randomUUID(), captureId, termId: input.termId,
       surfaceForm: input.surfaceForm ?? null,
       meaningInContext: input.meaningInContext ?? null,
       recognition: input.recognition ?? null,
       note: input.note ?? null,
     });
+    if (capture.status === "inbox") await this.captures.update(captureId, { status: "in_progress" });
+    return encounter;
   }
   async update(id: string, input: UpdateEncounter) {
     const encounter = await this.repository.update(id, input);

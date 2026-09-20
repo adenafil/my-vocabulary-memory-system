@@ -45,8 +45,11 @@ export function TermDialog({ captureId }: { captureId: string }) {
       return createEncounter(captureId, { termId: term.id, surfaceForm: emptyToNull(values.surfaceForm), meaningInContext: emptyToNull(values.meaningInContext), recognition: values.recognition === "not_assessed" ? null : values.recognition as Recognition, note: emptyToNull(values.note) });
     },
     onSuccess: async () => {
+      const cached = queryClient.getQueryData<{ capture: { status: string } }>(["capture", captureId]);
+      const wasInbox = cached?.capture.status === "inbox";
       await queryClient.invalidateQueries({ queryKey: ["capture", captureId] });
-      toast.success("Term linked to this moment.");
+      await queryClient.invalidateQueries({ queryKey: ["captures"] });
+      toast.success(wasInbox ? "Term linked to this moment. Moved to in progress." : "Term linked to this moment.");
       setOpen(false); setSelectedTerm(null); form.reset();
     },
   });

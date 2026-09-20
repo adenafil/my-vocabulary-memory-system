@@ -156,7 +156,13 @@ export class CaptureService {
 
 
   async update(id: string, input: UpdateCapture) {
-    const capture = await this.repository.update(id, input);
+    const existing = await this.repository.findById(id);
+    if (!existing) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+    const touchesContent = Object.keys(input).some((key) => key !== "status");
+    const effective: UpdateCapture = existing.status === "inbox" && input.status === undefined && touchesContent
+      ? { ...input, status: "in_progress" }
+      : input;
+    const capture = await this.repository.update(id, effective);
     if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
     return toPublicCapture(capture);
   }
@@ -165,6 +171,10 @@ export class CaptureService {
     if (captureSessionId && !(await this.captureSessions?.findById(captureSessionId))) throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);
     const count = await this.repository.setSession(ids, captureSessionId, sourceStrategy === "preserve_current" || captureSessionId === null);
     if (count !== ids.length) throw new AppError("CAPTURE_NOT_FOUND", "One or more captures were not found.", 404);
+    await Promise.all(ids.map(async (id) => {
+      const record = await this.repository.findById(id);
+      if (record?.status === "inbox") await this.repository.update(id, { status: "in_progress" });
+    }));
     return { updatedCount: count };
   }
 

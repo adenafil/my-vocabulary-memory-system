@@ -74,6 +74,33 @@ describe("curation API", () => {
     expect(await second.json()).toMatchObject({ capture: { status: "in_progress", contextText: null } });
   });
 
+  test("moves an inbox capture to in progress on the first field edit", async () => {
+    const response = await app.request(`/api/v1/captures/${captureId}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ contextText: "A useful sentence" }) });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ capture: { status: "in_progress", contextText: "A useful sentence" } });
+  });
+
+  test("respects an explicit status instead of auto-promoting", async () => {
+    const archived = await app.request(`/api/v1/captures/${captureId}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ status: "archived", personalNote: "Not now" }) });
+    expect(await archived.json()).toMatchObject({ capture: { status: "archived" } });
+  });
+
+  test("keeps curated and archived captures on field edits", async () => {
+    for (const status of ["curated", "archived"] as const) {
+      await app.request(`/api/v1/captures/${captureId}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ status }) });
+      const edited = await app.request(`/api/v1/captures/${captureId}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ translation: "A translation" }) });
+      expect(await edited.json()).toMatchObject({ capture: { status, translation: "A translation" } });
+    }
+  });
+
+  test("moves an inbox capture to in progress when linking a term", async () => {
+    const created = await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "link test", partOfSpeech: "noun" }) });
+    const { term } = await created.json() as { term: TermRecord };
+    const linked = await app.request(`/api/v1/captures/${captureId}/encounters`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ termId: term.id }) });
+    expect(linked.status).toBe(201);
+    const detail = await app.request(`/api/v1/captures/${captureId}`, { headers: { cookie } });
+    expect(await detail.json()).toMatchObject({ capture: { status: "in_progress" } });
+  });
   test("creates one normalized term and links an encounter with nullable recognition", async () => {
     const created = await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "  Shell   Out ", partOfSpeech: "phrasal verb" }) });
     expect(created.status).toBe(201);
