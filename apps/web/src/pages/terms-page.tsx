@@ -1,6 +1,6 @@
-import { BookOpenText, MagnifyingGlass } from "@phosphor-icons/react";
+import { BookOpenText, MagnifyingGlass, Shuffle } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -10,17 +10,16 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listTermStats, searchEncounters } from "@/features/terms/term-api";
+import { buildTermsSortParams, createShuffleSeed, parseTermsSort, type TermsSort } from "@/features/terms/term-sort";
 import { formatDate } from "@/lib/utils";
-
-type Sort = "frequent" | "recent" | "alpha";
 
 export function TermsPage() {
   const [params, setParams] = useSearchParams();
-  const rawSort = params.get("sort");
-  const sort: Sort = rawSort === "recent" || rawSort === "alpha" ? rawSort : "frequent";
+  const sort = parseTermsSort(params.get("sort"));
+  const seed = params.get("seed") ?? "";
   const [query, setQuery] = useState(params.get("q") ?? "");
   const [debounced, setDebounced] = useState(params.get("q") ?? "");
-  const stats = useQuery({ queryKey: ["term-stats", sort], queryFn: () => listTermStats(sort, 100) });
+  const stats = useQuery({ queryKey: ["term-stats", sort, sort === "random" ? seed : ""], queryFn: () => listTermStats(sort, 100, sort === "random" ? seed || undefined : undefined) });
   const search = useQuery({
     queryKey: ["search", debounced],
     queryFn: () => searchEncounters(debounced, 20),
@@ -43,6 +42,20 @@ export function TermsPage() {
 
   const terms = stats.data?.terms ?? [];
 
+  useEffect(() => {
+    if (sort === "random" && !seed) {
+      setParams(current => buildTermsSortParams(current, "random", createShuffleSeed()), { replace: true });
+    }
+  }, [sort, seed, setParams]);
+
+  const handleSortChange = (next: TermsSort) => {
+    setParams(current => buildTermsSortParams(current, next, next === "random" ? createShuffleSeed() : undefined));
+  };
+
+  const shuffleAgain = () => {
+    setParams(current => buildTermsSortParams(current, "random", createShuffleSeed()));
+  };
+
   return <main className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <section className="border-b-2 border-ink pb-8 md:pb-9">
       <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-primary">Terms / {terms.length}</p>
@@ -58,14 +71,18 @@ export function TermsPage() {
         </div>
         <div className="space-y-2">
           <Label>Sort terms</Label>
-          <Select value={sort} onValueChange={value => setParams(value === "frequent" ? {} : { sort: value })}>
-            <SelectTrigger className="w-full sm:w-44"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="frequent">Most frequent</SelectItem>
-              <SelectItem value="recent">Recently seen</SelectItem>
-              <SelectItem value="alpha">A – Z</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="flex gap-2">
+            <Select value={sort} onValueChange={value => handleSortChange(value as TermsSort)}>
+              <SelectTrigger className="w-full sm:w-44"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="frequent">Most frequent</SelectItem>
+                <SelectItem value="recent">Recently seen</SelectItem>
+                <SelectItem value="alpha">A – Z</SelectItem>
+                <SelectItem value="random">Random</SelectItem>
+              </SelectContent>
+            </Select>
+            {sort === "random" && <Button variant="secondary" onClick={shuffleAgain} aria-label="Shuffle again"><Shuffle weight="bold" /> Shuffle again</Button>}
+          </div>
         </div>
       </div>
     </section>
@@ -86,6 +103,7 @@ export function TermsPage() {
           : terms.length === 0 ? <div className="grid min-h-64 place-items-center border-2 border-dashed border-ink p-8 text-center"><div><BookOpenText size={48} weight="bold" className="mx-auto text-primary" /><h2 className="mt-4 text-2xl font-black">No terms yet.</h2><p className="mt-2 text-muted-foreground">Link a term from any capture to start its timeline.</p></div></div>
             : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{terms.map(term => <Link key={term.termId} to={`/terms/${term.termId}`} className="group border-2 border-ink bg-card p-5 shadow-hard transition-transform hover:-translate-y-1">
               <div className="flex items-start justify-between gap-3"><h2 className="text-2xl font-black tracking-[-0.03em]">{term.canonicalForm}</h2><Badge>{term.encounterCount}×</Badge></div>
+              <div className="mt-3 flex flex-wrap gap-2"><Badge variant={term.partOfSpeech ? "secondary" : "outline"}>{term.partOfSpeech || "Unspecified"}</Badge></div>
               <p className="mt-2 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">First {term.firstSeen ? formatDate(term.firstSeen, { dateStyle: "medium" }) : "—"} · Last {term.lastSeen ? formatDate(term.lastSeen, { dateStyle: "medium" }) : "—"}</p>
               <p className="mt-3 truncate font-mono text-xs text-muted-foreground">{term.recognitionSequence.length ? term.recognitionSequence.join(" → ") : "No recognition rated yet"}</p>
             </Link>)}</div>}

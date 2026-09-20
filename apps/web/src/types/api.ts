@@ -91,6 +91,7 @@ export type TermStat = {
   termId: string;
   canonicalForm: string;
   normalizedForm: string;
+  partOfSpeech: string;
   encounterCount: number;
   firstSeen: string | null;
   lastSeen: string | null;

@@ -6,8 +6,11 @@ export function searchTerms(query: string, signal?: AbortSignal) {
   return api<{ terms: Term[] }>(`/api/v1/terms?${parameters}`, signal ? { signal } : {});
 }
 
-export function listTermStats(sort: "frequent" | "recent" | "alpha", limit = 50) {
+export type TermStatSort = "frequent" | "recent" | "alpha" | "random";
+
+export function listTermStats(sort: TermStatSort, limit = 50, seed?: string) {
   const parameters = new URLSearchParams({ sort, limit: String(limit) });
+  if (sort === "random" && seed?.trim()) parameters.set("seed", seed.trim());
   return api<{ terms: TermStat[] }>(`/api/v1/stats/terms?${parameters}`);
 }
 

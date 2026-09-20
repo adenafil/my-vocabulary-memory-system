@@ -10,6 +10,7 @@ export type TermAggregate = {
   termId: string;
   canonicalForm: string;
   normalizedForm: string;
+  partOfSpeech: string;
   encounterCount: number;
   firstSeen: Date | null;
   lastSeen: Date | null;
@@ -72,13 +73,14 @@ export class DrizzleStatsRepository implements StatsRepository {
         termId: encounters.termId,
         canonicalForm: terms.canonicalForm,
         normalizedForm: terms.normalizedForm,
+        partOfSpeech: terms.partOfSpeech,
         encounterCount: sql<number>`count(${encounters.id})::int`,
         firstSeen: sql<Date | null>`min(${encounters.createdAt})`,
         lastSeen: sql<Date | null>`max(${encounters.createdAt})`,
       })
       .from(encounters)
       .innerJoin(terms, sql`${terms.id} = ${encounters.termId}`)
-      .groupBy(encounters.termId, terms.canonicalForm, terms.normalizedForm);
+      .groupBy(encounters.termId, terms.canonicalForm, terms.normalizedForm, terms.partOfSpeech);
   }
 
   async ratedEncounters(): Promise<RatedEncounter[]> {

@@ -79,7 +79,7 @@ class FakeStatsRepository implements StatsRepository {
   async termAggregates(): Promise<TermAggregate[]> {
     return [...this.terms.terms.values()].map(term => {
       const related = [...this.encounters.encounters.values()].filter(e => e.termId === term.id).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-      return { termId: term.id, canonicalForm: term.canonicalForm, normalizedForm: term.normalizedForm, encounterCount: related.length, firstSeen: related[0]?.createdAt ?? null, lastSeen: related.at(-1)?.createdAt ?? null };
+      return { termId: term.id, canonicalForm: term.canonicalForm, normalizedForm: term.normalizedForm, partOfSpeech: term.partOfSpeech, encounterCount: related.length, firstSeen: related[0]?.createdAt ?? null, lastSeen: related.at(-1)?.createdAt ?? null };
     });
   }
   async ratedEncounters(): Promise<RatedEncounter[]> {
@@ -257,10 +257,36 @@ describe("timeline, search, and stats API", () => {
 
     const termsResponse = await app.request("/api/v1/stats/terms?sort=frequent&limit=1", { headers: { cookie } });
     expect(termsResponse.status).toBe(200);
-    const termsBody = await termsResponse.json() as { terms: Array<{ encounterCount: number; recognitionSequence: string[] }> };
+    const termsBody = await termsResponse.json() as { terms: Array<{ encounterCount: number; recognitionSequence: string[]; partOfSpeech: string }> };
     expect(termsBody.terms).toHaveLength(1);
     expect(termsBody.terms[0]?.encounterCount).toBe(2);
     expect(termsBody.terms[0]?.recognitionSequence.length).toBe(2);
+    expect(termsBody.terms[0]).toHaveProperty("partOfSpeech");
+  });
+
+  test("returns a stable seeded random order with part of speech labels", async () => {
+    const verb = await terms.create({ id: crypto.randomUUID(), canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: "phrasal verb", generalNote: null });
+    const noun = await terms.create({ id: crypto.randomUUID(), canonicalForm: "light", normalizedForm: "light", partOfSpeech: "noun", generalNote: null });
+    const unlabeled = await terms.create({ id: crypto.randomUUID(), canonicalForm: "pay-per-view", normalizedForm: "pay-per-view", partOfSpeech: "", generalNote: null });
+    const capture = await seedCapture("curated");
+    for (const term of [verb, noun, unlabeled]) {
+      await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: term.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+    }
+
+    const first = await app.request("/api/v1/stats/terms?sort=random&seed=seed-one&limit=10", { headers: { cookie } });
+    expect(first.status).toBe(200);
+    const firstBody = await first.json() as { terms: Array<{ termId: string; canonicalForm: string; partOfSpeech: string }> };
+    expect(firstBody.terms).toHaveLength(3);
+    expect(new Set(firstBody.terms.map(term => term.termId)).size).toBe(3);
+    expect(firstBody.terms.find(term => term.termId === verb.id)?.partOfSpeech).toBe("phrasal verb");
+    expect(firstBody.terms.find(term => term.termId === noun.id)?.partOfSpeech).toBe("noun");
+    expect(firstBody.terms.find(term => term.termId === unlabeled.id)?.partOfSpeech).toBe("");
+
+    const replay = await app.request("/api/v1/stats/terms?sort=random&seed=seed-one&limit=10", { headers: { cookie } });
+    const replayBody = await replay.json() as { terms: Array<{ termId: string }> };
+    expect(replayBody.terms.map(term => term.termId)).toEqual(firstBody.terms.map(term => term.termId));
+
+    expect((await app.request("/api/v1/stats/terms?sort=sideways", { headers: { cookie } })).status).toBe(400);
   });
 
   test("rejects unsupported activity ranges", async () => {

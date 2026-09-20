@@ -3,6 +3,8 @@ import type { StatsRepository, TermAggregate } from "./stats.repository";
 
 type Recognition = (typeof recognitionValues)[number];
 
+export type TermSort = "frequent" | "recent" | "alpha" | "random";
+
 export type TermStat = TermAggregate & { recognitionSequence: Recognition[] };
 
 export type ActivityDay = {
@@ -34,6 +36,22 @@ export function isLearnedJourney(sequence: readonly Recognition[]): boolean {
 
 export function isForgottenJourney(sequence: readonly Recognition[]): boolean {
   return sequence.length > 0 && sequence.includes("known") && sequence.at(-1) !== "known";
+}
+
+/** Deterministic per-row key so `?sort=random&seed=…` replays the same order. */
+export function hashSeededOrder(seed: string, key: string): number {
+  let hash = 2166136261;
+  const input = `${seed}:${key}`;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  hash += hash << 13;
+  hash ^= hash >>> 7;
+  hash += hash << 3;
+  hash ^= hash >>> 17;
+  hash += hash << 5;
+  return hash >>> 0;
 }
 
 export class StatsService {
@@ -85,11 +103,24 @@ export class StatsService {
     };
   }
 
-  async terms(sort: "frequent" | "recent" | "alpha", limit: number): Promise<TermStat[]> {
+  async terms(sort: TermSort, limit: number, seed?: string): Promise<TermStat[]> {
     const [aggregates, sequences] = await Promise.all([
       this.repository.termAggregates(),
       this.sequences(),
     ]);
+    if (sort === "random") {
+      const trimmedSeed = seed?.trim();
+      const shuffled = [...aggregates];
+      if (trimmedSeed) {
+        shuffled.sort((a, b) => hashSeededOrder(trimmedSeed, a.termId) - hashSeededOrder(trimmedSeed, b.termId) || a.canonicalForm.localeCompare(b.canonicalForm));
+      } else {
+        for (let index = shuffled.length - 1; index > 0; index -= 1) {
+          const other = Math.floor(Math.random() * (index + 1));
+          [shuffled[index], shuffled[other]] = [shuffled[other]!, shuffled[index]!];
+        }
+      }
+      return shuffled.slice(0, limit).map((row) => ({ ...row, recognitionSequence: sequences.get(row.termId) ?? [] }));
+    }
     const sorted = [...aggregates].sort((a, b) => {
       if (sort === "recent") return (b.lastSeen?.getTime() ?? 0) - (a.lastSeen?.getTime() ?? 0) || a.canonicalForm.localeCompare(b.canonicalForm);
       if (sort === "alpha") return a.canonicalForm.localeCompare(b.canonicalForm);
