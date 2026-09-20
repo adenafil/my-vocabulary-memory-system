@@ -52,6 +52,7 @@ export function SharePage() {
       }
     }));
     await queryClient.invalidateQueries({ queryKey: ["captures"] });
+    await queryClient.invalidateQueries({ queryKey: ["stats-activity"] });
     processingRef.current = false;
     setProcessing(false);
   }, [queryClient, update]);
@@ -81,6 +82,7 @@ export function SharePage() {
       if (result.duplicate) update(item.id, { status: "duplicate", message: "Already saved — skipped", captureId: result.capture.id });
       else update(item.id, { status: "saved", captureId: result.capture.id });
       await queryClient.invalidateQueries({ queryKey: ["captures"] });
+      await queryClient.invalidateQueries({ queryKey: ["stats-activity"] });
     } catch (error) {
       update(item.id, { status: "failed", message: error instanceof Error ? error.message : "Upload failed." });
     }

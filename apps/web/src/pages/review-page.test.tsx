@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { nextReviewCandidate } from "@/features/reviews/review-api";
+import { createReview, nextReviewCandidate } from "@/features/reviews/review-api";
 import { ReviewPage } from "./review-page";
 
 vi.mock("@/features/reviews/review-api", () => ({
@@ -10,7 +11,10 @@ vi.mock("@/features/reviews/review-api", () => ({
   createReview: vi.fn(),
 }));
 
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
+
 const mockedNext = vi.mocked(nextReviewCandidate);
+const mockedCreate = vi.mocked(createReview);
 
 const imageCandidate = {
   candidate: {
@@ -97,5 +101,21 @@ describe("review page", () => {
 
     expect(await screen.findByText(/Brobbey hat-trick proves fruitless/)).toBeInTheDocument();
     expect(document.querySelector("article img")).toBeNull();
+  });
+
+  test("refreshes recent activity after saving a review", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    mockedCreate.mockResolvedValue({ review: { id: "review-1" } } as never);
+    const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("shell out");
+    const article = document.querySelector("article")!;
+    await user.click(within(article).getByRole("button", { name: "known" }));
+
+    await waitFor(() => expect(mockedCreate).toHaveBeenCalled());
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["stats-activity"] }));
+    invalidate.mockRestore();
   });
 });

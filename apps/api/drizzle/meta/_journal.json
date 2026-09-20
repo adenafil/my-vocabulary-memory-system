@@ -50,6 +50,13 @@
       "when": 1789921620654,
       "tag": "0006_sleepy_nextwave",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1789926501878,
+      "tag": "0007_secret_vanisher",
+      "breakpoints": true
     }
   ]
 }

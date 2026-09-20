@@ -15,40 +15,58 @@ function createRepository(counts: ActivityCounts): StatsRepository {
   };
 }
 
-describe("curation activity summary", () => {
-  test("zero-fills inactive days and totals only natural activity", async () => {
-    const service = new StatsService(createRepository({ uploads: [], curated: [], encounters: [] }));
+const emptyCounts: ActivityCounts = { captures: [], curated: [], terms: [], encounters: [], reviews: [] };
+
+describe("recent activity summary", () => {
+  test("zero-fills inactive days across all five metrics", async () => {
+    const service = new StatsService(createRepository(emptyCounts));
     const summary = await service.activity(7, new Date("2026-09-19T12:00:00Z"));
     expect(summary.days).toBe(7);
     expect(summary.startDate).toBe("2026-09-13");
     expect(summary.endDate).toBe("2026-09-19");
     expect(summary.buckets).toHaveLength(7);
-    expect(summary.totals).toEqual({ uploads: 0, curated: 0, encounters: 0 });
+    expect(summary.totals).toEqual({ captures: 0, curated: 0, terms: 0, encounters: 0, reviews: 0 });
     for (const bucket of summary.buckets) {
-      expect(bucket).toEqual({ date: expect.any(String), uploads: 0, curated: 0, encounters: 0 });
+      expect(bucket).toEqual({ date: expect.any(String), captures: 0, curated: 0, terms: 0, encounters: 0, reviews: 0 });
     }
-    expect(summary).not.toHaveProperty("reviews");
   });
 
   test("assigns UTC midnight boundaries to the correct day", async () => {
     const service = new StatsService(createRepository({
-      uploads: [{ day: "2026-09-19", count: 1 }],
+      captures: [{ day: "2026-09-19", count: 1 }],
       curated: [{ day: "2026-09-18", count: 2 }],
+      terms: [{ day: "2026-09-19", count: 1 }],
       encounters: [{ day: "2026-09-19", count: 3 }],
+      reviews: [{ day: "2026-09-18", count: 1 }],
     }));
     const summary = await service.activity(7, new Date("2026-09-19T00:00:00Z"));
-    expect(summary.buckets.find((bucket) => bucket.date === "2026-09-19")).toEqual({ date: "2026-09-19", uploads: 1, curated: 0, encounters: 3 });
-    expect(summary.buckets.find((bucket) => bucket.date === "2026-09-18")).toEqual({ date: "2026-09-18", uploads: 0, curated: 2, encounters: 0 });
-    expect(summary.totals).toEqual({ uploads: 1, curated: 2, encounters: 3 });
+    expect(summary.buckets.find((bucket) => bucket.date === "2026-09-19")).toEqual({ date: "2026-09-19", captures: 1, curated: 0, terms: 1, encounters: 3, reviews: 0 });
+    expect(summary.buckets.find((bucket) => bucket.date === "2026-09-18")).toEqual({ date: "2026-09-18", captures: 0, curated: 2, terms: 0, encounters: 0, reviews: 1 });
+    expect(summary.totals).toEqual({ captures: 1, curated: 2, terms: 1, encounters: 3, reviews: 1 });
   });
 
-  test("supports the 30-day window without review metrics", async () => {
-    const service = new StatsService(createRepository({ uploads: [{ day: "2026-09-01", count: 4 }], curated: [], encounters: [] }));
+  test("counts a new term and its encounter as two independent recorded events", async () => {
+    const service = new StatsService(createRepository({
+      captures: [],
+      curated: [],
+      terms: [{ day: "2026-09-19", count: 1 }],
+      encounters: [{ day: "2026-09-19", count: 1 }],
+      reviews: [],
+    }));
+    const summary = await service.activity(7, new Date("2026-09-19T12:00:00Z"));
+    const bucket = summary.buckets.find((row) => row.date === "2026-09-19");
+    expect(bucket).toEqual({ date: "2026-09-19", captures: 0, curated: 0, terms: 1, encounters: 1, reviews: 0 });
+    expect(summary.totals.terms).toBe(1);
+    expect(summary.totals.encounters).toBe(1);
+  });
+
+  test("supports the 30-day window with the five-metric contract", async () => {
+    const service = new StatsService(createRepository({ captures: [{ day: "2026-09-01", count: 4 }], curated: [], terms: [], encounters: [], reviews: [] }));
     const summary = await service.activity(30, new Date("2026-09-19T12:00:00Z"));
     expect(summary.buckets).toHaveLength(30);
     expect(summary.startDate).toBe("2026-08-21");
     expect(summary.endDate).toBe("2026-09-19");
-    expect(summary.totals.uploads).toBe(4);
-    expect(Object.keys(summary.totals).sort()).toEqual(["curated", "encounters", "uploads"]);
+    expect(summary.totals.captures).toBe(4);
+    expect(Object.keys(summary.totals).sort()).toEqual(["captures", "curated", "encounters", "reviews", "terms"]);
   });
 });

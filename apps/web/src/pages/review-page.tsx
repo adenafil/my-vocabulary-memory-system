@@ -36,6 +36,7 @@ export function ReviewPage() {
       createReview(termId, { encounterId, recognition, note: emptyToNull(note) }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["stats-overview"] });
+      await queryClient.invalidateQueries({ queryKey: ["stats-activity"] });
       toast.success("Review saved — your encounter history is untouched.");
       setRound(value => value + 1);
       setRevealed(false);

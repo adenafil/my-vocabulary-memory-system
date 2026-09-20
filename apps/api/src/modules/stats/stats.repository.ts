@@ -1,6 +1,6 @@
 import { eq, sql, type SQLWrapper } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { captures, captureSessions, encounters, terms } from "../../db/schema";
+import { captures, captureSessions, encounters, termReviews, terms } from "../../db/schema";
 import type { CaptureStatus } from "../captures/capture.repository";
 import type { recognitionValues } from "../../db/schema";
 
@@ -29,9 +29,11 @@ export type ActivityBucketInput = {
 };
 
 export type ActivityCounts = {
-  uploads: ActivityBucketInput[];
+  captures: ActivityBucketInput[];
   curated: ActivityBucketInput[];
+  terms: ActivityBucketInput[];
   encounters: ActivityBucketInput[];
+  reviews: ActivityBucketInput[];
 };
 
 export interface StatsRepository {
@@ -108,7 +110,7 @@ export class DrizzleStatsRepository implements StatsRepository {
 
   async activityCounts(start: Date, endExclusive: Date): Promise<ActivityCounts> {
     const day = (column: SQLWrapper) => sql<string>`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD')`;
-    const [uploads, curated, encounterRows] = await Promise.all([
+    const [captureRows, curated, termRows, encounterRows, reviewRows] = await Promise.all([
       this.db
         .select({ day: day(captures.uploadedAt).as("day"), count: sql<number>`count(*)::int` })
         .from(captures)
@@ -120,11 +122,21 @@ export class DrizzleStatsRepository implements StatsRepository {
         .where(sql`${captures.curatedAt} is not null and ${captures.curatedAt} >= ${start} and ${captures.curatedAt} < ${endExclusive}`)
         .groupBy(sql`to_char(${captures.curatedAt} at time zone 'UTC', 'YYYY-MM-DD')`),
       this.db
+        .select({ day: day(terms.createdAt).as("day"), count: sql<number>`count(*)::int` })
+        .from(terms)
+        .where(sql`${terms.createdAt} >= ${start} and ${terms.createdAt} < ${endExclusive}`)
+        .groupBy(sql`to_char(${terms.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`),
+      this.db
         .select({ day: day(encounters.createdAt).as("day"), count: sql<number>`count(*)::int` })
         .from(encounters)
         .where(sql`${encounters.createdAt} >= ${start} and ${encounters.createdAt} < ${endExclusive}`)
         .groupBy(sql`to_char(${encounters.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`),
+      this.db
+        .select({ day: day(termReviews.createdAt).as("day"), count: sql<number>`count(*)::int` })
+        .from(termReviews)
+        .where(sql`${termReviews.createdAt} >= ${start} and ${termReviews.createdAt} < ${endExclusive}`)
+        .groupBy(sql`to_char(${termReviews.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`),
     ]);
-    return { uploads, curated, encounters: encounterRows };
+    return { captures: captureRows, curated, terms: termRows, encounters: encounterRows, reviews: reviewRows };
   }
 }

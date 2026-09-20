@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const terms = pgTable(
   "terms",
@@ -11,7 +11,7 @@ export const terms = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [uniqueIndex("terms_normalized_form_pos_unique").on(table.normalizedForm, table.partOfSpeech)],
+  (table) => [uniqueIndex("terms_normalized_form_pos_unique").on(table.normalizedForm, table.partOfSpeech), index("terms_created_at_idx").on(table.createdAt)],
 );
 
 export function normalizeTerm(term: string): string {

@@ -9,16 +9,18 @@ export type TermStat = TermAggregate & { recognitionSequence: Recognition[] };
 
 export type ActivityDay = {
   date: string;
-  uploads: number;
+  captures: number;
   curated: number;
+  terms: number;
   encounters: number;
+  reviews: number;
 };
 
 export type ActivitySummary = {
   days: number;
   startDate: string;
   endDate: string;
-  totals: { uploads: number; curated: number; encounters: number };
+  totals: { captures: number; curated: number; terms: number; encounters: number; reviews: number };
   buckets: ActivityDay[];
 };
 
@@ -134,27 +136,33 @@ export class StatsService {
     const start = new Date(today.getTime() - (days - 1) * 24 * 60 * 60 * 1_000);
     const endExclusive = new Date(today.getTime() + 24 * 60 * 60 * 1_000);
     const counts = await this.repository.activityCounts(start, endExclusive);
-    const uploads = new Map(counts.uploads.map((row) => [row.day, row.count]));
+    const captures = new Map(counts.captures.map((row) => [row.day, row.count]));
     const curated = new Map(counts.curated.map((row) => [row.day, row.count]));
+    const termCounts = new Map(counts.terms.map((row) => [row.day, row.count]));
     const encounterCounts = new Map(counts.encounters.map((row) => [row.day, row.count]));
+    const reviewCounts = new Map(counts.reviews.map((row) => [row.day, row.count]));
     const buckets: ActivityDay[] = [];
     for (let index = 0; index < days; index += 1) {
       const date = new Date(start.getTime() + index * 24 * 60 * 60 * 1_000);
       const key = toUtcDateString(date);
       buckets.push({
         date: key,
-        uploads: uploads.get(key) ?? 0,
+        captures: captures.get(key) ?? 0,
         curated: curated.get(key) ?? 0,
+        terms: termCounts.get(key) ?? 0,
         encounters: encounterCounts.get(key) ?? 0,
+        reviews: reviewCounts.get(key) ?? 0,
       });
     }
     const totals = buckets.reduce(
       (sum, bucket) => ({
-        uploads: sum.uploads + bucket.uploads,
+        captures: sum.captures + bucket.captures,
         curated: sum.curated + bucket.curated,
+        terms: sum.terms + bucket.terms,
         encounters: sum.encounters + bucket.encounters,
+        reviews: sum.reviews + bucket.reviews,
       }),
-      { uploads: 0, curated: 0, encounters: 0 },
+      { captures: 0, curated: 0, terms: 0, encounters: 0, reviews: 0 },
     );
     return { days, startDate: toUtcDateString(start), endDate: toUtcDateString(today), totals, buckets };
   }

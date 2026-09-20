@@ -24,7 +24,7 @@ function createService(rows: TermAggregate[]) {
     termAggregates: async () => rows,
     ratedEncounters: async () => [],
     countDistinctSources: async () => ({ titles: 0, types: 0 }),
-    activityCounts: async () => ({ uploads: [], curated: [], encounters: [] }),
+    activityCounts: async () => ({ captures: [], curated: [], terms: [], encounters: [], reviews: [] }),
   };
   return new StatsService(repository);
 }

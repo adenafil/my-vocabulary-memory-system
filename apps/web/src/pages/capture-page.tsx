@@ -105,7 +105,7 @@ export function CapturePage() {
     mutationFn: ({ values, status }: { values: FormValues; status?: CaptureStatus }) => updateCapture(captureId, {
       ...(status ? { status } : {}), ...(capture?.kind === "text" ? { textContent: emptyToNull(values.textContent) } : {}), contextText: emptyToNull(values.contextText), translation: emptyToNull(values.translation), personalNote: emptyToNull(values.personalNote), sourceType: emptyToNull(values.sourceType), sourceTitle: emptyToNull(values.sourceTitle), sourceDetail: emptyToNull(values.sourceDetail), sourceUrl: emptyToNull(values.sourceUrl), encounteredAt: values.encounteredAt ? new Date(values.encounteredAt).toISOString() : null,
     }),
-    onSuccess: async (data, variables) => { await queryClient.invalidateQueries({ queryKey: ["capture", captureId] }); await queryClient.invalidateQueries({ queryKey: ["captures"] }); form.reset(form.getValues()); toast.success(!variables.status && capture?.status === "inbox" && data.capture.status === "in_progress" ? "Saved. Moved to in progress." : variables.status === "curated" ? "Capture marked as curated." : "Capture saved."); },
+    onSuccess: async (data, variables) => { await queryClient.invalidateQueries({ queryKey: ["capture", captureId] }); await queryClient.invalidateQueries({ queryKey: ["captures"] }); await queryClient.invalidateQueries({ queryKey: ["stats-activity"] }); form.reset(form.getValues()); toast.success(!variables.status && capture?.status === "inbox" && data.capture.status === "in_progress" ? "Saved. Moved to in progress." : variables.status === "curated" ? "Capture marked as curated." : "Capture saved."); },
   });
   const statusMutation = useMutation({
     mutationFn: (status: CaptureStatus) => updateCapture(captureId, { status }),
@@ -115,10 +115,11 @@ export function CapturePage() {
         return cached?.capture ? { capture: { ...cached.capture, ...data.capture, encounters: cached.capture.encounters, ...(cached.capture.imageUrl ? { imageUrl: cached.capture.imageUrl } : {}) } } : current;
       });
       await queryClient.invalidateQueries({ queryKey: ["captures"] });
+      await queryClient.invalidateQueries({ queryKey: ["stats-activity"] });
       toast.success("Status updated. Your unsaved fields are still here.");
     },
   });
-  const deleteMutation = useMutation({ mutationFn: () => deleteCapture(captureId), onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["captures"] }); await queryClient.invalidateQueries({ queryKey: ["sessions"] }); toast.success("Capture and linked encounters deleted."); await navigate(capture?.captureSessionId ? `/sessions/${capture.captureSessionId}` : "/inbox", { replace: true }); } });
+  const deleteMutation = useMutation({ mutationFn: () => deleteCapture(captureId), onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["captures"] }); await queryClient.invalidateQueries({ queryKey: ["sessions"] }); await queryClient.invalidateQueries({ queryKey: ["stats-activity"] }); toast.success("Capture and linked encounters deleted."); await navigate(capture?.captureSessionId ? `/sessions/${capture.captureSessionId}` : "/inbox", { replace: true }); } });
   const sessionMutation = useMutation({ mutationFn: (captureSessionId: string | null) => setCaptureSession([captureId], captureSessionId, captureSessionId ? "adopt_destination" : "preserve_current"), onSuccess: async () => { const wasInbox = capture?.status === "inbox"; await Promise.all([queryClient.invalidateQueries({ queryKey: ["capture", captureId] }), queryClient.invalidateQueries({ queryKey: ["captures"] }), queryClient.invalidateQueries({ queryKey: ["sessions"] })]); toast.success(wasInbox ? "Session membership updated. Moved to in progress." : "Session membership updated."); } });
 
   if (captureQuery.isPending) return <main className="grid min-h-[calc(100dvh-70px)] lg:grid-cols-2"><Skeleton className="min-h-[55dvh]" /><div className="space-y-6 p-8"><Skeleton className="h-16 w-3/4" /><Skeleton className="h-32" /><Skeleton className="h-32" /></div></main>;

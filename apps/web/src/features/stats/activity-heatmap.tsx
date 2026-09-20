@@ -41,14 +41,14 @@ function intensity(total: number, max: number): 0 | 1 | 2 | 3 | 4 {
 const LEVEL_STYLES = ["bg-muted", "bg-primary/25", "bg-primary/50", "bg-primary/75", "bg-primary"] as const;
 
 function totalOf(bucket: StatsActivityDay): number {
-  return bucket.uploads + bucket.curated + bucket.encounters;
+  return bucket.captures + bucket.curated + bucket.terms + bucket.encounters + bucket.reviews;
 }
 
 function describe(bucket: StatsActivityDay): string {
   const total = totalOf(bucket);
   const date = formatDate(bucket.date, { month: "short", day: "numeric", year: "numeric" });
   if (total === 0) return `No activity on ${date}`;
-  return `${date}: ${total} event${total === 1 ? "" : "s"} (${bucket.uploads} captures · ${bucket.curated} curated · ${bucket.encounters} encounters)`;
+  return `${date}: ${total} event${total === 1 ? "" : "s"} (${bucket.captures} captures · ${bucket.curated} curated · ${bucket.terms} terms · ${bucket.encounters} encounters · ${bucket.reviews} reviews)`;
 }
 
 function DayCell({ day, max }: { day: StatsActivityDay; max: number }) {

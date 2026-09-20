@@ -24,6 +24,7 @@ export const encounters = pgTable(
     index("encounters_capture_id_idx").on(table.captureId),
     index("encounters_term_id_idx").on(table.termId),
     index("encounters_term_created_at_idx").on(table.termId, table.createdAt),
+    index("encounters_created_at_idx").on(table.createdAt),
     index("encounters_surface_form_idx").on(table.surfaceForm),
   ],
 );

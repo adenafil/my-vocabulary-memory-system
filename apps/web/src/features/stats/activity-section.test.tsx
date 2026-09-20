@@ -22,15 +22,15 @@ function renderSection() {
   render(<QueryClientProvider client={queryClient}><ActivitySection /></QueryClientProvider>);
 }
 
-function activityPayload(days: number, totals = { uploads: 2, curated: 1, encounters: 3 }) {
+function activityPayload(days: number, totals = { captures: 2, curated: 1, terms: 1, encounters: 3, reviews: 2 }) {
   return {
     days,
     startDate: "2026-09-13",
     endDate: "2026-10-12",
     totals,
     buckets: [
-      { date: "2026-10-11", uploads: 2, curated: 1, encounters: 1 },
-      { date: "2026-10-12", uploads: 0, curated: 0, encounters: 2 },
+      { date: "2026-10-11", captures: 2, curated: 1, terms: 1, encounters: 1, reviews: 1 },
+      { date: "2026-10-12", captures: 0, curated: 0, terms: 0, encounters: 2, reviews: 1 },
     ],
   };
 }
@@ -42,18 +42,20 @@ describe("activity section", () => {
     expect(await screen.findByText("Recent activity")).toBeInTheDocument();
     await waitFor(() => expect(mockedActivity).toHaveBeenCalledWith(365));
     expect(screen.getByRole("button", { name: "1y" })).toHaveAttribute("aria-pressed", "true");
-    expect(await screen.findByText("6 activity events in the last year")).toBeInTheDocument();
+    expect(await screen.findByText("9 recorded events in the last year")).toBeInTheDocument();
   });
 
   test("renders totals and a GitHub-style heatmap", async () => {
     mockedActivity.mockResolvedValue(activityPayload(30));
     renderSection();
     expect(await screen.findByText("Recent activity")).toBeInTheDocument();
-    expect(await screen.findByText("6 activity events in the last year")).toBeInTheDocument();
+    expect(await screen.findByText("9 recorded events in the last year")).toBeInTheDocument();
     expect(screen.getByText("Captures")).toBeInTheDocument();
+    expect(screen.getByText("New terms")).toBeInTheDocument();
+    expect(screen.getByText("Reviews")).toBeInTheDocument();
     expect(await screen.findByRole("list", { name: "Daily activity" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /Oct 11, 2026: 4 events/ })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /Oct 12, 2026: 2 events/ })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /Oct 11, 2026: 6 events/ })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /Oct 12, 2026: 3 events/ })).toBeInTheDocument();
   });
 
   test("renders a horizontal strip for the 7-day range", async () => {
@@ -61,14 +63,42 @@ describe("activity section", () => {
     renderSection();
     await userEvent.click(await screen.findByRole("button", { name: "7d" }));
     await waitFor(() => expect(mockedActivity).toHaveBeenCalledWith(7));
-    expect(await screen.findByText("6 activity events in the last 7 days")).toBeInTheDocument();
+    expect(await screen.findByText("9 recorded events in the last 7 days")).toBeInTheDocument();
     expect(screen.getByText("Sun")).toBeInTheDocument();
   });
 
   test("shows a calm empty state when there is no activity", async () => {
-    mockedActivity.mockResolvedValue({ days: 365, startDate: "2025-09-20", endDate: "2026-09-19", totals: { uploads: 0, curated: 0, encounters: 0 }, buckets: [] });
+    mockedActivity.mockResolvedValue({ days: 365, startDate: "2025-09-20", endDate: "2026-09-19", totals: { captures: 0, curated: 0, terms: 0, encounters: 0, reviews: 0 }, buckets: [] });
     renderSection();
     expect(await screen.findByText(/No activity in the last year/)).toBeInTheDocument();
+  });
+
+  test("treats terms-only activity as active", async () => {
+    mockedActivity.mockResolvedValue({
+      days: 30,
+      startDate: "2026-09-13",
+      endDate: "2026-10-12",
+      totals: { captures: 0, curated: 0, terms: 2, encounters: 0, reviews: 0 },
+      buckets: [{ date: "2026-10-12", captures: 0, curated: 0, terms: 2, encounters: 0, reviews: 0 }],
+    });
+    renderSection();
+    expect(await screen.findByText("2 recorded events in the last year")).toBeInTheDocument();
+    expect(screen.getByText("New terms")).toBeInTheDocument();
+    expect(screen.queryByText(/No activity/)).not.toBeInTheDocument();
+  });
+
+  test("treats reviews-only activity as active", async () => {
+    mockedActivity.mockResolvedValue({
+      days: 30,
+      startDate: "2026-09-13",
+      endDate: "2026-10-12",
+      totals: { captures: 0, curated: 0, terms: 0, encounters: 0, reviews: 3 },
+      buckets: [{ date: "2026-10-12", captures: 0, curated: 0, terms: 0, encounters: 0, reviews: 3 }],
+    });
+    renderSection();
+    expect(await screen.findByText("3 recorded events in the last year")).toBeInTheDocument();
+    expect(screen.getByText("Reviews")).toBeInTheDocument();
+    expect(screen.queryByText(/No activity/)).not.toBeInTheDocument();
   });
 
   test("shows an error state when the activity request fails", async () => {
@@ -86,6 +116,6 @@ describe("activity section", () => {
     await waitFor(() => expect(mockedActivity).toHaveBeenCalledWith(7));
     await userEvent.click(screen.getByRole("button", { name: "30d" }));
     await waitFor(() => expect(mockedActivity).toHaveBeenCalledWith(30));
-    expect(await screen.findByText("6 activity events in the last 30 days")).toBeInTheDocument();
+    expect(await screen.findByText("9 recorded events in the last 30 days")).toBeInTheDocument();
   });
 });

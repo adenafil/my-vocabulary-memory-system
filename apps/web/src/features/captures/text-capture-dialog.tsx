@@ -38,6 +38,7 @@ export function TextCaptureDialog({ captureSessionId = null }: { captureSessionI
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["captures"] }),
         queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+        queryClient.invalidateQueries({ queryKey: ["stats-activity"] }),
       ]);
       toast.success(captureSessionId ? "Text saved to this Session." : "Text saved to your inbox.");
       setOpen(false);

@@ -23,7 +23,7 @@ export function ActivitySection() {
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div>
         <h2 className="text-2xl font-black">Recent activity</h2>
-        <p className="mt-1 max-w-xl text-sm text-muted-foreground">A quiet record of captures, curation, and new encounters. Quiet days are normal.</p>
+        <p className="mt-1 max-w-xl text-sm text-muted-foreground">A quiet record of captures, curation, new terms, encounters, and reviews. Quiet days are normal.</p>
       </div>
       <div className="flex gap-1 border-2 border-ink bg-background p-1" role="group" aria-label="Activity range">
         {RANGES.map((range) => <Button key={range.value} variant={days === range.value ? "default" : "ghost"} size="sm" onClick={() => setDays(range.value)} aria-pressed={days === range.value}>{range.label}</Button>)}
@@ -32,14 +32,16 @@ export function ActivitySection() {
 
     {activity.isPending ? <Skeleton className="mt-5 h-40" />
       : activity.isError ? <Alert className="mt-5">{activity.error.message}</Alert>
-        : activity.data.totals.uploads === 0 && activity.data.totals.curated === 0 && activity.data.totals.encounters === 0
-          ? <p className="mt-5 border-2 border-dashed border-ink p-6 text-center text-sm text-muted-foreground">No activity in the last {rangeName}. Captures, curation, and new encounters will appear here.</p>
+        : activity.data.totals.captures === 0 && activity.data.totals.curated === 0 && activity.data.totals.terms === 0 && activity.data.totals.encounters === 0 && activity.data.totals.reviews === 0
+          ? <p className="mt-5 border-2 border-dashed border-ink p-6 text-center text-sm text-muted-foreground">No activity in the last {rangeName}. Captures, curation, new terms, encounters, and reviews will appear here.</p>
           : <>
-            <p className="mt-5 font-mono text-[11px] font-bold uppercase tracking-[0.16em]">{activity.data.totals.uploads + activity.data.totals.curated + activity.data.totals.encounters} activity events in the last {rangeName}</p>
-            <dl className="mt-3 grid gap-3 sm:grid-cols-3">
-              <div className="border-2 border-ink bg-background p-4"><dt className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-primary">Captures</dt><dd className="mt-1 text-3xl font-black">{activity.data.totals.uploads}</dd></div>
+            <p className="mt-5 font-mono text-[11px] font-bold uppercase tracking-[0.16em]">{activity.data.totals.captures + activity.data.totals.curated + activity.data.totals.terms + activity.data.totals.encounters + activity.data.totals.reviews} recorded events in the last {rangeName}</p>
+            <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+              <div className="border-2 border-ink bg-background p-4"><dt className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-primary">Captures</dt><dd className="mt-1 text-3xl font-black">{activity.data.totals.captures}</dd></div>
               <div className="border-2 border-ink bg-background p-4"><dt className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-primary">Curated</dt><dd className="mt-1 text-3xl font-black">{activity.data.totals.curated}</dd></div>
+              <div className="border-2 border-ink bg-background p-4"><dt className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-primary">New terms</dt><dd className="mt-1 text-3xl font-black">{activity.data.totals.terms}</dd></div>
               <div className="border-2 border-ink bg-background p-4"><dt className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-primary">New encounters</dt><dd className="mt-1 text-3xl font-black">{activity.data.totals.encounters}</dd></div>
+              <div className="border-2 border-ink bg-background p-4"><dt className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-primary">Reviews</dt><dd className="mt-1 text-3xl font-black">{activity.data.totals.reviews}</dd></div>
             </dl>
             <div className="mt-5"><ActivityHeatmap buckets={activity.data.buckets} days={activity.data.days} /></div>
           </>}

@@ -68,6 +68,7 @@ class FakeSearchRepository implements SearchRepository {
 }
 
 class FakeStatsRepository implements StatsRepository {
+  readonly reviews: Date[] = [];
   constructor(private terms: FakeTermRepository, private encounters: FakeEncounterRepository, private captures: FakeCaptureRepository) {}
   async countCapturesByStatus(): Promise<Record<CaptureStatus, number>> {
     const counts: Record<CaptureStatus, number> = { inbox: 0, in_progress: 0, curated: 0, archived: 0 };
@@ -99,17 +100,25 @@ class FakeStatsRepository implements StatsRepository {
   }
   async activityCounts(start: Date, endExclusive: Date) {
     const key = (date: Date) => date.toISOString().slice(0, 10);
-    const uploads = new Map<string, number>();
+    const captures = new Map<string, number>();
     const curated = new Map<string, number>();
+    const termBuckets = new Map<string, number>();
     const encounterBuckets = new Map<string, number>();
+    const reviewBuckets = new Map<string, number>();
     for (const capture of this.captures.captures.values()) {
       if (capture.uploadedAt >= start && capture.uploadedAt < endExclusive) {
         const day = key(capture.uploadedAt);
-        uploads.set(day, (uploads.get(day) ?? 0) + 1);
+        captures.set(day, (captures.get(day) ?? 0) + 1);
       }
       if (capture.curatedAt && capture.curatedAt >= start && capture.curatedAt < endExclusive) {
         const day = key(capture.curatedAt);
         curated.set(day, (curated.get(day) ?? 0) + 1);
+      }
+    }
+    for (const term of this.terms.terms.values()) {
+      if (term.createdAt >= start && term.createdAt < endExclusive) {
+        const day = key(term.createdAt);
+        termBuckets.set(day, (termBuckets.get(day) ?? 0) + 1);
       }
     }
     for (const encounter of this.encounters.encounters.values()) {
@@ -118,8 +127,14 @@ class FakeStatsRepository implements StatsRepository {
         encounterBuckets.set(day, (encounterBuckets.get(day) ?? 0) + 1);
       }
     }
+    for (const createdAt of this.reviews) {
+      if (createdAt >= start && createdAt < endExclusive) {
+        const day = key(createdAt);
+        reviewBuckets.set(day, (reviewBuckets.get(day) ?? 0) + 1);
+      }
+    }
     const toList = (counts: Map<string, number>) => [...counts.entries()].map(([day, count]) => ({ day, count }));
-    return { uploads: toList(uploads), curated: toList(curated), encounters: toList(encounterBuckets) };
+    return { captures: toList(captures), curated: toList(curated), terms: toList(termBuckets), encounters: toList(encounterBuckets), reviews: toList(reviewBuckets) };
   }
 }
 
@@ -133,7 +148,8 @@ const captureService = new CaptureService(captures, storage, new FakeImageProces
 const termService = new TermService(terms, { encounters, captures, storage, temporaryUrlTtlSeconds: 60 });
 const encounterService = new EncounterService(encounters, captures, terms);
 const searchService = new SearchService(new FakeSearchRepository(terms, encounters, captures), storage, 60);
-const statsService = new StatsService(new FakeStatsRepository(terms, encounters, captures));
+const statsRepository = new FakeStatsRepository(terms, encounters, captures);
+const statsService = new StatsService(statsRepository);
 const app = createApp({ config: testConfig, authService, captureService, termService, encounterService, searchService, statsService, readiness: new StaticReadinessCheck(), writeLog: () => {} });
 let cookie = "";
 
@@ -154,7 +170,7 @@ async function seedCapture(status: CaptureStatus = "inbox", extra: Record<string
 }
 
 beforeEach(() => {
-  captures.captures.clear(); terms.terms.clear(); encounters.encounters.clear(); storage.reset();
+  captures.captures.clear(); terms.terms.clear(); encounters.encounters.clear(); statsRepository.reviews.length = 0; storage.reset();
 });
 
 describe("timeline, search, and stats API", () => {
@@ -308,16 +324,16 @@ describe("timeline, search, and stats API", () => {
   test("returns zero-filled activity buckets when there is no data", async () => {
     const response = await app.request("/api/v1/stats/activity?days=7", { headers: { cookie } });
     expect(response.status).toBe(200);
-    const body = await response.json() as { days: number; buckets: Array<{ date: string; uploads: number; curated: number; encounters: number }>; totals: { uploads: number; curated: number; encounters: number } };
+    const body = await response.json() as { days: number; buckets: Array<{ date: string; captures: number; curated: number; terms: number; encounters: number; reviews: number }>; totals: { captures: number; curated: number; terms: number; encounters: number; reviews: number } };
     expect(body.days).toBe(7);
     expect(body.buckets).toHaveLength(7);
-    expect(body.totals).toEqual({ uploads: 0, curated: 0, encounters: 0 });
+    expect(body.totals).toEqual({ captures: 0, curated: 0, terms: 0, encounters: 0, reviews: 0 });
     for (const bucket of body.buckets) {
-      expect(bucket).toEqual({ date: expect.any(String), uploads: 0, curated: 0, encounters: 0 });
+      expect(bucket).toEqual({ date: expect.any(String), captures: 0, curated: 0, terms: 0, encounters: 0, reviews: 0 });
     }
   });
 
-  test("groups uploads, curation, and natural encounters by UTC day", async () => {
+  test("groups captures, curation, terms, encounters, and reviews by UTC day", async () => {
     const now = new Date();
     const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1_000);
@@ -333,6 +349,13 @@ describe("timeline, search, and stats API", () => {
     captures.captures.set(old.id, { ...captures.captures.get(old.id)!, uploadedAt: outside, curatedAt: null });
 
     const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: "", generalNote: null });
+    const termToday = await terms.create({ id: crypto.randomUUID(), canonicalForm: "run into", normalizedForm: "run into", partOfSpeech: "", generalNote: null });
+    const termOld = await terms.create({ id: crypto.randomUUID(), canonicalForm: "old phrase", normalizedForm: "old phrase", partOfSpeech: "", generalNote: null });
+    terms.terms.set(term.id, { ...terms.terms.get(term.id)!, createdAt: yesterday });
+    terms.terms.set(termToday.id, { ...terms.terms.get(termToday.id)!, createdAt: today });
+    terms.terms.set(termOld.id, { ...terms.terms.get(termOld.id)!, createdAt: outside });
+    statsRepository.reviews.push(yesterday, today, outside);
+
     const firstEncounter = await encounters.create({ id: crypto.randomUUID(), captureId: first.id, termId: term.id, surfaceForm: null, meaningInContext: null, recognition: "unknown", note: null });
     const secondEncounter = await encounters.create({ id: crypto.randomUUID(), captureId: second.id, termId: term.id, surfaceForm: null, meaningInContext: null, recognition: "known", note: null });
     encounters.encounters.set(firstEncounter.id, { ...encounters.encounters.get(firstEncounter.id)!, createdAt: yesterday });
@@ -340,13 +363,30 @@ describe("timeline, search, and stats API", () => {
 
     const response = await app.request("/api/v1/stats/activity?days=7", { headers: { cookie } });
     expect(response.status).toBe(200);
-    const body = await response.json() as { days: number; totals: { uploads: number; curated: number; encounters: number }; buckets: Array<{ date: string; uploads: number; curated: number; encounters: number }> };
+    const body = await response.json() as { days: number; totals: { captures: number; curated: number; terms: number; encounters: number; reviews: number }; buckets: Array<{ date: string; captures: number; curated: number; terms: number; encounters: number; reviews: number }> };
     expect(body.days).toBe(7);
     expect(body.buckets).toHaveLength(7);
-    expect(body.totals).toEqual({ uploads: 2, curated: 1, encounters: 2 });
-    expect(body.buckets.find((bucket) => bucket.date === yesterdayKey)).toEqual({ date: yesterdayKey, uploads: 1, curated: 1, encounters: 1 });
-    expect(body.buckets.find((bucket) => bucket.date === todayKey)).toEqual({ date: todayKey, uploads: 1, curated: 0, encounters: 1 });
+    expect(body.totals).toEqual({ captures: 2, curated: 1, terms: 2, encounters: 2, reviews: 2 });
+    expect(body.buckets.find((bucket) => bucket.date === yesterdayKey)).toEqual({ date: yesterdayKey, captures: 1, curated: 1, terms: 1, encounters: 1, reviews: 1 });
+    expect(body.buckets.find((bucket) => bucket.date === todayKey)).toEqual({ date: todayKey, captures: 1, curated: 0, terms: 1, encounters: 1, reviews: 1 });
     // Inactive days stay visible instead of disappearing.
-    expect(body.buckets.filter((bucket) => bucket.uploads === 0 && bucket.curated === 0 && bucket.encounters === 0).length).toBeGreaterThan(0);
+    expect(body.buckets.filter((bucket) => bucket.captures === 0 && bucket.curated === 0 && bucket.terms === 0 && bucket.encounters === 0 && bucket.reviews === 0).length).toBeGreaterThan(0);
+  });
+
+  test("counts a new term and its encounter as two independent recorded events", async () => {
+    const now = new Date();
+    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const outside = new Date(today.getTime() - 10 * 24 * 60 * 60 * 1_000);
+
+    const capture = await seedCapture("inbox");
+    captures.captures.set(capture.id, { ...captures.captures.get(capture.id)!, uploadedAt: outside, curatedAt: null });
+
+    const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: "brand new", normalizedForm: "brand new", partOfSpeech: "", generalNote: null });
+    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: term.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+
+    const response = await app.request("/api/v1/stats/activity?days=7", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as { totals: { captures: number; curated: number; terms: number; encounters: number; reviews: number } };
+    expect(body.totals).toEqual({ captures: 0, curated: 0, terms: 1, encounters: 1, reviews: 0 });
   });
 });

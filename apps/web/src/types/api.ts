@@ -117,16 +117,18 @@ export type StatsOverview = {
 
 export type StatsActivityDay = {
   date: string;
-  uploads: number;
+  captures: number;
   curated: number;
+  terms: number;
   encounters: number;
+  reviews: number;
 };
 
 export type StatsActivity = {
   days: number;
   startDate: string;
   endDate: string;
-  totals: { uploads: number; curated: number; encounters: number };
+  totals: { captures: number; curated: number; terms: number; encounters: number; reviews: number };
   buckets: StatsActivityDay[];
 };
 
