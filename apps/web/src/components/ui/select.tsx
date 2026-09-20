@@ -11,9 +11,9 @@ export function SelectTrigger({ className, children, ...props }: React.Component
 }
 
 export function SelectContent({ className, children, position = "popper", ...props }: React.ComponentProps<typeof SelectPrimitive.Content>) {
-  return <SelectPrimitive.Portal><SelectPrimitive.Content position={position} className={cn("z-50 min-w-[8rem] overflow-hidden border-2 border-ink bg-popover text-popover-foreground shadow-hard", position === "popper" && "translate-y-1", className)} {...props}><SelectPrimitive.Viewport className="p-1">{children}</SelectPrimitive.Viewport></SelectPrimitive.Content></SelectPrimitive.Portal>;
+  return <SelectPrimitive.Portal><SelectPrimitive.Content position={position} sideOffset={4} className={cn("z-[70] min-w-[8rem] overflow-hidden border-2 border-ink bg-popover text-popover-foreground shadow-hard", position === "popper" && "max-h-[min(var(--radix-select-content-available-height,320px),70dvh)] translate-y-1", className)} {...props}><SelectPrimitive.Viewport className="max-h-[inherit] overflow-y-auto overscroll-contain p-1">{children}</SelectPrimitive.Viewport></SelectPrimitive.Content></SelectPrimitive.Portal>;
 }
 
 export function SelectItem({ className, children, ...props }: React.ComponentProps<typeof SelectPrimitive.Item>) {
-  return <SelectPrimitive.Item className={cn("relative flex w-full cursor-default select-none items-center py-2 pl-8 pr-3 text-sm outline-none focus:bg-secondary data-[disabled]:opacity-50", className)} {...props}><span className="absolute left-2 flex size-4 items-center justify-center"><SelectPrimitive.ItemIndicator><Check weight="bold" /></SelectPrimitive.ItemIndicator></span><SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText></SelectPrimitive.Item>;
+  return <SelectPrimitive.Item className={cn("relative flex min-h-11 w-full cursor-default select-none items-center py-2.5 pl-8 pr-3 text-sm outline-none focus:bg-secondary data-[disabled]:opacity-50", className)} {...props}><span className="absolute left-2 flex size-4 items-center justify-center"><SelectPrimitive.ItemIndicator><Check weight="bold" /></SelectPrimitive.ItemIndicator></span><SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText></SelectPrimitive.Item>;
 }
