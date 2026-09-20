@@ -73,7 +73,7 @@ export function ReviewPage() {
                 <p className="text-2xl font-black tracking-[-0.03em]"><Link to={`/terms/${item.term.id}`} className="underline decoration-primary decoration-2 underline-offset-4 hover:bg-primary hover:text-primary-foreground">{item.term.canonicalForm}</Link></p>
                 <RecognitionBadge value={item.encounter.recognition} />
               </div>
-              {item.encounter.capture.thumbnailUrl ? <img src={item.encounter.capture.thumbnailUrl} alt="" className="aspect-[16/10] w-full border-b-2 border-ink object-cover" /> : <div className="grid aspect-[16/10] place-items-center bg-muted text-muted-foreground">No image</div>}
+              {item.encounter.capture.imageUrl ? <div className="border-b-2 border-ink bg-muted"><img src={item.encounter.capture.imageUrl} alt="" className="max-h-[70vh] w-full object-contain" /></div> : <div className="grid aspect-[16/10] place-items-center bg-muted text-muted-foreground">No image</div>}
               <div className="space-y-4 p-5">
                 {item.encounter.surfaceForm && <p className="text-lg font-black">“{item.encounter.surfaceForm}”</p>}
                 {item.encounter.capture.contextText && <p className="border-l-2 border-border pl-3 text-sm italic text-muted-foreground">{item.encounter.capture.contextText}</p>}
