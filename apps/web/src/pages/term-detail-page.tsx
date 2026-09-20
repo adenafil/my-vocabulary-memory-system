@@ -53,22 +53,20 @@ export function TermDetailPage() {
         {value.encounters.map((encounter, index) => <li key={encounter.id} className="relative">
           <span className="absolute -left-[27px] top-6 grid size-5 place-items-center border-2 border-ink bg-primary font-mono text-[10px] font-black text-primary-foreground sm:-left-[43px]">{index + 1}</span>
           <article className="border-2 border-ink bg-card shadow-hard">
-            <div className="grid gap-0 md:grid-cols-[minmax(220px,0.9fr)_minmax(280px,1.1fr)]">
-              <Link to={`/captures/${encounter.capture.id}`} className="group block border-b-2 border-ink bg-muted md:border-b-0 md:border-r-2">
-                {encounter.capture.thumbnailUrl ? <img src={encounter.capture.thumbnailUrl} alt="" loading="lazy" className="aspect-[16/10] h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.01]" /> : <div className="grid aspect-[16/10] place-items-center text-muted-foreground">No image</div>}
-              </Link>
-              <div className="min-w-0 p-5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <RecognitionBadge value={encounter.recognition} />
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{formatDate(encounter.createdAt, { dateStyle: "medium" })}</span>
-                </div>
-                {encounter.surfaceForm && <p className="mt-3 text-lg font-black">“{encounter.surfaceForm}”</p>}
-                <p className="mt-2 text-sm leading-relaxed">{encounter.meaningInContext || "No contextual meaning added."}</p>
-                {encounter.capture.contextText && <p className="mt-3 border-l-2 border-border pl-3 text-sm italic text-muted-foreground">{encounter.capture.contextText}</p>}
-                <p className="mt-3 truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{[encounter.capture.sourceType, encounter.capture.sourceTitle, encounter.capture.sourceDetail].filter(Boolean).join(" · ") || "No source recorded"}</p>
-                {encounter.note && <p className="mt-2 text-sm text-muted-foreground">Note: {encounter.note}</p>}
-                <Button asChild variant="secondary" size="sm" className="mt-4"><Link to={`/captures/${encounter.capture.id}`}>Open capture <ArrowRight weight="bold" /></Link></Button>
+            <Link to={`/captures/${encounter.capture.id}`} className="block border-b-2 border-ink bg-muted">
+              {encounter.capture.imageUrl ? <img src={encounter.capture.imageUrl} alt="" loading="lazy" className="max-h-[70vh] w-full object-contain" /> : <div className="grid aspect-[16/10] place-items-center text-muted-foreground">No image</div>}
+            </Link>
+            <div className="min-w-0 p-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <RecognitionBadge value={encounter.recognition} />
+                <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{formatDate(encounter.createdAt, { dateStyle: "medium" })}</span>
               </div>
+              {encounter.surfaceForm && <p className="mt-3 text-lg font-black">“{encounter.surfaceForm}”</p>}
+              <p className="mt-2 text-sm leading-relaxed">{encounter.meaningInContext || "No contextual meaning added."}</p>
+              {encounter.capture.contextText && <p className="mt-3 border-l-2 border-border pl-3 text-sm italic text-muted-foreground">{encounter.capture.contextText}</p>}
+              <p className="mt-3 truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{[encounter.capture.sourceType, encounter.capture.sourceTitle, encounter.capture.sourceDetail].filter(Boolean).join(" · ") || "No source recorded"}</p>
+              {encounter.note && <p className="mt-2 text-sm text-muted-foreground">Note: {encounter.note}</p>}
+              <Button asChild variant="secondary" size="sm" className="mt-4"><Link to={`/captures/${encounter.capture.id}`}>Open capture <ArrowRight weight="bold" /></Link></Button>
             </div>
           </article>
         </li>)}
