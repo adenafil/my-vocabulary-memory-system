@@ -1,0 +1,91 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { buildAiAnalysisPrompt, copyTextToClipboard } from "./ai-prompt";
+import type { Capture } from "@/types/api";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+function makeCapture(overrides: Partial<Capture> = {}): Capture {
+  return {
+    id: "cap-1",
+    status: "inbox",
+    kind: "image",
+    textContent: null,
+    originalFilename: "shot.jpeg",
+    mimeType: "image/webp",
+    byteSize: 100,
+    width: 100,
+    height: 50,
+    contextText: null,
+    translation: null,
+    personalNote: null,
+    sourceType: null,
+    sourceTitle: null,
+    sourceDetail: null,
+    sourceUrl: null,
+    encounteredAt: null,
+    uploadedAt: "2026-09-19T12:00:00.000Z",
+    curatedAt: null,
+    updatedAt: "2026-09-19T12:00:00.000Z",
+    thumbnailUrl: null,
+    imageUrl: "https://cdn.example/shot-display.webp",
+    encounters: [],
+    captureSessionId: null,
+    sessionName: null,
+    sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
+    ...overrides,
+  } as Capture;
+}
+
+describe("buildAiAnalysisPrompt", () => {
+  test("asks for transcription-first analysis in Indonesian with hallucination guards", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture());
+    expect(prompt).toContain("Transcribe the exact visible English text first");
+    expect(prompt).toContain("Explain the result in Indonesian");
+    expect(prompt).toContain("what is explicitly visible in the screenshot");
+    expect(prompt).toContain("what is a reasonable contextual inference");
+    expect(prompt).toContain("Do not invent plot details");
+    expect(prompt).toContain("verified in a");
+  });
+
+  test("embeds available source metadata and context", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture({
+      sourceType: "Series",
+      sourceTitle: "Shameless",
+      sourceDetail: "S01E02",
+      contextText: "Towel and robe upstairs. Go.",
+      personalNote: "Heard while watching with mom.",
+    }));
+    expect(prompt).toContain("Series · Shameless · S01E02");
+    expect(prompt).toContain("Towel and robe upstairs. Go.");
+    expect(prompt).toContain("Heard while watching with mom.");
+  });
+
+  test("falls back to empty placeholders when nothing is recorded", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture());
+    expect(prompt).toContain("Not recorded.");
+    expect(prompt).toContain("None recorded yet.");
+  });
+
+  test("includes saved text for text captures", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture({
+      kind: "text",
+      textContent: "I had to shell out for a new laptop.",
+    } as Partial<Capture>));
+    expect(prompt).toContain("I had to shell out for a new laptop.");
+  });
+});
+
+describe("copyTextToClipboard", () => {
+  test("uses the async clipboard API when available", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    try {
+      await copyTextToClipboard("hello");
+      expect(writeText).toHaveBeenCalledWith("hello");
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).clipboard;
+    }
+  });
+});

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider, useNavigate } from "react-router";
+import { toast } from "sonner";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { getCapture, listCaptures, listSessionCaptures } from "@/features/captures/capture-api";
 import { listSessions } from "@/features/sessions/session-api";
@@ -92,6 +93,7 @@ function setupMocks() {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
 });
 
 function renderCapture(initialEntry: string) {
@@ -219,5 +221,36 @@ describe("capture page session navigation", () => {
 
     await user.click(screen.getByRole("button", { name: "Close screenshot viewer" }));
     expect(screen.queryByRole("dialog", { name: "Screenshot viewer" })).not.toBeInTheDocument();
+  });
+
+  test("copies an AI analysis prompt with source and context", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: {
+        ...inbox2,
+        contextText: "Towel and robe upstairs. Go.",
+        personalNote: "Check the dictionary for robe.",
+        sourceType: "Series",
+        sourceTitle: "Shameless",
+        sourceDetail: "S01E02",
+      },
+    } as never);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(navigator.clipboard, "writeText").mockImplementation(writeText);
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+    const user = userEvent.setup();
+
+    const copyButton = await screen.findByRole("button", { name: /copy ai prompt/i });
+    await user.click(copyButton);
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const copied = writeText.mock.calls[0]?.[0] as string;
+    expect(copied).toContain("Explain the result in Indonesian");
+    expect(copied).toContain("Towel and robe upstairs. Go.");
+    expect(copied).toContain("Shameless");
+    expect(await screen.findByRole("button", { name: /copied/i })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Analysis prompt copied. Attach the screenshot in your AI chat.");
+    });
   });
 });
