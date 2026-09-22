@@ -103,6 +103,49 @@ describe("review page", () => {
     expect(document.querySelector("article img")).toBeNull();
   });
 
+  test("reveals meaning and encounter note together as the answer", async () => {
+    mockedNext.mockResolvedValue({
+      candidate: {
+        term: { id: "term-1", canonicalForm: "shell out", partOfSpeech: "phrasal verb" },
+        encounter: {
+          id: "encounter-1",
+          surfaceForm: "shelled out",
+          meaningInContext: "membayar",
+          recognition: "unknown" as const,
+          note: "Usually reluctant tone",
+          createdAt: "2026-09-19T12:00:00.000Z",
+          capture: {
+            id: "capture-1",
+            status: "curated" as const,
+            kind: "image" as const,
+            textContent: null,
+            contextText: "shelled out for pay-per-view",
+            sourceType: null,
+            sourceTitle: null,
+            sourceDetail: null,
+            uploadedAt: "2026-09-19T12:00:00.000Z",
+            thumbnailUrl: "https://cdn.example/thumb.webp",
+            imageUrl: "https://cdn.example/display.webp",
+          },
+        },
+      },
+    });
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("shell out");
+    expect(screen.queryByText("membayar")).not.toBeInTheDocument();
+    expect(screen.queryByText("Usually reluctant tone")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Your review note (optional)")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /reveal answer/i }));
+
+    expect(await screen.findByText("Meaning in this context")).toBeInTheDocument();
+    expect(screen.getByText("membayar")).toBeInTheDocument();
+    expect(screen.getByText("Encounter note")).toBeInTheDocument();
+    expect(screen.getByText("Usually reluctant tone")).toBeInTheDocument();
+  });
+
   test("refreshes recent activity after saving a review", async () => {
     mockedNext.mockResolvedValue(imageCandidate);
     mockedCreate.mockResolvedValue({ review: { id: "review-1" } } as never);
