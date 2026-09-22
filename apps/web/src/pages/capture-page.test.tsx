@@ -223,6 +223,56 @@ describe("capture page session navigation", () => {
     expect(screen.queryByRole("dialog", { name: "Screenshot viewer" })).not.toBeInTheDocument();
   });
 
+  test("suspends arrow-key navigation while the viewer is open", async () => {
+    const mockNavigate = setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
+
+    await screen.findByLabelText("Next capture");
+    await user.click(await screen.findByRole("button", { name: "Enlarge screenshot" }));
+    expect(screen.getByRole("dialog", { name: "Screenshot viewer" })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Close screenshot viewer" }));
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox");
+    });
+  });
+
+  test("moves focus into the viewer and restores it on close", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const enlarge = await screen.findByRole("button", { name: "Enlarge screenshot" });
+    await user.click(enlarge);
+
+    const viewer = screen.getByRole("dialog", { name: "Screenshot viewer" });
+    await waitFor(() => expect(document.activeElement).toBe(viewer));
+
+    await user.click(screen.getByRole("button", { name: "Close screenshot viewer" }));
+    await waitFor(() => expect(document.activeElement).toBe(enlarge));
+  });
+
+  test("supports keyboard zoom with a visible reset", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await user.click(await screen.findByRole("button", { name: "Enlarge screenshot" }));
+    const zoomArea = screen.getByRole("application", { name: /screenshot zoom area/i });
+    expect(screen.queryByRole("button", { name: "Reset zoom" })).not.toBeInTheDocument();
+
+    fireEvent.keyDown(zoomArea, { key: "+" });
+    expect(await screen.findByRole("button", { name: "Reset zoom" })).toBeInTheDocument();
+
+    fireEvent.keyDown(zoomArea, { key: "0" });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Reset zoom" })).not.toBeInTheDocument());
+  });
+
   test("copies an AI analysis prompt with source and context", async () => {
     setupMocks();
     mockedGet.mockResolvedValue({

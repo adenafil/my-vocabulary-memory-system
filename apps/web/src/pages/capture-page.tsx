@@ -36,13 +36,32 @@ const maxZoom = 4;
 function ZoomableImage({ src, alt }: { src: string; alt: string }) {
   const [scale, setScale] = useState(minZoom);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const containerRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ distance: number; scale: number } | null>(null);
   const pan = useRef<{ x: number; y: number; offset: { x: number; y: number } } | null>(null);
   const lastTap = useRef(0);
 
+  const clampOffset = (next: { x: number; y: number }, scaleValue: number) => {
+    const container = containerRef.current;
+    const img = imgRef.current;
+    if (!container || !img) return next;
+    const containerWidth = container.offsetWidth || 1;
+    const containerHeight = container.offsetHeight || 1;
+    const imgWidth = img.offsetWidth || containerWidth;
+    const imgHeight = img.offsetHeight || containerHeight;
+    const maxX = Math.max(0, ((imgWidth * scaleValue - containerWidth) / 2) + 24);
+    const maxY = Math.max(0, ((imgHeight * scaleValue - containerHeight) / 2) + 24);
+    return { x: Math.min(maxX, Math.max(-maxX, next.x)), y: Math.min(maxY, Math.max(-maxY, next.y)) };
+  };
+  const applyZoom = (next: number) => {
+    const clamped = Math.min(maxZoom, Math.max(minZoom, next));
+    setScale(clamped);
+    setOffset(current => (clamped === minZoom ? { x: 0, y: 0 } : clampOffset(current, clamped)));
+  };
+
   const distance = (points: { x: number; y: number }[]) => Math.hypot(points[0]!.x - points[1]!.x, points[0]!.y - points[1]!.y);
-  const midpoint = (points: { x: number; y: number }[]) => ({ x: (points[0]!.x + points[1]!.x) / 2, y: (points[0]!.y + points[1]!.y) / 2 });
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -60,9 +79,9 @@ function ZoomableImage({ src, alt }: { src: string; alt: string }) {
     if (points.length >= 2 && pinch.current) {
       const next = Math.min(maxZoom, Math.max(minZoom, pinch.current.scale * (distance(points) / pinch.current.distance)));
       setScale(next);
-      if (next === minZoom) setOffset({ x: 0, y: 0 });
+      setOffset(current => (next === minZoom ? { x: 0, y: 0 } : clampOffset(current, next)));
     } else if (points.length === 1 && pan.current && scale > minZoom) {
-      setOffset({ x: pan.current.offset.x + event.clientX - pan.current.x, y: pan.current.offset.y + event.clientY - pan.current.y });
+      setOffset(clampOffset({ x: pan.current.offset.x + event.clientX - pan.current.x, y: pan.current.offset.y + event.clientY - pan.current.y }, scale));
     }
   };
   const onPointerEnd = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -77,17 +96,27 @@ function ZoomableImage({ src, alt }: { src: string; alt: string }) {
     event.stopPropagation();
     const now = Date.now();
     if (now - lastTap.current < 300) {
-      const next = scale > minZoom ? minZoom : 2;
-      setScale(next);
-      setOffset({ x: 0, y: 0 });
+      applyZoom(scale > minZoom ? minZoom : 2);
       lastTap.current = 0;
       return;
     }
     lastTap.current = now;
   };
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "+" || event.key === "=") { event.preventDefault(); applyZoom(scale + 0.5); }
+    else if (event.key === "-" || event.key === "_") { event.preventDefault(); applyZoom(scale - 0.5); }
+    else if (event.key === "0") { event.preventDefault(); applyZoom(minZoom); }
+    else if (event.key.startsWith("Arrow") && scale > minZoom) {
+      event.preventDefault();
+      const step = 40;
+      const delta = event.key === "ArrowLeft" ? { x: step, y: 0 } : event.key === "ArrowRight" ? { x: -step, y: 0 } : event.key === "ArrowUp" ? { x: 0, y: step } : { x: 0, y: -step };
+      setOffset(current => clampOffset({ x: current.x + delta.x, y: current.y + delta.y }, scale));
+    }
+  };
 
-  return <div className="grid max-h-full max-w-full touch-none place-items-center overflow-hidden" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onClick={onClick}>
-    <img src={src} alt={alt} draggable={false} className="max-h-full max-w-full object-contain transition-transform duration-150" style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }} />
+  return <div ref={containerRef} tabIndex={0} role="application" aria-label="Screenshot zoom area. Press plus to zoom in, minus to zoom out, arrow keys to pan, zero to reset." className="relative grid h-full w-full touch-none place-items-center overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onClick={onClick} onKeyDown={onKeyDown}>
+    <img ref={imgRef} src={src} alt={alt} draggable={false} className="max-h-full max-w-full object-contain transition-transform duration-150" style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }} />
+    {scale > minZoom && <button type="button" className="absolute bottom-3 left-1/2 -translate-x-1/2 border-2 border-white/50 bg-ink/80 px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-white hover:bg-ink" onClick={event => { event.stopPropagation(); applyZoom(minZoom); }}>Reset zoom</button>}
   </div>;
 }
 
@@ -106,17 +135,32 @@ export function CapturePage() {
     return !open;
   });
   const [viewerOpen, setViewerOpen] = useState(false);
-  const [promptCopied, setPromptCopied] = useState(false);
-  const copyTimer = useRef<number | null>(null);
-  useEffect(() => () => { if (copyTimer.current !== null) window.clearTimeout(copyTimer.current); }, []);
+  const viewerRef = useRef<HTMLDivElement>(null);
+  const viewerTriggerRef = useRef<HTMLElement | null>(null);
+  const openViewer = (event: React.MouseEvent<HTMLElement>) => { viewerTriggerRef.current = event.currentTarget; setViewerOpen(true); };
   useEffect(() => {
     if (!viewerOpen) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const trigger = viewerTriggerRef.current;
+    const frame = window.requestAnimationFrame(() => viewerRef.current?.focus());
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setViewerOpen(false); };
     window.addEventListener("keydown", onKeyDown);
-    return () => { document.body.style.overflow = previous; window.removeEventListener("keydown", onKeyDown); };
+    return () => { document.body.style.overflow = previous; window.removeEventListener("keydown", onKeyDown); window.cancelAnimationFrame(frame); trigger?.focus?.(); };
   }, [viewerOpen]);
+  const trapViewerTab = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Tab") return;
+    const root = event.currentTarget;
+    const focusables = [...root.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])")].filter(element => !element.hasAttribute("disabled"));
+    if (focusables.length === 0) { event.preventDefault(); return; }
+    const first = focusables[0]!;
+    const last = focusables[focusables.length - 1]!;
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  };
+  const [promptCopied, setPromptCopied] = useState(false);
+  const copyTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (copyTimer.current !== null) window.clearTimeout(copyTimer.current); }, []);
   const from = params.get("from");
   const navStatus: CaptureStatus = navStatuses.includes(params.get("status") as CaptureStatus) ? params.get("status") as CaptureStatus : "inbox";
   const navSessionId = params.get("sessionId") ?? "";
@@ -181,7 +225,7 @@ export function CapturePage() {
     }
   }, [pendingStep, navIndex, navItems, navigate, contextSearch]);
   useEffect(() => {
-    if (!navEnabled) return;
+    if (!navEnabled || viewerOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
       const target = event.target as HTMLElement | null;
@@ -250,7 +294,7 @@ export function CapturePage() {
         ? <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-4 py-4 lg:px-0 lg:py-6"><figure className="max-h-full w-full overflow-y-auto border-2 border-white/30 bg-white/5 p-6 md:p-8"><p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/70">Text capture</p><blockquote className="mt-3 whitespace-pre-wrap text-lg leading-relaxed md:text-xl">{capture.textContent}</blockquote></figure></div>
         : <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 py-4 lg:py-6">
           {capture.imageUrl
-            ? <button type="button" className="w-full cursor-zoom-in lg:w-auto" aria-label="Enlarge screenshot" onClick={() => setViewerOpen(true)}><img src={capture.imageUrl} alt="Screenshot being curated" className="max-h-full w-full border-2 border-white/30 object-contain shadow-[10px_10px_0_rgba(255,255,255,0.08)] lg:max-w-full" /></button>
+            ? <button type="button" className="grid w-full place-items-center cursor-zoom-in lg:w-auto" aria-label="Enlarge screenshot" onClick={openViewer}><img src={capture.imageUrl} alt="Screenshot being curated" className="max-h-[55dvh] w-full border-2 border-white/30 object-contain shadow-[10px_10px_0_rgba(255,255,255,0.08)] lg:max-h-full lg:w-auto lg:max-w-full" /></button>
             : <ImageBroken size={52} className="text-white/55" />}
           {capture.imageUrl && <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60 lg:hidden">Tap image to enlarge</p>}
         </div>}
@@ -283,8 +327,8 @@ export function CapturePage() {
       <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between border-t-2 border-ink bg-background px-4 py-3 lg:left-[50.75%] lg:px-8"><span className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{form.formState.isDirty ? "Draft has unsaved changes" : `Last saved ${formatDate(capture.updatedAt, { timeStyle: "short" })}`}</span><Button size="sm" disabled={!form.formState.isDirty || mutation.isPending} onClick={form.handleSubmit(values => mutation.mutate({ values }))}><FloppyDisk /> Save</Button></div>
     </section>
     <AlertDialog open={blocker.state === "blocked"}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Leave with unsaved changes?</AlertDialogTitle><AlertDialogDescription>Your edits to this capture have not been saved. Leaving now will discard them.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel onClick={() => blocker.reset?.()}>Keep editing</AlertDialogCancel><AlertDialogAction onClick={() => blocker.proceed?.()}>Discard and leave</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
-    {viewerOpen && capture.kind === "image" && capture.imageUrl && <div role="dialog" aria-modal="true" aria-label="Screenshot viewer" className="fixed inset-0 z-[60] flex flex-col bg-ink/95 p-3" onClick={() => setViewerOpen(false)}>
-      <div className="flex items-center justify-between gap-3 pb-2"><p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60">Pinch to zoom · double-tap to fit</p><Button type="button" variant="ghost" size="icon" aria-label="Close screenshot viewer" className="border-white/40 text-white hover:bg-white/10" onClick={() => setViewerOpen(false)}><X weight="bold" /></Button></div>
+    {viewerOpen && capture.kind === "image" && capture.imageUrl && <div ref={viewerRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Screenshot viewer" className="fixed inset-0 z-[60] flex flex-col bg-ink/95 p-3 focus:outline-none" onClick={() => setViewerOpen(false)} onKeyDown={trapViewerTab}>
+      <div className="flex items-center justify-between gap-3 pb-2"><p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60">Pinch or + to zoom · arrows pan · 0 resets</p><Button type="button" variant="ghost" size="icon" aria-label="Close screenshot viewer" className="border-white/40 text-white hover:bg-white/10" onClick={() => setViewerOpen(false)}><X weight="bold" /></Button></div>
       <div className="grid min-h-0 flex-1 place-items-center overflow-hidden"><ZoomableImage src={capture.imageUrl} alt="Screenshot enlarged" /></div>
     </div>}
   </main>;
