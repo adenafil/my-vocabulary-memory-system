@@ -17,3 +17,33 @@ export function formatDate(value: string, options?: Intl.DateTimeFormatOptions) 
     year: "numeric",
   }).format(new Date(value));
 }
+
+export function formatSavedAtTitle(value: string) {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" }).format(new Date(value));
+}
+
+export function formatSavedAt(value: string, now: number | Date = Date.now()) {
+  const date = new Date(value);
+  const current = now instanceof Date ? now : new Date(now);
+  const diffMs = current.getTime() - date.getTime();
+  if (Number.isNaN(date.getTime()) || diffMs < 0) return "Saved just now";
+  if (diffMs < 60_000) return "Saved just now";
+  if (diffMs < 3_600_000) {
+    const minutes = Math.floor(diffMs / 60_000);
+    return `Saved ${minutes} min ago`;
+  }
+  const time = new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(date);
+  const startOfToday = new Date(current);
+  startOfToday.setHours(0, 0, 0, 0);
+  const startOfDate = new Date(date);
+  startOfDate.setHours(0, 0, 0, 0);
+  const dayMs = 86_400_000;
+  const dayDiff = Math.round((startOfToday.getTime() - startOfDate.getTime()) / dayMs);
+  if (dayDiff <= 0) return `Saved today at ${time}`;
+  if (dayDiff === 1) return `Saved yesterday at ${time}`;
+  const sameYear = date.getFullYear() === current.getFullYear();
+  const day = new Intl.DateTimeFormat(undefined, sameYear
+    ? { day: "numeric", month: "short" }
+    : { day: "numeric", month: "short", year: "numeric" }).format(date);
+  return `Saved ${day} at ${time}`;
+}

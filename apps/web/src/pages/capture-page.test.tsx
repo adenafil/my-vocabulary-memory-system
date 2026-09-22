@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { transferableAbortController } from "node:util";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { getCapture, listCaptures, listSessionCaptures } from "@/features/captures/capture-api";
+import { getCapture, listCaptures, listSessionCaptures, updateCapture } from "@/features/captures/capture-api";
 import { listSessions } from "@/features/sessions/session-api";
 import { CapturePage } from "./capture-page";
 import type { Capture } from "@/types/api";
@@ -16,7 +17,7 @@ vi.mock("react-router", async (importOriginal) => {
 
 vi.mock("@/features/captures/capture-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/captures/capture-api")>();
-  return { ...actual, getCapture: vi.fn(), listCaptures: vi.fn(), listSessionCaptures: vi.fn() };
+  return { ...actual, getCapture: vi.fn(), listCaptures: vi.fn(), listSessionCaptures: vi.fn(), updateCapture: vi.fn() };
 });
 
 vi.mock("@/features/sessions/session-api", async (importOriginal) => {
@@ -28,6 +29,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: v
 
 const mockedNavigateHook = vi.mocked(useNavigate);
 const mockedGet = vi.mocked(getCapture);
+const mockedUpdate = vi.mocked(updateCapture);
 const mockedSessionList = vi.mocked(listSessionCaptures);
 const mockedInboxList = vi.mocked(listCaptures);
 const mockedSessions = vi.mocked(listSessions);
@@ -94,6 +96,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function renderCapture(initialEntry: string) {
@@ -302,5 +305,82 @@ describe("capture page session navigation", () => {
     await waitFor(() => {
       expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Analysis prompt copied. Attach the screenshot in your AI chat.");
     });
+  });
+});
+
+describe("capture page save bar", () => {
+  test("shows Saving while the save request is in flight", async () => {
+    setupMocks();
+    let resolveSave!: (value: unknown) => void;
+    mockedUpdate.mockReturnValueOnce(new Promise(resolve => { resolveSave = resolve as (value: unknown) => void; }) as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByText("What happened here?");
+    fireEvent.change(screen.getByPlaceholderText("The sentence or surrounding dialogue"), { target: { value: "A new context" } });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Saving…")).toBeInTheDocument();
+
+    resolveSave({ capture: { ...inbox2, contextText: "A new context" } });
+    await waitFor(() => expect(screen.queryByText("Saving…")).not.toBeInTheDocument());
+  });
+
+  test("shows Save failed when the save request is rejected", async () => {
+    setupMocks();
+    mockedUpdate.mockRejectedValueOnce(new Error("Network error"));
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByText("What happened here?");
+    fireEvent.change(screen.getByPlaceholderText("The sentence or surrounding dialogue"), { target: { value: "A new context" } });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Save failed — try again")).toBeInTheDocument();
+  });
+
+  test("hides a save failure after navigating to another capture", async () => {
+    vi.stubGlobal("AbortController", transferableAbortController().constructor);
+    setupMocks();
+    mockedUpdate.mockRejectedValueOnce(new Error("Network error"));
+    const user = userEvent.setup();
+    const router = renderCapture("/captures/cap-inbox-1?from=session&sessionId=session-1&status=inbox");
+
+    await screen.findByText("What happened here?");
+    await user.click(screen.getByRole("button", { name: "Mark curated" }));
+    expect(await screen.findByText("Save failed — try again")).toBeInTheDocument();
+
+    await router.navigate("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/captures/cap-inbox-2"));
+    await waitFor(() => expect(screen.queryByText("Save failed — try again")).not.toBeInTheDocument());
+    expect(screen.queryByText("Network error")).not.toBeInTheDocument();
+
+    await router.navigate("/captures/cap-inbox-1?from=session&sessionId=session-1&status=inbox");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/captures/cap-inbox-1"));
+    expect(screen.queryByText("Save failed — try again")).not.toBeInTheDocument();
+    expect(screen.queryByText("Network error")).not.toBeInTheDocument();
+  });
+
+  test("keeps the new capture dirty when an earlier capture finishes saving", async () => {
+    vi.stubGlobal("AbortController", transferableAbortController().constructor);
+    setupMocks();
+    let resolveSave!: (value: unknown) => void;
+    mockedUpdate.mockReturnValueOnce(new Promise(resolve => { resolveSave = resolve as (value: unknown) => void; }) as never);
+    const user = userEvent.setup();
+    const router = renderCapture("/captures/cap-inbox-1?from=session&sessionId=session-1&status=inbox");
+
+    await screen.findByText("What happened here?");
+    await user.click(screen.getByRole("button", { name: "Mark curated" }));
+    expect(await screen.findByText("Saving…")).toBeInTheDocument();
+
+    await router.navigate("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/captures/cap-inbox-2"));
+    const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
+    fireEvent.change(context, { target: { value: "Unsaved context on capture two" } });
+
+    resolveSave({ capture: { ...inbox1, status: "curated" } });
+
+    expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
+    expect(context).toHaveValue("Unsaved context on capture two");
   });
 });
