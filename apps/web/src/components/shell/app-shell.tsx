@@ -30,8 +30,8 @@ export function AppShell() {
     onError: () => toast.error("Could not end the session."),
   });
 
-  return <div className="min-h-dvh">
-    <header className="sticky top-0 z-30 border-b-2 border-ink bg-background">
+  return <div className="min-h-dvh w-full min-w-0 overflow-x-clip">
+    <header className="sticky top-0 z-30 w-full border-b-2 border-ink bg-background">
       <div className="relative flex h-16 items-center justify-between px-4 md:h-[70px] md:px-8">
         <Link to="/" className="group flex items-center gap-3 font-black tracking-[-0.035em]" aria-label="Wordkeep home">
           <span className="grid size-9 place-items-center overflow-hidden border-2 border-ink bg-primary shadow-hard-sm transition-transform group-active:translate-x-0.5 group-active:translate-y-0.5 group-active:shadow-none"><img src="/icons/wordkeep-mark.svg" alt="" className="size-9" /></span>
