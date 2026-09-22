@@ -204,4 +204,20 @@ describe("capture page session navigation", () => {
       expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=inbox&status=inbox");
     });
   });
+
+  test("opens and closes the fullscreen screenshot viewer", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const enlarge = await screen.findByRole("button", { name: "Enlarge screenshot" });
+    expect(screen.getByText("Tap image to enlarge")).toBeInTheDocument();
+
+    await user.click(enlarge);
+    expect(screen.getByRole("dialog", { name: "Screenshot viewer" })).toBeInTheDocument();
+    expect(screen.getByAltText("Screenshot enlarged")).toHaveAttribute("src", "https://cdn.example/cap-inbox-2-display.webp");
+
+    await user.click(screen.getByRole("button", { name: "Close screenshot viewer" }));
+    expect(screen.queryByRole("dialog", { name: "Screenshot viewer" })).not.toBeInTheDocument();
+  });
 });
