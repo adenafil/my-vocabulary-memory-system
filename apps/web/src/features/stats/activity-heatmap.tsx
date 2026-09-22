@@ -52,7 +52,7 @@ function describe(bucket: StatsActivityDay): string {
 }
 
 function DayCell({ day, max }: { day: StatsActivityDay; max: number }) {
-  return <span role="img" aria-label={describe(day)} title={describe(day)} className={`h-full min-h-[18px] w-full rounded-[3px] border border-ink/25 sm:min-h-5 ${LEVEL_STYLES[intensity(totalOf(day), max)]}`} />;
+  return <span role="img" aria-label={describe(day)} title={describe(day)} className={`h-full min-h-[18px] w-full rounded-[3px] border border-ink/35 sm:min-h-5 ${LEVEL_STYLES[intensity(totalOf(day), max)]}`} />;
 }
 
 /** Seven days render as one horizontal strip instead of a single week column. */
@@ -105,7 +105,7 @@ export function ActivityHeatmap({ buckets, days }: { buckets: StatsActivityDay[]
       : <MonthYearGrid buckets={buckets} max={max} />}
     <div className="mt-3 flex items-center justify-end gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
       <span>Less</span>
-      {LEVEL_STYLES.map((style, level) => <span key={level} aria-hidden="true" className={`size-3 rounded-[3px] border border-ink/25 ${style}`} />)}
+      {LEVEL_STYLES.map((style, level) => <span key={level} aria-hidden="true" className={`size-3 rounded-[3px] border border-ink/35 ${style}`} />)}
       <span>More</span>
     </div>
   </div>;
