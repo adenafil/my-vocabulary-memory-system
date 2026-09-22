@@ -15,12 +15,12 @@ import { HelpLabel } from "@/components/ui/field-help";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { deleteCapture, getCapture, listCaptures, listSessionCaptures, setCaptureSession, updateCapture } from "@/features/captures/capture-api";
+import { deleteCapture, getCapture, listCaptures, listSessionCaptures, setCaptureSession, uniqueCaptures, updateCapture } from "@/features/captures/capture-api";
 import { listSessions } from "@/features/sessions/session-api";
 import { EncounterList } from "@/features/terms/encounter-list";
 import { TermDialog } from "@/features/terms/term-dialog";
 import { emptyToNull, formatDate } from "@/lib/utils";
-import type { CaptureStatus } from "@/types/api";
+import type { Capture, CaptureStatus } from "@/types/api";
 
 const formSchema = z.object({ textContent: z.string().max(10_000), contextText: z.string().max(10_000), translation: z.string().max(10_000), personalNote: z.string().max(10_000), sourceType: z.string().max(100), sourceTitle: z.string().max(500), sourceDetail: z.string().max(1_000), sourceUrl: z.union([z.literal(""), z.url("Enter a valid URL.")]), encounteredAt: z.string() });
 type FormValues = z.infer<typeof formSchema>;
@@ -60,7 +60,32 @@ export function CapturePage() {
     getNextPageParam: page => page.nextCursor ?? undefined,
     enabled: navEnabled && Boolean(captureId),
   });
-  const navItems = navList.data?.pages.flatMap(page => page.captures) ?? [];
+  const navContextKey = navFromSession ? `session:${navSessionId}:${navSessionStatus}` : `inbox:${navStatus}`;
+  const freshNavItems = uniqueCaptures(navList.data?.pages.flatMap(page => page.captures) ?? []);
+  const [pinnedNav, setPinnedNav] = useState<{ key: string; items: Capture[] }>({ key: navContextKey, items: [] });
+  useEffect(() => {
+    setPinnedNav(current => (current.key === navContextKey ? current : { key: navContextKey, items: [] }));
+  }, [navContextKey]);
+  useEffect(() => {
+    if (!navEnabled) return;
+    setPinnedNav(current => {
+      if (current.key !== navContextKey) return current;
+      const freshContains = freshNavItems.some(item => item.id === captureId);
+      const pinnedContains = current.items.some(item => item.id === captureId);
+      if (freshContains) return current.items.length === freshNavItems.length && current.items.every((item, index) => item.id === freshNavItems[index]?.id) ? current : { key: navContextKey, items: freshNavItems };
+      if (pinnedContains) {
+        const pinnedIds = new Set(current.items.map(item => item.id));
+        const additions = freshNavItems.filter(item => !pinnedIds.has(item.id));
+        if (additions.length === 0) return current;
+        return { key: navContextKey, items: [...current.items, ...additions] };
+      }
+      if (current.items.length === freshNavItems.length && current.items.every((item, index) => item.id === freshNavItems[index]?.id)) return current;
+      return { key: navContextKey, items: freshNavItems };
+    });
+  }, [freshNavItems, captureId, navContextKey, navEnabled]);
+  const freshContainsCurrent = freshNavItems.some(item => item.id === captureId);
+  const pinnedContainsCurrent = pinnedNav.key === navContextKey && pinnedNav.items.some(item => item.id === captureId);
+  const navItems = freshContainsCurrent ? freshNavItems : pinnedContainsCurrent ? uniqueCaptures([...pinnedNav.items, ...freshNavItems.filter(item => !pinnedNav.items.some(pinned => pinned.id === item.id))]) : freshNavItems;
   const navIndex = navItems.findIndex(item => item.id === captureId);
   const [pendingStep, setPendingStep] = useState<1 | -1 | null>(null);
   const contextSearch = navFromSession ? `?from=session&sessionId=${navSessionId}${navSessionStatus !== "all" ? `&status=${navSessionStatus}` : ""}` : `?from=inbox&status=${navStatus}`;

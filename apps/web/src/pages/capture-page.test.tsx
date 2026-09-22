@@ -101,6 +101,13 @@ function renderCapture(initialEntry: string) {
   return router;
 }
 
+function renderCaptureWithClient(initialEntry: string) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const router = createMemoryRouter([{ path: "/captures/:captureId", Component: CapturePage }], { initialEntries: [initialEntry] });
+  render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+  return { router, queryClient };
+}
+
 describe("capture page session navigation", () => {
   test("uses the originating session status even when the capture is absent from the unfiltered first page", async () => {
     setupMocks();
@@ -155,6 +162,46 @@ describe("capture page session navigation", () => {
 
     await waitFor(() => {
       expect(mockNavigate).toHaveBeenCalledWith("/sessions/session-1?status=inbox");
+    });
+  });
+
+  test("keeps origin navigation after the open capture moves out of its filter", async () => {
+    const mockNavigate = vi.fn();
+    mockedNavigateHook.mockReturnValue(mockNavigate as never);
+    mockedSessions.mockResolvedValue({ sessions: [] } as never);
+    mockedSessionList.mockResolvedValue({ captures: [], nextCursor: null } as never);
+
+    let moved = false;
+    mockedGet.mockImplementation(async (id: string) => {
+      if (id === "cap-inbox-2") return { capture: { ...inbox2, status: moved ? "in_progress" as const : "inbox" as const } } as never;
+      const found = [inbox1, inbox2, inbox3].find(item => item.id === id) ?? inbox2;
+      return { capture: found } as never;
+    });
+    mockedInboxList.mockImplementation(async (input: { status?: string; cursor?: string }) => {
+      if (moved) return { captures: [inbox1, inbox3], nextCursor: null } as never;
+      if (input.cursor === "cursor-2") return { captures: [inbox3], nextCursor: null } as never;
+      return { captures: [inbox1, inbox2], nextCursor: "cursor-2" } as never;
+    });
+
+    const { queryClient } = renderCaptureWithClient("/captures/cap-inbox-2?from=inbox&status=inbox");
+    const user = userEvent.setup();
+
+    await screen.findByLabelText("Next capture");
+    expect(screen.getByText("2 / 2+")).toBeInTheDocument();
+
+    moved = true;
+    await queryClient.invalidateQueries({ queryKey: ["captures"] });
+    await queryClient.invalidateQueries({ queryKey: ["capture", "cap-inbox-2"] });
+
+    await screen.findByText("2 / 3");
+    expect(screen.getByLabelText("Previous capture")).toBeInTheDocument();
+    expect(screen.getByLabelText("Next capture")).toBeInTheDocument();
+    expect(screen.getByLabelText("Previous capture")).not.toBeDisabled();
+    expect(screen.getByLabelText("Next capture")).not.toBeDisabled();
+
+    await user.click(screen.getByLabelText("Next capture"));
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=inbox&status=inbox");
     });
   });
 });
