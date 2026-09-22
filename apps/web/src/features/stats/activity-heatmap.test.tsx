@@ -1,4 +1,5 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test } from "vitest";
 import { ActivityHeatmap } from "./activity-heatmap";
 
@@ -16,11 +17,11 @@ describe("activity heatmap", () => {
   test("gives terms-only and reviews-only days nonzero intensity with full labels", () => {
     render(<ActivityHeatmap buckets={buckets} days={7} />);
 
-    const termsDay = screen.getByRole("img", { name: /Oct 12, 2026: 2 events/ });
+    const termsDay = screen.getByRole("button", { name: /Oct 12, 2026: 2 events/ });
     expect(termsDay.getAttribute("aria-label")).toContain("0 captures · 0 curated · 2 terms · 0 encounters · 0 reviews");
     expect(termsDay.className).not.toContain("bg-muted");
 
-    const reviewsDay = screen.getByRole("img", { name: /Oct 13, 2026: 3 events/ });
+    const reviewsDay = screen.getByRole("button", { name: /Oct 13, 2026: 3 events/ });
     expect(reviewsDay.getAttribute("aria-label")).toContain("0 captures · 0 curated · 0 terms · 0 encounters · 3 reviews");
     expect(reviewsDay.className).not.toContain("bg-muted");
   });
@@ -28,6 +29,37 @@ describe("activity heatmap", () => {
   test("announces inactive days as having no activity", () => {
     render(<ActivityHeatmap buckets={buckets} days={7} />);
 
-    expect(screen.getByRole("img", { name: "No activity on Oct 14, 2026" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "No activity on Oct 14, 2026" })).toBeInTheDocument();
+  });
+
+  test("shows and pins day details when a cell is tapped", async () => {
+    const user = userEvent.setup();
+    render(<ActivityHeatmap buckets={buckets} days={7} />);
+
+    expect(screen.getByText("Select a day for details")).toBeInTheDocument();
+    const termsDay = screen.getByRole("button", { name: /Oct 12, 2026: 2 events/ });
+    await user.click(termsDay);
+
+    expect(termsDay).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("Oct 12, 2026 · 2 events");
+    expect(screen.getByRole("status")).toHaveTextContent("0 captures · 0 curated · 2 terms · 0 encounters · 0 reviews");
+  });
+
+  test("previews with hover and supports arrow-key navigation from one tab stop", async () => {
+    render(<ActivityHeatmap buckets={buckets} days={7} />);
+
+    const latestDay = screen.getByRole("button", { name: "No activity on Oct 14, 2026" });
+    const reviewsDay = screen.getByRole("button", { name: /Oct 13, 2026: 3 events/ });
+    expect(latestDay).toHaveAttribute("tabindex", "0");
+    expect(reviewsDay).toHaveAttribute("tabindex", "-1");
+
+    fireEvent.mouseEnter(reviewsDay);
+    expect(screen.getByRole("status")).toHaveTextContent("Oct 13, 2026 · 3 events");
+    fireEvent.mouseLeave(reviewsDay);
+    expect(screen.getByText("Select a day for details")).toBeInTheDocument();
+
+    latestDay.focus();
+    fireEvent.keyDown(latestDay, { key: "ArrowLeft" });
+    await waitFor(() => expect(reviewsDay).toHaveFocus());
   });
 });

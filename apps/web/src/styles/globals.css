@@ -94,6 +94,20 @@ button:disabled { cursor: not-allowed; }
   background-size: 22px 22px;
 }
 
+.activity-heatmap-grid {
+  grid-template-columns: 1.75rem repeat(var(--activity-week-count), minmax(10px, 1fr));
+}
+
+@media (pointer: coarse) {
+  .activity-heatmap-grid {
+    grid-template-columns: 1.75rem repeat(var(--activity-week-count), minmax(24px, 1fr));
+  }
+
+  .activity-heatmap-cell {
+    min-height: 24px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

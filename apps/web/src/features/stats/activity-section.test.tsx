@@ -54,8 +54,8 @@ describe("activity section", () => {
     expect(screen.getByText("New terms")).toBeInTheDocument();
     expect(screen.getByText("Reviews")).toBeInTheDocument();
     expect(await screen.findByRole("list", { name: "Daily activity" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /Oct 11, 2026: 6 events/ })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /Oct 12, 2026: 3 events/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Oct 11, 2026: 6 events/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Oct 12, 2026: 3 events/ })).toBeInTheDocument();
   });
 
   test("renders a horizontal strip for the 7-day range", async () => {

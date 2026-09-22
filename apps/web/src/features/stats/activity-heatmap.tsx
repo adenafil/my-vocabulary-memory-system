@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { StatsActivityDay } from "@/types/api";
 import { formatDate } from "@/lib/utils";
 
@@ -44,23 +44,68 @@ function totalOf(bucket: StatsActivityDay): number {
   return bucket.captures + bucket.curated + bucket.terms + bucket.encounters + bucket.reviews;
 }
 
+function dateOf(bucket: StatsActivityDay): string {
+  return formatDate(bucket.date, { month: "short", day: "numeric", year: "numeric" });
+}
+
 function describe(bucket: StatsActivityDay): string {
   const total = totalOf(bucket);
-  const date = formatDate(bucket.date, { month: "short", day: "numeric", year: "numeric" });
+  const date = dateOf(bucket);
   if (total === 0) return `No activity on ${date}`;
   return `${date}: ${total} event${total === 1 ? "" : "s"} (${bucket.captures} captures · ${bucket.curated} curated · ${bucket.terms} terms · ${bucket.encounters} encounters · ${bucket.reviews} reviews)`;
 }
 
-function DayCell({ day, max }: { day: StatsActivityDay; max: number }) {
-  return <span role="img" aria-label={describe(day)} title={describe(day)} className={`h-full min-h-[18px] w-full rounded-[3px] border border-ink/35 sm:min-h-5 ${LEVEL_STYLES[intensity(totalOf(day), max)]}`} />;
+type CellInteraction = {
+  selectedDate: string | null;
+  focusDate: string | null;
+  setRef: (date: string, element: HTMLButtonElement | null) => void;
+  select: (day: StatsActivityDay) => void;
+  preview: (day: StatsActivityDay | null) => void;
+  moveFocus: (date: string, key: string) => void;
+};
+
+function DayCell({ day, max, interaction }: { day: StatsActivityDay; max: number; interaction: CellInteraction }) {
+  const selected = interaction.selectedDate === day.date;
+  return <button
+    ref={(element) => interaction.setRef(day.date, element)}
+    type="button"
+    aria-label={describe(day)}
+    aria-pressed={selected}
+    tabIndex={interaction.focusDate === day.date ? 0 : -1}
+    className={`activity-heatmap-cell block h-full min-h-[18px] w-full touch-manipulation rounded-[3px] border border-ink/35 outline-none transition-[box-shadow,transform] hover:ring-2 hover:ring-primary/70 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background active:scale-90 sm:min-h-5 ${selected ? "ring-2 ring-primary ring-offset-1 ring-offset-background" : ""} ${LEVEL_STYLES[intensity(totalOf(day), max)]}`}
+    onClick={() => interaction.select(day)}
+    onMouseEnter={() => interaction.preview(day)}
+    onMouseLeave={() => interaction.preview(null)}
+    onFocus={() => interaction.preview(day)}
+    onBlur={() => interaction.preview(null)}
+    onKeyDown={(event) => {
+      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      interaction.moveFocus(day.date, event.key);
+    }}
+  />;
+}
+
+function ActivityDetails({ day }: { day: StatsActivityDay | null }) {
+  return <div role="status" className="mb-3 min-h-[58px] border-y border-ink/45 py-2.5" aria-live="polite" aria-atomic="true">
+    {day
+      ? <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.12em]"><span className="text-primary">{dateOf(day)}</span> · {totalOf(day)} event{totalOf(day) === 1 ? "" : "s"}</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">{day.captures} captures · {day.curated} curated · {day.terms} terms · {day.encounters} encounters · {day.reviews} reviews</p>
+      </div>
+      : <div>
+        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.12em]">Select a day for details</p>
+        <p className="mt-1 text-xs text-muted-foreground">Tap a square, or use arrow keys when the chart is focused.</p>
+      </div>}
+  </div>;
 }
 
 /** Seven days render as one horizontal strip instead of a single week column. */
-function WeekStrip({ buckets, max }: { buckets: StatsActivityDay[]; max: number }) {
+function WeekStrip({ buckets, max, interaction }: { buckets: StatsActivityDay[]; max: number; interaction: CellInteraction }) {
   return <ol aria-label="Daily activity" className="flex gap-1.5">
     {buckets.map((bucket) => <li key={bucket.date} className="min-w-0 flex-1">
       <p aria-hidden="true" className="h-4 truncate text-center font-mono text-[10px] leading-none text-muted-foreground">{WEEKDAYS[dayOfWeek(bucket.date)]}</p>
-      <div className="mt-1"><div className="h-10 w-full"><DayCell day={bucket} max={max} /></div></div>
+      <div className="mt-1"><div className="h-10 w-full"><DayCell day={bucket} max={max} interaction={interaction} /></div></div>
     </li>)}
   </ol>;
 }
@@ -68,7 +113,7 @@ function WeekStrip({ buckets, max }: { buckets: StatsActivityDay[]; max: number 
 /** Thirty days and a full year share one fluid week grid: every week column
  *  stretches to fill the container, so no space is left unused. On narrow
  *  screens the columns keep a minimum width and scroll horizontally. */
-function MonthYearGrid({ buckets, max }: { buckets: StatsActivityDay[]; max: number }) {
+function MonthYearGrid({ buckets, max, interaction }: { buckets: StatsActivityDay[]; max: number; interaction: CellInteraction }) {
   const weeks = buildWeeks(buckets);
   let lastMonth = -1;
   const monthLabels = weeks.map((column) => {
@@ -80,7 +125,7 @@ function MonthYearGrid({ buckets, max }: { buckets: StatsActivityDay[]; max: num
   });
 
   return <div className="overflow-x-auto pb-1">
-    <ol aria-label="Daily activity" className="grid min-w-full gap-1" style={{ gridTemplateColumns: `1.75rem repeat(${weeks.length}, minmax(10px, 1fr))` }}>
+    <ol aria-label="Daily activity" className="activity-heatmap-grid grid min-w-full gap-1" style={{ "--activity-week-count": weeks.length } as CSSProperties}>
       <span aria-hidden="true" />
       {monthLabels.map((label, index) => <span aria-hidden="true" key={index} className="h-4 truncate font-mono text-[10px] leading-none text-muted-foreground">{label}</span>)}
       {[0, 1, 2, 3, 4, 5, 6].map((row) => <Fragment key={row}>
@@ -89,7 +134,7 @@ function MonthYearGrid({ buckets, max }: { buckets: StatsActivityDay[]; max: num
           const day = column[row] ?? null;
           return day === null
             ? <span aria-hidden="true" key={`${columnIndex}-${row}`} />
-            : <DayCell key={day.date} day={day} max={max} />;
+            : <DayCell key={day.date} day={day} max={max} interaction={interaction} />;
         })}
       </Fragment>)}
     </ol>
@@ -98,11 +143,50 @@ function MonthYearGrid({ buckets, max }: { buckets: StatsActivityDay[]; max: num
 
 export function ActivityHeatmap({ buckets, days }: { buckets: StatsActivityDay[]; days: number }) {
   const max = Math.max(0, ...buckets.map(totalOf));
+  const latestDate = buckets.at(-1)?.date ?? null;
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [previewDate, setPreviewDate] = useState<string | null>(null);
+  const [focusDate, setFocusDate] = useState<string | null>(latestDate);
+  const cellRefs = useRef(new Map<string, HTMLButtonElement>());
+
+  useEffect(() => {
+    setSelectedDate(null);
+    setPreviewDate(null);
+    setFocusDate(latestDate);
+  }, [days, latestDate]);
+
+  const dayByDate = new Map(buckets.map((bucket) => [bucket.date, bucket]));
+  const activeDay = (previewDate ? dayByDate.get(previewDate) : undefined) ?? (selectedDate ? dayByDate.get(selectedDate) : undefined) ?? null;
+  const interaction: CellInteraction = {
+    selectedDate,
+    focusDate,
+    setRef: (date, element) => {
+      if (element) cellRefs.current.set(date, element);
+      else cellRefs.current.delete(date);
+    },
+    select: (day) => {
+      setSelectedDate(day.date);
+      setFocusDate(day.date);
+    },
+    preview: (day) => setPreviewDate(day?.date ?? null),
+    moveFocus: (date, key) => {
+      const index = buckets.findIndex((bucket) => bucket.date === date);
+      if (index < 0) return;
+      const gridDelta = key === "ArrowLeft" ? -7 : key === "ArrowRight" ? 7 : key === "ArrowUp" ? -1 : 1;
+      const stripDelta = key === "ArrowLeft" || key === "ArrowUp" ? -1 : 1;
+      const nextIndex = key === "Home" ? 0 : key === "End" ? buckets.length - 1 : index + (days <= 10 ? stripDelta : gridDelta);
+      const nextDay = buckets[nextIndex];
+      if (!nextDay) return;
+      setFocusDate(nextDay.date);
+      window.requestAnimationFrame(() => cellRefs.current.get(nextDay.date)?.focus());
+    },
+  };
 
   return <div>
+    <ActivityDetails day={activeDay} />
     {days <= 10
-      ? <WeekStrip buckets={buckets} max={max} />
-      : <MonthYearGrid buckets={buckets} max={max} />}
+      ? <WeekStrip buckets={buckets} max={max} interaction={interaction} />
+      : <MonthYearGrid buckets={buckets} max={max} interaction={interaction} />}
     <div className="mt-3 flex items-center justify-end gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
       <span>Less</span>
       {LEVEL_STYLES.map((style, level) => <span key={level} aria-hidden="true" className={`size-3 rounded-[3px] border border-ink/35 ${style}`} />)}
