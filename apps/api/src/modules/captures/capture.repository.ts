@@ -106,6 +106,7 @@ export type ReplacedMedia = Pick<
 
 export interface CaptureRepository {
   create(input: NewCapture): Promise<CaptureRecord>;
+  createImageIfAbsent(input: NewCapture & { contentHash: string }): Promise<CaptureRecord | null>;
   findByContentHash(contentHash: string): Promise<DuplicateCapture | null>;
   list(input: ListCapturesInput): Promise<CaptureWithCuration[]>;
   countByStatus(input?: { captureSessionId?: string | null }): Promise<Record<CaptureStatus, number>>;
@@ -115,6 +116,7 @@ export interface CaptureRepository {
   listMediaBatch(input: { maxMediaVersion: number; limit: number; afterId?: string }): Promise<MediaBatchRow[]>;
   replaceMedia(id: string, input: ReplaceMediaInput): Promise<ReplacedMedia | null>;
   deleteMany(ids: string[]): Promise<Array<{ jobId: string; objectKey: string }>>;
+  createDeletionJobs(objectKeys: string[]): Promise<void>;
   completeDeletionJobs(ids: string[]): Promise<void>;
   failDeletionJob(id: string, message: string): Promise<void>;
 }
@@ -205,6 +207,37 @@ export class DrizzleCaptureRepository implements CaptureRepository {
     }
     if (capture.kind === "image" && (!capture.objectKey || !capture.thumbnailObjectKey || !capture.contentHash)) {
       throw new Error("Capture insert did not return the created record.");
+    }
+    return { ...capture, kind: capture.kind, textContent: capture.textContent };
+  }
+
+  async createImageIfAbsent(input: NewCapture & { contentHash: string }): Promise<CaptureRecord | null> {
+    const { mediaVersion, thumbnailByteSize, kind, textContent, ...rest } = input;
+    const [capture] = await this.db
+      .insert(captures)
+      .values({ ...rest, kind: kind ?? "image", textContent: textContent ?? null, mediaVersion: mediaVersion ?? 1, thumbnailByteSize: thumbnailByteSize ?? null })
+      .onConflictDoNothing({ target: captures.contentHash })
+      .returning({
+        id: captures.id,
+        kind: captures.kind,
+        textContent: captures.textContent,
+        status: captures.status,
+        objectKey: captures.objectKey,
+        thumbnailObjectKey: captures.thumbnailObjectKey,
+        originalFilename: captures.originalFilename,
+        mimeType: captures.mimeType,
+        byteSize: captures.byteSize,
+        thumbnailByteSize: captures.thumbnailByteSize,
+        width: captures.width,
+        height: captures.height,
+        mediaVersion: captures.mediaVersion,
+        contentHash: captures.contentHash,
+        uploadedAt: captures.uploadedAt,
+        updatedAt: captures.updatedAt,
+      });
+    if (!capture) return null;
+    if (capture.kind !== "image" || !capture.objectKey || !capture.thumbnailObjectKey || !capture.contentHash) {
+      throw new Error("Capture insert did not return the created image record.");
     }
     return { ...capture, kind: capture.kind, textContent: capture.textContent };
   }
@@ -425,6 +458,12 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       await tx.delete(captures).where(inArray(captures.id, ids));
       return jobs.map(({ id: jobId, objectKey }) => ({ jobId, objectKey }));
     });
+  }
+
+  async createDeletionJobs(objectKeys: string[]): Promise<void> {
+    if (objectKeys.length > 0) {
+      await this.db.insert(mediaDeletionJobs).values(objectKeys.map((objectKey) => ({ id: crypto.randomUUID(), objectKey })));
+    }
   }
 
   async completeDeletionJobs(ids: string[]): Promise<void> {

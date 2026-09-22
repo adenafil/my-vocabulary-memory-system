@@ -57,6 +57,7 @@ export function TermDialog({ captureId }: { captureId: string }) {
       const wasInbox = cached?.capture.status === "inbox";
       await queryClient.invalidateQueries({ queryKey: ["capture", captureId] });
       await queryClient.invalidateQueries({ queryKey: ["captures"] });
+      await queryClient.invalidateQueries({ queryKey: ["capture-counts"] });
       await queryClient.invalidateQueries({ queryKey: ["stats-activity"] });
       toast.success(wasInbox ? "Term linked to this moment. Moved to in progress." : "Term linked to this moment.");
       setOpen(false); setSelectedTerm(null); setSearchOpen(false); form.reset();

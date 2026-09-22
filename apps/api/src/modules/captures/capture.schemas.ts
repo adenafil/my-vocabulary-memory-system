@@ -50,3 +50,11 @@ export const setCaptureSessionSchema = z.strictObject({
 });
 
 export const bulkDeleteCapturesSchema = z.strictObject({ captureIds: z.array(z.uuid()).min(1).max(200) });
+
+export const captureUploadMetadataSchema = z.strictObject({
+  uploadBatchId: z.uuid().optional(),
+  batchPosition: z.string().regex(/^(0|[1-9]\d*)$/, "Batch position must be a non-negative integer.").transform(Number).pipe(z.number().int().max(199)).optional(),
+}).refine(
+  input => (input.uploadBatchId === undefined) === (input.batchPosition === undefined),
+  { message: "Upload batch id and position must be provided together." },
+);

@@ -65,6 +65,7 @@ describe("term dialog", () => {
     await waitFor(() => expect(mockedCreateTerm).toHaveBeenCalled());
     await waitFor(() => expect(mockedCreateEncounter).toHaveBeenCalled());
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["stats-activity"] }));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["capture-counts"] });
     invalidate.mockRestore();
   });
 });

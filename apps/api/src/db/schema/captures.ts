@@ -50,6 +50,7 @@ export const captures = pgTable(
     check("captures_kind_check", sql`(${table.kind} = 'image' AND ${table.objectKey} IS NOT NULL) OR (${table.kind} = 'text' AND ${table.textContent} IS NOT NULL AND ${table.objectKey} IS NULL AND ${table.thumbnailObjectKey} IS NULL)`),
     uniqueIndex("captures_object_key_unique").on(table.objectKey),
     uniqueIndex("captures_thumbnail_object_key_unique").on(table.thumbnailObjectKey),
+    uniqueIndex("captures_content_hash_unique").on(table.contentHash),
     index("captures_status_idx").on(table.status),
     index("captures_uploaded_at_idx").on(table.uploadedAt),
     index("captures_encountered_at_idx").on(table.encounteredAt),

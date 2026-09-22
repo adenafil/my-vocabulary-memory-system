@@ -17,8 +17,9 @@ export function TermsPage() {
   const [params, setParams] = useSearchParams();
   const sort = parseTermsSort(params.get("sort"));
   const seed = params.get("seed") ?? "";
-  const [query, setQuery] = useState(params.get("q") ?? "");
-  const [debounced, setDebounced] = useState(params.get("q") ?? "");
+  const urlQuery = params.get("q") ?? "";
+  const [query, setQuery] = useState(urlQuery);
+  const [debounced, setDebounced] = useState(urlQuery);
   const stats = useQuery({ queryKey: ["term-stats", sort, sort === "random" ? seed : ""], queryFn: () => listTermStats(sort, 100, sort === "random" ? seed || undefined : undefined) });
   const search = useQuery({
     queryKey: ["search", debounced],
@@ -26,19 +27,25 @@ export function TermsPage() {
     enabled: debounced.trim().length > 0,
   });
 
-  const onQueryChange = (value: string) => {
-    setQuery(value);
-    window.clearTimeout((onQueryChange as { timer?: number }).timer);
-    (onQueryChange as { timer?: number }).timer = window.setTimeout(() => {
+  useEffect(() => {
+    setQuery(urlQuery);
+    setDebounced(urlQuery);
+  }, [urlQuery]);
+
+  useEffect(() => {
+    if (query === urlQuery) return;
+    const timer = window.setTimeout(() => {
+      const value = query.trim();
       setDebounced(value);
       setParams(current => {
         const next = new URLSearchParams(current);
-        if (value.trim()) next.set("q", value.trim());
+        if (value) next.set("q", value);
         else next.delete("q");
         return next;
-      });
+      }, { replace: true });
     }, 250);
-  };
+    return () => window.clearTimeout(timer);
+  }, [query, setParams, urlQuery]);
 
   const terms = stats.data?.terms ?? [];
 
@@ -66,7 +73,7 @@ export function TermsPage() {
           <Label htmlFor="term-search">Search encounters</Label>
           <div className="relative">
             <MagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input id="term-search" className="pl-10" placeholder="shelled out, pay-per-view…" value={query} onChange={event => onQueryChange(event.target.value)} autoComplete="off" />
+            <Input id="term-search" className="pl-10" placeholder="shelled out, pay-per-view…" value={query} onChange={event => setQuery(event.target.value)} autoComplete="off" />
           </div>
         </div>
         <div className="space-y-2">

@@ -20,7 +20,7 @@ import { buildAiAnalysisPrompt, copyTextToClipboard } from "@/features/captures/
 import { listSessions } from "@/features/sessions/session-api";
 import { EncounterList } from "@/features/terms/encounter-list";
 import { TermDialog } from "@/features/terms/term-dialog";
-import { emptyToNull, formatDate, formatSavedAt, formatSavedAtTitle } from "@/lib/utils";
+import { emptyToNull, formatDate, formatSavedAt, formatSavedAtTitle, fromDateTimeLocalValue, toDateTimeLocalValue } from "@/lib/utils";
 import type { Capture, CaptureStatus } from "@/types/api";
 
 const formSchema = z.object({ textContent: z.string().max(10_000), contextText: z.string().max(10_000), translation: z.string().max(10_000), personalNote: z.string().max(10_000), sourceType: z.string().max(100), sourceTitle: z.string().max(500), sourceDetail: z.string().max(1_000), sourceUrl: z.union([z.literal(""), z.url("Enter a valid URL.")]), encounteredAt: z.string() });
@@ -247,15 +247,15 @@ export function CapturePage() {
   const sessionsQuery = useQuery({ queryKey: ["sessions"], queryFn: listSessions });
   const form = useForm<FormValues>({ resolver: zodResolver(formSchema), defaultValues: { textContent: "", contextText: "", translation: "", personalNote: "", sourceType: "", sourceTitle: "", sourceDetail: "", sourceUrl: "", encounteredAt: "" } });
   const capture = captureQuery.data?.capture;
-  useEffect(() => { if (!capture) return; form.reset({ textContent: capture.kind === "text" ? capture.textContent : "", contextText: capture.contextText ?? "", translation: capture.translation ?? "", personalNote: capture.personalNote ?? "", sourceType: capture.sourceOverrides.sourceType ?? "", sourceTitle: capture.sourceOverrides.sourceTitle ?? "", sourceDetail: capture.sourceOverrides.sourceDetail ?? "", sourceUrl: capture.sourceOverrides.sourceUrl ?? "", encounteredAt: capture.sourceOverrides.encounteredAt ? capture.sourceOverrides.encounteredAt.slice(0, 16) : "" }); }, [capture, form]);
+  useEffect(() => { if (!capture) return; form.reset({ textContent: capture.kind === "text" ? capture.textContent : "", contextText: capture.contextText ?? "", translation: capture.translation ?? "", personalNote: capture.personalNote ?? "", sourceType: capture.sourceOverrides.sourceType ?? "", sourceTitle: capture.sourceOverrides.sourceTitle ?? "", sourceDetail: capture.sourceOverrides.sourceDetail ?? "", sourceUrl: capture.sourceOverrides.sourceUrl ?? "", encounteredAt: capture.sourceOverrides.encounteredAt ? toDateTimeLocalValue(capture.sourceOverrides.encounteredAt) : "" }); }, [capture, form]);
   useEffect(() => { const onBeforeUnload = (event: BeforeUnloadEvent) => { if (form.formState.isDirty) event.preventDefault(); }; window.addEventListener("beforeunload", onBeforeUnload); return () => window.removeEventListener("beforeunload", onBeforeUnload); }, [form.formState.isDirty]);
   const blocker = useBlocker(form.formState.isDirty);
 
   const mutation = useMutation({
     mutationFn: ({ values, status, captureId: targetId }: { values: FormValues; status?: CaptureStatus; captureId: string }) => updateCapture(targetId, {
-      ...(status ? { status } : {}), ...(capture?.kind === "text" ? { textContent: emptyToNull(values.textContent) } : {}), contextText: emptyToNull(values.contextText), translation: emptyToNull(values.translation), personalNote: emptyToNull(values.personalNote), sourceType: emptyToNull(values.sourceType), sourceTitle: emptyToNull(values.sourceTitle), sourceDetail: emptyToNull(values.sourceDetail), sourceUrl: emptyToNull(values.sourceUrl), encounteredAt: values.encounteredAt ? new Date(values.encounteredAt).toISOString() : null,
+      ...(status ? { status } : {}), ...(capture?.kind === "text" ? { textContent: emptyToNull(values.textContent) } : {}), contextText: emptyToNull(values.contextText), translation: emptyToNull(values.translation), personalNote: emptyToNull(values.personalNote), sourceType: emptyToNull(values.sourceType), sourceTitle: emptyToNull(values.sourceTitle), sourceDetail: emptyToNull(values.sourceDetail), sourceUrl: emptyToNull(values.sourceUrl), encounteredAt: values.encounteredAt ? fromDateTimeLocalValue(values.encounteredAt, capture?.sourceOverrides.encounteredAt) : null,
     }),
-    onSuccess: async (data, variables) => { await queryClient.invalidateQueries({ queryKey: ["capture", variables.captureId] }); await queryClient.invalidateQueries({ queryKey: ["captures"] }); await queryClient.invalidateQueries({ queryKey: ["stats-activity"] }); if (variables.captureId === activeCaptureId.current) form.reset(form.getValues()); toast.success(!variables.status && capture?.status === "inbox" && data.capture.status === "in_progress" ? "Saved. Moved to in progress." : variables.status === "curated" ? "Capture marked as curated." : "Capture saved."); },
+    onSuccess: async (data, variables) => { await queryClient.invalidateQueries({ queryKey: ["capture", variables.captureId] }); await queryClient.invalidateQueries({ queryKey: ["captures"] }); await queryClient.invalidateQueries({ queryKey: ["capture-counts"] }); await queryClient.invalidateQueries({ queryKey: ["stats-activity"] }); if (variables.captureId === activeCaptureId.current) form.reset(form.getValues()); toast.success(!variables.status && capture?.status === "inbox" && data.capture.status === "in_progress" ? "Saved. Moved to in progress." : variables.status === "curated" ? "Capture marked as curated." : "Capture saved."); },
   });
   const mutationCaptureId = mutation.variables?.captureId;
   useEffect(() => { if (mutationCaptureId && mutationCaptureId !== captureId && !mutation.isPending) mutation.reset(); }, [captureId, mutationCaptureId, mutation.isPending]);
@@ -268,12 +268,13 @@ export function CapturePage() {
         return cached?.capture ? { capture: { ...cached.capture, ...data.capture, encounters: cached.capture.encounters, ...(cached.capture.imageUrl ? { imageUrl: cached.capture.imageUrl } : {}) } } : current;
       });
       await queryClient.invalidateQueries({ queryKey: ["captures"] });
+      await queryClient.invalidateQueries({ queryKey: ["capture-counts"] });
       await queryClient.invalidateQueries({ queryKey: ["stats-activity"] });
       toast.success("Status updated. Your unsaved fields are still here.");
     },
   });
-  const deleteMutation = useMutation({ mutationFn: () => deleteCapture(captureId), onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["captures"] }); await queryClient.invalidateQueries({ queryKey: ["sessions"] }); await queryClient.invalidateQueries({ queryKey: ["stats-activity"] }); toast.success("Capture and linked encounters deleted."); await navigate(capture?.captureSessionId ? `/sessions/${capture.captureSessionId}` : "/inbox", { replace: true }); } });
-  const sessionMutation = useMutation({ mutationFn: (captureSessionId: string | null) => setCaptureSession([captureId], captureSessionId, captureSessionId ? "adopt_destination" : "preserve_current"), onSuccess: async () => { const wasInbox = capture?.status === "inbox"; await Promise.all([queryClient.invalidateQueries({ queryKey: ["capture", captureId] }), queryClient.invalidateQueries({ queryKey: ["captures"] }), queryClient.invalidateQueries({ queryKey: ["sessions"] })]); toast.success(wasInbox ? "Session membership updated. Moved to in progress." : "Session membership updated."); } });
+  const deleteMutation = useMutation({ mutationFn: () => deleteCapture(captureId), onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["captures"] }); await queryClient.invalidateQueries({ queryKey: ["capture-counts"] }); await queryClient.invalidateQueries({ queryKey: ["sessions"] }); await queryClient.invalidateQueries({ queryKey: ["stats-activity"] }); toast.success("Capture and linked encounters deleted."); await navigate(capture?.captureSessionId ? `/sessions/${capture.captureSessionId}` : "/inbox", { replace: true }); } });
+  const sessionMutation = useMutation({ mutationFn: (captureSessionId: string | null) => setCaptureSession([captureId], captureSessionId, captureSessionId ? "adopt_destination" : "preserve_current"), onSuccess: async () => { const wasInbox = capture?.status === "inbox"; await Promise.all([queryClient.invalidateQueries({ queryKey: ["capture", captureId] }), queryClient.invalidateQueries({ queryKey: ["captures"] }), queryClient.invalidateQueries({ queryKey: ["capture-counts"] }), queryClient.invalidateQueries({ queryKey: ["sessions"] })]); toast.success(wasInbox ? "Session membership updated. Moved to in progress." : "Session membership updated."); } });
   const copyAiPrompt = async () => {
     if (!capture) return;
     try {

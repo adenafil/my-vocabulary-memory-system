@@ -9,14 +9,14 @@ import { loginSchema } from "./auth.schemas";
 import type { AuthService } from "./auth.service";
 import { clearSessionCookie, setSessionCookie } from "./session-cookie";
 
-type AuthConfig = Pick<AppConfig, "NODE_ENV" | "SESSION_COOKIE_NAME" | "SESSION_TTL_SECONDS">;
+type AuthConfig = Pick<AppConfig, "NODE_ENV" | "SESSION_COOKIE_NAME" | "SESSION_TTL_SECONDS" | "API_PROXY_SECRET">;
 
 export function createAuthRoutes(authService: AuthService, config: AuthConfig) {
   const routes = new Hono<{ Variables: AppVariables }>();
 
   routes.post(
     "/login",
-    loginRateLimit({ limit: 10, windowMs: 15 * 60 * 1_000 }),
+    loginRateLimit({ limit: 10, windowMs: 15 * 60 * 1_000, trustedProxySecret: config.API_PROXY_SECRET }),
     zValidator("json", loginSchema, (result, context) => {
       if (!result.success) {
         return validationErrorResponse(

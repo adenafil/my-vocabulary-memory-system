@@ -15,7 +15,15 @@ import type {
 
 export class FakeCaptureRepository implements CaptureRepository {
   readonly captures = new Map<string, CaptureWithCuration>();
+  readonly deletionJobs: string[] = [];
   failOnCreate = false;
+  private lookupBarrier: { remaining: number; promise: Promise<void>; release: () => void } | null = null;
+
+  pauseContentHashLookups(count: number): void {
+    let release = () => {};
+    const promise = new Promise<void>((resolve) => { release = resolve; });
+    this.lookupBarrier = { remaining: count, promise, release };
+  }
 
   async create(input: NewCapture): Promise<CaptureRecord> {
     if (this.failOnCreate) throw new Error("Simulated database failure.");
@@ -33,6 +41,11 @@ export class FakeCaptureRepository implements CaptureRepository {
     return capture;
   }
 
+  async createImageIfAbsent(input: NewCapture & { contentHash: string }): Promise<CaptureRecord | null> {
+    if ([...this.captures.values()].some(capture => capture.contentHash === input.contentHash)) return null;
+    return this.create(input);
+  }
+
   async list(input: ListCapturesInput): Promise<CaptureWithCuration[]> {
     return [...this.captures.values()]
       .filter((capture) => input.status === undefined || capture.status === input.status)
@@ -48,6 +61,15 @@ export class FakeCaptureRepository implements CaptureRepository {
   }
 
   async findByContentHash(contentHash: string): Promise<DuplicateCapture | null> {
+    const barrier = this.lookupBarrier;
+    if (barrier) {
+      barrier.remaining -= 1;
+      if (barrier.remaining === 0) {
+        this.lookupBarrier = null;
+        barrier.release();
+      }
+      await barrier.promise;
+    }
     const found = [...this.captures.values()].find(capture => capture.contentHash === contentHash);
     if (!found) return null;
     const { id, status, mimeType, byteSize, width, height, uploadedAt } = found;
@@ -134,6 +156,7 @@ export class FakeCaptureRepository implements CaptureRepository {
     }
     return jobs;
   }
+  async createDeletionJobs(objectKeys: string[]): Promise<void> { this.deletionJobs.push(...objectKeys); }
   async completeDeletionJobs(): Promise<void> {}
   async failDeletionJob(): Promise<void> {}
 }

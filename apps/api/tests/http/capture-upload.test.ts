@@ -44,6 +44,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   captureRepository.captures.clear();
+  captureRepository.deletionJobs.length = 0;
   captureRepository.failOnCreate = false;
   storage.reset();
 });
@@ -56,6 +57,10 @@ async function uploadRequest(file: File, includeSession = true): Promise<Respons
     ...(includeSession ? { headers: { cookie } } : {}),
     body: form,
   });
+}
+
+async function uploadForm(form: FormData): Promise<Response> {
+  return app.request("/api/v1/captures", { method: "POST", headers: { cookie }, body: form });
 }
 
 const jpegSignature = new Uint8Array([0xff, 0xd8, 0xff, 0xdb]);
@@ -98,6 +103,47 @@ describe("POST /api/v1/captures", () => {
     expect(secondBody.capture.id).toBe(firstBody.capture.id);
     expect(captureRepository.captures.size).toBe(1);
     expect(storage.objects.size).toBe(objectsAfterFirst);
+  });
+
+  test("deduplicates simultaneous uploads of the same image", async () => {
+    captureRepository.pauseContentHashLookups(2);
+    const [first, second] = await Promise.all([
+      uploadRequest(new File([jpegSignature], "first.jpg", { type: "image/jpeg" })),
+      uploadRequest(new File([jpegSignature], "second.jpg", { type: "image/jpeg" })),
+    ]);
+    const firstBody = await first.json() as { capture: { id: string }; duplicate: boolean };
+    const secondBody = await second.json() as { capture: { id: string }; duplicate: boolean };
+
+    expect([first.status, second.status].sort()).toEqual([200, 201]);
+    expect([firstBody.duplicate, secondBody.duplicate].sort()).toEqual([false, true]);
+    expect(firstBody.capture.id).toBe(secondBody.capture.id);
+    expect(captureRepository.captures.size).toBe(1);
+    expect(storage.objects.size).toBe(2);
+  });
+
+  test("queues failed concurrent-duplicate cleanup for retry", async () => {
+    captureRepository.pauseContentHashLookups(2);
+    storage.failDeleteAt = 1;
+
+    const responses = await Promise.all([
+      uploadRequest(new File([jpegSignature], "first.jpg", { type: "image/jpeg" })),
+      uploadRequest(new File([jpegSignature], "second.jpg", { type: "image/jpeg" })),
+    ]);
+
+    expect(responses.map(response => response.status).sort()).toEqual([200, 201]);
+    expect(captureRepository.deletionJobs).toHaveLength(1);
+    expect(await storage.exists(captureRepository.deletionJobs[0]!)).toBe(true);
+  });
+
+  test("rejects malformed upload batch metadata", async () => {
+    const form = new FormData();
+    form.set("image", new File([jpegSignature], "capture.jpg", { type: "image/jpeg" }));
+    form.set("batchPosition", "1.5");
+
+    const response = await uploadForm(form);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
   });
 
   test("rejects unsupported declared file types before processing", async () => {

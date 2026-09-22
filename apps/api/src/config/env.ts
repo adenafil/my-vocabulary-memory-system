@@ -5,6 +5,9 @@ const placeholderValues = new Set(["replace-me", "changeme"]);
 const secret = z.string().min(1).refine((value) => !placeholderValues.has(value), {
   message: "Must not use a placeholder value.",
 });
+const proxySecret = z.string().min(32).refine((value) => !placeholderValues.has(value), {
+  message: "Must not use a placeholder value.",
+});
 
 export const envSchema = z
   .object({
@@ -18,6 +21,7 @@ export const envSchema = z
     DATABASE_POOL_SIZE: z.coerce.number().int().min(1).max(20).default(5),
     SESSION_COOKIE_NAME: z.string().min(1).default("vocabulary_session"),
     SESSION_TTL_SECONDS: z.coerce.number().int().min(300).default(2_592_000),
+    API_PROXY_SECRET: proxySecret.optional(),
     R2_ACCOUNT_ID: secret,
     R2_ACCESS_KEY_ID: secret,
     R2_SECRET_ACCESS_KEY: secret,
@@ -30,6 +34,13 @@ export const envSchema = z
         code: "custom",
         message: "APP_ORIGIN must use HTTPS in production.",
         path: ["APP_ORIGIN"],
+      });
+    }
+    if (environment.NODE_ENV === "production" && !environment.API_PROXY_SECRET) {
+      context.addIssue({
+        code: "custom",
+        message: "API_PROXY_SECRET is required in production.",
+        path: ["API_PROXY_SECRET"],
       });
     }
   });

@@ -37,4 +37,12 @@ describe("parseEnvironment", () => {
       "APP_ORIGIN",
     );
   });
+
+  test("requires the authenticated proxy secret in production", () => {
+    expect(() => parseEnvironment({
+      ...validEnvironment,
+      NODE_ENV: "production",
+      APP_ORIGIN: "https://wordkeep.example",
+    })).toThrow("API_PROXY_SECRET");
+  });
 });

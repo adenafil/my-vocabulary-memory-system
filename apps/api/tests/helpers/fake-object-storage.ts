@@ -12,12 +12,16 @@ type FakeStoredObject = {
 export class FakeObjectStorage implements ObjectStorage {
   readonly objects = new Map<string, FakeStoredObject>();
   failPutAt: number | null = null;
+  failDeleteAt: number | null = null;
   private putCount = 0;
+  private deleteCount = 0;
 
   reset(): void {
     this.objects.clear();
     this.failPutAt = null;
+    this.failDeleteAt = null;
     this.putCount = 0;
+    this.deleteCount = 0;
   }
 
   async put(objectKey: string, bytes: Uint8Array, metadata: ObjectMetadata): Promise<void> {
@@ -41,6 +45,8 @@ export class FakeObjectStorage implements ObjectStorage {
   }
 
   async delete(objectKey: string): Promise<void> {
+    this.deleteCount += 1;
+    if (this.failDeleteAt === this.deleteCount) throw new Error("Simulated object deletion failure.");
     this.objects.delete(objectKey);
   }
 

@@ -85,7 +85,7 @@ export class CaptureService {
         contentType: processed.thumbnail.mimeType,
       });
 
-      const created = await this.repository.create({
+      const created = await this.repository.createImageIfAbsent({
         id,
         kind: "image",
         textContent: null,
@@ -101,6 +101,12 @@ export class CaptureService {
         contentHash: processed.contentHash,
         ...membership,
       });
+      if (!created) {
+        await this.cleanupUploadedObjects(attemptedKeys);
+        const concurrentDuplicate = await this.repository.findByContentHash(processed.contentHash);
+        if (!concurrentDuplicate) throw new Error("Duplicate capture was not found after a content hash conflict.");
+        return { ...concurrentDuplicate, duplicate: true };
+      }
       return {
         id: created.id,
         status: created.status,
@@ -112,9 +118,15 @@ export class CaptureService {
         duplicate: false,
       };
     } catch (error) {
-      await Promise.allSettled(attemptedKeys.map((key) => this.storage.delete(key)));
+      await this.cleanupUploadedObjects(attemptedKeys);
       throw error;
     }
+  }
+
+  private async cleanupUploadedObjects(objectKeys: string[]): Promise<void> {
+    const results = await Promise.allSettled(objectKeys.map((key) => this.storage.delete(key)));
+    const failedKeys = results.flatMap((result, index) => result.status === "rejected" ? [objectKeys[index]!] : []);
+    await this.repository.createDeletionJobs(failedKeys);
   }
 
   async createText(input: CreateTextCaptureInput) {

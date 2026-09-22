@@ -57,6 +57,13 @@
       "when": 1789926501878,
       "tag": "0007_secret_vanisher",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1790068730454,
+      "tag": "0008_large_rick_jones",
+      "breakpoints": true
     }
   ]
 }

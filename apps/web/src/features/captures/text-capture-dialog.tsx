@@ -37,6 +37,7 @@ export function TextCaptureDialog({ captureSessionId = null }: { captureSessionI
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["captures"] }),
+        queryClient.invalidateQueries({ queryKey: ["capture-counts"] }),
         queryClient.invalidateQueries({ queryKey: ["sessions"] }),
         queryClient.invalidateQueries({ queryKey: ["stats-activity"] }),
       ]);

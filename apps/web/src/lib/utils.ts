@@ -10,6 +10,18 @@ export function emptyToNull(value: string): string | null {
   return trimmed ? trimmed : null;
 }
 
+export function toDateTimeLocalValue(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const localTime = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return localTime.toISOString().slice(0, 16);
+}
+
+export function fromDateTimeLocalValue(value: string, originalValue?: string | null): string {
+  if (originalValue && toDateTimeLocalValue(originalValue) === value) return originalValue;
+  return new Date(value).toISOString();
+}
+
 export function formatDate(value: string, options?: Intl.DateTimeFormatOptions) {
   return new Intl.DateTimeFormat(undefined, options ?? {
     day: "numeric",

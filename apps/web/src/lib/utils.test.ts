@@ -1,5 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { formatSavedAt } from "./utils";
+import { formatSavedAt, fromDateTimeLocalValue, toDateTimeLocalValue } from "./utils";
+
+describe("datetime-local conversion", () => {
+  test("round-trips an instant without changing it", () => {
+    const instant = "2026-09-22T12:34:00.000Z";
+    expect(fromDateTimeLocalValue(toDateTimeLocalValue(instant))).toBe(instant);
+  });
+});
 
 describe("formatSavedAt", () => {
   test("says just now within the first minute", () => {

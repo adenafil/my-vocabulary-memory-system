@@ -5,7 +5,7 @@ import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
 import type { CaptureService } from "./capture.service";
-import { bulkDeleteCapturesSchema, captureCountsQuerySchema, captureIdSchema, captureListQuerySchema, createTextCaptureSchema, setCaptureSessionSchema, updateCaptureSchema } from "./capture.schemas";
+import { bulkDeleteCapturesSchema, captureCountsQuerySchema, captureIdSchema, captureListQuerySchema, captureUploadMetadataSchema, createTextCaptureSchema, setCaptureSessionSchema, updateCaptureSchema } from "./capture.schemas";
 
 export function createCaptureRoutes(captureService: CaptureService) {
   const routes = new Hono<{ Variables: AppVariables }>();
@@ -120,13 +120,25 @@ export function createCaptureRoutes(captureService: CaptureService) {
     if (!(image instanceof File)) {
       throw new AppError("IMAGE_REQUIRED", "The image field is required.", 400);
     }
+    const metadata = captureUploadMetadataSchema.safeParse({
+      uploadBatchId: typeof body.uploadBatchId === "string" && body.uploadBatchId ? body.uploadBatchId : undefined,
+      batchPosition: typeof body.batchPosition === "string" && body.batchPosition ? body.batchPosition : undefined,
+    });
+    if (!metadata.success) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Request contains invalid fields.",
+        400,
+        metadata.error.issues.map(issue => ({ path: issue.path.join("."), message: issue.message })),
+      );
+    }
 
     const result = await captureService.upload({
       bytes: new Uint8Array(await image.arrayBuffer()),
       contentType: image.type,
       originalFilename: image.name || null,
-      uploadBatchId: typeof body.uploadBatchId === "string" && body.uploadBatchId ? body.uploadBatchId : null,
-      batchPosition: typeof body.batchPosition === "string" ? Number(body.batchPosition) : null,
+      uploadBatchId: metadata.data.uploadBatchId ?? null,
+      batchPosition: metadata.data.batchPosition ?? null,
     });
 
     return context.json(

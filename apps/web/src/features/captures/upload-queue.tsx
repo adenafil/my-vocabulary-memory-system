@@ -49,7 +49,7 @@ export function UploadQueue({ captureSessionId = null, label = "Add screenshots"
         catch (error) { update(item.id, { status: "failed", message: error instanceof Error ? error.message : "Upload failed." }); }
       }
     }));
-    await Promise.all([queryClient.invalidateQueries({ queryKey: ["captures"] }), queryClient.invalidateQueries({ queryKey: ["sessions"] }), queryClient.invalidateQueries({ queryKey: ["stats-activity"] })]);
+    await Promise.all([queryClient.invalidateQueries({ queryKey: ["captures"] }), queryClient.invalidateQueries({ queryKey: ["capture-counts"] }), queryClient.invalidateQueries({ queryKey: ["sessions"] }), queryClient.invalidateQueries({ queryKey: ["stats-activity"] })]);
     setProcessing(false);
   }, [captureSessionId, queryClient, update]);
 
@@ -60,7 +60,7 @@ export function UploadQueue({ captureSessionId = null, label = "Add screenshots"
     setItems(current => [...current, ...next]); setOpen(true); void process(next);
   }, [process, processing]);
 
-  const retry = async (item: QueueItem) => { update(item.id, { status: "uploading", message: undefined, duplicateOf: undefined }); try { const { batch } = await createUploadBatch(1, captureSessionId); const result = await uploadCapture(item.file, { id: batch.id, position: 0 }); if (result.duplicate) update(item.id, { status: "duplicate", message: "Already saved — skipped", duplicateOf: result.capture.id }); else update(item.id, { status: "saved" }); await queryClient.invalidateQueries({ queryKey: ["captures"] }); await queryClient.invalidateQueries({ queryKey: ["stats-activity"] }); } catch (error) { update(item.id, { status: "failed", message: error instanceof Error ? error.message : "Upload failed." }); } };
+  const retry = async (item: QueueItem) => { update(item.id, { status: "uploading", message: undefined, duplicateOf: undefined }); try { const { batch } = await createUploadBatch(1, captureSessionId); const result = await uploadCapture(item.file, { id: batch.id, position: 0 }); if (result.duplicate) update(item.id, { status: "duplicate", message: "Already saved — skipped", duplicateOf: result.capture.id }); else update(item.id, { status: "saved" }); await queryClient.invalidateQueries({ queryKey: ["captures"] }); await queryClient.invalidateQueries({ queryKey: ["capture-counts"] }); await queryClient.invalidateQueries({ queryKey: ["sessions"] }); await queryClient.invalidateQueries({ queryKey: ["stats-activity"] }); } catch (error) { update(item.id, { status: "failed", message: error instanceof Error ? error.message : "Upload failed." }); } };
   const saved = items.filter(item => item.status === "saved").length;
   const duplicates = items.filter(item => item.status === "duplicate").length;
   const failed = items.filter(item => item.status === "failed").length;

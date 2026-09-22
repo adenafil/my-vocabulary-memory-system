@@ -307,6 +307,11 @@ under `apps/web/functions/api/` streams same-origin `/api/*` requests to that
 origin, including multipart uploads and `Set-Cookie` responses. `API_ORIGIN`
 remains server-side and is not included in the browser bundle.
 
+Set `API_PROXY_SECRET` to the same random value of at least 32 characters in
+the Pages production and preview environments and in
+`/etc/wordkeep/api.env`. The proxy uses this secret to authenticate the
+original client address that it forwards for login rate limiting.
+
 For production, the API is exposed through the existing Cloudflare Tunnel
 (`api.wordkeep.my.id` → `http://127.0.0.1:3100`). Keep Bun's port private.
 The browser only communicates with the

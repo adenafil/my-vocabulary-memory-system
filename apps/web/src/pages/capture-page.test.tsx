@@ -309,6 +309,30 @@ describe("capture page session navigation", () => {
 });
 
 describe("capture page save bar", () => {
+  test("preserves the original encounter instant when another field changes", async () => {
+    setupMocks();
+    const encounteredAt = "2026-11-01T06:30:45.789Z";
+    mockedGet.mockResolvedValue({
+      capture: {
+        ...inbox2,
+        encounteredAt,
+        sourceOverrides: { ...inbox2.sourceOverrides, encounteredAt },
+      },
+    } as never);
+    mockedUpdate.mockResolvedValue({ capture: inbox2 } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
+    fireEvent.change(context, { target: { value: "A new context" } });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith(
+      "cap-inbox-2",
+      expect.objectContaining({ encounteredAt }),
+    ));
+  });
+
   test("shows Saving while the save request is in flight", async () => {
     setupMocks();
     let resolveSave!: (value: unknown) => void;
