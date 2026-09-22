@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { createEncounter, createTerm } from "./term-api";
+import { createEncounter, createTerm, searchTerms } from "./term-api";
 import { TermDialog } from "./term-dialog";
 
 vi.mock("./term-api", async (importOriginal) => {
@@ -14,6 +14,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: v
 
 const mockedCreateTerm = vi.mocked(createTerm);
 const mockedCreateEncounter = vi.mocked(createEncounter);
+const mockedSearchTerms = vi.mocked(searchTerms);
 
 afterEach(() => {
   cleanup();
@@ -27,6 +28,29 @@ function renderDialog() {
 }
 
 describe("term dialog", () => {
+  test("waits for two characters before searching and lets the user choose an existing term", async () => {
+    mockedSearchTerms.mockResolvedValue({ terms: [{ id: "term-1", canonicalForm: "cash", normalizedForm: "cash", partOfSpeech: "noun" }] });
+    mockedCreateEncounter.mockResolvedValue({ encounter: { id: "encounter-1" } } as never);
+    const user = userEvent.setup();
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: /add term/i }));
+    const input = screen.getByLabelText("Canonical term");
+    await user.type(input, "c");
+    expect(mockedSearchTerms).not.toHaveBeenCalled();
+
+    await user.type(input, "a");
+    await waitFor(() => expect(mockedSearchTerms).toHaveBeenCalledWith("ca", expect.any(AbortSignal)));
+    await screen.findByRole("option", { name: /cash/i });
+    await user.keyboard("{ArrowDown}{Enter}");
+
+    expect(screen.getByTestId("selected-canonical-term")).toHaveTextContent("cash");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /link existing term/i }));
+    await waitFor(() => expect(mockedCreateEncounter).toHaveBeenCalledWith("cap-1", expect.objectContaining({ termId: "term-1" })));
+    expect(mockedCreateTerm).not.toHaveBeenCalled();
+  });
+
   test("refreshes recent activity after creating and linking a term", async () => {
     mockedCreateTerm.mockResolvedValue({ term: { id: "term-1", canonicalForm: "hat-trick", partOfSpeech: "noun" } } as never);
     mockedCreateEncounter.mockResolvedValue({ encounter: { id: "encounter-1" } } as never);

@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Check, MagnifyingGlass, Plus } from "@phosphor-icons/react";
+import { ArrowRight, Check, MagnifyingGlass, Plus, SpinnerGap, X } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -26,17 +26,25 @@ const schema = z.object({
 });
 export const partOfSpeechOptions = ["noun", "pronoun", "verb", "adjective", "adverb", "preposition", "conjunction", "interjection", "determiner", "phrasal verb"] as const;
 type Values = z.infer<typeof schema>;
+const minimumSearchLength = 2;
 
 export function TermDialog({ captureId }: { captureId: string }) {
   const [open, setOpen] = useState(false);
   const [selectedTerm, setSelectedTerm] = useState<Term | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [activeResultIndex, setActiveResultIndex] = useState(-1);
   const [debouncedQuery, setDebouncedQuery] = useState("");
+  const resultsId = useId();
   const queryClient = useQueryClient();
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { canonicalForm: "", partOfSpeech: "", surfaceForm: "", meaningInContext: "", recognition: "not_assessed", note: "" } });
   const canonicalForm = form.watch("canonicalForm");
 
-  useEffect(() => { const timer = window.setTimeout(() => setDebouncedQuery(canonicalForm.trim()), 220); return () => window.clearTimeout(timer); }, [canonicalForm]);
-  const results = useQuery({ queryKey: ["terms", debouncedQuery], queryFn: ({ signal }) => searchTerms(debouncedQuery, signal), enabled: open && debouncedQuery.length > 0 && !selectedTerm, staleTime: 60_000 });
+  const trimmedQuery = canonicalForm.trim();
+  const canSearch = trimmedQuery.length >= minimumSearchLength;
+
+  useEffect(() => { const timer = window.setTimeout(() => setDebouncedQuery(trimmedQuery), 250); return () => window.clearTimeout(timer); }, [trimmedQuery]);
+  useEffect(() => { setActiveResultIndex(-1); }, [trimmedQuery]);
+  const results = useQuery({ queryKey: ["terms", debouncedQuery], queryFn: ({ signal }) => searchTerms(debouncedQuery, signal), enabled: open && searchOpen && debouncedQuery.length >= minimumSearchLength && !selectedTerm, staleTime: 60_000 });
   const mutation = useMutation({
     mutationFn: async (values: Values) => {
       const term = selectedTerm && selectedTerm.partOfSpeech === values.partOfSpeech
@@ -51,25 +59,71 @@ export function TermDialog({ captureId }: { captureId: string }) {
       await queryClient.invalidateQueries({ queryKey: ["captures"] });
       await queryClient.invalidateQueries({ queryKey: ["stats-activity"] });
       toast.success(wasInbox ? "Term linked to this moment. Moved to in progress." : "Term linked to this moment.");
-      setOpen(false); setSelectedTerm(null); form.reset();
+      setOpen(false); setSelectedTerm(null); setSearchOpen(false); form.reset();
     },
   });
 
-  const choose = (term: Term) => { setSelectedTerm(term); form.setValue("canonicalForm", term.canonicalForm, { shouldValidate: true }); form.setValue("partOfSpeech", term.partOfSpeech); };
+  const choose = (term: Term) => {
+    setSelectedTerm(term);
+    setSearchOpen(false);
+    form.setValue("canonicalForm", term.canonicalForm, { shouldValidate: true });
+    form.setValue("partOfSpeech", term.partOfSpeech);
+  };
+  const changeTerm = () => {
+    setSelectedTerm(null);
+    setSearchOpen(true);
+    window.requestAnimationFrame(() => document.getElementById("canonicalForm")?.focus());
+  };
   const onPartOfSpeechChange = (value: string) => {
     form.setValue("partOfSpeech", value === "unspecified" ? "" : value);
-    if (selectedTerm && selectedTerm.partOfSpeech !== (value === "unspecified" ? "" : value)) setSelectedTerm(null);
+    if (selectedTerm && selectedTerm.partOfSpeech !== (value === "unspecified" ? "" : value)) {
+      setSelectedTerm(null);
+      setSearchOpen(false);
+    }
   };
-  const onOpenChange = (next: boolean) => { setOpen(next); if (!next) { setSelectedTerm(null); form.reset(); } };
+  const onOpenChange = (next: boolean) => { setOpen(next); if (!next) { setSelectedTerm(null); setSearchOpen(false); form.reset(); } };
+  const visibleResults = debouncedQuery === trimmedQuery ? (results.data?.terms ?? []) : [];
+  const isWaitingForResults = canSearch && (debouncedQuery !== trimmedQuery || results.isPending || results.isFetching);
+  const showSearchPanel = searchOpen && canSearch && !selectedTerm;
+  const chooseActiveResult = () => {
+    const term = visibleResults[activeResultIndex];
+    if (term) choose(term);
+  };
+  const onSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape") { setSearchOpen(false); return; }
+    if (!showSearchPanel || visibleResults.length === 0) return;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveResultIndex(current => current >= visibleResults.length - 1 ? 0 : current + 1);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveResultIndex(current => current <= 0 ? visibleResults.length - 1 : current - 1);
+    } else if (event.key === "Enter" && activeResultIndex >= 0) {
+      event.preventDefault();
+      chooseActiveResult();
+    }
+  };
 
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogTrigger asChild><Button variant="secondary"><Plus weight="bold" /> Add term</Button></DialogTrigger>
     <DialogContent className="flex max-h-[92dvh] w-[calc(100%-1rem)] flex-col overflow-hidden p-5 sm:w-[min(880px,calc(100%-2rem))] sm:p-8">
       <DialogHeader className="shrink-0"><DialogTitle>Link a term</DialogTitle><DialogDescription>Choose an existing canonical term, or create one before recording how it appeared here.</DialogDescription></DialogHeader>
       <form className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto pr-1 sm:grid-cols-2" onSubmit={form.handleSubmit(values => mutation.mutate(values))}>
-        <div className="relative space-y-2 sm:col-span-2"><HelpLabel htmlFor="canonicalForm" label="canonical term" help="The base form you want to remember — for example shell out for shelled out. Pick an existing term or create a new one.">Canonical term</HelpLabel><div className="relative"><MagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="canonicalForm" className="pl-10 pr-10" autoComplete="off" {...form.register("canonicalForm", { onChange: () => setSelectedTerm(null) })} />{selectedTerm && <Check className="absolute right-3 top-1/2 -translate-y-1/2 text-primary" weight="bold" />}</div>{form.formState.errors.canonicalForm && <p className="text-sm font-semibold text-destructive">{form.formState.errors.canonicalForm.message}</p>}
-          {!selectedTerm && debouncedQuery && results.data?.terms.length ? <div className="absolute left-0 right-0 top-[74px] z-20 border-2 border-ink bg-popover shadow-hard">{results.data.terms.map(term => <button key={term.id} type="button" className="flex w-full items-center justify-between border-b-2 border-border px-3 py-2.5 text-left last:border-b-0 hover:bg-secondary" onClick={() => choose(term)}><strong>{term.canonicalForm}</strong><span className="font-mono text-[10px] uppercase text-muted-foreground">{term.partOfSpeech || "Unspecified"}</span></button>)}</div> : null}
-          {!selectedTerm && debouncedQuery && results.data?.terms.length === 0 && <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">No exact term yet. Saving will create it.</p>}
+        <div className="space-y-2 sm:col-span-2" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setSearchOpen(false); }}><HelpLabel htmlFor="canonicalForm" label="canonical term" help="The base form you want to remember — for example shell out for shelled out. Search your archive first, or create a new term.">Canonical term</HelpLabel>
+          {selectedTerm ? <div className="flex min-h-14 items-center gap-3 border-2 border-primary bg-primary/10 px-3 py-2" data-testid="selected-canonical-term"><span className="grid size-8 shrink-0 place-items-center bg-primary text-primary-foreground"><Check weight="bold" /></span><div className="min-w-0 flex-1"><strong className="block truncate">{selectedTerm.canonicalForm}</strong><span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{selectedTerm.partOfSpeech || "Unspecified"} · Existing term</span></div><Button type="button" variant="ghost" size="sm" onClick={changeTerm}>Change</Button></div> : <>
+            <div className="relative"><MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="canonicalForm" role="combobox" aria-autocomplete="list" aria-expanded={showSearchPanel} aria-controls={showSearchPanel ? resultsId : undefined} aria-activedescendant={activeResultIndex >= 0 ? `${resultsId}-${activeResultIndex}` : undefined} className="pl-10 pr-10" autoComplete="off" placeholder="Search or enter a canonical term" {...form.register("canonicalForm", { onChange: () => { setSelectedTerm(null); setSearchOpen(true); } })} onFocus={() => setSearchOpen(true)} onKeyDown={onSearchKeyDown} />{trimmedQuery && <button type="button" className="absolute right-1 top-1 grid size-9 place-items-center text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20" aria-label="Clear canonical term" onClick={() => { form.setValue("canonicalForm", "", { shouldValidate: true }); setSearchOpen(true); document.getElementById("canonicalForm")?.focus(); }}><X weight="bold" /></button>}</div>
+            {!canSearch && <p className="text-xs leading-relaxed text-muted-foreground">Type at least 2 characters to search your vocabulary.</p>}
+            {showSearchPanel && <div className="overflow-hidden border-2 border-ink bg-popover shadow-hard-sm">
+              <div id={resultsId} role="listbox" aria-label="Canonical term matches" className="max-h-64 overflow-y-auto" aria-live="polite">
+                {isWaitingForResults ? <div className="flex items-center gap-2 px-3 py-4 text-sm text-muted-foreground"><SpinnerGap className="animate-spin" /> Searching your vocabulary…</div>
+                  : results.isError ? <div className="px-3 py-4 text-sm text-destructive">Couldn’t search your vocabulary. You can still create this as a new term.</div>
+                  : visibleResults.length > 0 ? visibleResults.map((term, index) => <button id={`${resultsId}-${index}`} key={term.id} type="button" role="option" aria-selected={index === activeResultIndex} className="flex w-full items-center justify-between gap-4 border-b-2 border-border px-3 py-3 text-left last:border-b-0 hover:bg-secondary focus-visible:bg-secondary focus-visible:outline-none aria-selected:bg-secondary" onMouseEnter={() => setActiveResultIndex(index)} onClick={() => choose(term)}><strong className="truncate">{term.canonicalForm}</strong><span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{term.partOfSpeech || "Unspecified"}</span></button>)
+                  : <div className="px-3 py-4"><p className="text-sm font-bold">No matching canonical term</p><p className="mt-1 text-xs text-muted-foreground">Check the spelling, or create this as a new term.</p></div>}
+              </div>
+              {!isWaitingForResults && <button type="button" className="flex w-full items-center justify-between gap-3 border-t-2 border-ink bg-background px-3 py-3 text-left text-sm font-bold hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-primary/20" onClick={() => setSearchOpen(false)}><span className="min-w-0 truncate">Create “{trimmedQuery}” as a new term</span><ArrowRight className="shrink-0" weight="bold" /></button>}
+            </div>}
+          </>}
+          {form.formState.errors.canonicalForm && <p className="text-sm font-semibold text-destructive">{form.formState.errors.canonicalForm.message}</p>}
         </div>
         <div className="space-y-2"><HelpLabel htmlFor="surfaceForm" label="form shown" help="The exact form as it appeared in this capture — for example shelled out.">Form shown</HelpLabel><Input id="surfaceForm" placeholder="shelled out" {...form.register("surfaceForm")} /></div>
         <div className="space-y-2"><HelpLabel htmlFor="partOfSpeech" label="part of speech" help="Pick the grammar role of the canonical term. Changing it after picking an existing term creates a separate entry instead.">Part of speech</HelpLabel><Select value={form.watch("partOfSpeech") || "unspecified"} onValueChange={onPartOfSpeechChange}><SelectTrigger id="partOfSpeech"><SelectValue placeholder="Not specified" /></SelectTrigger><SelectContent><SelectItem value="unspecified">Not specified</SelectItem>{partOfSpeechOptions.map(option => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select></div>

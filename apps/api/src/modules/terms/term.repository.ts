@@ -49,13 +49,21 @@ export class DrizzleTermRepository implements TermRepository {
     if (!query) {
       return this.db.select().from(terms).orderBy(asc(terms.canonicalForm)).limit(limit);
     }
-    const pattern = `%${escapeLikePattern(query)}%`;
+    const escapedQuery = escapeLikePattern(query);
+    const prefixPattern = `${escapedQuery}%`;
+    const pattern = `%${escapedQuery}%`;
     const encounterMatch = sql`exists (select 1 from ${encounters} where ${encounters.termId} = ${terms.id} and (${ilike(encounters.surfaceForm, pattern)} or ${ilike(encounters.meaningInContext, pattern)}))`;
+    const relevance = sql<number>`case
+      when ${terms.normalizedForm} = ${query} then 0
+      when ${ilike(terms.normalizedForm, prefixPattern)} or ${ilike(terms.canonicalForm, prefixPattern)} then 1
+      when ${ilike(terms.normalizedForm, pattern)} or ${ilike(terms.canonicalForm, pattern)} then 2
+      else 3
+    end`;
     return this.db
       .select()
       .from(terms)
       .where(or(ilike(terms.canonicalForm, pattern), ilike(terms.normalizedForm, pattern), encounterMatch))
-      .orderBy(asc(terms.canonicalForm))
+      .orderBy(relevance, asc(terms.canonicalForm))
       .limit(limit);
   }
 }
