@@ -114,6 +114,17 @@ describe("session page capture links", () => {
   });
 });
 
+describe("session page edit", () => {
+  test("opens the edit dialog from the detail header", async () => {
+    setupMocks();
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderSession("/sessions/session-1");
+    await screen.findByText(/captures/i);
+    await user.click(screen.getByRole("button", { name: /edit pagination session/i }));
+    expect(await screen.findByText(/Fix the name or source details/)).toBeInTheDocument();
+  });
+});
+
 describe("session page capture sort", () => {
   test("passes the sort order to the session capture list", async () => {
     setupMocks();

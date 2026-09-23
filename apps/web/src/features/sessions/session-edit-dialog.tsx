@@ -1,0 +1,85 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { PencilSimple } from "@phosphor-icons/react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { z } from "zod";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { HelpLabel } from "@/components/ui/field-help";
+import { Input } from "@/components/ui/input";
+import { emptyToNull, fromDateTimeLocalValue, toDateTimeLocalValue } from "@/lib/utils";
+import type { CaptureSession } from "@/types/api";
+import { updateSession } from "./session-api";
+
+const schema = z.object({
+  name: z.string().max(500),
+  sourceType: z.string().max(100),
+  sourceTitle: z.string().max(500),
+  sourceDetail: z.string().max(1_000),
+  sourceUrl: z.union([z.literal(""), z.url("Enter a valid URL.").max(2_000)]),
+  encounteredAt: z.string(),
+});
+type Values = z.infer<typeof schema>;
+
+function defaultsFor(session: CaptureSession): Values {
+  return {
+    name: session.name ?? "",
+    sourceType: session.sourceType ?? "",
+    sourceTitle: session.sourceTitle ?? "",
+    sourceDetail: session.sourceDetail ?? "",
+    sourceUrl: session.sourceUrl ?? "",
+    encounteredAt: session.encounteredAt ? toDateTimeLocalValue(session.encounteredAt) : "",
+  };
+}
+
+export function SessionEditDialog({ session }: { session: CaptureSession }) {
+  const [open, setOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: defaultsFor(session) });
+  const mutation = useMutation({
+    mutationFn: (values: Values) => updateSession(session.id, {
+      name: emptyToNull(values.name),
+      sourceType: emptyToNull(values.sourceType),
+      sourceTitle: emptyToNull(values.sourceTitle),
+      sourceDetail: emptyToNull(values.sourceDetail),
+      sourceUrl: emptyToNull(values.sourceUrl),
+      encounteredAt: values.encounteredAt ? fromDateTimeLocalValue(values.encounteredAt, session.encounteredAt) : null,
+    }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+        queryClient.invalidateQueries({ queryKey: ["session-detail", session.id] }),
+        queryClient.invalidateQueries({ queryKey: ["captures"] }),
+        queryClient.invalidateQueries({ queryKey: ["capture-counts"] }),
+        queryClient.invalidateQueries({ queryKey: ["stats-activity"] }),
+      ]);
+      toast.success("Session updated.");
+      setOpen(false);
+    },
+  });
+
+  const onOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (next) form.reset(defaultsFor(session));
+  };
+
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogTrigger asChild><Button variant="secondary" size="sm" aria-label={`Edit ${session.name || session.sourceTitle || "session"}`}><PencilSimple /> Edit</Button></DialogTrigger>
+    <DialogContent>
+      <DialogHeader><DialogTitle>Edit session</DialogTitle><DialogDescription>Fix the name or source details. Captures stay in this session — only the shared metadata changes.</DialogDescription></DialogHeader>
+      <form className="grid gap-5 sm:grid-cols-2" onSubmit={form.handleSubmit(values => mutation.mutate(values))}>
+        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor={`session-name-${session.id}`} label="session name" help="A short name for this session, for example the episode or chapter you worked through.">Session name</HelpLabel><Input id={`session-name-${session.id}`} {...form.register("name")} />{form.formState.errors.name && <p className="text-sm font-semibold text-destructive">{form.formState.errors.name.message}</p>}</div>
+        <div className="space-y-2"><HelpLabel htmlFor={`session-type-${session.id}`} label="source type" help="What kind of source this is — film, series, article, book, conversation, and so on.">Source type</HelpLabel><Input id={`session-type-${session.id}`} {...form.register("sourceType")} />{form.formState.errors.sourceType && <p className="text-sm font-semibold text-destructive">{form.formState.errors.sourceType.message}</p>}</div>
+        <div className="space-y-2"><HelpLabel htmlFor={`session-title-${session.id}`} label="source title" help="The title of the source, for example the series or book name.">Source title</HelpLabel><Input id={`session-title-${session.id}`} {...form.register("sourceTitle")} />{form.formState.errors.sourceTitle && <p className="text-sm font-semibold text-destructive">{form.formState.errors.sourceTitle.message}</p>}</div>
+        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor={`session-detail-${session.id}`} label="episode, chapter, or detail" help="Which part of the source this session covers.">Episode, chapter, or detail</HelpLabel><Input id={`session-detail-${session.id}`} {...form.register("sourceDetail")} />{form.formState.errors.sourceDetail && <p className="text-sm font-semibold text-destructive">{form.formState.errors.sourceDetail.message}</p>}</div>
+        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor={`session-url-${session.id}`} label="source url" help="A link back to the source, if there is one.">Source URL</HelpLabel><Input id={`session-url-${session.id}`} type="url" {...form.register("sourceUrl")} />{form.formState.errors.sourceUrl && <p className="text-sm font-semibold text-destructive">{form.formState.errors.sourceUrl.message}</p>}</div>
+        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor={`session-encountered-${session.id}`} label="encountered at" help="When this session happened, if you know it. Captures without their own date inherit this value.">Encountered at</HelpLabel><Input id={`session-encountered-${session.id}`} type="datetime-local" {...form.register("encounteredAt")} /></div>
+        {mutation.isError && <Alert className="sm:col-span-2">{mutation.error.message}</Alert>}
+        <div className="flex justify-end gap-3 sm:col-span-2"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? "Saving…" : "Save changes"}</Button></div>
+      </form>
+    </DialogContent>
+  </Dialog>;
+}
