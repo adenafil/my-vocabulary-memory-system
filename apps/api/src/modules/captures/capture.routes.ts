@@ -93,6 +93,31 @@ export function createCaptureRoutes(captureService: CaptureService) {
   );
 
   routes.get(
+    "/:captureId/image",
+    requireSession,
+    zValidator("param", captureIdSchema, (result, context) => {
+      if (!result.success) {
+        return validationErrorResponse(
+          result,
+          context as unknown as Context<{ Variables: AppVariables }>,
+        );
+      }
+    }),
+    async (context) => {
+      const image = await captureService.getImage(context.req.valid("param").captureId);
+      return new Response(Uint8Array.from(image.bytes).buffer, {
+        status: 200,
+        headers: {
+          "content-type": image.contentType,
+          "content-length": String(image.bytes.byteLength),
+          "content-disposition": `inline; filename="${image.filename}"`,
+          "cache-control": "private, max-age=60",
+        },
+      });
+    },
+  );
+
+  routes.get(
     "/:captureId",
     requireSession,
     zValidator("param", captureIdSchema, (result, context) => {

@@ -327,6 +327,133 @@ describe("capture page session navigation", () => {
   });
 });
 
+describe("capture page share image", () => {
+  function stubImageFetch() {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      blob: async () => new Blob(["image-bytes"], { type: "image/webp" }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  test("shares the image file through the system share sheet", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "share", { value: share, configurable: true });
+    const fetchMock = stubImageFetch();
+    try {
+      renderCapture("/captures/cap-inbox-2");
+      await user.click(await screen.findByRole("button", { name: /share image/i }));
+
+      await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+      expect(fetchMock).toHaveBeenCalledWith("/api/v1/captures/cap-inbox-2/image", { credentials: "include" });
+      const files = (share.mock.calls[0]?.[0] as { files: File[] }).files;
+      expect(files).toHaveLength(1);
+      expect(files[0]).toBeInstanceOf(File);
+      expect(files[0]?.name).toContain("cap-inbox-2");
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Image shared. Paste the copied prompt in your AI chat.");
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).share;
+    }
+  });
+
+  test("hides the share action for text captures", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: {
+        ...inbox2,
+        id: "cap-text-1",
+        kind: "text",
+        textContent: "Saved passage.",
+        mimeType: null,
+        byteSize: null,
+        width: null,
+        height: null,
+        imageUrl: undefined,
+      },
+    } as never);
+    renderCapture("/captures/cap-text-1");
+
+    await screen.findByText("What happened here?");
+    expect(screen.queryByRole("button", { name: /share image/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /copy ai prompt/i })).toBeInTheDocument();
+  });
+
+  test("hides the share action when the image is unavailable", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: { ...inbox2, imageUrl: undefined },
+    } as never);
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByText("What happened here?");
+    expect(screen.queryByRole("button", { name: /share image/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /copy ai prompt/i })).toBeInTheDocument();
+  });
+
+  test("downloads the image when file sharing is unsupported", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    stubImageFetch();
+    const createObjectURL = vi.fn().mockReturnValue("blob:mock-url");
+    const revokeObjectURL = vi.fn();
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = revokeObjectURL;
+    try {
+      renderCapture("/captures/cap-inbox-2");
+      await user.click(await screen.findByRole("button", { name: /share image/i }));
+
+      await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Sharing isn't supported here — the image was downloaded instead.");
+    } finally {
+      URL.createObjectURL = originalCreate;
+      // Keep a revoke function in place: the download helper revokes asynchronously after this test restores globals.
+      URL.revokeObjectURL = originalRevoke ?? revokeObjectURL;
+    }
+  });
+
+  test("keeps the form usable when the image cannot be prepared", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false,
+      json: async () => ({ error: { message: "Image is not available for this capture." } }),
+    }));
+    renderCapture("/captures/cap-inbox-2");
+
+    await user.click(await screen.findByRole("button", { name: /share image/i }));
+
+    await waitFor(() => {
+      expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Could not prepare the image. Try again.");
+    });
+    expect(await screen.findByRole("button", { name: /share image/i })).toBeInTheDocument();
+  });
+
+  test("treats a dismissed share sheet as a cancel without an error", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, "share", {
+      value: vi.fn().mockRejectedValue(new DOMException("Share canceled", "AbortError")),
+      configurable: true,
+    });
+    stubImageFetch();
+    try {
+      renderCapture("/captures/cap-inbox-2");
+      await user.click(await screen.findByRole("button", { name: /share image/i }));
+
+      await waitFor(() => expect(navigator.share).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
+      expect(await screen.findByRole("button", { name: /share image/i })).toBeInTheDocument();
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).share;
+    }
+  });
+});
+
 describe("capture page save bar", () => {
   test("preserves the original encounter instant when another field changes", async () => {
     setupMocks();

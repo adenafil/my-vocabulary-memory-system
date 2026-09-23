@@ -226,6 +226,27 @@ export class CaptureService {
     };
   }
 
+  async getImage(id: string) {
+    const capture = await this.repository.findById(id);
+    if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+    if (capture.kind !== "image" || !capture.objectKey) {
+      throw new AppError("CAPTURE_IMAGE_NOT_FOUND", "Image is not available for this capture.", 404);
+    }
+    if (!(await this.storage.exists(capture.objectKey))) {
+      throw new AppError("CAPTURE_IMAGE_NOT_FOUND", "Image is not available for this capture.", 404);
+    }
+    const stored = await this.storage.get(capture.objectKey);
+    if (stored.bytes.byteLength === 0) {
+      throw new AppError("CAPTURE_IMAGE_NOT_FOUND", "Image is not available for this capture.", 404);
+    }
+    const contentType = stored.contentType ?? capture.mimeType ?? "image/webp";
+    return {
+      bytes: stored.bytes,
+      contentType,
+      filename: `wordkeep-capture-${capture.id}.${extensionForImageContentType(contentType)}`,
+    };
+  }
+
 
   async update(id: string, input: UpdateCapture) {
     const existing = await this.repository.findById(id);
@@ -314,6 +335,14 @@ export type PublicTextCapture = PublicCaptureBase & {
 };
 
 export type PublicCapture = PublicImageCapture | PublicTextCapture;
+
+function extensionForImageContentType(contentType: string): string {
+  switch (contentType.toLowerCase().split(";")[0]?.trim()) {
+    case "image/jpeg": return "jpg";
+    case "image/png": return "png";
+    default: return "webp";
+  }
+}
 
 function toPublicCapture(capture: CaptureWithCuration): PublicCapture {
   const base = {

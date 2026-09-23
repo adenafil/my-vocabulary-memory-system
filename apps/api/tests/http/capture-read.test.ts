@@ -235,3 +235,51 @@ describe("capture read API", () => {
     expect(await invalidCursor.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
   });
 });
+
+describe("capture image download API", () => {
+  test("requires authentication", async () => {
+    expect((await app.request(`/api/v1/captures/${crypto.randomUUID()}/image`)).status).toBe(401);
+  });
+
+  test("returns the display image bytes with an inline filename", async () => {
+    const capture = addCapture();
+    storage.objects.set(capture.objectKey!, {
+      bytes: new Uint8Array([1, 2, 3, 4]),
+      metadata: { contentType: "image/webp" },
+    });
+
+    const response = await app.request(`/api/v1/captures/${capture.id}/image`, { headers: { cookie } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("image/webp");
+    expect(response.headers.get("content-disposition")).toContain(`wordkeep-capture-${capture.id}.webp`);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4]));
+  });
+
+  test("rejects unknown captures, invalid ids, and text captures", async () => {
+    expect((await app.request(`/api/v1/captures/${crypto.randomUUID()}/image`, { headers: { cookie } })).status).toBe(404);
+    expect((await app.request("/api/v1/captures/not-a-uuid/image", { headers: { cookie } })).status).toBe(400);
+
+    const text = addCapture({
+      id: "00000000-0000-4000-8000-000000000041",
+      kind: "text",
+      textContent: "Saved passage.",
+      objectKey: null,
+      thumbnailObjectKey: null,
+      mimeType: null,
+      byteSize: null,
+      contentHash: null,
+    });
+    const textResponse = await app.request(`/api/v1/captures/${text.id}/image`, { headers: { cookie } });
+    expect(textResponse.status).toBe(404);
+    expect(await textResponse.json()).toMatchObject({ error: { code: "CAPTURE_IMAGE_NOT_FOUND" } });
+  });
+
+  test("reports a missing object as an unavailable image", async () => {
+    const capture = addCapture({ id: "00000000-0000-4000-8000-000000000042" });
+    storage.objects.delete(capture.objectKey!);
+
+    const response = await app.request(`/api/v1/captures/${capture.id}/image`, { headers: { cookie } });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ error: { code: "CAPTURE_IMAGE_NOT_FOUND" } });
+  });
+});
