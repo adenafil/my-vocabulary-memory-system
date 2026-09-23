@@ -1,15 +1,19 @@
-import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import { captures, captureSessions, captureUploadBatches, mediaDeletionJobs, captureKindValues, captureStatusValues } from "../../db/schema";
 
 export type CaptureStatus = (typeof captureStatusValues)[number];
 export type CaptureKind = (typeof captureKindValues)[number];
 
+export type CaptureSort = "default" | "oldest" | "newest" | "random";
+
 export type CaptureCursor = {
   uploadedAt: Date;
   id: string;
   batchCreatedAt?: Date;
   batchPosition?: number;
+  sort?: CaptureSort;
+  seed?: string;
 };
 
 export type ListCapturesInput = {
@@ -17,6 +21,8 @@ export type ListCapturesInput = {
   limit: number;
   cursor?: CaptureCursor;
   captureSessionId?: string | null;
+  sort?: CaptureSort;
+  seed?: string;
 };
 
 export type NewCapture = {
@@ -264,12 +270,45 @@ export class DrizzleCaptureRepository implements CaptureRepository {
     // exact values the cursor carries, otherwise pages overlap or skip rows.
     const batchCreatedAtMs = sql<Date | null>`date_trunc('milliseconds', ${captureUploadBatches.createdAt})`;
     const batchPositionOrFirst = sql<number>`coalesce(${captures.batchPosition}, -1)`;
+    const sort = input.sort ?? "default";
+    const seed = input.seed;
+    const randomKey = seed !== undefined ? sql<string>`md5(${seed} || ${captures.id})` : undefined;
+    const cursorRandomKey = seed !== undefined && input.cursor ? sql<string>`md5(${seed} || ${input.cursor.id})` : undefined;
     const cursorCondition = (() => {
       if (!input.cursor) return undefined;
       const cursor = input.cursor;
+      if (sort === "random") {
+        if (!seed || !cursorRandomKey || !randomKey) return undefined;
+        return or(
+          sql`${randomKey} > ${cursorRandomKey}`,
+          and(sql`${randomKey} = ${cursorRandomKey}`, gt(captures.id, cursor.id)),
+        );
+      }
       if (input.captureSessionId) {
-        // Session order: batch captures first (batch time, position, id),
-        // then manually moved captures without a batch (upload time, id).
+        if (sort === "newest") {
+          // Session newest: loose captures first (upload time desc), then batch
+          // captures (batch time desc, position desc). Reverse of the default.
+          if (cursor.batchCreatedAt !== undefined) {
+            const position = cursor.batchPosition ?? -1;
+            return or(
+              sql`${batchCreatedAtMs} < ${cursor.batchCreatedAt}`,
+              and(sql`${batchCreatedAtMs} = ${cursor.batchCreatedAt}`, sql`${batchPositionOrFirst} < ${position}`),
+              and(sql`${batchCreatedAtMs} = ${cursor.batchCreatedAt}`, sql`${batchPositionOrFirst} = ${position}`, sql`${captures.id} < ${cursor.id}`),
+            );
+          }
+          return or(
+            and(
+              isNull(captureUploadBatches.createdAt),
+              or(
+                lt(captures.uploadedAt, cursor.uploadedAt),
+                and(eq(captures.uploadedAt, cursor.uploadedAt), lt(captures.id, cursor.id)),
+              ),
+            ),
+            isNotNull(captureUploadBatches.createdAt),
+          );
+        }
+        // Session default/oldest: batch captures first (batch time, position,
+        // id), then manually moved captures without a batch (upload time, id).
         if (cursor.batchCreatedAt !== undefined) {
           const position = cursor.batchPosition ?? -1;
           return or(
@@ -287,10 +326,31 @@ export class DrizzleCaptureRepository implements CaptureRepository {
           ),
         );
       }
+      if (sort === "oldest") {
+        return or(
+          gt(captures.uploadedAt, cursor.uploadedAt),
+          and(eq(captures.uploadedAt, cursor.uploadedAt), gt(captures.id, cursor.id)),
+        );
+      }
       return or(
         lt(captures.uploadedAt, cursor.uploadedAt),
         and(eq(captures.uploadedAt, cursor.uploadedAt), lt(captures.id, cursor.id)),
       );
+    })();
+
+    const orderBy = (() => {
+      if (sort === "random" && randomKey) return [sql`${randomKey} ASC`, asc(captures.id)];
+      if (input.captureSessionId) {
+        if (sort === "newest") {
+          return [sql`${batchCreatedAtMs} DESC NULLS FIRST`, sql`${batchPositionOrFirst} DESC`, desc(captures.uploadedAt), desc(captures.id)];
+        }
+        // Batch captures first (batch time, position), then manually moved
+        // captures without a batch (upload time). The id tie-breaker keeps
+        // every page boundary deterministic.
+        return [sql`${batchCreatedAtMs} ASC NULLS LAST`, sql`${batchPositionOrFirst} ASC`, asc(captures.uploadedAt), asc(captures.id)];
+      }
+      if (sort === "oldest") return [asc(captures.uploadedAt), asc(captures.id)];
+      return [desc(captures.uploadedAt), desc(captures.id), asc(captures.id)];
     })();
 
     const records = await this.db
@@ -307,14 +367,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
             : undefined,
         cursorCondition,
       ))
-      .orderBy(
-        ...(input.captureSessionId
-          // Batch captures first (batch time, position), then manually moved
-          // captures without a batch (upload time). The id tie-breaker keeps
-          // every page boundary deterministic.
-          ? [sql`${batchCreatedAtMs} ASC NULLS LAST`, sql`${batchPositionOrFirst} ASC`, asc(captures.uploadedAt), asc(captures.id)]
-          : [desc(captures.uploadedAt), desc(captures.id), asc(captures.id)]),
-      )
+      .orderBy(...orderBy)
       .limit(input.limit);
     return records.map(toCaptureWithOverrides);
   }

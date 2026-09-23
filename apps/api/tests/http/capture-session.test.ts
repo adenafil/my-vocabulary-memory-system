@@ -36,6 +36,22 @@ describe("Capture Session API", () => {
     const response = await app.request("/api/v1/capture-sessions", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: "{}" });
     expect(response.status).toBe(201); expect((await response.json() as { session: { name: null } }).session.name).toBeNull();
   });
+  test("reverses session capture order for newest sort", async () => {
+    const created = await app.request("/api/v1/capture-sessions", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: "{}" });
+    const { session } = await created.json() as { session: { id: string } };
+    const older = await captures.create({ id: crypto.randomUUID(), kind: "text", textContent: "older", objectKey: null, thumbnailObjectKey: null, originalFilename: null, mimeType: null, byteSize: null, width: null, height: null, contentHash: null, captureSessionId: session.id });
+    const newer = await captures.create({ id: crypto.randomUUID(), kind: "text", textContent: "newer", objectKey: null, thumbnailObjectKey: null, originalFilename: null, mimeType: null, byteSize: null, width: null, height: null, contentHash: null, captureSessionId: session.id });
+    captures.captures.set(older.id, { ...captures.captures.get(older.id)!, uploadedAt: new Date("2026-09-18T00:00:00Z"), updatedAt: new Date("2026-09-18T00:00:00Z") });
+    captures.captures.set(newer.id, { ...captures.captures.get(newer.id)!, uploadedAt: new Date("2026-09-19T00:00:00Z"), updatedAt: new Date("2026-09-19T00:00:00Z") });
+
+    const forward = await app.request(`/api/v1/capture-sessions/${session.id}/captures?limit=10`, { headers: { cookie } });
+    const forwardBody = await forward.json() as { captures: Array<{ id: string }> };
+    expect(forwardBody.captures.map(capture => capture.id)).toEqual([older.id, newer.id]);
+
+    const backward = await app.request(`/api/v1/capture-sessions/${session.id}/captures?limit=10&sort=newest`, { headers: { cookie } });
+    const backwardBody = await backward.json() as { captures: Array<{ id: string }> };
+    expect(backwardBody.captures.map(capture => capture.id)).toEqual([newer.id, older.id]);
+  });
   test("enforces the 200-file manifest limit", async () => {
     const response = await app.request("/api/v1/capture-upload-batches", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ expectedCount: 201 }) });
     expect(response.status).toBe(400);

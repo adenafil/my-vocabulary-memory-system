@@ -113,3 +113,31 @@ describe("session page capture links", () => {
     expect(link!.getAttribute("href")).not.toContain("status=");
   });
 });
+
+describe("session page capture sort", () => {
+  test("passes the sort order to the session capture list", async () => {
+    setupMocks();
+    renderSession("/sessions/session-1?sort=newest");
+    await screen.findByText(/captures/i);
+    expect(mockedList).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "session-1", sort: "newest" }));
+    const link = document.querySelector('a[id="capture-cap-1"]');
+    expect(link!.getAttribute("href")).toContain("sort=newest");
+  });
+
+  test("keeps the sort order when switching status filters", async () => {
+    setupMocks();
+    const user = (await import("@testing-library/user-event")).default.setup();
+    const { transferableAbortController } = await import("node:util");
+    vi.stubGlobal("AbortController", transferableAbortController().constructor);
+    try {
+      const router = renderSession("/sessions/session-1?sort=oldest");
+      await screen.findByText(/captures/i);
+      await user.click(screen.getByRole("tab", { name: /curated/i }));
+      await screen.findByText(/curated captures/i);
+      expect(router.state.location.search).toContain("status=curated");
+      expect(router.state.location.search).toContain("sort=oldest");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

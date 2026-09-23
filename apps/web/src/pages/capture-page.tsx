@@ -176,16 +176,21 @@ export function CapturePage() {
   const navEnabled = navFromSession || navFromInbox;
   const rawSessionStatus = params.get("status");
   const navSessionStatus: SessionNavStatus = navFromSession && rawSessionStatus && (sessionNavStatuses as readonly string[]).includes(rawSessionStatus) ? rawSessionStatus as SessionNavStatus : "all";
+  const rawNavSort = params.get("sort");
+  const navSort = rawNavSort === "oldest" || rawNavSort === "newest" || rawNavSort === "random" ? rawNavSort : "default";
+  const rawNavSeed = params.get("seed")?.trim();
+  const navSeed = navSort === "random" ? rawNavSeed || undefined : undefined;
+  const navSortSuffix = `${navSort !== "default" ? `&sort=${navSort}` : ""}${navSeed ? `&seed=${encodeURIComponent(navSeed)}` : ""}`;
   const navList = useInfiniteQuery({
-    queryKey: navFromSession ? ["captures", "session", navSessionId, navSessionStatus] : ["captures", navStatus],
+    queryKey: navFromSession ? ["captures", "session", navSessionId, navSessionStatus, navSort, navSeed ?? ""] : ["captures", navStatus, navSort, navSeed ?? ""],
     queryFn: ({ pageParam }) => navFromSession
-      ? listSessionCaptures({ sessionId: navSessionId, status: navSessionStatus, ...(pageParam ? { cursor: pageParam } : {}) })
-      : listCaptures({ status: navStatus, ...(pageParam ? { cursor: pageParam } : {}) }),
+      ? listSessionCaptures({ sessionId: navSessionId, status: navSessionStatus, sort: navSort, ...(navSeed ? { seed: navSeed } : {}), ...(pageParam ? { cursor: pageParam } : {}) })
+      : listCaptures({ status: navStatus, sort: navSort, ...(navSeed ? { seed: navSeed } : {}), ...(pageParam ? { cursor: pageParam } : {}) }),
     initialPageParam: "",
     getNextPageParam: page => page.nextCursor ?? undefined,
     enabled: navEnabled && Boolean(captureId),
   });
-  const navContextKey = navFromSession ? `session:${navSessionId}:${navSessionStatus}` : `inbox:${navStatus}`;
+  const navContextKey = navFromSession ? `session:${navSessionId}:${navSessionStatus}:${navSort}:${navSeed ?? ""}` : `inbox:${navStatus}:${navSort}:${navSeed ?? ""}`;
   const freshNavItems = uniqueCaptures(navList.data?.pages.flatMap(page => page.captures) ?? []);
   const [pinnedNav, setPinnedNav] = useState<{ key: string; items: Capture[] }>({ key: navContextKey, items: [] });
   useEffect(() => {
@@ -213,8 +218,8 @@ export function CapturePage() {
   const navItems = freshContainsCurrent ? freshNavItems : pinnedContainsCurrent ? uniqueCaptures([...pinnedNav.items, ...freshNavItems.filter(item => !pinnedNav.items.some(pinned => pinned.id === item.id))]) : freshNavItems;
   const navIndex = navItems.findIndex(item => item.id === captureId);
   const [pendingStep, setPendingStep] = useState<1 | -1 | null>(null);
-  const contextSearch = navFromSession ? `?from=session&sessionId=${navSessionId}${navSessionStatus !== "all" ? `&status=${navSessionStatus}` : ""}` : `?from=inbox&status=${navStatus}`;
-  const backTo = navFromSession ? `/sessions/${navSessionId}${navSessionStatus !== "all" ? `?status=${navSessionStatus}` : ""}` : navFromInbox && navStatus !== "inbox" ? `/inbox?status=${navStatus}` : "/inbox";
+  const contextSearch = navFromSession ? `?from=session&sessionId=${navSessionId}${navSessionStatus !== "all" ? `&status=${navSessionStatus}` : ""}${navSortSuffix}` : `?from=inbox&status=${navStatus}${navSortSuffix}`;
+  const backTo = navFromSession ? `/sessions/${navSessionId}${navSessionStatus !== "all" || navSort !== "default" || navSeed ? `?${new URLSearchParams({ ...(navSessionStatus !== "all" ? { status: navSessionStatus } : {}), ...(navSort !== "default" ? { sort: navSort } : {}), ...(navSeed ? { seed: navSeed } : {}) })}` : ""}` : navFromInbox && (navStatus !== "inbox" || navSort !== "default" || navSeed) ? `/inbox?${new URLSearchParams({ ...(navStatus !== "inbox" ? { status: navStatus } : {}), ...(navSort !== "default" ? { sort: navSort } : {}), ...(navSeed ? { seed: navSeed } : {}) })}` : "/inbox";
   const goBack = () => {
     if (typeof window !== "undefined" && typeof window.history.state?.idx === "number" && window.history.state.idx > 0) navigate(-1);
     else void navigate(backTo);

@@ -170,6 +170,25 @@ describe("capture page session navigation", () => {
     });
   });
 
+  test("keeps the sort order in session navigation and back links", async () => {
+    const mockNavigate = setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox&sort=oldest");
+
+    await screen.findByLabelText("Next capture");
+    expect(mockedSessionList).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "session-1", status: "inbox", sort: "oldest" }));
+
+    await user.click(screen.getByLabelText("Next capture"));
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox&sort=oldest");
+    });
+
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/sessions/session-1?status=inbox&sort=oldest");
+    });
+  });
+
   test("keeps origin navigation after the open capture moves out of its filter", async () => {
     const mockNavigate = vi.fn();
     mockedNavigateHook.mockReturnValue(mockNavigate as never);

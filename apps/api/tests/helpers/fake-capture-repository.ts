@@ -47,12 +47,14 @@ export class FakeCaptureRepository implements CaptureRepository {
   }
 
   async list(input: ListCapturesInput): Promise<CaptureWithCuration[]> {
-    return [...this.captures.values()]
+    const sort = input.sort ?? "default";
+    const seed = input.seed;
+    const sorted = [...this.captures.values()]
       .filter((capture) => input.status === undefined || capture.status === input.status)
       .filter((capture) => input.captureSessionId === undefined || capture.captureSessionId === input.captureSessionId)
-      .filter((capture) => !input.cursor || isAfterCursor(capture, input.cursor))
-      .sort(compareCapturesDescending)
-      .slice(0, input.limit);
+      .sort((first, second) => compareCaptures(first, second, sort, seed, Boolean(input.captureSessionId)));
+    const start = !input.cursor ? 0 : sorted.findIndex((capture) => isAfterCursor(capture, input.cursor!, sort, Boolean(input.captureSessionId), seed));
+    return sorted.slice(start < 0 ? sorted.length : start, (start < 0 ? sorted.length : start) + input.limit);
   }
 
   async findById(id: string): Promise<CaptureWithCuration | null> {
@@ -166,7 +168,92 @@ function compareCapturesDescending(first: CaptureWithCuration, second: CaptureWi
   return timeDifference || second.id.localeCompare(first.id);
 }
 
-function isAfterCursor(capture: CaptureWithCuration, cursor: CaptureCursor): boolean {
+function hashSeededRank(seed: string, id: string): number {
+  let hash = 2166136261;
+  const input = `${seed}:${id}`;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  hash += hash << 13;
+  hash ^= hash >>> 7;
+  hash += hash << 3;
+  hash ^= hash >>> 17;
+  hash += hash << 5;
+  return hash >>> 0;
+}
+
+function compareCaptures(first: CaptureWithCuration, second: CaptureWithCuration, sort: string, seed: string | undefined, isSession: boolean): number {
+  if (sort === "random" && seed) {
+    return hashSeededRank(seed, first.id) - hashSeededRank(seed, second.id) || first.id.localeCompare(second.id);
+  }
+  if (isSession) {
+    if (sort === "newest") {
+      const firstBatch = first.batchCreatedAt?.getTime() ?? Number.NEGATIVE_INFINITY;
+      const secondBatch = second.batchCreatedAt?.getTime() ?? Number.NEGATIVE_INFINITY;
+      const firstNull = first.batchCreatedAt ? 1 : 0;
+      const secondNull = second.batchCreatedAt ? 1 : 0;
+      if (firstNull !== secondNull) return firstNull - secondNull;
+      if (firstBatch !== secondBatch) return secondBatch - firstBatch;
+      const position = (second.batchPosition ?? -1) - (first.batchPosition ?? -1);
+      if (position !== 0) return position;
+      return second.uploadedAt.getTime() - first.uploadedAt.getTime() || second.id.localeCompare(first.id);
+    }
+    const firstBatch = first.batchCreatedAt?.getTime() ?? Number.POSITIVE_INFINITY;
+    const secondBatch = second.batchCreatedAt?.getTime() ?? Number.POSITIVE_INFINITY;
+    if (firstBatch !== secondBatch) return firstBatch - secondBatch;
+    const position = (first.batchPosition ?? -1) - (second.batchPosition ?? -1);
+    if (position !== 0) return position;
+    return first.uploadedAt.getTime() - second.uploadedAt.getTime() || first.id.localeCompare(second.id);
+  }
+  if (sort === "oldest") {
+    return first.uploadedAt.getTime() - second.uploadedAt.getTime() || first.id.localeCompare(second.id);
+  }
+  return compareCapturesDescending(first, second);
+}
+
+function isAfterCursor(capture: CaptureWithCuration, cursor: CaptureCursor, sort: string, isSession: boolean, seed: string | undefined): boolean {
+  if (sort === "random" && seed) {
+    const rank = hashSeededRank(seed, capture.id);
+    const cursorRank = hashSeededRank(seed, cursor.id);
+    return rank > cursorRank || (rank === cursorRank && capture.id > cursor.id);
+  }
+  if (isSession) {
+    if (sort === "newest") {
+      if (cursor.batchCreatedAt !== undefined) {
+        const captureBatch = capture.batchCreatedAt?.getTime();
+        const cursorBatch = cursor.batchCreatedAt.getTime();
+        if (capture.batchCreatedAt && captureBatch !== cursorBatch) return captureBatch! < cursorBatch;
+        if (capture.batchCreatedAt && captureBatch === cursorBatch) {
+          const position = (capture.batchPosition ?? -1) - (cursor.batchPosition ?? -1);
+          if (position !== 0) return position < 0;
+          return capture.id < cursor.id;
+        }
+        return false;
+      }
+      if (!capture.batchCreatedAt) {
+        return capture.uploadedAt < cursor.uploadedAt ||
+          (capture.uploadedAt.getTime() === cursor.uploadedAt.getTime() && capture.id < cursor.id);
+      }
+      return true;
+    }
+    if (cursor.batchCreatedAt !== undefined) {
+      const captureBatch = capture.batchCreatedAt?.getTime();
+      const cursorBatch = cursor.batchCreatedAt.getTime();
+      if (!capture.batchCreatedAt) return true;
+      if (captureBatch !== cursorBatch) return captureBatch! > cursorBatch;
+      const position = (capture.batchPosition ?? -1) - (cursor.batchPosition ?? -1);
+      if (position !== 0) return position > 0;
+      return capture.id > cursor.id;
+    }
+    if (capture.batchCreatedAt) return false;
+    return capture.uploadedAt > cursor.uploadedAt ||
+      (capture.uploadedAt.getTime() === cursor.uploadedAt.getTime() && capture.id > cursor.id);
+  }
+  if (sort === "oldest") {
+    return capture.uploadedAt > cursor.uploadedAt ||
+      (capture.uploadedAt.getTime() === cursor.uploadedAt.getTime() && capture.id > cursor.id);
+  }
   return capture.uploadedAt < cursor.uploadedAt ||
     (capture.uploadedAt.getTime() === cursor.uploadedAt.getTime() && capture.id < cursor.id);
 }

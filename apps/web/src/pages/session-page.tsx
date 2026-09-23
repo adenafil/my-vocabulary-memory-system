@@ -1,6 +1,6 @@
 import { ArrowLeft, Trash } from "@phosphor-icons/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
@@ -9,7 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { deleteCaptures, getCaptureCounts, listSessionCaptures, setCaptureSession, uniqueCaptures } from "@/features/captures/capture-api";
+import { deleteCaptures, getCaptureCounts, listSessionCaptures, setCaptureSession, uniqueCaptures, type CaptureSort } from "@/features/captures/capture-api";
+import { CaptureSortControl } from "@/features/captures/capture-sort-control";
 import { CaptureTile } from "@/features/captures/capture-tile";
 import { TextCaptureDialog } from "@/features/captures/text-capture-dialog";
 import { UploadQueue } from "@/features/captures/upload-queue";
@@ -49,26 +50,59 @@ export function SessionPage() {
   const [params, setParams] = useSearchParams();
   const rawStatus = params.get("status");
   const filter: CaptureFilter = rawStatus === "inbox" || rawStatus === "in_progress" || rawStatus === "curated" || rawStatus === "archived" ? rawStatus : "all";
+  const rawSort = params.get("sort");
+  const sort: CaptureSort = rawSort === "oldest" || rawSort === "newest" || rawSort === "random" ? rawSort : "default";
+  const rawSeed = params.get("seed")?.trim();
+  const seed = sort === "random" ? rawSeed || undefined : undefined;
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const session = useQuery({ queryKey: ["session-detail", sessionId], queryFn: () => getSession(sessionId), enabled: Boolean(sessionId) });
   const counts = useQuery({ queryKey: ["capture-counts", "session", sessionId], queryFn: () => getCaptureCounts({ captureSessionId: sessionId }), enabled: Boolean(sessionId), staleTime: 30_000 });
-  const captures = useInfiniteQuery({ queryKey: ["captures", "session", sessionId, filter], queryFn: ({ pageParam }) => listSessionCaptures({ sessionId, status: filter, ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined, enabled: Boolean(sessionId) });
+  const captures = useInfiniteQuery({ queryKey: ["captures", "session", sessionId, filter, sort, seed ?? ""], queryFn: ({ pageParam }) => listSessionCaptures({ sessionId, status: filter, sort, ...(seed ? { seed } : {}), ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined, enabled: Boolean(sessionId) });
   const refresh = async () => Promise.all([client.invalidateQueries({ queryKey: ["captures"] }), client.invalidateQueries({ queryKey: ["capture-counts"] }), client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["session-detail", sessionId] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]);
   const remove = useMutation({ mutationFn: (disposition: "detach" | "delete") => deleteSession(sessionId, disposition), onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]); toast.success("Session deleted."); await navigate("/sessions"); } });
   const bulkDelete = useMutation({ mutationFn: () => deleteCaptures(selected), onSuccess: async () => { setSelected([]); setSelecting(false); setConfirmBulkDelete(false); await refresh(); toast.success("Selected captures deleted."); } });
   const detach = useMutation({ mutationFn: () => setCaptureSession(selected, null, "preserve_current"), onSuccess: async () => { setSelected([]); setSelecting(false); await refresh(); toast.success("Selected captures detached."); } });
+  useEffect(() => {
+    if (sort === "random" && !seed && sessionId) {
+      const next = new URLSearchParams(params);
+      next.set("seed", crypto.randomUUID());
+      setParams(next, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sort, seed, sessionId]);
 
   if (session.isPending) return <main className="mx-auto max-w-7xl p-8"><Skeleton className="h-72" /></main>;
   if (session.isError) return <main className="mx-auto max-w-3xl p-8"><Alert>{session.error.message}</Alert></main>;
   const value = session.data.session;
   const items = uniqueCaptures(captures.data?.pages.flatMap(page => page.captures) ?? []);
   const toggle = (id: string) => setSelected(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
+  const withSort = (next: URLSearchParams) => {
+    if (sort !== "default") next.set("sort", sort);
+    if (sort === "random" && seed) next.set("seed", seed);
+    return next;
+  };
   const setFilter = (next: CaptureFilter) => {
     setSelected([]);
     setSelecting(false);
-    setParams(next === "all" ? {} : { status: next });
+    const params = new URLSearchParams();
+    if (next !== "all") params.set("status", next);
+    setParams(withSort(params));
+  };
+  const setSort = (next: CaptureSort) => {
+    const params = new URLSearchParams();
+    if (filter !== "all") params.set("status", filter);
+    if (next !== "default") params.set("sort", next);
+    if (next === "random") params.set("seed", crypto.randomUUID());
+    setParams(params);
+  };
+  const reshuffle = () => {
+    const params = new URLSearchParams();
+    if (filter !== "all") params.set("status", filter);
+    params.set("sort", "random");
+    params.set("seed", crypto.randomUUID());
+    setParams(params);
   };
   const countFor = (status: CaptureFilter): number | null => {
     if (!counts.data) return null;
@@ -83,7 +117,7 @@ export function SessionPage() {
       <div className="grid min-w-0 grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-end"><UploadQueue captureSessionId={sessionId} /><TextCaptureDialog captureSessionId={sessionId} /><AlertDialog><AlertDialogTrigger asChild><Button variant="destructive" className="w-full sm:w-auto"><Trash /> Delete Session</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>What should happen to the captures?</AlertDialogTitle><AlertDialogDescription>Keep them as loose captures and preserve effective source metadata, or permanently delete the Session and every capture inside it.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter className="flex-wrap"><AlertDialogCancel>Cancel</AlertDialogCancel><Button variant="secondary" onClick={() => remove.mutate("detach")}>Keep captures</Button><AlertDialogAction onClick={() => remove.mutate("delete")}>Delete everything</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></div>
     </header>
     <section className="mt-10">
-      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-2xl font-black">{CAPTURE_FILTER_LABELS[filter]} <Badge>{items.length} loaded</Badge></h2><div className="flex gap-2">{selecting && selected.length > 0 && <><Button variant="secondary" onClick={() => detach.mutate()}>Detach {selected.length}</Button><Button variant="destructive" onClick={() => setConfirmBulkDelete(true)}><Trash /> Delete {selected.length}</Button></>}<Button variant="secondary" onClick={() => { setSelecting(value => !value); setSelected([]); }}>{selecting ? "Cancel selection" : "Select"}</Button></div></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-2xl font-black">{CAPTURE_FILTER_LABELS[filter]} <Badge>{items.length} loaded</Badge></h2><div className="flex flex-wrap items-center gap-2"><CaptureSortControl sort={sort} onSortChange={setSort} onReshuffle={reshuffle} />{selecting && selected.length > 0 && <><Button variant="secondary" onClick={() => detach.mutate()}>Detach {selected.length}</Button><Button variant="destructive" onClick={() => setConfirmBulkDelete(true)}><Trash /> Delete {selected.length}</Button></>}<Button variant="secondary" onClick={() => { setSelecting(value => !value); setSelected([]); }}>{selecting ? "Cancel selection" : "Select"}</Button></div></div>
       <Tabs value={filter} onValueChange={value => setFilter(value as CaptureFilter)} className="mt-4 block">
         <TabsList className="flex w-full sm:inline-flex sm:w-auto" aria-label="Filter captures by status">
           {CAPTURE_FILTERS.map(option => {
@@ -98,7 +132,7 @@ export function SessionPage() {
             <p>{CAPTURE_FILTER_EMPTY[filter]}</p>
             {filter !== "all" && <Button variant="secondary" className="mt-5" onClick={() => setFilter("all")}>Show all captures</Button>}
           </div>
-            : <div className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} search={filter === "all" ? `?from=session&sessionId=${sessionId}` : `?from=session&sessionId=${sessionId}&status=${filter}`} onToggle={() => toggle(capture.id)} showSession={false} />)}</div>}
+            : <div className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} search={filter === "all" ? `?from=session&sessionId=${sessionId}${sort !== "default" ? `&sort=${sort}` : ""}${seed ? `&seed=${encodeURIComponent(seed)}` : ""}` : `?from=session&sessionId=${sessionId}&status=${filter}${sort !== "default" ? `&sort=${sort}` : ""}${seed ? `&seed=${encodeURIComponent(seed)}` : ""}`} onToggle={() => toggle(capture.id)} showSession={false} />)}</div>}
       {captures.hasNextPage && <Button className="mt-8" variant="secondary" disabled={captures.isFetchingNextPage} onClick={() => { if (!captures.isFetchingNextPage) void captures.fetchNextPage(); }}>{captures.isFetchingNextPage ? "Loading…" : "Load more"}</Button>}
     </section>
     <AlertDialog open={confirmBulkDelete} onOpenChange={setConfirmBulkDelete}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Permanently delete {selected.length} captures?</AlertDialogTitle><AlertDialogDescription>Their media, metadata, and linked encounters will be removed. Canonical terms remain.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={bulkDelete.isPending} onClick={() => bulkDelete.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>

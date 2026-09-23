@@ -27,7 +27,7 @@ export function createCaptureSessionRoutes(service: CaptureSessionService, captu
   routes.get("/:sessionId/captures", zValidator("param", captureSessionIdSchema), zValidator("query", sessionCaptureListSchema), async (context) => {
     await service.get(context.req.valid("param").sessionId);
     const query = context.req.valid("query");
-    return context.json(await captures.list({ ...(query.status !== "all" ? { status: query.status } : {}), limit: query.limit, captureSessionId: context.req.valid("param").sessionId, ...(query.cursor ? { cursor: query.cursor } : {}) }));
+    return context.json(await captures.list({ ...(query.status !== "all" ? { status: query.status } : {}), limit: query.limit, captureSessionId: context.req.valid("param").sessionId, ...(query.cursor ? { cursor: query.cursor } : {}), sort: query.sort, ...(query.seed ? { seed: query.seed } : {}) }));
   });
   routes.delete("/:sessionId", zValidator("param", captureSessionIdSchema), zValidator("query", deleteCaptureSessionQuerySchema), async (context) => {
     await service.delete(context.req.valid("param").sessionId, context.req.valid("query").captureDisposition);

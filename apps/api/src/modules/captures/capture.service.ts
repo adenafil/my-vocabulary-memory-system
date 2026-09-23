@@ -7,6 +7,7 @@ import { captureObjectKeys } from "../../infrastructure/storage/storage-keys";
 import { decodeCaptureCursor, encodeCaptureCursor } from "./capture-cursor";
 import type {
   CaptureRepository,
+  CaptureSort,
   CaptureStatus,
   CaptureWithCuration,
   DuplicateCapture,
@@ -164,13 +165,23 @@ export class CaptureService {
     return toPublicCapture(record);
   }
 
-  async list(input: { status?: CaptureStatus; limit: number; cursor?: string; captureSessionId?: string | null }) {
+  async list(input: { status?: CaptureStatus; limit: number; cursor?: string; captureSessionId?: string | null; sort?: CaptureSort; seed?: string }) {
+    const sort = input.sort ?? "default";
+    const seed = input.seed?.trim() ? input.seed.trim() : undefined;
+    if (sort === "random" && !seed) throw new AppError("SORT_SEED_REQUIRED", "A seed is required for random order.", 400);
     const cursor = input.cursor ? decodeCaptureCursor(input.cursor) : undefined;
+    if (cursor) {
+      const cursorSort = cursor.sort ?? "default";
+      if (cursorSort !== sort) throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [{ path: "cursor", message: "Cursor does not match the requested sort order." }]);
+      if (sort === "random" && cursor.seed !== seed) throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [{ path: "cursor", message: "Cursor does not match the requested seed." }]);
+    }
     const records = await this.repository.list({
       ...(input.status ? { status: input.status } : {}),
       limit: input.limit + 1,
       ...(cursor ? { cursor } : {}),
       ...(input.captureSessionId !== undefined ? { captureSessionId: input.captureSessionId } : {}),
+      sort,
+      ...(seed ? { seed } : {}),
     });
     const hasNextPage = records.length > input.limit;
     const page = records.slice(0, input.limit);
@@ -189,7 +200,7 @@ export class CaptureService {
     return {
       captures,
       nextCursor: hasNextPage && lastCapture
-        ? encodeCaptureCursor({ uploadedAt: lastCapture.uploadedAt, id: lastCapture.id, ...(input.captureSessionId && lastCapture.batchCreatedAt ? { batchCreatedAt: lastCapture.batchCreatedAt, ...(lastCapture.batchPosition != null ? { batchPosition: lastCapture.batchPosition } : {}) } : {}) })
+        ? encodeCaptureCursor({ uploadedAt: lastCapture.uploadedAt, id: lastCapture.id, ...(input.captureSessionId && lastCapture.batchCreatedAt ? { batchCreatedAt: lastCapture.batchCreatedAt, ...(lastCapture.batchPosition != null ? { batchPosition: lastCapture.batchPosition } : {}) } : {}), ...(sort !== "default" ? { sort } : {}), ...(seed ? { seed } : {}) })
         : null,
     };
   }

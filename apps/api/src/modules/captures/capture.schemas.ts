@@ -6,6 +6,8 @@ export const captureListQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(50).default(20),
   cursor: z.string().min(1).optional(),
   captureSessionId: z.union([z.uuid(), z.literal("none")]).optional(),
+  sort: z.enum(["default", "oldest", "newest", "random"]).default("default"),
+  seed: z.string().trim().min(1).max(100).optional(),
 });
 
 export const captureIdSchema = z.strictObject({

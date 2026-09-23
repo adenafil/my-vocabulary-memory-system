@@ -130,6 +130,60 @@ describe("capture read API", () => {
     expect(nextBody.nextCursor).toBeNull();
   });
 
+  test("lists oldest inbox captures first across pages", async () => {
+    addCapture({ id: "00000000-0000-4000-8000-000000000011", uploadedAt: new Date("2026-09-18T00:00:00Z") });
+    addCapture({ id: "00000000-0000-4000-8000-000000000012", uploadedAt: new Date("2026-09-19T00:00:00Z") });
+
+    const first = await app.request("/api/v1/captures?status=inbox&limit=1&sort=oldest", { headers: { cookie } });
+    expect(first.status).toBe(200);
+    const firstBody = await first.json() as { captures: Array<{ id: string }>; nextCursor: string | null };
+    expect(firstBody.captures[0]?.id).toBe("00000000-0000-4000-8000-000000000011");
+
+    const second = await app.request(`/api/v1/captures?status=inbox&limit=1&sort=oldest&cursor=${encodeURIComponent(firstBody.nextCursor!)}`, { headers: { cookie } });
+    const secondBody = await second.json() as { captures: Array<{ id: string }>; nextCursor: string | null };
+    expect(secondBody.captures[0]?.id).toBe("00000000-0000-4000-8000-000000000012");
+    expect(secondBody.nextCursor).toBeNull();
+  });
+
+  test("requires a seed for random order and keeps it stable across pages", async () => {
+    expect((await app.request("/api/v1/captures?status=inbox&sort=random", { headers: { cookie } })).status).toBe(400);
+
+    for (let index = 0; index < 5; index += 1) {
+      addCapture({ id: `00000000-0000-4000-8000-0000000000${21 + index}`, uploadedAt: new Date(`2026-09-${10 + index}T00:00:00Z`) });
+    }
+    const seed = "session-seed-1";
+    const walk = async () => {
+      const ids: string[] = [];
+      let cursor: string | null = null;
+      for (;;) {
+        const response = await app.request(`/api/v1/captures?status=inbox&limit=2&sort=random&seed=${seed}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { headers: { cookie } });
+        expect(response.status).toBe(200);
+        const body = await response.json() as { captures: Array<{ id: string }>; nextCursor: string | null };
+        ids.push(...body.captures.map(capture => capture.id));
+        if (!body.nextCursor) break;
+        cursor = body.nextCursor;
+      }
+      return ids;
+    };
+    const firstWalk = await walk();
+    expect(firstWalk).toHaveLength(5);
+    expect(new Set(firstWalk).size).toBe(5);
+    expect(await walk()).toEqual(firstWalk);
+  });
+
+  test("rejects a cursor that does not match the requested sort or seed", async () => {
+    addCapture({ id: "00000000-0000-4000-8000-000000000031", uploadedAt: new Date("2026-09-18T00:00:00Z") });
+    addCapture({ id: "00000000-0000-4000-8000-000000000032", uploadedAt: new Date("2026-09-19T00:00:00Z") });
+
+    const newest = await app.request("/api/v1/captures?status=inbox&limit=1&sort=newest", { headers: { cookie } });
+    const newestBody = await newest.json() as { nextCursor: string | null };
+    expect((await app.request(`/api/v1/captures?status=inbox&limit=1&sort=oldest&cursor=${encodeURIComponent(newestBody.nextCursor!)}`, { headers: { cookie } })).status).toBe(400);
+
+    const seeded = await app.request("/api/v1/captures?status=inbox&limit=1&sort=random&seed=seed-a", { headers: { cookie } });
+    const seededBody = await seeded.json() as { nextCursor: string | null };
+    expect((await app.request(`/api/v1/captures?status=inbox&limit=1&sort=random&seed=seed-b&cursor=${encodeURIComponent(seededBody.nextCursor!)}`, { headers: { cookie } })).status).toBe(400);
+  });
+
   test("returns capture detail with a temporary display URL and nullable curation fields", async () => {
     const capture = addCapture();
     const response = await app.request(`/api/v1/captures/${capture.id}`, { headers: { cookie } });

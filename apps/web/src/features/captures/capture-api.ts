@@ -1,8 +1,12 @@
 import { api } from "@/lib/api-client";
 import type { Capture, CaptureStatus } from "@/types/api";
 
-export function listCaptures(input: { status: CaptureStatus; cursor?: string; captureSessionId?: string | null }) {
+export type CaptureSort = "default" | "oldest" | "newest" | "random";
+
+export function listCaptures(input: { status: CaptureStatus; cursor?: string; captureSessionId?: string | null; sort?: CaptureSort; seed?: string }) {
   const query = new URLSearchParams({ status: input.status, limit: "20" });
+  if (input.sort && input.sort !== "default") query.set("sort", input.sort);
+  if (input.seed) query.set("seed", input.seed);
   if (input.cursor) query.set("cursor", input.cursor);
   if (input.captureSessionId !== undefined) query.set("captureSessionId", input.captureSessionId ?? "none");
   return api<{ captures: Capture[]; nextCursor: string | null }>(`/api/v1/captures?${query}`);
@@ -15,8 +19,10 @@ export function getCaptureCounts(input?: { captureSessionId?: string }) {
   return api<{ total: number; byStatus: Record<CaptureStatus, number> }>(`/api/v1/captures/counts${suffix}`);
 }
 
-export function listSessionCaptures(input: { sessionId: string; status?: CaptureStatus | "all"; cursor?: string }) {
+export function listSessionCaptures(input: { sessionId: string; status?: CaptureStatus | "all"; cursor?: string; sort?: CaptureSort; seed?: string }) {
   const query = new URLSearchParams({ status: input.status ?? "all", limit: "20" });
+  if (input.sort && input.sort !== "default") query.set("sort", input.sort);
+  if (input.seed) query.set("seed", input.seed);
   if (input.cursor) query.set("cursor", input.cursor);
   return api<{ captures: Capture[]; nextCursor: string | null }>(`/api/v1/capture-sessions/${input.sessionId}/captures?${query}`);
 }

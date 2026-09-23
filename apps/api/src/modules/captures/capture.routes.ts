@@ -28,6 +28,8 @@ export function createCaptureRoutes(captureService: CaptureService) {
         limit: query.limit,
         ...(query.cursor ? { cursor: query.cursor } : {}),
         ...(query.captureSessionId !== undefined ? { captureSessionId: query.captureSessionId === "none" ? null : query.captureSessionId } : {}),
+        sort: query.sort,
+        ...(query.seed ? { seed: query.seed } : {}),
       }));
     },
   );
