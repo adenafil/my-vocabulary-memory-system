@@ -109,7 +109,7 @@ export type StatsOverview = {
   terms: { total: number };
   encounters: { total: number };
   repeatedTerms: { twice: number; thriceOrMore: number };
-  mostFrequent: Array<{ term: Pick<Term, "id" | "canonicalForm" | "normalizedForm">; encounterCount: number; firstSeen: string | null; lastSeen: string | null }>;
+  mostFrequent: Array<{ term: Pick<Term, "id" | "canonicalForm" | "normalizedForm" | "partOfSpeech">; encounterCount: number; firstSeen: string | null; lastSeen: string | null }>;
   learned: Array<{ term: Pick<Term, "id" | "canonicalForm"> }>;
   forgotten: Array<{ term: Pick<Term, "id" | "canonicalForm"> }>;
   distinctSources: { titles: number; types: number };

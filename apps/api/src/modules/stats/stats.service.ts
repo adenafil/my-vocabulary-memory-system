@@ -94,7 +94,7 @@ export class StatsService {
         thriceOrMore: aggregates.filter((row) => row.encounterCount >= 3).length,
       },
       mostFrequent: mostFrequent.map((row) => ({
-        term: { id: row.termId, canonicalForm: row.canonicalForm, normalizedForm: row.normalizedForm },
+        term: { id: row.termId, canonicalForm: row.canonicalForm, normalizedForm: row.normalizedForm, partOfSpeech: row.partOfSpeech },
         encounterCount: row.encounterCount,
         firstSeen: row.firstSeen,
         lastSeen: row.lastSeen,

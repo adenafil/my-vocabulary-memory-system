@@ -63,7 +63,7 @@ export function StatsPage() {
         <h2 className="flex items-center gap-2 text-2xl font-black"><Eye weight="bold" /> Most frequent</h2>
         {value.mostFrequent.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No encounters yet.</p>
           : <div className="mt-4 divide-y-2 divide-border border-y-2 border-border">{value.mostFrequent.map(item => <Link key={item.term.id} to={`/terms/${item.term.id}`} className="flex items-center justify-between gap-4 py-4 hover:bg-secondary/40">
-            <div className="min-w-0"><p className="truncate font-bold">{item.term.canonicalForm}</p><p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Last {item.lastSeen ? formatDate(item.lastSeen, { dateStyle: "medium" }) : "—"}</p></div>
+            <div className="min-w-0"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><p className="truncate font-bold">{item.term.canonicalForm}</p><Badge variant={item.term.partOfSpeech ? "secondary" : "outline"}>{item.term.partOfSpeech || "Unspecified"}</Badge></div><p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Last {item.lastSeen ? formatDate(item.lastSeen, { dateStyle: "medium" }) : "—"}</p></div>
             <Badge className="shrink-0">{item.encounterCount}×</Badge>
           </Link>)}</div>}
       </div>

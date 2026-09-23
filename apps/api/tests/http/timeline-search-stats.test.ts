@@ -214,7 +214,7 @@ describe("timeline, search, and stats API", () => {
   });
 
   test("reports overview statistics with learned and forgotten terms", async () => {
-    const learned = await terms.create({ id: crypto.randomUUID(), canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: "", generalNote: null });
+    const learned = await terms.create({ id: crypto.randomUUID(), canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: "verb", generalNote: null });
     const forgotten = await terms.create({ id: crypto.randomUUID(), canonicalForm: "run into", normalizedForm: "run into", partOfSpeech: "", generalNote: null });
     const once = await seedCapture("curated", { sourceTitle: "Movie A", sourceType: "film" });
     const twice = await seedCapture("curated", { sourceTitle: "Movie A", sourceType: "film" });
@@ -231,7 +231,7 @@ describe("timeline, search, and stats API", () => {
       terms: { total: number };
       encounters: { total: number };
       repeatedTerms: { twice: number; thriceOrMore: number };
-      mostFrequent: Array<{ term: { canonicalForm: string }; encounterCount: number }>;
+      mostFrequent: Array<{ term: { canonicalForm: string; partOfSpeech: string }; encounterCount: number }>;
       learned: Array<{ term: { canonicalForm: string } }>;
       forgotten: Array<{ term: { canonicalForm: string } }>;
       distinctSources: { titles: number; types: number };
@@ -241,6 +241,8 @@ describe("timeline, search, and stats API", () => {
     expect(body.encounters).toEqual({ total: 4 });
     expect(body.repeatedTerms).toEqual({ twice: 2, thriceOrMore: 0 });
     expect(body.mostFrequent).toHaveLength(2);
+    expect(body.mostFrequent).toContainEqual(expect.objectContaining({ term: expect.objectContaining({ canonicalForm: "shell out", partOfSpeech: "verb" }) }));
+    expect(body.mostFrequent).toContainEqual(expect.objectContaining({ term: expect.objectContaining({ canonicalForm: "run into", partOfSpeech: "" }) }));
     expect(body.learned).toMatchObject([{ term: { canonicalForm: "shell out" } }]);
     expect(body.forgotten).toMatchObject([{ term: { canonicalForm: "run into" } }]);
     expect(body.distinctSources).toEqual({ titles: 2, types: 2 });
