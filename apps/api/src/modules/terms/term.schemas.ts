@@ -26,3 +26,8 @@ export const updateTermSchema = z
   .refine((input) => Object.keys(input).length > 0, {
     message: "At least one field is required.",
   });
+
+export const mergeTermSchema = z.strictObject({
+  targetTermId: z.uuid(),
+  generalNote: z.string().trim().max(10_000).nullable().optional(),
+});

@@ -1,0 +1,79 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import type { Encounter } from "@/types/api";
+import { EncounterEditDialog } from "./encounter-edit-dialog";
+import { searchTerms, updateEncounter } from "./term-api";
+
+vi.mock("./term-api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./term-api")>();
+  return { ...actual, searchTerms: vi.fn(), updateEncounter: vi.fn() };
+});
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
+
+const mockedSearchTerms = vi.mocked(searchTerms);
+const mockedUpdateEncounter = vi.mocked(updateEncounter);
+
+const encounter: Encounter = {
+  id: "encounter-1",
+  captureId: "cap-1",
+  termId: "term-baik",
+  surfaceForm: "baik",
+  meaningInContext: "good",
+  recognition: "uncertain",
+  note: null,
+  createdAt: "2026-09-19T12:00:00.000Z",
+  updatedAt: "2026-09-19T12:00:00.000Z",
+  term: { id: "term-baik", canonicalForm: "baik", normalizedForm: "baik", partOfSpeech: "adjective", generalNote: null },
+};
+
+const bailTerm = { id: "term-bail", canonicalForm: "bail", normalizedForm: "bail", partOfSpeech: "verb", generalNote: null };
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+function renderDialog() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  render(<QueryClientProvider client={queryClient}><EncounterEditDialog captureId="cap-1" encounter={encounter} /></QueryClientProvider>);
+  return queryClient;
+}
+
+describe("encounter edit dialog", () => {
+  test("saves field edits without a termId when the term is unchanged", async () => {
+    mockedUpdateEncounter.mockResolvedValue({ encounter: { id: "encounter-1" } } as never);
+    const user = userEvent.setup();
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: /edit baik/i }));
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() => expect(mockedUpdateEncounter).toHaveBeenCalledWith("encounter-1", expect.objectContaining({ surfaceForm: "baik" })));
+    expect(mockedUpdateEncounter).not.toHaveBeenCalledWith("encounter-1", expect.objectContaining({ termId: expect.anything() }));
+  });
+
+  test("moves the encounter when another term is picked", async () => {
+    mockedSearchTerms.mockResolvedValue({ terms: [bailTerm] });
+    mockedUpdateEncounter.mockResolvedValue({ encounter: { id: "encounter-1" } } as never);
+    const user = userEvent.setup();
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: /edit baik/i }));
+    expect(screen.getByTestId("selected-encounter-term")).toHaveTextContent("baik");
+    await user.click(screen.getByRole("button", { name: "Change" }));
+
+    const input = screen.getByLabelText("Term");
+    await user.clear(input);
+    await user.type(input, "ba");
+    await waitFor(() => expect(mockedSearchTerms).toHaveBeenCalledWith("ba", expect.any(AbortSignal)));
+    await screen.findByRole("option", { name: /bail/i });
+    await user.click(screen.getByRole("option", { name: /bail/i }));
+
+    expect(screen.getByTestId("selected-encounter-term")).toHaveTextContent("bail");
+    await user.click(screen.getByRole("button", { name: /move to/i }));
+    await waitFor(() => expect(mockedUpdateEncounter).toHaveBeenCalledWith("encounter-1", expect.objectContaining({ termId: "term-bail" })));
+  });
+});

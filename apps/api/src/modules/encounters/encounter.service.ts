@@ -28,9 +28,17 @@ export class EncounterService {
     return encounter;
   }
   async update(id: string, input: UpdateEncounter) {
-    const encounter = await this.repository.update(id, input);
-    if (!encounter) throw new AppError("ENCOUNTER_NOT_FOUND", "Encounter was not found.", 404);
-    return encounter;
+    if (input.termId === undefined) {
+      const encounter = await this.repository.update(id, input);
+      if (!encounter) throw new AppError("ENCOUNTER_NOT_FOUND", "Encounter was not found.", 404);
+      return encounter;
+    }
+    const current = await this.repository.findById(id);
+    if (!current) throw new AppError("ENCOUNTER_NOT_FOUND", "Encounter was not found.", 404);
+    if (!await this.terms.findById(input.termId)) throw new AppError("TERM_NOT_FOUND", "Term was not found.", 404);
+    const reassigned = await this.repository.reassign(id, { ...input, termId: input.termId });
+    if (!reassigned) throw new AppError("ENCOUNTER_NOT_FOUND", "Encounter was not found.", 404);
+    return reassigned;
   }
   async delete(id: string) {
     if (!await this.repository.delete(id)) throw new AppError("ENCOUNTER_NOT_FOUND", "Encounter was not found.", 404);

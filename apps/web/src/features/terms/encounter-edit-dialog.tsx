@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { PencilSimple } from "@phosphor-icons/react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { Check, MagnifyingGlass, PencilSimple, SpinnerGap } from "@phosphor-icons/react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -13,8 +13,8 @@ import { HelpLabel } from "@/components/ui/field-help";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { emptyToNull } from "@/lib/utils";
-import type { Encounter, Recognition } from "@/types/api";
-import { updateEncounter } from "./term-api";
+import type { Encounter, Recognition, Term } from "@/types/api";
+import { searchTerms, updateEncounter } from "./term-api";
 
 const schema = z.object({
   surfaceForm: z.string().max(200),
@@ -24,8 +24,14 @@ const schema = z.object({
 });
 type Values = z.infer<typeof schema>;
 
+const minimumSearchLength = 2;
+
 export function EncounterEditDialog({ captureId, encounter }: { captureId: string; encounter: Encounter }) {
   const [open, setOpen] = useState(false);
+  const [selectedTerm, setSelectedTerm] = useState<Term>(encounter.term);
+  const [termQuery, setTermQuery] = useState(encounter.term.canonicalForm);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [debouncedQuery, setDebouncedQuery] = useState(encounter.term.canonicalForm);
   const queryClient = useQueryClient();
   const form = useForm<Values>({
     resolver: zodResolver(schema),
@@ -36,8 +42,25 @@ export function EncounterEditDialog({ captureId, encounter }: { captureId: strin
       note: encounter.note ?? "",
     },
   });
+
+  const trimmedQuery = termQuery.trim();
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(termQuery), 250);
+    return () => window.clearTimeout(timer);
+  }, [termQuery]);
+  const results = useQuery({
+    queryKey: ["terms", debouncedQuery],
+    queryFn: ({ signal }) => searchTerms(debouncedQuery, signal),
+    enabled: open && searchOpen && debouncedQuery.trim().length >= minimumSearchLength,
+    staleTime: 60_000,
+  });
+  const visibleResults = debouncedQuery === termQuery ? (results.data?.terms ?? []) : [];
+  const isWaitingForResults = trimmedQuery.length >= minimumSearchLength && (debouncedQuery !== termQuery || results.isPending || results.isFetching);
+
+  const termChanged = selectedTerm.id !== encounter.termId;
   const mutation = useMutation({
     mutationFn: (values: Values) => updateEncounter(encounter.id, {
+      ...(termChanged ? { termId: selectedTerm.id } : {}),
       surfaceForm: emptyToNull(values.surfaceForm),
       meaningInContext: emptyToNull(values.meaningInContext),
       recognition: values.recognition === "not_assessed" ? null : values.recognition as Recognition,
@@ -47,28 +70,67 @@ export function EncounterEditDialog({ captureId, encounter }: { captureId: strin
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["capture", captureId] }),
         queryClient.invalidateQueries({ queryKey: ["term-detail"] }),
+        queryClient.invalidateQueries({ queryKey: ["term-reviews"] }),
+        queryClient.invalidateQueries({ queryKey: ["terms"] }),
+        queryClient.invalidateQueries({ queryKey: ["term-stats"] }),
+        queryClient.invalidateQueries({ queryKey: ["stats-overview"] }),
       ]);
-      toast.success("Encounter updated.");
+      toast.success(termChanged ? `Encounter moved to “${selectedTerm.canonicalForm}”.` : "Encounter updated.");
       setOpen(false);
     },
   });
 
+  const choose = (term: Term) => {
+    setSelectedTerm(term);
+    setTermQuery(term.canonicalForm);
+    setSearchOpen(false);
+  };
+
   const onOpenChange = (next: boolean) => {
     setOpen(next);
-    if (next) form.reset({ surfaceForm: encounter.surfaceForm ?? "", meaningInContext: encounter.meaningInContext ?? "", recognition: encounter.recognition ?? "not_assessed", note: encounter.note ?? "" });
+    if (next) {
+      form.reset({ surfaceForm: encounter.surfaceForm ?? "", meaningInContext: encounter.meaningInContext ?? "", recognition: encounter.recognition ?? "not_assessed", note: encounter.note ?? "" });
+      setSelectedTerm(encounter.term);
+      setTermQuery(encounter.term.canonicalForm);
+      setDebouncedQuery(encounter.term.canonicalForm);
+      setSearchOpen(false);
+    }
   };
 
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogTrigger asChild><Button variant="ghost" size="icon" aria-label={`Edit ${encounter.term.canonicalForm}`}><PencilSimple /></Button></DialogTrigger>
     <DialogContent>
-      <DialogHeader><DialogTitle>Edit encounter</DialogTitle><DialogDescription>Update how “{encounter.term.canonicalForm}” appeared in this moment. The canonical term itself stays unchanged.</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>Edit encounter</DialogTitle><DialogDescription>Update how this moment is recorded. Changing the term moves only this encounter — the canonical term itself stays unchanged.</DialogDescription></DialogHeader>
       <form className="grid gap-5 sm:grid-cols-2" onSubmit={form.handleSubmit(values => mutation.mutate(values))}>
+        <div className="space-y-2 sm:col-span-2">
+          <HelpLabel htmlFor={`term-${encounter.id}`} label="term" help="The canonical term this moment belongs to. Pick another term to fix a wrong link — only this encounter moves.">Term</HelpLabel>
+          {!searchOpen
+            ? <div className="flex min-h-14 items-center gap-3 border-2 border-primary bg-primary/10 px-3 py-2" data-testid="selected-encounter-term">
+              <span className="grid size-8 shrink-0 place-items-center bg-primary text-primary-foreground"><Check weight="bold" /></span>
+              <div className="min-w-0 flex-1"><strong className="block truncate">{selectedTerm.canonicalForm}</strong><span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{selectedTerm.partOfSpeech || "Unspecified"}</span></div>
+              <Button type="button" variant="ghost" size="sm" onClick={() => { setTermQuery(selectedTerm.canonicalForm); setSearchOpen(true); }}>Change</Button>
+            </div>
+            : <>
+              <div className="relative"><MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id={`term-${encounter.id}`} className="pl-10" autoComplete="off" placeholder="Search terms" value={termQuery} onChange={event => setTermQuery(event.target.value)} onFocus={() => setSearchOpen(true)} /></div>
+              {trimmedQuery.length >= minimumSearchLength
+                ? <div className="overflow-hidden border-2 border-ink bg-popover shadow-hard-sm">
+                  <div role="listbox" aria-label="Term matches" className="max-h-56 overflow-y-auto" aria-live="polite">
+                    {isWaitingForResults ? <div className="flex items-center gap-2 px-3 py-4 text-sm text-muted-foreground"><SpinnerGap className="animate-spin" /> Searching your vocabulary…</div>
+                      : results.isError ? <div className="px-3 py-4 text-sm text-destructive">Couldn’t search your vocabulary.</div>
+                      : visibleResults.length > 0 ? visibleResults.map(term => <button key={term.id} type="button" role="option" aria-selected={term.id === selectedTerm.id} className="flex w-full items-center justify-between gap-4 border-b-2 border-border px-3 py-3 text-left last:border-b-0 hover:bg-secondary focus-visible:bg-secondary focus-visible:outline-none aria-selected:bg-secondary" onClick={() => choose(term)}><strong className="truncate">{term.canonicalForm}</strong><span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{term.partOfSpeech || "Unspecified"}</span></button>)
+                      : <div className="px-3 py-4"><p className="text-sm font-bold">No matching term</p><p className="mt-1 text-xs text-muted-foreground">Pick an existing term, or create it from the capture first.</p></div>}
+                  </div>
+                  <button type="button" className="w-full border-t-2 border-ink bg-background px-3 py-3 text-left text-sm font-bold hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-primary/20" onClick={() => setSearchOpen(false)}>Keep “{selectedTerm.canonicalForm}”</button>
+                </div>
+                : <p className="text-xs leading-relaxed text-muted-foreground">Type at least 2 characters to search your vocabulary.</p>}
+            </>}
+        </div>
         <div className="space-y-2"><HelpLabel htmlFor={`surface-${encounter.id}`} label="form shown" help="The exact form as it appeared in this capture — for example shelled out.">Form shown</HelpLabel><Input id={`surface-${encounter.id}`} placeholder="shelled out" {...form.register("surfaceForm")} /></div>
         <div className="space-y-2"><HelpLabel label="recognition" help="How well you knew the term before looking it up. Not assessed means you skipped rating; Unknown means you rated it as not knowing.">Recognition</HelpLabel><Select value={form.watch("recognition")} onValueChange={value => form.setValue("recognition", value as Values["recognition"])}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="not_assessed">Not assessed</SelectItem><SelectItem value="unknown">Unknown</SelectItem><SelectItem value="familiar">Familiar</SelectItem><SelectItem value="uncertain">Uncertain</SelectItem><SelectItem value="known">Known</SelectItem></SelectContent></Select></div>
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor={`meaning-${encounter.id}`} label="meaning in this context" help="What the term means right here, in this specific moment — not its general dictionary meaning.">Meaning in this context</HelpLabel><Textarea id={`meaning-${encounter.id}`} {...form.register("meaningInContext")} /></div>
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor={`note-${encounter.id}`} label="encounter note" help="Anything worth remembering about this single encounter — tone, surprise, or confusion. Not the meaning itself.">Encounter note</HelpLabel><Textarea id={`note-${encounter.id}`} rows={4} {...form.register("note")} /></div>
         {mutation.isError && <Alert className="sm:col-span-2">{mutation.error.message}</Alert>}
-        <div className="flex justify-end gap-3 sm:col-span-2"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? "Saving…" : "Save changes"}</Button></div>
+        <div className="flex justify-end gap-3 sm:col-span-2"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? "Saving…" : termChanged ? `Move to “${selectedTerm.canonicalForm}”` : "Save changes"}</Button></div>
       </form>
     </DialogContent>
   </Dialog>;

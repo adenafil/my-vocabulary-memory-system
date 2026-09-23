@@ -2,47 +2,22 @@ import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { createApp } from "../../src/app";
 import { AuthService } from "../../src/modules/auth/auth.service";
 import { CaptureService } from "../../src/modules/captures/capture.service";
-import type { EncounterRecord, EncounterRepository, EncounterSortOrder, EncounterWithCapture, EncounterWithTerm, NewEncounter, UpdateEncounter } from "../../src/modules/encounters/encounter.repository";
 import { EncounterService } from "../../src/modules/encounters/encounter.service";
 import { StaticReadinessCheck } from "../../src/modules/health/health.service";
 import { SearchService } from "../../src/modules/search/search.service";
 import type { SearchHit, SearchRepository } from "../../src/modules/search/search.repository";
 import type { CaptureSessionRecord, CaptureSessionRepository } from "../../src/modules/capture-sessions/capture-session.repository";
-import type { NewTerm, TermRecord, TermRepository } from "../../src/modules/terms/term.repository";
+import type { TermRecord } from "../../src/modules/terms/term.repository";
 import { TermService } from "../../src/modules/terms/term.service";
 import { FakeAuthRepository } from "../helpers/fake-auth-repository";
 import { FakeCaptureRepository } from "../helpers/fake-capture-repository";
+import { FakeEncounterRepository } from "../helpers/fake-encounter-repository";
 import { FakeImageProcessor } from "../helpers/fake-image-processor";
 import { FakeObjectStorage } from "../helpers/fake-object-storage";
+import { FakeTermRepository } from "../helpers/fake-term-repository";
 import { testConfig } from "../helpers/test-config";
 
 const sessionId = "11111111-1111-4111-8111-111111111111";
-
-class FakeTermRepository implements TermRepository {
-  terms = new Map<string, TermRecord>();
-  async create(input: NewTerm) { const record = { ...input, partOfSpeech: input.partOfSpeech ?? "", generalNote: input.generalNote ?? null, createdAt: new Date(), updatedAt: new Date() } as TermRecord; this.terms.set(record.id, record); return record; }
-  async findById(id: string) { return this.terms.get(id) ?? null; }
-  async findByNormalizedFormAndPos(form: string, partOfSpeech: string) { return [...this.terms.values()].find(term => term.normalizedForm === form && term.partOfSpeech === partOfSpeech) ?? null; }
-  async update(id: string, input: Partial<TermRecord>) { const current = this.terms.get(id); if (!current) return null; const updated = { ...current, ...input, updatedAt: new Date() }; this.terms.set(id, updated); return updated; }
-  async search(query: string, limit: number) { return [...this.terms.values()].filter(term => term.normalizedForm.includes(query)).slice(0, limit); }
-}
-
-class FakeEncounterRepository implements EncounterRepository {
-  encounters = new Map<string, EncounterRecord>();
-  constructor(private terms: FakeTermRepository, private captures: FakeCaptureRepository) {}
-  async create(input: NewEncounter) { const record = { ...input, surfaceForm: input.surfaceForm ?? null, meaningInContext: input.meaningInContext ?? null, recognition: input.recognition ?? null, note: input.note ?? null, createdAt: new Date(), updatedAt: new Date() } as EncounterRecord; this.encounters.set(record.id, record); return record; }
-  async update(id: string, input: UpdateEncounter) { const current = this.encounters.get(id); if (!current) return null; const updated = { ...current, ...input, updatedAt: new Date() }; this.encounters.set(id, updated); return updated; }
-  async delete(id: string) { return this.encounters.delete(id); }
-  async listByCapture(captureId: string): Promise<EncounterWithTerm[]> { return [...this.encounters.values()].filter(e => e.captureId === captureId).map(e => { const term = this.terms.terms.get(e.termId)!; return { ...e, term: { id: term.id, canonicalForm: term.canonicalForm, normalizedForm: term.normalizedForm, partOfSpeech: term.partOfSpeech } }; }); }
-  async listByTerm(termId: string, order: EncounterSortOrder = "asc"): Promise<EncounterWithCapture[]> {
-    const rows = [...this.encounters.values()].filter(e => e.termId === termId).map(e => {
-      const capture = this.captures.captures.get(e.captureId)!;
-      return { ...e, capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, objectKey: capture.objectKey, thumbnailObjectKey: capture.thumbnailObjectKey, contextText: capture.contextText, translation: capture.translation, personalNote: capture.personalNote, sourceType: capture.sourceType, sourceTitle: capture.sourceTitle, sourceDetail: capture.sourceDetail, sourceUrl: capture.sourceUrl, encounteredAt: capture.encounteredAt, uploadedAt: capture.uploadedAt, curatedAt: capture.curatedAt } };
-    });
-    rows.sort((a, b) => order === "desc" ? b.createdAt.getTime() - a.createdAt.getTime() : a.createdAt.getTime() - b.createdAt.getTime());
-    return rows;
-  }
-}
 
 class FakeSearchRepository implements SearchRepository {
   constructor(private terms: FakeTermRepository, private encounters: FakeEncounterRepository, private captures: FakeCaptureRepository) {}
@@ -76,6 +51,7 @@ const captures = new FakeCaptureRepository();
 const storage = new FakeObjectStorage();
 const terms = new FakeTermRepository();
 const encounters = new FakeEncounterRepository(terms, captures);
+terms.linkedEncounters = encounters;
 const authService = new AuthService(authRepository, 3600);
 const captureService = new CaptureService(captures, storage, new FakeImageProcessor(), 60, encounters, sessionsStub);
 const termService = new TermService(terms, { encounters, captures, storage, temporaryUrlTtlSeconds: 60 });

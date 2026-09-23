@@ -5,36 +5,14 @@ import { StaticReadinessCheck } from "../../src/modules/health/health.service";
 import type { NewTermReview, TermReviewRecord } from "../../src/db/schema";
 import type { NextReviewCandidate, ReviewRepository, ReviewWithContext } from "../../src/modules/reviews/review.repository";
 import { ReviewService } from "../../src/modules/reviews/review.service";
-import type { EncounterRecord, EncounterRepository, EncounterWithCapture, EncounterWithTerm, NewEncounter, UpdateEncounter } from "../../src/modules/encounters/encounter.repository";
-import type { NewTerm, TermRecord, TermRepository } from "../../src/modules/terms/term.repository";
+import { EncounterService } from "../../src/modules/encounters/encounter.service";
+import { TermService } from "../../src/modules/terms/term.service";
 import { FakeAuthRepository } from "../helpers/fake-auth-repository";
 import { FakeCaptureRepository } from "../helpers/fake-capture-repository";
+import { FakeEncounterRepository } from "../helpers/fake-encounter-repository";
 import { FakeObjectStorage } from "../helpers/fake-object-storage";
+import { FakeTermRepository } from "../helpers/fake-term-repository";
 import { testConfig } from "../helpers/test-config";
-
-class FakeTermRepository implements TermRepository {
-  terms = new Map<string, TermRecord>();
-  async create(input: NewTerm) { const record = { ...input, partOfSpeech: input.partOfSpeech ?? "", generalNote: input.generalNote ?? null, createdAt: new Date(), updatedAt: new Date() } as TermRecord; this.terms.set(record.id, record); return record; }
-  async findById(id: string) { return this.terms.get(id) ?? null; }
-  async findByNormalizedFormAndPos(form: string, partOfSpeech: string) { return [...this.terms.values()].find(term => term.normalizedForm === form && term.partOfSpeech === partOfSpeech) ?? null; }
-  async update(id: string, input: Partial<TermRecord>) { const current = this.terms.get(id); if (!current) return null; const updated = { ...current, ...input, updatedAt: new Date() }; this.terms.set(id, updated); return updated; }
-  async search(query: string, limit: number) { return [...this.terms.values()].filter(term => term.normalizedForm.includes(query)).slice(0, limit); }
-}
-
-class FakeEncounterRepository implements EncounterRepository {
-  encounters = new Map<string, EncounterRecord>();
-  constructor(private terms: FakeTermRepository, private captures: FakeCaptureRepository) {}
-  async create(input: NewEncounter) { const record = { ...input, surfaceForm: input.surfaceForm ?? null, meaningInContext: input.meaningInContext ?? null, recognition: input.recognition ?? null, note: input.note ?? null, createdAt: new Date(), updatedAt: new Date() } as EncounterRecord; this.encounters.set(record.id, record); return record; }
-  async update(id: string, input: UpdateEncounter) { const current = this.encounters.get(id); if (!current) return null; const updated = { ...current, ...input, updatedAt: new Date() }; this.encounters.set(id, updated); return updated; }
-  async delete(id: string) { return this.encounters.delete(id); }
-  async listByCapture(captureId: string): Promise<EncounterWithTerm[]> { return [...this.encounters.values()].filter(e => e.captureId === captureId).map(e => { const term = this.terms.terms.get(e.termId)!; return { ...e, term: { id: term.id, canonicalForm: term.canonicalForm, normalizedForm: term.normalizedForm, partOfSpeech: term.partOfSpeech } }; }); }
-  async listByTerm(termId: string): Promise<EncounterWithCapture[]> {
-    return [...this.encounters.values()].filter(e => e.termId === termId).map(e => {
-      const capture = this.captures.captures.get(e.captureId)!;
-      return { ...e, capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, objectKey: capture.objectKey, thumbnailObjectKey: capture.thumbnailObjectKey, contextText: capture.contextText, translation: capture.translation, personalNote: capture.personalNote, sourceType: capture.sourceType, sourceTitle: capture.sourceTitle, sourceDetail: capture.sourceDetail, sourceUrl: capture.sourceUrl, encounteredAt: capture.encounteredAt, uploadedAt: capture.uploadedAt, curatedAt: capture.curatedAt } };
-    });
-  }
-}
 
 class FakeReviewRepository implements ReviewRepository {
   reviews: TermReviewRecord[] = [];
@@ -61,9 +39,15 @@ const captures = new FakeCaptureRepository();
 const storage = new FakeObjectStorage();
 const terms = new FakeTermRepository();
 const encounters = new FakeEncounterRepository(terms, captures);
+const reviewRepository = new FakeReviewRepository(terms, encounters, captures);
+terms.linkedEncounters = encounters;
+terms.linkedReviews = reviewRepository.reviews;
+encounters.reviewStore = reviewRepository.reviews;
 const authService = new AuthService(authRepository, testConfig.SESSION_TTL_SECONDS);
-const reviewService = new ReviewService(new FakeReviewRepository(terms, encounters, captures), terms, encounters, storage, 60);
-const app = createApp({ config: testConfig, authService, readiness: new StaticReadinessCheck(), reviewService, writeLog: () => {} });
+const reviewService = new ReviewService(reviewRepository, terms, encounters, storage, 60);
+const termService = new TermService(terms);
+const encounterService = new EncounterService(encounters, captures, terms);
+const app = createApp({ config: testConfig, authService, readiness: new StaticReadinessCheck(), reviewService, termService, encounterService, writeLog: () => {} });
 let cookie = "";
 
 beforeAll(async () => {
@@ -73,7 +57,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  captures.captures.clear(); terms.terms.clear(); encounters.encounters.clear(); storage.reset();
+  captures.captures.clear(); terms.terms.clear(); encounters.encounters.clear(); reviewRepository.reviews.length = 0; storage.reset();
 });
 
 async function seedEncounter(recognition: string | null = "uncertain") {
@@ -121,5 +105,34 @@ describe("review API", () => {
     expect((await app.request(`/api/v1/terms/${crypto.randomUUID()}/reviews`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ recognition: "known" }) })).status).toBe(404);
     expect((await app.request(`/api/v1/terms/${term.id}/reviews`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ encounterId: crypto.randomUUID(), recognition: "known" }) })).status).toBe(404);
     expect((await app.request(`/api/v1/terms/${term.id}/reviews`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ recognition: "sideways" }) })).status).toBe(400);
+  });
+
+  test("moves encounter-linked reviews when an encounter is reassigned", async () => {
+    const { term, encounter } = await seedEncounter("uncertain");
+    const target = await terms.create({ id: crypto.randomUUID(), canonicalForm: "bail", normalizedForm: "bail", partOfSpeech: "", generalNote: null });
+    await app.request(`/api/v1/terms/${term.id}/reviews`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ encounterId: encounter.id, recognition: "familiar" }) });
+    await app.request(`/api/v1/terms/${term.id}/reviews`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ recognition: "known", note: "General check-in." }) });
+
+    const moved = await app.request(`/api/v1/encounters/${encounter.id}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ termId: target.id }) });
+    expect(moved.status).toBe(200);
+
+    const oldReviews = await (await app.request(`/api/v1/terms/${term.id}/reviews`, { headers: { cookie } })).json() as { reviews: Array<{ recognition: string }> };
+    const newReviews = await (await app.request(`/api/v1/terms/${target.id}/reviews`, { headers: { cookie } })).json() as { reviews: Array<{ recognition: string }> };
+    expect(oldReviews.reviews.map(review => review.recognition)).toEqual(["known"]);
+    expect(newReviews.reviews.map(review => review.recognition)).toEqual(["familiar"]);
+  });
+
+  test("moves every review when terms are merged", async () => {
+    const { term, encounter } = await seedEncounter("uncertain");
+    const target = await terms.create({ id: crypto.randomUUID(), canonicalForm: "bail", normalizedForm: "bail", partOfSpeech: "", generalNote: null });
+    await app.request(`/api/v1/terms/${term.id}/reviews`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ encounterId: encounter.id, recognition: "familiar" }) });
+    await app.request(`/api/v1/terms/${term.id}/reviews`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ recognition: "known" }) });
+
+    const merged = await app.request(`/api/v1/terms/${term.id}/merge`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ targetTermId: target.id }) });
+    expect(merged.status).toBe(200);
+    expect(await merged.json()).toMatchObject({ movedEncounters: 1, movedReviews: 2 });
+
+    const listed = await (await app.request(`/api/v1/terms/${target.id}/reviews`, { headers: { cookie } })).json() as { reviews: Array<{ recognition: string }> };
+    expect(listed.reviews.map(review => review.recognition).sort()).toEqual(["familiar", "known"]);
   });
 });

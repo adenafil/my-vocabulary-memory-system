@@ -58,6 +58,20 @@ export class TermService {
     return updated;
   }
 
+  async merge(sourceId: string, input: { targetTermId: string; generalNote?: string | null | undefined }) {
+    if (sourceId === input.targetTermId) {
+      throw new AppError("CANNOT_MERGE_INTO_SELF", "A term cannot be merged into itself.", 400);
+    }
+    const source = await this.getById(sourceId);
+    const target = await this.getById(input.targetTermId);
+    const targetNote = target.generalNote?.trim() ? target.generalNote : null;
+    const sourceNote = source.generalNote?.trim() ? source.generalNote : null;
+    const generalNote = input.generalNote !== undefined ? input.generalNote : (targetNote ?? sourceNote);
+    const result = await this.repository.merge(source.id, target.id, generalNote);
+    if (!result) throw new AppError("TERM_NOT_FOUND", "Term was not found.", 404);
+    return result;
+  }
+
   async getDetail(id: string, order: EncounterSortOrder = "asc") {
     if (!this.detail) throw new AppError("TERM_TIMELINE_UNAVAILABLE", "Term timelines are not available.", 500);
     const term = await this.getById(id);

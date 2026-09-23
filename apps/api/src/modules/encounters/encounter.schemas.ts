@@ -15,7 +15,10 @@ export const createEncounterSchema = z.strictObject({
   ...encounterFields,
 });
 
-export const updateEncounterSchema = z.strictObject(encounterFields).refine(
+export const updateEncounterSchema = z.strictObject({
+  termId: z.uuid().optional(),
+  ...encounterFields,
+}).refine(
   (input) => Object.keys(input).length > 0,
   { message: "At least one field is required." },
 );

@@ -39,6 +39,10 @@ export function updateTerm(id: string, input: { canonicalForm?: string; partOfSp
   return api<{ term: Term }>(`/api/v1/terms/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 }
 
+export function mergeTerms(sourceId: string, input: { targetTermId: string; generalNote?: string | null }) {
+  return api<{ term: Term; movedEncounters: number; movedReviews: number }>(`/api/v1/terms/${sourceId}/merge`, { method: "POST", body: JSON.stringify(input) });
+}
+
 export function createEncounter(captureId: string, input: { termId: string; surfaceForm: string | null; meaningInContext: string | null; recognition: Recognition | null; note: string | null }) {
   return api<{ encounter: Encounter }>(`/api/v1/captures/${captureId}/encounters`, { method: "POST", body: JSON.stringify(input) });
 }
@@ -47,6 +51,6 @@ export function deleteEncounter(id: string) {
   return api<void>(`/api/v1/encounters/${id}`, { method: "DELETE" });
 }
 
-export function updateEncounter(id: string, input: { surfaceForm: string | null; meaningInContext: string | null; recognition: Recognition | null; note: string | null }) {
+export function updateEncounter(id: string, input: { termId?: string; surfaceForm: string | null; meaningInContext: string | null; recognition: Recognition | null; note: string | null }) {
   return api<{ encounter: Encounter }>(`/api/v1/encounters/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 }

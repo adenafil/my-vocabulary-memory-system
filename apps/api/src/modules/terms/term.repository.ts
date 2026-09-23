@@ -1,15 +1,18 @@
 import { and, asc, eq, ilike, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { encounters, terms } from "../../db/schema";
+import { encounters, termReviews, terms } from "../../db/schema";
 
 export type TermRecord = typeof terms.$inferSelect;
 export type NewTerm = typeof terms.$inferInsert;
+export type TermMergeResult = { term: TermRecord; movedEncounters: number; movedReviews: number };
 
 export interface TermRepository {
   create(input: NewTerm): Promise<TermRecord>;
   findById(id: string): Promise<TermRecord | null>;
   findByNormalizedFormAndPos(normalizedForm: string, partOfSpeech: string): Promise<TermRecord | null>;
   update(id: string, input: Partial<Pick<TermRecord, "canonicalForm" | "normalizedForm" | "partOfSpeech" | "generalNote">>): Promise<TermRecord | null>;
+  delete(id: string): Promise<boolean>;
+  merge(sourceId: string, targetId: string, generalNote: string | null): Promise<TermMergeResult | null>;
   search(query: string, limit: number): Promise<TermRecord[]>;
 }
 
@@ -43,6 +46,37 @@ export class DrizzleTermRepository implements TermRepository {
       .where(and(eq(terms.normalizedForm, normalizedForm), eq(terms.partOfSpeech, partOfSpeech)))
       .limit(1);
     return record ?? null;
+  }
+
+  async delete(id: string): Promise<boolean> {
+    const deleted = await this.db.delete(terms).where(eq(terms.id, id)).returning({ id: terms.id });
+    return deleted.length > 0;
+  }
+
+  async merge(sourceId: string, targetId: string, generalNote: string | null): Promise<TermMergeResult | null> {
+    return this.db.transaction(async (tx) => {
+      const [source] = await tx.select().from(terms).where(eq(terms.id, sourceId)).limit(1);
+      const [target] = await tx.select().from(terms).where(eq(terms.id, targetId)).limit(1);
+      if (!source || !target) return null;
+      const movedEncounters = await tx
+        .update(encounters)
+        .set({ termId: targetId, updatedAt: new Date() })
+        .where(eq(encounters.termId, sourceId))
+        .returning({ id: encounters.id });
+      const movedReviews = await tx
+        .update(termReviews)
+        .set({ termId: targetId })
+        .where(eq(termReviews.termId, sourceId))
+        .returning({ id: termReviews.id });
+      const [updated] = await tx
+        .update(terms)
+        .set({ generalNote, updatedAt: new Date() })
+        .where(eq(terms.id, targetId))
+        .returning();
+      if (!updated) return null;
+      await tx.delete(terms).where(eq(terms.id, sourceId));
+      return { term: updated, movedEncounters: movedEncounters.length, movedReviews: movedReviews.length };
+    });
   }
 
   async search(query: string, limit: number): Promise<TermRecord[]> {

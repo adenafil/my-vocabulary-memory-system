@@ -2,48 +2,25 @@ import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { createApp } from "../../src/app";
 import { AuthService } from "../../src/modules/auth/auth.service";
 import { CaptureService } from "../../src/modules/captures/capture.service";
-import type { EncounterRecord, EncounterRepository, EncounterSortOrder, EncounterWithCapture, EncounterWithTerm, NewEncounter, UpdateEncounter } from "../../src/modules/encounters/encounter.repository";
+import type { EncounterRecord } from "../../src/modules/encounters/encounter.repository";
 import { EncounterService } from "../../src/modules/encounters/encounter.service";
 import { StaticReadinessCheck } from "../../src/modules/health/health.service";
-import type { NewTerm, TermRecord, TermRepository } from "../../src/modules/terms/term.repository";
+import type { TermRecord } from "../../src/modules/terms/term.repository";
 import { TermService } from "../../src/modules/terms/term.service";
 import { FakeAuthRepository } from "../helpers/fake-auth-repository";
 import { FakeCaptureRepository } from "../helpers/fake-capture-repository";
+import { FakeEncounterRepository } from "../helpers/fake-encounter-repository";
 import { FakeImageProcessor } from "../helpers/fake-image-processor";
 import { FakeObjectStorage } from "../helpers/fake-object-storage";
+import { FakeTermRepository } from "../helpers/fake-term-repository";
 import { testConfig } from "../helpers/test-config";
-
-class FakeTermRepository implements TermRepository {
-  terms = new Map<string, TermRecord>();
-  async create(input: NewTerm) { const record = { ...input, partOfSpeech: input.partOfSpeech ?? "", generalNote: input.generalNote ?? null, createdAt: new Date(), updatedAt: new Date() } as TermRecord; this.terms.set(record.id, record); return record; }
-  async findById(id: string) { return this.terms.get(id) ?? null; }
-  async findByNormalizedFormAndPos(form: string, partOfSpeech: string) { return [...this.terms.values()].find(term => term.normalizedForm === form && term.partOfSpeech === partOfSpeech) ?? null; }
-  async update(id: string, input: Partial<TermRecord>) { const current = this.terms.get(id); if (!current) return null; const updated = { ...current, ...input, updatedAt: new Date() }; this.terms.set(id, updated); return updated; }
-  async search(query: string, limit: number) { return [...this.terms.values()].filter(term => term.normalizedForm.includes(query)).slice(0, limit); }
-}
-
-class FakeEncounterRepository implements EncounterRepository {
-  encounters = new Map<string, EncounterRecord>();
-  constructor(private terms: FakeTermRepository, private captures: FakeCaptureRepository) {}
-  async create(input: NewEncounter) { const record = { ...input, surfaceForm: input.surfaceForm ?? null, meaningInContext: input.meaningInContext ?? null, recognition: input.recognition ?? null, note: input.note ?? null, createdAt: new Date(), updatedAt: new Date() } as EncounterRecord; this.encounters.set(record.id, record); return record; }
-  async update(id: string, input: UpdateEncounter) { const current = this.encounters.get(id); if (!current) return null; const updated = { ...current, ...input, updatedAt: new Date() }; this.encounters.set(id, updated); return updated; }
-  async delete(id: string) { return this.encounters.delete(id); }
-  async listByCapture(captureId: string): Promise<EncounterWithTerm[]> { return [...this.encounters.values()].filter(e => e.captureId === captureId).map(e => { const term = this.terms.terms.get(e.termId)!; return { ...e, term: { id: term.id, canonicalForm: term.canonicalForm, normalizedForm: term.normalizedForm, partOfSpeech: term.partOfSpeech } }; }); }
-  async listByTerm(termId: string, order: EncounterSortOrder = "asc"): Promise<EncounterWithCapture[]> {
-    const rows = [...this.encounters.values()].filter(e => e.termId === termId).map(e => {
-      const capture = this.captures.captures.get(e.captureId)!;
-      return { ...e, capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, objectKey: capture.objectKey, thumbnailObjectKey: capture.thumbnailObjectKey, contextText: capture.contextText, translation: capture.translation, personalNote: capture.personalNote, sourceType: capture.sourceType, sourceTitle: capture.sourceTitle, sourceDetail: capture.sourceDetail, sourceUrl: capture.sourceUrl, encounteredAt: capture.encounteredAt, uploadedAt: capture.uploadedAt, curatedAt: capture.curatedAt } };
-    });
-    rows.sort((a, b) => order === "desc" ? b.createdAt.getTime() - a.createdAt.getTime() : a.createdAt.getTime() - b.createdAt.getTime());
-    return rows;
-  }
-}
 
 const authRepository = new FakeAuthRepository();
 const captures = new FakeCaptureRepository();
 const storage = new FakeObjectStorage();
 const terms = new FakeTermRepository();
 const encounters = new FakeEncounterRepository(terms, captures);
+terms.linkedEncounters = encounters;
 const authService = new AuthService(authRepository, 3600);
 const captureService = new CaptureService(captures, storage, new FakeImageProcessor(), 60, encounters);
 const termService = new TermService(terms, { encounters, captures, storage, temporaryUrlTtlSeconds: 60 });
@@ -63,6 +40,7 @@ beforeEach(async () => {
   const created = await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: "display.webp", thumbnailObjectKey: "thumb.webp", originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: "hash" });
   captureId = created.id;
   if (created.objectKey) storage.objects.set(created.objectKey, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
+  if (created.thumbnailObjectKey) storage.objects.set(created.thumbnailObjectKey, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
 });
 
 describe("curation API", () => {
@@ -134,5 +112,71 @@ describe("curation API", () => {
     expect(clash.status).toBe(409);
     expect((await app.request(`/api/v1/terms/${crypto.randomUUID()}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ generalNote: "Missing." }) })).status).toBe(404);
     expect((await app.request(`/api/v1/terms/${adjective.term.id}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({}) })).status).toBe(400);
+  });
+
+  test("reassigns one encounter to another term without touching siblings", async () => {
+    const baik = await (await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "baik", partOfSpeech: "adjective" }) })).json() as { term: TermRecord };
+    const bail = await (await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "bail", partOfSpeech: "verb" }) })).json() as { term: TermRecord };
+    const first = await (await app.request(`/api/v1/captures/${captureId}/encounters`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ termId: baik.term.id, surfaceForm: "baik" }) })).json() as { encounter: EncounterRecord };
+    await app.request(`/api/v1/captures/${captureId}/encounters`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ termId: baik.term.id, surfaceForm: "baik lagi" }) });
+
+    const moved = await app.request(`/api/v1/encounters/${first.encounter.id}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ termId: bail.term.id }) });
+    expect(moved.status).toBe(200);
+    expect(await moved.json()).toMatchObject({ encounter: { id: first.encounter.id, termId: bail.term.id, surfaceForm: "baik" } });
+
+    const baikDetail = await (await app.request(`/api/v1/terms/${baik.term.id}`, { headers: { cookie } })).json() as { encounterCount: number };
+    const bailDetail = await (await app.request(`/api/v1/terms/${bail.term.id}`, { headers: { cookie } })).json() as { encounterCount: number };
+    expect(baikDetail.encounterCount).toBe(1);
+    expect(bailDetail.encounterCount).toBe(1);
+  });
+
+  test("rejects encounter reassignment onto a missing term or encounter", async () => {
+    const baik = await (await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "baik" }) })).json() as { term: TermRecord };
+    const linked = await (await app.request(`/api/v1/captures/${captureId}/encounters`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ termId: baik.term.id }) })).json() as { encounter: EncounterRecord };
+    expect((await app.request(`/api/v1/encounters/${linked.encounter.id}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ termId: crypto.randomUUID() }) })).status).toBe(404);
+    expect((await app.request(`/api/v1/encounters/${crypto.randomUUID()}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ termId: baik.term.id }) })).status).toBe(404);
+    expect(encounters.encounters.get(linked.encounter.id)?.termId).toBe(baik.term.id);
+  });
+
+  test("merges a mistyped term into the correct term and deletes the source", async () => {
+    const baik = await (await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "baik", generalNote: "Typo source note." }) })).json() as { term: TermRecord };
+    const bail = await (await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "bail" }) })).json() as { term: TermRecord };
+    await app.request(`/api/v1/captures/${captureId}/encounters`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ termId: baik.term.id, surfaceForm: "baik" }) });
+
+    const merged = await app.request(`/api/v1/terms/${baik.term.id}/merge`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ targetTermId: bail.term.id }) });
+    expect(merged.status).toBe(200);
+    expect(await merged.json()).toMatchObject({ term: { id: bail.term.id, generalNote: "Typo source note." }, movedEncounters: 1, movedReviews: 0 });
+
+    expect((await app.request(`/api/v1/terms/${baik.term.id}`, { headers: { cookie } })).status).toBe(404);
+    const bailDetail = await (await app.request(`/api/v1/terms/${bail.term.id}`, { headers: { cookie } })).json() as { encounterCount: number; encounters: Array<{ surfaceForm: string | null }> };
+    expect(bailDetail.encounterCount).toBe(1);
+    expect(bailDetail.encounters[0]?.surfaceForm).toBe("baik");
+  });
+
+  test("keeps the target note unless an explicit merge note is given", async () => {
+    const source = await (await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "colur", generalNote: "Source note." }) })).json() as { term: TermRecord };
+    const target = await (await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "color", generalNote: "Target note." }) })).json() as { term: TermRecord };
+    const merged = await app.request(`/api/v1/terms/${source.term.id}/merge`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ targetTermId: target.term.id, generalNote: "Merged note." }) });
+    expect(await merged.json()).toMatchObject({ term: { generalNote: "Merged note." } });
+
+    const secondSource = await (await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "behavour", generalNote: "Source note." }) })).json() as { term: TermRecord };
+    const kept = await app.request(`/api/v1/terms/${secondSource.term.id}/merge`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ targetTermId: target.term.id }) });
+    expect(await kept.json()).toMatchObject({ term: { generalNote: "Merged note." } });
+  });
+
+  test("treats a blank target note as absent when resolving the merge note", async () => {
+    const source = await (await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "colur", generalNote: "Source note." }) })).json() as { term: TermRecord };
+    const target = await (await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "color", generalNote: "" }) })).json() as { term: TermRecord };
+    const merged = await app.request(`/api/v1/terms/${source.term.id}/merge`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ targetTermId: target.term.id }) });
+    expect(merged.status).toBe(200);
+    expect(await merged.json()).toMatchObject({ term: { generalNote: "Source note." } });
+  });
+
+  test("rejects invalid merges", async () => {
+    const term = await (await app.request("/api/v1/terms", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ canonicalForm: "solo" }) })).json() as { term: TermRecord };
+    expect((await app.request(`/api/v1/terms/${term.term.id}/merge`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ targetTermId: term.term.id }) })).status).toBe(400);
+    expect((await app.request(`/api/v1/terms/${term.term.id}/merge`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ targetTermId: crypto.randomUUID() }) })).status).toBe(404);
+    expect((await app.request(`/api/v1/terms/${crypto.randomUUID()}/merge`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ targetTermId: term.term.id }) })).status).toBe(404);
+    expect(terms.terms.has(term.term.id)).toBe(true);
   });
 });

@@ -1,10 +1,10 @@
 import { asc, desc, eq } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { captures, encounters, terms } from "../../db/schema";
+import { captures, encounters, termReviews, terms } from "../../db/schema";
 
 export type EncounterRecord = typeof encounters.$inferSelect;
 export type NewEncounter = typeof encounters.$inferInsert;
-export type UpdateEncounter = Partial<Pick<EncounterRecord, "surfaceForm" | "meaningInContext" | "recognition" | "note">>;
+export type UpdateEncounter = Partial<Pick<EncounterRecord, "surfaceForm" | "meaningInContext" | "recognition" | "note" | "termId">>;
 export type EncounterSortOrder = "asc" | "desc";
 
 export type EncounterWithTerm = EncounterRecord & {
@@ -22,7 +22,9 @@ export type EncounterWithCapture = EncounterRecord & {
 
 export interface EncounterRepository {
   create(input: NewEncounter): Promise<EncounterRecord>;
+  findById(id: string): Promise<EncounterRecord | null>;
   update(id: string, input: UpdateEncounter): Promise<EncounterRecord | null>;
+  reassign(id: string, input: UpdateEncounter & { termId: string }): Promise<EncounterRecord | null>;
   delete(id: string): Promise<boolean>;
   listByCapture(captureId: string): Promise<EncounterWithTerm[]>;
   listByTerm(termId: string, order?: EncounterSortOrder): Promise<EncounterWithCapture[]>;
@@ -35,9 +37,21 @@ export class DrizzleEncounterRepository implements EncounterRepository {
     if (!record) throw new Error("Encounter insert did not return the created record.");
     return record;
   }
+  async findById(id: string): Promise<EncounterRecord | null> {
+    const [record] = await this.db.select().from(encounters).where(eq(encounters.id, id)).limit(1);
+    return record ?? null;
+  }
   async update(id: string, input: UpdateEncounter): Promise<EncounterRecord | null> {
     const [record] = await this.db.update(encounters).set({ ...input, updatedAt: new Date() }).where(eq(encounters.id, id)).returning();
     return record ?? null;
+  }
+  async reassign(id: string, input: UpdateEncounter & { termId: string }): Promise<EncounterRecord | null> {
+    return this.db.transaction(async (tx) => {
+      const [updated] = await tx.update(encounters).set({ ...input, updatedAt: new Date() }).where(eq(encounters.id, id)).returning();
+      if (!updated) return null;
+      await tx.update(termReviews).set({ termId: input.termId }).where(eq(termReviews.encounterId, id));
+      return updated;
+    });
   }
   async delete(id: string): Promise<boolean> {
     const deleted = await this.db.delete(encounters).where(eq(encounters.id, id)).returning({ id: encounters.id });
