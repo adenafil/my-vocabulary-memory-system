@@ -159,7 +159,52 @@ describe("review page", () => {
     expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: [], includeRecent: false });
   });
 
-  test("ignores a save that resolves after the card was skipped", async () => {
+  test("disables skip while a review save is pending and advances once it succeeds", async () => {
+    mockedNext.mockResolvedValueOnce(imageCandidate).mockResolvedValueOnce(textCandidate);
+    let resolveSave!: (value: { review: { id: string } }) => void;
+    mockedCreate.mockImplementationOnce(() => new Promise<{ review: { id: string } }>((resolve) => { resolveSave = resolve; }) as never);
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("shell out");
+    await user.click(within(document.querySelector("article")!).getByRole("button", { name: "known" }));
+    await waitFor(() => expect(mockedCreate).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: /skip without rating/i })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent(/saving review/i);
+
+    // A disabled Skip cannot start a second candidate request.
+    await user.click(screen.getByRole("button", { name: /skip without rating/i }));
+    expect(mockedNext).toHaveBeenCalledTimes(1);
+
+    resolveSave({ review: { id: "review-1" } });
+    await screen.findByText("hat-trick");
+    expect(mockedNext).toHaveBeenCalledTimes(2);
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], includeRecent: false });
+  });
+
+  test("re-enables skip after a failed save without creating another review", async () => {
+    mockedNext.mockResolvedValueOnce(imageCandidate).mockResolvedValueOnce(textCandidate);
+    let rejectSave!: (reason: Error) => void;
+    mockedCreate.mockImplementationOnce(() => new Promise<{ review: { id: string } }>((_resolve, reject) => { rejectSave = reject; }) as never);
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("shell out");
+    await user.click(within(document.querySelector("article")!).getByRole("button", { name: "known" }));
+    await waitFor(() => expect(mockedCreate).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: /skip without rating/i })).toBeDisabled();
+
+    rejectSave(new Error("Review could not be saved."));
+    expect(await screen.findByText("Review could not be saved.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /skip without rating/i })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: /skip without rating/i }));
+    await screen.findByText("hat-trick");
+    expect(mockedCreate).toHaveBeenCalledTimes(1);
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], includeRecent: false });
+  });
+
+  test("ignores a save that resolves after filters changed during the pending save", async () => {
     mockedNext.mockResolvedValueOnce(imageCandidate).mockResolvedValueOnce(textCandidate);
     let resolveSave!: (value: { review: { id: string } }) => void;
     mockedCreate.mockImplementationOnce(() => new Promise<{ review: { id: string } }>((resolve) => { resolveSave = resolve; }) as never);
@@ -172,9 +217,13 @@ describe("review page", () => {
     await waitFor(() => expect(mockedCreate).toHaveBeenCalled());
     expect(mockedNext).toHaveBeenCalledTimes(1);
 
-    await user.click(screen.getByRole("button", { name: /skip without rating/i }));
+    await user.click(within(screen.getByRole("group", { name: "Filter by latest recognition" })).getByRole("button", { name: "familiar" }));
     await screen.findByText("hat-trick");
     expect(mockedNext).toHaveBeenCalledTimes(2);
+
+    // The pending save belongs to the previous card, so the new card stays interactive.
+    expect(screen.getByRole("button", { name: /skip without rating/i })).toBeEnabled();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
 
     resolveSave({ review: { id: "review-1" } });
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["stats-activity"] }));

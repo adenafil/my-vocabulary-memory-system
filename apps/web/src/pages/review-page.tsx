@@ -132,6 +132,8 @@ export function ReviewPage() {
     },
   });
 
+  const isSavingCurrent = save.isPending && save.variables?.termId === item?.term.id;
+
   const changeFilters = (next: Recognition[]) => {
     advanceReview(item?.term.id);
     setSelected(next);
@@ -174,9 +176,10 @@ export function ReviewPage() {
                   <Label htmlFor="review-note">Your review note (optional)</Label>
                   <Input id="review-note" placeholder="Still shaky, mix it up with…" value={note} onChange={event => setNote(event.target.value)} />
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{filters.map(value => <Button key={value} disabled={save.isPending} onClick={() => save.mutate({ termId: item.term.id, encounterId: item.encounter.id, recognition: value })}>{value}</Button>)}</div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{filters.map(value => <Button key={value} disabled={isSavingCurrent} onClick={() => save.mutate({ termId: item.term.id, encounterId: item.encounter.id, recognition: value })}>{value}</Button>)}</div>
+                {isSavingCurrent && <p role="status" className="text-sm text-muted-foreground">Saving review…</p>}
                 <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                  <Button variant="ghost" onClick={() => advanceReview()}><EyeSlash /> Skip without rating</Button>
+                  <Button variant="ghost" disabled={isSavingCurrent} onClick={() => advanceReview()}><EyeSlash /> Skip without rating</Button>
                   <Button asChild variant="secondary"><Link to={`/captures/${item.encounter.capture.id}`}>Open capture <ArrowRight weight="bold" /></Link></Button>
                 </div>
                 {save.isError && failedTermId === item?.term.id && <Alert>{save.error.message}</Alert>}
