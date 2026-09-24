@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -160,7 +161,7 @@ export function ReviewPage() {
           : !item ? <ReviewEmptyState reason={candidate.data?.reason ?? "no_rated_encounters"} onIncludeRecent={() => setIncludeRecent(true)} onClearFilters={() => changeFilters([])} />
             : <article key={item.encounter.id} className="border-2 border-ink bg-card shadow-hard">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink p-4">
-                <p className="text-2xl font-black tracking-[-0.03em]"><Link to={`/terms/${item.term.id}`} className="underline decoration-primary decoration-2 underline-offset-4 hover:bg-primary hover:text-primary-foreground">{item.term.canonicalForm}</Link></p>
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><p className="min-w-0 break-words text-2xl font-black tracking-[-0.03em]"><Link to={`/terms/${item.term.id}`} className="underline decoration-primary decoration-2 underline-offset-4 hover:bg-primary hover:text-primary-foreground">{item.term.canonicalForm}</Link></p><Badge variant={item.term.partOfSpeech ? "secondary" : "outline"}>{item.term.partOfSpeech || "Unspecified"}</Badge></div>
                 <RecognitionBadge value={item.encounter.recognition} />
               </div>
               {item.encounter.capture.kind === "text"

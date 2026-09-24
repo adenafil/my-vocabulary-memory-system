@@ -102,6 +102,57 @@ describe("review page", () => {
     expect(image!.className).not.toContain("object-cover");
   });
 
+  test("shows the term's part of speech alongside its name before reveal", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    renderReview();
+
+    await screen.findByText("shell out");
+    expect(screen.getByText("phrasal verb")).toBeInTheDocument();
+    expect(screen.queryByText("membayar")).not.toBeInTheDocument();
+  });
+
+  test("labels a term without a part of speech as Unspecified", async () => {
+    mockedNext.mockResolvedValue({
+      candidate: {
+        term: { id: "term-1", canonicalForm: "shell out", partOfSpeech: "" },
+        encounter: imageCandidate.candidate.encounter,
+      },
+      reason: null,
+    });
+    renderReview();
+
+    await screen.findByText("shell out");
+    expect(screen.getByText("Unspecified")).toBeInTheDocument();
+  });
+
+  test("distinguishes same-spelling terms by part of speech across cards", async () => {
+    const lightNoun = {
+      candidate: {
+        term: { id: "term-light-noun", canonicalForm: "light", partOfSpeech: "noun" },
+        encounter: { ...imageCandidate.candidate.encounter, id: "encounter-light-noun" },
+      },
+      reason: null,
+    };
+    const lightAdjective = {
+      candidate: {
+        term: { id: "term-light-adjective", canonicalForm: "light", partOfSpeech: "adjective" },
+        encounter: { ...textCandidate.candidate.encounter, id: "encounter-light-adjective" },
+      },
+      reason: null,
+    };
+    mockedNext.mockResolvedValueOnce(lightNoun).mockResolvedValueOnce(lightAdjective);
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("light");
+    expect(screen.getByText("noun")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /skip without rating/i }));
+    await screen.findByText("adjective");
+    expect(screen.getByText("adjective")).toBeInTheDocument();
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-light-noun"], includeRecent: false });
+  });
+
   test("ignores a candidate request abandoned by a filter change", async () => {
     let resolveFirst!: (value: ReviewNextResponse) => void;
     const firstRequest = new Promise<ReviewNextResponse>((resolve) => { resolveFirst = resolve; });
