@@ -93,7 +93,7 @@ export function SharePage() {
   const saved = items.filter(item => item.status === "saved").length;
   const failed = items.filter(item => item.status === "failed").length;
 
-  return <main className="mx-auto w-full max-w-3xl px-4 py-10 md:px-8 md:py-16">
+  return <div className="paper-grid min-h-dvh"><main className="mx-auto w-full max-w-3xl px-4 py-10 md:px-8 md:py-16">
     <p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-primary">Shared from your phone</p>
     <h1 className="mt-3 text-[clamp(2.2rem,5vw,3.6rem)] font-black leading-none tracking-[-0.04em]">Receiving screenshots</h1>
     <p className="mt-4 max-w-xl leading-relaxed text-muted-foreground">
@@ -126,5 +126,5 @@ export function SharePage() {
           </div>)}
         </section>}
     {items.length > 0 && <div className="mt-4 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] font-bold uppercase tracking-wider"><span>{items.length} files · {saved} saved · {failed} failed</span><Button asChild variant="ghost" size="sm"><Link to="/inbox">Open inbox</Link></Button></div>}
-  </main>;
+  </main></div>;
 }

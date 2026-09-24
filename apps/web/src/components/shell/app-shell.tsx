@@ -30,7 +30,7 @@ export function AppShell() {
     onError: () => toast.error("Could not end the session."),
   });
 
-  return <div className="min-h-dvh w-full min-w-0 overflow-x-clip">
+  return <div className="paper-grid min-h-dvh w-full min-w-0 overflow-x-clip">
     <header className="sticky top-0 z-30 w-full border-b-2 border-ink bg-background">
       <div className="relative flex h-16 items-center justify-between px-4 md:h-[70px] md:px-8">
         <Link to="/" className="group flex items-center gap-3 font-black tracking-[-0.035em]" aria-label="Wordkeep home">
