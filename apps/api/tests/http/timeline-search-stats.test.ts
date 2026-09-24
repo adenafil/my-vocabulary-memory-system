@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { createApp } from "../../src/app";
 import { AuthService } from "../../src/modules/auth/auth.service";
@@ -8,7 +9,7 @@ import { StaticReadinessCheck } from "../../src/modules/health/health.service";
 import { SearchService } from "../../src/modules/search/search.service";
 import type { SearchHit, SearchRepository } from "../../src/modules/search/search.repository";
 import { StatsService } from "../../src/modules/stats/stats.service";
-import type { RatedEncounter, StatsRepository, TermAggregate } from "../../src/modules/stats/stats.repository";
+import type { RatedEncounter, StatsRepository, TermAggregate, TermPageRow } from "../../src/modules/stats/stats.repository";
 import type { TermRecord } from "../../src/modules/terms/term.repository";
 import { TermService } from "../../src/modules/terms/term.service";
 import { FakeAuthRepository } from "../helpers/fake-auth-repository";
@@ -50,16 +51,94 @@ class FakeStatsRepository implements StatsRepository {
   }
   async countTerms() { return this.terms.terms.size; }
   async countEncounters() { return this.encounters.encounters.size; }
+  async getTermListRevision(): Promise<number> {
+    const termFingerprint = [...this.terms.terms.values()]
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map((term) => [term.id, term.canonicalForm, term.normalizedForm, term.partOfSpeech, term.createdAt.getTime(), term.updatedAt.getTime()]);
+    const encounterFingerprint = [...this.encounters.encounters.values()]
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map((encounter) => [encounter.id, encounter.termId, encounter.createdAt.getTime(), encounter.recognition]);
+    return Number.parseInt(createHash("sha1").update(JSON.stringify([termFingerprint, encounterFingerprint])).digest("hex").slice(0, 8), 16);
+  }
   async termAggregates(): Promise<TermAggregate[]> {
     return [...this.terms.terms.values()].map(term => {
       const related = [...this.encounters.encounters.values()].filter(e => e.termId === term.id).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
       return { termId: term.id, canonicalForm: term.canonicalForm, normalizedForm: term.normalizedForm, partOfSpeech: term.partOfSpeech, encounterCount: related.length, firstSeen: related[0]?.createdAt ?? null, lastSeen: related.at(-1)?.createdAt ?? null };
     });
   }
+  async listTermPage(input: { sort: "frequent" | "recent" | "alpha" | "random"; seed?: string; limit: number; cursor?: { termId: string; encounterCount?: number; lastSeen?: Date | null; canonicalForm?: string; partOfSpeech?: string; randomKey?: string } }): Promise<TermPageRow[]> {
+    const seed = input.seed?.trim();
+    if (input.sort === "random" && !seed) {
+      const { AppError } = await import("../../src/http/errors");
+      throw new AppError("SORT_SEED_REQUIRED", "A seed is required for random order.", 400);
+    }
+    const aggregates = await this.termAggregates();
+    const withKeys: TermPageRow[] = aggregates.map((row) => ({
+      ...row,
+      ...(input.sort === "random" && seed ? { randomKey: createHash("md5").update(seed + row.termId).digest("hex") } : {}),
+    }));
+    const sorted = [...withKeys].sort((a, b) => {
+      if (input.sort === "random") {
+        return (a.randomKey ?? "").localeCompare(b.randomKey ?? "") || a.termId.localeCompare(b.termId);
+      }
+      if (input.sort === "recent") {
+        if (a.lastSeen === null && b.lastSeen === null) {
+          return a.canonicalForm.localeCompare(b.canonicalForm) || a.partOfSpeech.localeCompare(b.partOfSpeech) || a.termId.localeCompare(b.termId);
+        }
+        if (a.lastSeen === null) return 1;
+        if (b.lastSeen === null) return -1;
+        if (a.lastSeen.getTime() !== b.lastSeen.getTime()) return b.lastSeen.getTime() - a.lastSeen.getTime();
+        return a.canonicalForm.localeCompare(b.canonicalForm) || a.partOfSpeech.localeCompare(b.partOfSpeech) || a.termId.localeCompare(b.termId);
+      }
+      if (input.sort === "alpha") {
+        return a.canonicalForm.localeCompare(b.canonicalForm) || a.partOfSpeech.localeCompare(b.partOfSpeech) || a.termId.localeCompare(b.termId);
+      }
+      return b.encounterCount - a.encounterCount || a.canonicalForm.localeCompare(b.canonicalForm) || a.partOfSpeech.localeCompare(b.partOfSpeech) || a.termId.localeCompare(b.termId);
+    });
+    const cursor = input.cursor;
+    if (!cursor) return sorted.slice(0, input.limit);
+    const after = sorted.filter((row) => {
+      if (input.sort === "frequent") {
+        if (row.encounterCount !== cursor.encounterCount) return row.encounterCount < cursor.encounterCount!;
+        if (row.canonicalForm !== cursor.canonicalForm) return row.canonicalForm > cursor.canonicalForm!;
+        if (row.partOfSpeech !== cursor.partOfSpeech) return row.partOfSpeech > cursor.partOfSpeech!;
+        return row.termId > cursor.termId;
+      }
+      if (input.sort === "recent") {
+        const cursorDate = cursor.lastSeen instanceof Date ? cursor.lastSeen : cursor.lastSeen ? new Date(cursor.lastSeen) : null;
+        if (cursorDate === null) {
+          if (row.lastSeen !== null) return false;
+          if (row.canonicalForm !== cursor.canonicalForm) return row.canonicalForm > cursor.canonicalForm!;
+          if (row.partOfSpeech !== cursor.partOfSpeech) return row.partOfSpeech > cursor.partOfSpeech!;
+          return row.termId > cursor.termId;
+        }
+        if (row.lastSeen === null) return true;
+        if (row.lastSeen.getTime() !== cursorDate.getTime()) return row.lastSeen.getTime() < cursorDate.getTime();
+        if (row.canonicalForm !== cursor.canonicalForm) return row.canonicalForm > cursor.canonicalForm!;
+        if (row.partOfSpeech !== cursor.partOfSpeech) return row.partOfSpeech > cursor.partOfSpeech!;
+        return row.termId > cursor.termId;
+      }
+      if (input.sort === "alpha") {
+        if (row.canonicalForm !== cursor.canonicalForm) return row.canonicalForm > cursor.canonicalForm!;
+        if (row.partOfSpeech !== cursor.partOfSpeech) return row.partOfSpeech > cursor.partOfSpeech!;
+        return row.termId > cursor.termId;
+      }
+      if (row.randomKey !== cursor.randomKey) return (row.randomKey ?? "") > (cursor.randomKey ?? "");
+      return row.termId > cursor.termId;
+    });
+    return after.slice(0, input.limit);
+  }
   async ratedEncounters(): Promise<RatedEncounter[]> {
     return [...this.encounters.encounters.values()]
       .filter(e => e.recognition !== null)
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+      .map(e => ({ termId: e.termId, recognition: e.recognition!, createdAt: e.createdAt, id: e.id }));
+  }
+  async ratedEncountersForTerms(termIds: string[]): Promise<RatedEncounter[]> {
+    const wanted = new Set(termIds);
+    return [...this.encounters.encounters.values()]
+      .filter(e => e.recognition !== null && wanted.has(e.termId))
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
       .map(e => ({ termId: e.termId, recognition: e.recognition!, createdAt: e.createdAt, id: e.id }));
   }
   async countDistinctSources() {
@@ -249,11 +328,20 @@ describe("timeline, search, and stats API", () => {
 
     const termsResponse = await app.request("/api/v1/stats/terms?sort=frequent&limit=1", { headers: { cookie } });
     expect(termsResponse.status).toBe(200);
-    const termsBody = await termsResponse.json() as { terms: Array<{ encounterCount: number; recognitionSequence: string[]; partOfSpeech: string }> };
+    const termsBody = await termsResponse.json() as { terms: Array<{ encounterCount: number; recognitionSequence: string[]; partOfSpeech: string }>; total: number; nextCursor: string | null };
     expect(termsBody.terms).toHaveLength(1);
     expect(termsBody.terms[0]?.encounterCount).toBe(2);
     expect(termsBody.terms[0]?.recognitionSequence.length).toBe(2);
     expect(termsBody.terms[0]).toHaveProperty("partOfSpeech");
+    expect(termsBody.total).toBe(2);
+    expect(termsBody.nextCursor).toBeTruthy();
+
+    const secondPage = await app.request(`/api/v1/stats/terms?sort=frequent&limit=1&cursor=${encodeURIComponent(termsBody.nextCursor!)}`, { headers: { cookie } });
+    expect(secondPage.status).toBe(200);
+    const secondBody = await secondPage.json() as { terms: Array<{ encounterCount: number }>; total: number; nextCursor: string | null };
+    expect(secondBody.terms).toHaveLength(1);
+    expect(secondBody.total).toBe(2);
+    expect(secondBody.nextCursor).toBeNull();
   });
 
   test("returns a stable seeded random order with part of speech labels", async () => {
@@ -267,18 +355,133 @@ describe("timeline, search, and stats API", () => {
 
     const first = await app.request("/api/v1/stats/terms?sort=random&seed=seed-one&limit=10", { headers: { cookie } });
     expect(first.status).toBe(200);
-    const firstBody = await first.json() as { terms: Array<{ termId: string; canonicalForm: string; partOfSpeech: string }> };
+    const firstBody = await first.json() as { terms: Array<{ termId: string; canonicalForm: string; partOfSpeech: string }>; total: number; nextCursor: string | null };
     expect(firstBody.terms).toHaveLength(3);
+    expect(firstBody.total).toBe(3);
+    expect(firstBody.nextCursor).toBeNull();
     expect(new Set(firstBody.terms.map(term => term.termId)).size).toBe(3);
     expect(firstBody.terms.find(term => term.termId === verb.id)?.partOfSpeech).toBe("phrasal verb");
     expect(firstBody.terms.find(term => term.termId === noun.id)?.partOfSpeech).toBe("noun");
     expect(firstBody.terms.find(term => term.termId === unlabeled.id)?.partOfSpeech).toBe("");
 
     const replay = await app.request("/api/v1/stats/terms?sort=random&seed=seed-one&limit=10", { headers: { cookie } });
-    const replayBody = await replay.json() as { terms: Array<{ termId: string }> };
+    const replayBody = await replay.json() as { terms: Array<{ termId: string }>; total: number; nextCursor: string | null };
     expect(replayBody.terms.map(term => term.termId)).toEqual(firstBody.terms.map(term => term.termId));
 
     expect((await app.request("/api/v1/stats/terms?sort=sideways", { headers: { cookie } })).status).toBe(400);
+    expect((await app.request("/api/v1/stats/terms?sort=random&limit=10", { headers: { cookie } })).status).toBe(400);
+  });
+
+  test("pages through seeded random terms without repeating rows", async () => {
+    const ids: string[] = [];
+    for (const name of ["alpha", "bravo", "charlie", "delta", "echo"]) {
+      const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: name, normalizedForm: name, partOfSpeech: "", generalNote: null });
+      ids.push(term.id);
+    }
+    const capture = await seedCapture("curated");
+    for (const id of ids) {
+      await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+    }
+
+    const first = await app.request("/api/v1/stats/terms?sort=random&seed=seed-one&limit=2", { headers: { cookie } });
+    const firstBody = await first.json() as { terms: Array<{ termId: string }>; total: number; nextCursor: string | null };
+    expect(firstBody.total).toBe(5);
+    expect(firstBody.terms).toHaveLength(2);
+    expect(firstBody.nextCursor).toBeTruthy();
+
+    const second = await app.request(`/api/v1/stats/terms?sort=random&seed=seed-one&limit=2&cursor=${encodeURIComponent(firstBody.nextCursor!)}`, { headers: { cookie } });
+    const secondBody = await second.json() as { terms: Array<{ termId: string }>; total: number; nextCursor: string | null };
+    expect(secondBody.terms).toHaveLength(2);
+
+    const third = await app.request(`/api/v1/stats/terms?sort=random&seed=seed-one&limit=2&cursor=${encodeURIComponent(secondBody.nextCursor!)}`, { headers: { cookie } });
+    const thirdBody = await third.json() as { terms: Array<{ termId: string }>; total: number; nextCursor: string | null };
+    expect(thirdBody.terms).toHaveLength(1);
+    expect(thirdBody.nextCursor).toBeNull();
+
+    const seen = [...firstBody.terms, ...secondBody.terms, ...thirdBody.terms].map(term => term.termId);
+    expect(new Set(seen).size).toBe(5);
+  });
+
+  test("includes terms without encounters in the total", async () => {
+    const lonely = await terms.create({ id: crypto.randomUUID(), canonicalForm: "lonely", normalizedForm: "lonely", partOfSpeech: "", generalNote: null });
+    const capture = await seedCapture("curated");
+    const busy = await terms.create({ id: crypto.randomUUID(), canonicalForm: "busy", normalizedForm: "busy", partOfSpeech: "", generalNote: null });
+    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: busy.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+
+    const response = await app.request("/api/v1/stats/terms?sort=alpha&limit=10", { headers: { cookie } });
+    const body = await response.json() as { terms: Array<{ termId: string; encounterCount: number }>; total: number; nextCursor: string | null };
+    expect(body.total).toBe(2);
+    expect(body.terms).toHaveLength(2);
+    expect(body.terms.find(term => term.termId === lonely.id)?.encounterCount).toBe(0);
+  });
+
+  test("rejects a cursor that does not match the sort or seed", async () => {
+    const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: "alpha", normalizedForm: "alpha", partOfSpeech: "", generalNote: null });
+    const capture = await seedCapture("curated");
+    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: term.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+    const other = await terms.create({ id: crypto.randomUUID(), canonicalForm: "bravo", normalizedForm: "bravo", partOfSpeech: "", generalNote: null });
+    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: other.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+
+    const first = await app.request("/api/v1/stats/terms?sort=alpha&limit=1", { headers: { cookie } });
+    const firstBody = await first.json() as { nextCursor: string | null };
+    expect(firstBody.nextCursor).toBeTruthy();
+    expect((await app.request(`/api/v1/stats/terms?sort=frequent&limit=1&cursor=${encodeURIComponent(firstBody.nextCursor!)}`, { headers: { cookie } })).status).toBe(400);
+    expect((await app.request("/api/v1/stats/terms?sort=alpha&limit=1&cursor=not-a-cursor", { headers: { cookie } })).status).toBe(400);
+  });
+
+  test("returns 409 when a term is added mid-pagination", async () => {
+    for (const name of ["alpha", "bravo"]) {
+      const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: name, normalizedForm: name, partOfSpeech: "", generalNote: null });
+      const capture = await seedCapture("curated");
+      await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: term.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+    }
+    const first = await app.request("/api/v1/stats/terms?sort=alpha&limit=1", { headers: { cookie } });
+    const firstBody = await first.json() as { terms: Array<{ termId: string; canonicalForm: string }>; total: number; nextCursor: string | null };
+    expect(firstBody.total).toBe(2);
+    expect(firstBody.nextCursor).toBeTruthy();
+
+    await terms.create({ id: crypto.randomUUID(), canonicalForm: "aardvark", normalizedForm: "aardvark", partOfSpeech: "", generalNote: null });
+
+    const second = await app.request(`/api/v1/stats/terms?sort=alpha&limit=1&cursor=${encodeURIComponent(firstBody.nextCursor!)}`, { headers: { cookie } });
+    expect(second.status).toBe(409);
+    const secondBody = await second.json() as { error: { code: string } };
+    expect(secondBody.error.code).toBe("TERM_LIST_CHANGED");
+
+    const fresh = await app.request("/api/v1/stats/terms?sort=alpha&limit=10", { headers: { cookie } });
+    const freshBody = await fresh.json() as { total: number };
+    expect(freshBody.total).toBe(3);
+  });
+
+  test("returns 409 when a rename moves an unseen term across an alpha cursor", async () => {
+    const alpha = await terms.create({ id: crypto.randomUUID(), canonicalForm: "alpha", normalizedForm: "alpha", partOfSpeech: "", generalNote: null });
+    await terms.create({ id: crypto.randomUUID(), canonicalForm: "bravo", normalizedForm: "bravo", partOfSpeech: "", generalNote: null });
+    const charlie = await terms.create({ id: crypto.randomUUID(), canonicalForm: "charlie", normalizedForm: "charlie", partOfSpeech: "", generalNote: null });
+    void alpha;
+    const first = await app.request("/api/v1/stats/terms?sort=alpha&limit=1", { headers: { cookie } });
+    const firstBody = await first.json() as { nextCursor: string | null };
+    expect(firstBody.nextCursor).toBeTruthy();
+
+    await terms.update(charlie.id, { canonicalForm: "aardvark", normalizedForm: "aardvark" });
+
+    const second = await app.request(`/api/v1/stats/terms?sort=alpha&limit=1&cursor=${encodeURIComponent(firstBody.nextCursor!)}`, { headers: { cookie } });
+    expect(second.status).toBe(409);
+  });
+
+  test("returns 409 when an encounter is deleted mid-pagination", async () => {
+    const one = await terms.create({ id: crypto.randomUUID(), canonicalForm: "alpha", normalizedForm: "alpha", partOfSpeech: "", generalNote: null });
+    const two = await terms.create({ id: crypto.randomUUID(), canonicalForm: "bravo", normalizedForm: "bravo", partOfSpeech: "", generalNote: null });
+    const capture = await seedCapture("curated");
+    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: one.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+    const doomed = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: two.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+
+    const first = await app.request("/api/v1/stats/terms?sort=recent&limit=1", { headers: { cookie } });
+    const firstBody = await first.json() as { nextCursor: string | null };
+    expect(firstBody.nextCursor).toBeTruthy();
+
+    await encounters.delete(doomed.id);
+
+    const second = await app.request(`/api/v1/stats/terms?sort=recent&limit=1&cursor=${encodeURIComponent(firstBody.nextCursor!)}`, { headers: { cookie } });
+    expect(second.status).toBe(409);
   });
 
   test("rejects unsupported activity ranges", async () => {

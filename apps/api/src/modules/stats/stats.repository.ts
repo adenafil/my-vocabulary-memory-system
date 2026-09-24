@@ -1,6 +1,7 @@
-import { eq, sql, type SQLWrapper } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, or, sql, type SQLWrapper } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { captures, captureSessions, encounters, termReviews, terms } from "../../db/schema";
+import { captures, captureSessions, encounters, termListState, termReviews, terms } from "../../db/schema";
+import { AppError } from "../../http/errors";
 import type { CaptureStatus } from "../captures/capture.repository";
 import type { recognitionValues } from "../../db/schema";
 
@@ -41,10 +42,26 @@ export interface StatsRepository {
   countTerms(): Promise<number>;
   countEncounters(): Promise<number>;
   termAggregates(): Promise<TermAggregate[]>;
+  getTermListRevision(): Promise<number>;
+  listTermPage(input: { sort: TermPageSort; seed?: string; limit: number; cursor?: TermPageCursor }): Promise<TermPageRow[]>;
   ratedEncounters(): Promise<RatedEncounter[]>;
+  ratedEncountersForTerms(termIds: string[]): Promise<RatedEncounter[]>;
   countDistinctSources(): Promise<{ titles: number; types: number }>;
   activityCounts(start: Date, endExclusive: Date): Promise<ActivityCounts>;
 }
+
+export type TermPageSort = "frequent" | "recent" | "alpha" | "random";
+
+export type TermPageCursor = {
+  termId: string;
+  encounterCount?: number;
+  lastSeen?: Date | null;
+  canonicalForm?: string;
+  partOfSpeech?: string;
+  randomKey?: string;
+};
+
+export type TermPageRow = TermAggregate & { randomKey?: string | null };
 
 export class DrizzleStatsRepository implements StatsRepository {
   constructor(private readonly db: Database) {}
@@ -64,6 +81,11 @@ export class DrizzleStatsRepository implements StatsRepository {
     return row?.count ?? 0;
   }
 
+  async getTermListRevision(): Promise<number> {
+    const [row] = await this.db.select({ revision: termListState.revision }).from(termListState).where(eq(termListState.id, 1)).limit(1);
+    return row?.revision ?? 0;
+  }
+
   async countEncounters(): Promise<number> {
     const [row] = await this.db.select({ count: sql<number>`count(*)::int` }).from(encounters);
     return row?.count ?? 0;
@@ -72,7 +94,7 @@ export class DrizzleStatsRepository implements StatsRepository {
   async termAggregates(): Promise<TermAggregate[]> {
     return this.db
       .select({
-        termId: encounters.termId,
+        termId: terms.id,
         canonicalForm: terms.canonicalForm,
         normalizedForm: terms.normalizedForm,
         partOfSpeech: terms.partOfSpeech,
@@ -80,9 +102,108 @@ export class DrizzleStatsRepository implements StatsRepository {
         firstSeen: sql<Date | null>`min(${encounters.createdAt})`,
         lastSeen: sql<Date | null>`max(${encounters.createdAt})`,
       })
-      .from(encounters)
-      .innerJoin(terms, sql`${terms.id} = ${encounters.termId}`)
-      .groupBy(encounters.termId, terms.canonicalForm, terms.normalizedForm, terms.partOfSpeech);
+      .from(terms)
+      .leftJoin(encounters, eq(encounters.termId, terms.id))
+      .groupBy(terms.id, terms.canonicalForm, terms.normalizedForm, terms.partOfSpeech);
+  }
+
+  async listTermPage(input: { sort: TermPageSort; seed?: string; limit: number; cursor?: TermPageCursor }): Promise<TermPageRow[]> {
+    const sort = input.sort;
+    const seed = input.seed?.trim() ? input.seed.trim() : undefined;
+    if (sort === "random" && !seed) {
+      throw new AppError("SORT_SEED_REQUIRED", "A seed is required for random order.", 400);
+    }
+    const withRandom = sort === "random";
+    // Computed selects need explicit `.as()` aliases: the outer query reads
+    // them through the `term_page` subquery.
+    // Timestamps are truncated to milliseconds so the cursor carries the exact
+    // value used for ordering; JS Dates cannot hold Postgres microsecond precision.
+    const aggregates = this.db
+      .select({
+        termId: terms.id,
+        canonicalForm: terms.canonicalForm,
+        normalizedForm: terms.normalizedForm,
+        partOfSpeech: terms.partOfSpeech,
+        encounterCount: sql<number>`count(${encounters.id})::int`.as("encounterCount"),
+        firstSeen: sql<Date | null>`date_trunc('milliseconds', min(${encounters.createdAt}))`.as("firstSeen"),
+        lastSeen: sql<Date | null>`date_trunc('milliseconds', max(${encounters.createdAt}))`.as("lastSeen"),
+        randomKey: withRandom && seed ? sql<string>`md5(concat(${seed}, ${terms.id}))`.as("randomKey") : sql<string | null>`null`.as("randomKey"),
+      })
+      .from(terms)
+      .leftJoin(encounters, eq(encounters.termId, terms.id))
+      .groupBy(terms.id, terms.canonicalForm, terms.normalizedForm, terms.partOfSpeech)
+      .as("term_page");
+
+    const cursor = input.cursor;
+    const cursorCondition = (() => {
+      if (!cursor) return undefined;
+      if (sort === "frequent") {
+        const encounterCount = cursor.encounterCount;
+        const canonicalForm = cursor.canonicalForm;
+        const partOfSpeech = cursor.partOfSpeech;
+        if (encounterCount === undefined || canonicalForm === undefined || partOfSpeech === undefined) return undefined;
+        return or(
+          lt(aggregates.encounterCount, encounterCount),
+          and(eq(aggregates.encounterCount, encounterCount), gt(aggregates.canonicalForm, canonicalForm)),
+          and(eq(aggregates.encounterCount, encounterCount), eq(aggregates.canonicalForm, canonicalForm), gt(aggregates.partOfSpeech, partOfSpeech)),
+          and(eq(aggregates.encounterCount, encounterCount), eq(aggregates.canonicalForm, canonicalForm), eq(aggregates.partOfSpeech, partOfSpeech), gt(aggregates.termId, cursor.termId)),
+        );
+      }
+      if (sort === "recent") {
+        const lastSeen = cursor.lastSeen !== undefined ? cursor.lastSeen : undefined;
+        const canonicalForm = cursor.canonicalForm;
+        const partOfSpeech = cursor.partOfSpeech;
+        if (lastSeen === undefined || canonicalForm === undefined || partOfSpeech === undefined) return undefined;
+        if (lastSeen === null) {
+          return and(
+            isNull(aggregates.lastSeen),
+            or(
+              gt(aggregates.canonicalForm, canonicalForm),
+              and(eq(aggregates.canonicalForm, canonicalForm), gt(aggregates.partOfSpeech, partOfSpeech)),
+              and(eq(aggregates.canonicalForm, canonicalForm), eq(aggregates.partOfSpeech, partOfSpeech), gt(aggregates.termId, cursor.termId)),
+            ),
+          );
+        }
+        return or(
+          lt(aggregates.lastSeen, lastSeen),
+          and(eq(aggregates.lastSeen, lastSeen), gt(aggregates.canonicalForm, canonicalForm)),
+          and(eq(aggregates.lastSeen, lastSeen), eq(aggregates.canonicalForm, canonicalForm), gt(aggregates.partOfSpeech, partOfSpeech)),
+          and(eq(aggregates.lastSeen, lastSeen), eq(aggregates.canonicalForm, canonicalForm), eq(aggregates.partOfSpeech, partOfSpeech), gt(aggregates.termId, cursor.termId)),
+          isNull(aggregates.lastSeen),
+        );
+      }
+      if (sort === "alpha") {
+        const canonicalForm = cursor.canonicalForm;
+        const partOfSpeech = cursor.partOfSpeech;
+        if (canonicalForm === undefined || partOfSpeech === undefined) return undefined;
+        return or(
+          gt(aggregates.canonicalForm, canonicalForm),
+          and(eq(aggregates.canonicalForm, canonicalForm), gt(aggregates.partOfSpeech, partOfSpeech)),
+          and(eq(aggregates.canonicalForm, canonicalForm), eq(aggregates.partOfSpeech, partOfSpeech), gt(aggregates.termId, cursor.termId)),
+        );
+      }
+      const randomKey = cursor.randomKey;
+      if (!randomKey) return undefined;
+      return or(
+        gt(aggregates.randomKey, randomKey),
+        and(eq(aggregates.randomKey, randomKey), gt(aggregates.termId, cursor.termId)),
+      );
+    })();
+
+    const orderBy = (() => {
+      if (sort === "recent") {
+        return [sql`${aggregates.lastSeen} DESC NULLS LAST`, asc(aggregates.canonicalForm), asc(aggregates.partOfSpeech), asc(aggregates.termId)];
+      }
+      if (sort === "alpha") {
+        return [asc(aggregates.canonicalForm), asc(aggregates.partOfSpeech), asc(aggregates.termId)];
+      }
+      if (sort === "random") {
+        return [asc(aggregates.randomKey), asc(aggregates.termId)];
+      }
+      return [sql`${aggregates.encounterCount} DESC`, asc(aggregates.canonicalForm), asc(aggregates.partOfSpeech), asc(aggregates.termId)];
+    })();
+
+    return this.db.select().from(aggregates).where(cursorCondition).orderBy(...orderBy).limit(input.limit);
   }
 
   async ratedEncounters(): Promise<RatedEncounter[]> {
@@ -95,6 +216,21 @@ export class DrizzleStatsRepository implements StatsRepository {
       })
       .from(encounters)
       .where(sql`${encounters.recognition} is not null`)
+      .orderBy(encounters.createdAt, encounters.id);
+    return rows.flatMap((row) => row.recognition ? [{ termId: row.termId, recognition: row.recognition, createdAt: row.createdAt, id: row.id }] : []);
+  }
+
+  async ratedEncountersForTerms(termIds: string[]): Promise<RatedEncounter[]> {
+    if (termIds.length === 0) return [];
+    const rows = await this.db
+      .select({
+        termId: encounters.termId,
+        recognition: encounters.recognition,
+        createdAt: encounters.createdAt,
+        id: encounters.id,
+      })
+      .from(encounters)
+      .where(and(isNotNull(encounters.recognition), inArray(encounters.termId, termIds)))
       .orderBy(encounters.createdAt, encounters.id);
     return rows.flatMap((row) => row.recognition ? [{ termId: row.termId, recognition: row.recognition, createdAt: row.createdAt, id: row.id }] : []);
   }

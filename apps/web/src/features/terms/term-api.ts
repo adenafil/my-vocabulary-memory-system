@@ -1,5 +1,5 @@
 import { api } from "@/lib/api-client";
-import type { Encounter, Recognition, SearchHit, StatsActivity, StatsOverview, Term, TermDetail, TermStat } from "@/types/api";
+import type { Encounter, Recognition, SearchHit, StatsActivity, StatsOverview, Term, TermDetail, TermStat, TermStatsResponse } from "@/types/api";
 
 export function searchTerms(query: string, signal?: AbortSignal) {
   const parameters = new URLSearchParams({ query, limit: "8" });
@@ -8,10 +8,16 @@ export function searchTerms(query: string, signal?: AbortSignal) {
 
 export type TermStatSort = "frequent" | "recent" | "alpha" | "random";
 
-export function listTermStats(sort: TermStatSort, limit = 50, seed?: string) {
-  const parameters = new URLSearchParams({ sort, limit: String(limit) });
-  if (sort === "random" && seed?.trim()) parameters.set("seed", seed.trim());
-  return api<{ terms: TermStat[] }>(`/api/v1/stats/terms?${parameters}`);
+export function listTermStats(input: { sort: TermStatSort; limit?: number; seed?: string; cursor?: string }) {
+  const limit = input.limit ?? 50;
+  const parameters = new URLSearchParams({ sort: input.sort, limit: String(limit) });
+  if (input.sort === "random" && input.seed?.trim()) parameters.set("seed", input.seed.trim());
+  if (input.cursor) parameters.set("cursor", input.cursor);
+  return api<TermStatsResponse>(`/api/v1/stats/terms?${parameters}`);
+}
+
+export function uniqueTermStats<T extends { termId: string }>(items: T[]): T[] {
+  return [...new Map(items.map((item) => [item.termId, item])).values()];
 }
 
 export function getTermDetail(id: string, order: "asc" | "desc" = "asc") {

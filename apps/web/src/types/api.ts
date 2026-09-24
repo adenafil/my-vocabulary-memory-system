@@ -112,6 +112,12 @@ export type TermStat = {
   recognitionSequence: Array<Recognition>;
 };
 
+export type TermStatsResponse = {
+  terms: TermStat[];
+  total: number;
+  nextCursor: string | null;
+};
+
 export type StatsOverview = {
   captures: { total: number; byStatus: Record<CaptureStatus, number> };
   terms: { total: number };

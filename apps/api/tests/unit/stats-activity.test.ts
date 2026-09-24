@@ -9,7 +9,10 @@ function createRepository(counts: ActivityCounts): StatsRepository {
     countTerms: async () => 0,
     countEncounters: async () => 0,
     termAggregates: async () => [],
+    getTermListRevision: async () => 0,
+    listTermPage: async () => [],
     ratedEncounters: async () => [],
+    ratedEncountersForTerms: async () => [],
     countDistinctSources: async () => ({ titles: 0, types: 0 }),
     activityCounts: async () => counts,
   };

@@ -19,7 +19,12 @@ export function createStatsRoutes(service: StatsService) {
     if (!result.success) return validationErrorResponse(result, context as never);
   }), async (context) => {
     const query = context.req.valid("query");
-    return context.json({ terms: await service.terms(query.sort, query.limit, query.seed) });
+    return context.json(await service.terms({
+      sort: query.sort,
+      limit: query.limit,
+      ...(query.seed ? { seed: query.seed } : {}),
+      ...(query.cursor ? { cursor: query.cursor } : {}),
+    }));
   });
   return routes;
 }

@@ -1,13 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { transferableAbortController } from "node:util";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { TermsPage } from "./terms-page";
-import { searchEncounters } from "@/features/terms/term-api";
+import { listTermStats, searchEncounters } from "@/features/terms/term-api";
 
 vi.mock("@/features/terms/term-api", () => ({
-  listTermStats: vi.fn(async () => ({ terms: [] })),
+  listTermStats: vi.fn(async () => ({ terms: [], total: 0, nextCursor: null })),
   searchEncounters: vi.fn(async () => ({
     encounters: [
       {
@@ -32,7 +33,21 @@ vi.mock("@/features/terms/term-api", () => ({
       },
     ],
   })),
+  uniqueTermStats: (items: Array<{ termId: string }>) => [...new Map(items.map((item) => [item.termId, item])).values()],
 }));
+
+function termRow(termId: string, canonicalForm: string) {
+  return {
+    termId,
+    canonicalForm,
+    normalizedForm: canonicalForm.toLowerCase(),
+    partOfSpeech: "",
+    encounterCount: 1,
+    firstSeen: null,
+    lastSeen: null,
+    recognitionSequence: [],
+  };
+}
 
 afterEach(() => {
   cleanup();
@@ -84,5 +99,73 @@ describe("terms page search", () => {
 
     await waitFor(() => expect(screen.getByLabelText("Search encounters")).toHaveValue("second"));
     expect(await screen.findByText("Matches for “second”")).toBeInTheDocument();
+  });
+});
+
+describe("terms page pagination", () => {
+  test("shows the server total and loads the next page without losing the first", async () => {
+    vi.mocked(listTermStats)
+      .mockResolvedValueOnce({ terms: [termRow("a", "alpha"), termRow("b", "bravo")], total: 3, nextCursor: "cursor-one" })
+      .mockResolvedValueOnce({ terms: [termRow("c", "charlie")], total: 3, nextCursor: null });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/terms", Component: TermsPage }], { initialEntries: ["/terms"] });
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+
+    expect(await screen.findByText("alpha")).toBeInTheDocument();
+    expect(await screen.findByText("Showing 2 of 3 terms")).toBeInTheDocument();
+    expect(vi.mocked(listTermStats)).toHaveBeenCalledWith(expect.objectContaining({ sort: "frequent", limit: 40 }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Load more terms" }));
+    expect(await screen.findByText("charlie")).toBeInTheDocument();
+    expect(await screen.findByText("Showing 3 of 3 terms")).toBeInTheDocument();
+    expect(screen.getByText("alpha")).toBeInTheDocument();
+    expect(vi.mocked(listTermStats)).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: "cursor-one" }));
+    expect(screen.queryByRole("button", { name: "Load more terms" })).not.toBeInTheDocument();
+  });
+
+  test("keeps the random seed across pages", async () => {
+    vi.mocked(listTermStats).mockResolvedValue({ terms: [termRow("a", "alpha")], total: 1, nextCursor: null });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/terms", Component: TermsPage }], { initialEntries: ["/terms?sort=random&seed=seed-one"] });
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+
+    await screen.findByText("alpha");
+    expect(vi.mocked(listTermStats)).toHaveBeenCalledWith(expect.objectContaining({ sort: "random", seed: "seed-one", limit: 40 }));
+  });
+
+  test("keeps loaded terms and offers a retry when the next page fails", async () => {
+    vi.mocked(listTermStats)
+      .mockResolvedValueOnce({ terms: [termRow("a", "alpha")], total: 2, nextCursor: "cursor-one" })
+      .mockRejectedValueOnce(new Error("Network down"));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/terms", Component: TermsPage }], { initialEntries: ["/terms"] });
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+
+    expect(await screen.findByText("alpha")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Load more terms" }));
+    expect(await screen.findByText("Network down")).toBeInTheDocument();
+    expect(screen.getByText("alpha")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  test("offers a refresh that restarts the list when the collection changed mid-pagination", async () => {
+    const { ApiError } = await import("@/lib/api-client");
+    vi.mocked(listTermStats)
+      .mockResolvedValueOnce({ terms: [termRow("a", "alpha")], total: 2, nextCursor: "cursor-one" })
+      .mockRejectedValueOnce(new ApiError(409, "TERM_LIST_CHANGED", "The terms list changed while paging."))
+      .mockResolvedValueOnce({ terms: [termRow("a", "alpha"), termRow("b", "bravo")], total: 2, nextCursor: null });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/terms", Component: TermsPage }], { initialEntries: ["/terms"] });
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+
+    expect(await screen.findByText("alpha")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Load more terms" }));
+    expect(await screen.findByText("The terms list changed while you were browsing. Refresh to see the latest.")).toBeInTheDocument();
+    expect(screen.getByText("alpha")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Refresh list" }));
+    expect(await screen.findByText("bravo")).toBeInTheDocument();
+    expect(vi.mocked(listTermStats).mock.calls.at(-1)?.[0]).not.toHaveProperty("cursor");
+    expect(screen.queryByRole("button", { name: "Refresh list" })).not.toBeInTheDocument();
   });
 });

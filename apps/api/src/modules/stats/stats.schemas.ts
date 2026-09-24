@@ -4,6 +4,7 @@ export const statsTermsQuerySchema = z.strictObject({
   sort: z.enum(["frequent", "recent", "alpha", "random"]).default("frequent"),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   seed: z.string().trim().min(1).max(64).optional(),
+  cursor: z.string().min(1).max(2048).optional(),
 });
 
 export const statsActivityQuerySchema = z.strictObject({

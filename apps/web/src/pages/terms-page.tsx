@@ -1,5 +1,5 @@
 import { BookOpenText, MagnifyingGlass, Shuffle } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Alert } from "@/components/ui/alert";
@@ -9,9 +9,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { listTermStats, searchEncounters } from "@/features/terms/term-api";
+import { listTermStats, searchEncounters, uniqueTermStats } from "@/features/terms/term-api";
 import { buildTermsSortParams, createShuffleSeed, parseTermsSort, type TermsSort } from "@/features/terms/term-sort";
+import { ApiError } from "@/lib/api-client";
 import { formatDate } from "@/lib/utils";
+
+const termsPageSize = 40;
+
+function isListChangedError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "TERM_LIST_CHANGED";
+}
 
 export function TermsPage() {
   const [params, setParams] = useSearchParams();
@@ -20,7 +27,20 @@ export function TermsPage() {
   const urlQuery = params.get("q") ?? "";
   const [query, setQuery] = useState(urlQuery);
   const [debounced, setDebounced] = useState(urlQuery);
-  const stats = useQuery({ queryKey: ["term-stats", sort, sort === "random" ? seed : ""], queryFn: () => listTermStats(sort, 100, sort === "random" ? seed || undefined : undefined) });
+  const [refreshToken, setRefreshToken] = useState(0);
+  const stats = useInfiniteQuery({
+    queryKey: ["term-stats", sort, sort === "random" ? seed : "", refreshToken],
+    queryFn: ({ pageParam }) =>
+      listTermStats({
+        sort,
+        limit: termsPageSize,
+        ...(sort === "random" && seed ? { seed } : {}),
+        ...(pageParam ? { cursor: pageParam } : {}),
+      }),
+    initialPageParam: "",
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    enabled: sort !== "random" || Boolean(seed),
+  });
   const search = useQuery({
     queryKey: ["search", debounced],
     queryFn: () => searchEncounters(debounced, 20),
@@ -47,7 +67,9 @@ export function TermsPage() {
     return () => window.clearTimeout(timer);
   }, [query, setParams, urlQuery]);
 
-  const terms = stats.data?.terms ?? [];
+  const pages = stats.data?.pages ?? [];
+  const total = pages[0]?.total ?? 0;
+  const terms = uniqueTermStats(pages.flatMap(page => page.terms));
 
   useEffect(() => {
     if (sort === "random" && !seed) {
@@ -65,7 +87,7 @@ export function TermsPage() {
 
   return <main className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <section className="border-b-2 border-ink pb-8 md:pb-9">
-      <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-primary">Terms / {terms.length}</p>
+      <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-primary">Terms / {stats.isPending ? "…" : total}</p>
       <h1 className="mt-3 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em] md:text-[clamp(3rem,7vw,6rem)] md:leading-[0.9]">Where have I seen this?</h1>
       <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Every canonical term keeps its encounters. Open one to replay each moment in order.</p>
       <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto]">
@@ -106,14 +128,40 @@ export function TermsPage() {
 
     <section className="mt-8">
       {stats.isPending ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{[1, 2, 3, 4, 5, 6].map(item => <Skeleton key={item} className="h-36 border-2 border-ink" />)}</div>
-        : stats.isError ? <Alert>{stats.error.message}</Alert>
+        : stats.isError && terms.length === 0 ? <div className="space-y-4"><Alert>{stats.error.message}</Alert><Button variant="secondary" onClick={() => void stats.refetch()}>Try again</Button></div>
           : terms.length === 0 ? <div className="grid min-h-64 place-items-center border-2 border-dashed border-ink p-8 text-center"><div><BookOpenText size={48} weight="bold" className="mx-auto text-primary" /><h2 className="mt-4 text-2xl font-black">No terms yet.</h2><p className="mt-2 text-muted-foreground">Link a term from any capture to start its timeline.</p></div></div>
-            : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{terms.map(term => <Link key={term.termId} to={`/terms/${term.termId}`} className="group border-2 border-ink bg-card p-5 shadow-hard transition-transform hover:-translate-y-1">
-              <div className="flex items-start justify-between gap-3"><h2 className="text-2xl font-black tracking-[-0.03em]">{term.canonicalForm}</h2><Badge>{term.encounterCount}×</Badge></div>
-              <div className="mt-3 flex flex-wrap gap-2"><Badge variant={term.partOfSpeech ? "secondary" : "outline"}>{term.partOfSpeech || "Unspecified"}</Badge></div>
-              <p className="mt-2 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">First {term.firstSeen ? formatDate(term.firstSeen, { dateStyle: "medium" }) : "—"} · Last {term.lastSeen ? formatDate(term.lastSeen, { dateStyle: "medium" }) : "—"}</p>
-              <p className="mt-3 truncate font-mono text-xs text-muted-foreground">{term.recognitionSequence.length ? term.recognitionSequence.join(" → ") : "No recognition rated yet"}</p>
-            </Link>)}</div>}
+            : <>
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{terms.map(term => <Link key={term.termId} to={`/terms/${term.termId}`} className="group border-2 border-ink bg-card p-5 shadow-hard transition-transform hover:-translate-y-1">
+                <div className="flex items-start justify-between gap-3"><h2 className="text-2xl font-black tracking-[-0.03em]">{term.canonicalForm}</h2><Badge>{term.encounterCount}×</Badge></div>
+                <div className="mt-3 flex flex-wrap gap-2"><Badge variant={term.partOfSpeech ? "secondary" : "outline"}>{term.partOfSpeech || "Unspecified"}</Badge></div>
+                <p className="mt-2 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">First {term.firstSeen ? formatDate(term.firstSeen, { dateStyle: "medium" }) : "—"} · Last {term.lastSeen ? formatDate(term.lastSeen, { dateStyle: "medium" }) : "—"}</p>
+                <p className="mt-3 truncate font-mono text-xs text-muted-foreground">{term.recognitionSequence.length ? term.recognitionSequence.join(" → ") : "No recognition rated yet"}</p>
+              </Link>)}</div>
+              <div className="mt-8 flex flex-col items-center gap-3">
+                <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-muted-foreground" role="status">Showing {terms.length} of {total} terms</p>
+                {(stats.isFetchNextPageError || (stats.isError && terms.length > 0)) && (
+                  isListChangedError(stats.error)
+                    ? <Alert>The terms list changed while you were browsing. Refresh to see the latest.</Alert>
+                    : <Alert>{stats.error instanceof Error ? stats.error.message : "Could not load more terms."}</Alert>
+                )}
+                {stats.hasNextPage
+                  ? <Button
+                    variant="secondary"
+                    className="w-full sm:w-auto"
+                    disabled={stats.isFetchingNextPage}
+                    onClick={() => {
+                      if (isListChangedError(stats.error)) {
+                        setRefreshToken((token) => token + 1);
+                        return;
+                      }
+                      void stats.fetchNextPage();
+                    }}
+                  >
+                    {stats.isFetchingNextPage ? "Loading…" : isListChangedError(stats.error) ? "Refresh list" : stats.isFetchNextPageError || stats.isError ? "Try again" : "Load more terms"}
+                  </Button>
+                  : null}
+              </div>
+            </>}
     </section>
   </main>;
 }
