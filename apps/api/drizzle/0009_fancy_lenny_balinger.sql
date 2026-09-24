@@ -1,0 +1,2 @@
+CREATE INDEX "encounters_term_rated_created_at_idx" ON "encounters" USING btree ("term_id","created_at" desc,"id" desc) WHERE "encounters"."recognition" is not null;--> statement-breakpoint
+CREATE INDEX "term_reviews_term_created_at_idx" ON "term_reviews" USING btree ("term_id","created_at" desc,"id" desc);

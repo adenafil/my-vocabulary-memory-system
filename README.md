@@ -150,12 +150,22 @@ The API currently exposes health, authentication, and capture endpoints:
 - `GET /api/v1/stats/activity?days=7|30|365` with zero-filled UTC daily buckets
   for captures, curation, terms, encounters, and reviews
 - `GET /api/v1/export` downloads the personal archive (sessions, captures, terms, encounters, preferences) as a dated JSON file
-- `GET /api/v1/reviews/next` serves one random rated encounter, optionally filtered by latest recognition
+- `GET /api/v1/reviews/next` serves one random rated encounter, optionally
+  filtered by latest recognition
+- `POST /api/v1/reviews/next` serves a candidate with session exclusions and an
+  explicit `includeRecent` override in its JSON body
 - `POST /api/v1/terms/:termId/reviews` records a deliberate review without touching encounter history
 - `GET /api/v1/terms/:termId/reviews` lists a term's reviews, newest first
 - `POST /api/v1/captures/:captureId/encounters`
 - `PATCH /api/v1/encounters/:encounterId`
 - `DELETE /api/v1/encounters/:encounterId`
+
+`POST /api/v1/reviews/next` accepts `recognition`, `excludedTermIds`, and
+`includeRecent` in its JSON body. A term appears at most once during the current
+Review page session. A saved review also places that term in a 72-hour cooldown;
+Skip only excludes it for the current session. If all matching terms are in the
+cooldown, the response explains that state and the UI can explicitly include
+recent reviews without repeating terms already seen in the session.
 
 There is no signup, OAuth, JWT, public password-reset, OCR, translation, or AI
 processing endpoint. Password recovery is available only through the
@@ -274,9 +284,11 @@ concurrent multi-file upload, capture filtering and selection, permanent
 deletion, draft curation, explicit status changes, term search and creation,
 encounter creation or removal, chronological term timelines, cross-encounter
 search, deliberate reviews kept separate from natural history, and personal
-statistics. You can use **Sessions** to group one source
-or **Inbox** to work across every Session, and select either as the default
-landing page. Term names inside a capture link to their timeline, and the Stats
+statistics. Review shows each term once per page session and keeps a saved
+review out of the random pool for 72 hours; the empty state explains when a
+recent-review override is available. You can use **Sessions** to group one
+source or **Inbox** to work across every Session, and select either as the
+default landing page. Term names inside a capture link to their timeline, and the Stats
 page reports totals, frequent terms, learned terms, slipping terms, and a quiet
 7/30/365-day activity summary (captures, curation, new terms, encounters, and
 reviews) without treating unrated encounters as unknown. Press `/` anywhere

@@ -9,9 +9,17 @@ export const createReviewSchema = z.strictObject({
   note: z.string().trim().max(10_000).nullable().optional(),
 });
 
-const recognitionFilter = z.preprocess(
-  (value) => typeof value === "string" ? value.split(",").map((part) => part.trim()).filter(Boolean) : value,
-  z.array(z.enum(recognitionValues)).min(1).max(4).optional(),
-);
+const recognitionValuesSchema = z.array(z.enum(recognitionValues)).max(4);
+const parseRecognitionFilter = (value: unknown) => typeof value === "string"
+  ? value.split(",").map((part) => part.trim()).filter(Boolean)
+  : value;
+const recognitionFilter = z.preprocess(parseRecognitionFilter, recognitionValuesSchema.min(1).optional());
+const requestRecognitionFilter = z.preprocess(parseRecognitionFilter, recognitionValuesSchema.optional());
 
 export const nextReviewQuerySchema = z.strictObject({ recognition: recognitionFilter });
+
+export const nextReviewRequestSchema = z.strictObject({
+  recognition: requestRecognitionFilter,
+  excludedTermIds: z.array(z.uuid()).max(10_000).default([]),
+  includeRecent: z.boolean().default(false),
+});

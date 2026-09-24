@@ -1,3 +1,4 @@
+import { desc } from "drizzle-orm";
 import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { recognitionEnum } from "./enums";
 import { encounters } from "./encounters";
@@ -19,6 +20,7 @@ export const termReviews = pgTable(
   },
   (table) => [
     index("term_reviews_term_id_idx").on(table.termId),
+    index("term_reviews_term_created_at_idx").on(table.termId, desc(table.createdAt), desc(table.id)),
     index("term_reviews_created_at_idx").on(table.createdAt),
   ],
 );

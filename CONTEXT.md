@@ -45,6 +45,12 @@ feed Learned/Slipping classification, recognition sequences, encounter totals,
 or term encounter frequency. Reviews are counted in the Recent activity
 summary by `term_reviews.createdAt`.
 
+Review candidate selection is per Term, not per Encounter. A Term appears at
+most once during one open Review page session, whether the user rates it or
+skips it. A saved Review places that Term in a 72-hour cooldown based on its
+latest `term_reviews.createdAt`. The cooldown can be explicitly overridden, but
+Terms already seen in the current session remain excluded.
+
 ## Recent activity
 
 Recent activity is a descriptive reflection over the last 7, 30, or 365 UTC

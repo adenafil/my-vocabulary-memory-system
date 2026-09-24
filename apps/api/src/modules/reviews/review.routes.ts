@@ -4,7 +4,7 @@ import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
 import { termIdSchema } from "../terms/term.schemas";
-import { createReviewSchema, nextReviewQuerySchema } from "./review.schemas";
+import { createReviewSchema, nextReviewQuerySchema, nextReviewRequestSchema } from "./review.schemas";
 import type { ReviewService } from "./review.service";
 
 export function createReviewRoutes(service: ReviewService) {
@@ -18,9 +18,24 @@ export function createReviewRoutes(service: ReviewService) {
     }),
     async (context) => {
       const query = context.req.valid("query");
-      const candidate = await service.next(query.recognition);
-      if (!candidate) return context.json({ candidate: null });
-      return context.json({ candidate });
+      const result = await service.next({ recognitions: query.recognition });
+      return context.json({ candidate: result.candidate });
+    },
+  );
+
+  routes.post(
+    "/reviews/next",
+    requireSession,
+    zValidator("json", nextReviewRequestSchema, (result, context) => {
+      if (!result.success) return validationErrorResponse(result, context as never);
+    }),
+    async (context) => {
+      const input = context.req.valid("json");
+      return context.json(await service.next({
+        recognitions: input.recognition,
+        excludedTermIds: input.excludedTermIds,
+        includeRecent: input.includeRecent,
+      }));
     },
   );
 

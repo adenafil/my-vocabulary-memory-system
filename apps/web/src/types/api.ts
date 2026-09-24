@@ -93,6 +93,14 @@ export type ReviewCandidate = {
     };
   };
 };
+
+export type ReviewUnavailableReason = "no_rated_encounters" | "no_matches" | "all_seen" | "all_recent";
+
+export type ReviewNextResponse = {
+  candidate: ReviewCandidate | null;
+  reason: ReviewUnavailableReason | null;
+};
+
 export type TermStat = {
   termId: string;
   canonicalForm: string;

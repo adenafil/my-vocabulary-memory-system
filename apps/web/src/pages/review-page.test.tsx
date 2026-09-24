@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { transferableAbortController } from "node:util";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createReview, nextReviewCandidate } from "@/features/reviews/review-api";
+import type { ReviewNextResponse } from "@/types/api";
 import { ReviewPage } from "./review-page";
 
 vi.mock("@/features/reviews/review-api", () => ({
@@ -41,6 +43,7 @@ const imageCandidate = {
       },
     },
   },
+  reason: null,
 };
 
 const textCandidate = {
@@ -68,17 +71,21 @@ const textCandidate = {
       },
     },
   },
+  reason: null,
 };
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
-function renderReview() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+function renderReview(client?: QueryClient) {
+  vi.stubGlobal("AbortController", transferableAbortController().constructor);
+  const queryClient = client ?? new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const router = createMemoryRouter([{ path: "/review", Component: ReviewPage }], { initialEntries: ["/review"] });
   render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+  return queryClient;
 }
 
 describe("review page", () => {
@@ -93,6 +100,103 @@ describe("review page", () => {
     expect(image!.getAttribute("src")).not.toContain("thumb");
     expect(image!.className).toContain("object-contain");
     expect(image!.className).not.toContain("object-cover");
+  });
+
+  test("ignores a candidate request abandoned by a filter change", async () => {
+    let resolveFirst!: (value: ReviewNextResponse) => void;
+    const firstRequest = new Promise<ReviewNextResponse>((resolve) => { resolveFirst = resolve; });
+    mockedNext.mockImplementationOnce(() => firstRequest).mockResolvedValueOnce(textCandidate).mockResolvedValueOnce(imageCandidate);
+    const user = userEvent.setup();
+    renderReview();
+
+    await user.click(within(screen.getByRole("group", { name: "Filter by latest recognition" })).getByRole("button", { name: "familiar" }));
+    await screen.findByText("hat-trick");
+
+    resolveFirst(imageCandidate);
+    // Let the abandoned request settle; its term was never displayed, so it
+    // must not enter session state.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(mockedNext).toHaveBeenCalledTimes(2);
+
+    await user.click(screen.getByRole("button", { name: /skip without rating/i }));
+    await screen.findByText("shell out");
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: ["familiar"], excludedTermIds: ["term-2"], includeRecent: false });
+  });
+
+  test("preserves the displayed card across background refetches", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    const queryClient = renderReview();
+    const user = userEvent.setup();
+
+    await screen.findByText("shell out");
+    await user.click(screen.getByRole("button", { name: /reveal answer/i }));
+    await user.type(screen.getByLabelText("Your review note (optional)"), "first card");
+    await queryClient.invalidateQueries({ queryKey: ["review-next"] });
+
+    expect(mockedNext).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("shell out")).toBeInTheDocument();
+    expect(await screen.findByText("Meaning in this context")).toBeInTheDocument();
+    expect(screen.getByLabelText("Your review note (optional)")).toHaveValue("first card");
+  });
+
+  test("fetches a fresh candidate when returning to Review after a save", async () => {
+    const sharedClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 }, mutations: { retry: false } } });
+    mockedNext.mockResolvedValueOnce(imageCandidate).mockResolvedValueOnce(textCandidate).mockResolvedValueOnce(imageCandidate);
+    mockedCreate.mockResolvedValue({ review: { id: "review-1" } } as never);
+    const user = userEvent.setup();
+    renderReview(sharedClient);
+
+    await screen.findByText("shell out");
+    await user.click(within(document.querySelector("article")!).getByRole("button", { name: "known" }));
+    await screen.findByText("hat-trick");
+    expect(mockedNext).toHaveBeenCalledTimes(2);
+
+    cleanup();
+    renderReview(sharedClient);
+
+    await screen.findByText("shell out");
+    expect(mockedNext).toHaveBeenCalledTimes(3);
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: [], includeRecent: false });
+  });
+
+  test("ignores a save that resolves after the card was skipped", async () => {
+    mockedNext.mockResolvedValueOnce(imageCandidate).mockResolvedValueOnce(textCandidate);
+    let resolveSave!: (value: { review: { id: string } }) => void;
+    mockedCreate.mockImplementationOnce(() => new Promise<{ review: { id: string } }>((resolve) => { resolveSave = resolve; }) as never);
+    const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("shell out");
+    await user.click(within(document.querySelector("article")!).getByRole("button", { name: "known" }));
+    await waitFor(() => expect(mockedCreate).toHaveBeenCalled());
+    expect(mockedNext).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: /skip without rating/i }));
+    await screen.findByText("hat-trick");
+    expect(mockedNext).toHaveBeenCalledTimes(2);
+
+    resolveSave({ review: { id: "review-1" } });
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["stats-activity"] }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(mockedNext).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("hat-trick")).toBeInTheDocument();
+    invalidate.mockRestore();
+  });
+
+  test("hides a failed save error after moving to the next card", async () => {
+    mockedNext.mockResolvedValueOnce(imageCandidate).mockResolvedValueOnce(textCandidate);
+    mockedCreate.mockRejectedValueOnce(new Error("Review could not be saved."));
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("shell out");
+    await user.click(within(document.querySelector("article")!).getByRole("button", { name: "known" }));
+    expect(await screen.findByText("Review could not be saved.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /skip without rating/i }));
+    await screen.findByText("hat-trick");
+    expect(screen.queryByText("Review could not be saved.")).not.toBeInTheDocument();
   });
 
   test("renders saved passages as text panels", async () => {
@@ -129,6 +233,7 @@ describe("review page", () => {
           },
         },
       },
+      reason: null,
     });
     const user = userEvent.setup();
     renderReview();
@@ -146,8 +251,8 @@ describe("review page", () => {
     expect(screen.getByText("Usually reluctant tone")).toBeInTheDocument();
   });
 
-  test("refreshes recent activity after saving a review", async () => {
-    mockedNext.mockResolvedValue(imageCandidate);
+  test("refreshes recent activity and excludes the saved term before loading the next card", async () => {
+    mockedNext.mockResolvedValueOnce(imageCandidate).mockResolvedValueOnce(textCandidate);
     mockedCreate.mockResolvedValue({ review: { id: "review-1" } } as never);
     const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
     const user = userEvent.setup();
@@ -158,7 +263,88 @@ describe("review page", () => {
     await user.click(within(article).getByRole("button", { name: "known" }));
 
     await waitFor(() => expect(mockedCreate).toHaveBeenCalled());
+    await screen.findByText("hat-trick");
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], includeRecent: false });
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["stats-activity"] }));
     invalidate.mockRestore();
+  });
+
+  test("treats skip as seen for the current session", async () => {
+    mockedNext.mockResolvedValueOnce(imageCandidate).mockResolvedValueOnce(textCandidate);
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("shell out");
+    await user.click(screen.getByRole("button", { name: /reveal answer/i }));
+    await user.type(screen.getByLabelText("Your review note (optional)"), "Temporary note");
+    await user.click(screen.getByRole("button", { name: /skip without rating/i }));
+
+    await screen.findByText("hat-trick");
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], includeRecent: false });
+    expect(mockedCreate).not.toHaveBeenCalled();
+    expect(screen.queryByText("Temporary note")).not.toBeInTheDocument();
+  });
+
+  test("treats the current card as seen when filters change", async () => {
+    mockedNext.mockResolvedValueOnce(imageCandidate).mockResolvedValueOnce(textCandidate);
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("shell out");
+    await user.click(within(screen.getByRole("group", { name: "Filter by latest recognition" })).getByRole("button", { name: "familiar" }));
+
+    await screen.findByText("hat-trick");
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: ["familiar"], excludedTermIds: ["term-1"], includeRecent: false });
+  });
+
+  test("does not advance the session when saving a review fails", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    mockedCreate.mockRejectedValue(new Error("Review could not be saved."));
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("shell out");
+    await user.click(within(document.querySelector("article")!).getByRole("button", { name: "known" }));
+
+    expect(await screen.findByText("Review could not be saved.")).toBeInTheDocument();
+    expect(mockedNext).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("shell out")).toBeInTheDocument();
+  });
+
+  test("explains the recent-review cooldown and allows an explicit override", async () => {
+    mockedNext.mockResolvedValue({ candidate: null, reason: "all_recent" } as never);
+    const user = userEvent.setup();
+    renderReview();
+
+    expect(await screen.findByText(/72-hour cooldown/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /include recently reviewed terms/i }));
+
+    await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: [], includeRecent: true }));
+  });
+
+  test("explains when no encounter has a recognition rating yet", async () => {
+    mockedNext.mockResolvedValue({ candidate: null, reason: "no_rated_encounters" } as never);
+    renderReview();
+
+    expect(await screen.findByText("Nothing to review.")).toBeInTheDocument();
+    expect(screen.getByText(/rate recognition on a few encounters first/i)).toBeInTheDocument();
+  });
+
+  test("offers to clear a filter that has no matching rated term", async () => {
+    mockedNext.mockResolvedValue({ candidate: null, reason: "no_matches" } as never);
+    const user = userEvent.setup();
+    renderReview();
+
+    expect(await screen.findByText(/no terms match this filter/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /clear filters/i }));
+    await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: [], includeRecent: false }));
+  });
+
+  test("explains when every matching term has been seen in the session", async () => {
+    mockedNext.mockResolvedValue({ candidate: null, reason: "all_seen" } as never);
+    renderReview();
+
+    expect(await screen.findByText(/end of this review round/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /include recently reviewed terms/i })).not.toBeInTheDocument();
   });
 });

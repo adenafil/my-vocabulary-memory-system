@@ -1,10 +1,9 @@
 import { ArrowRight, Eye, EyeSlash, Shuffle } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { createReview, nextReviewCandidate } from "@/features/reviews/review-api";
 import { emptyToNull, formatDate } from "@/lib/utils";
-import type { Recognition } from "@/types/api";
+import type { Recognition, ReviewNextResponse, ReviewUnavailableReason } from "@/types/api";
 
 const filters: Recognition[] = ["unknown", "familiar", "uncertain", "known"];
 
@@ -22,53 +21,141 @@ function parseInitial(params: URLSearchParams): Recognition[] {
   return raw.split(",").map(part => part.trim()).filter((part): part is Recognition => (filters as string[]).includes(part));
 }
 
+function ReviewEmptyState({ reason, onIncludeRecent, onClearFilters }: { reason: ReviewUnavailableReason; onIncludeRecent: () => void; onClearFilters: () => void }) {
+  let content: ReactNode;
+  if (reason === "all_recent") {
+    content = <><h2 className="mt-4 text-2xl font-black">Resting, not forgotten.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">Every matching term is in its 72-hour cooldown after a recent review. You can include those terms again if you want to keep going.</p><div className="mt-5 flex flex-wrap justify-center gap-2"><Button onClick={onIncludeRecent}><Shuffle /> Include recently reviewed terms</Button><Button asChild variant="secondary"><Link to="/terms">Browse terms</Link></Button></div></>;
+  } else if (reason === "all_seen") {
+    content = <><h2 className="mt-4 text-2xl font-black">End of this review round.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">You have seen every matching term in this session. Return later or choose another recognition filter.</p><Button asChild variant="secondary" className="mt-5"><Link to="/terms">Browse terms</Link></Button></>;
+  } else if (reason === "no_matches") {
+    content = <><h2 className="mt-4 text-2xl font-black">No terms match this filter.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">Try clearing the recognition filter to see other terms you have already rated.</p><div className="mt-5 flex flex-wrap justify-center gap-2"><Button onClick={onClearFilters}>Clear filters</Button><Button asChild variant="secondary"><Link to="/terms">Browse terms</Link></Button></div></>;
+  } else {
+    content = <><h2 className="mt-4 text-2xl font-black">Nothing to review.</h2><p className="mt-2 text-muted-foreground">Rate recognition on a few encounters first — unrated moments stay out of review.</p><Button asChild variant="secondary" className="mt-5"><Link to="/terms">Browse terms</Link></Button></>;
+  }
+  return <div className="grid min-h-64 place-items-center border-2 border-dashed border-ink p-8 text-center"><div><Shuffle size={48} weight="bold" className="mx-auto text-primary" />{content}</div></div>;
+}
+
 export function ReviewPage() {
   const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState<Recognition[]>(() => parseInitial(params));
-  const [round, setRound] = useState(0);
+  const [includeRecent, setIncludeRecent] = useState(false);
+  const [requestVersion, setRequestVersion] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [note, setNote] = useState("");
+  const [failedTermId, setFailedTermId] = useState<string | null>(null);
+  // A fresh id per mount keeps a remount from reusing another session's cached
+  // card. Served IDs and pinned responses live outside the query key so
+  // displaying a card never fetches the next one before an explicit advance.
+  // renderedKeyRef tracks the latest key so responses from abandoned requests
+  // (for example after a filter change) never consume session state.
+  const [sessionId] = useState(() => crypto.randomUUID());
+  const seenTermIds = useRef<Set<string>>(new Set());
+  const servedByKey = useRef(new Map<string, ReviewNextResponse>());
+  const renderedKeyRef = useRef<string | null>(null);
+  const advanceCount = useRef(0);
+  const currentTermId = useRef<string | null>(null);
   const queryClient = useQueryClient();
 
-  const candidate = useQuery({ queryKey: ["review-next", selected.join(","), round], queryFn: () => nextReviewCandidate(selected) });
+  const queryKey = ["review-next", sessionId, selected, includeRecent, requestVersion] as const;
+  const cacheKey = JSON.stringify(queryKey);
+  renderedKeyRef.current = cacheKey;
+  const fetchCandidate = async () => {
+    const startedKey = cacheKey;
+    const pinned = servedByKey.current.get(startedKey);
+    if (pinned) return pinned;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const result = await nextReviewCandidate({
+        recognitions: selected,
+        excludedTermIds: [...seenTermIds.current],
+        includeRecent,
+      });
+      // The page may have moved on while this request was in flight. Its term
+      // was never displayed, so it must not enter session state.
+      // The page may have moved on while this request was in flight. Its term
+      // was never displayed, so it must not enter session state.
+      if (startedKey !== renderedKeyRef.current) return result;
+      const termId = result.candidate?.term.id;
+      if (!termId || !seenTermIds.current.has(termId)) {
+        if (termId) seenTermIds.current.add(termId);
+        servedByKey.current.set(startedKey, result);
+        return result;
+      }
+    }
+    const exhausted = { candidate: null, reason: "all_seen" as const };
+    servedByKey.current.set(startedKey, exhausted);
+    return exhausted;
+  };
+  const candidate = useQuery({
+    queryKey,
+    queryFn: fetchCandidate,
+  });
+  const item = candidate.data?.candidate;
+  useEffect(() => {
+    const termId = item?.term.id ?? null;
+    if (termId !== currentTermId.current) {
+      setRevealed(false);
+      setNote("");
+    }
+    currentTermId.current = termId;
+  }, [item?.term.id]);
+
+  const markTermSeen = (termId: string | undefined) => {
+    if (termId) seenTermIds.current.add(termId);
+  };
+  const resetCard = () => {
+    setRevealed(false);
+    setNote("");
+  };
+  const advanceReview = (termId = item?.term.id) => {
+    markTermSeen(termId);
+    advanceCount.current += 1;
+    setRequestVersion(value => value + 1);
+    setFailedTermId(null);
+    resetCard();
+  };
+
   const save = useMutation({
     mutationFn: ({ termId, encounterId, recognition }: { termId: string; encounterId: string; recognition: Recognition }) =>
       createReview(termId, { encounterId, recognition, note: emptyToNull(note) }),
-    onSuccess: async () => {
+    onMutate: (variables) => {
+      setFailedTermId(null);
+      return { advanceCount: advanceCount.current, termId: variables.termId };
+    },
+    onError: (_error, variables) => {
+      setFailedTermId(variables.termId);
+    },
+    onSuccess: async (_data, variables, context) => {
       await queryClient.invalidateQueries({ queryKey: ["stats-overview"] });
       await queryClient.invalidateQueries({ queryKey: ["stats-activity"] });
       toast.success("Review saved — your encounter history is untouched.");
-      setRound(value => value + 1);
-      setRevealed(false);
-      setNote("");
+      if (context.advanceCount === advanceCount.current) advanceReview(variables.termId);
     },
   });
 
-  const toggle = (value: Recognition) => {
-    setSelected(current => {
-      const next = current.includes(value) ? current.filter(item => item !== value) : [...current, value];
-      setParams(next.length ? { recognition: next.join(",") } : {});
-      return next;
-    });
+  const changeFilters = (next: Recognition[]) => {
+    advanceReview(item?.term.id);
+    setSelected(next);
+    setParams(next.length ? { recognition: next.join(",") } : {});
   };
-
-  const item = candidate.data?.candidate;
+  const toggle = (value: Recognition) => {
+    changeFilters(selected.includes(value) ? selected.filter(item => item !== value) : [...selected, value]);
+  };
 
   return <main className="mx-auto w-full max-w-[900px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <section className="border-b-2 border-ink pb-8">
       <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-primary">Review sanctuary</p>
       <h1 className="mt-3 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em]">Meet an old friend.</h1>
-      <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Guess the meaning before revealing the answer. Ratings here are kept separate — they never rewrite your encounter history or statistics.</p>
+      <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Guess the meaning before revealing the answer. Each term appears once per review session, and a saved review rests it for 72 hours.</p>
       <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Filter by latest recognition">
         {filters.map(value => <Button key={value} variant={selected.includes(value) ? "default" : "secondary"} size="sm" onClick={() => toggle(value)} aria-pressed={selected.includes(value)}>{value}</Button>)}
-        {selected.length > 0 && <Button variant="ghost" size="sm" onClick={() => { setSelected([]); setParams({}); }}>Clear</Button>}
+        {selected.length > 0 && <Button variant="ghost" size="sm" onClick={() => changeFilters([])}>Clear</Button>}
       </div>
     </section>
 
     <section className="mt-8">
       {candidate.isPending ? <Skeleton className="h-96 border-2 border-ink" />
         : candidate.isError ? <Alert>{candidate.error.message}</Alert>
-          : !item ? <div className="grid min-h-64 place-items-center border-2 border-dashed border-ink p-8 text-center"><div><Shuffle size={48} weight="bold" className="mx-auto text-primary" /><h2 className="mt-4 text-2xl font-black">Nothing to review.</h2><p className="mt-2 text-muted-foreground">Rate recognition on a few encounters first — unrated moments stay out of review.</p><Button asChild variant="secondary" className="mt-5"><Link to="/terms">Browse terms</Link></Button></div></div>
+          : !item ? <ReviewEmptyState reason={candidate.data?.reason ?? "no_rated_encounters"} onIncludeRecent={() => setIncludeRecent(true)} onClearFilters={() => changeFilters([])} />
             : <article key={item.encounter.id} className="border-2 border-ink bg-card shadow-hard">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink p-4">
                 <p className="text-2xl font-black tracking-[-0.03em]"><Link to={`/terms/${item.term.id}`} className="underline decoration-primary decoration-2 underline-offset-4 hover:bg-primary hover:text-primary-foreground">{item.term.canonicalForm}</Link></p>
@@ -89,10 +176,10 @@ export function ReviewPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{filters.map(value => <Button key={value} disabled={save.isPending} onClick={() => save.mutate({ termId: item.term.id, encounterId: item.encounter.id, recognition: value })}>{value}</Button>)}</div>
                 <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                  <Button variant="ghost" onClick={() => { setRound(value => value + 1); setRevealed(false); setNote(""); }}><EyeSlash /> Skip without rating</Button>
+                  <Button variant="ghost" onClick={() => advanceReview()}><EyeSlash /> Skip without rating</Button>
                   <Button asChild variant="secondary"><Link to={`/captures/${item.encounter.capture.id}`}>Open capture <ArrowRight weight="bold" /></Link></Button>
                 </div>
-                {save.isError && <Alert>{save.error.message}</Alert>}
+                {save.isError && failedTermId === item?.term.id && <Alert>{save.error.message}</Alert>}
               </div>
             </article>}
     </section>

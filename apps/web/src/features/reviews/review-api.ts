@@ -1,9 +1,21 @@
 import { api } from "@/lib/api-client";
-import type { Recognition, ReviewCandidate, TermReview } from "@/types/api";
+import type { Recognition, ReviewNextResponse, TermReview } from "@/types/api";
 
-export function nextReviewCandidate(recognitions: Recognition[]) {
-  const query = recognitions.length ? `?recognition=${recognitions.join(",")}` : "";
-  return api<{ candidate: ReviewCandidate | null }>(`/api/v1/reviews/next${query}`);
+export type NextReviewOptions = {
+  recognitions: Recognition[];
+  excludedTermIds: string[];
+  includeRecent: boolean;
+};
+
+export function nextReviewCandidate(input: NextReviewOptions) {
+  return api<ReviewNextResponse>("/api/v1/reviews/next", {
+    method: "POST",
+    body: JSON.stringify({
+      recognition: input.recognitions,
+      excludedTermIds: input.excludedTermIds,
+      includeRecent: input.includeRecent,
+    }),
+  });
 }
 
 export function createReview(termId: string, input: { encounterId?: string | null; recognition: Recognition; note: string | null }) {
