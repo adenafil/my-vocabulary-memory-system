@@ -127,7 +127,7 @@ export class DrizzleStatsRepository implements StatsRepository {
         encounterCount: sql<number>`count(${encounters.id})::int`.as("encounterCount"),
         firstSeen: sql<Date | null>`date_trunc('milliseconds', min(${encounters.createdAt}))`.as("firstSeen"),
         lastSeen: sql<Date | null>`date_trunc('milliseconds', max(${encounters.createdAt}))`.as("lastSeen"),
-        randomKey: withRandom && seed ? sql<string>`md5(concat(${seed}, ${terms.id}))`.as("randomKey") : sql<string | null>`null`.as("randomKey"),
+        randomKey: withRandom && seed ? sql<string>`md5(concat(${seed}::text, ${terms.id}))`.as("randomKey") : sql<string | null>`null`.as("randomKey"),
       })
       .from(terms)
       .leftJoin(encounters, eq(encounters.termId, terms.id))

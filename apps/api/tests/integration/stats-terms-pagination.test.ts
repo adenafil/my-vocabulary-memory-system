@@ -80,6 +80,22 @@ integrationTest("pages term stats through the database without loading the whole
     expect(randomPage.length).toBeGreaterThanOrEqual(3);
     expect(randomPage[0]?.randomKey).toMatch(/^[a-f0-9]{32}$/);
 
+    // Random keyset pagination: the next page must run, not repeat the
+    // previous row, and the same seed must produce a stable order.
+    const randomFirst = await repository.listTermPage({ sort: "random", seed: "seed-one", limit: 1 });
+    expect(randomFirst).toHaveLength(1);
+    expect(randomFirst[0]?.randomKey).toMatch(/^[a-f0-9]{32}$/);
+    const randomSecond = await repository.listTermPage({
+      sort: "random",
+      seed: "seed-one",
+      limit: 1,
+      cursor: { termId: randomFirst[0]!.termId, randomKey: randomFirst[0]!.randomKey! },
+    });
+    expect(randomSecond).toHaveLength(1);
+    expect(randomSecond[0]?.termId).not.toBe(randomFirst[0]?.termId);
+    const randomReplay = await repository.listTermPage({ sort: "random", seed: "seed-one", limit: 10 });
+    expect(randomReplay.map((row) => row.termId)).toEqual(randomPage.map((row) => row.termId));
+
     // Triggers bump exactly once for a multi-row statement, and not at all
     // when the statement affects no rows.
     const revisionBefore = await repository.getTermListRevision();
