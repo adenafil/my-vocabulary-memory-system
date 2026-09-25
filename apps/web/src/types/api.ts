@@ -233,6 +233,11 @@ export type TextCapture = CaptureBase & {
 
 export type Capture = ImageCapture | TextCapture;
 
+export type ExploreCapture = Capture & {
+  imageUrl?: string | null;
+  encounters: Encounter[];
+};
+
 export type CaptureSession = {
   id: string;
   name: string | null;

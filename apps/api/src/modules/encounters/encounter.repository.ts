@@ -1,4 +1,4 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import { captures, encounters, termReviews, terms } from "../../db/schema";
 
@@ -8,7 +8,7 @@ export type UpdateEncounter = Partial<Pick<EncounterRecord, "surfaceForm" | "mea
 export type EncounterSortOrder = "asc" | "desc";
 
 export type EncounterWithTerm = EncounterRecord & {
-  term: Pick<typeof terms.$inferSelect, "id" | "canonicalForm" | "normalizedForm" | "partOfSpeech">;
+  term: Pick<typeof terms.$inferSelect, "id" | "canonicalForm" | "normalizedForm" | "partOfSpeech" | "generalNote">;
 };
 
 export type EncounterWithCapture = EncounterRecord & {
@@ -27,6 +27,7 @@ export interface EncounterRepository {
   reassign(id: string, input: UpdateEncounter & { termId: string }): Promise<EncounterRecord | null>;
   delete(id: string): Promise<boolean>;
   listByCapture(captureId: string): Promise<EncounterWithTerm[]>;
+  listByCaptures(captureIds: string[]): Promise<Array<EncounterWithTerm & { captureId: string }>>;
   listByTerm(termId: string, order?: EncounterSortOrder): Promise<EncounterWithCapture[]>;
 }
 
@@ -63,7 +64,20 @@ export class DrizzleEncounterRepository implements EncounterRepository {
       canonicalForm: terms.canonicalForm,
       normalizedForm: terms.normalizedForm,
       partOfSpeech: terms.partOfSpeech,
+      generalNote: terms.generalNote,
     } }).from(encounters).innerJoin(terms, eq(encounters.termId, terms.id)).where(eq(encounters.captureId, captureId));
+    return rows.map(({ encounter, term }) => ({ ...encounter, term }));
+  }
+
+  async listByCaptures(captureIds: string[]): Promise<Array<EncounterWithTerm & { captureId: string }>> {
+    if (captureIds.length === 0) return [];
+    const rows = await this.db.select({ encounter: encounters, term: {
+      id: terms.id,
+      canonicalForm: terms.canonicalForm,
+      normalizedForm: terms.normalizedForm,
+      partOfSpeech: terms.partOfSpeech,
+      generalNote: terms.generalNote,
+    } }).from(encounters).innerJoin(terms, eq(encounters.termId, terms.id)).where(inArray(encounters.captureId, captureIds)).orderBy(asc(encounters.createdAt), asc(encounters.id));
     return rows.map(({ encounter, term }) => ({ ...encounter, term }));
   }
 

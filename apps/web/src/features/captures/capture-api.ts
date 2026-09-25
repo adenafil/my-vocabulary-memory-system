@@ -1,5 +1,5 @@
 import { api } from "@/lib/api-client";
-import type { Capture, CaptureStatus } from "@/types/api";
+import type { Capture, CaptureStatus, ExploreCapture } from "@/types/api";
 
 export type CaptureSort = "default" | "oldest" | "newest" | "random";
 
@@ -17,6 +17,12 @@ export function getCaptureCounts(input?: { captureSessionId?: string }) {
   if (input?.captureSessionId) query.set("captureSessionId", input.captureSessionId);
   const suffix = query.size > 0 ? `?${query}` : "";
   return api<{ total: number; byStatus: Record<CaptureStatus, number> }>(`/api/v1/captures/counts${suffix}`);
+}
+
+export function listExploreCaptures(input: { cursor?: string; limit?: number; sort?: "oldest" | "newest" }) {
+  const query = new URLSearchParams({ limit: String(input.limit ?? 12), sort: input.sort ?? "newest" });
+  if (input.cursor) query.set("cursor", input.cursor);
+  return api<{ captures: ExploreCapture[]; nextCursor: string | null }>(`/api/v1/captures/explore?${query}`);
 }
 
 export function listSessionCaptures(input: { sessionId: string; status?: CaptureStatus | "all"; cursor?: string; sort?: CaptureSort; seed?: string }) {

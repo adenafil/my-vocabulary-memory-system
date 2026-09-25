@@ -1,4 +1,4 @@
-import { BookOpenText, ChartBar, Eye, Moon, Question, SignOut, Stack, Sun, Tray } from "@phosphor-icons/react";
+import { BookOpenText, ChartBar, Compass, Eye, Moon, Question, SignOut, Stack, Sun, Tray } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
@@ -35,6 +35,7 @@ export function AppShell() {
     { to: "/sessions", label: "Sessions", Icon: Stack },
     { to: "/inbox", label: "Inbox", Icon: Tray },
     { to: "/terms", label: "Terms", Icon: BookOpenText },
+    { to: "/explore", label: "Explore", Icon: Compass },
     { to: "/review", label: "Review", Icon: Eye },
     { to: "/stats", label: "Stats", Icon: ChartBar },
   ] as const;
@@ -63,7 +64,7 @@ export function AppShell() {
       <Outlet />
     </div>
     <nav aria-label="Workspace" className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-ink bg-background md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
-      <div className="grid grid-cols-5 gap-1 p-2">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} aria-label={destination.label} title={destination.label} className={({ isActive }) => `flex min-h-12 flex-col items-center justify-center gap-0.5 px-0.5 py-1 ${isActive ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{({ isActive }) => <><destination.Icon size={22} weight="bold" aria-hidden /><span className={isActive ? "text-[10px] font-black uppercase leading-none tracking-wider" : "sr-only"}>{destination.label}</span></>}</NavLink>)}</div>
+      <div className="grid grid-cols-5 gap-1 p-2">{destinations.filter(item => item.to !== "/explore").map(destination => <NavLink key={destination.to} to={destination.to} aria-label={destination.label} title={destination.label} className={({ isActive }) => `flex min-h-12 flex-col items-center justify-center gap-0.5 px-0.5 py-1 ${isActive ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{({ isActive }) => <><destination.Icon size={22} weight="bold" aria-hidden /><span className={isActive ? "text-[10px] font-black uppercase leading-none tracking-wider" : "sr-only"}>{destination.label}</span></>}</NavLink>)}</div>
     </nav>
     <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
   </div>;

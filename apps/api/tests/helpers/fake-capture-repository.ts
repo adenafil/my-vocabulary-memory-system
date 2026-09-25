@@ -17,6 +17,7 @@ export class FakeCaptureRepository implements CaptureRepository {
   readonly captures = new Map<string, CaptureWithCuration>();
   readonly deletionJobs: string[] = [];
   readonly batches = new Map<string, Date>();
+  encounterCaptureIds: Set<string> | undefined;
   failOnCreate = false;
   private lookupBarrier: { remaining: number; promise: Promise<void>; release: () => void } | null = null;
 
@@ -69,7 +70,9 @@ export class FakeCaptureRepository implements CaptureRepository {
     const seed = input.seed;
     const sorted = [...this.captures.values()]
       .filter((capture) => input.status === undefined || capture.status === input.status)
+      .filter((capture) => input.statuses === undefined || input.statuses.includes(capture.status))
       .filter((capture) => input.captureSessionId === undefined || capture.captureSessionId === input.captureSessionId)
+      .filter((capture) => !input.hasEncounters || this.encounterCaptureIds?.has(capture.id))
       .sort((first, second) => compareCaptures(first, second, sort, seed, Boolean(input.captureSessionId)));
     const start = !input.cursor ? 0 : sorted.findIndex((capture) => isAfterCursor(capture, input.cursor!, sort, Boolean(input.captureSessionId), seed));
     return sorted.slice(start < 0 ? sorted.length : start, (start < 0 ? sorted.length : start) + input.limit);

@@ -18,6 +18,12 @@ export const captureCountsQuerySchema = z.strictObject({
   captureSessionId: z.union([z.uuid(), z.literal("none")]).optional(),
 });
 
+export const exploreQuerySchema = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(30).default(12),
+  cursor: z.string().min(1).optional(),
+  sort: z.enum(["oldest", "newest"]).default("newest"),
+});
+
 const nullableText = z.string().trim().max(10_000).nullable();
 
 export const createTextCaptureSchema = z.strictObject({

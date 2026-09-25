@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { captures, captureSessions, captureUploadBatches, mediaDeletionJobs, captureKindValues, captureStatusValues } from "../../db/schema";
+import { captures, captureSessions, captureUploadBatches, encounters, mediaDeletionJobs, captureKindValues, captureStatusValues } from "../../db/schema";
 
 export type CaptureStatus = (typeof captureStatusValues)[number];
 export type CaptureKind = (typeof captureKindValues)[number];
@@ -21,6 +21,8 @@ export type CaptureCursor = {
 
 export type ListCapturesInput = {
   status?: CaptureStatus;
+  statuses?: CaptureStatus[];
+  hasEncounters?: boolean;
   limit: number;
   cursor?: CaptureCursor;
   captureSessionId?: string | null;
@@ -399,7 +401,8 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       .leftJoin(captureSessions, eq(captures.captureSessionId, captureSessions.id))
       .leftJoin(captureUploadBatches, eq(captures.uploadBatchId, captureUploadBatches.id))
       .where(and(
-        input.status ? eq(captures.status, input.status) : undefined,
+        input.status ? eq(captures.status, input.status) : input.statuses ? inArray(captures.status, input.statuses) : undefined,
+        input.hasEncounters ? sql`exists (select 1 from ${encounters} where ${encounters.captureId} = ${captures.id})` : undefined,
         input.captureSessionId === null
           ? isNull(captures.captureSessionId)
           : input.captureSessionId

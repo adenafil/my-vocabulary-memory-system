@@ -223,7 +223,8 @@ export function CapturePage() {
   const navIndex = navItems.findIndex(item => item.id === captureId);
   const [pendingStep, setPendingStep] = useState<1 | -1 | null>(null);
   const contextSearch = navFromSession ? `?from=session&sessionId=${navSessionId}${navSessionStatus !== "all" ? `&status=${navSessionStatus}` : ""}${navSortSuffix}` : `?from=inbox&status=${navStatus}${navSortSuffix}`;
-  const backTo = navFromSession ? `/sessions/${navSessionId}${navSessionStatus !== "all" || navSort !== "default" || navSeed ? `?${new URLSearchParams({ ...(navSessionStatus !== "all" ? { status: navSessionStatus } : {}), ...(navSort !== "default" ? { sort: navSort } : {}), ...(navSeed ? { seed: navSeed } : {}) })}` : ""}` : navFromInbox && (navStatus !== "inbox" || navSort !== "default" || navSeed) ? `/inbox?${new URLSearchParams({ ...(navStatus !== "inbox" ? { status: navStatus } : {}), ...(navSort !== "default" ? { sort: navSort } : {}), ...(navSeed ? { seed: navSeed } : {}) })}` : "/inbox";
+  const fromExplore = from === "explore";
+  const backTo = fromExplore ? "/explore" : navFromSession ? `/sessions/${navSessionId}${navSessionStatus !== "all" || navSort !== "default" || navSeed ? `?${new URLSearchParams({ ...(navSessionStatus !== "all" ? { status: navSessionStatus } : {}), ...(navSort !== "default" ? { sort: navSort } : {}), ...(navSeed ? { seed: navSeed } : {}) })}` : ""}` : navFromInbox && (navStatus !== "inbox" || navSort !== "default" || navSeed) ? `/inbox?${new URLSearchParams({ ...(navStatus !== "inbox" ? { status: navStatus } : {}), ...(navSort !== "default" ? { sort: navSort } : {}), ...(navSeed ? { seed: navSeed } : {}) })}` : "/inbox";
   const goBack = () => {
     if (typeof window !== "undefined" && typeof window.history.state?.idx === "number" && window.history.state.idx > 0) navigate(-1);
     else void navigate(backTo);

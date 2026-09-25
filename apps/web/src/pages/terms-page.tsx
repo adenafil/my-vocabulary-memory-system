@@ -1,4 +1,4 @@
-import { BookOpenText, MagnifyingGlass, Shuffle } from "@phosphor-icons/react";
+import { BookOpenText, Compass, MagnifyingGlass, Shuffle } from "@phosphor-icons/react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -90,7 +90,9 @@ export function TermsPage() {
       <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-primary">Terms / {stats.isPending ? "…" : total}</p>
       <h1 className="mt-3 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em] md:text-[clamp(3rem,7vw,6rem)] md:leading-[0.9]">Where have I seen this?</h1>
       <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Every canonical term keeps its encounters. Open one to replay each moment in order.</p>
-      <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto]">
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <Button asChild variant="secondary"><Link to="/explore"><Compass weight="bold" /> Explore contexts</Link></Button>
+        <div className="grid w-full gap-3 sm:max-w-2xl sm:grid-cols-[1fr_auto]">
         <div className="space-y-2">
           <Label htmlFor="term-search">Search encounters</Label>
           <div className="relative">
@@ -112,6 +114,7 @@ export function TermsPage() {
             </Select>
             {sort === "random" && <Button variant="secondary" onClick={shuffleAgain} aria-label="Shuffle again"><Shuffle weight="bold" /> Shuffle again</Button>}
           </div>
+        </div>
         </div>
       </div>
     </section>

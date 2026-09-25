@@ -25,7 +25,8 @@ export class FakeEncounterRepository implements EncounterRepository {
     return updated;
   }
   async delete(id: string) { return this.encounters.delete(id); }
-  async listByCapture(captureId: string): Promise<EncounterWithTerm[]> { return [...this.encounters.values()].filter(e => e.captureId === captureId).map(e => { const term = this.terms.terms.get(e.termId)!; return { ...e, term: { id: term.id, canonicalForm: term.canonicalForm, normalizedForm: term.normalizedForm, partOfSpeech: term.partOfSpeech } }; }); }
+  async listByCapture(captureId: string): Promise<EncounterWithTerm[]> { return [...this.encounters.values()].filter(e => e.captureId === captureId).map(e => { const term = this.terms.terms.get(e.termId)!; return { ...e, term: { id: term.id, canonicalForm: term.canonicalForm, normalizedForm: term.normalizedForm, partOfSpeech: term.partOfSpeech, generalNote: term.generalNote } }; }); }
+  async listByCaptures(captureIds: string[]): Promise<Array<EncounterWithTerm & { captureId: string }>> { return [...this.encounters.values()].filter(e => captureIds.includes(e.captureId)).map(e => { const term = this.terms.terms.get(e.termId)!; return { ...e, captureId: e.captureId, term: { id: term.id, canonicalForm: term.canonicalForm, normalizedForm: term.normalizedForm, partOfSpeech: term.partOfSpeech, generalNote: term.generalNote } }; }); }
   async listByTerm(termId: string, order: EncounterSortOrder = "asc"): Promise<EncounterWithCapture[]> {
     const rows = [...this.encounters.values()].filter(e => e.termId === termId).map(e => {
       const capture = this.captures.captures.get(e.captureId)!;

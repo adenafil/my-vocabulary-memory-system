@@ -259,6 +259,32 @@ export class CaptureService {
     return { byStatus, total: Object.values(byStatus).reduce((sum, count) => sum + count, 0) };
   }
 
+  async explore(input: { limit: number; cursor?: string; sort: "oldest" | "newest" }) {
+    if (!this.encounters) throw new AppError("EXPLORE_UNAVAILABLE", "Explore is unavailable.", 503);
+    const cursor = input.cursor ? decodeCaptureCursor(input.cursor) : undefined;
+    if (cursor && cursor.sort !== input.sort) throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [{ path: "cursor", message: "Cursor does not match the requested sort order." }]);
+    const selected = await this.repository.list({
+      statuses: ["in_progress", "curated"],
+      limit: input.limit + 1,
+      ...(cursor ? { cursor } : {}),
+      sort: input.sort,
+      hasEncounters: true,
+    });
+    const hasNextPage = selected.length > input.limit;
+    const page = selected.slice(0, input.limit);
+    const linked = await this.encounters.listByCaptures(page.map(capture => capture.id));
+    const byCapture = new Map<string, typeof linked>();
+    for (const encounter of linked) byCapture.set(encounter.captureId, [...(byCapture.get(encounter.captureId) ?? []), encounter]);
+    const captures = await Promise.all(page.map(async capture => ({
+      ...toPublicCapture(capture),
+      thumbnailUrl: capture.thumbnailObjectKey ? await this.storage.createTemporaryReadUrl(capture.thumbnailObjectKey, this.temporaryUrlTtlSeconds) : null,
+      imageUrl: capture.objectKey ? await this.storage.createTemporaryReadUrl(capture.objectKey, this.temporaryUrlTtlSeconds) : null,
+      encounters: (byCapture.get(capture.id) ?? []).map(({ captureId: _captureId, ...encounter }) => encounter),
+    })));
+    const last = page.at(-1);
+    return { captures, nextCursor: hasNextPage && last ? encodeCaptureCursor({ uploadedAt: last.uploadedAt, id: last.id, sort: input.sort }) : null };
+  }
+
   async getById(id: string) {
     const capture = await this.repository.findById(id);
     if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);

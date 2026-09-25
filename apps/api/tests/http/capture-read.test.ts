@@ -3,9 +3,13 @@ import { createApp } from "../../src/app";
 import { AuthService } from "../../src/modules/auth/auth.service";
 import type { CaptureRecord } from "../../src/modules/captures/capture.repository";
 import { CaptureService } from "../../src/modules/captures/capture.service";
+import { EncounterService } from "../../src/modules/encounters/encounter.service";
 import { StaticReadinessCheck } from "../../src/modules/health/health.service";
 import { FakeAuthRepository } from "../helpers/fake-auth-repository";
 import { FakeCaptureRepository } from "../helpers/fake-capture-repository";
+import { FakeEncounterRepository } from "../helpers/fake-encounter-repository";
+import { FakeTermRepository } from "../helpers/fake-term-repository";
+import { TermService } from "../../src/modules/terms/term.service";
 import { FakeImageProcessor } from "../helpers/fake-image-processor";
 import { FakeObjectStorage } from "../helpers/fake-object-storage";
 import { testConfig } from "../helpers/test-config";
@@ -13,12 +17,18 @@ import { testConfig } from "../helpers/test-config";
 const authRepository = new FakeAuthRepository();
 const captureRepository = new FakeCaptureRepository();
 const storage = new FakeObjectStorage();
+const terms = new FakeTermRepository();
+const encounters = new FakeEncounterRepository(terms, captureRepository);
 const authService = new AuthService(authRepository, testConfig.SESSION_TTL_SECONDS);
-const captureService = new CaptureService(captureRepository, storage, new FakeImageProcessor(), 60);
+const captureService = new CaptureService(captureRepository, storage, new FakeImageProcessor(), 60, encounters);
+const encounterService = new EncounterService(encounters, captureRepository, terms);
+const termService = new TermService(terms, { encounters, captures: captureRepository, storage, temporaryUrlTtlSeconds: 60 });
 const app = createApp({
   config: testConfig,
   authService,
   captureService,
+  encounterService,
+  termService,
   readiness: new StaticReadinessCheck(),
   writeLog: () => {},
 });
@@ -44,6 +54,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
   captureRepository.captures.clear();
+  encounters.encounters.clear();
+  terms.terms.clear();
   storage.reset();
 });
 
@@ -101,6 +113,69 @@ describe("capture read API", () => {
   test("requires authentication for inbox and detail", async () => {
     expect((await app.request("/api/v1/captures")).status).toBe(401);
     expect((await app.request(`/api/v1/captures/${crypto.randomUUID()}`)).status).toBe(401);
+  });
+
+  test("explores curated and in-progress captures with all linked terms and a cursor", async () => {
+    const first = addCapture({ id: "00000000-0000-4000-8000-000000000011", status: "curated", uploadedAt: new Date("2026-09-20T00:00:00Z"), kind: "text", textContent: "A useful article passage." });
+    const second = addCapture({ id: "00000000-0000-4000-8000-000000000012", status: "in_progress", uploadedAt: new Date("2026-09-19T00:00:00Z") });
+    addCapture({ id: "00000000-0000-4000-8000-000000000013", status: "inbox", uploadedAt: new Date("2026-09-21T00:00:00Z") });
+    const one = await terms.create({ id: crypto.randomUUID(), canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: "verb phrase" });
+    const two = await terms.create({ id: crypto.randomUUID(), canonicalForm: "useful", normalizedForm: "useful", partOfSpeech: "adjective" });
+    await encounters.create({ id: crypto.randomUUID(), captureId: first.id, termId: one.id, surfaceForm: "shell out", meaningInContext: "pay" });
+    await encounters.create({ id: crypto.randomUUID(), captureId: first.id, termId: two.id, note: "Remember this usage" });
+    await encounters.create({ id: crypto.randomUUID(), captureId: second.id, termId: one.id });
+    captureRepository.encounterCaptureIds = new Set([first.id, second.id]);
+
+    const page = await app.request("/api/v1/captures/explore?limit=1", { headers: { cookie } });
+    expect(page.status).toBe(200);
+    const body = await page.json() as { captures: Array<{ id: string; imageUrl?: string | null; encounters: Array<{ term: { canonicalForm: string } }> }>; nextCursor: string | null };
+    expect(body.captures.map(capture => capture.id)).toEqual([first.id]);
+    expect(body.captures[0]?.encounters.map(encounter => encounter.term.canonicalForm)).toEqual(["shell out", "useful"]);
+    expect(body.nextCursor).toBeTruthy();
+
+    const next = await app.request(`/api/v1/captures/explore?limit=1&cursor=${encodeURIComponent(body.nextCursor!)}`, { headers: { cookie } });
+    const nextBody = await next.json() as { captures: Array<{ id: string }> };
+    expect(nextBody.captures.map(capture => capture.id)).toEqual([second.id]);
+    captureRepository.encounterCaptureIds = undefined;
+  });
+
+  test("continues scanning when more than 200 non-explore captures precede eligible captures", async () => {
+    for (let index = 0; index < 205; index += 1) {
+      addCapture({ id: crypto.randomUUID(), status: "inbox", uploadedAt: new Date(2026, 8, 25, 0, 0, index) });
+    }
+    const eligible = addCapture({ id: "00000000-0000-4000-8000-000000000099", status: "curated", uploadedAt: new Date("2026-09-20T00:00:00Z") });
+    const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: "afterward", normalizedForm: "afterward", partOfSpeech: "adverb", generalNote: "Term-level note" });
+    await encounters.create({ id: crypto.randomUUID(), captureId: eligible.id, termId: term.id });
+    captureRepository.encounterCaptureIds = new Set([eligible.id]);
+
+    const response = await app.request("/api/v1/captures/explore?limit=1", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as { captures: Array<{ id: string }> };
+    expect(body.captures.map(capture => capture.id)).toEqual([eligible.id]);
+    captureRepository.encounterCaptureIds = undefined;
+  });
+
+  test("paginates cleanly when the requested page ends at a repository batch boundary", async () => {
+    const eligibleIds: string[] = [];
+    const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: "boundary", normalizedForm: "boundary", partOfSpeech: "noun" });
+    for (let index = 0; index < 31; index += 1) {
+      const capture = addCapture({ id: crypto.randomUUID(), status: "curated", uploadedAt: new Date(2026, 8, 20, 0, 0, index) });
+      eligibleIds.push(capture.id);
+      await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: term.id });
+    }
+    captureRepository.encounterCaptureIds = new Set(eligibleIds);
+
+    const first = await app.request("/api/v1/captures/explore?limit=30", { headers: { cookie } });
+    const firstBody = await first.json() as { captures: Array<{ id: string }>; nextCursor: string | null };
+    expect(first.status).toBe(200);
+    expect(firstBody.captures).toHaveLength(30);
+    expect(firstBody.nextCursor).toBeTruthy();
+
+    const next = await app.request(`/api/v1/captures/explore?limit=30&cursor=${encodeURIComponent(firstBody.nextCursor!)}`, { headers: { cookie } });
+    const nextBody = await next.json() as { captures: Array<{ id: string }> };
+    expect(next.status).toBe(200);
+    expect(nextBody.captures).toHaveLength(1);
+    captureRepository.encounterCaptureIds = undefined;
   });
 
   test("lists newest inbox captures with temporary thumbnail URLs", async () => {
