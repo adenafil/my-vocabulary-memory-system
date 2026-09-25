@@ -32,6 +32,12 @@ export type CreateTextCaptureInput = {
   sourceTitle?: string | null | undefined;
   sourceUrl?: string | null | undefined;
   captureSessionId?: string | null | undefined;
+  clientRequestId?: string | null | undefined;
+};
+
+export type CreateTextCaptureResult = {
+  capture: ReturnType<typeof toPublicCapture>;
+  duplicate: boolean;
 };
 
 export class CaptureService {
@@ -130,7 +136,7 @@ export class CaptureService {
     await this.repository.createDeletionJobs(failedKeys);
   }
 
-  async createText(input: CreateTextCaptureInput) {
+  async createText(input: CreateTextCaptureInput): Promise<CreateTextCaptureResult> {
     const textContent = input.textContent.trim();
     if (!textContent) {
       throw new AppError("TEXT_CONTENT_REQUIRED", "Text content is required.", 400);
@@ -141,28 +147,53 @@ export class CaptureService {
       if (!session) throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);
       captureSessionId = session.id;
     }
-    const created = await this.repository.create({
-      id: crypto.randomUUID(),
-      kind: "text",
-      textContent,
-      objectKey: null,
-      thumbnailObjectKey: null,
-      originalFilename: null,
-      mimeType: null,
-      byteSize: null,
-      thumbnailByteSize: null,
-      width: null,
-      height: null,
-      mediaVersion: 1,
-      contentHash: null,
-      captureSessionId,
-      ...(input.sourceType !== undefined ? { sourceType: input.sourceType } : {}),
-      ...(input.sourceTitle !== undefined ? { sourceTitle: input.sourceTitle } : {}),
-      ...(input.sourceUrl !== undefined ? { sourceUrl: input.sourceUrl } : {}),
-    });
+    const clientRequestId = input.clientRequestId ?? null;
+    if (clientRequestId) {
+      const existing = await this.repository.findById(clientRequestId);
+      if (existing) {
+        if (existing.kind !== "text") {
+          throw new AppError("CLIENT_REQUEST_CONFLICT", "This share was already saved with a different kind.", 409);
+        }
+        return { capture: toPublicCapture(existing), duplicate: true };
+      }
+    }
+    const id = clientRequestId ?? crypto.randomUUID();
+    let created: Awaited<ReturnType<CaptureRepository["create"]>>;
+    try {
+      created = await this.repository.create({
+        id,
+        kind: "text",
+        textContent,
+        objectKey: null,
+        thumbnailObjectKey: null,
+        originalFilename: null,
+        mimeType: null,
+        byteSize: null,
+        thumbnailByteSize: null,
+        width: null,
+        height: null,
+        mediaVersion: 1,
+        contentHash: null,
+        captureSessionId,
+        ...(input.sourceType !== undefined ? { sourceType: input.sourceType } : {}),
+        ...(input.sourceTitle !== undefined ? { sourceTitle: input.sourceTitle } : {}),
+        ...(input.sourceUrl !== undefined ? { sourceUrl: input.sourceUrl } : {}),
+      });
+    } catch (error) {
+      // A retry that lost its response can race a concurrent retry on the
+      // same idempotency key. Recover by returning the winner instead of a
+      // duplicate capture.
+      if (clientRequestId) {
+        const existing = await this.repository.findById(clientRequestId);
+        if (existing && existing.kind === "text") {
+          return { capture: toPublicCapture(existing), duplicate: true };
+        }
+      }
+      throw error;
+    }
     const record = await this.repository.findById(created.id);
     if (!record) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
-    return toPublicCapture(record);
+    return { capture: toPublicCapture(record), duplicate: false };
   }
 
   async list(input: { status?: CaptureStatus; limit: number; cursor?: string; captureSessionId?: string | null; sort?: CaptureSort; seed?: string }) {

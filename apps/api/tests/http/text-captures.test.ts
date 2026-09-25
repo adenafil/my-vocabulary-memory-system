@@ -115,6 +115,22 @@ describe("text capture API", () => {
     expect(stored.kind).toBe("text");
   });
 
+  test("reuses the same capture for a repeated share idempotency key", async () => {
+    const clientRequestId = crypto.randomUUID();
+    const first = await createText({ textContent: headline, sourceTitle: "Football news", sourceUrl: "https://example.com/match", clientRequestId });
+    expect(first.status).toBe(201);
+    const firstBody = await first.json() as { capture: { id: string }; duplicate?: boolean };
+    expect(firstBody.capture.id).toBe(clientRequestId);
+    expect(firstBody.duplicate ?? false).toBe(false);
+
+    const second = await createText({ textContent: headline, sourceTitle: "Football news", sourceUrl: "https://example.com/match", clientRequestId });
+    expect(second.status).toBe(200);
+    const secondBody = await second.json() as { capture: { id: string }; duplicate?: boolean };
+    expect(secondBody.capture.id).toBe(clientRequestId);
+    expect(secondBody.duplicate).toBe(true);
+    expect(captures.captures.size).toBe(1);
+  });
+
   test("lists image and text captures together with their kinds", async () => {
     await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: "display.webp", thumbnailObjectKey: "thumb.webp", originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: "hash" });
     storage.objects.set("display.webp", { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });

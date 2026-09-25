@@ -7,8 +7,14 @@ import { createUploadBatch } from "@/features/sessions/session-api";
 import { claimPendingShareBatchId, claimPendingShareBatchIds, claimPendingShareForUpload, listPendingShares, removePendingShareForUpload, reorderPendingShareGroupIfUnchanged, splitPendingShareGroup, type PendingShare } from "@/features/share/share-store";
 import { SharePage } from "./share-page";
 
-vi.mock("@/features/captures/capture-api", () => ({ uploadCapture: vi.fn(), deleteCapture: vi.fn() }));
+vi.mock("@/features/captures/capture-api", () => ({ uploadCapture: vi.fn(), deleteCapture: vi.fn(), createTextCapture: vi.fn() }));
 vi.mock("@/features/sessions/session-api", () => ({ createUploadBatch: vi.fn() }));
+vi.mock("@/features/share/share-text-store", () => ({
+  listPendingSharedTexts: vi.fn().mockResolvedValue([]),
+  removePendingSharedText: vi.fn().mockResolvedValue(undefined),
+  setPendingSharedTextStatus: vi.fn().mockResolvedValue(undefined),
+  validateSharedTextInput: (input: { textContent: string }) => (!input.textContent.trim() ? "Shared text is empty." : input.textContent.length > 10_000 ? "Shared text exceeds the 10,000 character limit. Copy it manually via Add text." : null),
+}));
 vi.mock("@/features/share/share-store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/features/share/share-store")>(),
   listPendingShares: vi.fn(),

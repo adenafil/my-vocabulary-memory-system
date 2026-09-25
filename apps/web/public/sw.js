@@ -9,6 +9,8 @@
 const SHELL_CACHE = "wordkeep-shell-v1";
 const SHARE_DB = "wordkeep-share";
 const SHARE_STORE = "pending";
+const SHARE_TEXT_DB = "wordkeep-share-text";
+const SHARE_TEXT_STORE = "pending";
 const SHARE_PATH = "/share";
 // Stay at version 1: the store schema (keyPath "id") has never changed, and a
 // version bump without a migration makes this worker's open() fail with
@@ -16,6 +18,39 @@ const SHARE_PATH = "/share";
 // versa), dropping shares routed through the older context.
 const SHARE_DB_VERSION = 1;
 const MAX_BATCH_FILES = 200;
+
+// The text share id is sent back as `clientRequestId`, which the API
+// validates as a UUID. Older browsers without `crypto.randomUUID` must still
+// queue a UUID-shaped id, otherwise every retry fails validation.
+function generateShareId() {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  } catch {
+    // Fall through to the manual v4 generator below.
+  }
+  let bytes;
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+      bytes = crypto.getRandomValues(new Uint8Array(16));
+    } else {
+      bytes = new Uint8Array(16);
+      const time = Date.now();
+      for (let i = 0; i < 16; i++) {
+        bytes[i] = Math.floor(Math.random() * 256) ^ ((time >> ((i % 4) * 8)) & 0xff);
+      }
+    }
+  } catch {
+    bytes = new Uint8Array(16);
+    const time = Date.now();
+    for (let i = 0; i < 16; i++) {
+      bytes[i] = Math.floor(Math.random() * 256) ^ ((time >> ((i % 4) * 8)) & 0xff);
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 function openShareDbAtVersion(version) {
   return new Promise((resolve, reject) => {
@@ -40,17 +75,92 @@ function openShareDb() {
   });
 }
 
+function openShareTextDbAtVersion(version) {
+  return new Promise((resolve, reject) => {
+    const request = version === undefined ? indexedDB.open(SHARE_TEXT_DB) : indexedDB.open(SHARE_TEXT_DB, version);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(SHARE_TEXT_STORE)) {
+        request.result.createObjectStore(SHARE_TEXT_STORE, { keyPath: "id" });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function openShareTextDb() {
+  return openShareTextDbAtVersion(SHARE_DB_VERSION).catch((error) => {
+    if (error && error.name === "VersionError") return openShareTextDbAtVersion(undefined);
+    throw error;
+  });
+}
+
+function canParseSharedUrl(value) {
+  try {
+    if (typeof URL !== "undefined" && typeof URL.canParse === "function") return URL.canParse(value);
+    new URL(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Mirrors buildSharedTextInput in src/features/share/share-text-store.ts.
+// Keep the two in sync: text wins as the body, URL-only uses the URL as the
+// body, title-only uses the title so the share is never dropped silently.
+function buildSharedTextInput(rawTitle, rawText, rawUrl) {
+  const title = (rawTitle || "").trim();
+  const text = (rawText || "").trim();
+  const url = (rawUrl || "").trim();
+  if (!title && !text && !url) return null;
+  const validUrl = url && url.length <= 2000 && canParseSharedUrl(url) ? url : null;
+  const sourceTitle = title ? title.slice(0, 500) : null;
+  if (text) return { textContent: text, sourceType: "shared", sourceTitle, sourceUrl: validUrl };
+  if (url) return { textContent: url, sourceType: "shared", sourceTitle, sourceUrl: validUrl };
+  return { textContent: title, sourceType: "shared", sourceTitle: null, sourceUrl: null };
+}
+
+async function stashSharedText(formData) {
+  const input = buildSharedTextInput(
+    String(formData.get("title") || ""),
+    String(formData.get("text") || ""),
+    String(formData.get("url") || ""),
+  );
+  if (!input) return 0;
+  const db = await openShareTextDb();
+  try {
+    const entry = {
+      id: generateShareId(),
+      textContent: input.textContent,
+      sourceType: input.sourceType,
+      sourceTitle: input.sourceTitle,
+      sourceUrl: input.sourceUrl,
+      receivedAt: new Date().toISOString(),
+      status: "pending",
+    };
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(SHARE_TEXT_STORE, "readwrite");
+      tx.objectStore(SHARE_TEXT_STORE).put(entry);
+      tx.oncomplete = () => resolve(entry);
+      tx.onerror = () => reject(tx.error);
+    });
+    return 1;
+  } finally {
+    db.close();
+  }
+}
+
 async function stashSharedFiles(formData) {
   const files = formData.getAll("image").filter((entry) => entry instanceof File && entry.size > 0);
   if (files.length === 0) return 0;
-  const shareId = crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
+  const shareId = generateShareId();
   const receivedAt = new Date().toISOString();
   const db = await openShareDb();
   try {
     const stored = await Promise.all(files.map((file, position) => new Promise((resolve, reject) => {
       const part = Math.floor(position / MAX_BATCH_FILES);
       const entry = {
-        id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random())),
+        id: generateShareId(),
         groupId: part === 0 ? shareId : `${shareId}:part:${part}`,
         position: position % MAX_BATCH_FILES,
         expectedCount: Math.min(MAX_BATCH_FILES, files.length - part * MAX_BATCH_FILES),
@@ -103,8 +213,12 @@ self.addEventListener("fetch", (event) => {
       (async () => {
         const redirect = (query) => Response.redirect(new URL(`${SHARE_PATH}${query}`, self.location.origin).href, 303);
         try {
-          const count = await stashSharedFiles(await event.request.formData());
-          return redirect(`?received=${count}`);
+          const formData = await event.request.formData();
+          const count = await stashSharedFiles(formData);
+          if (count > 0) return redirect(`?received=${count}`);
+          const textCount = await stashSharedText(formData);
+          if (textCount > 0) return redirect("?received=0&sharedText=1");
+          return redirect("?received=0");
         } catch {
           return redirect("?received=0&error=stash");
         }

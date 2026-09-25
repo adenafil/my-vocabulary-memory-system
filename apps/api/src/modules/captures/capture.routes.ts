@@ -45,7 +45,8 @@ export function createCaptureRoutes(captureService: CaptureService) {
 
   routes.post("/text", requireSession, zValidator("json", createTextCaptureSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }), async (context) => {
     const input = context.req.valid("json");
-    return context.json({ capture: await captureService.createText(input) }, 201);
+    const result = await captureService.createText(input);
+    return context.json(result, result.duplicate ? 200 : 201);
   });
 
   routes.patch(

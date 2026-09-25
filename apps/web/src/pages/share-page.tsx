@@ -8,6 +8,7 @@ import { deleteCapture, uploadCapture } from "@/features/captures/capture-api";
 import { OfflineBanner } from "@/features/pwa/offline-banner";
 import { isNetworkError, useOnlineStatus } from "@/features/pwa/use-online-status";
 import { createUploadBatch } from "@/features/sessions/session-api";
+import { SharedTextSection } from "@/features/share/shared-text-section";
 import { claimPendingShareBatchId, claimPendingShareBatchIds, claimPendingShareForUpload, clearPendingShareDiscard, isPendingShareDiscardRequested, isReviewedShareOrderUnchanged, listPendingShares, releasePendingShareUploadClaim, removePendingShareForUpload, removePendingShareIfIdle, reorderPendingShareGroupIfUnchanged, renewPendingShareUploadClaim, resolvePositionSlots, setPendingShareStatus, splitPendingShareGroup, type PendingShare, type ReviewedShareOrderEntry } from "@/features/share/share-store";
 
 type ShareStatus = "waiting" | "uploading" | "saved" | "duplicate" | "failed";
@@ -207,7 +208,9 @@ async function repairPositions(working: ShareItem[]): Promise<PositionRepair> {
 export function SharePage() {
   const [params] = useSearchParams();
   const received = params.get("received");
+  const sharedTextParam = params.get("sharedText");
   const stashError = params.get("error");
+  const [textCount, setTextCount] = useState<number | null>(null);
   const [itemsState, setItemsState] = useState<ShareItem[]>([]);
   const itemsRef = useRef<ShareItem[]>([]);
   const setItems = useCallback((next: ShareItem[] | ((current: ShareItem[]) => ShareItem[])) => {
@@ -1060,13 +1063,15 @@ export function SharePage() {
       <OfflineBanner />
       <main className="mx-auto w-full max-w-3xl px-4 py-10 md:px-8 md:py-16">
         <p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-primary">Shared from your phone</p>
-        <h1 className="mt-3 text-[clamp(2.2rem,5vw,3.6rem)] font-black leading-none tracking-[-0.04em]">Receiving screenshots</h1>
+        <h1 className="mt-3 text-[clamp(2.2rem,5vw,3.6rem)] font-black leading-none tracking-[-0.04em]">Receiving shares</h1>
         <p className="mt-4 max-w-xl leading-relaxed text-muted-foreground">
-          {received !== null ? `${received} file${received === "1" ? "" : "s"} arrived through the share sheet. ` : ""}
-          Files stay on this device until Wordkeep confirms each upload. Check the story order, then start the upload.
+          {received !== null && received !== "0" ? `${received} file${received === "1" ? "" : "s"} arrived through the share sheet. ` : ""}
+          {sharedTextParam !== null ? `Shared text arrived through the share sheet. ` : ""}
+          {received === null && sharedTextParam === null ? `Shares arrive here from the share sheet. ` : ""}
+          Files and text stay on this device until Wordkeep confirms each save. Check the story order, then start the upload.
         </p>
         {stashError === "stash" && (
-          <Alert className="mt-6">The shared files could not be saved on this device. Please share again from the source app.</Alert>
+          <Alert className="mt-6">The shared content could not be saved on this device. Please share again from the source app.</Alert>
         )}
         {!online && (
           <Alert className="mt-6 border-ink bg-amber-200 text-ink">
@@ -1077,6 +1082,7 @@ export function SharePage() {
         )}
         {orderError && <Alert className="mt-6">{orderError}</Alert>}
         {discardError && <Alert className="mt-6">{discardError}</Alert>}
+        <SharedTextSection onCountChange={setTextCount} />
         {loadError && items.length > 0 && (
           <Alert className="mt-6">
             {loadError}{" "}
@@ -1091,11 +1097,15 @@ export function SharePage() {
             <p className="mt-2 text-muted-foreground">{loadError}</p>
             <Button className="mt-6" onClick={() => void loadPending()}>Try again</Button>
           </section>
+        ) : items.length === 0 && (textCount === null || textCount > 0) ? (
+          textCount === null ? null : (
+            <p className="mt-8 font-mono text-xs font-bold uppercase tracking-wider text-muted-foreground">No screenshots in this share — see the shared text above.</p>
+          )
         ) : items.length === 0 ? (
           <section className="mt-8 border-2 border-dashed border-ink bg-card p-8 text-center">
             <Tray size={44} weight="bold" className="mx-auto text-primary" />
             <h2 className="mt-4 text-2xl font-black">Nothing shared yet.</h2>
-            <p className="mt-2 text-muted-foreground">Share a screenshot from any app to Wordkeep and it will land here.</p>
+            <p className="mt-2 text-muted-foreground">Share a screenshot or some text from any app to Wordkeep and it will land here.</p>
             <Button asChild className="mt-6"><Link to="/inbox">Open inbox</Link></Button>
           </section>
         ) : (

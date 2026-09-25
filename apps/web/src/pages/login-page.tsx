@@ -28,8 +28,10 @@ export function LoginPage() {
     },
   });
   useEffect(() => {
-    queryClient.fetchQuery(sessionQuery).then(() => navigate("/inbox", { replace: true })).catch(() => undefined);
-  }, [navigate, queryClient]);
+    const next = params.get("next");
+    const destination = next?.startsWith("/") && !next.startsWith("//") ? next : "/inbox";
+    queryClient.fetchQuery(sessionQuery).then(() => navigate(destination, { replace: true })).catch(() => undefined);
+  }, [navigate, queryClient, params]);
 
   return <main className="grid min-h-dvh lg:grid-cols-[1.08fr_0.92fr]">
     <section className="relative flex min-h-[45dvh] flex-col justify-between overflow-hidden border-b-2 border-ink bg-primary p-6 text-primary-foreground lg:min-h-dvh lg:border-b-0 lg:border-r-2 lg:p-12 xl:p-16">

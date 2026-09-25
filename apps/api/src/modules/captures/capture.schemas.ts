@@ -26,6 +26,7 @@ export const createTextCaptureSchema = z.strictObject({
   sourceTitle: z.string().trim().max(500).nullable().optional(),
   sourceUrl: z.url().max(2_000).nullable().optional(),
   captureSessionId: z.uuid().nullable().optional(),
+  clientRequestId: z.uuid().nullable().optional(),
 });
 
 export const updateCaptureSchema = z
