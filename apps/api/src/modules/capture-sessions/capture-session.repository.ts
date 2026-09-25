@@ -92,6 +92,15 @@ export class DrizzleCaptureSessionRepository implements CaptureSessionRepository
           from capture_sessions
           where captures.capture_session_id = capture_sessions.id and capture_sessions.id = ${id}
         `);
+        // Detaching keeps the captures, so their upload batches must outlive
+        // the session too. The batch time and id are what preserve the
+        // confirmed screenshot story order once the session link is gone.
+        // Clear the session link first so the session delete below no longer
+        // cascades to the batches.
+        await tx.execute(sql`
+          update capture_upload_batches set capture_session_id = null
+          where capture_session_id = ${id}
+        `);
         await tx.delete(captureSessions).where(eq(captureSessions.id, id));
         return [];
       }

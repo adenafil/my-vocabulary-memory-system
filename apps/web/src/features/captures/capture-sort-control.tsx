@@ -4,7 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { CaptureSort } from "./capture-api";
 
 export const captureSortOptions: Array<{ value: CaptureSort; label: string }> = [
-  { value: "default", label: "Default order" },
+  { value: "default", label: "Story order" },
   { value: "oldest", label: "Oldest first" },
   { value: "newest", label: "Newest first" },
   { value: "random", label: "Random" },

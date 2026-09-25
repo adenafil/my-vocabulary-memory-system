@@ -16,8 +16,14 @@ import type {
 export class FakeCaptureRepository implements CaptureRepository {
   readonly captures = new Map<string, CaptureWithCuration>();
   readonly deletionJobs: string[] = [];
+  readonly batches = new Map<string, Date>();
   failOnCreate = false;
   private lookupBarrier: { remaining: number; promise: Promise<void>; release: () => void } | null = null;
+
+  /** Register a batch creation time so service-uploaded rows share one story time like the real join. */
+  registerUploadBatch(id: string, createdAt: Date = new Date("2026-09-19T00:00:00Z")): void {
+    if (!this.batches.has(id)) this.batches.set(id, createdAt);
+  }
 
   pauseContentHashLookups(count: number): void {
     let release = () => {};
@@ -37,7 +43,19 @@ export class FakeCaptureRepository implements CaptureRepository {
       uploadedAt: new Date("2026-09-19T00:00:00Z"),
       updatedAt: new Date("2026-09-19T00:00:00Z"),
     };
-    this.captures.set(capture.id, withEmptyCuration(capture, input));
+    const curation = withEmptyCuration(capture, input);
+    // Mimic the real join: rows sharing an upload batch share one batch time.
+    // The first upload for a batch pins its time; later uploads reuse it so
+    // inbox default orders by story, not by completion order.
+    if (curation.uploadBatchId) {
+      let batchAt = this.batches.get(curation.uploadBatchId);
+      if (!batchAt) {
+        batchAt = capture.uploadedAt;
+        this.batches.set(curation.uploadBatchId, batchAt);
+      }
+      curation.batchCreatedAt = batchAt;
+    }
+    this.captures.set(capture.id, curation);
     return capture;
   }
 
@@ -187,6 +205,21 @@ function compareCaptures(first: CaptureWithCuration, second: CaptureWithCuration
   if (sort === "random" && seed) {
     return hashSeededRank(seed, first.id) - hashSeededRank(seed, second.id) || first.id.localeCompare(second.id);
   }
+  if (!isSession && sort === "default") {
+    const firstGroup = first.batchCreatedAt?.getTime() ?? first.uploadedAt.getTime();
+    const secondGroup = second.batchCreatedAt?.getTime() ?? second.uploadedAt.getTime();
+    if (firstGroup !== secondGroup) return secondGroup - firstGroup;
+    const firstBatchId = first.uploadBatchId ?? null;
+    const secondBatchId = second.uploadBatchId ?? null;
+    if (firstBatchId !== secondBatchId) {
+      if (firstBatchId === null) return 1;
+      if (secondBatchId === null) return -1;
+      return firstBatchId < secondBatchId ? -1 : 1;
+    }
+    const position = (first.batchPosition ?? -1) - (second.batchPosition ?? -1);
+    if (position !== 0) return position;
+    return second.uploadedAt.getTime() - first.uploadedAt.getTime() || second.id.localeCompare(first.id);
+  }
   if (isSession) {
     if (sort === "newest") {
       const firstBatch = first.batchCreatedAt?.getTime() ?? Number.NEGATIVE_INFINITY;
@@ -217,6 +250,22 @@ function isAfterCursor(capture: CaptureWithCuration, cursor: CaptureCursor, sort
     const rank = hashSeededRank(seed, capture.id);
     const cursorRank = hashSeededRank(seed, cursor.id);
     return rank > cursorRank || (rank === cursorRank && capture.id > cursor.id);
+  }
+  if (!isSession && sort === "default") {
+    const captureGroup = capture.batchCreatedAt?.getTime() ?? capture.uploadedAt.getTime();
+    const cursorGroup = cursor.batchCreatedAt?.getTime() ?? cursor.uploadedAt.getTime();
+    if (captureGroup !== cursorGroup) return captureGroup < cursorGroup;
+    const captureBatchId = capture.uploadBatchId ?? null;
+    const cursorBatchId = cursor.uploadBatchId ?? null;
+    if (captureBatchId !== cursorBatchId) {
+      if (cursorBatchId === null) return false;
+      if (captureBatchId === null) return true;
+      return captureBatchId > cursorBatchId;
+    }
+    const position = (capture.batchPosition ?? -1) - (cursor.batchPosition ?? -1);
+    if (position !== 0) return position > 0;
+    if (capture.uploadedAt.getTime() !== cursor.uploadedAt.getTime()) return capture.uploadedAt < cursor.uploadedAt;
+    return capture.id < cursor.id;
   }
   if (isSession) {
     if (sort === "newest") {
@@ -272,6 +321,7 @@ function withEmptyCuration(capture: CaptureRecord, input: NewCapture): CaptureWi
     curatedAt: null,
     captureSessionId: capture.captureSessionId ?? null,
     sessionName: null,
+    uploadBatchId: capture.uploadBatchId ?? null,
     batchCreatedAt: null,
     batchPosition: capture.batchPosition ?? null,
     sourceOverrides: { sourceType: input.sourceType ?? null, sourceTitle: input.sourceTitle ?? null, sourceDetail: null, sourceUrl: input.sourceUrl ?? null, encounteredAt: null },

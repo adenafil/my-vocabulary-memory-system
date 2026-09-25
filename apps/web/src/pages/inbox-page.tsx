@@ -8,10 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { deleteCaptures, getCaptureCounts, listCaptures, type CaptureSort } from "@/features/captures/capture-api";
+import { ApiError } from "@/lib/api-client";
 import { CaptureSortControl } from "@/features/captures/capture-sort-control";
 import { CaptureTile } from "@/features/captures/capture-tile";
 import { TextCaptureDialog } from "@/features/captures/text-capture-dialog";
 import { UploadQueue } from "@/features/captures/upload-queue";
+import { isNetworkError, useOnlineStatus } from "@/features/pwa/use-online-status";
 import type { CaptureStatus } from "@/types/api";
 
 const statuses: Array<{ value: CaptureStatus; label: string }> = [{ value: "inbox", label: "Inbox" }, { value: "in_progress", label: "In progress" }, { value: "curated", label: "Curated" }, { value: "archived", label: "Archived" }];
@@ -35,16 +37,22 @@ function readInboxPosition(value: CaptureStatus, sort: CaptureSort): SavedPositi
 
 const captureSorts: ReadonlyArray<CaptureSort> = ["default", "oldest", "newest", "random"];
 
+function isListChangedError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "CAPTURE_LIST_CHANGED";
+}
+
 export function InboxPage() {
   const [params, setParams] = useSearchParams();
   const [selecting, setSelecting] = useState(false); const [selected, setSelected] = useState<string[]>([]); const [confirmDelete, setConfirmDelete] = useState(false); const client = useQueryClient();
+  const online = useOnlineStatus();
   const rawStatus = params.get("status");
   const status: CaptureStatus = statuses.some(item => item.value === rawStatus) ? rawStatus as CaptureStatus : "inbox";
   const rawSort = params.get("sort");
   const sort: CaptureSort = captureSorts.includes(rawSort as CaptureSort) ? rawSort as CaptureSort : "default";
   const rawSeed = params.get("seed")?.trim();
   const seed = sort === "random" ? rawSeed || undefined : undefined;
-  const captures = useInfiniteQuery({ queryKey: ["captures", status, sort, seed ?? ""], queryFn: ({ pageParam }) => listCaptures({ status, sort, ...(seed ? { seed } : {}), ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined });
+  const [refreshToken, setRefreshToken] = useState(0);
+  const captures = useInfiniteQuery({ queryKey: ["captures", status, sort, seed ?? "", refreshToken], queryFn: ({ pageParam }) => listCaptures({ status, sort, ...(seed ? { seed } : {}), ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined });
   const items = captures.data?.pages.flatMap(page => page.captures) ?? [];
   const counts = useQuery({ queryKey: ["capture-counts"], queryFn: () => getCaptureCounts(), staleTime: 30_000 });
   const [highlightId, setHighlightId] = useState<string | null>(null);
@@ -103,10 +111,10 @@ export function InboxPage() {
       <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center"><CaptureSortControl sort={sort} onSortChange={setSort} onReshuffle={reshuffle} />{selecting && selected.length > 0 && <Button variant="destructive" className="w-full sm:w-auto" onClick={() => setConfirmDelete(true)}><Trash /> Delete {selected.length}</Button>}<Button variant="secondary" className="w-full sm:w-auto" onClick={() => { setSelecting(value => !value); setSelected([]); }}>{selecting ? "Cancel selection" : "Select"}</Button></div>
     </div>
     {captures.isPending && <div className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{[1, 2, 3, 4, 5, 6, 7, 8].map(item => <Skeleton key={item} className="aspect-[16/10] border-2 border-ink" />)}</div>}
-    {captures.isError && <Alert>{captures.error.message}</Alert>}
+    {captures.isError && items.length === 0 && <div className="space-y-4"><Alert>{!online || isNetworkError(captures.error) ? "You appear to be offline. The inbox needs internet — shared screenshots already on this device stay safe on the Share page." : isListChangedError(captures.error) ? "The inbox list changed. Refresh to see the latest." : captures.error.message}</Alert><Button variant="secondary" onClick={() => { if (isListChangedError(captures.error)) { setRefreshToken(token => token + 1); return; } void captures.refetch(); }}>{isListChangedError(captures.error) ? "Refresh list" : "Try again"}</Button></div>}
     {!captures.isPending && !captures.isError && items.length === 0 && <section className="paper-grid grid min-h-80 place-items-center border-2 border-dashed border-ink p-8 text-center"><div><Tray size={48} weight="bold" className="mx-auto text-primary" /><h2 className="mt-5 text-2xl font-black tracking-tight">Nothing waiting here.</h2><p className="mt-2 text-muted-foreground">Add a screenshot or a passage of text and let it wait without pressure.</p></div></section>}
     {items.length > 0 && <section className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} highlighted={highlightId === capture.id} search={`?from=inbox&status=${status}${sort !== "default" ? `&sort=${sort}` : ""}${seed ? `&seed=${encodeURIComponent(seed)}` : ""}`} onOpen={() => saveInboxPosition(status, sort, capture.id)} onToggle={() => setSelected(current => current.includes(capture.id) ? current.filter(id => id !== capture.id) : [...current, capture.id])} />)}</section>}
-    {captures.hasNextPage && <div className="mt-10 flex justify-center md:mt-14"><Button variant="secondary" className="w-full sm:w-auto" onClick={() => void captures.fetchNextPage()} disabled={captures.isFetchingNextPage}>{captures.isFetchingNextPage ? "Loading…" : "Load more encounters"}</Button></div>}
+    {(captures.hasNextPage || captures.isFetchNextPageError || (captures.isError && items.length > 0)) && <div className="mt-10 flex flex-col items-center gap-3 md:mt-14">{(captures.isFetchNextPageError || (captures.isError && items.length > 0)) && (isListChangedError(captures.error) ? <Alert>The inbox list changed while you were browsing. Refresh to see the latest.</Alert> : <Alert>{!online || isNetworkError(captures.error) ? "You appear to be offline. The inbox needs internet — shared screenshots already on this device stay safe on the Share page." : captures.error.message}</Alert>)}{captures.hasNextPage && <Button variant="secondary" className="w-full sm:w-auto" onClick={() => { if (isListChangedError(captures.error)) { setRefreshToken(token => token + 1); return; } void captures.fetchNextPage(); }} disabled={captures.isFetchingNextPage}>{captures.isFetchingNextPage ? "Loading…" : isListChangedError(captures.error) ? "Refresh list" : captures.isFetchNextPageError || captures.isError ? "Try again" : "Load more encounters"}</Button>}</div>}
     <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Permanently delete {selected.length} captures?</AlertDialogTitle><AlertDialogDescription>This also removes their media, metadata, and linked encounters. Canonical terms remain available.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={deletion.isPending} onClick={() => deletion.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </main>;
 }

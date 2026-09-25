@@ -5,6 +5,7 @@ import { Link, NavLink, Outlet, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { InstallButton } from "@/features/pwa/install-button";
+import { OfflineBanner } from "@/features/pwa/offline-banner";
 import { ShortcutHelpDialog } from "@/features/shortcuts/shortcut-help-dialog";
 import { useGlobalShortcuts } from "@/features/shortcuts/use-global-shortcuts";
 import { logout } from "@/features/auth/auth";
@@ -52,6 +53,7 @@ export function AppShell() {
         <nav aria-label="Workspace" className="grid grid-cols-5 gap-1 border-2 border-ink bg-background p-1"><NavLink to="/sessions" className={({ isActive }) => `flex min-h-11 items-center justify-center px-0.5 text-[10px] font-black uppercase tracking-wider sm:px-1 sm:text-xs ${isActive ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>Sessions</NavLink><NavLink to="/inbox" className={({ isActive }) => `flex min-h-11 items-center justify-center px-0.5 text-[10px] font-black uppercase tracking-wider sm:px-1 sm:text-xs ${isActive ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>Inbox</NavLink><NavLink to="/terms" className={({ isActive }) => `flex min-h-11 items-center justify-center px-0.5 text-[10px] font-black uppercase tracking-wider sm:px-1 sm:text-xs ${isActive ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>Terms</NavLink><NavLink to="/review" className={({ isActive }) => `flex min-h-11 items-center justify-center px-0.5 text-[10px] font-black uppercase tracking-wider sm:px-1 sm:text-xs ${isActive ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>Review</NavLink><NavLink to="/stats" className={({ isActive }) => `flex min-h-11 items-center justify-center px-0.5 text-[10px] font-black uppercase tracking-wider sm:px-1 sm:text-xs ${isActive ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>Stats</NavLink></nav>
       </div>
     </header>
+    <OfflineBanner />
     <Outlet />
     <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
   </div>;

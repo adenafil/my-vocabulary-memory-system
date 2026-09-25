@@ -4,7 +4,7 @@ import { imagePolicy } from "../../infrastructure/image/image-policy";
 import { detectImageMimeType } from "../../infrastructure/image/image-signature";
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
 import { captureObjectKeys } from "../../infrastructure/storage/storage-keys";
-import { decodeCaptureCursor, encodeCaptureCursor } from "./capture-cursor";
+import { decodeCaptureCursor, encodeCaptureCursor, INBOX_DEFAULT_CURSOR_VERSION } from "./capture-cursor";
 import type {
   CaptureRepository,
   CaptureSort,
@@ -174,6 +174,17 @@ export class CaptureService {
       const cursorSort = cursor.sort ?? "default";
       if (cursorSort !== sort) throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [{ path: "cursor", message: "Cursor does not match the requested sort order." }]);
       if (sort === "random" && cursor.seed !== seed) throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [{ path: "cursor", message: "Cursor does not match the requested seed." }]);
+      // Pre-story-order Inbox cursors carried only uploadedAt+id, even when
+      // the cursor row belonged to a batch. The new default groups by batch
+      // time and orders by batch id/position, so such a cursor would be read
+      // as a loose capture and skip the rest of its batch. Version the
+      // default-order cursor: any default Inbox cursor without the current
+      // version forces a reload of the first page. A lone batch position (no
+      // batch time, no batch id) is still a current cursor for a detached
+      // capture whose batch row is gone, so it keeps working once versioned.
+      if (sort === "default" && !input.captureSessionId && cursor.v !== INBOX_DEFAULT_CURSOR_VERSION) {
+        throw new AppError("CAPTURE_LIST_CHANGED", "The inbox list changed. Reload the first page.", 409, [{ path: "cursor", message: "Cursor is from an older version. Reload the first page." }]);
+      }
     }
     const records = await this.repository.list({
       ...(input.status ? { status: input.status } : {}),
@@ -197,10 +208,17 @@ export class CaptureService {
       })),
     );
     const lastCapture = page.at(-1);
+    const isInboxDefault = sort === "default" && !input.captureSessionId;
     return {
       captures,
       nextCursor: hasNextPage && lastCapture
-        ? encodeCaptureCursor({ uploadedAt: lastCapture.uploadedAt, id: lastCapture.id, ...(input.captureSessionId && lastCapture.batchCreatedAt ? { batchCreatedAt: lastCapture.batchCreatedAt, ...(lastCapture.batchPosition != null ? { batchPosition: lastCapture.batchPosition } : {}) } : {}), ...(sort !== "default" ? { sort } : {}), ...(seed ? { seed } : {}) })
+        // Carry the batch position even when its batch is gone (detached
+        // session): without it the next page repeats the cursor row, whose
+        // stored position still compares greater than the -1 default.
+        // `v` marks the story-order cursor so pre-deployment cursors (which
+        // carried neither batch field for Inbox pages) are rejected instead
+        // of skipping the rest of a batch.
+        ? encodeCaptureCursor({ uploadedAt: lastCapture.uploadedAt, id: lastCapture.id, ...(isInboxDefault ? { v: INBOX_DEFAULT_CURSOR_VERSION } : {}), ...(lastCapture.uploadBatchId ? { uploadBatchId: lastCapture.uploadBatchId } : {}), ...(lastCapture.batchCreatedAt ? { batchCreatedAt: lastCapture.batchCreatedAt } : {}), ...(lastCapture.batchPosition != null ? { batchPosition: lastCapture.batchPosition } : {}), ...(sort !== "default" ? { sort } : {}), ...(seed ? { seed } : {}) })
         : null,
     };
   }

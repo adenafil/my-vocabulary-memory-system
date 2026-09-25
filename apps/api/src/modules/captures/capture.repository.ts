@@ -10,6 +10,9 @@ export type CaptureSort = "default" | "oldest" | "newest" | "random";
 export type CaptureCursor = {
   uploadedAt: Date;
   id: string;
+  /** Version of the default Inbox ordering. Absent on pre-story-order cursors. */
+  v?: number;
+  uploadBatchId?: string;
   batchCreatedAt?: Date;
   batchPosition?: number;
   sort?: CaptureSort;
@@ -75,6 +78,7 @@ export type CaptureWithCuration = Omit<CaptureRecord, "thumbnailObjectKey" | "co
   curatedAt: Date | null;
   captureSessionId: string | null;
   sessionName: string | null;
+  uploadBatchId: string | null;
   batchCreatedAt: Date | null;
   batchPosition: number | null;
   sourceOverrides: {
@@ -170,6 +174,7 @@ const captureSelection = {
   // base64url cursor, which only carries millisecond ISO timestamps. Without
   // this, PostgreSQL microsecond precision makes the next page overlap rows.
   batchCreatedAt: sql<Date | null>`date_trunc('milliseconds', ${captureUploadBatches.createdAt})`,
+  uploadBatchId: captures.uploadBatchId,
   batchPosition: captures.batchPosition,
   sourceTypeOverride: captures.sourceType,
   sourceTitleOverride: captures.sourceTitle,
@@ -270,6 +275,13 @@ export class DrizzleCaptureRepository implements CaptureRepository {
     // exact values the cursor carries, otherwise pages overlap or skip rows.
     const batchCreatedAtMs = sql<Date | null>`date_trunc('milliseconds', ${captureUploadBatches.createdAt})`;
     const batchPositionOrFirst = sql<number>`coalesce(${captures.batchPosition}, -1)`;
+    // Inbox default groups a share/upload set by its batch time so the story
+    // order (position asc) survives the upload finishing order. Loose captures
+    // join by their own upload time. Timestamps are truncated to milliseconds
+    // on both sides so cursor values round-trip exactly; the batch id keeps
+    // same-millisecond batches from interleaving.
+    const uploadedAtMs = sql<Date>`date_trunc('milliseconds', ${captures.uploadedAt})`;
+    const groupTime = sql<Date>`coalesce(${batchCreatedAtMs}, ${uploadedAtMs})`;
     const sort = input.sort ?? "default";
     const seed = input.seed;
     const randomKey = seed !== undefined ? sql<string>`md5(${seed} || ${captures.id})` : undefined;
@@ -282,6 +294,27 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         return or(
           sql`${randomKey} > ${cursorRandomKey}`,
           and(sql`${randomKey} = ${cursorRandomKey}`, gt(captures.id, cursor.id)),
+        );
+      }
+      if (!input.captureSessionId && sort === "default") {
+        const cursorGroupTime = cursor.batchCreatedAt ?? cursor.uploadedAt;
+        const cursorBatchId = cursor.uploadBatchId ?? null;
+        const cursorPosition = cursor.batchPosition ?? -1;
+        const sameGroup = sql`${groupTime} = ${cursorGroupTime}`;
+        const sameBatch = cursorBatchId === null
+          ? isNull(captures.uploadBatchId)
+          : eq(captures.uploadBatchId, cursorBatchId);
+        const afterBatch = cursorBatchId === null
+          // Loose captures sort last within their group time, so nothing
+          // follows a loose cursor inside the same group.
+          ? sql`false`
+          : or(gt(captures.uploadBatchId, cursorBatchId), isNull(captures.uploadBatchId));
+        return or(
+          sql`${groupTime} < ${cursorGroupTime}`,
+          and(sameGroup, afterBatch),
+          and(sameGroup, sameBatch, sql`${batchPositionOrFirst} > ${cursorPosition}`),
+          and(sameGroup, sameBatch, sql`${batchPositionOrFirst} = ${cursorPosition}`, sql`${uploadedAtMs} < ${cursor.uploadedAt}`),
+          and(sameGroup, sameBatch, sql`${batchPositionOrFirst} = ${cursorPosition}`, sql`${uploadedAtMs} = ${cursor.uploadedAt}`, lt(captures.id, cursor.id)),
         );
       }
       if (input.captureSessionId) {
@@ -300,8 +333,8 @@ export class DrizzleCaptureRepository implements CaptureRepository {
             and(
               isNull(captureUploadBatches.createdAt),
               or(
-                lt(captures.uploadedAt, cursor.uploadedAt),
-                and(eq(captures.uploadedAt, cursor.uploadedAt), lt(captures.id, cursor.id)),
+                sql`${uploadedAtMs} < ${cursor.uploadedAt}`,
+                and(sql`${uploadedAtMs} = ${cursor.uploadedAt}`, lt(captures.id, cursor.id)),
               ),
             ),
             isNotNull(captureUploadBatches.createdAt),
@@ -321,36 +354,43 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         return and(
           isNull(captureUploadBatches.createdAt),
           or(
-            sql`${captures.uploadedAt} > ${cursor.uploadedAt}`,
-            and(eq(captures.uploadedAt, cursor.uploadedAt), sql`${captures.id} > ${cursor.id}`),
+            sql`${uploadedAtMs} > ${cursor.uploadedAt}`,
+            and(sql`${uploadedAtMs} = ${cursor.uploadedAt}`, sql`${captures.id} > ${cursor.id}`),
           ),
         );
       }
       if (sort === "oldest") {
+        // Truncated to milliseconds like the default sort so cursor values
+        // round-trip exactly; PostgreSQL microsecond precision would otherwise
+        // skip or repeat rows at same-millisecond boundaries.
         return or(
-          gt(captures.uploadedAt, cursor.uploadedAt),
-          and(eq(captures.uploadedAt, cursor.uploadedAt), gt(captures.id, cursor.id)),
+          sql`${uploadedAtMs} > ${cursor.uploadedAt}`,
+          and(sql`${uploadedAtMs} = ${cursor.uploadedAt}`, gt(captures.id, cursor.id)),
         );
       }
       return or(
-        lt(captures.uploadedAt, cursor.uploadedAt),
-        and(eq(captures.uploadedAt, cursor.uploadedAt), lt(captures.id, cursor.id)),
+        sql`${uploadedAtMs} < ${cursor.uploadedAt}`,
+        and(sql`${uploadedAtMs} = ${cursor.uploadedAt}`, lt(captures.id, cursor.id)),
       );
     })();
 
     const orderBy = (() => {
       if (sort === "random" && randomKey) return [sql`${randomKey} ASC`, asc(captures.id)];
+      if (!input.captureSessionId && sort === "default") {
+        return [sql`${groupTime} DESC`, sql`${captures.uploadBatchId} ASC NULLS LAST`, sql`${batchPositionOrFirst} ASC`, sql`${uploadedAtMs} DESC`, desc(captures.id)];
+      }
       if (input.captureSessionId) {
         if (sort === "newest") {
-          return [sql`${batchCreatedAtMs} DESC NULLS FIRST`, sql`${batchPositionOrFirst} DESC`, desc(captures.uploadedAt), desc(captures.id)];
+          return [sql`${batchCreatedAtMs} DESC NULLS FIRST`, sql`${batchPositionOrFirst} DESC`, sql`${uploadedAtMs} DESC`, desc(captures.id)];
         }
         // Batch captures first (batch time, position), then manually moved
         // captures without a batch (upload time). The id tie-breaker keeps
-        // every page boundary deterministic.
-        return [sql`${batchCreatedAtMs} ASC NULLS LAST`, sql`${batchPositionOrFirst} ASC`, asc(captures.uploadedAt), asc(captures.id)];
+        // every page boundary deterministic. Upload times are truncated to
+        // milliseconds so cursor values round-trip exactly.
+        return [sql`${batchCreatedAtMs} ASC NULLS LAST`, sql`${batchPositionOrFirst} ASC`, sql`${uploadedAtMs} ASC`, asc(captures.id)];
       }
-      if (sort === "oldest") return [asc(captures.uploadedAt), asc(captures.id)];
-      return [desc(captures.uploadedAt), desc(captures.id), asc(captures.id)];
+      if (sort === "oldest") return [sql`${uploadedAtMs} ASC`, asc(captures.id)];
+      return [sql`${uploadedAtMs} DESC`, desc(captures.id)];
     })();
 
     const records = await this.db

@@ -81,6 +81,7 @@ function addCapture(overrides: Partial<CaptureRecord> = {}): CaptureRecord {
     curatedAt: null,
     captureSessionId: capture.captureSessionId ?? null,
     sessionName: null,
+    uploadBatchId: capture.uploadBatchId ?? null,
     batchCreatedAt: null,
     batchPosition: capture.batchPosition ?? null,
     sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
