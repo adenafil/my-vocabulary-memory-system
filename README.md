@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="apps/web/public/icons/wordkeep-mark.svg" alt="Wordkeep logo" width="96" />
+</p>
+
 # Wordkeep — personal vocabulary memory system
 
 Wordkeep (*your personal language archive*) is a private, single-user
