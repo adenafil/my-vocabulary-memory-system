@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { LoginPage } from "./login-page";
 
 vi.mock("@/features/auth/auth", () => ({
@@ -11,12 +11,26 @@ vi.mock("@/features/auth/auth", () => ({
 }));
 
 describe("login page", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   test("validates required credentials before submitting", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const router = createMemoryRouter([{ path: "/login", Component: LoginPage }], { initialEntries: ["/login"] });
     render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
-    await userEvent.click(screen.getByRole("button", { name: /enter the archive/i }));
+    await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
     expect(await screen.findByText("Enter your username.")).toBeInTheDocument();
     expect(await screen.findByText("Enter your password.")).toBeInTheDocument();
+  });
+
+  test("renders a single minimal card without marketing copy", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/login", Component: LoginPage }], { initialEntries: ["/login"] });
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+    expect(await screen.findByRole("heading", { name: /welcome back/i })).toBeInTheDocument();
+    expect(screen.queryByText(/private by design/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/no background ai/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/authorized keeper only/i)).not.toBeInTheDocument();
   });
 });
