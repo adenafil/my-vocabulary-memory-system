@@ -91,7 +91,7 @@ export function TermsPage() {
       <h1 className="mt-3 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em] md:text-[clamp(3rem,7vw,6rem)] md:leading-[0.9]">Where have I seen this?</h1>
       <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Every canonical term keeps its encounters. Open one to replay each moment in order.</p>
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <Button asChild variant="secondary"><Link to="/explore"><Compass weight="bold" /> Explore contexts</Link></Button>
+        <Button asChild variant="secondary"><Link to="/moments"><Compass weight="bold" /> Rediscover captures</Link></Button>
         <div className="grid w-full gap-3 sm:max-w-2xl sm:grid-cols-[1fr_auto]">
         <div className="space-y-2">
           <Label htmlFor="term-search">Search encounters</Label>

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { TermDetailPage } from "./term-detail-page";
@@ -103,7 +103,9 @@ vi.mock("@/features/reviews/review-api", () => ({
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("term detail page", () => {
@@ -137,5 +139,31 @@ describe("term detail page", () => {
 
     expect(await screen.findByText(/Brobbey hat-trick proves fruitless/)).toBeInTheDocument();
     expect(screen.getAllByText("Text capture").length).toBeGreaterThan(0);
+  });
+
+  test("preserves Moments return context when changing encounter order", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/terms/:termId", Component: TermDetailPage }], { initialEntries: ["/terms/term-1?from=moments&sort=random&seed=stable-feed&captureId=capture-1"] });
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+    await screen.findByText("Encounters");
+    fireEvent.click(screen.getByRole("tab", { name: "Newest first" }));
+    await waitFor(() => expect(router.state.location.search).toContain("from=moments"));
+    expect(router.state.location.search).toContain("seed=stable-feed");
+    expect(router.state.location.search).toContain("captureId=capture-1");
+  });
+
+  test("returns to the originating Moment without writing a marker on a modified click", async () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/terms/:termId", Component: TermDetailPage }], { initialEntries: ["/terms/term-1?from=moments&sort=random&seed=stable-feed&captureId=capture-1"] });
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+    const back = await screen.findByRole("link", { name: "Moments" });
+    expect(back).toHaveAttribute("href", "/moments?sort=random&seed=stable-feed#moment-capture-1");
+    const preventNavigation = (event: MouseEvent) => event.preventDefault();
+    back.addEventListener("click", preventNavigation);
+    fireEvent.click(back, { ctrlKey: true });
+    back.removeEventListener("click", preventNavigation);
+    expect(router.state.location.pathname).toBe("/terms/term-1");
+    expect(setItem).not.toHaveBeenCalledWith("moments-return-capture", "capture-1");
   });
 });

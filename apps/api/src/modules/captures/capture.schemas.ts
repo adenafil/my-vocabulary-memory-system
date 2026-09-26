@@ -21,7 +21,11 @@ export const captureCountsQuerySchema = z.strictObject({
 export const exploreQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(30).default(12),
   cursor: z.string().min(1).optional(),
-  sort: z.enum(["oldest", "newest"]).default("newest"),
+  sort: z.enum(["random", "oldest", "newest"]).default("newest"),
+  seed: z.string().trim().min(1).max(100).optional(),
+}).refine(input => input.sort !== "random" || input.seed !== undefined, {
+  path: ["seed"],
+  message: "A seed is required for random order.",
 });
 
 const nullableText = z.string().trim().max(10_000).nullable();

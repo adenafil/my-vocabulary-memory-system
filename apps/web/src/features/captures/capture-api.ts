@@ -19,8 +19,15 @@ export function getCaptureCounts(input?: { captureSessionId?: string }) {
   return api<{ total: number; byStatus: Record<CaptureStatus, number> }>(`/api/v1/captures/counts${suffix}`);
 }
 
-export function listExploreCaptures(input: { cursor?: string; limit?: number; sort?: "oldest" | "newest" }) {
-  const query = new URLSearchParams({ limit: String(input.limit ?? 12), sort: input.sort ?? "newest" });
+export type MomentSort = "random" | "oldest" | "newest";
+
+export function listExploreCaptures(input: { cursor?: string; limit?: number; sort: MomentSort; seed?: string }) {
+  const sort = input.sort;
+  if (sort === "random" && !input.seed?.trim()) {
+    throw new Error("A seed is required when requesting a random Moments feed.");
+  }
+  const query = new URLSearchParams({ limit: String(input.limit ?? 12), sort });
+  if (input.seed?.trim()) query.set("seed", input.seed.trim());
   if (input.cursor) query.set("cursor", input.cursor);
   return api<{ captures: ExploreCapture[]; nextCursor: string | null }>(`/api/v1/captures/explore?${query}`);
 }

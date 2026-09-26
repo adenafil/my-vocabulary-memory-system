@@ -259,15 +259,18 @@ export class CaptureService {
     return { byStatus, total: Object.values(byStatus).reduce((sum, count) => sum + count, 0) };
   }
 
-  async explore(input: { limit: number; cursor?: string; sort: "oldest" | "newest" }) {
+  async explore(input: { limit: number; cursor?: string; sort: "random" | "oldest" | "newest"; seed?: string }) {
     if (!this.encounters) throw new AppError("EXPLORE_UNAVAILABLE", "Explore is unavailable.", 503);
+    const seed = input.seed?.trim() || undefined;
+    if (input.sort === "random" && !seed) throw new AppError("SORT_SEED_REQUIRED", "A seed is required for random order.", 400);
     const cursor = input.cursor ? decodeCaptureCursor(input.cursor) : undefined;
-    if (cursor && cursor.sort !== input.sort) throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [{ path: "cursor", message: "Cursor does not match the requested sort order." }]);
+    if (cursor && (cursor.sort !== input.sort || (input.sort === "random" && cursor.seed !== seed))) throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [{ path: "cursor", message: "Cursor does not match the requested order and seed." }]);
     const selected = await this.repository.list({
       statuses: ["in_progress", "curated"],
       limit: input.limit + 1,
       ...(cursor ? { cursor } : {}),
       sort: input.sort,
+      ...(seed ? { seed } : {}),
       hasEncounters: true,
     });
     const hasNextPage = selected.length > input.limit;
@@ -282,7 +285,7 @@ export class CaptureService {
       encounters: (byCapture.get(capture.id) ?? []).map(({ captureId: _captureId, ...encounter }) => encounter),
     })));
     const last = page.at(-1);
-    return { captures, nextCursor: hasNextPage && last ? encodeCaptureCursor({ uploadedAt: last.uploadedAt, id: last.id, sort: input.sort }) : null };
+    return { captures, nextCursor: hasNextPage && last ? encodeCaptureCursor({ uploadedAt: last.uploadedAt, id: last.id, sort: input.sort, ...(seed ? { seed } : {}) }) : null };
   }
 
   async getById(id: string) {

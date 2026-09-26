@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from "react";
-import { Navigate, createBrowserRouter } from "react-router";
+import { Navigate, createBrowserRouter, useLocation } from "react-router";
 import { AppShell } from "@/components/shell/app-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorPage } from "./error-page";
@@ -20,8 +20,13 @@ const SharePage = lazy(() => import("@/pages/share-page").then(module => ({ defa
 const pending = <div className="grid min-h-[calc(100dvh-70px)] place-items-center"><div className="w-64 space-y-4"><Skeleton className="h-12" /><Skeleton className="h-4 w-4/5" /></div></div>;
 const suspended = (page: ReactNode) => <Suspense fallback={pending}>{page}</Suspense>;
 
+function ExploreRedirect() {
+  const location = useLocation();
+  return <Navigate to={{ pathname: "/moments", search: location.search, hash: location.hash }} replace />;
+}
+
 export const router = createBrowserRouter([
   { path: "/login", element: suspended(<LoginPage />), errorElement: <ErrorPage /> },
-  { Component: ProtectedRoute, errorElement: <ErrorPage />, children: [{ Component: AppShell, children: [{ index: true, element: <HomeRedirect /> }, { path: "sessions", element: suspended(<SessionsPage />) }, { path: "sessions/:sessionId", element: suspended(<SessionPage />) }, { path: "inbox", element: suspended(<InboxPage />) }, { path: "explore", element: suspended(<ExplorePage />) }, { path: "terms", element: suspended(<TermsPage />) }, { path: "terms/:termId", element: suspended(<TermDetailPage />) }, { path: "stats", element: suspended(<StatsPage />) }, { path: "review", element: suspended(<ReviewPage />) }, { path: "captures/:captureId", element: suspended(<CapturePage />) }] }, { path: "share", element: suspended(<SharePage />) }] },
+  { Component: ProtectedRoute, errorElement: <ErrorPage />, children: [{ Component: AppShell, children: [{ index: true, element: <HomeRedirect /> }, { path: "sessions", element: suspended(<SessionsPage />) }, { path: "sessions/:sessionId", element: suspended(<SessionPage />) }, { path: "inbox", element: suspended(<InboxPage />) }, { path: "moments", element: suspended(<ExplorePage />) }, { path: "explore", element: <ExploreRedirect /> }, { path: "terms", element: suspended(<TermsPage />) }, { path: "terms/:termId", element: suspended(<TermDetailPage />) }, { path: "stats", element: suspended(<StatsPage />) }, { path: "review", element: suspended(<ReviewPage />) }, { path: "captures/:captureId", element: suspended(<CapturePage />) }] }, { path: "share", element: suspended(<SharePage />) }] },
   { path: "*", element: <ErrorPage notFound /> },
 ]);

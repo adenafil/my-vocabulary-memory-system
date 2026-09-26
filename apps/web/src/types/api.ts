@@ -235,7 +235,7 @@ export type Capture = ImageCapture | TextCapture;
 
 export type ExploreCapture = Capture & {
   imageUrl?: string | null;
-  encounters: Encounter[];
+  encounters: Array<Encounter & { term: Term }>;
 };
 
 export type CaptureSession = {

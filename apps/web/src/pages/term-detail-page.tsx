@@ -16,6 +16,9 @@ import { formatDate } from "@/lib/utils";
 export function TermDetailPage() {
   const { termId = "" } = useParams();
   const [params, setParams] = useSearchParams();
+  const returnToMoments = params.get("from") === "moments";
+  const momentsSearch = new URLSearchParams({ sort: params.get("sort") ?? "random", ...(params.get("seed") ? { seed: params.get("seed")! } : "") });
+  const momentsCaptureId = params.get("captureId") ?? "";
   const order = params.get("order") === "desc" ? "desc" : "asc";
   const detail = useQuery({ queryKey: ["term-detail", termId, order], queryFn: () => getTermDetail(termId, order), enabled: Boolean(termId) });
   const reviews = useQuery({ queryKey: ["term-reviews", termId], queryFn: () => listTermReviews(termId), enabled: Boolean(termId) });
@@ -25,7 +28,7 @@ export function TermDetailPage() {
 
   const value = detail.data;
   return <main className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
-    <div className="flex items-center justify-between gap-3"><Button asChild variant="ghost"><Link to="/terms"><ArrowLeft /> Terms</Link></Button><div className="flex items-center gap-2"><TermMergeDialog term={value.term} encounterCount={value.encounterCount} /><TermEditDialog term={value.term} /></div></div>
+    <div className="flex items-center justify-between gap-3"><Button asChild variant="ghost"><Link to={returnToMoments ? `/moments?${momentsSearch}${momentsCaptureId ? `#moment-${encodeURIComponent(momentsCaptureId)}` : ""}` : "/terms"}><ArrowLeft /> {returnToMoments ? "Moments" : "Terms"}</Link></Button><div className="flex items-center gap-2"><TermMergeDialog term={value.term} encounterCount={value.encounterCount} /><TermEditDialog term={value.term} /></div></div>
     <header className="mt-6 border-b-2 border-ink pb-8">
       <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-primary">Term timeline / {value.encounterCount} encounter{value.encounterCount === 1 ? "" : "s"}</p>
       <h1 className="mt-3 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{value.term.canonicalForm}</h1>
@@ -41,7 +44,12 @@ export function TermDetailPage() {
 
     <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
       <h2 className="text-2xl font-black">Encounters</h2>
-      <Tabs value={order} onValueChange={next => setParams(next === "asc" ? {} : { order: next })}>
+      <Tabs value={order} onValueChange={next => {
+        const updated = new URLSearchParams(params);
+        if (next === "asc") updated.delete("order");
+        else updated.set("order", next);
+        setParams(updated);
+      }}>
         <TabsList className="flex w-full sm:inline-flex sm:w-auto">
           <TabsTrigger value="asc" className="flex-1 sm:flex-none">Oldest first</TabsTrigger>
           <TabsTrigger value="desc" className="flex-1 sm:flex-none">Newest first</TabsTrigger>

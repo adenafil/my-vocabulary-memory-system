@@ -17,7 +17,6 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-INK = (31, 33, 48, 255)
 PRIMARY = (59, 91, 254, 255)
 PAPER = (244, 245, 247, 255)
 
@@ -41,17 +40,16 @@ def draw_mark(draw: ImageDraw.ImageDraw, size: int, pad: int) -> None:
     def box(x0: float, y0: float, x1: float, y1: float):
         return (ox + x0 * s, oy + y0 * s, ox + x1 * s, oy + y1 * s)
 
-    border = max(2, round(36 * s))
-    # Tile.
-    draw.rounded_rectangle(box(34, 34, 478, 478), radius=round(118 * s), fill=PRIMARY, outline=INK, width=border)
-    # Bookmark ribbon (paper fill, ink outline drawn as a closed loop).
-    ribbon = [pt(181, 148), pt(331, 148), pt(331, 372), pt(256, 308), pt(181, 372)]
+    # One quiet tile; the bookmark carries the W as a blue inset line.
+    draw.rounded_rectangle(box(34, 34, 478, 478), radius=round(128 * s), fill=PRIMARY)
+    ribbon = [pt(176, 128), pt(336, 128), pt(336, 384), pt(256, 318), pt(176, 384)]
     draw.polygon(ribbon, fill=PAPER)
-    outline_w = max(2, round(26 * s))
-    draw.line(ribbon + ribbon[:1], fill=INK, width=outline_w, joint="curve")
-    # W letterform.
-    w = [pt(207, 208), pt(227, 292), pt(256, 242), pt(285, 292), pt(305, 208)]
-    draw.line(w, fill=INK, width=max(2, round(30 * s)), joint="curve")
+    w = [pt(206, 203), pt(226, 274), pt(256, 235), pt(286, 274), pt(306, 203)]
+    line_width = max(2, round(24 * s))
+    draw.line(w, fill=PRIMARY, width=line_width, joint="curve")
+    radius = line_width / 2
+    for x, y in (w[0], w[-1]):
+        draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=PRIMARY)
 
 
 def save(path: Path, image: Image.Image) -> None:

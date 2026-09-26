@@ -14,7 +14,7 @@ export function createCaptureRoutes(captureService: CaptureService) {
     if (!result.success) return validationErrorResponse(result, context as never);
   }), async (context) => {
     const query = context.req.valid("query");
-    return context.json(await captureService.explore({ limit: query.limit, sort: query.sort, ...(query.cursor ? { cursor: query.cursor } : {}) }));
+    return context.json(await captureService.explore({ limit: query.limit, sort: query.sort, ...(query.seed ? { seed: query.seed } : {}), ...(query.cursor ? { cursor: query.cursor } : {}) }));
   });
 
   routes.get("/", requireSession, zValidator("query", captureListQuerySchema, (result, context) => {

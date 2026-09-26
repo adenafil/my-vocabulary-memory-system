@@ -126,14 +126,14 @@ describe("capture read API", () => {
     await encounters.create({ id: crypto.randomUUID(), captureId: second.id, termId: one.id });
     captureRepository.encounterCaptureIds = new Set([first.id, second.id]);
 
-    const page = await app.request("/api/v1/captures/explore?limit=1", { headers: { cookie } });
+    const page = await app.request("/api/v1/captures/explore?limit=1&sort=newest", { headers: { cookie } });
     expect(page.status).toBe(200);
     const body = await page.json() as { captures: Array<{ id: string; imageUrl?: string | null; encounters: Array<{ term: { canonicalForm: string } }> }>; nextCursor: string | null };
     expect(body.captures.map(capture => capture.id)).toEqual([first.id]);
     expect(body.captures[0]?.encounters.map(encounter => encounter.term.canonicalForm)).toEqual(["shell out", "useful"]);
     expect(body.nextCursor).toBeTruthy();
 
-    const next = await app.request(`/api/v1/captures/explore?limit=1&cursor=${encodeURIComponent(body.nextCursor!)}`, { headers: { cookie } });
+    const next = await app.request(`/api/v1/captures/explore?limit=1&sort=newest&cursor=${encodeURIComponent(body.nextCursor!)}`, { headers: { cookie } });
     const nextBody = await next.json() as { captures: Array<{ id: string }> };
     expect(nextBody.captures.map(capture => capture.id)).toEqual([second.id]);
     captureRepository.encounterCaptureIds = undefined;
@@ -148,7 +148,7 @@ describe("capture read API", () => {
     await encounters.create({ id: crypto.randomUUID(), captureId: eligible.id, termId: term.id });
     captureRepository.encounterCaptureIds = new Set([eligible.id]);
 
-    const response = await app.request("/api/v1/captures/explore?limit=1", { headers: { cookie } });
+    const response = await app.request("/api/v1/captures/explore?limit=1&sort=random&seed=feed-one", { headers: { cookie } });
     expect(response.status).toBe(200);
     const body = await response.json() as { captures: Array<{ id: string }> };
     expect(body.captures.map(capture => capture.id)).toEqual([eligible.id]);
@@ -165,17 +165,40 @@ describe("capture read API", () => {
     }
     captureRepository.encounterCaptureIds = new Set(eligibleIds);
 
-    const first = await app.request("/api/v1/captures/explore?limit=30", { headers: { cookie } });
+    const first = await app.request("/api/v1/captures/explore?limit=30&sort=random&seed=feed-one", { headers: { cookie } });
     const firstBody = await first.json() as { captures: Array<{ id: string }>; nextCursor: string | null };
     expect(first.status).toBe(200);
     expect(firstBody.captures).toHaveLength(30);
     expect(firstBody.nextCursor).toBeTruthy();
 
-    const next = await app.request(`/api/v1/captures/explore?limit=30&cursor=${encodeURIComponent(firstBody.nextCursor!)}`, { headers: { cookie } });
+    const next = await app.request(`/api/v1/captures/explore?limit=30&sort=random&seed=feed-one&cursor=${encodeURIComponent(firstBody.nextCursor!)}`, { headers: { cookie } });
     const nextBody = await next.json() as { captures: Array<{ id: string }> };
     expect(next.status).toBe(200);
     expect(nextBody.captures).toHaveLength(1);
     captureRepository.encounterCaptureIds = undefined;
+  });
+
+  test("requires a random seed and rejects a cursor from another random run", async () => {
+    expect((await app.request("/api/v1/captures/explore?sort=random", { headers: { cookie } })).status).toBe(400);
+    const first = addCapture({ id: "00000000-0000-4000-8000-000000000071", status: "curated" });
+    const second = addCapture({ id: "00000000-0000-4000-8000-000000000072", status: "curated" });
+    const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: "seeded", normalizedForm: "seeded", partOfSpeech: "noun" });
+    await encounters.create({ id: crypto.randomUUID(), captureId: first.id, termId: term.id });
+    await encounters.create({ id: crypto.randomUUID(), captureId: second.id, termId: term.id });
+    captureRepository.encounterCaptureIds = new Set([first.id, second.id]);
+    const page = await app.request("/api/v1/captures/explore?limit=1&sort=random&seed=first-run", { headers: { cookie } });
+    expect(page.status).toBe(200);
+    const populated = await app.request("/api/v1/captures/explore?limit=1&sort=random&seed=first-run", { headers: { cookie } });
+    const populatedBody = await populated.json() as { nextCursor: string | null };
+    expect(populatedBody.nextCursor).toBeTruthy();
+    const mismatched = await app.request(`/api/v1/captures/explore?limit=1&sort=random&seed=second-run&cursor=${encodeURIComponent(populatedBody.nextCursor!)}`, { headers: { cookie } });
+    expect(mismatched.status).toBe(400);
+    captureRepository.encounterCaptureIds = undefined;
+  });
+
+  test("defaults an unqualified explore request to newest order", async () => {
+    const response = await app.request("/api/v1/captures/explore?limit=1", { headers: { cookie } });
+    expect(response.status).toBe(200);
   });
 
   test("lists newest inbox captures with temporary thumbnail URLs", async () => {
