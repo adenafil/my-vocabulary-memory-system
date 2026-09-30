@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { AppError } from "../../http/errors";
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
 import type { EncounterRepository } from "../encounters/encounter.repository";
@@ -15,10 +16,19 @@ type ReviewUnavailableReason = "no_rated_encounters" | "no_matches" | "all_seen"
 const emptyReview = (reason: ReviewUnavailableReason) => ({ candidate: null, reason });
 
 export type NextReviewInput = {
-  recognitions?: Recognition[] | undefined;
+  recognitions?: ReviewRecognitionFilter[] | undefined;
   excludedTermIds?: string[] | undefined;
   includeRecent?: boolean | undefined;
+  seed?: string | undefined;
 };
+
+/** Filter value for encounters whose recognition was never rated. */
+export type ReviewRecognitionFilter = Recognition | "not_assessed";
+
+/** Deterministic shuffle key mirroring the Moments feed (`md5(seed || id)`). */
+export function reviewSeedKey(seed: string, id: string): string {
+  return createHash("md5").update(`${seed}${id}`, "utf8").digest("hex");
+}
 
 export class ReviewService {
   constructor(
@@ -55,8 +65,9 @@ export class ReviewService {
   async next(input: NextReviewInput = {}) {
     const states = await this.repository.listReviewableTerms();
     if (states.length === 0) return emptyReview("no_rated_encounters");
-    const recognitions = input.recognitions?.length ? new Set<Recognition>(input.recognitions) : null;
-    const matching = states.filter(state => !recognitions || recognitions.has(state.recognition));
+    const recognitions = input.recognitions?.length ? new Set<ReviewRecognitionFilter>(input.recognitions) : null;
+    const matching = states.filter(state => !recognitions
+      || (state.recognition === null ? recognitions.has("not_assessed") : recognitions.has(state.recognition)));
     if (matching.length === 0) return emptyReview("no_matches");
 
     const excludedTermIds = new Set(input.excludedTermIds ?? []);
@@ -69,11 +80,20 @@ export class ReviewService {
       : unseen.filter(state => !state.lastReviewedAt || state.lastReviewedAt.getTime() <= reviewedAfter.getTime());
     if (eligible.length === 0) return emptyReview("all_recent");
 
-    const remaining = [...eligible];
+    const seed = input.seed?.trim() || undefined;
+    const ordered = seed
+      ? [...eligible].sort((left, right) => {
+        const key = reviewSeedKey(seed, left.termId).localeCompare(reviewSeedKey(seed, right.termId));
+        return key !== 0 ? key : left.termId.localeCompare(right.termId);
+      })
+      : [...eligible];
+    const remaining = [...ordered];
     let candidate: NextReviewCandidate | null = null;
     while (!candidate && remaining.length > 0) {
-      const selected = remaining.splice(Math.floor(Math.random() * remaining.length), 1)[0]!;
-      candidate = await this.repository.randomEncounter(selected.termId, selected.recognition);
+      const selected = seed
+        ? remaining.shift()!
+        : remaining.splice(Math.floor(Math.random() * remaining.length), 1)[0]!;
+      candidate = await this.repository.randomEncounter(selected.termId, selected.recognition, seed);
     }
     if (!candidate) return emptyReview("no_rated_encounters");
 

@@ -10,16 +10,21 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
-import { createReview, nextReviewCandidate } from "@/features/reviews/review-api";
+import { createReview, createReviewSeed, nextReviewCandidate } from "@/features/reviews/review-api";
 import { emptyToNull, formatDate } from "@/lib/utils";
-import type { Recognition, ReviewNextResponse, ReviewUnavailableReason } from "@/types/api";
+import type { Recognition, ReviewNextResponse, ReviewRecognitionFilter, ReviewUnavailableReason } from "@/types/api";
 
-const filters: Recognition[] = ["unknown", "familiar", "uncertain", "known"];
+const ratingOptions: Recognition[] = ["unknown", "familiar", "uncertain", "known"];
+const filterOptions: ReviewRecognitionFilter[] = [...ratingOptions, "not_assessed"];
 
-function parseInitial(params: URLSearchParams): Recognition[] {
+function filterLabel(value: ReviewRecognitionFilter): string {
+  return value === "not_assessed" ? "Not assessed" : value;
+}
+
+function parseInitial(params: URLSearchParams): ReviewRecognitionFilter[] {
   const raw = params.get("recognition");
   if (!raw) return [];
-  return raw.split(",").map(part => part.trim()).filter((part): part is Recognition => (filters as string[]).includes(part));
+  return raw.split(",").map(part => part.trim()).filter((part): part is ReviewRecognitionFilter => (filterOptions as string[]).includes(part));
 }
 
 function ReviewEmptyState({ reason, onIncludeRecent, onClearFilters }: { reason: ReviewUnavailableReason; onIncludeRecent: () => void; onClearFilters: () => void }) {
@@ -29,16 +34,16 @@ function ReviewEmptyState({ reason, onIncludeRecent, onClearFilters }: { reason:
   } else if (reason === "all_seen") {
     content = <><h2 className="mt-4 text-2xl font-black">End of this review round.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">You have seen every matching term in this session. Return later or choose another recognition filter.</p><Button asChild variant="secondary" className="mt-5"><Link to="/terms">Browse terms</Link></Button></>;
   } else if (reason === "no_matches") {
-    content = <><h2 className="mt-4 text-2xl font-black">No terms match this filter.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">Try clearing the recognition filter to see other terms you have already rated.</p><div className="mt-5 flex flex-wrap justify-center gap-2"><Button onClick={onClearFilters}>Clear filters</Button><Button asChild variant="secondary"><Link to="/terms">Browse terms</Link></Button></div></>;
+    content = <><h2 className="mt-4 text-2xl font-black">No terms match this filter.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">Try clearing the recognition filter to see terms with other recognition states.</p><div className="mt-5 flex flex-wrap justify-center gap-2"><Button onClick={onClearFilters}>Clear filters</Button><Button asChild variant="secondary"><Link to="/terms">Browse terms</Link></Button></div></>;
   } else {
-    content = <><h2 className="mt-4 text-2xl font-black">Nothing to review.</h2><p className="mt-2 text-muted-foreground">Rate recognition on a few encounters first — unrated moments stay out of review.</p><Button asChild variant="secondary" className="mt-5"><Link to="/terms">Browse terms</Link></Button></>;
+    content = <><h2 className="mt-4 text-2xl font-black">Nothing to review.</h2><p className="mt-2 text-muted-foreground">Link a term to a capture first — moments without encounters stay out of review.</p><Button asChild variant="secondary" className="mt-5"><Link to="/terms">Browse terms</Link></Button></>;
   }
   return <div className="grid min-h-64 place-items-center border-2 border-dashed border-ink p-8 text-center"><div><Shuffle size={48} weight="bold" className="mx-auto text-primary" />{content}</div></div>;
 }
 
 export function ReviewPage() {
   const [params, setParams] = useSearchParams();
-  const [selected, setSelected] = useState<Recognition[]>(() => parseInitial(params));
+  const [selected, setSelected] = useState<ReviewRecognitionFilter[]>(() => parseInitial(params));
   const [includeRecent, setIncludeRecent] = useState(false);
   const [requestVersion, setRequestVersion] = useState(0);
   const [revealed, setRevealed] = useState(false);
@@ -50,6 +55,10 @@ export function ReviewPage() {
   // renderedKeyRef tracks the latest key so responses from abandoned requests
   // (for example after a filter change) never consume session state.
   const [sessionId] = useState(() => crypto.randomUUID());
+  // One shuffle seed per review session, mirroring the Moments random feed.
+  // The seed stays fixed while filters change so the backend walks a stable
+  // shuffled order; a remount starts a new session with a fresh shuffle.
+  const [reviewSeed] = useState(() => createReviewSeed());
   const seenTermIds = useRef<Set<string>>(new Set());
   const servedByKey = useRef(new Map<string, ReviewNextResponse>());
   const renderedKeyRef = useRef<string | null>(null);
@@ -57,7 +66,7 @@ export function ReviewPage() {
   const currentTermId = useRef<string | null>(null);
   const queryClient = useQueryClient();
 
-  const queryKey = ["review-next", sessionId, selected, includeRecent, requestVersion] as const;
+  const queryKey = ["review-next", sessionId, reviewSeed, selected, includeRecent, requestVersion] as const;
   const cacheKey = JSON.stringify(queryKey);
   renderedKeyRef.current = cacheKey;
   const fetchCandidate = async () => {
@@ -69,6 +78,7 @@ export function ReviewPage() {
         recognitions: selected,
         excludedTermIds: [...seenTermIds.current],
         includeRecent,
+        seed: reviewSeed,
       });
       // The page may have moved on while this request was in flight. Its term
       // was never displayed, so it must not enter session state.
@@ -135,12 +145,12 @@ export function ReviewPage() {
 
   const isSavingCurrent = save.isPending && save.variables?.termId === item?.term.id;
 
-  const changeFilters = (next: Recognition[]) => {
+  const changeFilters = (next: ReviewRecognitionFilter[]) => {
     advanceReview(item?.term.id);
     setSelected(next);
     setParams(next.length ? { recognition: next.join(",") } : {});
   };
-  const toggle = (value: Recognition) => {
+  const toggle = (value: ReviewRecognitionFilter) => {
     changeFilters(selected.includes(value) ? selected.filter(item => item !== value) : [...selected, value]);
   };
 
@@ -150,7 +160,7 @@ export function ReviewPage() {
       <h1 className="mt-3 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em]">Meet an old friend.</h1>
       <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Guess the meaning before revealing the answer. Each term appears once per review session, and a saved review rests it for 72 hours.</p>
       <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Filter by latest recognition">
-        {filters.map(value => <Button key={value} variant={selected.includes(value) ? "default" : "secondary"} size="sm" onClick={() => toggle(value)} aria-pressed={selected.includes(value)}>{value}</Button>)}
+        {filterOptions.map(value => <Button key={value} variant={selected.includes(value) ? "default" : "secondary"} size="sm" onClick={() => toggle(value)} aria-pressed={selected.includes(value)}>{filterLabel(value)}</Button>)}
         {selected.length > 0 && <Button variant="ghost" size="sm" onClick={() => changeFilters([])}>Clear</Button>}
       </div>
     </section>
@@ -177,7 +187,7 @@ export function ReviewPage() {
                   <Label htmlFor="review-note">Your review note (optional)</Label>
                   <Input id="review-note" placeholder="Still shaky, mix it up with…" value={note} onChange={event => setNote(event.target.value)} />
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{filters.map(value => <Button key={value} disabled={isSavingCurrent} onClick={() => save.mutate({ termId: item.term.id, encounterId: item.encounter.id, recognition: value })}>{value}</Button>)}</div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{ratingOptions.map(value => <Button key={value} disabled={isSavingCurrent} onClick={() => save.mutate({ termId: item.term.id, encounterId: item.encounter.id, recognition: value })}>{value}</Button>)}</div>
                 {isSavingCurrent && <p role="status" className="text-sm text-muted-foreground">Saving review…</p>}
                 <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                   <Button variant="ghost" disabled={isSavingCurrent} onClick={() => advanceReview()}><EyeSlash /> Skip without rating</Button>

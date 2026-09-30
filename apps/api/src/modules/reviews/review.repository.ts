@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import { captures, encounters, termReviews, terms } from "../../db/schema";
 import type { NewTermReview, TermReviewRecord } from "../../db/schema";
@@ -16,7 +16,8 @@ export type ReviewWithContext = TermReviewRecord & {
 
 export type ReviewableTermSummary = {
   termId: string;
-  recognition: Recognition;
+  /** Latest encounter recognition; `null` means not assessed yet. */
+  recognition: Recognition | null;
   lastReviewedAt: Date | null;
 };
 
@@ -34,7 +35,7 @@ export interface ReviewRepository {
   create(input: NewTermReview): Promise<TermReviewRecord>;
   listByTerm(termId: string): Promise<ReviewWithContext[]>;
   listReviewableTerms(): Promise<ReviewableTermSummary[]>;
-  randomEncounter(termId: string, recognition: Recognition): Promise<NextReviewCandidate | null>;
+  randomEncounter(termId: string, recognition: Recognition | null, seed?: string): Promise<NextReviewCandidate | null>;
 }
 
 export class DrizzleReviewRepository implements ReviewRepository {
@@ -71,11 +72,10 @@ export class DrizzleReviewRepository implements ReviewRepository {
   }
 
   async listReviewableTerms(): Promise<ReviewableTermSummary[]> {
-    const [ratedEncounters, reviews] = await Promise.all([
+    const [latestEncounters, reviews] = await Promise.all([
       this.db
         .selectDistinctOn([encounters.termId], { termId: encounters.termId, recognition: encounters.recognition })
         .from(encounters)
-        .where(isNotNull(encounters.recognition))
         .orderBy(encounters.termId, desc(encounters.createdAt), desc(encounters.id)),
       this.db
         .selectDistinctOn([termReviews.termId], { termId: termReviews.termId, createdAt: termReviews.createdAt })
@@ -84,12 +84,13 @@ export class DrizzleReviewRepository implements ReviewRepository {
     ]);
 
     const latestReviewAt = new Map(reviews.map(row => [row.termId, row.createdAt]));
-    return ratedEncounters.flatMap(row =>
-      row.recognition ? [{ termId: row.termId, recognition: row.recognition, lastReviewedAt: latestReviewAt.get(row.termId) ?? null }] : [],
+    return latestEncounters.map(row =>
+      ({ termId: row.termId, recognition: row.recognition, lastReviewedAt: latestReviewAt.get(row.termId) ?? null }),
     );
   }
 
-  async randomEncounter(termId: string, recognition: Recognition): Promise<NextReviewCandidate | null> {
+  async randomEncounter(termId: string, recognition: Recognition | null, seed?: string): Promise<NextReviewCandidate | null> {
+    const trimmedSeed = seed?.trim() || undefined;
     const [row] = await this.db
       .select({
         encounter: encounters,
@@ -111,8 +112,15 @@ export class DrizzleReviewRepository implements ReviewRepository {
       .from(encounters)
       .innerJoin(terms, eq(encounters.termId, terms.id))
       .innerJoin(captures, eq(encounters.captureId, captures.id))
-      .where(and(eq(encounters.termId, termId), eq(encounters.recognition, recognition)))
-      .orderBy(sql`random()`)
+      .where(and(
+        eq(encounters.termId, termId),
+        recognition === null ? isNull(encounters.recognition) : eq(encounters.recognition, recognition),
+      ))
+      .orderBy(
+        ...(trimmedSeed
+          ? [sql`md5(${trimmedSeed} || ${encounters.id}) ASC`, asc(encounters.id)] as const
+          : [sql`random()`] as const),
+      )
       .limit(1);
     return row ?? null;
   }

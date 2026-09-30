@@ -35,6 +35,7 @@ export function createReviewRoutes(service: ReviewService) {
         recognitions: input.recognition,
         excludedTermIds: input.excludedTermIds,
         includeRecent: input.includeRecent,
+        seed: input.seed,
       }));
     },
   );

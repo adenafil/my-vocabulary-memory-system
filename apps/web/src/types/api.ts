@@ -1,5 +1,6 @@
 export type CaptureStatus = "inbox" | "in_progress" | "curated" | "archived";
 export type Recognition = "unknown" | "familiar" | "uncertain" | "known";
+export type ReviewRecognitionFilter = Recognition | "not_assessed";
 
 export type User = { id: string; username: string };
 

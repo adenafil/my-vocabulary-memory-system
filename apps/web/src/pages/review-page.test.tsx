@@ -8,10 +8,14 @@ import { createReview, nextReviewCandidate } from "@/features/reviews/review-api
 import type { ReviewNextResponse } from "@/types/api";
 import { ReviewPage } from "./review-page";
 
-vi.mock("@/features/reviews/review-api", () => ({
-  nextReviewCandidate: vi.fn(),
-  createReview: vi.fn(),
-}));
+vi.mock("@/features/reviews/review-api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/reviews/review-api")>();
+  return {
+    ...actual,
+    nextReviewCandidate: vi.fn(),
+    createReview: vi.fn(),
+  };
+});
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
@@ -150,7 +154,7 @@ describe("review page", () => {
     await user.click(screen.getByRole("button", { name: /skip without rating/i }));
     await screen.findByText("adjective");
     expect(screen.getByText("adjective")).toBeInTheDocument();
-    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-light-noun"], includeRecent: false });
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-light-noun"], includeRecent: false, seed: expect.any(String) });
   });
 
   test("ignores a candidate request abandoned by a filter change", async () => {
@@ -171,7 +175,7 @@ describe("review page", () => {
 
     await user.click(screen.getByRole("button", { name: /skip without rating/i }));
     await screen.findByText("shell out");
-    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: ["familiar"], excludedTermIds: ["term-2"], includeRecent: false });
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: ["familiar"], excludedTermIds: ["term-2"], includeRecent: false, seed: expect.any(String) });
   });
 
   test("preserves the displayed card across background refetches", async () => {
@@ -207,7 +211,7 @@ describe("review page", () => {
 
     await screen.findByText("shell out");
     expect(mockedNext).toHaveBeenCalledTimes(3);
-    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: [], includeRecent: false });
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: [], includeRecent: false, seed: expect.any(String) });
   });
 
   test("disables skip while a review save is pending and advances once it succeeds", async () => {
@@ -230,7 +234,7 @@ describe("review page", () => {
     resolveSave({ review: { id: "review-1" } });
     await screen.findByText("hat-trick");
     expect(mockedNext).toHaveBeenCalledTimes(2);
-    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], includeRecent: false });
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], includeRecent: false, seed: expect.any(String) });
   });
 
   test("re-enables skip after a failed save without creating another review", async () => {
@@ -252,7 +256,7 @@ describe("review page", () => {
     await user.click(screen.getByRole("button", { name: /skip without rating/i }));
     await screen.findByText("hat-trick");
     expect(mockedCreate).toHaveBeenCalledTimes(1);
-    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], includeRecent: false });
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], includeRecent: false, seed: expect.any(String) });
   });
 
   test("ignores a save that resolves after filters changed during the pending save", async () => {
@@ -364,7 +368,7 @@ describe("review page", () => {
 
     await waitFor(() => expect(mockedCreate).toHaveBeenCalled());
     await screen.findByText("hat-trick");
-    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], includeRecent: false });
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], includeRecent: false, seed: expect.any(String) });
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["stats-activity"] }));
     invalidate.mockRestore();
   });
@@ -380,7 +384,7 @@ describe("review page", () => {
     await user.click(screen.getByRole("button", { name: /skip without rating/i }));
 
     await screen.findByText("hat-trick");
-    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], includeRecent: false });
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], includeRecent: false, seed: expect.any(String) });
     expect(mockedCreate).not.toHaveBeenCalled();
     expect(screen.queryByText("Temporary note")).not.toBeInTheDocument();
   });
@@ -394,7 +398,7 @@ describe("review page", () => {
     await user.click(within(screen.getByRole("group", { name: "Filter by latest recognition" })).getByRole("button", { name: "familiar" }));
 
     await screen.findByText("hat-trick");
-    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: ["familiar"], excludedTermIds: ["term-1"], includeRecent: false });
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: ["familiar"], excludedTermIds: ["term-1"], includeRecent: false, seed: expect.any(String) });
   });
 
   test("does not advance the session when saving a review fails", async () => {
@@ -419,15 +423,15 @@ describe("review page", () => {
     expect(await screen.findByText(/72-hour cooldown/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /include recently reviewed terms/i }));
 
-    await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: [], includeRecent: true }));
+    await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: [], includeRecent: true, seed: expect.any(String) }));
   });
 
-  test("explains when no encounter has a recognition rating yet", async () => {
+  test("explains when no encounter exists yet", async () => {
     mockedNext.mockResolvedValue({ candidate: null, reason: "no_rated_encounters" } as never);
     renderReview();
 
     expect(await screen.findByText("Nothing to review.")).toBeInTheDocument();
-    expect(screen.getByText(/rate recognition on a few encounters first/i)).toBeInTheDocument();
+    expect(screen.getByText(/link a term to a capture first/i)).toBeInTheDocument();
   });
 
   test("offers to clear a filter that has no matching rated term", async () => {
@@ -437,7 +441,7 @@ describe("review page", () => {
 
     expect(await screen.findByText(/no terms match this filter/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /clear filters/i }));
-    await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: [], includeRecent: false }));
+    await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: [], includeRecent: false, seed: expect.any(String) }));
   });
 
   test("explains when every matching term has been seen in the session", async () => {
@@ -446,5 +450,72 @@ describe("review page", () => {
 
     expect(await screen.findByText(/end of this review round/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /include recently reviewed terms/i })).not.toBeInTheDocument();
+  });
+
+  test("requests only not-assessed terms when that filter is selected", async () => {
+    mockedNext.mockResolvedValueOnce(imageCandidate).mockResolvedValueOnce(textCandidate);
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("shell out");
+    await user.click(within(screen.getByRole("group", { name: "Filter by latest recognition" })).getByRole("button", { name: "Not assessed" }));
+
+    await screen.findByText("hat-trick");
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: ["not_assessed"], excludedTermIds: ["term-1"], includeRecent: false, seed: expect.any(String) });
+  });
+
+  test("labels a not-assessed encounter on the review card", async () => {
+    mockedNext.mockResolvedValue({
+      candidate: {
+        term: { id: "term-1", canonicalForm: "shell out", partOfSpeech: "phrasal verb" },
+        encounter: { ...imageCandidate.candidate.encounter, recognition: null },
+      },
+      reason: null,
+    });
+    renderReview();
+
+    await screen.findByText("shell out");
+    expect(screen.getByText("not assessed")).toBeInTheDocument();
+  });
+
+  test("reuses one shuffle seed across cards and filters within a session", async () => {
+    const thirdCandidate = {
+      candidate: {
+        term: { id: "term-3", canonicalForm: "spill the beans", partOfSpeech: "idiom" },
+        encounter: { ...imageCandidate.candidate.encounter, id: "encounter-3" },
+      },
+      reason: null,
+    };
+    mockedNext.mockResolvedValueOnce(imageCandidate).mockResolvedValueOnce(textCandidate).mockResolvedValue(thirdCandidate);
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("shell out");
+    await user.click(screen.getByRole("button", { name: /skip without rating/i }));
+    await screen.findByText("hat-trick");
+    await user.click(within(screen.getByRole("group", { name: "Filter by latest recognition" })).getByRole("button", { name: "familiar" }));
+    await screen.findByText("spill the beans");
+
+    const seeds = mockedNext.mock.calls.map(call => (call[0] as { seed: string }).seed);
+    expect(seeds.length).toBeGreaterThan(1);
+    expect(new Set(seeds).size).toBe(1);
+  });
+
+  test("starts a fresh shuffle seed on remount", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    renderReview();
+    await screen.findByText("shell out");
+    const firstSeed = (mockedNext.mock.calls[0]?.[0] as { seed: string }).seed;
+
+    cleanup();
+    vi.clearAllMocks();
+    mockedNext.mockResolvedValue(textCandidate);
+    renderReview();
+    await screen.findByText("hat-trick");
+    const secondSeed = (mockedNext.mock.calls[0]?.[0] as { seed: string }).seed;
+
+    expect(firstSeed).toMatch(/^.+$/);
+    expect(secondSeed).toMatch(/^.+$/);
+    expect(secondSeed).not.toBe(firstSeed);
   });
 });

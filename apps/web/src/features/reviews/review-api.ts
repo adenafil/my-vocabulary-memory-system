@@ -1,11 +1,18 @@
 import { api } from "@/lib/api-client";
-import type { Recognition, ReviewNextResponse, TermReview } from "@/types/api";
+import type { Recognition, ReviewNextResponse, ReviewRecognitionFilter, TermReview } from "@/types/api";
 
 export type NextReviewOptions = {
-  recognitions: Recognition[];
+  recognitions: ReviewRecognitionFilter[];
   excludedTermIds: string[];
   includeRecent: boolean;
+  seed: string;
 };
+
+export function createReviewSeed(): string {
+  const uuid = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "";
+  const base = uuid ? uuid.replaceAll("-", "") : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  return base.slice(0, 12);
+}
 
 export function nextReviewCandidate(input: NextReviewOptions) {
   return api<ReviewNextResponse>("/api/v1/reviews/next", {
@@ -14,6 +21,7 @@ export function nextReviewCandidate(input: NextReviewOptions) {
       recognition: input.recognitions,
       excludedTermIds: input.excludedTermIds,
       includeRecent: input.includeRecent,
+      seed: input.seed,
     }),
   });
 }
