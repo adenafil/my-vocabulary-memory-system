@@ -554,3 +554,138 @@ describe("capture page save bar", () => {
     expect(context).toHaveValue("Unsaved context on capture two");
   });
 });
+
+describe("capture page mark curated action", () => {
+  test("shows Mark curated for inbox captures and hides it once curated", async () => {
+    window.localStorage.removeItem("capture-form-open");
+    setupMocks();
+    mockedGet.mockResolvedValue({ capture: inbox2 } as never);
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+
+    await screen.findByText("What happened here?");
+    expect(screen.getByRole("button", { name: "Mark curated" })).toBeInTheDocument();
+
+    setupMocks();
+    mockedGet.mockResolvedValue({ capture: { ...inbox2, status: "curated" as const } } as never);
+    cleanup();
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+
+    await screen.findByText("What happened here?");
+    expect(screen.queryByRole("button", { name: "Mark curated" })).not.toBeInTheDocument();
+  });
+
+  test("shows Mark curated for in-progress and archived captures", async () => {
+    window.localStorage.removeItem("capture-form-open");
+    for (const status of ["in_progress", "archived"] as const) {
+      setupMocks();
+      mockedGet.mockResolvedValue({ capture: { ...inbox2, status } } as never);
+      cleanup();
+      renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+
+      await screen.findByText("What happened here?");
+      expect(screen.getByRole("button", { name: "Mark curated" })).toBeInTheDocument();
+      cleanup();
+      vi.clearAllMocks();
+    }
+  });
+
+  test("keeps a single Mark curated action visible when curation details are hidden", async () => {
+    window.localStorage.removeItem("capture-form-open");
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+
+    await screen.findByText("What happened here?");
+    expect(screen.getAllByRole("button", { name: "Mark curated" })).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: /hide/i }));
+    expect(screen.getByRole("button", { name: /show/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark curated" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Mark curated" })).toHaveLength(1);
+    window.localStorage.removeItem("capture-form-open");
+  });
+
+  test("sends curated status together with unsaved form values", async () => {
+    window.localStorage.removeItem("capture-form-open");
+    setupMocks();
+    mockedUpdate.mockResolvedValue({ capture: { ...inbox2, status: "curated" as const } } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+
+    const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
+    fireEvent.change(context, { target: { value: "Unsaved context" } });
+    await user.click(screen.getByRole("button", { name: "Mark curated" }));
+
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith(
+      "cap-inbox-2",
+      expect.objectContaining({ status: "curated", contextText: "Unsaved context" }),
+    ));
+    await waitFor(() => {
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Capture marked as curated.");
+    });
+  });
+
+  test("disables the action while saving and allows retry after failure", async () => {
+    window.localStorage.removeItem("capture-form-open");
+    setupMocks();
+    let resolveSave!: (value: unknown) => void;
+    mockedUpdate.mockReturnValueOnce(new Promise(resolve => { resolveSave = resolve as (value: unknown) => void; }) as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+
+    await screen.findByText("What happened here?");
+    const action = screen.getByRole("button", { name: "Mark curated" });
+    await user.click(action);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Mark curated" })).toBeDisabled());
+
+    resolveSave({ capture: { ...inbox2, status: "curated" as const } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Mark curated" })).not.toBeDisabled());
+
+    mockedUpdate.mockRejectedValueOnce(new Error("Network error"));
+    await user.click(screen.getByRole("button", { name: "Mark curated" }));
+    expect(await screen.findByText("Save failed — try again")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark curated" })).not.toBeDisabled();
+  });
+
+  test("surfaces the save error next to the action when the form is hidden", async () => {
+    setupMocks();
+    window.localStorage.setItem("capture-form-open", "0");
+    mockedUpdate.mockRejectedValueOnce(new Error("Network error"));
+    const user = userEvent.setup();
+    try {
+      renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+
+      await screen.findByText("What happened here?");
+      expect(screen.getByRole("button", { name: /show/i })).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Mark curated" }));
+
+      expect(await screen.findByText("Network error")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Mark curated" })).not.toBeDisabled();
+    } finally {
+      window.localStorage.removeItem("capture-form-open");
+    }
+  });
+
+  test("opens the hidden form with the validation error when Mark curated is invalid", async () => {
+    window.localStorage.removeItem("capture-form-open");
+    setupMocks();
+    window.localStorage.setItem("capture-form-open", "0");
+    const user = userEvent.setup();
+    try {
+      renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+
+      await screen.findByText("What happened here?");
+      expect(screen.getByRole("button", { name: /show/i })).toBeInTheDocument();
+
+      const sourceUrl = await screen.findByPlaceholderText("https://…");
+      fireEvent.change(sourceUrl, { target: { value: "not-a-url" } });
+      await user.click(screen.getByRole("button", { name: "Mark curated" }));
+
+      expect(await screen.findByRole("button", { name: /hide/i })).toBeInTheDocument();
+      expect(await screen.findByText("Enter a valid URL.")).toBeInTheDocument();
+      expect(mockedUpdate).not.toHaveBeenCalled();
+    } finally {
+      window.localStorage.removeItem("capture-form-open");
+    }
+  });
+});
