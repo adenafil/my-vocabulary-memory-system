@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, test } from "bun:test";
 import { StatsService } from "../../src/modules/stats/stats.service";
 import { statsTermsQuerySchema } from "../../src/modules/stats/stats.schemas";
-import type { StatsRepository, TermAggregate, TermPageRow } from "../../src/modules/stats/stats.repository";
+import type { StatsRepository, TermAggregate, TermEncounterExcerpt, TermPageRow } from "../../src/modules/stats/stats.repository";
 import type { CaptureStatus } from "../../src/modules/captures/capture.repository";
 import { AppError } from "../../src/http/errors";
 
@@ -31,7 +31,7 @@ function revisionOf(rows: TermAggregate[]): number {
   return Number.parseInt(createHash("sha1").update(fingerprint).digest("hex").slice(0, 8), 16);
 }
 
-function createService(rows: TermAggregate[], options: { revisionReader?: () => number; countTermsReader?: () => number } = {}) {
+function createService(rows: TermAggregate[], options: { revisionReader?: () => number; countTermsReader?: () => number; latestEncounters?: TermEncounterExcerpt[] } = {}) {
   const repository: StatsRepository = {
     countCapturesByStatus: async () => ({ inbox: 0, in_progress: 0, curated: 0, archived: 0 }) as Record<CaptureStatus, number>,
     countTerms: async () => options.countTermsReader?.() ?? rows.length,
@@ -109,6 +109,7 @@ function createService(rows: TermAggregate[], options: { revisionReader?: () => 
     },
     ratedEncounters: async () => [],
     ratedEncountersForTerms: async () => [],
+    latestEncountersForTerms: async (termIds) => (options.latestEncounters ?? []).filter((row) => termIds.includes(row.termId)),
     countDistinctSources: async () => ({ titles: 0, types: 0 }),
     activityCounts: async () => ({ captures: [], curated: [], terms: [], encounters: [], reviews: [] }),
   };
@@ -138,6 +139,31 @@ describe("term stats keyset pagination", () => {
     expect(page.total).toBe(3);
     expect(page.nextCursor).toBeTruthy();
     for (const row of page.terms) expect(row).toHaveProperty("partOfSpeech");
+  });
+
+  test("attaches the latest recorded meaning and encounter note to each term", async () => {
+    const service = createService(
+      [
+        aggregate({ termId: "a", canonicalForm: "alpha" }),
+        aggregate({ termId: "b", canonicalForm: "bravo" }),
+        aggregate({ termId: "c", canonicalForm: "charlie" }),
+      ],
+      {
+        latestEncounters: [
+          { termId: "a", meaningInContext: "to stop doing something", note: "heard on a podcast" },
+          { termId: "b", meaningInContext: null, note: "  saw it in a caption  " },
+          { termId: "c", meaningInContext: "   ", note: "" },
+        ],
+      },
+    );
+
+    const page = await service.terms({ sort: "alpha", limit: 10 });
+
+    expect(page.terms.find((row) => row.termId === "a")?.latestEncounter).toEqual({ meaningInContext: "to stop doing something", note: "heard on a podcast" });
+    // Previewed text is trimmed.
+    expect(page.terms.find((row) => row.termId === "b")?.latestEncounter).toEqual({ meaningInContext: null, note: "saw it in a caption" });
+    // A fully blank excerpt carries no preview at all.
+    expect(page.terms.find((row) => row.termId === "c")?.latestEncounter).toBeNull();
   });
 
   test("pages through a seeded random order without repeating rows", async () => {

@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, or, sql, type SQLWrapper } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql, type AnyColumn, type SQLWrapper } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import { captures, captureSessions, encounters, termListState, termReviews, terms } from "../../db/schema";
 import { AppError } from "../../http/errors";
@@ -24,6 +24,12 @@ export type RatedEncounter = {
   id: string;
 };
 
+export type TermEncounterExcerpt = {
+  termId: string;
+  meaningInContext: string | null;
+  note: string | null;
+};
+
 export type ActivityBucketInput = {
   day: string;
   count: number;
@@ -46,6 +52,7 @@ export interface StatsRepository {
   listTermPage(input: { sort: TermPageSort; seed?: string; limit: number; cursor?: TermPageCursor }): Promise<TermPageRow[]>;
   ratedEncounters(): Promise<RatedEncounter[]>;
   ratedEncountersForTerms(termIds: string[]): Promise<RatedEncounter[]>;
+  latestEncountersForTerms(termIds: string[]): Promise<TermEncounterExcerpt[]>;
   countDistinctSources(): Promise<{ titles: number; types: number }>;
   activityCounts(start: Date, endExclusive: Date): Promise<ActivityCounts>;
 }
@@ -233,6 +240,27 @@ export class DrizzleStatsRepository implements StatsRepository {
       .where(and(isNotNull(encounters.recognition), inArray(encounters.termId, termIds)))
       .orderBy(encounters.createdAt, encounters.id);
     return rows.flatMap((row) => row.recognition ? [{ termId: row.termId, recognition: row.recognition, createdAt: row.createdAt, id: row.id }] : []);
+  }
+
+  /** The most recent encounter per term that recorded a meaning or a note, so list cards can preview real content. */
+  async latestEncountersForTerms(termIds: string[]): Promise<TermEncounterExcerpt[]> {
+    if (termIds.length === 0) return [];
+    // Blank text counts as "nothing recorded": API clients can store "" or
+    // whitespace-only values instead of null, and a blank newest row would
+    // otherwise shadow older real content. PostgreSQL's POSIX [[:space:]] does
+    // not cover every character removed by JS `trim()` (notably NBSP/BOM), so
+    // pass the same trim-character set to btrim explicitly.
+    const trimWhitespace = "\u0009\u000a\u000b\u000c\u000d \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
+    const recorded = (column: AnyColumn) => and(isNotNull(column), sql`btrim(${column}, ${trimWhitespace}) <> ''`);
+    return this.db
+      .selectDistinctOn([encounters.termId], {
+        termId: encounters.termId,
+        meaningInContext: encounters.meaningInContext,
+        note: encounters.note,
+      })
+      .from(encounters)
+      .where(and(inArray(encounters.termId, termIds), or(recorded(encounters.meaningInContext), recorded(encounters.note))))
+      .orderBy(encounters.termId, desc(encounters.createdAt), desc(encounters.id));
   }
 
   async countDistinctSources(): Promise<{ titles: number; types: number }> {

@@ -46,6 +46,7 @@ function termRow(termId: string, canonicalForm: string) {
     firstSeen: null,
     lastSeen: null,
     recognitionSequence: [],
+    latestEncounter: null,
   };
 }
 
@@ -167,5 +168,29 @@ describe("terms page pagination", () => {
     expect(await screen.findByText("bravo")).toBeInTheDocument();
     expect(vi.mocked(listTermStats).mock.calls.at(-1)?.[0]).not.toHaveProperty("cursor");
     expect(screen.queryByRole("button", { name: "Refresh list" })).not.toBeInTheDocument();
+  });
+});
+
+describe("terms page cards", () => {
+  test("shows each term's latest recorded meaning and its encounter note", async () => {
+    vi.mocked(listTermStats).mockResolvedValueOnce({
+      terms: [
+        { ...termRow("a", "cut out"), latestEncounter: { meaningInContext: "to stop doing something", note: "heard on a podcast" } },
+        { ...termRow("b", "ripe"), latestEncounter: { meaningInContext: "ready to eat", note: "   " } },
+        { ...termRow("c", "accomplice"), latestEncounter: null },
+      ],
+      total: 3,
+      nextCursor: null,
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/terms", Component: TermsPage }], { initialEntries: ["/terms"] });
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+
+    expect(await screen.findByText("to stop doing something")).toBeInTheDocument();
+    expect(screen.getByText("heard on a podcast")).toBeInTheDocument();
+    expect(screen.getByText("ready to eat")).toBeInTheDocument();
+    expect(screen.getByText("No contextual meaning recorded.")).toBeInTheDocument();
+    // The blank note is skipped, so only the card with a real note wears the label.
+    expect(screen.getAllByText("Encounter note")).toHaveLength(1);
   });
 });

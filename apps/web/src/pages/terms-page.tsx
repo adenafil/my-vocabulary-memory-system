@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { IconSticker } from "@/components/ui/sticker";
+import { IconSticker, Sticker } from "@/components/ui/sticker";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { RecognitionTrail } from "@/features/terms/recognition-trail";
 import { listTermStats, searchEncounters, uniqueTermStats } from "@/features/terms/term-api";
@@ -140,6 +140,14 @@ export function TermsPage() {
                 <div className="flex items-start justify-between gap-3"><h2 className="text-2xl font-black tracking-[-0.03em]">{term.canonicalForm}</h2><Badge>{term.encounterCount}×</Badge></div>
                 <div className="mt-3 flex flex-wrap gap-2"><Badge variant={term.partOfSpeech ? "secondary" : "outline"}>{term.partOfSpeech || "Unspecified"}</Badge></div>
                 <p className="mt-2 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">First {term.firstSeen ? formatDate(term.firstSeen, { dateStyle: "medium" }) : "—"} · Last {term.lastSeen ? formatDate(term.lastSeen, { dateStyle: "medium" }) : "—"}</p>
+                <div className="mt-3 rounded-xl border-2 border-ink bg-sticker-purple/15 p-3">
+                  <Sticker tone="purple">Meaning in this context</Sticker>
+                  <p className="mt-2 break-words line-clamp-3 text-sm leading-relaxed">{term.latestEncounter?.meaningInContext?.trim() || "No contextual meaning recorded."}</p>
+                  {term.latestEncounter?.note?.trim() && <div className="mt-2 border-t-2 border-ink/20 pt-2">
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Encounter note</p>
+                    <p className="mt-1 break-words line-clamp-2 text-sm leading-relaxed text-muted-foreground">{term.latestEncounter.note.trim()}</p>
+                  </div>}
+                </div>
                 <div className="mt-3"><RecognitionTrail sequence={term.recognitionSequence} /></div>
               </Link>)}</div>
               <div className="mt-8 flex flex-col items-center gap-3">

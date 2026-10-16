@@ -13,6 +13,7 @@ function createRepository(counts: ActivityCounts): StatsRepository {
     listTermPage: async () => [],
     ratedEncounters: async () => [],
     ratedEncountersForTerms: async () => [],
+    latestEncountersForTerms: async () => [],
     countDistinctSources: async () => ({ titles: 0, types: 0 }),
     activityCounts: async () => counts,
   };

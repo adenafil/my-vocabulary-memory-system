@@ -111,6 +111,10 @@ export type TermStat = {
   firstSeen: string | null;
   lastSeen: string | null;
   recognitionSequence: Array<Recognition>;
+  latestEncounter: {
+    meaningInContext: string | null;
+    note: string | null;
+  } | null;
 };
 
 export type TermStatsResponse = {

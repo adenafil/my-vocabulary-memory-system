@@ -32,6 +32,9 @@ integrationTest("pages term stats through the database without loading the whole
     encounterOne: "40000000-0000-4000-8000-000000000005",
     encounterTwo: "40000000-0000-4000-8000-000000000006",
     encounterThree: "40000000-0000-4000-8000-000000000007",
+    encounterUnicodeBlank: "40000000-0000-4000-8000-000000000015",
+    encounterBlank: "40000000-0000-4000-8000-000000000014",
+    encounterCharlieOlder: "40000000-0000-4000-8000-000000000016",
     rollbackTerm: "40000000-0000-4000-8000-000000000009",
     cascadeCapture: "40000000-0000-4000-8000-000000000010",
     cascadeTerm: "40000000-0000-4000-8000-000000000011",
@@ -66,9 +69,12 @@ integrationTest("pages term stats through the database without loading the whole
     const now = new Date();
     const earlier = new Date(now.getTime() - 60_000);
     await db.insert(schema.encounters).values([
-      { id: ids.encounterOne, captureId: ids.capture, termId: ids.termAlpha, createdAt: earlier },
-      { id: ids.encounterTwo, captureId: ids.capture, termId: ids.termAlpha, createdAt: now },
-      { id: ids.encounterThree, captureId: ids.capture, termId: ids.termBravo, createdAt: now },
+      { id: ids.encounterOne, captureId: ids.capture, termId: ids.termAlpha, meaningInContext: "first alpha meaning", createdAt: earlier },
+      { id: ids.encounterTwo, captureId: ids.capture, termId: ids.termAlpha, meaningInContext: "latest alpha meaning", note: "alpha note", createdAt: now },
+      { id: ids.encounterThree, captureId: ids.capture, termId: ids.termBravo, note: "bravo note", createdAt: now },
+      { id: ids.encounterBlank, captureId: ids.capture, termId: ids.termBravo, meaningInContext: "   ", note: "", createdAt: now },
+      { id: ids.encounterCharlieOlder, captureId: ids.capture, termId: ids.termCharlie, meaningInContext: "older charlie meaning", createdAt: earlier },
+      { id: ids.encounterUnicodeBlank, captureId: ids.capture, termId: ids.termCharlie, meaningInContext: "\u00a0", note: "\ufeff", createdAt: now },
     ]);
 
     // Regression for missing subquery aliases: every sort must build and run.
@@ -96,6 +102,20 @@ integrationTest("pages term stats through the database without loading the whole
     const randomReplay = await repository.listTermPage({ sort: "random", seed: "seed-one", limit: 10 });
     expect(randomReplay.map((row) => row.termId)).toEqual(randomPage.map((row) => row.termId));
 
+    // Latest excerpts surface the newest encounter where a meaning or note was
+    // recorded, and stay absent for terms where nothing was recorded. Blank
+    // newest encounters (including Unicode whitespace) must not shadow older
+    // real content.
+    const excerpts = await repository.latestEncountersForTerms([ids.termAlpha, ids.termBravo, ids.termCharlie]);
+    expect(excerpts.find((row) => row.termId === ids.termAlpha)).toEqual({ termId: ids.termAlpha, meaningInContext: "latest alpha meaning", note: "alpha note" });
+    expect(excerpts.find((row) => row.termId === ids.termBravo)).toEqual({ termId: ids.termBravo, meaningInContext: null, note: "bravo note" });
+    expect(excerpts.find((row) => row.termId === ids.termCharlie)).toEqual({ termId: ids.termCharlie, meaningInContext: "older charlie meaning", note: null });
+
+    const excerptPage = await service.terms({ sort: "frequent", limit: 10 });
+    expect(excerptPage.terms.find((row) => row.termId === ids.termAlpha)?.latestEncounter).toEqual({ meaningInContext: "latest alpha meaning", note: "alpha note" });
+    expect(excerptPage.terms.find((row) => row.termId === ids.termBravo)?.latestEncounter).toEqual({ meaningInContext: null, note: "bravo note" });
+    expect(excerptPage.terms.find((row) => row.termId === ids.termCharlie)?.latestEncounter).toEqual({ meaningInContext: "older charlie meaning", note: null });
+
     // Triggers bump exactly once for a multi-row statement, and not at all
     // when the statement affects no rows.
     const revisionBefore = await repository.getTermListRevision();
@@ -105,7 +125,7 @@ integrationTest("pages term stats through the database without loading the whole
     expect(await repository.getTermListRevision()).toBe(revisionBefore + 1);
 
     const beforeBulkUpdate = await repository.getTermListRevision();
-    await db.update(schema.encounters).set({ note: "bulk revision test" }).where(inArray(schema.encounters.id, [ids.encounterOne, ids.encounterTwo, ids.encounterThree]));
+    await db.update(schema.encounters).set({ note: "bulk revision test" }).where(inArray(schema.encounters.id, [ids.encounterOne, ids.encounterTwo, ids.encounterThree, ids.encounterBlank, ids.encounterUnicodeBlank, ids.encounterCharlieOlder]));
     expect(await repository.getTermListRevision()).toBe(beforeBulkUpdate + 1);
 
     const beforeEmptyUpdate = await repository.getTermListRevision();
@@ -179,7 +199,7 @@ integrationTest("pages term stats through the database without loading the whole
     expect((stale as AppError).code).toBe("TERM_LIST_CHANGED");
     expect((stale as AppError).status).toBe(409);
   } finally {
-    await db.delete(schema.encounters).where(inArray(schema.encounters.id, [ids.encounterOne, ids.encounterTwo, ids.encounterThree]));
+    await db.delete(schema.encounters).where(inArray(schema.encounters.id, [ids.encounterOne, ids.encounterTwo, ids.encounterThree, ids.encounterBlank, ids.encounterUnicodeBlank, ids.encounterCharlieOlder]));
     await db.delete(schema.terms).where(inArray(schema.terms.id, [ids.termAlpha, ids.termBravo, ids.termCharlie, ids.rollbackTerm, ids.cascadeTerm, "40000000-0000-4000-8000-000000000008"]));
     await db.delete(schema.captures).where(inArray(schema.captures.id, [ids.capture, ids.cascadeCapture, ids.emptyCapture]));
     await client.close();

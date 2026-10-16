@@ -1,13 +1,15 @@
 import { AppError } from "../../http/errors";
 import type { recognitionValues } from "../../db/schema";
-import type { StatsRepository, TermAggregate } from "./stats.repository";
+import type { StatsRepository, TermAggregate, TermEncounterExcerpt } from "./stats.repository";
 import { decodeTermCursor, encodeTermCursor } from "./term-cursor";
 
 type Recognition = (typeof recognitionValues)[number];
 
 export type TermSort = "frequent" | "recent" | "alpha" | "random";
 
-export type TermStat = TermAggregate & { recognitionSequence: Recognition[] };
+export type TermEncounterPreview = Pick<TermEncounterExcerpt, "meaningInContext" | "note">;
+
+export type TermStat = TermAggregate & { recognitionSequence: Recognition[]; latestEncounter: TermEncounterPreview | null };
 
 export type ActivityDay = {
   date: string;
@@ -152,10 +154,19 @@ export class StatsService {
       });
       const hasNextPage = rows.length > input.limit;
       const page = rows.slice(0, input.limit);
-      const sequences = await this.sequencesForTerms(page.map((row) => row.termId));
+      const termIds = page.map((row) => row.termId);
+      const [sequences, excerpts] = await Promise.all([
+        this.sequencesForTerms(termIds),
+        this.latestExcerptsForTerms(termIds),
+      ]);
       const terms = page.map((row) => {
         const { randomKey: _randomKey, ...aggregate } = row;
-        return { ...aggregate, recognitionSequence: sequences.get(row.termId) ?? [] };
+        const excerpt = excerpts.get(row.termId);
+        return {
+          ...aggregate,
+          recognitionSequence: sequences.get(row.termId) ?? [],
+          latestEncounter: excerpt ? { meaningInContext: excerpt.meaningInContext, note: excerpt.note } : null,
+        };
       });
       const last = page.at(-1);
       const nextCursor = hasNextPage && last ? buildNextCursor(last, revision) : null;
@@ -199,6 +210,22 @@ export class StatsService {
       sequences.set(row.termId, sequence);
     }
     return sequences;
+  }
+
+  private async latestExcerptsForTerms(termIds: string[]): Promise<Map<string, TermEncounterExcerpt>> {
+    if (termIds.length === 0) return new Map();
+    const rows = await this.repository.latestEncountersForTerms(termIds);
+    // Blank values (empty or whitespace-only) mean "nothing recorded": report
+    // them as null so clients see one shape, and trim what previews. A row with
+    // no surviving field carries no preview at all.
+    const previews = new Map<string, TermEncounterExcerpt>();
+    for (const row of rows) {
+      const meaningInContext = row.meaningInContext?.trim() || null;
+      const note = row.note?.trim() || null;
+      if (meaningInContext === null && note === null) continue;
+      previews.set(row.termId, { termId: row.termId, meaningInContext, note });
+    }
+    return previews;
   }
 
   async activity(days: 7 | 30 | 365, now = new Date()): Promise<ActivitySummary> {

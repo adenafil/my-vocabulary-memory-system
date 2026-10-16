@@ -94,13 +94,13 @@ export function TermMergeDialog({ term, encounterCount }: { term: Term; encounte
 
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogTrigger asChild><Button variant="secondary" size="sm"><ArrowsMerge /> Merge term</Button></DialogTrigger>
-    <DialogContent>
-      <DialogHeader><DialogTitle>Merge “{term.canonicalForm}”</DialogTitle><DialogDescription>Move every encounter and review onto another term, then delete this one. Use this to clean up duplicates — to fix a single capture, edit that encounter instead.</DialogDescription></DialogHeader>
-      <div className="grid gap-5">
+    <DialogContent className="flex max-h-[90dvh] flex-col">
+      <DialogHeader className="shrink-0"><DialogTitle>Merge “{term.canonicalForm}”</DialogTitle><DialogDescription>Move every encounter and review onto another term, then delete this one. Use this to clean up duplicates — to fix a single capture, edit that encounter instead.</DialogDescription></DialogHeader>
+      <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto pr-1 [&>*]:min-w-0">
         <div className="space-y-2">
           <HelpLabel htmlFor="merge-target" label="merge into" help="Search your archive for the term that should keep the history.">Merge into</HelpLabel>
           <div className="relative"><MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="merge-target" className="pl-10" autoComplete="off" placeholder="Search terms" value={query} onChange={event => setQuery(event.target.value)} /></div>
-          {target && <div className="flex min-h-14 items-center gap-3 rounded-xl border-2 border-ink bg-sticker-yellow/25 px-3 py-2" data-testid="selected-merge-target"><div className="min-w-0 flex-1"><strong className="block truncate">{target.canonicalForm}</strong><span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{target.partOfSpeech || "Unspecified"}</span></div><Button type="button" variant="ghost" size="sm" onClick={() => setTarget(null)}>Change</Button></div>}
+          {target && <div className="flex min-h-14 flex-wrap items-center gap-3 rounded-xl border-2 border-ink bg-sticker-yellow/25 px-3 py-2" data-testid="selected-merge-target"><div className="min-w-0 flex-1"><strong className="block break-words line-clamp-2">{target.canonicalForm}</strong><span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{target.partOfSpeech || "Unspecified"}</span></div><Button type="button" variant="ghost" size="sm" className="w-full sm:w-auto" onClick={() => setTarget(null)}>Change</Button></div>}
           {trimmedQuery.length >= minimumSearchLength && !target && <div className="overflow-hidden border-2 border-ink bg-popover shadow-hard-sm">
             <div role="listbox" aria-label="Merge target matches" className="max-h-56 overflow-y-auto" aria-live="polite">
               {isWaitingForResults ? <div className="flex items-center gap-2 px-3 py-4 text-sm text-muted-foreground"><SpinnerGap className="animate-spin" /> Searching your vocabulary…</div>
@@ -129,8 +129,8 @@ export function TermMergeDialog({ term, encounterCount }: { term: Term; encounte
         </div>}
 
         {mutation.isError && <Alert>{mutation.error.message}</Alert>}
-        <div className="flex justify-end gap-3"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="button" variant="destructive" disabled={!target || targetDetail.isPending || targetDetail.isError || !sourceReviews.data || mutation.isPending} onClick={() => mutation.mutate()}>{mutation.isPending ? "Merging…" : target ? `Merge into “${target.canonicalForm}”` : "Merge"}</Button></div>
       </div>
+      <div className="flex shrink-0 flex-wrap justify-end gap-3 pt-5"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="button" variant="destructive" className="max-w-full" disabled={!target || targetDetail.isPending || targetDetail.isError || !sourceReviews.data || mutation.isPending} onClick={() => mutation.mutate()}>{mutation.isPending ? "Merging…" : target ? <>Merge into <span className="min-w-0 truncate">{`“${target.canonicalForm}”`}</span></> : "Merge"}</Button></div>
     </DialogContent>
   </Dialog>;
 }

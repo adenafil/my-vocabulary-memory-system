@@ -150,7 +150,7 @@ The API currently exposes health, authentication, and capture endpoints:
 - `GET /api/v1/terms/:termId` with the chronological encounter timeline, recognition sequence, and per-encounter capture media
 - `GET /api/v1/search` across canonical forms, surface forms, meanings, notes, and capture context
 - `GET /api/v1/stats/overview`
-- `GET /api/v1/stats/terms`
+- `GET /api/v1/stats/terms` with each term's latest recorded contextual meaning and encounter note
 - `GET /api/v1/stats/activity?days=7|30|365` with zero-filled UTC daily buckets
   for captures, curation, terms, encounters, and reviews
 - `GET /api/v1/export` downloads the personal archive (sessions, captures, terms, encounters, preferences) as a dated JSON file

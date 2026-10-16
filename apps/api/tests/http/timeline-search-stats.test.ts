@@ -9,7 +9,7 @@ import { StaticReadinessCheck } from "../../src/modules/health/health.service";
 import { SearchService } from "../../src/modules/search/search.service";
 import type { SearchHit, SearchRepository } from "../../src/modules/search/search.repository";
 import { StatsService } from "../../src/modules/stats/stats.service";
-import type { RatedEncounter, StatsRepository, TermAggregate, TermPageRow } from "../../src/modules/stats/stats.repository";
+import type { RatedEncounter, StatsRepository, TermAggregate, TermEncounterExcerpt, TermPageRow } from "../../src/modules/stats/stats.repository";
 import type { TermRecord } from "../../src/modules/terms/term.repository";
 import { TermService } from "../../src/modules/terms/term.service";
 import { FakeAuthRepository } from "../helpers/fake-auth-repository";
@@ -140,6 +140,18 @@ class FakeStatsRepository implements StatsRepository {
       .filter(e => e.recognition !== null && wanted.has(e.termId))
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
       .map(e => ({ termId: e.termId, recognition: e.recognition!, createdAt: e.createdAt, id: e.id }));
+  }
+  async latestEncountersForTerms(termIds: string[]): Promise<TermEncounterExcerpt[]> {
+    const wanted = new Set(termIds);
+    const recorded = (value: string | null) => value !== null && value.trim() !== "";
+    const rows = [...this.encounters.encounters.values()]
+      .filter(e => wanted.has(e.termId) && (recorded(e.meaningInContext) || recorded(e.note)))
+      .sort((a, b) => a.termId.localeCompare(b.termId) || b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id));
+    const latest = new Map<string, TermEncounterExcerpt>();
+    for (const row of rows) {
+      if (!latest.has(row.termId)) latest.set(row.termId, { termId: row.termId, meaningInContext: row.meaningInContext, note: row.note });
+    }
+    return [...latest.values()];
   }
   async countDistinctSources() {
     const titles = new Set<string>();
@@ -413,6 +425,46 @@ describe("timeline, search, and stats API", () => {
     expect(body.total).toBe(2);
     expect(body.terms).toHaveLength(2);
     expect(body.terms.find(term => term.termId === lonely.id)?.encounterCount).toBe(0);
+  });
+
+  test("reports the latest recorded meaning and encounter note per term", async () => {
+    const cutOut = await terms.create({ id: crypto.randomUUID(), canonicalForm: "cut out", normalizedForm: "cut out", partOfSpeech: "phrasal verb", generalNote: null });
+    const ripe = await terms.create({ id: crypto.randomUUID(), canonicalForm: "ripe", normalizedForm: "ripe", partOfSpeech: "adjective", generalNote: null });
+    const accomplice = await terms.create({ id: crypto.randomUUID(), canonicalForm: "accomplice", normalizedForm: "accomplice", partOfSpeech: "noun", generalNote: null });
+    const dim = await terms.create({ id: crypto.randomUUID(), canonicalForm: "dim", normalizedForm: "dim", partOfSpeech: "adjective", generalNote: null });
+    const stark = await terms.create({ id: crypto.randomUUID(), canonicalForm: "stark", normalizedForm: "stark", partOfSpeech: "adjective", generalNote: null });
+    const capture = await seedCapture("curated");
+    const now = new Date();
+    const earlier = new Date(now.getTime() - 60_000);
+    const cutOutOlder = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: cutOut.id, surfaceForm: null, meaningInContext: "to remove something by cutting", recognition: null, note: "noted in class" });
+    const cutOutNewer = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: cutOut.id, surfaceForm: null, meaningInContext: "to stop doing something", recognition: null, note: null });
+    const ripeOlder = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: ripe.id, surfaceForm: null, meaningInContext: "ready to eat", recognition: null, note: null });
+    const ripeNewer = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: ripe.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: accomplice.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+    const dimOlder = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: dim.id, surfaceForm: null, meaningInContext: "not bright", recognition: null, note: null });
+    const dimNewer = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: dim.id, surfaceForm: null, meaningInContext: "   ", recognition: null, note: "" });
+    const starkOlder = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: stark.id, surfaceForm: null, meaningInContext: "bare and plain", recognition: null, note: null });
+    const starkNewer = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: stark.id, surfaceForm: null, meaningInContext: "", recognition: null, note: "line from a book" });
+    encounters.encounters.set(cutOutOlder.id, { ...encounters.encounters.get(cutOutOlder.id)!, createdAt: earlier });
+    encounters.encounters.set(cutOutNewer.id, { ...encounters.encounters.get(cutOutNewer.id)!, createdAt: now });
+    encounters.encounters.set(ripeOlder.id, { ...encounters.encounters.get(ripeOlder.id)!, createdAt: earlier });
+    encounters.encounters.set(ripeNewer.id, { ...encounters.encounters.get(ripeNewer.id)!, createdAt: now });
+    encounters.encounters.set(dimOlder.id, { ...encounters.encounters.get(dimOlder.id)!, createdAt: earlier });
+    encounters.encounters.set(dimNewer.id, { ...encounters.encounters.get(dimNewer.id)!, createdAt: now });
+    encounters.encounters.set(starkOlder.id, { ...encounters.encounters.get(starkOlder.id)!, createdAt: earlier });
+    encounters.encounters.set(starkNewer.id, { ...encounters.encounters.get(starkNewer.id)!, createdAt: now });
+
+    const response = await app.request("/api/v1/stats/terms?sort=alpha&limit=10", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as { terms: Array<{ termId: string; latestEncounter: { meaningInContext: string | null; note: string | null } | null }> };
+    expect(body.terms.find(term => term.termId === cutOut.id)?.latestEncounter).toEqual({ meaningInContext: "to stop doing something", note: null });
+    // The newest encounter for "ripe" recorded nothing, so the earlier meaning still previews.
+    expect(body.terms.find(term => term.termId === ripe.id)?.latestEncounter).toEqual({ meaningInContext: "ready to eat", note: null });
+    expect(body.terms.find(term => term.termId === accomplice.id)?.latestEncounter).toBeNull();
+    // Blank values — empty or whitespace-only — are treated as nothing recorded, so they never shadow older content.
+    expect(body.terms.find(term => term.termId === dim.id)?.latestEncounter).toEqual({ meaningInContext: "not bright", note: null });
+    // A blank meaning still previews when the same encounter carries a real note; the blank field is normalized to null.
+    expect(body.terms.find(term => term.termId === stark.id)?.latestEncounter).toEqual({ meaningInContext: null, note: "line from a book" });
   });
 
   test("rejects a cursor that does not match the sort or seed", async () => {

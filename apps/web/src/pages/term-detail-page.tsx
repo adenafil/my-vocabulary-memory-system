@@ -30,7 +30,10 @@ export function TermDetailPage() {
 
   const value = detail.data;
   return <main className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
-    <div className="flex items-center justify-between gap-3"><Button asChild variant="ghost"><Link to={returnToMoments ? `/moments?${momentsSearch}${momentsCaptureId ? `#moment-${encodeURIComponent(momentsCaptureId)}` : ""}` : "/terms"}><ArrowLeft /> {returnToMoments ? "Moments" : "Terms"}</Link></Button><div className="flex items-center gap-2"><TermMergeDialog term={value.term} encounterCount={value.encounterCount} /><TermEditDialog term={value.term} /></div></div>
+    <div className="flex flex-wrap items-center gap-3">
+      <Button asChild variant="ghost"><Link to={returnToMoments ? `/moments?${momentsSearch}${momentsCaptureId ? `#moment-${encodeURIComponent(momentsCaptureId)}` : ""}` : "/terms"}><ArrowLeft /> {returnToMoments ? "Moments" : "Terms"}</Link></Button>
+      <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto"><TermMergeDialog term={value.term} encounterCount={value.encounterCount} /><TermEditDialog term={value.term} /></div>
+    </div>
     <header className="mt-6 border-b-2 border-ink pb-8">
       <h1 className="mt-4 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{value.term.canonicalForm}</h1>
       <div className="mt-4 flex flex-wrap items-center gap-2">
