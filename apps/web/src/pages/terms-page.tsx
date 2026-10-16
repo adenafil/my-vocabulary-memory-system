@@ -130,11 +130,11 @@ export function TermsPage() {
     </section>}
 
     <section className="mt-8">
-      {stats.isPending ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{[1, 2, 3, 4, 5, 6].map(item => <Skeleton key={item} className="h-36 border-2 border-ink" />)}</div>
+      {stats.isPending ? <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{[1, 2, 3, 4, 5, 6].map(item => <Skeleton key={item} className="h-36 border-2 border-ink" />)}</div>
         : stats.isError && terms.length === 0 ? <div className="space-y-4"><Alert>{stats.error.message}</Alert><Button variant="secondary" onClick={() => void stats.refetch()}>Try again</Button></div>
           : terms.length === 0 ? <div className="grid min-h-64 place-items-center border-2 border-dashed border-ink p-8 text-center"><div><BookOpenText size={48} weight="bold" className="mx-auto text-primary" /><h2 className="mt-4 text-2xl font-black">No terms yet.</h2><p className="mt-2 text-muted-foreground">Link a term from any capture to start its timeline.</p></div></div>
             : <>
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{terms.map(term => <Link key={term.termId} to={`/terms/${term.termId}`} className="group border-2 border-ink bg-card p-5 shadow-hard transition-transform hover:-translate-y-1">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{terms.map(term => <Link key={term.termId} to={`/terms/${term.termId}`} className="group border-2 border-ink bg-card p-5 shadow-hard transition-transform hover:-translate-y-1">
                 <div className="flex items-start justify-between gap-3"><h2 className="text-2xl font-black tracking-[-0.03em]">{term.canonicalForm}</h2><Badge>{term.encounterCount}×</Badge></div>
                 <div className="mt-3 flex flex-wrap gap-2"><Badge variant={term.partOfSpeech ? "secondary" : "outline"}>{term.partOfSpeech || "Unspecified"}</Badge></div>
                 <p className="mt-2 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">First {term.firstSeen ? formatDate(term.firstSeen, { dateStyle: "medium" }) : "—"} · Last {term.lastSeen ? formatDate(term.lastSeen, { dateStyle: "medium" }) : "—"}</p>

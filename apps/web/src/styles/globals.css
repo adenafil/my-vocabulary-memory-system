@@ -77,9 +77,9 @@
 }
 
 * { border-color: var(--border); }
-html { background: var(--background); color: var(--foreground); font-family: var(--font-sans); caret-color: var(--primary); scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+html { background: var(--background); color: var(--foreground); font-family: var(--font-sans); caret-color: var(--primary); scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom)); scroll-padding-top: 64px; }
 @media (min-width: 768px) {
-  html { scroll-padding-bottom: 0; }
+  html { scroll-padding-bottom: 0; scroll-padding-top: 70px; }
 }
 body { margin: 0; min-width: 320px; min-height: 100dvh; background: var(--background); }
 button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }

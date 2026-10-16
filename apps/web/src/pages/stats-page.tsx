@@ -38,7 +38,7 @@ export function StatsPage() {
     onSettled: () => setDownloading(false),
   });
 
-  if (stats.isPending) return <main className="mx-auto w-full max-w-[1500px] px-4 py-8 md:px-8 md:py-16"><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[1, 2, 3, 4].map(item => <Skeleton key={item} className="h-36 border-2 border-ink" />)}</div></main>;
+  if (stats.isPending) return <main className="mx-auto w-full max-w-[1500px] px-4 py-8 md:px-8 md:py-16"><div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">{[1, 2, 3, 4].map(item => <Skeleton key={item} className="h-36 border-2 border-ink" />)}</div></main>;
   if (stats.isError) return <main className="mx-auto max-w-3xl p-8"><Alert>{stats.error.message}</Alert></main>;
 
   const value = stats.data;
@@ -49,7 +49,7 @@ export function StatsPage() {
       <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Computed from your captures, encounters, and rated recognition. Unrated encounters never count as unknown.</p>
     </section>
 
-    <section className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <section className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard label="Captures" value={String(value.captures.total)} hint={`Inbox ${value.captures.byStatus.inbox} · In progress ${value.captures.byStatus.in_progress} · Curated ${value.captures.byStatus.curated} · Archived ${value.captures.byStatus.archived}`} />
       <StatCard label="Unique terms" value={String(value.terms.total)} />
       <StatCard label="Encounters" value={String(value.encounters.total)} />
@@ -58,12 +58,12 @@ export function StatsPage() {
 
     <ActivitySection />
 
-    <section className="mt-10 grid gap-8 lg:grid-cols-2">
+    <section className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-2">
       <div>
         <h2 className="flex items-center gap-2 text-2xl font-black"><Eye weight="bold" /> Most frequent</h2>
         {value.mostFrequent.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No encounters yet.</p>
           : <div className="mt-4 divide-y-2 divide-border border-y-2 border-border">{value.mostFrequent.map(item => <Link key={item.term.id} to={`/terms/${item.term.id}`} className="flex items-center justify-between gap-4 py-4 hover:bg-secondary/40">
-            <div className="min-w-0"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><p className="truncate font-bold">{item.term.canonicalForm}</p><Badge variant={item.term.partOfSpeech ? "secondary" : "outline"}>{item.term.partOfSpeech || "Unspecified"}</Badge></div><p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Last {item.lastSeen ? formatDate(item.lastSeen, { dateStyle: "medium" }) : "—"}</p></div>
+            <div className="min-w-0"><div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><p className="min-w-0 break-words line-clamp-2 font-bold">{item.term.canonicalForm}</p><Badge variant={item.term.partOfSpeech ? "secondary" : "outline"}>{item.term.partOfSpeech || "Unspecified"}</Badge></div><p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Last {item.lastSeen ? formatDate(item.lastSeen, { dateStyle: "medium" }) : "—"}</p></div>
             <Badge className="shrink-0">{item.encounterCount}×</Badge>
           </Link>)}</div>}
       </div>

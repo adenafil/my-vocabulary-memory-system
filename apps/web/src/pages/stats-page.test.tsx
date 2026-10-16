@@ -13,6 +13,7 @@ vi.mock("@/features/terms/term-api", () => ({
     mostFrequent: [
       { term: { id: "term-verb", canonicalForm: "run", normalizedForm: "run", partOfSpeech: "verb" }, encounterCount: 3, firstSeen: null, lastSeen: null },
       { term: { id: "term-plain", canonicalForm: "retar", normalizedForm: "retar", partOfSpeech: "" }, encounterCount: 2, firstSeen: null, lastSeen: null },
+      { term: { id: "term-long", canonicalForm: "bust balls (variasi ejaan: bust someone's balls)", normalizedForm: "bust balls (variasi ejaan: bust someone's balls)", partOfSpeech: "noun" }, encounterCount: 2, firstSeen: null, lastSeen: null },
     ],
     learned: [],
     forgotten: [],
@@ -42,5 +43,13 @@ describe("stats page most frequent", () => {
     expect(await screen.findByText("run")).toBeInTheDocument();
     expect(screen.getByText("verb")).toBeInTheDocument();
     expect(screen.getByText("Unspecified")).toBeInTheDocument();
+  });
+
+  test("renders the full canonical form for long term names", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/stats", Component: StatsPage }], { initialEntries: ["/stats"] });
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+
+    expect(await screen.findByText("bust balls (variasi ejaan: bust someone's balls)")).toBeInTheDocument();
   });
 });

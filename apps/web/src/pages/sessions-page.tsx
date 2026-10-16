@@ -22,10 +22,10 @@ export function SessionsPage() {
       <div className="grid w-full grid-cols-1 gap-3 sm:flex sm:w-auto sm:flex-wrap"><UploadQueue label="Quick upload" /><SessionForm /></div>
     </header>
 
-    {query.isPending ? <div className="mt-10 grid gap-6 md:grid-cols-2 xl:grid-cols-3">{[1, 2, 3].map(item => <Skeleton key={item} className="h-64" />)}</div>
+    {query.isPending ? <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">{[1, 2, 3].map(item => <Skeleton key={item} className="h-64" />)}</div>
       : query.isError ? <Alert className="mt-10">{query.error.message}</Alert>
         : query.data.sessions.length === 0 ? <section className="mt-12 grid min-h-80 place-items-center border-2 border-dashed border-ink bg-muted/30 p-8 text-center"><div><FolderOpen size={54} className="mx-auto text-primary" /><h2 className="mt-5 text-3xl font-black">No Sessions yet.</h2><p className="mt-2 text-muted-foreground">Create one for your next film, book, or conversation—or use Quick upload.</p></div></section>
-          : <section className="mt-10 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+          : <section className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
             {query.data.sessions.map((session, index) => <article key={session.id} className={`group flex min-h-64 min-w-0 flex-col justify-between border-2 border-ink p-6 shadow-hard transition-transform hover:-translate-y-1 ${index % 5 === 0 ? "bg-primary text-primary-foreground" : "bg-card"}`}>
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-2"><Stack size={26} weight="bold" /><div className="flex items-center gap-2"><Badge variant="outline">{session.captureCount ?? 0} captures</Badge><SessionEditDialog session={session} /></div></div>

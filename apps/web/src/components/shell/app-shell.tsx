@@ -45,10 +45,10 @@ export function AppShell() {
       <div className="relative flex h-16 items-center justify-between px-4 md:h-[70px] md:px-8">
         <Link to="/" className="group flex items-center gap-2.5 text-lg font-bold tracking-[-0.03em]" aria-label="Wordkeep home">
           <img src="/icons/wordkeep-mark.svg" alt="" className="size-9 transition-transform group-active:scale-95" />
-          <span>Wordkeep</span>
+          <span className="hidden min-[360px]:inline">Wordkeep</span>
         </Link>
         <nav aria-label="Workspace" className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 border-2 border-ink bg-background p-1 md:flex">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} className={({ isActive }) => `flex min-h-9 items-center px-3 py-1.5 text-xs font-black uppercase tracking-wider ${isActive ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{destination.label}</NavLink>)}</nav>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 sm:gap-2">
           <button type="button" className="mr-2 hidden font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground lg:inline" onClick={() => preferenceMutation.mutate(preferences.data?.defaultWorkspace === "inbox" ? "sessions" : "inbox")} title="Change the page opened after login">Default: {preferences.data?.defaultWorkspace ?? "sessions"}</button>
           <Button variant="ghost" size="icon" onClick={openHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Question weight="bold" /></Button>
           <InstallButton />
