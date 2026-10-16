@@ -68,4 +68,18 @@ describe("term dialog", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["capture-counts"] });
     invalidate.mockRestore();
   });
+
+  test("keeps the full canonical form and change control for long selected terms", async () => {
+    mockedSearchTerms.mockResolvedValue({ terms: [{ id: "term-long", canonicalForm: "bust balls (variasi ejaan: bust someone's balls)", normalizedForm: "bust balls (variasi ejaan: bust someone's balls)", partOfSpeech: "noun" }] });
+    const user = userEvent.setup();
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: /add term/i }));
+    await user.type(screen.getByLabelText("Canonical term"), "bust");
+    await user.click(await screen.findByRole("option", { name: /bust balls/i }));
+
+    expect(screen.getByTestId("selected-canonical-term")).toHaveTextContent("bust balls (variasi ejaan: bust someone's balls)");
+    expect(screen.getByRole("button", { name: /change/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /link existing term/i })).toBeInTheDocument();
+  });
 });

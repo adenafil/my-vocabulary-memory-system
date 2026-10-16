@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -32,9 +32,12 @@ const session = {
   archivedCount: 0,
 };
 
+const secondSession = { ...session, id: "session-2", name: "Quiet pages", sourceTitle: "Separation" };
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function renderSessions() {
@@ -49,7 +52,7 @@ function renderSessions() {
 
 describe("sessions page edit", () => {
   test("opens the edit dialog from the card without navigating", async () => {
-    mockedList.mockResolvedValue({ sessions: [session] } as never);
+    mockedList.mockResolvedValue({ sessions: [session], nextCursor: null } as never);
     const user = userEvent.setup();
     const router = renderSessions();
 
@@ -59,5 +62,57 @@ describe("sessions page edit", () => {
     expect(await screen.findByText(/Fix the name or source details/)).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/sessions");
     expect(vi.mocked(updateSession)).not.toHaveBeenCalled();
+  });
+});
+
+describe("sessions page load more", () => {
+  test("appends the next page when the load more button is clicked", async () => {
+    mockedList.mockResolvedValueOnce({ sessions: [session], nextCursor: "cursor-next" } as never)
+      .mockResolvedValueOnce({ sessions: [secondSession], nextCursor: null } as never);
+    const user = userEvent.setup();
+    renderSessions();
+
+    await screen.findByText("Shameless night");
+    await user.click(screen.getByRole("button", { name: "Load more sessions" }));
+
+    expect(await screen.findByText("Quiet pages")).toBeInTheDocument();
+    expect(mockedList).toHaveBeenLastCalledWith({ cursor: "cursor-next" });
+  });
+
+  test("fetches the next page automatically when the sentinel scrolls into view", async () => {
+    const observers: Array<{ callback: IntersectionObserverCallback; observer: IntersectionObserver; target: Element }> = [];
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(private readonly callback: IntersectionObserverCallback) {}
+      observe(element: Element) { observers.push({ callback: this.callback, observer: this as unknown as IntersectionObserver, target: element }); }
+      disconnect() {}
+    });
+    mockedList.mockResolvedValueOnce({ sessions: [session], nextCursor: "cursor-next" } as never)
+      .mockResolvedValueOnce({ sessions: [secondSession], nextCursor: null } as never);
+    renderSessions();
+
+    await screen.findByText("Shameless night");
+    await waitFor(() => expect(observers).toHaveLength(1));
+    const visible = observers[0]!;
+    await act(async () => {
+      visible.callback([{ target: visible.target, isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry], visible.observer);
+    });
+
+    expect(await screen.findByText("Quiet pages")).toBeInTheDocument();
+    expect(mockedList).toHaveBeenLastCalledWith({ cursor: "cursor-next" });
+  });
+
+  test("shows the failure with a retry when loading more fails", async () => {
+    mockedList.mockResolvedValueOnce({ sessions: [session], nextCursor: "cursor-next" } as never)
+      .mockRejectedValueOnce(new Error("Sessions unavailable"))
+      .mockResolvedValueOnce({ sessions: [secondSession], nextCursor: null } as never);
+    const user = userEvent.setup();
+    renderSessions();
+
+    await screen.findByText("Shameless night");
+    await user.click(screen.getByRole("button", { name: "Load more sessions" }));
+
+    expect(await screen.findByText("Sessions unavailable")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Quiet pages")).toBeInTheDocument();
   });
 });

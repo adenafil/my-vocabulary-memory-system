@@ -18,7 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { deleteCapture, getCapture, listCaptures, listSessionCaptures, setCaptureSession, uniqueCaptures, updateCapture } from "@/features/captures/capture-api";
 import { buildAiAnalysisPrompt, copyTextToClipboard } from "@/features/captures/ai-prompt";
 import { downloadImageFile, fetchCaptureImageFile, fileShareSupport, shareImageFile } from "@/features/captures/share-image";
-import { listSessions } from "@/features/sessions/session-api";
+import { listAllSessions } from "@/features/sessions/session-api";
 import { EncounterList } from "@/features/terms/encounter-list";
 import { TermDialog } from "@/features/terms/term-dialog";
 import { emptyToNull, formatDate, formatSavedAt, formatSavedAtTitle, fromDateTimeLocalValue, toDateTimeLocalValue } from "@/lib/utils";
@@ -265,7 +265,7 @@ export function CapturePage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   });
   const captureQuery = useQuery({ queryKey: ["capture", captureId], queryFn: () => getCapture(captureId), enabled: Boolean(captureId) });
-  const sessionsQuery = useQuery({ queryKey: ["sessions"], queryFn: listSessions });
+  const sessionsQuery = useQuery({ queryKey: ["sessions", "all"], queryFn: listAllSessions });
   const form = useForm<FormValues>({ resolver: zodResolver(formSchema), defaultValues: { textContent: "", contextText: "", translation: "", personalNote: "", sourceType: "", sourceTitle: "", sourceDetail: "", sourceUrl: "", encounteredAt: "" } });
   const capture = captureQuery.data?.capture;
   useEffect(() => { if (!capture) return; form.reset({ textContent: capture.kind === "text" ? capture.textContent : "", contextText: capture.contextText ?? "", translation: capture.translation ?? "", personalNote: capture.personalNote ?? "", sourceType: capture.sourceOverrides.sourceType ?? "", sourceTitle: capture.sourceOverrides.sourceTitle ?? "", sourceDetail: capture.sourceOverrides.sourceDetail ?? "", sourceUrl: capture.sourceOverrides.sourceUrl ?? "", encounteredAt: capture.sourceOverrides.encounteredAt ? toDateTimeLocalValue(capture.sourceOverrides.encounteredAt) : "" }); }, [capture, form]);

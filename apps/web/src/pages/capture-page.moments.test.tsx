@@ -20,7 +20,7 @@ vi.mock("@/features/captures/capture-api", async (importOriginal) => {
 });
 vi.mock("@/features/sessions/session-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/sessions/session-api")>();
-  return { ...actual, listSessions: vi.fn(async () => ({ sessions: [] })) };
+  return { ...actual, listAllSessions: vi.fn(async () => ({ sessions: [] })) };
 });
 
 const entry = "/captures/capture-1?from=moments&sort=random&seed=stable-feed&captureId=capture-1";

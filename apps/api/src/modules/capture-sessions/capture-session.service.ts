@@ -1,13 +1,19 @@
 import { AppError } from "../../http/errors";
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
 import type { CaptureRepository } from "../captures/capture.repository";
+import { decodeSessionListCursor, encodeSessionListCursor } from "./capture-session-cursor";
 import type { CaptureSessionInput, CaptureSessionRepository } from "./capture-session.repository";
 
 export class CaptureSessionService {
   constructor(private readonly repository: CaptureSessionRepository, private readonly captures: CaptureRepository, private readonly storage: ObjectStorage) {}
 
   create(input: CaptureSessionInput) { return this.repository.create({ id: crypto.randomUUID(), ...input }); }
-  list() { return this.repository.list(); }
+  async list(input: { limit: number; cursor?: string }) {
+    const decoded = input.cursor ? decodeSessionListCursor(input.cursor) : undefined;
+    const { sessions, hasMore } = await this.repository.list({ limit: input.limit, ...(decoded ? { cursor: decoded } : {}) });
+    const last = sessions.at(-1);
+    return { sessions, nextCursor: hasMore && last ? encodeSessionListCursor({ updatedAt: last.updatedAt, id: last.id }) : null };
+  }
   async get(id: string) {
     const session = await this.repository.findById(id);
     if (!session) throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);

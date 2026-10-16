@@ -4,13 +4,16 @@ import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
 import type { CaptureService } from "../captures/capture.service";
-import { captureSessionIdSchema, captureSessionInputSchema, createUploadBatchSchema, deleteCaptureSessionQuerySchema, sessionCaptureListSchema } from "./capture-session.schemas";
+import { captureSessionIdSchema, captureSessionInputSchema, captureSessionListSchema, createUploadBatchSchema, deleteCaptureSessionQuerySchema, sessionCaptureListSchema } from "./capture-session.schemas";
 import type { CaptureSessionService } from "./capture-session.service";
 
 export function createCaptureSessionRoutes(service: CaptureSessionService, captures: CaptureService) {
   const routes = new Hono<{ Variables: AppVariables }>();
   routes.use("*", requireSession);
-  routes.get("/", async (context) => context.json({ sessions: await service.list() }));
+  routes.get("/", zValidator("query", captureSessionListSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }), async (context) => {
+    const query = context.req.valid("query");
+    return context.json(await service.list({ limit: query.limit, ...(query.cursor ? { cursor: query.cursor } : {}) }));
+  });
   routes.post("/", zValidator("json", captureSessionInputSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }), async (context) => {
     const input = context.req.valid("json");
     const session = await service.create({ name: input.name ?? null, sourceType: input.sourceType ?? null, sourceTitle: input.sourceTitle ?? null, sourceDetail: input.sourceDetail ?? null, sourceUrl: input.sourceUrl ?? null, encounteredAt: input.encounteredAt ? new Date(input.encounteredAt) : null });

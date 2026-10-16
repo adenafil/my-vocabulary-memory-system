@@ -6,7 +6,7 @@ import { createMemoryRouter, RouterProvider, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { getCapture, listCaptures, listSessionCaptures, updateCapture } from "@/features/captures/capture-api";
-import { listSessions } from "@/features/sessions/session-api";
+import { listAllSessions } from "@/features/sessions/session-api";
 import { CapturePage } from "./capture-page";
 import type { Capture } from "@/types/api";
 
@@ -22,7 +22,7 @@ vi.mock("@/features/captures/capture-api", async (importOriginal) => {
 
 vi.mock("@/features/sessions/session-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/sessions/session-api")>();
-  return { ...actual, listSessions: vi.fn(async () => ({ sessions: [] })) };
+  return { ...actual, listAllSessions: vi.fn(async () => ({ sessions: [] })) };
 });
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
@@ -32,7 +32,7 @@ const mockedGet = vi.mocked(getCapture);
 const mockedUpdate = vi.mocked(updateCapture);
 const mockedSessionList = vi.mocked(listSessionCaptures);
 const mockedInboxList = vi.mocked(listCaptures);
-const mockedSessions = vi.mocked(listSessions);
+const mockedSessions = vi.mocked(listAllSessions);
 
 function makeCapture(id: string, status: Capture["status"] = "inbox"): Capture {
   return {

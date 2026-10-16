@@ -76,4 +76,24 @@ describe("encounter edit dialog", () => {
     await user.click(screen.getByRole("button", { name: /move to/i }));
     await waitFor(() => expect(mockedUpdateEncounter).toHaveBeenCalledWith("encounter-1", expect.objectContaining({ termId: "term-bail" })));
   });
+
+  test("keeps the full term name and move control for long selected terms", async () => {
+    const longTerm = { id: "term-long", canonicalForm: "bust balls (variasi ejaan: bust someone's balls)", normalizedForm: "bust balls (variasi ejaan: bust someone's balls)", partOfSpeech: "noun", generalNote: null };
+    mockedSearchTerms.mockResolvedValue({ terms: [longTerm] });
+    const user = userEvent.setup();
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: /edit baik/i }));
+    await user.click(screen.getByRole("button", { name: "Change" }));
+
+    const input = screen.getByLabelText("Term");
+    await user.clear(input);
+    await user.type(input, "bu");
+    await waitFor(() => expect(mockedSearchTerms).toHaveBeenCalledWith("bu", expect.any(AbortSignal)));
+    await user.click(await screen.findByRole("option", { name: /bust balls/i }));
+
+    expect(screen.getByTestId("selected-encounter-term")).toHaveTextContent("bust balls (variasi ejaan: bust someone's balls)");
+    expect(screen.getByRole("button", { name: /change/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /move to/i })).toHaveTextContent("bust balls (variasi ejaan: bust someone's balls)");
+  });
 });

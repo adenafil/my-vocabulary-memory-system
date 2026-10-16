@@ -1,6 +1,7 @@
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import { captures, captureSessions, captureUploadBatches, mediaDeletionJobs } from "../../db/schema";
+import type { SessionListCursor } from "./capture-session-cursor";
 
 export type CaptureSessionInput = {
   name: string | null;
@@ -13,9 +14,13 @@ export type CaptureSessionInput = {
 
 export type CaptureSessionRecord = typeof captureSessions.$inferSelect;
 
+export type CaptureSessionListItem = CaptureSessionRecord & { captureCount: number; inboxCount: number; inProgressCount: number; curatedCount: number; archivedCount: number };
+
+export type CaptureSessionListInput = { limit: number; cursor?: SessionListCursor };
+
 export interface CaptureSessionRepository {
   create(input: CaptureSessionInput & { id: string }): Promise<CaptureSessionRecord>;
-  list(): Promise<Array<CaptureSessionRecord & { captureCount: number; inboxCount: number; inProgressCount: number; curatedCount: number; archivedCount: number }>>;
+  list(input: CaptureSessionListInput): Promise<{ sessions: CaptureSessionListItem[]; hasMore: boolean }>;
   findById(id: string): Promise<CaptureSessionRecord | null>;
   update(id: string, input: Partial<CaptureSessionInput>): Promise<CaptureSessionRecord | null>;
   createUploadBatch(input: { id: string; captureSessionId: string | null; expectedCount: number }): Promise<void>;
@@ -44,7 +49,19 @@ export class DrizzleCaptureSessionRepository implements CaptureSessionRepository
     return record;
   }
 
-  async list() {
+  async list({ limit, cursor }: CaptureSessionListInput) {
+    // `updated_at` can hold microsecond precision (the column defaults to
+    // now()), while the base64url cursor only round-trips milliseconds.
+    // Truncate both sides so cursor comparisons use the exact values the
+    // carried cursor has; otherwise pages overlap or skip rows. The id keeps
+    // same-millisecond sessions from interleaving across page boundaries.
+    const updatedAtMs = sql<Date>`date_trunc('milliseconds', ${captureSessions.updatedAt})`;
+    const cursorCondition = cursor
+      ? or(
+        sql`${updatedAtMs} < ${cursor.updatedAt}`,
+        and(sql`${updatedAtMs} = ${cursor.updatedAt}`, lt(captureSessions.id, cursor.id)),
+      )
+      : undefined;
     const rows = await this.db.select({
       ...sessionSelection,
       captureCount: sql<number>`count(${captures.id})::int`,
@@ -52,8 +69,9 @@ export class DrizzleCaptureSessionRepository implements CaptureSessionRepository
       inProgressCount: sql<number>`count(${captures.id}) filter (where ${captures.status} = 'in_progress')::int`,
       curatedCount: sql<number>`count(${captures.id}) filter (where ${captures.status} = 'curated')::int`,
       archivedCount: sql<number>`count(${captures.id}) filter (where ${captures.status} = 'archived')::int`,
-    }).from(captureSessions).leftJoin(captures, eq(captures.captureSessionId, captureSessions.id)).groupBy(captureSessions.id).orderBy(desc(captureSessions.updatedAt), desc(captureSessions.id));
-    return rows;
+    }).from(captureSessions).leftJoin(captures, eq(captures.captureSessionId, captureSessions.id)).where(cursorCondition).groupBy(captureSessions.id).orderBy(desc(updatedAtMs), desc(captureSessions.id)).limit(limit + 1);
+    const hasMore = rows.length > limit;
+    return { sessions: hasMore ? rows.slice(0, limit) : rows, hasMore };
   }
 
   async findById(id: string): Promise<CaptureSessionRecord | null> {

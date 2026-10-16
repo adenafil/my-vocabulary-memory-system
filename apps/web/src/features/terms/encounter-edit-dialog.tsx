@@ -101,14 +101,14 @@ export function EncounterEditDialog({ captureId, encounter }: { captureId: strin
     <DialogTrigger asChild><Button variant="ghost" size="icon" aria-label={`Edit ${encounter.term.canonicalForm}`}><PencilSimple /></Button></DialogTrigger>
     <DialogContent>
       <DialogHeader><DialogTitle>Edit encounter</DialogTitle><DialogDescription>Update how this moment is recorded. Changing the term moves only this encounter — the canonical term itself stays unchanged.</DialogDescription></DialogHeader>
-      <form className="grid gap-5 sm:grid-cols-2" onSubmit={form.handleSubmit(values => mutation.mutate(values))}>
+      <form className="grid grid-cols-1 gap-5 sm:grid-cols-2 [&>*]:min-w-0" onSubmit={form.handleSubmit(values => mutation.mutate(values))}>
         <div className="space-y-2 sm:col-span-2">
           <HelpLabel htmlFor={`term-${encounter.id}`} label="term" help="The canonical term this moment belongs to. Pick another term to fix a wrong link — only this encounter moves.">Term</HelpLabel>
           {!searchOpen
-            ? <div className="flex min-h-14 items-center gap-3 border-2 border-primary bg-primary/10 px-3 py-2" data-testid="selected-encounter-term">
+            ? <div className="flex min-h-14 flex-wrap items-center gap-3 border-2 border-primary bg-primary/10 px-3 py-2" data-testid="selected-encounter-term">
               <span className="grid size-8 shrink-0 place-items-center bg-primary text-primary-foreground"><Check weight="bold" /></span>
-              <div className="min-w-0 flex-1"><strong className="block truncate">{selectedTerm.canonicalForm}</strong><span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{selectedTerm.partOfSpeech || "Unspecified"}</span></div>
-              <Button type="button" variant="ghost" size="sm" onClick={() => { setTermQuery(selectedTerm.canonicalForm); setSearchOpen(true); }}>Change</Button>
+              <div className="min-w-0 flex-1"><strong className="break-words line-clamp-2">{selectedTerm.canonicalForm}</strong><span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{selectedTerm.partOfSpeech || "Unspecified"}</span></div>
+              <Button type="button" variant="ghost" size="sm" className="w-full sm:w-auto" onClick={() => { setTermQuery(selectedTerm.canonicalForm); setSearchOpen(true); }}>Change</Button>
             </div>
             : <>
               <div className="relative"><MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id={`term-${encounter.id}`} className="pl-10" autoComplete="off" placeholder="Search terms" value={termQuery} onChange={event => setTermQuery(event.target.value)} onFocus={() => setSearchOpen(true)} /></div>
@@ -130,7 +130,7 @@ export function EncounterEditDialog({ captureId, encounter }: { captureId: strin
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor={`meaning-${encounter.id}`} label="meaning in this context" help="What the term means right here, in this specific moment — not its general dictionary meaning.">Meaning in this context</HelpLabel><Textarea id={`meaning-${encounter.id}`} {...form.register("meaningInContext")} /></div>
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor={`note-${encounter.id}`} label="encounter note" help="Anything worth remembering about this single encounter — tone, surprise, or confusion. Not the meaning itself.">Encounter note</HelpLabel><Textarea id={`note-${encounter.id}`} rows={4} {...form.register("note")} /></div>
         {mutation.isError && <Alert className="sm:col-span-2">{mutation.error.message}</Alert>}
-        <div className="flex justify-end gap-3 sm:col-span-2"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? "Saving…" : termChanged ? `Move to “${selectedTerm.canonicalForm}”` : "Save changes"}</Button></div>
+        <div className="flex flex-wrap justify-end gap-3 sm:col-span-2"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" className="max-w-full" disabled={mutation.isPending}>{mutation.isPending ? "Saving…" : termChanged ? <>Move to <span className="min-w-0 truncate">{`“${selectedTerm.canonicalForm}”`}</span></> : "Save changes"}</Button></div>
       </form>
     </DialogContent>
   </Dialog>;

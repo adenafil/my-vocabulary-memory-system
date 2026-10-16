@@ -11,6 +11,10 @@ export const captureSessionInputSchema = z.strictObject({
   encounteredAt: z.iso.datetime({ offset: true }).nullable().optional(),
 });
 export const captureSessionIdSchema = z.strictObject({ sessionId: z.uuid() });
+export const captureSessionListSchema = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  cursor: z.string().min(1).optional(),
+});
 export const deleteCaptureSessionQuerySchema = z.strictObject({ captureDisposition: z.enum(["detach", "delete"]) });
 export const createUploadBatchSchema = z.strictObject({ captureSessionId: z.uuid().nullable().optional(), expectedCount: z.number().int().min(1).max(200) });
 export const sessionCaptureListSchema = z.strictObject({
