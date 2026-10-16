@@ -1,0 +1,124 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Users
+
+One person: the single owner of the archive, an Indonesian-speaking adult who
+meets English words and phrases while watching films and series, reading
+articles, or scrolling conversations — usually on a phone, often mid-activity,
+sometimes offline afterwards. Their job: stash the exact moment (a screenshot
+or a passage of text) in seconds without breaking the flow, then return later,
+at whatever energy they have, to curate one capture at a time. The owner
+prefers searching meanings in sources they choose themselves and treats writing
+those meanings down as part of the learning. There is exactly one user; no
+teams, classrooms, or publics are in scope.
+
+## Product Purpose
+
+Wordkeep (*your personal language archive*) is a private, single-user
+vocabulary memory system. It keeps the real moments where its owner met
+English — screenshots or text passages, called Captures — lets them curate each
+one deliberately (mark the term, record the meaning in that context, rate
+recognition), links every appearance of the same Term into one chronological
+timeline, and reflects the journey in quiet personal statistics. Product
+creed: **save now, understand later, and remember through context.** Success
+means moments are never lost, curation can always wait without guilt, and old
+contexts stay findable.
+
+## Positioning
+
+Not a dictionary, not OCR, not an automatic AI tutor. Nothing is interpreted
+for the owner: they search their own sources and write their own understanding,
+and the product holds the archive of real contexts plus the honest history of
+recognition. A neighboring product could copy the features but not the
+personal context archive or the deliberate, human-paced ritual around it.
+Deliberate Reviews stay separate from natural Encounters, and unrated
+encounters never count as "unknown".
+
+## Operating Context
+
+English is met mid-activity (film, series, article, conversation, game);
+screenshots accumulate on the phone and are uploaded in bulk (one action
+accepts up to 200 files; Android share sheet lands on `/share`). Curation
+happens at other times, either inside a Capture Session (one source: an
+episode, a chapter, a reading) or across everything in the Inbox. Reviews are
+occasional deliberate check-ins, not a schedule. Statistics are read rarely, as
+a mirror, not a scoreboard. The app is an installable PWA (standalone on
+Android); it opens offline as a shell, while inbox and curation need internet.
+Deployment: Cloudflare Pages frontend talking to a private Hono API on a VPS
+through a Pages Function proxy.
+
+## Capabilities and Constraints
+
+- Capture Sessions group captures by source; the Inbox is the cross-session
+  curation queue. Capture statuses: `inbox`, `in_progress`, `curated`,
+  `archived`.
+- A Term is a canonical form plus part of speech; Encounters link Terms to
+  Captures; recognition values are `unknown`, `familiar`, `uncertain`,
+  `known`, plus "not assessed".
+- Reviews are stored apart from encounters, cap one appearance per term per
+  review session, and hold a 72-hour cooldown that can be explicitly
+  overridden.
+- Statistics: totals, most frequent terms, learned (unknown → known), slipping,
+  and a 7/30/365-day activity record (captures, curation, terms, encounters,
+  reviews) where inactive days are normal, zero-filled values.
+- Search spans canonical forms, surface forms, meanings, notes, and capture
+  context. Export is a dated JSON archive; import does not exist yet.
+- No signup, OAuth, OCR, translation, AI processing, or public password reset;
+  single owner; password recovery is an administrative CLI command.
+- Stack is fixed: Bun workspace with a Vite + React + TypeScript PWA
+  (Tailwind CSS v4, Radix-based shadcn/ui-style components, TanStack Query,
+  React Router, sonner). Existing behavior, copy, tests, keyboard shortcuts
+  (`/`, `?`, `Esc`), and the offline story must keep working.
+
+## Brand Commitments
+
+- Name: **Wordkeep** — "your personal language archive". The mark is a rounded
+  tile with a bookmark ribbon and a W line (`apps/web/public/icons/wordkeep-mark.svg`),
+  regenerated to PNG with `apps/web/scripts/generate-icons.py`; it may be
+  recolored with the theme but its geometry stays.
+- Voice: quiet, human, unhurried, a little wry ("Words arrive with baggage.",
+  "Progress, not pressure.", "Meet an old friend."). No hype, no streaks, no
+  gamified pressure; empty states are normal states.
+- The interface is written in English while the owner's notes and meanings are
+  often in Indonesian; mixed-language content is expected.
+- The incumbent visual identity is a neobrutalist system (hard offset shadows,
+  2px ink borders, cream-leaning paper, mono micro-labels). The owner pinned a
+  vivid "sticker" rendition of it as the redesign reference (screenshots of a
+  colorful outlined dashboard).
+
+## Evidence on Hand
+
+- `PRD.md` (product requirements, in Indonesian), `README.md` (operational and
+  product notes), `CONTEXT.md` (domain glossary: Capture, Capture Session,
+  Inbox, Term, Encounter, Review, Recent activity).
+- No testimonials, customers, benchmarks, or press exist and none may be
+  invented.
+
+## Product Principles
+
+1. **Save first.** Capturing must never be slower than the habit it replaces;
+   fields are optional, bulk upload is the norm, and curation always waits.
+2. **The owner's own context is the material.** Nothing is interpreted
+   automatically; meanings, notes, and recognition are the archive's value.
+3. **Quiet honesty.** No pressure mechanics; zero and unrated are shown as
+   themselves, history is never overwritten, and separation between natural
+   encounters and deliberate reviews is preserved.
+4. **Private by default.** Single owner, private media, exportable archive;
+   nothing is public unless the owner acts.
+5. **The interface is a calm workbench.** Familiar controls, obvious state,
+   and scannable structure come before expression.
+
+## Accessibility & Inclusion
+
+Primary use is touch on a phone, one-handed; the installed PWA must stay
+operable with one thumb and visible in outdoor light (high-contrast, saturated
+surfaces). Desktop keeps full keyboard operation and visible focus; motion
+respects `prefers-reduced-motion`; text selection, carets, and scrollbars stay
+themed. Large, readable type for mixed-language notes (English UI, Indonesian
+meanings).

@@ -1,0 +1,368 @@
+---
+name: Wordkeep
+description: Your personal language archive rendered as a physical sticker album — cream paper, ink outlines, hard offset shadows, and every piece of data wearing its own colored sticker.
+colors:
+  # Surfaces (light)
+  cream-paper: "#fbf4e4"
+  ivory-card: "#fffdf6"
+  secondary-fill: "#f3e8d0"
+  muted-fill: "#efe3c8"
+  muted-ink: "#6b6046"
+  stage: "#17130e"
+  overlay: "#241f18"
+  # Outline, text, shadow
+  ink: "#1b1713"
+  hard-shadow: "#1b1713"
+  # Primary accent + fixed-job siblings
+  sticker-yellow: "#ffd43b"
+  sticker-pink: "#ff7bac"
+  sticker-lime: "#c3e84b"
+  sticker-purple: "#a98bfb"
+  sticker-cyan: "#6ed3f5"
+  # Theme-invariant sticker constants
+  sticker-ink: "#1b1713"
+  sticker-ivory: "#fffdf6"
+  # Semantic
+  ring: "#e0447c"
+  destructive: "#cf3630"
+  destructive-ink: "#fff6ef"
+  # Dark register
+  dark-paper: "#211c16"
+  dark-card: "#2b2418"
+  dark-popover: "#332b1e"
+  dark-secondary: "#3b3221"
+  dark-muted-fill: "#352c1d"
+  dark-muted-ink: "#b5a684"
+  dark-foreground: "#f7eeda"
+  dark-hairline: "#5a5142"
+  dark-ring: "#ff8cb8"
+  dark-destructive: "#f26a62"
+  dark-stage: "#12100b"
+  dark-hard-shadow: "#0e0b07"
+typography:
+  display:
+    fontFamily: "Space Grotesk, Aptos, Segoe UI, sans-serif"
+    fontSize: "clamp(2.5rem, 10vw, 3.75rem)"
+    fontWeight: 900
+    lineHeight: 0.92
+    letterSpacing: "-0.04em"
+  headline:
+    fontFamily: "Space Grotesk, Aptos, Segoe UI, sans-serif"
+    fontSize: "1.5rem"
+    fontWeight: 900
+    lineHeight: 1.2
+    letterSpacing: "-0.035em"
+  title:
+    fontFamily: "Space Grotesk, Aptos, Segoe UI, sans-serif"
+    fontSize: "1.25rem"
+    fontWeight: 900
+    lineHeight: 1.25
+    letterSpacing: "-0.025em"
+  lede:
+    fontFamily: "Space Grotesk, Aptos, Segoe UI, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 400
+    lineHeight: 1.625
+  body:
+    fontFamily: "Space Grotesk, Aptos, Segoe UI, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.625
+  label:
+    fontFamily: "IBM Plex Mono, Cascadia Mono, monospace"
+    fontSize: "0.625rem"
+    fontWeight: 600
+    letterSpacing: "0.1em"
+  button:
+    fontFamily: "Space Grotesk, Aptos, Segoe UI, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 700
+    letterSpacing: "-0.01em"
+rounded:
+  xs: "6px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+  nav: "22px"
+  full: "999px"
+spacing:
+  "1": "4px"
+  "2": "8px"
+  "3": "12px"
+  "4": "16px"
+  "5": "20px"
+  "6": "24px"
+  "9": "36px"
+  "10": "40px"
+  "16": "64px"
+components:
+  button-primary:
+    backgroundColor: "{colors.sticker-yellow}"
+    textColor: "{colors.sticker-ink}"
+    typography: "{typography.button}"
+    rounded: "{rounded.md}"
+    padding: "0 20px"
+    height: "44px"
+  button-secondary:
+    backgroundColor: "{colors.ivory-card}"
+    textColor: "{colors.ink}"
+    typography: "{typography.button}"
+    rounded: "{rounded.md}"
+    padding: "0 20px"
+    height: "44px"
+  button-secondary-hover:
+    backgroundColor: "{colors.secondary-fill}"
+  button-ghost:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink}"
+    typography: "{typography.button}"
+    rounded: "{rounded.md}"
+    padding: "0 20px"
+    height: "44px"
+  button-ghost-hover:
+    backgroundColor: "{colors.secondary-fill}"
+  button-destructive:
+    backgroundColor: "{colors.destructive}"
+    textColor: "{colors.destructive-ink}"
+    typography: "{typography.button}"
+    rounded: "{rounded.md}"
+    padding: "0 20px"
+    height: "44px"
+  button-pink:
+    backgroundColor: "{colors.sticker-pink}"
+    textColor: "{colors.sticker-ink}"
+    typography: "{typography.button}"
+    rounded: "{rounded.md}"
+    padding: "0 20px"
+    height: "44px"
+  button-small:
+    rounded: "{rounded.sm}"
+    padding: "0 12px"
+    height: "36px"
+  button-large:
+    rounded: "{rounded.lg}"
+    padding: "0 28px"
+    height: "52px"
+  sticker:
+    backgroundColor: "{colors.sticker-yellow}"
+    textColor: "{colors.sticker-ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    padding: "2px 10px"
+  badge:
+    backgroundColor: "{colors.sticker-yellow}"
+    textColor: "{colors.sticker-ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    padding: "2px 10px"
+  icon-chip:
+    backgroundColor: "{colors.sticker-yellow}"
+    rounded: "{rounded.md}"
+    size: "40px"
+  input-field:
+    backgroundColor: "{colors.ivory-card}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.md}"
+    padding: "0 12px"
+    height: "44px"
+  card:
+    backgroundColor: "{colors.ivory-card}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.lg}"
+    padding: "20px"
+  tone-card:
+    backgroundColor: "{colors.sticker-lime}"
+    textColor: "{colors.sticker-ink}"
+    rounded: "{rounded.lg}"
+    padding: "24px"
+  stat-card:
+    backgroundColor: "{colors.ivory-card}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.lg}"
+    padding: "28px 20px 20px"
+  nav-pill:
+    backgroundColor: "{colors.ivory-card}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.full}"
+    padding: "4px"
+    height: "44px"
+  tabs-trigger-active:
+    backgroundColor: "{colors.sticker-yellow}"
+    textColor: "{colors.sticker-ink}"
+    typography: "{typography.button}"
+    rounded: "{rounded.md}"
+    padding: "0 16px"
+    height: "44px"
+---
+
+# Design System: Wordkeep
+
+## Overview
+
+**Creative North Star: "The Sticker Album"**
+
+Wordkeep's workspace is a physical sticker album, not an admin dashboard. The ground is warm cream paper with a faint dot grid; every surface sits on a 2px ink outline and throws a hard, blur-free shadow like a card pressed onto the page. Data is the collectible: each capture, term, session, and statistic wears its own colored sticker — capsule labels pinned to card edges, icon chips on colored squares, counts on saturated tiles — so the archive reads as objects with status, not rows in a table.
+
+The world is a vivid sticker rendition of the project's incumbent neobrutalism. Five saturated accents hold fixed jobs, and every accent always ships its word alongside the color: a pink "Inbox" sticker, a lime "Curated" sticker, a purple "Meaning here" sticker. The color is the fast channel; the mono micro-label is the truth. Nothing is ever scolded — empty states are dashed wells that say what they are, and quiet days are normal states.
+
+Dark theme is the same album under a warm lamp, not a different language: the paper turns deep umber, the ink outlines soften to a warm hairline, but the sticker fills stay their constant light values so colored data keeps the same reading in both themes. The rainbow edge strip, the ink rules, and the hard shadows all survive the theme switch; only the stage behind a screenshot goes darker still.
+
+**Key Characteristics:**
+- Warm cream paper ground with a 22px dot-grid texture, in light and dark.
+- 2px ink outlines on every surface; hard offset shadows (2/4/6/8px) with zero blur.
+- Rounded sticker geometry: cards 16px, controls 12px, small controls 8px, labels and navs full pill.
+- Five saturated accents with fixed jobs (yellow action, pink attention, lime positive, purple knowledge, cyan media) plus a reserved deep red for destruction.
+- IBM Plex Mono uppercase micro-labels (10–11px, 0.1–0.16em tracking) for all metadata; Space Grotesk black for display.
+- Capsule stickers pinned to card edges; icon chips in colored squares; a rainbow pink→purple strip as the header's bottom edge.
+- Every route opens with one display statement; sticker pills label objects and sections, never pages.
+
+## Colors
+
+A warm paper-and-ink base interrupted by five loud, saturated stickers and one reserved red — high contrast, high chroma, zero gray-tool neutrality.
+
+### Primary
+- **Sticker Yellow** (#ffd43b): the primary action and active-state accent. Fill of the default button, the active tab and nav slot, the activity heatmap's presence ramp, capture-position number chips, the sticker loader disc, and the selection highlight wash. It is the most frequent accent, so it is spent on "where you are" and "do this next."
+
+### Secondary
+- **Sticker Pink** (#ff7bac): attention and selection. Capture status `inbox`, the Inbox tab when active, selection rings and selected-tile washes, the decode/reveal surfaces, failed-state icon chips, the logout chip, and the focus/selection ring family. Pink means "waiting for you" or "you touched this."
+- **Sticker Lime** (#c3e84b): positive outcome. Capture status `curated`, recognition `known`, saved/confirmed check chips, the header's section pill, the "live" upload states, and the curated activity tile.
+- **Deep Red** (#cf3630 light, #f26a62 dark): destruction only. Delete buttons, destructive dialogs' confirm action, destructive-section rules, and error text. Never used for emphasis or brand. The direction brief named a slightly deeper red; the shipped value runs lighter — sub-perceptual at fill scale, recorded as drift and left unmodified.
+
+### Tertiary
+- **Sticker Purple** (#a98bfb): the knowledge register. Terms, canonical forms, "Meaning here" / "Meaning in this context" labels, review surfaces, term links' underline decoration, and the terms/meaning activity tiles.
+- **Sticker Cyan** (#6ed3f5): the media and context register. Captures as objects, text-capture labels, translations, encounter counts, and the session source labels.
+
+### Neutral
+- **Cream Paper** (#fbf4e4): the light theme's ground under everything, carrying the dot grid.
+- **Ivory Card** (#fffdf6): card, popover, input, and toast surfaces — the album's cards, a half-step brighter than the ground.
+- **Ink** (#1b1713): foreground text, every 2px outline, and the light hard-shadow color; the system's single darkest value.
+- **Secondary Fill** (#f3e8d0): hover wash for ghost/secondary surfaces; **Muted Fill** (#efe3c8): media wells, scrollbar tracks, skeleton bodies, and the heatmap's empty level; **Muted Ink** (#6b6046): all quiet description and metadata text.
+- **Stage** (#17130e): the dark media well behind screenshots on the capture page; **Overlay** (#241f18 at 65%): dialog scrims.
+- **Ring Pink** (#e0447c): the focus and selection ring, drawn at 4px/50% on controls and 2px on cells; the caret color.
+- **Dark register:** on `.dark`, the ground becomes dark-paper, cards lift to dark-card (popovers one more step to dark-popover), text warms to dark-foreground, quiet text lightens to dark-muted-ink, outlines become the dark hairline, fills become dark-secondary / dark-muted-fill, the stage darkens further, and the ring, destructive, and hard-shadow values brighten to their dark counterparts. Sticker fills do not change.
+
+### Named Rules
+**The Fixed Jobs Rule.** Colors map to state, never decoration. Capture status, recognition rating, and activity series each have an exact, stable color; the mapping is read in both directions, so colors beat labels at scanning speed. New features adopt an existing job before inventing a new hue — and no new hues are invented.
+
+**The Words-Never-Off Rule.** Color never carries meaning alone. Every colored surface shows its word (or icon plus word) — a sticker, a label, a count, a tile title — so the system survives grayscale and color-blindness. A color with no word is a bug.
+
+**The Constant Sticker Rule.** The five sticker fills plus `sticker-ink` and `sticker-ivory` are theme-invariant constants: in dark mode they keep their light values and their ink text. Only surfaces, neutrals, and the destructive register re-map. A "dark pink" sticker doesn't exist.
+
+## Typography
+
+**Display Font:** Space Grotesk, self-hosted variable (`@fontsource-variable/space-grotesk`), with Aptos / Segoe UI / sans-serif fallbacks
+**Body Font:** Space Grotesk (same family and stack)
+**Label/Mono Font:** IBM Plex Mono, self-hosted (`@fontsource/ibm-plex-mono`, 400 + 600), with Cascadia Mono / monospace fallbacks
+
+**Character:** One geometric grotesk carries the whole voice, from 0.625rem labels to 6rem statements, with mono reserved for metadata. Display sizes are set near-solid (0.9 line-height, −0.04 to −0.055em tracking) so statements read as nailed-on headlines; quiet descriptions relax to 1.625 leading at 14/16px. The pairing reads as label-maker tape next to a marker-pen headline.
+
+*Recorded drift: the shipped webfont registers itself as "Space Grotesk Variable" while the stack requests "Space Grotesk", so the fallback chain currently paints instead of the self-hosted face. The family list above is the declared source of truth; the registration mismatch is left unrepaired.*
+
+### Hierarchy
+- **Display** (900, `clamp(2.5rem, 10vw, 3.75rem)` → md `clamp(3rem, 7vw, 6rem)`, 0.92→0.9): the single statement that opens each route ("Words arrive with baggage.", "Progress, not pressure."). Sessions page runs larger (`clamp(3rem, 8vw, 7rem)`, 0.84); term detail `clamp(2.5rem, 9vw, 5rem)`; capture statement `clamp(2.5rem, 5vw, 4.6rem)`. One per route.
+- **Headline** (900, 1.5rem): section and card headings inside the page ("Recent activity", "Encounters", "Most frequent"), usually tracking −0.035em, often preceded by an icon or a sticker.
+- **Title** (900, 1.25–1.5rem): dialog titles, "Curation details", encounter term names inside cards.
+- **Lede** (400, 1rem, 1.625): the quiet description under a display statement, capped at 58ch; 14px on small screens.
+- **Body** (400, 0.875rem, 1.625): all card prose, hints, and descriptions; muted-ink unless the surface is a colored sticker.
+- **Label** (600, 0.625rem, 0.1em tracking, uppercase, mono): every micro-label — stickers, badges, dates, counts, session metadata, file statuses. Section-level mono labels step to 11px with 0.16em tracking ("764 recorded events in the last year").
+- **Button** (700, 0.875rem, −0.01em): control text; small buttons keep the same size, large steps to 1rem.
+
+### Named Rules
+**The Mono Is Tape Rule.** IBM Plex Mono uppercase is reserved for metadata that acts like a printed label: statuses, dates, counts, source lines, keyboard hints. Prose, headings, and controls never run mono. If a line reads like a sentence, it is not a label.
+
+**The Statement Opens The Page Rule.** Each route opens directly with its display statement — no eyebrow, kicker, or category pill above it. Category pills exist as capsule stickers pinned to card edges and inside section headers, where they label objects. A pill floating above a page heading is a defect, not a pattern.
+
+## Layout
+
+The shell is a sticky header with a rainbow underrule and a floating bottom pill on mobile; content sits in centered grids on cream paper.
+
+- **Shell:** header 64px mobile / 70px from `md`, sticky, cream ground, with the 6px rainbow strip (`h-1.5`, 2px ink top and bottom borders) as its bottom edge. Utilities on the right: mono default-workspace toggle (lg only), help, install, theme chips, pink logout chip.
+- **Bottom nav (mobile):** a fixed pill inset 12px from the edges above the safe area — 5 equal slots, icon over a 9px caption, active slot yellow with an ink border. Moments runs a different shell: header hidden below `md`, full-height scroll-snap feed, nav docked as a relative pill at the bottom.
+- **Content grid:** `max-w-[1500px]`, `px-4 py-8` mobile → `md:px-8 md:py-16`. Reading-width exceptions: moments 1240px, term detail 1100px, review 900px, share page 3xl (768px), login card 384px.
+- **Page statement:** display heading → description capped at 58ch → actions, closed by a 2px ink rule (`border-b-2 pb-8 md:pb-9`). Actions stack full-width on mobile and sit right/end from `sm`.
+- **Card grids:** captures 1 col → 2 at `min-[480px]` → 3 at `lg` → 4 at `xl`; sessions 1 → 2 at `md` → 3 at `xl`; stat cards 1 → 2 at `sm` → 4 at `xl`; activity totals 1 → 2 → 3 → 5. Gaps run 16–24px.
+- **Rhythm:** sections separate on `mt-10` (40px) or `pt-9` (36px) with 2px ink rules; cards pad 20px, tone cards 24px.
+- **Scroll offsets:** `scroll-padding-top` 74px mobile / 80px `md`; `scroll-padding-bottom` 128px + safe-area on mobile so anchored items clear the header and bottom nav; content under the shell gets 120px + safe-area bottom padding on mobile. Toasts anchor top-center below 768px at a 76px offset (clearing the header), bottom-right above it.
+- **Mobile-first chrome:** the capture page reserves a fixed save bar 84px + safe-area above the bottom nav; dialogs are centered with `w-[min(620px, calc(100% - 2rem))]`; the breakpoint picks are Tailwind's `sm` 640 / `md` 768 / `lg` 1024 / `xl` 1280, plus two custom steps (`min-[360px]` to reveal the wordmark, `min-[480px]` for the second capture column).
+
+## Elevation & Depth
+
+Depth is physical and printed, never atmospheric: hard offset shadows with zero blur, all in the ink color, so surfaces look stacked or glued rather than lit. There is no ambient shadow vocabulary — a shadow exists to state the object's rank (control → card → floating chrome → modal) and to respond to the pointer. Dark theme darkens the shadow to a near-black umber so the same stack reads on dark paper. The one soft shadow in the system is a 6px-blur drop under photographs floating on the dark stage, where a hard edge would fight the image.
+
+### Shadow Vocabulary
+- **Hard small** (`box-shadow: 2px 2px 0 var(--hard-shadow)`): stickers, icon chips, small controls, badges, nav pills, queue position chips.
+- **Hard** (`box-shadow: 4px 4px 0 var(--hard-shadow)`): cards, sections, media wells, capture tiles, stat cards at rest.
+- **Hard large** (`6px 6px 0 var(--hard-shadow)`): the hover lift of 4px surfaces, the bottom nav pill, the login card, text-capture figures.
+- **Hard XL** (`8px 8px 0 color-mix(in oklab, var(--hard-shadow) 92%, transparent)`): dialogs and full-screen state cards only.
+- **Photo separation** (`0 1px 6px rgb(0 0 0 / 0.25)`): the single exception — photographs on the stage/ink wells only.
+
+### Named Rules
+**The Zero-Blur Rule.** Hard shadows have no blur radius and no opacity games in light theme. A soft, diffuse, or multi-layer shadow means the element has left the album; the only sanctioned blur is the 6px photo separation on the dark stage.
+
+**The Lift-Then-Press Rule.** Interactive surfaces move physically: hover lifts the element −2px on both axes and steps the shadow up one size (4px→6px or 2px→4px); pressing translates +2px (small) or +4px (primary) and drops the shadow entirely, as if pressed into the paper. All of it collapses under `prefers-reduced-motion`.
+
+## Shapes
+
+The form language is cut paper: generous 16px card corners, 12px control corners, 8px for small controls and mini chips, 6px for the tiniest cells (position numbers, heatmap squares), and full pills for anything that reads as a label, tab strip, or nav. Every surface carries a 2px ink outline — cards, buttons, inputs, stickers, chips, nav pills, dialogs, even the rainbow strip's edges. Dashed 2px ink borders mark provisional wells: empty states, drop zones, quiet notices sit on `bg-muted/40` with a dashed outline and centered icon chip.
+
+Ruled seams, not boxes, separate things: page statements and sections close with 2px ink `border-b`/`border-t` rules, lists divide on 2px ink (`divide-y-2`), and capture tiles sit on a 2px ink top rule with a rounded hover field beneath (a ruled seam on a rounded field — intentional, adjudicated benign). Term timelines hang off a 2px ink vertical rule with numbered yellow chips as markers. Selection is drawn as a ring (4px pink at 60% on cards, 2px on cells) plus a tint wash (pink 15% for selected, yellow 25% for a restored position); focus is a 4px ring at 50% on controls. The dark stage and ink wells frame photographs in white-on-black chrome at 35–70% white strokes and text.
+
+## Components
+
+### Buttons
+- **Shape:** rounded 12px with a 2px ink border on every variant; small 8px/36px, default 44px, large 16px/52px; icon 44px square.
+- **Primary:** sticker yellow fill, ink text, hard 4px shadow; the only yellow control — reserved for the page's one next action.
+- **Hover / Focus:** lift −2px with shadow step-up; press +4px/-2px with shadow dropped; focus is a 4px ring at 50% opacity in the ring pink; disabled drops to 45% opacity with no motion.
+- **Secondary:** ivory card fill on the ink border with a 2px shadow, lifting on hover (the workhorse "Browse / Cancel / Show" button). **Ghost:** transparent with a hover wash to secondary-fill and an ink border appearing only on hover — the quiet action (Skip, Retry, Open). **Destructive:** deep red fill with ivory-ish text, used only for delete/confirm. **Tone buttons:** pink (logout, filters), lime, cyan, ivory — used where the action *is* the state (recognition filters, decode/exposure actions on the review page).
+
+### Chips (Stickers)
+- **Style:** capsule, 2px ink border, 2px hard shadow, mono 10px bold uppercase with 0.1em tracking, 2px/10px padding; each tone fills with its constant sticker color and ink text. The `Sticker` component takes any tone; the `Badge` is the same capsule without the shadow.
+- **Usage:** pinned to card edges (`absolute -top-3.5`) to name the object — capture status, session capture count, stat card label, login card ("Private archive"), error cards. Inline inside cards to label content blocks (cyan "Text capture", purple "Meaning here", yellow "Capture note"). Status stickers swap to pink "Selected" when a capture is picked.
+- **Icon stickers:** colored 40px (32/56 variants) squares, 12px radius, 2px ink border, 2px shadow, holding one icon — every card, empty state, upload drop zone, and queue row leads with one.
+
+### Cards / Containers
+- **Corner Style:** 16px (`rounded-2xl`).
+- **Background:** ivory card on the paper ground for neutral containers; full sticker tones for session cards (tone rotates yellow → pink → lime → cyan → purple by index, status sticker from the next tone), stat cards, and activity tiles, always with ink text.
+- **Shadow Strategy:** hard 4px at rest (see Elevation & Depth); dialogs step to 8px.
+- **Border:** 2px ink on every card; rejected/empty wells use 2px dashed ink on a muted wash.
+- **Internal Padding:** 20px standard, 24px tone cards, 28px top on stat cards to clear the pinned sticker.
+- **Signature pattern:** the pinned sticker — a capsule label absolutely positioned at −14px over the card's top edge, left or right — names every stat card, session card, login card, and error card.
+
+### Inputs / Fields
+- **Style:** 44px high, 12px radius, 2px ink border, ivory input fill, 12px horizontal padding; textarea lifts to 112px minimum with relaxed leading; selects reuse the trigger and open a popover card (12px radius, 2px ink, hard 4px shadow) with 44px rows and a check indicator.
+- **Focus:** a 4px ring at 50% in the ring pink on the border, no border color change.
+- **Error / Disabled:** errors are text-only, 14px semibold in the destructive red under the field; disabled drops to 50% opacity.
+- **Labels:** 12px bold uppercase with 0.1em tracking; fields that need explanation use a help label with a dotted underline and a popover.
+
+### Navigation
+- **Header:** ink tile with the wordmark mark (40px, 12px radius, 2px ink border, hard shadow) → "Wordkeep" in black with a pinned lime section pill (mono 9px, tracking 0.12em, dot + current section name) → utility icon chips (secondary 44px) → pink logout chip. The rainbow strip closes the header.
+- **Desktop center nav:** an outlined capsule (ivory fill, 2px ink, full radius, 4px padding, hard 2px shadow); items are 36px capsule links — active is yellow with an ink border and 2px shadow, hover is a secondary wash. Hidden below `md`.
+- **Mobile nav:** the floating bottom pill described in Layout; active slot yellow with ink border; icons fill when active.
+- **Route-level chrome:** the capture page's media stage is ink-dark with white ghost buttons; its fixed save bar is a paper strip (2px ink top rule, mono status text, yellow save button) sitting above the bottom nav.
+
+### Dialogs, Toasts, and States
+- **Dialogs:** centered card, 16px radius, 2px ink border, hard 8px shadow, 24px padding, scrim of overlay at 65%; close chip is a 36px ivory square (8px radius, 2px ink, 2px hard shadow). Confirm flows pair an ivory cancel with a deep-red action.
+- **Toasts:** top-center on mobile (76px offset under the header), bottom-right on desktop; ivory card, 2px ink, 12px radius, hard 4px shadow, bold title, muted description.
+- **Alerts & banners:** destructive notices are a 12px-radius box with a 2px red border and a 10% red wash; the offline banner is a full-width yellow mono strip under the header.
+- **Loading:** skeletons are pulsing muted-fill blocks; route-level suspense shows the signature **StickerLoader** — the mark on a bobbing yellow disc with a pink "Loading…" sticker. Empty states are dashed wells with a tone icon chip, a black heading, and a quiet sentence.
+- **Activity heatmap:** 4px cells hairline-ringed at 40% ink on an empty muted fill, five presence levels in the yellow ramp (30/55/80/100%); 24px minimum targets on coarse pointers, pink focus rings, and a mono "Less → More" legend. Recognition history renders as a trail of status stickers joined by mono arrows.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** ground every page on the cream paper with the 22px dot grid, and give content the standard padding rhythm (`px-4 py-8` → `md:px-8 md:py-16`, 1500px max).
+- **Do** outline every surface with a 2px ink border and rank it with a hard, zero-blur shadow (2px chips, 4px cards, 6px hover/nav, 8px dialogs).
+- **Do** keep the five accents on their fixed jobs (yellow action/active, pink attention/selection, lime positive, purple knowledge, cyan media) and pair every one with its word.
+- **Do** keep sticker fills constant across themes with ink text on top — the dark theme changes surfaces and neutrals, never the stickers.
+- **Do** open each route with exactly one display statement, a ≤58ch quiet description, actions, and a 2px ink closing rule.
+- **Do** label metadata in IBM Plex Mono uppercase (10px/0.1em, 11px/0.16em for section counters) and PIN object labels as capsule stickers to card edges at −14px.
+- **Do** keep the rainbow strip as the header's bottom edge in both themes — 6px with 2px ink borders.
+- **Do** move interactive surfaces with the lift-then-press grammar and honor `prefers-reduced-motion`.
+
+### Don't:
+- **Don't** place an eyebrow, kicker, or category pill above a page heading — pills label objects (card edges, sections), the display heading opens the page.
+- **Don't** add new accent hues or reassign an existing one's job; destruction is the only place deep red appears, and cyan/purple never mean "warning" or "error".
+- **Don't** soften the world with blurred/ambient shadows, glassy translucency, or gradients — the rainbow strip is the only gradient in the system.
+- **Don't** mute, tint, or re-map sticker fills in dark mode; a washed-out sticker is a failed sticker.
+- **Don't** run body text in mono, or stack more than one display-size statement on a screen; cards cap at headline scale (1.5rem) with 4xl only for statistic numerals.
+- **Don't** let a colored surface stand without its word, and never color-code recognition or status without the label riding along.

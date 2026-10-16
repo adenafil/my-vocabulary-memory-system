@@ -1,7 +1,7 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, createBrowserRouter, useLocation } from "react-router";
 import { AppShell } from "@/components/shell/app-shell";
-import { Skeleton } from "@/components/ui/skeleton";
+import { StickerLoader } from "@/components/ui/sticker";
 import { ErrorPage } from "./error-page";
 import { ProtectedRoute } from "./protected-route";
 import { HomeRedirect } from "./home-redirect";
@@ -17,7 +17,7 @@ const TermDetailPage = lazy(() => import("@/pages/term-detail-page").then(module
 const StatsPage = lazy(() => import("@/pages/stats-page").then(module => ({ default: module.StatsPage })));
 const ReviewPage = lazy(() => import("@/pages/review-page").then(module => ({ default: module.ReviewPage })));
 const SharePage = lazy(() => import("@/pages/share-page").then(module => ({ default: module.SharePage })));
-const pending = <div className="grid min-h-[calc(100dvh-70px)] place-items-center"><div className="w-64 space-y-4"><Skeleton className="h-12" /><Skeleton className="h-4 w-4/5" /></div></div>;
+const pending = <div className="grid min-h-[calc(100dvh-80px)] place-items-center p-6"><StickerLoader /></div>;
 const suspended = (page: ReactNode) => <Suspense fallback={pending}>{page}</Suspense>;
 
 function ExploreRedirect() {

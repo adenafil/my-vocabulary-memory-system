@@ -5,8 +5,10 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Sticker } from "@/components/ui/sticker";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
+import { RecognitionTrail } from "@/features/terms/recognition-trail";
 import { listTermReviews } from "@/features/reviews/review-api";
 import { TermEditDialog } from "@/features/terms/term-edit-dialog";
 import { TermMergeDialog } from "@/features/terms/term-merge-dialog";
@@ -30,15 +32,14 @@ export function TermDetailPage() {
   return <main className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <div className="flex items-center justify-between gap-3"><Button asChild variant="ghost"><Link to={returnToMoments ? `/moments?${momentsSearch}${momentsCaptureId ? `#moment-${encodeURIComponent(momentsCaptureId)}` : ""}` : "/terms"}><ArrowLeft /> {returnToMoments ? "Moments" : "Terms"}</Link></Button><div className="flex items-center gap-2"><TermMergeDialog term={value.term} encounterCount={value.encounterCount} /><TermEditDialog term={value.term} /></div></div>
     <header className="mt-6 border-b-2 border-ink pb-8">
-      <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-primary">Term timeline / {value.encounterCount} encounter{value.encounterCount === 1 ? "" : "s"}</p>
-      <h1 className="mt-3 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{value.term.canonicalForm}</h1>
+      <h1 className="mt-4 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{value.term.canonicalForm}</h1>
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        {value.term.partOfSpeech && <Badge variant="outline">{value.term.partOfSpeech}</Badge>}
+        {value.term.partOfSpeech && <Badge variant="secondary">{value.term.partOfSpeech}</Badge>}
         <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">First {value.firstSeen ? formatDate(value.firstSeen, { dateStyle: "medium" }) : "—"} · Last {value.lastSeen ? formatDate(value.lastSeen, { dateStyle: "medium" }) : "—"}</span>
       </div>
       {value.term.generalNote && <p className="mt-4 max-w-3xl leading-relaxed text-muted-foreground">{value.term.generalNote}</p>}
-      <div className="mt-5 border-l-4 border-primary bg-muted p-3 font-mono text-xs uppercase tracking-wider text-muted-foreground">
-        {value.recognitionSequence.length ? value.recognitionSequence.join(" → ") : "No recognition rated yet — unrated encounters stay out of this journey."}
+      <div className="mt-5 rounded-xl border-2 border-ink bg-sticker-purple/15 p-3">
+        {value.recognitionSequence.length ? <RecognitionTrail sequence={value.recognitionSequence} /> : <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">No recognition rated yet — unrated encounters stay out of this journey.</p>}
       </div>
     </header>
 
@@ -57,14 +58,14 @@ export function TermDetailPage() {
       </Tabs>
     </div>
 
-    {value.encounters.length === 0 ? <div className="border-2 border-dashed border-ink p-12 text-center text-muted-foreground">No encounters yet for this term.</div>
+    {value.encounters.length === 0 ? <div className="rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-12 text-center text-muted-foreground">No encounters yet for this term.</div>
       : <ol className="relative space-y-6 border-l-2 border-ink pl-5 sm:pl-8">
         {value.encounters.map((encounter, index) => <li key={encounter.id} className="relative">
-          <span className="absolute -left-[27px] top-6 grid size-5 place-items-center border-2 border-ink bg-primary font-mono text-[10px] font-black text-primary-foreground sm:-left-[43px]">{index + 1}</span>
-          <article className="border-2 border-ink bg-card shadow-hard">
+          <span className="absolute -left-[30px] top-6 grid size-5 place-items-center rounded-md border-2 border-sticker-ink bg-sticker-yellow font-mono text-[10px] font-black text-sticker-ink shadow-hard-sm sm:-left-[46px]">{index + 1}</span>
+          <article className="overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-hard">
             <Link to={`/captures/${encounter.capture.id}`} className="block border-b-2 border-ink bg-muted">
               {encounter.capture.kind === "text"
-                ? <div className="max-h-[70vh] overflow-y-auto p-5 md:p-6"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-primary">Text capture</p><blockquote className="mt-2 whitespace-pre-wrap text-base leading-relaxed md:text-lg">{encounter.capture.textContent}</blockquote></div>
+                ? <div className="max-h-[70vh] overflow-y-auto bg-sticker-ivory p-5 text-sticker-ink md:p-6"><Sticker tone="cyan">Text capture</Sticker><blockquote className="mt-3 whitespace-pre-wrap text-base leading-relaxed md:text-lg">{encounter.capture.textContent}</blockquote></div>
                 : encounter.capture.imageUrl ? <img src={encounter.capture.imageUrl} alt="" loading="lazy" className="max-h-[70vh] w-full object-contain" /> : <div className="grid aspect-[16/10] place-items-center text-muted-foreground">No image</div>}
             </Link>
             <div className="min-w-0 p-5">
@@ -74,7 +75,7 @@ export function TermDetailPage() {
               </div>
               {encounter.surfaceForm && <p className="mt-3 text-lg font-black">“{encounter.surfaceForm}”</p>}
               <p className="mt-2 text-sm leading-relaxed">{encounter.meaningInContext || "No contextual meaning added."}</p>
-              {encounter.capture.contextText && <p className="mt-3 border-l-2 border-border pl-3 text-sm italic text-muted-foreground">{encounter.capture.contextText}</p>}
+              {encounter.capture.contextText && <p className="mt-3 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground">{encounter.capture.contextText}</p>}
               <p className="mt-3 truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{[encounter.capture.sourceType, encounter.capture.sourceTitle, encounter.capture.sourceDetail].filter(Boolean).join(" · ") || "No source recorded"}</p>
               {encounter.note && <p className="mt-2 text-sm text-muted-foreground">Note: {encounter.note}</p>}
               <Button asChild variant="secondary" size="sm" className="mt-4"><Link to={`/captures/${encounter.capture.id}`}>Open capture <ArrowRight weight="bold" /></Link></Button>
@@ -88,7 +89,7 @@ export function TermDetailPage() {
       <p className="mt-1 max-w-xl text-sm text-muted-foreground">Deliberate check-ins, kept apart from the natural encounter history above.</p>
       {reviews.isPending ? <Skeleton className="mt-4 h-24" />
         : reviews.isError ? <Alert className="mt-4">{reviews.error.message}</Alert>
-          : reviews.data.reviews.length === 0 ? <p className="mt-4 border-2 border-dashed border-ink p-6 text-center text-sm text-muted-foreground">No reviews yet. Meet this term again from the Review page.</p>
+          : reviews.data.reviews.length === 0 ? <p className="mt-4 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-6 text-center text-sm text-muted-foreground">No reviews yet. Meet this term again from the Review page.</p>
             : <div className="mt-4 divide-y-2 divide-border border-y-2 border-border">{reviews.data.reviews.map(review => <div key={review.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4">
               <RecognitionBadge value={review.recognition} />
               <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{formatDate(review.createdAt, { dateStyle: "medium", timeStyle: "short" })}</span>

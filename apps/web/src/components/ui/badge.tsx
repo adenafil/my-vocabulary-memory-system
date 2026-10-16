@@ -2,8 +2,8 @@ import type * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
-const badgeVariants = cva("inline-flex items-center border-2 border-ink px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.08em]", {
-  variants: { variant: { default: "bg-primary text-primary-foreground", secondary: "bg-secondary text-foreground", outline: "bg-card text-foreground", destructive: "bg-destructive text-white" } },
+const badgeVariants = cva("inline-flex items-center gap-1 rounded-full border-2 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em]", {
+  variants: { variant: { default: "border-sticker-ink bg-sticker-yellow text-sticker-ink", secondary: "border-sticker-ink bg-sticker-purple text-sticker-ink", outline: "border-ink bg-card text-foreground", destructive: "border-sticker-ink bg-destructive text-destructive-foreground" } },
   defaultVariants: { variant: "default" },
 });
 

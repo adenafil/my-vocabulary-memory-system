@@ -100,7 +100,7 @@ export function TermMergeDialog({ term, encounterCount }: { term: Term; encounte
         <div className="space-y-2">
           <HelpLabel htmlFor="merge-target" label="merge into" help="Search your archive for the term that should keep the history.">Merge into</HelpLabel>
           <div className="relative"><MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="merge-target" className="pl-10" autoComplete="off" placeholder="Search terms" value={query} onChange={event => setQuery(event.target.value)} /></div>
-          {target && <div className="flex min-h-14 items-center gap-3 border-2 border-primary bg-primary/10 px-3 py-2" data-testid="selected-merge-target"><div className="min-w-0 flex-1"><strong className="block truncate">{target.canonicalForm}</strong><span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{target.partOfSpeech || "Unspecified"}</span></div><Button type="button" variant="ghost" size="sm" onClick={() => setTarget(null)}>Change</Button></div>}
+          {target && <div className="flex min-h-14 items-center gap-3 rounded-xl border-2 border-ink bg-sticker-yellow/25 px-3 py-2" data-testid="selected-merge-target"><div className="min-w-0 flex-1"><strong className="block truncate">{target.canonicalForm}</strong><span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{target.partOfSpeech || "Unspecified"}</span></div><Button type="button" variant="ghost" size="sm" onClick={() => setTarget(null)}>Change</Button></div>}
           {trimmedQuery.length >= minimumSearchLength && !target && <div className="overflow-hidden border-2 border-ink bg-popover shadow-hard-sm">
             <div role="listbox" aria-label="Merge target matches" className="max-h-56 overflow-y-auto" aria-live="polite">
               {isWaitingForResults ? <div className="flex items-center gap-2 px-3 py-4 text-sm text-muted-foreground"><SpinnerGap className="animate-spin" /> Searching your vocabulary…</div>
@@ -112,7 +112,7 @@ export function TermMergeDialog({ term, encounterCount }: { term: Term; encounte
           {trimmedQuery.length < minimumSearchLength && !target && <p className="text-xs leading-relaxed text-muted-foreground">Type at least 2 characters to search your vocabulary.</p>}
         </div>
 
-        {target && <div className="border-2 border-ink bg-muted p-4 text-sm leading-relaxed" aria-live="polite">
+        {target && <div className="rounded-xl border-2 border-ink bg-muted p-4 text-sm leading-relaxed" aria-live="polite">
           {targetDetail.isPending ? <p className="flex items-center gap-2 text-muted-foreground"><SpinnerGap className="animate-spin" /> Loading “{target.canonicalForm}”…</p>
             : targetDetail.isError || !targetDetail.data ? <p className="text-destructive">Couldn’t load “{target.canonicalForm}”.</p>
             : <>

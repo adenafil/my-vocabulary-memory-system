@@ -114,7 +114,7 @@ export function SessionPage() {
   return <main className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16">
     <Button asChild variant="ghost"><Link to="/sessions"><ArrowLeft /> Sessions</Link></Button>
     <header className="mt-8 grid grid-cols-1 gap-8 border-b-2 border-ink pb-10 lg:grid-cols-[1fr_auto]">
-      <div className="min-w-0"><p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-primary">Capture Session</p><h1 className="mt-3 max-w-full break-words text-[clamp(2.8rem,7vw,6.5rem)] font-black leading-[0.88] tracking-[-0.055em]">{value.name || value.sourceTitle || "UNTITLED SESSION"}</h1><p className="mt-5 break-words font-mono text-xs uppercase tracking-wider text-muted-foreground">{[value.sourceType, value.sourceTitle, value.sourceDetail].filter(Boolean).join(" · ") || "Metadata can be added later"}</p></div>
+      <div className="min-w-0"><h1 className="mt-4 max-w-full break-words text-[clamp(2.8rem,7vw,6.5rem)] font-black leading-[0.88] tracking-[-0.055em]">{value.name || value.sourceTitle || "UNTITLED SESSION"}</h1><p className="mt-5 break-words font-mono text-xs uppercase tracking-wider text-muted-foreground">{[value.sourceType, value.sourceTitle, value.sourceDetail].filter(Boolean).join(" · ") || "Metadata can be added later"}</p></div>
       <div className="grid min-w-0 grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-end"><UploadQueue captureSessionId={sessionId} /><TextCaptureDialog captureSessionId={sessionId} /><SessionEditDialog session={value} /><AlertDialog><AlertDialogTrigger asChild><Button variant="destructive" className="w-full sm:w-auto"><Trash /> Delete Session</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>What should happen to the captures?</AlertDialogTitle><AlertDialogDescription>Keep them as loose captures and preserve effective source metadata, or permanently delete the Session and every capture inside it.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter className="flex-wrap"><AlertDialogCancel>Cancel</AlertDialogCancel><Button variant="secondary" onClick={() => remove.mutate("detach")}>Keep captures</Button><AlertDialogAction onClick={() => remove.mutate("delete")}>Delete everything</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></div>
     </header>
     <section className="mt-10">
@@ -123,13 +123,14 @@ export function SessionPage() {
         <TabsList className="flex w-full sm:inline-flex sm:w-auto" aria-label="Filter captures by status">
           {CAPTURE_FILTERS.map(option => {
             const count = countFor(option.value);
-            return <TabsTrigger key={option.value} value={option.value} className="flex-1 whitespace-nowrap sm:flex-none">{option.label}{count !== null ? ` · ${count}` : ""}</TabsTrigger>;
+            const toneClass = option.value === "inbox" ? "data-[state=active]:bg-sticker-pink" : option.value === "in_progress" ? "data-[state=active]:bg-sticker-yellow" : option.value === "curated" ? "data-[state=active]:bg-sticker-lime" : option.value === "archived" ? "data-[state=active]:bg-sticker-purple" : "";
+            return <TabsTrigger key={option.value} value={option.value} className={`flex-1 whitespace-nowrap sm:flex-none ${toneClass}`}>{option.label}{count !== null ? ` · ${count}` : ""}</TabsTrigger>;
           })}
         </TabsList>
       </Tabs>
-      {captures.isPending ? <div className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{[1, 2, 3, 4, 5, 6, 7, 8].map(item => <Skeleton key={item} className="aspect-[16/10] border-2 border-ink" />)}</div>
+      {captures.isPending ? <div className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{[1, 2, 3, 4, 5, 6, 7, 8].map(item => <Skeleton key={item} className="aspect-[16/10] rounded-2xl border-2 border-ink/20" />)}</div>
         : captures.isError ? <Alert className="mt-6">{captures.error.message}</Alert>
-          : items.length === 0 ? <div className="mt-6 border-2 border-dashed border-ink p-16 text-center text-muted-foreground">
+          : items.length === 0 ? <div className="mt-6 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-16 text-center text-muted-foreground">
             <p>{CAPTURE_FILTER_EMPTY[filter]}</p>
             {filter !== "all" && <Button variant="secondary" className="mt-5" onClick={() => setFilter("all")}>Show all captures</Button>}
           </div>

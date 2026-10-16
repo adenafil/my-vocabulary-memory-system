@@ -3,14 +3,17 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { IconSticker, Sticker } from "@/components/ui/sticker";
 import { UploadQueue } from "@/features/captures/upload-queue";
 import { SessionEditDialog } from "@/features/sessions/session-edit-dialog";
 import { SessionForm } from "@/features/sessions/session-form";
 import { listSessions } from "@/features/sessions/session-api";
+import { TONE_BG, type Tone } from "@/lib/tones";
 import { formatDate } from "@/lib/utils";
+
+const CARD_TONES: Tone[] = ["yellow", "pink", "lime", "cyan", "purple"];
 
 export function SessionsPage() {
   const query = useInfiniteQuery({ queryKey: ["sessions"], queryFn: ({ pageParam }) => listSessions(pageParam ? { cursor: pageParam } : {}), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined });
@@ -30,31 +33,35 @@ export function SessionsPage() {
   return <main className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16">
     <header className="flex flex-col gap-7 border-b-2 border-ink pb-9 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0">
-        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-primary">Source workspace</p>
-        <h1 className="mt-3 max-w-full text-[clamp(3rem,8vw,7rem)] font-black leading-[0.84] tracking-[-0.055em]">SESSIONS</h1>
+        <h1 className="mt-4 max-w-full text-[clamp(3rem,8vw,7rem)] font-black leading-[0.84] tracking-[-0.055em]">SESSIONS</h1>
         <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground">Keep one episode, chapter, or reading session together. Your Inbox remains the cross-session curation queue.</p>
       </div>
       <div className="grid w-full grid-cols-1 gap-3 sm:flex sm:w-auto sm:flex-wrap"><UploadQueue label="Quick upload" /><SessionForm /></div>
     </header>
 
-    {query.isPending ? <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">{[1, 2, 3].map(item => <Skeleton key={item} className="h-64" />)}</div>
+    {query.isPending ? <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">{[1, 2, 3].map(item => <Skeleton key={item} className="h-64 rounded-2xl border-2 border-ink/20" />)}</div>
       : query.isError && sessions.length === 0 ? <Alert className="mt-10">{query.error.message}</Alert>
-        : sessions.length === 0 ? <section className="mt-12 grid min-h-80 place-items-center border-2 border-dashed border-ink bg-muted/30 p-8 text-center"><div><FolderOpen size={54} className="mx-auto text-primary" /><h2 className="mt-5 text-3xl font-black">No Sessions yet.</h2><p className="mt-2 text-muted-foreground">Create one for your next film, book, or conversation—or use Quick upload.</p></div></section>
+        : sessions.length === 0 ? <section className="mt-12 grid min-h-80 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="lime" size="lg" className="mx-auto"><FolderOpen size={30} weight="bold" /></IconSticker><h2 className="mt-5 text-3xl font-black">No Sessions yet.</h2><p className="mt-2 text-muted-foreground">Create one for your next film, book, or conversation—or use Quick upload.</p></div></section>
           : <>
             <section className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
-              {sessions.map((session, index) => <article key={session.id} className={`group flex min-h-64 min-w-0 flex-col justify-between border-2 border-ink p-6 shadow-hard transition-transform hover:-translate-y-1 ${index % 5 === 0 ? "bg-primary text-primary-foreground" : "bg-card"}`}>
-                <div className="min-w-0">
-                  <div className="flex items-center justify-between gap-2"><Stack size={26} weight="bold" /><div className="flex items-center gap-2"><Badge variant="outline">{session.captureCount ?? 0} captures</Badge><SessionEditDialog session={session} /></div></div>
-                  <Link to={`/sessions/${session.id}`} className="mt-10 block">
-                    <h2 className="break-words text-3xl font-black leading-none tracking-[-0.04em] [overflow-wrap:anywhere]">{session.name || session.sourceTitle || `Untitled · ${formatDate(session.createdAt, { dateStyle: "medium" })}`}</h2>
-                    <p className="mt-3 break-words font-mono text-xs uppercase tracking-wider opacity-70 [overflow-wrap:anywhere]">{[session.sourceType, session.sourceDetail].filter(Boolean).join(" · ") || "No source details"}</p>
-                  </Link>
-                </div>
-                <div className="mt-8 flex items-end justify-between gap-3 border-t-2 border-current pt-4">
-                  <span className="min-w-0 text-sm font-bold leading-relaxed">{session.inboxCount ?? 0} inbox · {session.inProgressCount ?? 0} in progress · {session.curatedCount ?? 0} curated · {session.archivedCount ?? 0} archived</span>
-                  <Link to={`/sessions/${session.id}`} aria-label={`Open ${session.name || session.sourceTitle || "session"}`}><ArrowRight size={24} weight="bold" className="shrink-0 transition-transform group-hover:translate-x-1" /></Link>
-                </div>
-              </article>)}
+              {sessions.map((session, index) => {
+                const tone = CARD_TONES[index % CARD_TONES.length];
+                const stickerTone = CARD_TONES[(index + 1) % CARD_TONES.length];
+                return <article key={session.id} className={`group relative flex min-h-64 min-w-0 flex-col justify-between rounded-2xl border-2 border-ink p-6 text-sticker-ink shadow-hard transition-transform hover:-translate-y-1 ${TONE_BG[tone]}`}>
+                  <Sticker tone={stickerTone} className="absolute -top-3.5 right-5">{session.captureCount ?? 0} captures</Sticker>
+                  <div className="min-w-0">
+                    <div className="flex items-center justify-between gap-2"><IconSticker tone="ivory" size="sm"><Stack size={20} weight="bold" /></IconSticker><SessionEditDialog session={session} /></div>
+                    <Link to={`/sessions/${session.id}`} className="mt-10 block">
+                      <h2 className="break-words text-3xl font-black leading-none tracking-[-0.04em] [overflow-wrap:anywhere]">{session.name || session.sourceTitle || `Untitled · ${formatDate(session.createdAt, { dateStyle: "medium" })}`}</h2>
+                      <p className="mt-3 break-words font-mono text-xs uppercase tracking-wider opacity-80 [overflow-wrap:anywhere]">{[session.sourceType, session.sourceDetail].filter(Boolean).join(" · ") || "No source details"}</p>
+                    </Link>
+                  </div>
+                  <div className="mt-8 flex items-end justify-between gap-3 border-t-2 border-current pt-4">
+                    <span className="min-w-0 text-sm font-bold leading-relaxed">{session.inboxCount ?? 0} inbox · {session.inProgressCount ?? 0} in progress · {session.curatedCount ?? 0} curated · {session.archivedCount ?? 0} archived</span>
+                    <Link to={`/sessions/${session.id}`} aria-label={`Open ${session.name || session.sourceTitle || "session"}`}><ArrowRight size={24} weight="bold" className="shrink-0 transition-transform group-hover:translate-x-1" /></Link>
+                  </div>
+                </article>;
+              })}
             </section>
             <div ref={sentinel} aria-hidden className="h-px w-full" />
             {(query.hasNextPage || query.isFetchNextPageError || (query.isError && sessions.length > 0)) && <div className="mt-6 flex flex-col items-center gap-3 pt-4 md:mt-8">

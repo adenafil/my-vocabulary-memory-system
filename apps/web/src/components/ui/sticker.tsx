@@ -1,0 +1,23 @@
+import type { ReactNode } from "react";
+import { TONE_BG, TONE_INK, type Tone } from "@/lib/tones";
+import { cn } from "@/lib/utils";
+
+/** A capsule sticker label, pinned to card edges or standing alone. */
+export function Sticker({ tone = "yellow", className, children }: { tone?: Tone; className?: string; children: ReactNode }) {
+  return <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border-2 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] shadow-hard-sm", TONE_BG[tone], TONE_INK[tone], className)}>{children}</span>;
+}
+
+/** An icon sitting on a colored sticker square. */
+export function IconSticker({ tone = "yellow", size = "md", className, children }: { tone?: Tone; size?: "sm" | "md" | "lg"; className?: string; children: ReactNode }) {
+  return <span className={cn("grid shrink-0 place-items-center rounded-xl border-2 shadow-hard-sm", TONE_BG[tone], TONE_INK[tone], size === "sm" ? "size-8" : size === "lg" ? "size-14" : "size-10", className)}>{children}</span>;
+}
+
+/** Route-level pending state: the mark on a yellow disc, wearing a loading sticker. */
+export function StickerLoader({ label = "Loading…" }: { label?: string }) {
+  return <div role="status" aria-live="polite" className="grid place-items-center gap-6">
+    <span className="sticker-bob grid size-24 place-items-center rounded-full border-[3px] border-sticker-ink bg-sticker-yellow shadow-hard-lg">
+      <img src="/icons/wordkeep-mark.svg" alt="" className="size-12" />
+    </span>
+    <span className="inline-flex items-center rounded-full border-2 border-sticker-ink bg-sticker-pink px-4 py-1.5 font-mono text-xs font-bold uppercase tracking-[0.16em] text-sticker-ink shadow-hard-sm">{label}</span>
+  </div>;
+}

@@ -67,7 +67,7 @@ export function SessionEditDialog({ session }: { session: CaptureSession }) {
   };
 
   return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogTrigger asChild><Button variant="secondary" size="sm" aria-label={`Edit ${session.name || session.sourceTitle || "session"}`}><PencilSimple /> Edit</Button></DialogTrigger>
+    <DialogTrigger asChild><Button variant="ivory" size="sm" aria-label={`Edit ${session.name || session.sourceTitle || "session"}`}><PencilSimple /> Edit</Button></DialogTrigger>
     <DialogContent>
       <DialogHeader><DialogTitle>Edit session</DialogTitle><DialogDescription>Fix the name or source details. Captures stay in this session — only the shared metadata changes.</DialogDescription></DialogHeader>
       <form className="grid gap-5 sm:grid-cols-2" onSubmit={form.handleSubmit(values => mutation.mutate(values))}>

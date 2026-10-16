@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { IconSticker, Sticker } from "@/components/ui/sticker";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { createReview, createReviewSeed, nextReviewCandidate } from "@/features/reviews/review-api";
 import { emptyToNull, formatDate } from "@/lib/utils";
@@ -38,7 +39,7 @@ function ReviewEmptyState({ reason, onIncludeRecent, onClearFilters }: { reason:
   } else {
     content = <><h2 className="mt-4 text-2xl font-black">Nothing to review.</h2><p className="mt-2 text-muted-foreground">Link a term to a capture first — moments without encounters stay out of review.</p><Button asChild variant="secondary" className="mt-5"><Link to="/terms">Browse terms</Link></Button></>;
   }
-  return <div className="grid min-h-64 place-items-center border-2 border-dashed border-ink p-8 text-center"><div><Shuffle size={48} weight="bold" className="mx-auto text-primary" />{content}</div></div>;
+  return <div className="grid min-h-64 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="lime" size="lg" className="mx-auto"><Shuffle size={30} weight="bold" /></IconSticker>{content}</div></div>;
 }
 
 export function ReviewPage() {
@@ -156,38 +157,37 @@ export function ReviewPage() {
 
   return <main className="mx-auto w-full max-w-[900px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <section className="border-b-2 border-ink pb-8">
-      <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-primary">Review sanctuary</p>
-      <h1 className="mt-3 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em]">Meet an old friend.</h1>
+      <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em]">Meet an old friend.</h1>
       <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Guess the meaning before revealing the answer. Each term appears once per review session, and a saved review rests it for 72 hours.</p>
       <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Filter by latest recognition">
-        {filterOptions.map(value => <Button key={value} variant={selected.includes(value) ? "default" : "secondary"} size="sm" onClick={() => toggle(value)} aria-pressed={selected.includes(value)}>{filterLabel(value)}</Button>)}
-        {selected.length > 0 && <Button variant="ghost" size="sm" onClick={() => changeFilters([])}>Clear</Button>}
+        {filterOptions.map(value => <Button key={value} variant={!selected.includes(value) ? "secondary" : value === "unknown" ? "destructive" : value === "familiar" ? "cyan" : value === "known" ? "lime" : value === "uncertain" ? "default" : "ivory"} size="sm" onClick={() => toggle(value)} aria-pressed={selected.includes(value)}>{filterLabel(value)}</Button>)}
+        {selected.length > 0 ? <Button variant="ghost" size="sm" onClick={() => changeFilters([])}>Clear</Button> : <Sticker tone="paper" className="self-center">All states included</Sticker>}
       </div>
     </section>
 
     <section className="mt-8">
-      {candidate.isPending ? <Skeleton className="h-96 border-2 border-ink" />
+      {candidate.isPending ? <Skeleton className="h-96 rounded-2xl border-2 border-ink/20" />
         : candidate.isError ? <Alert>{candidate.error.message}</Alert>
           : !item ? <ReviewEmptyState reason={candidate.data?.reason ?? "no_rated_encounters"} onIncludeRecent={() => setIncludeRecent(true)} onClearFilters={() => changeFilters([])} />
-            : <article key={item.encounter.id} className="border-2 border-ink bg-card shadow-hard">
+            : <article key={item.encounter.id} className="overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-hard">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink p-4">
-                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><p className="min-w-0 break-words text-2xl font-black tracking-[-0.03em]"><Link to={`/terms/${item.term.id}`} className="underline decoration-primary decoration-2 underline-offset-4 hover:bg-primary hover:text-primary-foreground">{item.term.canonicalForm}</Link></p><Badge variant={item.term.partOfSpeech ? "secondary" : "outline"}>{item.term.partOfSpeech || "Unspecified"}</Badge></div>
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><p className="min-w-0 break-words text-2xl font-black tracking-[-0.03em]"><Link to={`/terms/${item.term.id}`} className="underline decoration-sticker-purple decoration-2 underline-offset-4 hover:bg-sticker-purple hover:text-sticker-ink">{item.term.canonicalForm}</Link></p><Badge variant={item.term.partOfSpeech ? "secondary" : "outline"}>{item.term.partOfSpeech || "Unspecified"}</Badge></div>
                 <RecognitionBadge value={item.encounter.recognition} />
               </div>
               {item.encounter.capture.kind === "text"
-                ? <div className="max-h-[70vh] overflow-y-auto border-b-2 border-ink bg-muted p-5"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-primary">Text capture</p><blockquote className="mt-2 whitespace-pre-wrap text-base leading-relaxed md:text-lg">{item.encounter.capture.textContent}</blockquote></div>
+                ? <div className="max-h-[70vh] overflow-y-auto border-b-2 border-ink bg-sticker-ivory p-5 text-sticker-ink"><Sticker tone="cyan">Text capture</Sticker><blockquote className="mt-3 whitespace-pre-wrap text-base leading-relaxed md:text-lg">{item.encounter.capture.textContent}</blockquote></div>
                 : item.encounter.capture.imageUrl ? <div className="border-b-2 border-ink bg-muted"><img src={item.encounter.capture.imageUrl} alt="" className="max-h-[70vh] w-full object-contain" /></div> : <div className="grid aspect-[16/10] place-items-center bg-muted text-muted-foreground">No image</div>}
               <div className="space-y-4 p-5">
                 {item.encounter.surfaceForm && <p className="text-lg font-black">“{item.encounter.surfaceForm}”</p>}
-                {item.encounter.capture.contextText && <p className="border-l-2 border-border pl-3 text-sm italic text-muted-foreground">{item.encounter.capture.contextText}</p>}
+                {item.encounter.capture.contextText && <p className="border-l-2 border-ink pl-3 text-sm italic text-muted-foreground">{item.encounter.capture.contextText}</p>}
                 {revealed
-                  ? <div className="space-y-3 border-l-4 border-primary bg-muted p-3"><div><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-primary">Meaning in this context</p><p className="mt-1 text-sm leading-relaxed">{item.encounter.meaningInContext || "No contextual meaning was recorded."}</p></div>{item.encounter.note?.trim() && <div className="border-t-2 border-border pt-3"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-primary">Encounter note</p><p className="mt-1 text-sm leading-relaxed text-muted-foreground">{item.encounter.note}</p></div>}<p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">First encountered {formatDate(item.encounter.createdAt, { dateStyle: "medium" })}</p></div>
+                  ? <div className="space-y-3 rounded-xl border-2 border-ink bg-sticker-ivory p-4 text-sticker-ink"><div><Sticker tone="purple">Meaning in this context</Sticker><p className="mt-3 text-sm leading-relaxed">{item.encounter.meaningInContext || "No contextual meaning was recorded."}</p></div>{item.encounter.note?.trim() && <div className="border-t-2 border-sticker-ink/20 pt-3"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-sticker-ink/70">Encounter note</p><p className="mt-1 text-sm leading-relaxed text-sticker-ink/80">{item.encounter.note}</p></div>}<p className="font-mono text-[10px] uppercase tracking-wider text-sticker-ink/60">First encountered {formatDate(item.encounter.createdAt, { dateStyle: "medium" })}</p></div>
                   : <Button variant="secondary" className="w-full sm:w-auto" onClick={() => setRevealed(true)}><Eye /> Reveal answer</Button>}
                 <div className="space-y-2">
                   <Label htmlFor="review-note">Your review note (optional)</Label>
                   <Input id="review-note" placeholder="Still shaky, mix it up with…" value={note} onChange={event => setNote(event.target.value)} />
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{ratingOptions.map(value => <Button key={value} disabled={isSavingCurrent} onClick={() => save.mutate({ termId: item.term.id, encounterId: item.encounter.id, recognition: value })}>{value}</Button>)}</div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{ratingOptions.map(value => <Button key={value} variant={value === "unknown" ? "destructive" : value === "familiar" ? "cyan" : value === "uncertain" ? "default" : "lime"} disabled={isSavingCurrent} onClick={() => save.mutate({ termId: item.term.id, encounterId: item.encounter.id, recognition: value })}>{value}</Button>)}</div>
                 {isSavingCurrent && <p role="status" className="text-sm text-muted-foreground">Saving review…</p>}
                 <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                   <Button variant="ghost" disabled={isSavingCurrent} onClick={() => advanceReview()}><EyeSlash /> Skip without rating</Button>

@@ -12,6 +12,18 @@ import { logout } from "@/features/auth/auth";
 import { useTheme } from "@/features/theme/theme-provider";
 import { api } from "@/lib/api-client";
 
+function sectionLabel(pathname: string) {
+  if (pathname.startsWith("/sessions")) return "Sessions";
+  if (pathname.startsWith("/inbox")) return "Inbox";
+  if (pathname.startsWith("/moments") || pathname.startsWith("/explore")) return "Moments";
+  if (pathname.startsWith("/terms")) return "Terms";
+  if (pathname.startsWith("/stats")) return "Stats";
+  if (pathname.startsWith("/review")) return "Review";
+  if (pathname.startsWith("/captures")) return "Capture";
+  if (pathname.startsWith("/share")) return "Share";
+  return "Archive";
+}
+
 export function AppShell() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -40,32 +52,40 @@ export function AppShell() {
     { to: "/stats", label: "Stats", Icon: ChartBar },
   ] as const;
   const isMomentRoute = pathname === "/moments" || pathname === "/explore";
+  const bottomNav = <div className="grid grid-cols-5 gap-1 rounded-[22px] border-2 border-ink bg-card p-1.5 shadow-hard-lg">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} aria-label={destination.label} title={destination.label} className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-0.5 py-1 transition-transform ${isActive ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-transparent text-muted-foreground hover:bg-secondary"}`}>{({ isActive }) => <><destination.Icon size={22} weight={isActive ? "fill" : "bold"} aria-hidden /><span className="text-[9px] font-black uppercase leading-none tracking-wider">{destination.label}</span></>}</NavLink>)}</div>;
   return <div className={`paper-grid w-full min-w-0 overflow-x-clip ${isMomentRoute ? "flex h-dvh flex-col overflow-hidden" : "min-h-dvh"}`}>
-    <header className={`sticky top-0 z-30 w-full border-b-2 border-ink bg-background ${isMomentRoute ? "hidden md:block" : ""}`}>
-      <div className="relative flex h-16 items-center justify-between px-4 md:h-[70px] md:px-8">
-        <Link to="/" className="group flex items-center gap-2.5 text-lg font-bold tracking-[-0.03em]" aria-label="Wordkeep home">
-          <img src="/icons/wordkeep-mark.svg" alt="" className="size-9 transition-transform group-active:scale-95" />
-          <span className="hidden min-[360px]:inline">Wordkeep</span>
+    <header className={`sticky top-0 z-30 w-full bg-background ${isMomentRoute ? "hidden md:block" : ""}`}>
+      <div className="relative flex h-16 items-center justify-between gap-2 px-3 sm:px-4 md:h-[70px] md:px-8">
+        <Link to="/" className="group flex min-w-0 items-center gap-2.5" aria-label="Wordkeep home">
+          <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-ink bg-ink shadow-hard-sm transition-transform group-active:scale-95">
+            <img src="/icons/wordkeep-mark.svg" alt="" className="size-full" />
+          </span>
+          <span className="hidden min-w-0 flex-col leading-none min-[360px]:flex">
+            <span className="truncate text-base font-black tracking-[-0.03em] md:text-lg">Wordkeep</span>
+            <span className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-full border-2 border-sticker-ink bg-sticker-lime px-2 py-px font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-sticker-ink shadow-hard-sm">
+              <span aria-hidden className="size-1.5 rounded-full bg-sticker-ink" />
+              {sectionLabel(pathname)}
+            </span>
+          </span>
         </Link>
-        <nav aria-label="Workspace" className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 border-2 border-ink bg-background p-1 md:flex">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} className={({ isActive }) => `flex min-h-9 items-center px-3 py-1.5 text-xs font-black uppercase tracking-wider ${isActive ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{destination.label}</NavLink>)}</nav>
+        <nav aria-label="Workspace" className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 rounded-full border-2 border-ink bg-card p-1 shadow-hard-sm md:flex">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} className={({ isActive }) => `flex min-h-9 items-center rounded-full border-2 px-3 py-1.5 text-xs font-black uppercase tracking-wider ${isActive ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-transparent hover:bg-secondary"}`}>{destination.label}</NavLink>)}</nav>
         <div className="flex items-center gap-1 sm:gap-2">
-          <button type="button" className="mr-2 hidden font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground lg:inline" onClick={() => preferenceMutation.mutate(preferences.data?.defaultWorkspace === "inbox" ? "sessions" : "inbox")} title="Change the page opened after login">Default: {preferences.data?.defaultWorkspace ?? "sessions"}</button>
-          <Button variant="ghost" size="icon" onClick={openHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Question weight="bold" /></Button>
+          <button type="button" className="mr-1 hidden font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground lg:inline" onClick={() => preferenceMutation.mutate(preferences.data?.defaultWorkspace === "inbox" ? "sessions" : "inbox")} title="Change the page opened after login">Default: {preferences.data?.defaultWorkspace ?? "sessions"}</button>
+          <Button variant="secondary" size="icon" onClick={openHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Question weight="bold" /></Button>
           <InstallButton />
-          <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label={`Use ${theme === "dark" ? "light" : "dark"} theme`}>
+          <Button variant="secondary" size="icon" onClick={toggleTheme} aria-label={`Use ${theme === "dark" ? "light" : "dark"} theme`}>
             {theme === "dark" ? <Sun weight="bold" /> : <Moon weight="bold" />}
           </Button>
-          <Button variant="ghost" size="icon" onClick={() => logoutMutation.mutate()} disabled={logoutMutation.isPending} aria-label="Log out"><SignOut weight="bold" /></Button>
+          <Button variant="pink" size="icon" onClick={() => logoutMutation.mutate()} disabled={logoutMutation.isPending} aria-label="Log out" title="Log out"><SignOut weight="bold" /></Button>
         </div>
       </div>
+      <div aria-hidden className="rainbow-strip h-1.5 w-full border-y-2 border-ink" />
     </header>
     <OfflineBanner />
-    <div className={isMomentRoute ? "min-h-0 min-w-0 flex-1 overflow-hidden" : "pb-[calc(84px_+_env(safe-area-inset-bottom))] md:pb-0"}>
+    <div className={isMomentRoute ? "min-h-0 min-w-0 flex-1 overflow-hidden" : "pb-[calc(120px_+_env(safe-area-inset-bottom))] md:pb-0"}>
       <Outlet />
     </div>
-    <nav aria-label="Workspace" className={`${isMomentRoute ? "relative shrink-0" : "fixed inset-x-0 bottom-0 z-30 md:hidden"} border-t-2 border-ink bg-background md:hidden`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
-      <div className="grid grid-cols-5 gap-1 p-2">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} aria-label={destination.label} title={destination.label} className={({ isActive }) => `flex min-h-12 flex-col items-center justify-center gap-0.5 px-0.5 py-1 ${isActive ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{({ isActive }) => <><destination.Icon size={22} weight="bold" aria-hidden /><span className={isActive ? "text-[10px] font-black uppercase leading-none tracking-wider" : "sr-only"}>{destination.label}</span></>}</NavLink>)}</div>
-    </nav>
+    <nav aria-label="Workspace" className={`${isMomentRoute ? "relative shrink-0 px-3 pt-2 pb-[calc(12px_+_env(safe-area-inset-bottom))]" : "fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-30"} md:hidden`}>{bottomNav}</nav>
     <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
   </div>;
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { IconSticker } from "@/components/ui/sticker";
 import { deleteCapture, uploadCapture } from "@/features/captures/capture-api";
 import { OfflineBanner } from "@/features/pwa/offline-banner";
 import { isNetworkError, useOnlineStatus } from "@/features/pwa/use-online-status";
@@ -1062,8 +1063,7 @@ export function SharePage() {
     <div className="paper-grid min-h-dvh">
       <OfflineBanner />
       <main className="mx-auto w-full max-w-3xl px-4 py-10 md:px-8 md:py-16">
-        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-primary">Shared from your phone</p>
-        <h1 className="mt-3 text-[clamp(2.2rem,5vw,3.6rem)] font-black leading-none tracking-[-0.04em]">Receiving shares</h1>
+        <h1 className="mt-4 text-[clamp(2.2rem,5vw,3.6rem)] font-black leading-none tracking-[-0.04em]">Receiving shares</h1>
         <p className="mt-4 max-w-xl leading-relaxed text-muted-foreground">
           {received !== null && received !== "0" ? `${received} file${received === "1" ? "" : "s"} arrived through the share sheet. ` : ""}
           {sharedTextParam !== null ? `Shared text arrived through the share sheet. ` : ""}
@@ -1074,7 +1074,7 @@ export function SharePage() {
           <Alert className="mt-6">The shared content could not be saved on this device. Please share again from the source app.</Alert>
         )}
         {!online && (
-          <Alert className="mt-6 border-ink bg-amber-200 text-ink">
+          <Alert className="mt-6 bg-sticker-yellow text-sticker-ink">
             {typeof navigator !== "undefined" && !navigator.onLine
               ? "Your device reports no connection. Shared files are safe on this device and can be retried after reconnecting. The inbox still needs internet."
               : "Wordkeep could not be reached. Shared files are safe on this device and can be retried. The inbox still needs a working connection."}
@@ -1092,8 +1092,9 @@ export function SharePage() {
         {!loaded ? (
           <p className="mt-8 font-mono text-xs font-bold uppercase tracking-wider text-muted-foreground">Checking for shared files…</p>
         ) : loadError && items.length === 0 ? (
-          <section className="mt-8 border-2 border-ink bg-card p-8 text-center">
-            <h2 className="text-2xl font-black">Could not read saved screenshots.</h2>
+          <section className="mt-8 rounded-2xl border-2 border-ink bg-card p-8 text-center shadow-hard">
+            <IconSticker tone="pink" size="lg" className="mx-auto"><Warning size={30} weight="bold" /></IconSticker>
+            <h2 className="mt-4 text-2xl font-black">Could not read saved screenshots.</h2>
             <p className="mt-2 text-muted-foreground">{loadError}</p>
             <Button className="mt-6" onClick={() => void loadPending()}>Try again</Button>
           </section>
@@ -1102,8 +1103,8 @@ export function SharePage() {
             <p className="mt-8 font-mono text-xs font-bold uppercase tracking-wider text-muted-foreground">No screenshots in this share — see the shared text above.</p>
           )
         ) : items.length === 0 ? (
-          <section className="mt-8 border-2 border-dashed border-ink bg-card p-8 text-center">
-            <Tray size={44} weight="bold" className="mx-auto text-primary" />
+          <section className="mt-8 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center">
+            <IconSticker tone="pink" size="lg" className="mx-auto"><Tray size={30} weight="bold" /></IconSticker>
             <h2 className="mt-4 text-2xl font-black">Nothing shared yet.</h2>
             <p className="mt-2 text-muted-foreground">Share a screenshot or some text from any app to Wordkeep and it will land here.</p>
             <Button asChild className="mt-6"><Link to="/inbox">Open inbox</Link></Button>
@@ -1111,7 +1112,7 @@ export function SharePage() {
         ) : (
           <>
             {pendingCount > 0 && !started && (
-              <section className="mt-8 border-2 border-ink bg-card p-4">
+              <section className="mt-8 rounded-2xl border-2 border-ink bg-card p-4 shadow-hard">
                 <p className="text-sm font-bold">Check the story order ({groupCount} set{groupCount === 1 ? "" : "s"}).</p>
                 <p className="mt-1 text-sm text-muted-foreground">Numbers become the saved order. Order cannot be changed after upload starts.</p>
                 <Button className="mt-3" disabled={processing || reordering} onClick={startAll}><Play weight="bold" /> {reordering ? "Saving order…" : "Start upload"}</Button>
@@ -1127,7 +1128,7 @@ export function SharePage() {
                 <Button variant="secondary" onClick={startAll}><Play weight="bold" /> Retry {retryableFailed} failed</Button>
               </div>
             )}
-            <section className="mt-4 divide-y-2 divide-border border-2 border-ink bg-card">
+            <section className="mt-4 divide-y-2 divide-ink overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-hard">
               {items.map(item => {
                 const meta = groupMeta.get(item.groupId);
                 const groupSize = meta?.size ?? 1;
@@ -1143,7 +1144,7 @@ export function SharePage() {
                 const total = Math.max(item.expectedCount, groupSize);
                 return (
                   <div key={item.id} className="flex items-center gap-3 p-4">
-                    <span aria-label={`Position ${item.position + 1} of ${total}`} title={`Position ${item.position + 1} of ${total}`} className="grid size-8 shrink-0 place-items-center border-2 border-ink bg-muted font-mono text-xs font-black">
+                    <span aria-label={`Position ${item.position + 1} of ${total}`} title={`Position ${item.position + 1} of ${total}`} className="grid size-8 shrink-0 place-items-center rounded-md border-2 border-sticker-ink bg-sticker-yellow font-mono text-xs font-black text-sticker-ink shadow-hard-sm">
                       {item.position + 1}
                     </span>
                     <FileImage className="shrink-0" weight="bold" />
@@ -1162,22 +1163,22 @@ export function SharePage() {
                         )}
                       </span>
                     )}
-                    {item.status === "uploading" && <ArrowClockwise className="animate-spin text-primary" weight="bold" />}
+                    {item.status === "uploading" && <IconSticker tone="yellow" size="sm"><ArrowClockwise className="animate-spin" size={14} weight="bold" /></IconSticker>}
                     {item.status === "saved" && (
                       <>
                         {item.captureId && <Button asChild variant="ghost" size="sm"><Link to={`/captures/${item.captureId}`}>Open</Link></Button>}
-                        <Check className="text-primary" weight="bold" />
+                        <IconSticker tone="lime" size="sm"><Check size={14} weight="bold" /></IconSticker>
                       </>
                     )}
                     {item.status === "duplicate" && (
                       <>
                         {item.captureId && <Button asChild variant="ghost" size="sm"><Link to={`/captures/${item.captureId}`}>Original</Link></Button>}
-                        <Copy className="text-muted-foreground" weight="bold" />
+                        <IconSticker tone="ivory" size="sm"><Copy size={14} weight="bold" /></IconSticker>
                       </>
                     )}
                     {item.status === "failed" && (
                       <>
-                        <Warning className="text-destructive" weight="fill" />
+                        <IconSticker tone="pink" size="sm"><Warning size={14} weight="fill" /></IconSticker>
                         {!item.invalid && (
                           <Button variant="ghost" size="icon" disabled={processing || reordering} onClick={() => void retryItem(item)} aria-label={`Retry ${item.file.name}`}>
                             <ArrowClockwise />

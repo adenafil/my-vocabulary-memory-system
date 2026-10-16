@@ -17,8 +17,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-PRIMARY = (59, 91, 254, 255)
-PAPER = (244, 245, 247, 255)
+PRIMARY = (27, 23, 19, 255)
+PAPER = (255, 212, 59, 255)
 
 OUT = Path(__file__).resolve().parents[1] / "public" / "icons"
 PUBLIC = OUT.parent
@@ -40,7 +40,7 @@ def draw_mark(draw: ImageDraw.ImageDraw, size: int, pad: int) -> None:
     def box(x0: float, y0: float, x1: float, y1: float):
         return (ox + x0 * s, oy + y0 * s, ox + x1 * s, oy + y1 * s)
 
-    # One quiet tile; the bookmark carries the W as a blue inset line.
+    # One quiet tile; the bookmark carries the W as an ink inset line.
     draw.rounded_rectangle(box(34, 34, 478, 478), radius=round(128 * s), fill=PRIMARY)
     ribbon = [pt(176, 128), pt(336, 128), pt(336, 384), pt(256, 318), pt(176, 384)]
     draw.polygon(ribbon, fill=PAPER)

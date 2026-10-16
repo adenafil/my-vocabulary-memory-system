@@ -32,5 +32,5 @@ function getMobileToastServerSnapshot() {
 
 export function Toaster(props: ToasterProps) {
   const isMobile = useSyncExternalStore(subscribeToMobileToastLayout, getMobileToastLayoutSnapshot, getMobileToastServerSnapshot);
-  return <Sonner position={isMobile ? "top-center" : "bottom-right"} offset={{ top: TOP_TOAST_OFFSET }} mobileOffset={{ top: TOP_TOAST_OFFSET }} toastOptions={{ classNames: { toast: "!rounded-none !border-2 !border-ink !bg-card !text-foreground !shadow-hard", title: "!font-bold", description: "!text-muted-foreground" } }} {...props} />;
+  return <Sonner position={isMobile ? "top-center" : "bottom-right"} offset={{ top: TOP_TOAST_OFFSET }} mobileOffset={{ top: TOP_TOAST_OFFSET }} toastOptions={{ classNames: { toast: "!rounded-xl !border-2 !border-ink !bg-card !text-foreground !shadow-hard", title: "!font-bold", description: "!text-muted-foreground" } }} {...props} />;
 }

@@ -105,8 +105,8 @@ export function EncounterEditDialog({ captureId, encounter }: { captureId: strin
         <div className="space-y-2 sm:col-span-2">
           <HelpLabel htmlFor={`term-${encounter.id}`} label="term" help="The canonical term this moment belongs to. Pick another term to fix a wrong link — only this encounter moves.">Term</HelpLabel>
           {!searchOpen
-            ? <div className="flex min-h-14 flex-wrap items-center gap-3 border-2 border-primary bg-primary/10 px-3 py-2" data-testid="selected-encounter-term">
-              <span className="grid size-8 shrink-0 place-items-center bg-primary text-primary-foreground"><Check weight="bold" /></span>
+            ? <div className="flex min-h-14 flex-wrap items-center gap-3 rounded-xl border-2 border-ink bg-sticker-yellow/25 px-3 py-2" data-testid="selected-encounter-term">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg border-2 border-sticker-ink bg-sticker-lime text-sticker-ink shadow-hard-sm"><Check weight="bold" /></span>
               <div className="min-w-0 flex-1"><strong className="break-words line-clamp-2">{selectedTerm.canonicalForm}</strong><span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{selectedTerm.partOfSpeech || "Unspecified"}</span></div>
               <Button type="button" variant="ghost" size="sm" className="w-full sm:w-auto" onClick={() => { setTermQuery(selectedTerm.canonicalForm); setSearchOpen(true); }}>Change</Button>
             </div>
@@ -120,7 +120,7 @@ export function EncounterEditDialog({ captureId, encounter }: { captureId: strin
                       : visibleResults.length > 0 ? visibleResults.map(term => <button key={term.id} type="button" role="option" aria-selected={term.id === selectedTerm.id} className="flex w-full items-center justify-between gap-4 border-b-2 border-border px-3 py-3 text-left last:border-b-0 hover:bg-secondary focus-visible:bg-secondary focus-visible:outline-none aria-selected:bg-secondary" onClick={() => choose(term)}><strong className="truncate">{term.canonicalForm}</strong><span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{term.partOfSpeech || "Unspecified"}</span></button>)
                       : <div className="px-3 py-4"><p className="text-sm font-bold">No matching term</p><p className="mt-1 text-xs text-muted-foreground">Pick an existing term, or create it from the capture first.</p></div>}
                   </div>
-                  <button type="button" className="w-full border-t-2 border-ink bg-background px-3 py-3 text-left text-sm font-bold hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-primary/20" onClick={() => setSearchOpen(false)}>Keep “{selectedTerm.canonicalForm}”</button>
+                  <button type="button" className="w-full border-t-2 border-ink bg-background px-3 py-3 text-left text-sm font-bold hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-ring/40" onClick={() => setSearchOpen(false)}>Keep “{selectedTerm.canonicalForm}”</button>
                 </div>
                 : <p className="text-xs leading-relaxed text-muted-foreground">Type at least 2 characters to search your vocabulary.</p>}
             </>}

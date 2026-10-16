@@ -9,6 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { IconSticker } from "@/components/ui/sticker";
+import { RecognitionBadge } from "@/features/terms/recognition-badge";
+import { RecognitionTrail } from "@/features/terms/recognition-trail";
 import { listTermStats, searchEncounters, uniqueTermStats } from "@/features/terms/term-api";
 import { buildTermsSortParams, createShuffleSeed, parseTermsSort, type TermsSort } from "@/features/terms/term-sort";
 import { ApiError } from "@/lib/api-client";
@@ -87,8 +90,7 @@ export function TermsPage() {
 
   return <main className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <section className="border-b-2 border-ink pb-8 md:pb-9">
-      <p className="font-mono text-xs font-bold uppercase tracking-[0.16em] text-primary">Terms / {stats.isPending ? "…" : total}</p>
-      <h1 className="mt-3 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em] md:text-[clamp(3rem,7vw,6rem)] md:leading-[0.9]">Where have I seen this?</h1>
+      <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em] md:text-[clamp(3rem,7vw,6rem)] md:leading-[0.9]">Where have I seen this?</h1>
       <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Every canonical term keeps its encounters. Open one to replay each moment in order.</p>
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <Button asChild variant="secondary"><Link to="/moments"><Compass weight="bold" /> Rediscover captures</Link></Button>
@@ -121,24 +123,24 @@ export function TermsPage() {
 
     {debounced.trim() && <section className="mt-8">
       <h2 className="text-xl font-black">Matches for “{debounced.trim()}”</h2>
-      {search.isPending ? <Skeleton className="mt-4 h-32" /> : search.isError ? <Alert className="mt-4">{search.error.message}</Alert>
+      {search.isPending ? <Skeleton className="mt-4 h-32 rounded-2xl border-2 border-ink/20" /> : search.isError ? <Alert className="mt-4">{search.error.message}</Alert>
         : !search.data.encounters.length ? <p className="mt-4 text-sm text-muted-foreground">No encounters match yet.</p>
-          : <div className="mt-4 divide-y-2 divide-border border-y-2 border-border">{search.data.encounters.map(hit => <div key={hit.id} className="flex items-center justify-between gap-4 py-4">
-            <div className="min-w-0"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><Link to={`/terms/${hit.term.id}`} className="min-w-0 break-words font-bold underline decoration-primary decoration-2 underline-offset-4 hover:bg-primary hover:text-primary-foreground">{hit.term.canonicalForm}</Link><Badge variant={hit.term.partOfSpeech ? "secondary" : "outline"}>{hit.term.partOfSpeech || "Unspecified"}</Badge></div><p className="mt-1 truncate text-sm text-muted-foreground">{hit.surfaceForm || hit.capture.contextText || hit.capture.textContent || "No context recorded"}</p></div>
-            <div className="flex shrink-0 items-center gap-2"><Badge variant="outline">{hit.recognition ?? "not assessed"}</Badge><Button asChild variant="ghost" size="sm"><Link to={`/captures/${hit.capture.id}`}>Capture</Link></Button></div>
+          : <div className="mt-4 divide-y-2 divide-ink border-y-2 border-ink">{search.data.encounters.map(hit => <div key={hit.id} className="flex items-center justify-between gap-4 py-4">
+            <div className="min-w-0"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><Link to={`/terms/${hit.term.id}`} className="min-w-0 break-words font-bold underline decoration-sticker-purple decoration-2 underline-offset-4 hover:bg-sticker-purple hover:text-sticker-ink">{hit.term.canonicalForm}</Link><Badge variant={hit.term.partOfSpeech ? "secondary" : "outline"}>{hit.term.partOfSpeech || "Unspecified"}</Badge></div><p className="mt-1 truncate text-sm text-muted-foreground">{hit.surfaceForm || hit.capture.contextText || hit.capture.textContent || "No context recorded"}</p></div>
+            <div className="flex shrink-0 items-center gap-2"><RecognitionBadge value={hit.recognition} /><Button asChild variant="ghost" size="sm"><Link to={`/captures/${hit.capture.id}`}>Capture</Link></Button></div>
           </div>)}</div>}
     </section>}
 
     <section className="mt-8">
-      {stats.isPending ? <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{[1, 2, 3, 4, 5, 6].map(item => <Skeleton key={item} className="h-36 border-2 border-ink" />)}</div>
+      {stats.isPending ? <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{[1, 2, 3, 4, 5, 6].map(item => <Skeleton key={item} className="h-36 rounded-2xl border-2 border-ink/20" />)}</div>
         : stats.isError && terms.length === 0 ? <div className="space-y-4"><Alert>{stats.error.message}</Alert><Button variant="secondary" onClick={() => void stats.refetch()}>Try again</Button></div>
-          : terms.length === 0 ? <div className="grid min-h-64 place-items-center border-2 border-dashed border-ink p-8 text-center"><div><BookOpenText size={48} weight="bold" className="mx-auto text-primary" /><h2 className="mt-4 text-2xl font-black">No terms yet.</h2><p className="mt-2 text-muted-foreground">Link a term from any capture to start its timeline.</p></div></div>
+          : terms.length === 0 ? <div className="grid min-h-64 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="purple" size="lg" className="mx-auto"><BookOpenText size={30} weight="bold" /></IconSticker><h2 className="mt-4 text-2xl font-black">No terms yet.</h2><p className="mt-2 text-muted-foreground">Link a term from any capture to start its timeline.</p></div></div>
             : <>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{terms.map(term => <Link key={term.termId} to={`/terms/${term.termId}`} className="group border-2 border-ink bg-card p-5 shadow-hard transition-transform hover:-translate-y-1">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{terms.map(term => <Link key={term.termId} to={`/terms/${term.termId}`} className="group rounded-2xl border-2 border-ink bg-card p-5 shadow-hard transition-transform hover:-translate-y-1">
                 <div className="flex items-start justify-between gap-3"><h2 className="text-2xl font-black tracking-[-0.03em]">{term.canonicalForm}</h2><Badge>{term.encounterCount}×</Badge></div>
                 <div className="mt-3 flex flex-wrap gap-2"><Badge variant={term.partOfSpeech ? "secondary" : "outline"}>{term.partOfSpeech || "Unspecified"}</Badge></div>
                 <p className="mt-2 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">First {term.firstSeen ? formatDate(term.firstSeen, { dateStyle: "medium" }) : "—"} · Last {term.lastSeen ? formatDate(term.lastSeen, { dateStyle: "medium" }) : "—"}</p>
-                <p className="mt-3 truncate font-mono text-xs text-muted-foreground">{term.recognitionSequence.length ? term.recognitionSequence.join(" → ") : "No recognition rated yet"}</p>
+                <div className="mt-3"><RecognitionTrail sequence={term.recognitionSequence} /></div>
               </Link>)}</div>
               <div className="mt-8 flex flex-col items-center gap-3">
                 <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-muted-foreground" role="status">Showing {terms.length} of {total} terms</p>

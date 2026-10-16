@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { IconSticker } from "@/components/ui/sticker";
 import { createTextCapture, deleteCapture } from "@/features/captures/capture-api";
 import { isNetworkError, useOnlineStatus } from "@/features/pwa/use-online-status";
 import { claimPendingSharedTextForUpload, clearPendingSharedTextDiscard, isPendingSharedTextDiscardRequested, listPendingSharedTexts, releasePendingSharedTextUploadClaim, removePendingSharedTextForUpload, removePendingSharedTextIfIdle, renewPendingSharedTextUploadClaim, setPendingSharedTextStatus, validateSharedTextInput, type PendingSharedText } from "@/features/share/share-text-store";
@@ -387,8 +388,9 @@ export function SharedTextSection({ onCountChange }: { onCountChange?: (count: n
 
   if (loadError && items.length === 0) {
     return (
-      <section className="mt-8 border-2 border-ink bg-card p-8 text-center">
-        <h2 className="text-2xl font-black">Could not read saved text.</h2>
+      <section className="mt-8 rounded-2xl border-2 border-ink bg-card p-8 text-center shadow-hard">
+        <IconSticker tone="pink" size="lg" className="mx-auto"><Warning size={30} weight="bold" /></IconSticker>
+        <h2 className="mt-4 text-2xl font-black">Could not read saved text.</h2>
         <p className="mt-2 text-muted-foreground">{loadError}</p>
         <Button className="mt-6" onClick={() => void load()}>Try again</Button>
       </section>
@@ -404,7 +406,7 @@ export function SharedTextSection({ onCountChange }: { onCountChange?: (count: n
   const waiting = items.filter(item => item.status === "waiting" || item.status === "saving").length;
 
   return (
-    <section aria-label="Shared text and links" className="mt-8 border-2 border-ink bg-card">
+    <section aria-label="Shared text and links" className="mt-8 overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-hard">
       <div className="border-b-2 border-ink p-4">
         <p className="text-sm font-bold">Shared text & links ({items.length})</p>
         <p className="mt-1 text-sm text-muted-foreground">Text from the share sheet is saved to your inbox automatically. It stays on this device until Wordkeep confirms each save.</p>
@@ -417,13 +419,13 @@ export function SharedTextSection({ onCountChange }: { onCountChange?: (count: n
         )}
       </div>
       {loadError && <div className="border-b-2 border-ink p-4"><Alert>{loadError}</Alert></div>}
-      <div className="divide-y-2 divide-border">
+      <div className="divide-y-2 divide-ink">
         {items.map(item => {
           const armed = confirmDiscardId === item.id;
           const discarding = discardingId === item.id;
           return (
             <div key={item.id} className="flex items-start gap-3 p-4">
-              <TextAlignLeft className="mt-1 shrink-0" weight="bold" />
+              <IconSticker tone="cyan" size="sm" className="mt-0.5"><TextAlignLeft size={16} weight="bold" /></IconSticker>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold leading-relaxed">{preview(item.textContent)}</p>
                 {item.sourceTitle && <p className="mt-1 truncate text-xs text-muted-foreground">Source: {item.sourceTitle}</p>}
@@ -440,17 +442,17 @@ export function SharedTextSection({ onCountChange }: { onCountChange?: (count: n
                 )}
               </div>
               <span className="flex shrink-0 items-center gap-1">
-                {item.status === "saving" && <ArrowClockwise className="animate-spin text-primary" weight="bold" />}
+                {item.status === "saving" && <IconSticker tone="yellow" size="sm"><ArrowClockwise className="animate-spin" size={14} weight="bold" /></IconSticker>}
                 {item.status === "saved" && (
                   <>
                     {item.captureId && <Button asChild variant="ghost" size="sm"><Link to={`/captures/${item.captureId}`}>Open</Link></Button>}
-                    <Check className="text-primary" weight="bold" />
+                    <IconSticker tone="lime" size="sm"><Check size={14} weight="bold" /></IconSticker>
                   </>
                 )}
                 {item.status === "duplicate" && (
                   <>
                     {item.captureId && <Button asChild variant="ghost" size="sm"><Link to={`/captures/${item.captureId}`}>Original</Link></Button>}
-                    <Copy className="text-muted-foreground" weight="bold" />
+                    <IconSticker tone="ivory" size="sm"><Copy size={14} weight="bold" /></IconSticker>
                   </>
                 )}
                 {item.status === "failed" && !item.invalid && (
@@ -459,7 +461,7 @@ export function SharedTextSection({ onCountChange }: { onCountChange?: (count: n
                   </Button>
                 )}
                 <Button variant="ghost" size="icon" onClick={() => void copyItem(item)} aria-label="Copy shared text" title="Copy text">
-                  {copyId === item.id ? <Check className="text-primary" weight="bold" /> : <Copy />}
+                  {copyId === item.id ? <IconSticker tone="lime" size="sm"><Check size={14} weight="bold" /></IconSticker> : <Copy />}
                 </Button>
                 {item.status !== "saving" && item.status !== "saved" && item.status !== "duplicate" && (
                   armed
@@ -467,7 +469,7 @@ export function SharedTextSection({ onCountChange }: { onCountChange?: (count: n
                     : <Button variant="ghost" size="icon" disabled={saving || discarding} onClick={() => void discardItem(item)} aria-label="Discard shared text" title="Discard this text from this device"><Trash /></Button>
                 )}
                 {(item.status === "saved" || item.status === "duplicate" || item.status === "failed") && item.message?.includes("local copy could not be cleared") && (
-                  <Warning className="text-destructive" weight="fill" />
+                  <IconSticker tone="pink" size="sm"><Warning size={14} weight="fill" /></IconSticker>
                 )}
               </span>
             </div>

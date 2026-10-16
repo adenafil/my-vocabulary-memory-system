@@ -17,5 +17,5 @@ export function InstallButton() {
   }, []);
 
   if (!prompt) return null;
-  return <Button variant="ghost" size="icon" onClick={() => void prompt.prompt()} aria-label="Install Wordkeep" title="Install Wordkeep"><DownloadSimple weight="bold" /></Button>;
+  return <Button variant="secondary" size="icon" onClick={() => void prompt.prompt()} aria-label="Install Wordkeep" title="Install Wordkeep"><DownloadSimple weight="bold" /></Button>;
 }

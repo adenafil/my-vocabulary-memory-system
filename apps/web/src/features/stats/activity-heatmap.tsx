@@ -38,7 +38,7 @@ function intensity(total: number, max: number): 0 | 1 | 2 | 3 | 4 {
   return Math.min(4, Math.ceil((total / max) * 4)) as 0 | 1 | 2 | 3 | 4;
 }
 
-const LEVEL_STYLES = ["bg-muted", "bg-primary/25", "bg-primary/50", "bg-primary/75", "bg-primary"] as const;
+const LEVEL_STYLES = ["bg-muted", "bg-sticker-yellow/30", "bg-sticker-yellow/55", "bg-sticker-yellow/80", "bg-sticker-yellow"] as const;
 
 function totalOf(bucket: StatsActivityDay): number {
   return bucket.captures + bucket.curated + bucket.terms + bucket.encounters + bucket.reviews;
@@ -72,7 +72,7 @@ function DayCell({ day, max, interaction }: { day: StatsActivityDay; max: number
     aria-label={describe(day)}
     aria-pressed={selected}
     tabIndex={interaction.focusDate === day.date ? 0 : -1}
-    className={`activity-heatmap-cell block h-full min-h-[18px] w-full touch-manipulation rounded-[3px] border border-ink/35 outline-none transition-[box-shadow,transform] hover:ring-2 hover:ring-primary/70 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background active:scale-90 sm:min-h-5 ${selected ? "ring-2 ring-primary ring-offset-1 ring-offset-background" : ""} ${LEVEL_STYLES[intensity(totalOf(day), max)]}`}
+    className={`activity-heatmap-cell block h-full min-h-[18px] w-full touch-manipulation rounded-[4px] border border-ink/40 outline-none transition-[box-shadow,transform] hover:ring-2 hover:ring-ring/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background active:scale-90 sm:min-h-5 ${selected ? "ring-2 ring-ring ring-offset-1 ring-offset-background" : ""} ${LEVEL_STYLES[intensity(totalOf(day), max)]}`}
     onClick={() => interaction.select(day)}
     onMouseEnter={() => interaction.preview(day)}
     onMouseLeave={() => interaction.preview(null)}
@@ -87,10 +87,10 @@ function DayCell({ day, max, interaction }: { day: StatsActivityDay; max: number
 }
 
 function ActivityDetails({ day }: { day: StatsActivityDay | null }) {
-  return <div role="status" className="mb-3 min-h-[58px] border-y border-ink/45 py-2.5" aria-live="polite" aria-atomic="true">
+  return <div role="status" className="mb-3 min-h-[58px] border-y-2 border-ink/60 py-2.5" aria-live="polite" aria-atomic="true">
     {day
       ? <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.12em]"><span className="text-primary">{dateOf(day)}</span> · {totalOf(day)} event{totalOf(day) === 1 ? "" : "s"}</p>
+        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.12em]"><span className="text-foreground">{dateOf(day)}</span> · {totalOf(day)} event{totalOf(day) === 1 ? "" : "s"}</p>
         <p className="text-xs leading-relaxed text-muted-foreground">{day.captures} captures · {day.curated} curated · {day.terms} terms · {day.encounters} encounters · {day.reviews} reviews</p>
       </div>
       : <div>
@@ -189,7 +189,7 @@ export function ActivityHeatmap({ buckets, days }: { buckets: StatsActivityDay[]
       : <MonthYearGrid buckets={buckets} max={max} interaction={interaction} />}
     <div className="mt-3 flex items-center justify-end gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
       <span>Less</span>
-      {LEVEL_STYLES.map((style, level) => <span key={level} aria-hidden="true" className={`size-3 rounded-[3px] border border-ink/35 ${style}`} />)}
+      {LEVEL_STYLES.map((style, level) => <span key={level} aria-hidden="true" className={`size-3 rounded-[4px] border border-ink/40 ${style}`} />)}
       <span>More</span>
     </div>
   </div>;

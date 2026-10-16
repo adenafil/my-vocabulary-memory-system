@@ -16,7 +16,7 @@ export function ShortcutHelpDialog({ open, onOpenChange }: { open: boolean; onOp
       <dl className="divide-y-2 divide-border border-y-2 border-border">
         {rows.map((row) => <div key={row.keys} className="flex items-center justify-between gap-4 py-3">
           <dt className="text-sm text-muted-foreground">{row.action}</dt>
-          <dd><kbd className="border-2 border-ink bg-muted px-2 py-1 font-mono text-xs font-bold">{row.keys}</kbd></dd>
+          <dd><kbd className="rounded-lg border-2 border-sticker-ink bg-sticker-ivory px-2 py-1 font-mono text-xs font-bold text-sticker-ink shadow-hard-sm">{row.keys}</kbd></dd>
         </div>)}
       </dl>
     </DialogContent>

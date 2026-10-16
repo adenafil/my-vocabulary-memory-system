@@ -1,6 +1,7 @@
 import { ImageSquare, TextAlignLeft } from "@phosphor-icons/react";
 import { Link } from "react-router";
-import { Badge } from "@/components/ui/badge";
+import { Sticker } from "@/components/ui/sticker";
+import { captureStatusLabel, captureStatusTone } from "@/lib/tones";
 import { formatDate } from "@/lib/utils";
 import type { Capture } from "@/types/api";
 
@@ -27,11 +28,11 @@ export function CaptureTile({ capture, selected, selecting, onToggle, showSessio
   const sessionLabel = showSession ? `${capture.sessionName || "No Session"} · ` : "";
 
   const content = <>
-    <div className={`relative aspect-[16/10] overflow-hidden border-2 ${selected ? "border-primary bg-primary/10" : "border-ink bg-muted"} shadow-hard`}>
+    <div className={`relative aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink ${selected ? "ring-4 ring-ring/60" : ""} shadow-hard`}>
       {capture.kind === "text"
-        ? <div className="grid h-full place-items-center bg-card p-5 text-left"><div className="min-w-0"><p className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-primary"><TextAlignLeft weight="bold" /> Text</p><p className="mt-2 line-clamp-4 text-sm font-bold leading-snug">{textExcerpt(capture.textContent, 220)}</p></div></div>
-        : capture.thumbnailUrl ? <img src={capture.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" /> : <div className="grid h-full place-items-center text-muted-foreground"><ImageSquare size={40} /></div>}
-      <Badge className="absolute right-2 top-2">{selected ? "Selected" : capture.status.replace("_", " ")}</Badge>
+        ? <div className="grid h-full place-items-center bg-sticker-ivory p-5 text-left text-sticker-ink"><div className="min-w-0"><Sticker tone="cyan"><TextAlignLeft weight="bold" /> Text</Sticker><p className="mt-3 line-clamp-4 text-sm font-bold leading-snug">{textExcerpt(capture.textContent, 220)}</p></div></div>
+        : capture.thumbnailUrl ? <img src={capture.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" /> : <div className="grid h-full place-items-center bg-muted text-muted-foreground"><ImageSquare size={40} /></div>}
+      <Sticker tone={selected ? "pink" : captureStatusTone(capture.status)} className="absolute right-2 top-2">{selected ? "Selected" : captureStatusLabel[capture.status]}</Sticker>
     </div>
     <div className="min-w-0 py-4">
       <p className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{sessionLabel}{formatDate(capture.uploadedAt)}</p>
@@ -40,8 +41,8 @@ export function CaptureTile({ capture, selected, selecting, onToggle, showSessio
   </>;
 
   if (selecting) {
-    return <button type="button" id={`capture-${capture.id}`} onClick={onToggle} aria-pressed={selected} className={`group block w-full min-w-0 border-t-2 pt-3 text-left ${selected || highlighted ? "border-primary bg-primary/10" : "border-ink"}`}>{content}</button>;
+    return <button type="button" id={`capture-${capture.id}`} onClick={onToggle} aria-pressed={selected} className={`group block w-full min-w-0 rounded-xl border-t-2 pt-3 text-left transition-colors ${selected ? "border-ink bg-sticker-pink/15" : highlighted ? "border-ink bg-sticker-yellow/25" : "border-ink hover:bg-secondary/60"}`}>{content}</button>;
   }
 
-  return <Link to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onClick={onOpen} className={`group block w-full min-w-0 border-t-2 pt-3 ${highlighted ? "border-primary bg-primary/10 shadow-hard-lg" : "border-ink"}`}>{content}</Link>;
+  return <Link to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onClick={onOpen} className={`group block w-full min-w-0 rounded-xl border-t-2 pt-3 transition-colors ${highlighted ? "border-ink bg-sticker-yellow/25" : "border-ink hover:bg-secondary/60"}`}>{content}</Link>;
 }

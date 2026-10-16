@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 export const Popover = PopoverPrimitive.Root;
 export const PopoverTrigger = PopoverPrimitive.Trigger;
-
-export function PopoverContent({ className, sideOffset = 8, collisionPadding = 12, ...props }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
-  return <PopoverPrimitive.Portal><PopoverPrimitive.Content sideOffset={sideOffset} collisionPadding={collisionPadding} className={cn("z-50 w-[min(280px,calc(100vw-2rem))] border-2 border-ink bg-background p-4 text-sm leading-relaxed shadow-hard", className)} {...props} /></PopoverPrimitive.Portal>;
+export const PopoverAnchor = PopoverPrimitive.Anchor;
+export function PopoverContent({ className, sideOffset = 8, collisionPadding = 16, ...props }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+  return <PopoverPrimitive.Portal><PopoverPrimitive.Content sideOffset={sideOffset} collisionPadding={collisionPadding} className={cn("z-50 w-[min(280px,calc(100vw-2rem))] rounded-xl border-2 border-ink bg-popover p-4 text-sm leading-relaxed shadow-hard", className)} {...props} /></PopoverPrimitive.Portal>;
 }
