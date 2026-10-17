@@ -689,3 +689,70 @@ describe("capture page mark curated action", () => {
     }
   });
 });
+
+describe("capture page encounter forms", () => {
+  const encounter = {
+    id: "encounter-1",
+    captureId: "cap-inbox-2",
+    termId: "term-1",
+    surfaceForm: "rainy-day fund",
+    meaningInContext: "Money set aside for a rainy day.",
+    recognition: "unknown" as const,
+    note: null,
+    createdAt: "2026-09-19T12:00:00.000Z",
+    updatedAt: "2026-09-19T12:00:00.000Z",
+    term: { id: "term-1", canonicalForm: "rainy-day fund", normalizedForm: "rainy-day fund", partOfSpeech: "noun", generalNote: null },
+  };
+
+  function stubSpeech() {
+    const speak = vi.fn();
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; rate = 0; pitch = 0; voice = null; onstart = null; onend = null; onerror = null; constructor(public text: string) {} });
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn(), getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    return speak;
+  }
+
+  test("reads the form shown aloud even when its words match the term", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({ capture: { ...inbox2, encounters: [encounter] } } as never);
+    const speak = stubSpeech();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await user.click(await screen.findByRole("button", { name: "Play pronunciation of “rainy-day fund”" }));
+    await user.click(screen.getByRole("button", { name: "Play pronunciation of the form shown “rainy-day fund”" }));
+
+    expect(speak).toHaveBeenCalledTimes(2);
+    expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "rainy-day fund", lang: "en-US" });
+    expect(speak.mock.calls[1]?.[0]).toMatchObject({ text: "rainy-day fund", lang: "en-US" });
+  });
+
+  test("keeps the canonical form pronounceable when an encounter has no form shown", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({ capture: { ...inbox2, encounters: [{ ...encounter, surfaceForm: null }] } } as never);
+    const speak = stubSpeech();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByText(/canonical form/i);
+    expect(screen.getAllByRole("button", { name: /play pronunciation/i })).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Play pronunciation of “rainy-day fund”" }));
+
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "rainy-day fund", lang: "en-US" });
+  });
+
+  test("pronounces the canonical form and a different form shown side by side", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({ capture: { ...inbox2, encounters: [{ ...encounter, surfaceForm: "pat you down", term: { ...encounter.term, canonicalForm: "pat down" } }] } } as never);
+    const speak = stubSpeech();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await user.click(await screen.findByRole("button", { name: "Play pronunciation of “pat down”" }));
+    await user.click(screen.getByRole("button", { name: "Play pronunciation of the form shown “pat you down”" }));
+
+    expect(speak).toHaveBeenCalledTimes(2);
+    expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "pat down", lang: "en-US" });
+    expect(speak.mock.calls[1]?.[0]).toMatchObject({ text: "pat you down", lang: "en-US" });
+  });
+});

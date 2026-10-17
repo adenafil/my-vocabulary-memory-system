@@ -18,7 +18,7 @@ const buttonVariants = cva(
         lime: "border-sticker-ink bg-sticker-lime text-sticker-ink shadow-hard-sm hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard active:translate-x-0.5 active:translate-y-0.5 active:shadow-none",
         cyan: "border-sticker-ink bg-sticker-cyan text-sticker-ink shadow-hard-sm hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard active:translate-x-0.5 active:translate-y-0.5 active:shadow-none",
       },
-      size: { default: "h-11", sm: "h-9 min-h-9 rounded-lg px-3", lg: "h-13 min-h-13 rounded-2xl px-7 text-base", icon: "size-11 min-h-11 p-0" },
+      size: { default: "h-11", sm: "h-9 min-h-9 rounded-lg px-3", lg: "h-13 min-h-13 rounded-2xl px-7 text-base", icon: "size-11 min-h-11 p-0", iconSm: "size-9 min-h-9 rounded-lg p-0" },
     },
     defaultVariants: { variant: "default", size: "default" },
   },

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { toast } from "sonner";
 import { PronounceButton } from "./pronounce-button";
+import { SPEECH_VOICE_STORAGE_KEY } from "./speech";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
@@ -39,6 +40,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
+  window.localStorage.clear();
 });
 
 /** Waits past the hook's 50ms restart flush so any superseded timer would have fired. */
@@ -155,6 +157,33 @@ describe("pronounce button", () => {
     expect(speak).toHaveBeenCalledTimes(1);
     expect(utterances[0]!.lang).toBe("en-US");
     expect(utterances[0]!.voice).toBeNull();
+  });
+
+  test("uses the voice saved by the pronunciation picker", async () => {
+    const { utterances } = installSpeechMock([britishEnglish, googleUSEnglish]);
+    window.localStorage.setItem(SPEECH_VOICE_STORAGE_KEY, "Daniel");
+    render(<PronounceButton text="Cut out" />);
+
+    await userEvent.click(screen.getByRole("button", { name: /play pronunciation/i }));
+
+    expect(utterances[0]!.voice).toBe(britishEnglish);
+  });
+
+  test("falls back to the best installed voice when the saved voice is gone", async () => {
+    const { utterances } = installSpeechMock([britishEnglish, googleUSEnglish]);
+    window.localStorage.setItem(SPEECH_VOICE_STORAGE_KEY, "Removed Voice");
+    render(<PronounceButton text="Cut out" />);
+
+    await userEvent.click(screen.getByRole("button", { name: /play pronunciation/i }));
+
+    expect(utterances[0]!.voice).toBe(googleUSEnglish);
+  });
+
+  test("stays compact beside list text", () => {
+    installSpeechMock();
+    render(<PronounceButton text="Cut out" />);
+
+    expect(screen.getByRole("button", { name: /play pronunciation/i })).toHaveClass("size-9", "min-h-9");
   });
 
   test("reports a real failure with a toast", async () => {

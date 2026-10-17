@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { isSpeechSupported, pickEnglishVoice } from "./speech";
+import { getStoredVoiceURI, isSpeechSupported, pickEnglishVoice } from "./speech";
 
 /** Error codes the browser reports for our own cancel() calls — not real failures. */
 const SILENT_ERROR_CODES = new Set(["canceled", "cancelled", "interrupted"]);
@@ -12,9 +12,11 @@ const SILENT_ERROR_CODES = new Set(["canceled", "cancelled", "interrupted"]);
 const RESTART_DELAY_MS = 50;
 
 /**
- * Reads text aloud in US English through the Web Speech API.
- * Voice selection is automatic: the best installed en-US voice, falling back
- * to any English voice; devices without one still get the en-US language tag.
+ * Reads text aloud in English through the Web Speech API.
+ * Voice selection uses the preference saved by the pronunciation picker when
+ * it is still installed, falling back to the best installed en-US voice (any
+ * English voice when no en-US exists); devices without one still get the
+ * en-US language tag.
  */
 export function useSpeechSynthesis() {
   const supported = isSpeechSupported();
@@ -60,7 +62,7 @@ export function useSpeechSynthesis() {
       utterance.lang = "en-US";
       utterance.rate = 1;
       utterance.pitch = 1;
-      const voice = pickEnglishVoice(voices.length > 0 ? voices : synth.getVoices());
+      const voice = pickEnglishVoice(voices.length > 0 ? voices : synth.getVoices(), getStoredVoiceURI());
       if (voice) utterance.voice = voice;
       utterance.onstart = () => setSpeaking(true);
       utterance.onend = () => setSpeaking(false);

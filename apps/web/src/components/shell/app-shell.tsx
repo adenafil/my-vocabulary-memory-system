@@ -8,6 +8,7 @@ import { InstallButton } from "@/features/pwa/install-button";
 import { OfflineBanner } from "@/features/pwa/offline-banner";
 import { ShortcutHelpDialog } from "@/features/shortcuts/shortcut-help-dialog";
 import { useGlobalShortcuts } from "@/features/shortcuts/use-global-shortcuts";
+import { VoicePicker } from "@/features/speech/voice-picker";
 import { logout } from "@/features/auth/auth";
 import { useTheme } from "@/features/theme/theme-provider";
 import { api } from "@/lib/api-client";
@@ -71,6 +72,7 @@ export function AppShell() {
         <nav aria-label="Workspace" className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 rounded-full border-2 border-ink bg-card p-1 shadow-hard-sm md:flex">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} className={({ isActive }) => `flex min-h-9 items-center rounded-full border-2 px-3 py-1.5 text-xs font-black uppercase tracking-wider ${isActive ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-transparent hover:bg-secondary"}`}>{destination.label}</NavLink>)}</nav>
         <div className="flex items-center gap-1 sm:gap-2">
           <button type="button" className="mr-1 hidden font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground lg:inline" onClick={() => preferenceMutation.mutate(preferences.data?.defaultWorkspace === "inbox" ? "sessions" : "inbox")} title="Change the page opened after login">Default: {preferences.data?.defaultWorkspace ?? "sessions"}</button>
+          <VoicePicker />
           <Button variant="secondary" size="icon" onClick={openHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Question weight="bold" /></Button>
           <InstallButton />
           <Button variant="secondary" size="icon" onClick={toggleTheme} aria-label={`Use ${theme === "dark" ? "light" : "dark"} theme`}>

@@ -520,16 +520,30 @@ describe("review page", () => {
   });
 
   test("offers US English pronunciation for the current term", async () => {
-    mockedNext.mockResolvedValue(textCandidate);
+    mockedNext.mockResolvedValue(imageCandidate);
     const speak = vi.fn();
     vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; rate = 0; pitch = 0; voice = null; onstart = null; onend = null; onerror = null; constructor(public text: string) {} });
     vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn(), getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() });
     const user = userEvent.setup();
     renderReview();
 
-    await user.click(await screen.findByRole("button", { name: "Play pronunciation of “hat-trick”" }));
+    await user.click(await screen.findByRole("button", { name: "Play pronunciation of “shell out”" }));
 
     expect(speak).toHaveBeenCalledTimes(1);
-    expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "hat-trick", lang: "en-US" });
+    expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "shell out", lang: "en-US" });
+  });
+
+  test("offers US English pronunciation for the form shown on the card", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    const speak = vi.fn();
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; rate = 0; pitch = 0; voice = null; onstart = null; onend = null; onerror = null; constructor(public text: string) {} });
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn(), getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    const user = userEvent.setup();
+    renderReview();
+
+    await user.click(await screen.findByRole("button", { name: "Play pronunciation of “shelled out”" }));
+
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "shelled out", lang: "en-US" });
   });
 });

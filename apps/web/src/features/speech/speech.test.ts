@@ -1,9 +1,11 @@
-import { describe, expect, test } from "vitest";
-import { pickEnglishVoice } from "./speech";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { getStoredVoiceURI, listEnglishVoices, pickEnglishVoice, setStoredVoiceURI, SPEECH_VOICE_STORAGE_KEY } from "./speech";
 
 function voice(overrides: Partial<SpeechSynthesisVoice> & Pick<SpeechSynthesisVoice, "name" | "lang">): SpeechSynthesisVoice {
   return { default: false, localService: false, voiceURI: overrides.name, ...overrides };
 }
+
+afterEach(() => window.localStorage.clear());
 
 describe("pickEnglishVoice", () => {
   test("prefers a US English voice over other English variants", () => {
@@ -34,6 +36,23 @@ describe("pickEnglishVoice", () => {
     expect(pickEnglishVoice([remote, local])).toBe(local);
   });
 
+  test("uses the voice saved by the picker when it is installed", () => {
+    const daniel = voice({ name: "Daniel", lang: "en-GB" });
+    const google = voice({ name: "Google US English", lang: "en-US" });
+    expect(pickEnglishVoice([daniel, google], "Daniel")).toBe(daniel);
+  });
+
+  test("falls back to the best automatic voice when the saved voice is gone", () => {
+    const google = voice({ name: "Google US English", lang: "en-US" });
+    const zira = voice({ name: "Microsoft Zira", lang: "en-US" });
+    expect(pickEnglishVoice([zira, google], "Removed Voice")).toBe(google);
+  });
+
+  test("never adopts a saved non-English voice", () => {
+    const indonesian = voice({ name: "Google Bahasa Indonesia", lang: "id-ID" });
+    expect(pickEnglishVoice([indonesian], "Google Bahasa Indonesia")).toBeNull();
+  });
+
   test("treats underscore language tags as en-US", () => {
     const custom = voice({ name: "Custom", lang: "en_US" });
     const british = voice({ name: "Daniel", lang: "en-GB" });
@@ -42,5 +61,48 @@ describe("pickEnglishVoice", () => {
 
   test("returns null for an empty voice list", () => {
     expect(pickEnglishVoice([])).toBeNull();
+  });
+});
+
+describe("listEnglishVoices", () => {
+  test("keeps English voices only, best-known first", () => {
+    const indonesian = voice({ name: "Google Bahasa Indonesia", lang: "id-ID" });
+    const zira = voice({ name: "Microsoft Zira - English (United States)", lang: "en-US" });
+    const google = voice({ name: "Google US English", lang: "en-US" });
+    expect(listEnglishVoices([indonesian, zira, google])).toEqual([google, zira]);
+  });
+
+  test("falls back to other English variants when no en-US voice exists", () => {
+    const daniel = voice({ name: "Daniel", lang: "en-GB", localService: true });
+    const indonesian = voice({ name: "Google Bahasa Indonesia", lang: "id-ID" });
+    expect(listEnglishVoices([indonesian, daniel])).toEqual([daniel]);
+  });
+});
+
+describe("stored voice preference", () => {
+  test("round-trips the picker's choice", () => {
+    setStoredVoiceURI("Daniel");
+    expect(window.localStorage.getItem(SPEECH_VOICE_STORAGE_KEY)).toBe("Daniel");
+    expect(getStoredVoiceURI()).toBe("Daniel");
+  });
+
+  test("clears back to automatic", () => {
+    setStoredVoiceURI("Daniel");
+    setStoredVoiceURI(null);
+    expect(getStoredVoiceURI()).toBeNull();
+  });
+
+  test("treats blank stored values as automatic", () => {
+    window.localStorage.setItem(SPEECH_VOICE_STORAGE_KEY, "   ");
+    expect(getStoredVoiceURI()).toBeNull();
+  });
+
+  test("stays silent when storage is blocked", () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
+    expect(() => setStoredVoiceURI("Daniel")).not.toThrow();
+    expect(getStoredVoiceURI()).toBeNull();
+    setItem.mockRestore();
+    getItem.mockRestore();
   });
 });
