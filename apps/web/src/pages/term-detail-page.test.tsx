@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -176,9 +176,28 @@ describe("term detail page", () => {
     const router = createMemoryRouter([{ path: "/terms/:termId", Component: TermDetailPage }], { initialEntries: ["/terms/term-1"] });
     render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Play pronunciation of “shell out”" }));
+    await screen.findByText("Encounters");
+    const header = document.querySelector("header");
+    await userEvent.click(within(header as HTMLElement).getByRole("button", { name: "Play pronunciation of “shell out”" }));
 
     expect(speak).toHaveBeenCalledTimes(1);
     expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "shell out", lang: "en-US" });
+  });
+
+  test("offers pronunciation of each encounter's own surface form", async () => {
+    const speak = vi.fn();
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; rate = 0; pitch = 0; voice = null; onstart = null; onend = null; onerror = null; constructor(public text: string) {} });
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn(), getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/terms/:termId", Component: TermDetailPage }, { path: "/captures/:captureId", Component: () => <p>capture page</p> }], { initialEntries: ["/terms/term-1"] });
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Play pronunciation of “shelled out”" }));
+    await userEvent.click(screen.getByRole("button", { name: "Play pronunciation of “hat-trick”" }));
+
+    expect(speak).toHaveBeenCalledTimes(2);
+    expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "shelled out", lang: "en-US" });
+    expect(speak.mock.calls[1]?.[0]).toMatchObject({ text: "hat-trick", lang: "en-US" });
+    expect(router.state.location.pathname).toBe("/terms/term-1");
   });
 });

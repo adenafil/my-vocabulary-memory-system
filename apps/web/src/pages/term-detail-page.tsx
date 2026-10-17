@@ -77,7 +77,7 @@ export function TermDetailPage() {
                 <RecognitionBadge value={encounter.recognition} />
                 <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{formatDate(encounter.createdAt, { dateStyle: "medium" })}</span>
               </div>
-              {encounter.surfaceForm && <p className="mt-3 text-lg font-black">“{encounter.surfaceForm}”</p>}
+              {encounter.surfaceForm && <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2"><p className="min-w-0 break-words text-lg font-black">“{encounter.surfaceForm}”</p><PronounceButton text={encounter.surfaceForm} /></div>}
               <p className="mt-2 text-sm leading-relaxed">{encounter.meaningInContext || "No contextual meaning added."}</p>
               {encounter.capture.contextText && <p className="mt-3 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground">{encounter.capture.contextText}</p>}
               <p className="mt-3 truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{[encounter.capture.sourceType, encounter.capture.sourceTitle, encounter.capture.sourceDetail].filter(Boolean).join(" · ") || "No source recorded"}</p>
