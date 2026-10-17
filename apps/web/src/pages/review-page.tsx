@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { IconSticker, Sticker } from "@/components/ui/sticker";
+import { PronounceButton } from "@/features/speech/pronounce-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { createReview, createReviewSeed, nextReviewCandidate } from "@/features/reviews/review-api";
 import { emptyToNull, formatDate } from "@/lib/utils";
@@ -171,7 +172,7 @@ export function ReviewPage() {
           : !item ? <ReviewEmptyState reason={candidate.data?.reason ?? "no_rated_encounters"} onIncludeRecent={() => setIncludeRecent(true)} onClearFilters={() => changeFilters([])} />
             : <article key={item.encounter.id} className="overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-hard">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink p-4">
-                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><p className="min-w-0 break-words text-2xl font-black tracking-[-0.03em]"><Link to={`/terms/${item.term.id}`} className="underline decoration-sticker-purple decoration-2 underline-offset-4 hover:bg-sticker-purple hover:text-sticker-ink">{item.term.canonicalForm}</Link></p><Badge variant={item.term.partOfSpeech ? "secondary" : "outline"}>{item.term.partOfSpeech || "Unspecified"}</Badge></div>
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><p className="min-w-0 break-words text-2xl font-black tracking-[-0.03em]"><Link to={`/terms/${item.term.id}`} className="underline decoration-sticker-purple decoration-2 underline-offset-4 hover:bg-sticker-purple hover:text-sticker-ink">{item.term.canonicalForm}</Link></p><PronounceButton text={item.term.canonicalForm} /><Badge variant={item.term.partOfSpeech ? "secondary" : "outline"}>{item.term.partOfSpeech || "Unspecified"}</Badge></div>
                 <RecognitionBadge value={item.encounter.recognition} />
               </div>
               {item.encounter.capture.kind === "text"

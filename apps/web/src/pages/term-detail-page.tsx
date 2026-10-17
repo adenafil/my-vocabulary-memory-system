@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PronounceButton } from "@/features/speech/pronounce-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { RecognitionTrail } from "@/features/terms/recognition-trail";
 import { listTermReviews } from "@/features/reviews/review-api";
@@ -35,7 +36,7 @@ export function TermDetailPage() {
       <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto"><TermMergeDialog term={value.term} encounterCount={value.encounterCount} /><TermEditDialog term={value.term} /></div>
     </div>
     <header className="mt-6 border-b-2 border-ink pb-8">
-      <h1 className="mt-4 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{value.term.canonicalForm}</h1>
+      <div className="mt-4 flex flex-wrap items-center gap-3"><h1 className="min-w-0 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{value.term.canonicalForm}</h1><PronounceButton text={value.term.canonicalForm} /></div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {value.term.partOfSpeech && <Badge variant="secondary">{value.term.partOfSpeech}</Badge>}
         <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">First {value.firstSeen ? formatDate(value.firstSeen, { dateStyle: "medium" }) : "—"} · Last {value.lastSeen ? formatDate(value.lastSeen, { dateStyle: "medium" }) : "—"}</span>

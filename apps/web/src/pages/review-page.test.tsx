@@ -518,4 +518,18 @@ describe("review page", () => {
     expect(secondSeed).toMatch(/^.+$/);
     expect(secondSeed).not.toBe(firstSeed);
   });
+
+  test("offers US English pronunciation for the current term", async () => {
+    mockedNext.mockResolvedValue(textCandidate);
+    const speak = vi.fn();
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; rate = 0; pitch = 0; voice = null; onstart = null; onend = null; onerror = null; constructor(public text: string) {} });
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn(), getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    const user = userEvent.setup();
+    renderReview();
+
+    await user.click(await screen.findByRole("button", { name: "Play pronunciation of “hat-trick”" }));
+
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "hat-trick", lang: "en-US" });
+  });
 });

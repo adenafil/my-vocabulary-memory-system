@@ -193,4 +193,28 @@ describe("terms page cards", () => {
     // The blank note is skipped, so only the card with a real note wears the label.
     expect(screen.getAllByText("Encounter note")).toHaveLength(1);
   });
+
+  test("clicking the pronunciation button speaks without navigating away", async () => {
+    vi.mocked(listTermStats).mockResolvedValueOnce({ terms: [termRow("a", "cut out")], total: 1, nextCursor: null });
+    const speak = vi.fn();
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; rate = 0; pitch = 0; voice = null; onstart = null; onend = null; onerror = null; constructor(public text: string) {} });
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn(), getVoices: () => [{ name: "Google US English", lang: "en-US", voiceURI: "Google US English", localService: false, default: true }], addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/terms", Component: TermsPage }], { initialEntries: ["/terms"] });
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+
+    const button = await screen.findByRole("button", { name: "Play pronunciation of “cut out”" });
+
+    await userEvent.click(button);
+
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(router.state.location.pathname).toBe("/terms");
+    // The button is a sibling of the stretched link, never a descendant, so link
+    // activation can never own its click.
+    expect(button.closest("a")).toBeNull();
+    // jsdom cannot hit-test the stretched-link overlay, so pin the handler
+    // contract instead: the click's default is swallowed, which is what keeps
+    // the click from ever acting like a link activation.
+    expect(fireEvent.click(button)).toBe(false);
+  });
 });
