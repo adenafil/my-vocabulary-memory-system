@@ -6,4 +6,4 @@ pages_build_output_dir = "./dist"
 # Set API_ORIGIN as a Cloudflare Pages environment variable in production.
 # It must be an HTTPS origin and is never exposed to the browser bundle.
 API_ORIGIN = "https://api.wordkeep.my.id"
-BUN_VERSION = "1.4.2"
+BUN_VERSION = "1.4.3"

@@ -1,0 +1,4 @@
+SHELL=/bin/sh
+PATH=/usr/local/bin:/usr/bin:/bin
+MAILTO=""
+17 3 * * * wordkeep cd /opt/wordkeep && /usr/local/bin/bun run media:cleanup >> /var/log/wordkeep/media-cleanup.log 2>&1

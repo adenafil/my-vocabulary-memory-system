@@ -1,0 +1,28 @@
+[Unit]
+Description=Wordkeep vocabulary API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=wordkeep
+Group=wordkeep
+WorkingDirectory=/opt/wordkeep/apps/api
+ExecStart=/usr/local/bin/bun --env-file=../../.env src/index.ts
+Restart=always
+RestartSec=5
+LimitNOFILE=65535
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/wordkeep /var/log/wordkeep
+
+# Logs
+StandardOutput=append:/var/log/wordkeep/api.out.log
+StandardError=append:/var/log/wordkeep/api.err.log
+
+[Install]
+WantedBy=multi-user.target

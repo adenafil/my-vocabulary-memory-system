@@ -244,26 +244,42 @@ Before production use, complete these operational controls:
 ## Deploy the API to the VPS
 
 The API runs on the VPS as the dedicated `wordkeep` user on
-`127.0.0.1:3100` (port `3000` is taken by another app on this host).
-Production layout:
+`127.0.0.1:3100`. Caddy terminates HTTPS on ports `80` and `443`; Bun's listener
+is never exposed publicly. Production layout:
 
-- Code: `/opt/wordkeep` (cloned via the read-only `wordkeep-vps-read`
-  GitHub deploy key, tracking `origin/main`).
+- Code: `/opt/wordkeep` (cloned via a read-only GitHub deploy key, tracking
+  `origin/main`).
 - Environment: `/etc/wordkeep/api.env` (`root:wordkeep`, `640`), symlinked
   from `/opt/wordkeep/.env` so `bun --env-file=../../.env` resolves it.
 - Service: `wordkeep-api.service` (systemd, auto-restart, enabled at boot).
   Logs: `/var/log/wordkeep/api.out.log` and `api.err.log`.
+- Caddy: `/etc/caddy/Caddyfile`; the Cloudflare-proxied variant lives in
+  `/etc/caddy/Caddyfile.proxied`.
 - CI deploys with its own SSH key (`DEPLOY_*` GitHub secrets) and may only
   run `sudo /usr/bin/systemctl restart wordkeep-api.service`.
 
-`GET http://127.0.0.1:3100/health/ready` must return `{"status":"ready"}`
-after every deploy. The port is never exposed publicly; Cloudflare Tunnel
-routes `https://api.wordkeep.my.id` to it.
+Host-level files and the full runbook are in `deploy/`. Keep only ports `22`,
+`80`, and `443` open; PostgreSQL and Bun stay on loopback.
+
+`GET http://127.0.0.1:3100/health/ready` must return `{"status":"ready"}` after
+every deploy. The public endpoint is `https://api.wordkeep.my.id`.
+
+### DNS and TLS modes
+
+- **Mode A (default):** `api.wordkeep.my.id` is an A record for the VPS public
+  IP with Cloudflare proxy disabled. Caddy obtains and renews a public Let's
+  Encrypt certificate automatically.
+- **Mode B:** enable the Cloudflare proxy and use a Cloudflare Origin
+  Certificate with `/etc/caddy/Caddyfile.proxied`. Set SSL/TLS to Full
+  (strict). This keeps the origin IP private without Cloudflare Tunnel.
+
+Keep port `80` open in both modes: Mode A needs it for ACME validation, and
+Mode B uses it for redirects and a quick return to Mode A.
 
 ### CI/CD
 
-`.github/workflows/ci.yml` runs on every pull request and push to `main`
-with Bun `1.4.0`:
+`.github/workflows/ci.yml` runs on every pull request, push to `main`, and
+manual dispatch with Bun `1.4.3`:
 
 ```text
 bun install --frozen-lockfile
@@ -272,8 +288,8 @@ bun run test
 bun run build
 ```
 
-Pushes to `main` continue to the `deploy-api` job (`production`
-environment), which pulls `main` on the VPS, reinstalls, runs
+Pushes to `main` and manual dispatches continue to the `deploy-api` job
+(`production` environment), which pulls `main` on the VPS, reinstalls, runs
 `bun run db:migrate`, restarts the service, and checks `/health/ready`.
 
 Required GitHub secrets: `DEPLOY_HOST`, `DEPLOY_PORT`, `DEPLOY_USER`,
@@ -328,10 +344,11 @@ the Pages production and preview environments and in
 `/etc/wordkeep/api.env`. The proxy uses this secret to authenticate the
 original client address that it forwards for login rate limiting.
 
-For production, the API is exposed through the existing Cloudflare Tunnel
-(`api.wordkeep.my.id` → `http://127.0.0.1:3100`). Keep Bun's port private.
-The browser only communicates with the
-Pages domain; the Pages Function communicates with the private API origin.
+The API is served by Caddy at `https://api.wordkeep.my.id`. In the default
+Mode A deployment the DNS record is DNS-only; enabling the Cloudflare proxy
+later does not change the Pages Function or the browser origin. Keep Bun's port
+private. The browser only communicates with the Pages domain; the Pages
+Function communicates with the API origin server-side.
 
 Attach the `wordkeep.my.id` custom domain to the Pages project so the PWA,
 its manifest, and the share target all run on one HTTPS origin. After

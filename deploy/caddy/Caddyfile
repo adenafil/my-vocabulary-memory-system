@@ -1,0 +1,5 @@
+# Mode A (default): DNS-only A record for api.wordkeep.my.id.
+# Caddy obtains and renews a public Let's Encrypt certificate automatically.
+api.wordkeep.my.id {
+	reverse_proxy 127.0.0.1:3100
+}

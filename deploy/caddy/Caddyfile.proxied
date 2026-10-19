@@ -1,0 +1,8 @@
+# Mode B: Cloudflare proxy enabled for api.wordkeep.my.id.
+# Generate a Cloudflare Origin Certificate for the hostname, store the
+# certificate and key under /etc/caddy/certs/, then use this file as the
+# active /etc/caddy/Caddyfile.
+api.wordkeep.my.id {
+	tls /etc/caddy/certs/api.wordkeep.my.id.pem /etc/caddy/certs/api.wordkeep.my.id.key
+	reverse_proxy 127.0.0.1:3100
+}
