@@ -51,15 +51,19 @@ export function VoicePicker() {
     <PopoverTrigger asChild>
       <Button variant="secondary" size="icon" aria-label="Pronunciation voice" title="Pronunciation voice"><SpeakerHigh weight="bold" /></Button>
     </PopoverTrigger>
-    <PopoverContent align="end">
-      <p className="font-black">Pronunciation voice</p>
-      <p className="mt-1 text-xs text-muted-foreground">Terms are read in English. Pick the voice that sounds clearest — it plays a sample right away.</p>
-      <div className="mt-3 space-y-1">
+    <PopoverContent align="end" className="flex max-h-[min(var(--radix-popover-content-available-height,70dvh),70dvh)] flex-col overflow-hidden p-0">
+      <div className="shrink-0 px-4 pb-3 pt-4">
+        <p className="font-black">Pronunciation voice</p>
+        <p className="mt-1 text-xs text-muted-foreground">Terms are read in English. Pick the voice that sounds clearest — it plays a sample right away.</p>
+      </div>
+      <div className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain border-t-2 border-ink/15 px-3 py-2" role="group" aria-label="Installed English voices">
         <VoiceOption label="Automatic" hint="Best US English available" selected={activeURI === null} onSelect={() => choose(null)} />
         {englishVoices.map(voice => <VoiceOption key={voice.voiceURI} label={voice.name} hint={voice.lang} selected={activeURI === voice.voiceURI} onSelect={() => choose(voice.voiceURI)} />)}
       </div>
-      {selectionMissing && <p className="mt-3 border-t-2 border-ink/15 pt-3 text-xs text-muted-foreground">Your saved voice is not installed right now — Automatic is used instead.</p>}
-      {voicesReady && !englishVoices.length && <p className="mt-3 border-t-2 border-ink/15 pt-3 text-xs text-muted-foreground">No English voices are installed yet — Automatic keeps asking the browser for US English.</p>}
+      {(selectionMissing || (voicesReady && !englishVoices.length)) && <div className="shrink-0 border-t-2 border-ink/15 px-4 py-3">
+        {selectionMissing && <p className="text-xs text-muted-foreground">Your saved voice is not installed right now — Automatic is used instead.</p>}
+        {voicesReady && !englishVoices.length && <p className="text-xs text-muted-foreground">No English voices are installed yet — Automatic keeps asking the browser for US English.</p>}
+      </div>}
     </PopoverContent>
   </Popover>;
 }

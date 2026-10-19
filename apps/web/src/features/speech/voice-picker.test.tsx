@@ -122,4 +122,22 @@ describe("voice picker", () => {
     expect(screen.getByText(/no english voices/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /bahasa/i })).not.toBeInTheDocument();
   });
+
+  test("caps the panel height and scrolls a long voice list", async () => {
+    const manyVoices = Array.from({ length: 24 }, (_, index): SpeechSynthesisVoice => ({
+      name: `Microsoft Voice ${index + 1} - English (United States)`,
+      lang: "en-US",
+      voiceURI: `Microsoft Voice ${index + 1}`,
+      localService: true,
+      default: false,
+    }));
+    installSpeechMock(manyVoices);
+    render(<VoicePicker />);
+    await openVoicePicker();
+
+    const list = screen.getByRole("group", { name: "Installed English voices" });
+    expect(list).toHaveClass("overflow-y-auto", "min-h-0");
+    expect(list.closest("[role='dialog']")).toHaveClass("overflow-hidden", "flex-col");
+    expect(screen.getByRole("button", { name: /microsoft voice 24/i })).toBeInTheDocument();
+  });
 });
