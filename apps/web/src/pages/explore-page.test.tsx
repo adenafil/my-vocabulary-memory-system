@@ -74,6 +74,53 @@ describe("explore page", () => {
     expect(screen.queryByRole("button", { name: /known|unknown|familiar/i })).not.toBeInTheDocument();
   });
 
+  test("offers pronunciation for the canonical form and the surface form", async () => {
+    class MockUtterance {
+      text: string;
+      lang = "";
+      rate = 0;
+      pitch = 0;
+      voice: SpeechSynthesisVoice | null = null;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: ((event: { error: string }) => void) | null = null;
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+    const utterances: MockUtterance[] = [];
+    const speak = vi.fn((utterance: MockUtterance) => { utterances.push(utterance); });
+    vi.stubGlobal("SpeechSynthesisUtterance", MockUtterance);
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn(), speaking: false, pending: false, getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() });
+
+    mockedList.mockResolvedValue({ nextCursor: null, captures: [{
+      id: "capture-1", status: "curated", kind: "text", textContent: "A saved phrase",
+      originalFilename: null, mimeType: null, byteSize: null, width: null, height: null,
+      contextText: null, translation: null, personalNote: null, sourceType: null,
+      sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null,
+      uploadedAt: "2026-09-19T12:00:00.000Z", curatedAt: null, updatedAt: "2026-09-19T12:00:00.000Z",
+      thumbnailUrl: null, imageUrl: null, captureSessionId: null, sessionName: null,
+      sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
+      encounters: [{
+        id: "enc-1", captureId: "capture-1", termId: "term-1", surfaceForm: "bear witness",
+        meaningInContext: "Menyaksikan", recognition: null, note: null,
+        createdAt: "2026-09-19T12:00:00.000Z", updatedAt: "2026-09-19T12:00:00.000Z",
+        term: { id: "term-1", canonicalForm: "bear witness", normalizedForm: "bear witness", partOfSpeech: "verb", generalNote: null },
+      }],
+    }] } as never);
+    renderExplore();
+
+    const canonical = await screen.findByRole("button", { name: "Play pronunciation of “bear witness”" });
+    const surface = screen.getByRole("button", { name: "Play pronunciation of the form shown “bear witness”" });
+
+    await userEvent.click(canonical);
+    await userEvent.click(surface);
+
+    expect(speak).toHaveBeenCalledTimes(2);
+    expect(utterances.map(utterance => utterance.text)).toEqual(["bear witness", "bear witness"]);
+    expect(utterances.every(utterance => utterance.lang === "en-US")).toBe(true);
+  });
+
   test("uses the session name when a moment has no source metadata", async () => {
     mockedList.mockResolvedValue({ nextCursor: null, captures: [{
       id: "capture-1", kind: "text", textContent: "A saved phrase", encounters: [],

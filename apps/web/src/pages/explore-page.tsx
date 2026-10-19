@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { IconSticker, Sticker } from "@/components/ui/sticker";
 import { listExploreCaptures, type MomentSort } from "@/features/captures/capture-api";
 import { isDialogOpen } from "@/features/shortcuts/shortcuts";
+import { PronounceButton } from "@/features/speech/pronounce-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { formatDate } from "@/lib/utils";
 
@@ -290,8 +291,8 @@ export function ExplorePage() {
               {capture.translation && <div className="mt-3"><Sticker tone="cyan">Translation</Sticker><p className="mt-2 text-sm leading-relaxed">{capture.translation}</p></div>}
               {capture.personalNote && <div className="mt-3"><Sticker tone="yellow">Capture note</Sticker><p className="mt-2 text-sm leading-relaxed text-muted-foreground">{capture.personalNote}</p></div>}
               <div className="mt-4 divide-y-2 divide-ink border-y-2 border-ink">{capture.encounters.map(encounter => <section key={encounter.id} className="py-3 first:pt-3 last:pb-3">
-                <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><Link to={`/terms/${encounter.term.id}?from=moments&sort=${sort}${stableSeed ? `&seed=${encodeURIComponent(stableSeed)}` : ""}&captureId=${capture.id}`} className="break-words text-xl font-black underline decoration-sticker-purple decoration-2 underline-offset-4 hover:bg-sticker-purple hover:text-sticker-ink">{encounter.term.canonicalForm}</Link>{encounter.term.partOfSpeech && <Badge variant="secondary" className="ml-2">{encounter.term.partOfSpeech}</Badge>}</div><RecognitionBadge value={encounter.recognition} /></div>
-                {encounter.surfaceForm && <p className="mt-1 font-bold">“{encounter.surfaceForm}”</p>}
+                <div className="flex flex-wrap items-start justify-between gap-2"><div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><Link to={`/terms/${encounter.term.id}?from=moments&sort=${sort}${stableSeed ? `&seed=${encodeURIComponent(stableSeed)}` : ""}&captureId=${capture.id}`} className="break-words text-xl font-black underline decoration-sticker-purple decoration-2 underline-offset-4 hover:bg-sticker-purple hover:text-sticker-ink">{encounter.term.canonicalForm}</Link><PronounceButton text={encounter.term.canonicalForm} />{encounter.term.partOfSpeech && <Badge variant="secondary">{encounter.term.partOfSpeech}</Badge>}</div><RecognitionBadge value={encounter.recognition} /></div>
+                {encounter.surfaceForm && <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2"><p className="min-w-0 break-words font-bold">“{encounter.surfaceForm}”</p><PronounceButton text={encounter.surfaceForm} label={`Play pronunciation of the form shown “${encounter.surfaceForm}”`} /></div>}
                 {encounter.meaningInContext && <div className="mt-2"><Sticker tone="purple">Meaning here</Sticker><p className="mt-2 text-sm leading-relaxed">{encounter.meaningInContext}</p></div>}
                 {encounter.term.generalNote && <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Term note: {encounter.term.generalNote}</p>}
                 {encounter.note && <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Note: {encounter.note}</p>}
