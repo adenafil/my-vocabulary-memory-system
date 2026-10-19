@@ -37,6 +37,47 @@ describe("buildSharedTextInput", () => {
     expect(input.sourceUrl).toBe("https://example.com/separate");
   });
 
+  test("moves an Android share link off its own line out of the selected text", () => {
+    const input = buildSharedTextInput({
+      title: "Indonesia wildfire haze spreading to surrounding countries",
+      text: '"Indonesia wildfire haze spreading to surrounding countries"\nhttps://www3.nhk.or.jp/nhkworld/news/20261018de61124/',
+      url: "",
+    })!;
+    expect(input.textContent).toBe('"Indonesia wildfire haze spreading to surrounding countries"');
+    expect(input.sourceTitle).toBe("Indonesia wildfire haze spreading to surrounding countries");
+    expect(input.sourceUrl).toBe("https://www3.nhk.or.jp/nhkworld/news/20261018de61124/");
+  });
+
+  test("moves a link appended to the end of the text out of the body", () => {
+    const input = buildSharedTextInput({ title: "", text: "The quick brown fox jumps. https://example.com/article?utm=1", url: "" })!;
+    expect(input.textContent).toBe("The quick brown fox jumps.");
+    expect(input.sourceUrl).toBe("https://example.com/article?utm=1");
+  });
+
+  test("keeps metadata after a standalone link line", () => {
+    const input = buildSharedTextInput({ title: "", text: "Selected passage\nhttps://example.com/article\nSunday, Oct. 2018", url: "" })!;
+    expect(input.textContent).toBe("Selected passage\nSunday, Oct. 2018");
+    expect(input.sourceUrl).toBe("https://example.com/article");
+  });
+
+  test("keeps inline links inside selected prose", () => {
+    const input = buildSharedTextInput({ title: "", text: "Read https://example.com/article before class", url: "" })!;
+    expect(input.textContent).toBe("Read https://example.com/article before class");
+    expect(input.sourceUrl).toBeNull();
+  });
+
+  test("uses the recovered link as the body for a link-only share", () => {
+    const input = buildSharedTextInput({ title: "News", text: "https://example.com/article", url: "" })!;
+    expect(input.textContent).toBe("https://example.com/article");
+    expect(input.sourceUrl).toBe("https://example.com/article");
+  });
+
+  test("trims sentence punctuation around an appended link", () => {
+    const input = buildSharedTextInput({ title: "", text: "A useful sentence. https://example.com/article).", url: "" })!;
+    expect(input.textContent).toBe("A useful sentence.");
+    expect(input.sourceUrl).toBe("https://example.com/article");
+  });
+
   test("drops invalid urls from sourceUrl but keeps them as text", () => {
     const input = buildSharedTextInput({ title: "", text: "", url: "not-a-url" })!;
     expect(input.textContent).toBe("not-a-url");

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { IconSticker } from "@/components/ui/sticker";
 import { createTextCapture, deleteCapture } from "@/features/captures/capture-api";
 import { isNetworkError, useOnlineStatus } from "@/features/pwa/use-online-status";
-import { claimPendingSharedTextForUpload, clearPendingSharedTextDiscard, isPendingSharedTextDiscardRequested, listPendingSharedTexts, releasePendingSharedTextUploadClaim, removePendingSharedTextForUpload, removePendingSharedTextIfIdle, renewPendingSharedTextUploadClaim, setPendingSharedTextStatus, validateSharedTextInput, type PendingSharedText } from "@/features/share/share-text-store";
+import { buildSharedTextInput, claimPendingSharedTextForUpload, clearPendingSharedTextDiscard, isPendingSharedTextDiscardRequested, listPendingSharedTexts, releasePendingSharedTextUploadClaim, removePendingSharedTextForUpload, removePendingSharedTextIfIdle, renewPendingSharedTextUploadClaim, setPendingSharedTextStatus, validateSharedTextInput, type PendingSharedText } from "@/features/share/share-text-store";
 
 type TextShareStatus = "waiting" | "saving" | "saved" | "duplicate" | "failed";
 
@@ -143,7 +143,19 @@ export function SharedTextSection({ onCountChange }: { onCountChange?: (count: n
     }
     const fresh = claimed.entry;
     const claimId = claimed.claimId;
-    setItems(current => current.map(entry => entry.id === target.id ? { ...entry, status: "saving", message: undefined } : entry));
+    // Defense in depth for rows stashed by an older service worker: recover a
+    // URL that Android placed inside the text so the saved body stays clean.
+    const payload = buildSharedTextInput({ title: fresh.sourceTitle, text: fresh.textContent, url: fresh.sourceUrl });
+    setItems(current => current.map(entry => entry.id === target.id
+      ? {
+        ...entry,
+        textContent: payload?.textContent ?? entry.textContent,
+        sourceTitle: payload?.sourceTitle ?? entry.sourceTitle,
+        sourceUrl: payload?.sourceUrl ?? entry.sourceUrl,
+        status: "saving",
+        message: undefined,
+      }
+      : entry));
     // Claims are leases so a crashed tab is eventually recoverable. Renew
     // while this request is live; the unique claim id prevents a delayed
     // heartbeat/release from modifying a newer owner's lease.
@@ -152,10 +164,10 @@ export function SharedTextSection({ onCountChange }: { onCountChange?: (count: n
     }, 60_000);
     try {
       const result = await createTextCapture({
-        textContent: fresh.textContent,
+        textContent: payload?.textContent ?? fresh.textContent,
         sourceType: fresh.sourceType,
-        sourceTitle: fresh.sourceTitle,
-        sourceUrl: fresh.sourceUrl,
+        sourceTitle: payload?.sourceTitle ?? fresh.sourceTitle,
+        sourceUrl: payload?.sourceUrl ?? fresh.sourceUrl,
         clientRequestId: fresh.id,
       });
       try {

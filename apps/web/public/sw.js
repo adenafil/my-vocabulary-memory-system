@@ -105,9 +105,64 @@ function canParseSharedUrl(value) {
   }
 }
 
+const HTTP_URL_PATTERN = /^https?:\/\//i;
+const URL_TRAILING_PUNCTUATION = /[)"'.,;:!?]+$/;
+
+function validSharedHttpUrl(value) {
+  const trimmed = value.trim();
+  // Prefer the punctuation-trimmed candidate: share sheets often append a
+  // sentence period or a closing bracket after the link.
+  for (const candidate of [trimmed.replace(URL_TRAILING_PUNCTUATION, ""), trimmed]) {
+    if (candidate && candidate.length <= 2000 && HTTP_URL_PATTERN.test(candidate) && canParseSharedUrl(candidate)) return candidate;
+  }
+  return null;
+}
+
+// Android's share system has no URL field; senders put the link inside `text`
+// (Chrome can join title, text, and url). Pull out a link that sits on its own
+// line or at the end of the text, while leaving inline links in selected prose
+// alone. Mirrors splitSharedTextUrl in src/features/share/share-text-store.ts.
+function splitSharedTextUrl(text) {
+  if (!text) return { text: text, url: null };
+  const lines = text.split(/\r?\n/);
+
+  // A URL on its own line wins even when extra metadata follows it.
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index] || "";
+    if (!line.trim()) continue;
+    const url = validSharedHttpUrl(line);
+    if (url) {
+      const remaining = [...lines.slice(0, index), ...lines.slice(index + 1)].join("\n").trim();
+      return { text: remaining, url: url };
+    }
+  }
+
+  // Some senders append the link with a space on the final line.
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index] || "";
+    if (!line.trim()) continue;
+    const match = line.match(/(?:^|\s)(https?:\/\/[^\s<>"']+)$/i);
+    if (match) {
+      const token = match[1] || "";
+      const url = validSharedHttpUrl(token);
+      if (url) {
+        const start = line.lastIndexOf(token);
+        const next = [...lines];
+        next[index] = line.slice(0, start).trimEnd();
+        return { text: next.join("\n").trim(), url: url };
+      }
+    }
+    break;
+  }
+
+  return { text: text, url: null };
+}
+
 // Mirrors buildSharedTextInput in src/features/share/share-text-store.ts.
 // Keep the two in sync: text wins as the body, URL-only uses the URL as the
 // body, title-only uses the title so the share is never dropped silently.
+// On Android the URL field is empty, so a link on its own line or at the end
+// of the text moves to sourceUrl and leaves the selected text clean.
 function buildSharedTextInput(rawTitle, rawText, rawUrl) {
   const title = (rawTitle || "").trim();
   const text = (rawText || "").trim();
@@ -115,7 +170,15 @@ function buildSharedTextInput(rawTitle, rawText, rawUrl) {
   if (!title && !text && !url) return null;
   const validUrl = url && url.length <= 2000 && canParseSharedUrl(url) ? url : null;
   const sourceTitle = title ? title.slice(0, 500) : null;
-  if (text) return { textContent: text, sourceType: "shared", sourceTitle, sourceUrl: validUrl };
+  if (text) {
+    // A separate URL is authoritative; otherwise recover the link Android
+    // put inside the text. If stripping leaves no body, keep the link as the
+    // body so a link-only share is not lost.
+    const split = validUrl ? { text: text, url: null } : splitSharedTextUrl(text);
+    if (split.text) return { textContent: split.text, sourceType: "shared", sourceTitle, sourceUrl: validUrl ?? split.url };
+    if (split.url) return { textContent: split.url, sourceType: "shared", sourceTitle, sourceUrl: split.url };
+    return { textContent: text, sourceType: "shared", sourceTitle, sourceUrl: validUrl };
+  }
   if (url) return { textContent: url, sourceType: "shared", sourceTitle, sourceUrl: validUrl };
   return { textContent: title, sourceType: "shared", sourceTitle: null, sourceUrl: null };
 }

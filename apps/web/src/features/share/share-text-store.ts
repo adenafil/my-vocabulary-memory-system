@@ -58,12 +58,69 @@ function canParseUrl(value: string): boolean {
   }
 }
 
+const HTTP_URL_PATTERN = /^https?:\/\//i;
+const URL_TRAILING_PUNCTUATION = /[)"'.,;:!?]+$/;
+
+function validSharedHttpUrl(value: string): string | null {
+  const trimmed = value.trim();
+  // Prefer the punctuation-trimmed candidate: share sheets often append a
+  // sentence period or a closing bracket after the link.
+  for (const candidate of [trimmed.replace(URL_TRAILING_PUNCTUATION, ""), trimmed]) {
+    if (candidate && candidate.length <= 2_000 && HTTP_URL_PATTERN.test(candidate) && canParseUrl(candidate)) return candidate;
+  }
+  return null;
+}
+
+/**
+ * Android's share system has no URL field; senders put the link inside `text`
+ * (Chrome can join title, text, and url). Pull out a link that sits on its own
+ * line or at the end of the text, while leaving inline links in selected prose
+ * alone. Mirrors the service-worker copy in `apps/web/public/sw.js`.
+ */
+function splitSharedTextUrl(text: string): { text: string; url: string | null } {
+  if (!text) return { text, url: null };
+  const lines = text.split(/\r?\n/);
+
+  // A URL on its own line wins even when extra metadata follows it.
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index] ?? "";
+    if (!line.trim()) continue;
+    const url = validSharedHttpUrl(line);
+    if (url) {
+      const remaining = [...lines.slice(0, index), ...lines.slice(index + 1)].join("\n").trim();
+      return { text: remaining, url };
+    }
+  }
+
+  // Some senders append the link with a space on the final line.
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index] ?? "";
+    if (!line.trim()) continue;
+    const match = line.match(/(?:^|\s)(https?:\/\/[^\s<>"']+)$/i);
+    if (match) {
+      const token = match[1] ?? "";
+      const url = validSharedHttpUrl(token);
+      if (url) {
+        const start = line.lastIndexOf(token);
+        const next = [...lines];
+        next[index] = line.slice(0, start).trimEnd();
+        return { text: next.join("\n").trim(), url };
+      }
+    }
+    break;
+  }
+
+  return { text, url: null };
+}
+
 /**
  * Map raw share-target fields to a text-capture payload.
  * Mirrors the service-worker copy in `apps/web/public/sw.js`; keep the two
  * in sync when the rules change.
  *
  * - Text wins as the body; a separate URL becomes `sourceUrl`.
+ * - On Android the URL field is empty, so a link on its own line or at the end
+ *   of the text moves to `sourceUrl` and leaves the selected text clean.
  * - URL-only shares use the URL as the body and as `sourceUrl`.
  * - Title-only shares use the title as the body to avoid losing the share.
  * - The body is never truncated here: over-long payloads surface as a
@@ -79,6 +136,26 @@ export function buildSharedTextInput(raw: SharedTextRaw): SharedTextInput | null
   const sourceTitle = rawTitle ? rawTitle.slice(0, 500) : null;
 
   if (rawText) {
+    // A separate URL is authoritative; otherwise recover the link Android
+    // put inside the text. If stripping leaves no body, keep the link as the
+    // body so a link-only share is not lost.
+    const split = validUrl ? { text: rawText, url: null } : splitSharedTextUrl(rawText);
+    if (split.text) {
+      return {
+        textContent: split.text,
+        sourceType: "shared",
+        sourceTitle,
+        sourceUrl: validUrl ?? split.url,
+      };
+    }
+    if (split.url) {
+      return {
+        textContent: split.url,
+        sourceType: "shared",
+        sourceTitle,
+        sourceUrl: split.url,
+      };
+    }
     return {
       textContent: rawText,
       sourceType: "shared",

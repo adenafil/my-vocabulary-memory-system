@@ -80,6 +80,30 @@ describe("shared text section", () => {
     expect(removePendingSharedTextForUpload).toHaveBeenCalledWith("share-1", "claim-share-1");
   });
 
+  test("strips a legacy Android link from the text before saving", async () => {
+    const legacy = pendingText("share-legacy", {
+      textContent: '"Headline"\nhttps://example.com/article',
+      sourceTitle: "Headline",
+      sourceUrl: null,
+    });
+    vi.mocked(listPendingSharedTexts).mockResolvedValue([legacy as never]);
+    vi.mocked(claimPendingSharedTextForUpload).mockResolvedValue({
+      status: "claimed",
+      entry: { ...legacy, uploading: true } as never,
+      claimId: "claim-share-legacy",
+    });
+
+    renderSection();
+
+    await waitFor(() => expect(createTextCapture).toHaveBeenCalledWith({
+      textContent: '"Headline"',
+      sourceType: "shared",
+      sourceTitle: "Headline",
+      sourceUrl: "https://example.com/article",
+      clientRequestId: "share-legacy",
+    }));
+  });
+
   test("treats an idempotent duplicate as saved without creating a copy", async () => {
     vi.mocked(listPendingSharedTexts).mockResolvedValue([pendingText("share-dup") as never]);
     vi.mocked(createTextCapture).mockResolvedValue({ capture: { id: "capture-orig" }, duplicate: true } as never);
