@@ -15,7 +15,7 @@ data export, and an installable Vite/React PWA with a Web Share Target.
 
 You need the following software and services before you run the API:
 
-- Bun 1.4 or later.
+- Bun 1.4.3 or later.
 - PostgreSQL with a dedicated application database and non-superuser role.
 - A private Cloudflare R2 bucket with bucket-scoped credentials.
 
