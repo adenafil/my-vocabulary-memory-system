@@ -29,6 +29,8 @@ inside `/home`, because the unit uses `ProtectHome=true`.
 - Remove any AAAA record for the API hostname unless the VPS has public IPv6.
 - Caddy uses the active `Caddyfile` and obtains a Let's Encrypt certificate
   automatically.
+- The direct-mode Caddyfile removes any client-supplied `CF-Connecting-IP`
+  header, so login rate limiting cannot be bypassed by spoofing it.
 - Port 80 must stay open for ACME HTTP validation and HTTP-to-HTTPS redirects.
 
 ### Mode B: Cloudflare proxy
