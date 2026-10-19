@@ -75,6 +75,22 @@ describe("buildAiAnalysisPrompt", () => {
     } as Partial<Capture>));
     expect(prompt).toContain("I had to shell out for a new laptop.");
   });
+
+  test("asks for a text-first analysis without screenshot wording for text captures", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture({
+      kind: "text",
+      textContent: "I had to shell out for a new laptop.",
+      contextText: "Talking about a surprise bill.",
+      sourceTitle: "Friends",
+    } as Partial<Capture>));
+    expect(prompt).toContain("Analyze the saved English text below.");
+    expect(prompt).toContain("I had to shell out for a new laptop.");
+    expect(prompt).toContain("Talking about a surprise bill.");
+    expect(prompt).toContain("Explain the result in Indonesian");
+    expect(prompt).toContain("Friends");
+    expect(prompt).not.toContain("screenshot");
+    expect(prompt).not.toContain("Transcribe");
+  });
 });
 
 describe("copyTextToClipboard", () => {

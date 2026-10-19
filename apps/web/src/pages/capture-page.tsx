@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { deleteCapture, getCapture, listCaptures, listSessionCaptures, setCaptureSession, uniqueCaptures, updateCapture } from "@/features/captures/capture-api";
 import { buildAiAnalysisPrompt, copyTextToClipboard } from "@/features/captures/ai-prompt";
 import { downloadImageFile, fetchCaptureImageFile, fileShareSupport, shareImageFile } from "@/features/captures/share-image";
+import { shareTextContent } from "@/features/captures/share-text";
 import { listAllSessions } from "@/features/sessions/session-api";
 import { EncounterList } from "@/features/terms/encounter-list";
 import { TermDialog } from "@/features/terms/term-dialog";
@@ -181,7 +182,8 @@ export function CapturePage() {
   useEffect(() => () => { if (copyTimer.current !== null) window.clearTimeout(copyTimer.current); }, []);
   const [sharePhase, setSharePhase] = useState<"idle" | "preparing" | "ready">("idle");
   const preparedShare = useRef<{ captureId: string; file: File } | null>(null);
-  useEffect(() => { preparedShare.current = null; setSharePhase("idle"); }, [captureId]);
+  const [textSharePending, setTextSharePending] = useState(false);
+  useEffect(() => { preparedShare.current = null; setSharePhase("idle"); setTextSharePending(false); }, [captureId]);
   const from = params.get("from");
   const navStatus: CaptureStatus = navStatuses.includes(params.get("status") as CaptureStatus) ? params.get("status") as CaptureStatus : "inbox";
   const navSessionId = params.get("sessionId") ?? "";
@@ -304,7 +306,7 @@ export function CapturePage() {
     try {
       await copyTextToClipboard(buildAiAnalysisPrompt(capture));
       setPromptCopied(true);
-      toast.success("Analysis prompt copied. Attach the screenshot in your AI chat.");
+      toast.success(capture.kind === "text" ? "Analysis prompt copied. Paste it in your AI chat." : "Analysis prompt copied. Attach the screenshot in your AI chat.");
       if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
       copyTimer.current = window.setTimeout(() => setPromptCopied(false), 2000);
     } catch {
@@ -367,6 +369,25 @@ export function CapturePage() {
       toast.error("Could not prepare the image. Try again.");
     }
   };
+  const shareText = async () => {
+    if (!capture || capture.kind !== "text" || !capture.textContent || textSharePending) return;
+    const currentId = capture.id;
+    setTextSharePending(true);
+    try {
+      const outcome = await shareTextContent(buildAiAnalysisPrompt(capture));
+      if (activeCaptureId.current !== currentId) return;
+      if (outcome === "shared") {
+        toast.success("Text shared. Send it in your AI chat.");
+      } else if (outcome === "copied") {
+        toast.success("Sharing isn't supported here — the prompt was copied instead.");
+      }
+    } catch {
+      if (activeCaptureId.current !== currentId) return;
+      toast.error("Could not open the share sheet.");
+    } finally {
+      setTextSharePending(false);
+    }
+  };
 
   if (captureQuery.isPending) return <main className="grid min-h-[calc(100dvh-80px)] lg:grid-cols-2"><Skeleton className="min-h-[55dvh]" /><div className="space-y-6 p-8"><Skeleton className="h-16 w-3/4" /><Skeleton className="h-32" /><Skeleton className="h-32" /></div></main>;
   if (captureQuery.isError || !capture) return <main className="mx-auto max-w-3xl p-8"><Alert>{captureQuery.error?.message ?? "Capture not found."}</Alert></main>;
@@ -393,8 +414,11 @@ export function CapturePage() {
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={() => void copyAiPrompt()} aria-live="polite">{promptCopied ? <><Check weight="bold" /> Copied</> : <><Copy weight="bold" /> Copy AI prompt</>}</Button>
           {capture.kind === "image" && capture.imageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={() => void shareImage()} disabled={sharePhase === "preparing"} aria-live="polite">{sharePhase === "preparing" ? "Preparing image…" : sharePhase === "ready" ? "Tap to share" : <><ShareNetwork weight="bold" /> Share image</>}</Button>}
+          {capture.kind === "text" && capture.textContent && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={() => void shareText()} disabled={textSharePending} aria-live="polite"><ShareNetwork weight="bold" /> Share text</Button>}
         </div>
-        <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60">Share the image to your AI chat, then paste the prompt</p>
+        {((capture.kind === "image" && capture.imageUrl) || (capture.kind === "text" && capture.textContent))
+          ? <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60">{capture.kind === "text" ? "Share the text to your AI chat — the prompt is included" : "Share the image to your AI chat, then paste the prompt"}</p>
+          : null}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/25 px-4 py-4 font-mono text-[10px] uppercase tracking-[0.12em] text-white/70 lg:px-0 lg:pt-4"><span>{formatDate(capture.uploadedAt, { dateStyle: "medium", timeStyle: "short" })}</span><span>{form.formState.isDirty ? "Unsaved changes" : "All changes saved"}</span></div>
     </section>

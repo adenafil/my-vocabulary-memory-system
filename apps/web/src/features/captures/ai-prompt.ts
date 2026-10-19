@@ -18,9 +18,9 @@ function formatSourceLine(capture: Capture): string {
   return parts.length > 0 ? parts.join(" · ") : "Not recorded.";
 }
 
-function formatContextLines(capture: Capture): string[] {
+function formatContextLines(capture: Capture, { includeSavedText = true }: { includeSavedText?: boolean } = {}): string[] {
   const lines: string[] = [];
-  if (capture.kind === "text") {
+  if (includeSavedText && capture.kind === "text") {
     const text = cleaned(capture.textContent);
     if (text) lines.push(`Saved text:\n${text}`);
   }
@@ -33,7 +33,7 @@ function formatContextLines(capture: Capture): string[] {
   return lines;
 }
 
-export function buildAiAnalysisPrompt(capture: Capture): string {
+function buildImageAiAnalysisPrompt(capture: Capture): string {
   const contextLines = formatContextLines(capture);
   return [
     "Analyze the English dialogue or text in the attached screenshot.",
@@ -73,6 +73,49 @@ export function buildAiAnalysisPrompt(capture: Capture): string {
     contextLines.length > 0 ? contextLines.join("\n\n") : "None recorded yet.",
     "",
   ].join("\n");
+}
+
+function buildTextAiAnalysisPrompt(capture: Capture): string {
+  // The saved passage sits at the top here, so the context block skips it.
+  const contextLines = formatContextLines(capture, { includeSavedText: false });
+  return [
+    "Analyze the saved English text below.",
+    "Explain the result in Indonesian.",
+    "",
+    "Saved text:",
+    cleaned(capture.textContent) ?? "None recorded.",
+    "",
+    "Follow these rules:",
+    "",
+    "1. Give a natural Indonesian translation, not only a word-for-word",
+    "   translation.",
+    "2. Explain the sentence structure, including fragments, ellipsis,",
+    "   implied subjects, verbs, or objects.",
+    "3. Break down important words, phrases, phrasal verbs, idioms, and",
+    "   collocations. For each useful item, provide:",
+    "   - canonical form",
+    "   - exact form shown",
+    "   - part of speech",
+    "   - meaning in this specific context",
+    "4. Explain the tone, intention, and pragmatics of the text.",
+    "5. Mention alternative interpretations when the text is ambiguous.",
+    "6. State your confidence and tell me what should be verified in a",
+    "   dictionary or another reliable source.",
+    "",
+    "Keep the explanation concise but detailed enough for a personal",
+    "vocabulary archive.",
+    "",
+    "Known source information:",
+    formatSourceLine(capture),
+    "",
+    "Existing context, translation, or notes:",
+    contextLines.length > 0 ? contextLines.join("\n\n") : "None recorded yet.",
+    "",
+  ].join("\n");
+}
+
+export function buildAiAnalysisPrompt(capture: Capture): string {
+  return capture.kind === "text" ? buildTextAiAnalysisPrompt(capture) : buildImageAiAnalysisPrompt(capture);
 }
 
 export async function copyTextToClipboard(text: string): Promise<void> {

@@ -359,7 +359,7 @@ describe("capture page share image", () => {
     }
   });
 
-  test("hides the share action for text captures", async () => {
+  test("shows the text share action and hides the image one for text captures", async () => {
     setupMocks();
     mockedGet.mockResolvedValue({
       capture: {
@@ -378,6 +378,7 @@ describe("capture page share image", () => {
 
     await screen.findByText("What happened here?");
     expect(screen.queryByRole("button", { name: /share image/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /share text/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /copy ai prompt/i })).toBeInTheDocument();
   });
 
@@ -451,6 +452,96 @@ describe("capture page share image", () => {
     } finally {
       delete (navigator as unknown as Record<string, unknown>).share;
     }
+  });
+});
+
+describe("capture page share text", () => {
+  function stubTextCapture() {
+    mockedGet.mockResolvedValue({
+      capture: {
+        ...inbox2,
+        id: "cap-text-1",
+        kind: "text",
+        textContent: "I had to shell out for a new laptop.",
+        contextText: "Talking about a surprise bill.",
+        sourceTitle: "Friends",
+        mimeType: null,
+        byteSize: null,
+        width: null,
+        height: null,
+        imageUrl: undefined,
+      },
+    } as never);
+  }
+
+  test("shares an AI-ready prompt with the saved text through the system share sheet", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "share", { value: share, configurable: true });
+    try {
+      stubTextCapture();
+      renderCapture("/captures/cap-text-1");
+      await user.click(await screen.findByRole("button", { name: /share text/i }));
+
+      await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+      const payload = share.mock.calls[0]?.[0] as { text: string };
+      expect(payload.text).toContain("I had to shell out for a new laptop.");
+      expect(payload.text).toContain("Talking about a surprise bill.");
+      expect(payload.text).toContain("Explain the result in Indonesian");
+      expect(payload.text).not.toContain("screenshot");
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Text shared. Send it in your AI chat.");
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).share;
+    }
+  });
+
+  test("copies the prompt when the share sheet is unsupported", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    delete (navigator as unknown as Record<string, unknown>).share;
+    try {
+      stubTextCapture();
+      renderCapture("/captures/cap-text-1");
+      await user.click(await screen.findByRole("button", { name: /share text/i }));
+
+      await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+      expect(writeText.mock.calls[0]?.[0] as string).toContain("I had to shell out for a new laptop.");
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Sharing isn't supported here — the prompt was copied instead.");
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).clipboard;
+    }
+  });
+
+  test("treats a dismissed text share as a cancel without an error", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, "share", {
+      value: vi.fn().mockRejectedValue(new DOMException("Share canceled", "AbortError")),
+      configurable: true,
+    });
+    try {
+      stubTextCapture();
+      renderCapture("/captures/cap-text-1");
+      await user.click(await screen.findByRole("button", { name: /share text/i }));
+
+      await waitFor(() => expect(navigator.share).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
+      expect(await screen.findByRole("button", { name: /share text/i })).toBeInTheDocument();
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).share;
+    }
+  });
+
+  test("does not show the text share action for image captures", async () => {
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByText("What happened here?");
+    expect(screen.queryByRole("button", { name: /share text/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /share image/i })).toBeInTheDocument();
   });
 });
 
