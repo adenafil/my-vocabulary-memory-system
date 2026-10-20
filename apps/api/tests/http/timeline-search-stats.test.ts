@@ -45,13 +45,7 @@ class FakeSearchRepository implements SearchRepository {
 class FakeStatsRepository implements StatsRepository {
   readonly reviews: Date[] = [];
   constructor(private terms: FakeTermRepository, private encounters: FakeEncounterRepository, private captures: FakeCaptureRepository) {}
-  async countCapturesByStatus(): Promise<Record<CaptureStatus, number>> {
-    const counts: Record<CaptureStatus, number> = { inbox: 0, in_progress: 0, curated: 0, archived: 0 };
-    for (const capture of this.captures.captures.values()) counts[capture.status] += 1;
-    return counts;
-  }
   async countTerms() { return this.terms.terms.size; }
-  async countEncounters() { return this.encounters.encounters.size; }
   async getTermListRevision(): Promise<number> {
     const termFingerprint = [...this.terms.terms.values()]
       .sort((a, b) => a.id.localeCompare(b.id))
@@ -154,15 +148,6 @@ class FakeStatsRepository implements StatsRepository {
     }
     return [...latest.values()];
   }
-  async countDistinctSources() {
-    const titles = new Set<string>();
-    const types = new Set<string>();
-    for (const capture of this.captures.captures.values()) {
-      if (capture.sourceTitle) titles.add(capture.sourceTitle);
-      if (capture.sourceType) types.add(capture.sourceType);
-    }
-    return { titles: titles.size, types: types.size };
-  }
   async activityCounts(start: Date, endExclusive: Date) {
     const key = (date: Date) => toAppDateString(date);
     const captures = new Map<string, number>();
@@ -200,6 +185,20 @@ class FakeStatsRepository implements StatsRepository {
     }
     const toList = (counts: Map<string, number>) => [...counts.entries()].map(([day, count]) => ({ day, count }));
     return { captures: toList(captures), curated: toList(curated), terms: toList(termBuckets), encounters: toList(encounterBuckets), reviews: toList(reviewBuckets) };
+  }
+  async activityYears(): Promise<number[]> {
+    const years = new Set<number>();
+    const add = (date: Date | null | undefined) => {
+      if (date) years.add(Number(toAppDateString(date).slice(0, 4)));
+    };
+    for (const capture of this.captures.captures.values()) {
+      add(capture.uploadedAt);
+      add(capture.curatedAt);
+    }
+    for (const term of this.terms.terms.values()) add(term.createdAt);
+    for (const encounter of this.encounters.encounters.values()) add(encounter.createdAt);
+    for (const createdAt of this.reviews) add(createdAt);
+    return [...years].sort((a, b) => b - a);
   }
   async reviewQueueSnapshot(): Promise<ReviewQueueSnapshot> {
     const latest = new Map<string, { recognition: "unknown" | "familiar" | "uncertain" | "known"; at: number; id: string }>();
@@ -286,6 +285,7 @@ describe("timeline, search, and stats API", () => {
     expect((await app.request("/api/v1/stats/review-health")).status).toBe(401);
     expect((await app.request("/api/v1/stats/terms")).status).toBe(401);
     expect((await app.request("/api/v1/stats/activity")).status).toBe(401);
+    expect((await app.request("/api/v1/stats/activity/years")).status).toBe(401);
   });
 
   test("describes the review queue, pace, spacing, leakage, and projection", async () => {
@@ -376,7 +376,7 @@ describe("timeline, search, and stats API", () => {
     expect((await app.request("/api/v1/search", { headers: { cookie } })).status).toBe(400);
   });
 
-  test("reports overview statistics with learned and forgotten terms", async () => {
+  test("reports learned and forgotten terms", async () => {
     const learned = await terms.create({ id: crypto.randomUUID(), canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: "verb", generalNote: null });
     const forgotten = await terms.create({ id: crypto.randomUUID(), canonicalForm: "run into", normalizedForm: "run into", partOfSpeech: "", generalNote: null });
     const once = await seedCapture("curated", { sourceTitle: "Movie A", sourceType: "film" });
@@ -390,22 +390,15 @@ describe("timeline, search, and stats API", () => {
     const response = await app.request("/api/v1/stats/overview", { headers: { cookie } });
     expect(response.status).toBe(200);
     const body = await response.json() as {
-      captures: { total: number; byStatus: Record<string, number> };
-      terms: { total: number };
-      encounters: { total: number };
-      repeatedTerms: { twice: number; thriceOrMore: number };
       learned: Array<{ term: { canonicalForm: string } }>;
       forgotten: Array<{ term: { canonicalForm: string } }>;
-      distinctSources: { titles: number; types: number };
     };
-    expect(body.captures).toEqual({ total: 3, byStatus: { inbox: 1, in_progress: 0, curated: 2, archived: 0 } });
-    expect(body.terms).toEqual({ total: 2 });
-    expect(body.encounters).toEqual({ total: 4 });
-    expect(body.repeatedTerms).toEqual({ twice: 2, thriceOrMore: 0 });
     expect(body).not.toHaveProperty("mostFrequent");
+    expect(body).not.toHaveProperty("captures");
+    expect(body).not.toHaveProperty("repeatedTerms");
+    expect(body).not.toHaveProperty("distinctSources");
     expect(body.learned).toMatchObject([{ term: { canonicalForm: "shell out" } }]);
     expect(body.forgotten).toMatchObject([{ term: { canonicalForm: "run into" } }]);
-    expect(body.distinctSources).toEqual({ titles: 2, types: 2 });
 
     const termsResponse = await app.request("/api/v1/stats/terms?sort=frequent&limit=1", { headers: { cookie } });
     expect(termsResponse.status).toBe(200);
@@ -609,6 +602,46 @@ describe("timeline, search, and stats API", () => {
     expect((await app.request("/api/v1/stats/activity?days=10", { headers: { cookie } })).status).toBe(400);
     expect((await app.request("/api/v1/stats/activity?days=366", { headers: { cookie } })).status).toBe(400);
     expect((await app.request("/api/v1/stats/activity?days=abc", { headers: { cookie } })).status).toBe(400);
+  });
+
+  test("rejects malformed custom activity ranges", async () => {
+    expect((await app.request("/api/v1/stats/activity?start=2026-01-01", { headers: { cookie } })).status).toBe(400);
+    expect((await app.request("/api/v1/stats/activity?end=2026-01-01", { headers: { cookie } })).status).toBe(400);
+    expect((await app.request("/api/v1/stats/activity?days=7&start=2026-01-01&end=2026-01-02", { headers: { cookie } })).status).toBe(400);
+    expect((await app.request("/api/v1/stats/activity?start=2026-01-03&end=2026-01-01", { headers: { cookie } })).status).toBe(400);
+    expect((await app.request("/api/v1/stats/activity?start=2026-02-31&end=2026-03-02", { headers: { cookie } })).status).toBe(400);
+    expect((await app.request("/api/v1/stats/activity?start=2010-01-01&end=2026-01-01", { headers: { cookie } })).status).toBe(400);
+  });
+
+  test("returns an inclusive custom activity range", async () => {
+    const response = await app.request("/api/v1/stats/activity?start=2020-01-01&end=2020-01-03", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as { days: number; startDate: string; endDate: string; buckets: Array<{ date: string }> };
+    expect(body.days).toBe(3);
+    expect(body.startDate).toBe("2020-01-01");
+    expect(body.endDate).toBe("2020-01-03");
+    expect(body.buckets.map((bucket) => bucket.date)).toEqual(["2020-01-01", "2020-01-02", "2020-01-03"]);
+  });
+
+  test("defaults activity to the original 30-day window", async () => {
+    const response = await app.request("/api/v1/stats/activity", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as { days: number; buckets: unknown[] };
+    expect(body.days).toBe(30);
+    expect(body.buckets).toHaveLength(30);
+  });
+
+  test("lists the calendar years available to the activity picker", async () => {
+    const old = await seedCapture("inbox");
+    captures.captures.set(old.id, { ...captures.captures.get(old.id)!, uploadedAt: new Date("2020-05-01T00:00:00Z") });
+    const currentYear = Number(toAppDateString(startOfAppDay(new Date())).slice(0, 4));
+
+    const response = await app.request("/api/v1/stats/activity/years", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as { years: number[] };
+    expect(body.years[0]).toBe(currentYear);
+    expect(body.years).toContain(2020);
+    expect(body.years).toContain(currentYear);
   });
 
   test("returns a full year of activity buckets", async () => {

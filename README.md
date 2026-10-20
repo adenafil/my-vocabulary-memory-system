@@ -151,8 +151,11 @@ The API currently exposes health, authentication, and capture endpoints:
 - `GET /api/v1/search` across canonical forms, surface forms, meanings, notes, and capture context
 - `GET /api/v1/stats/overview`
 - `GET /api/v1/stats/terms` with each term's latest recorded contextual meaning and encounter note
-- `GET /api/v1/stats/activity?days=7|30|365` with zero-filled WIB daily buckets
+- `GET /api/v1/stats/activity?days=7|30|365` or
+  `?start=YYYY-MM-DD&end=YYYY-MM-DD` with zero-filled WIB daily buckets
   for captures, curation, terms, encounters, and reviews
+- `GET /api/v1/stats/activity/years` lists the calendar years that contain
+  recorded activity for the activity picker
 - `GET /api/v1/export` downloads the personal archive (sessions, captures, terms, encounters, preferences) as a dated JSON file
 - `GET /api/v1/reviews/next` serves one random rated encounter, optionally
   filtered by latest recognition
@@ -309,8 +312,9 @@ review out of the random pool for 72 hours; the empty state explains when a
 recent-review override is available. You can use **Sessions** to group one
 source or **Inbox** to work across every Session, and select either as the
 default landing page. Term names inside a capture link to their timeline, and the Stats
-page reports totals, learned terms, slipping terms, review health, and a quiet
-7/30/365-day activity summary (captures, curation, new terms, encounters, and
+page reports learned terms, slipping terms, review health, and a quiet activity
+record with 7-day, 30-day, and 12-month presets, a calendar year picker, and a
+custom multi-year range (captures, curation, new terms, encounters, and
 reviews), where every encounter carries a recognition and a skipped rating is
 stored as unknown. Press `/` anywhere
 outside a text field to focus term search, `?` for the shortcut list, and `Esc`

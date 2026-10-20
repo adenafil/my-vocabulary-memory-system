@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { StatsService } from "../../src/modules/stats/stats.service";
 import { statsTermsQuerySchema } from "../../src/modules/stats/stats.schemas";
 import type { StatsRepository, TermAggregate, TermEncounterExcerpt, TermPageRow } from "../../src/modules/stats/stats.repository";
-import type { CaptureStatus } from "../../src/modules/captures/capture.repository";
 import { AppError } from "../../src/http/errors";
 
 function aggregate(overrides: Partial<TermAggregate> & { termId: string }): TermAggregate {
@@ -33,9 +32,7 @@ function revisionOf(rows: TermAggregate[]): number {
 
 function createService(rows: TermAggregate[], options: { revisionReader?: () => number; countTermsReader?: () => number; latestEncounters?: TermEncounterExcerpt[] } = {}) {
   const repository: StatsRepository = {
-    countCapturesByStatus: async () => ({ inbox: 0, in_progress: 0, curated: 0, archived: 0 }) as Record<CaptureStatus, number>,
     countTerms: async () => options.countTermsReader?.() ?? rows.length,
-    countEncounters: async () => rows.length,
     termAggregates: async () => rows,
     getTermListRevision: async () => options.revisionReader?.() ?? revisionOf(rows),
     listTermPage: async (input) => {
@@ -110,8 +107,8 @@ function createService(rows: TermAggregate[], options: { revisionReader?: () => 
     ratedEncounters: async () => [],
     ratedEncountersForTerms: async () => [],
     latestEncountersForTerms: async (termIds) => (options.latestEncounters ?? []).filter((row) => termIds.includes(row.termId)),
-    countDistinctSources: async () => ({ titles: 0, types: 0 }),
     activityCounts: async () => ({ captures: [], curated: [], terms: [], encounters: [], reviews: [] }),
+    activityYears: async () => [],
     reviewQueueSnapshot: async () => ({ reviewable: 0, neverReviewed: 0, inCooldown: 0, eligible: 0, eligibleByRecognition: { unknown: 0, familiar: 0, uncertain: 0, known: 0 } }),
     reviewPace: async () => ({ reviewsTotal: 0, reviewsToday: 0, reviewsLast7Days: 0, reviewsLast30Days: 0, activeDaysLast30Days: 0, termsLast7Days: 0, termsLast30Days: 0 }),
     reviewSpacing: async () => ({ medianRepeatIntervalDays: null, medianFirstReviewLatencyHours: null, termsReviewedOnce: 0, termsReviewedTwiceOrMore: 0 }),

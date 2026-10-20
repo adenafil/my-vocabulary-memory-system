@@ -83,9 +83,11 @@ with the seven-day inflow; the active-day average is reported separately.
 
 ## Recent activity
 
-Recent activity is a descriptive reflection over the last 7, 30, or 365 WIB
-calendar days, not a goal or streak. It counts added Captures by
-`uploadedAt`, curated Captures by `curatedAt`, new canonical Terms by
+Recent activity is a descriptive reflection over a rolling 7-day, 30-day, or
+12-month WIB window, a single WIB calendar year, or a custom inclusive WIB date
+range of up to ten years. It is not a goal or streak. The current year and any
+custom range that reaches into the future end today. It counts added Captures
+by `uploadedAt`, curated Captures by `curatedAt`, new canonical Terms by
 `createdAt`, natural Encounters by `createdAt`, and completed Reviews by
 `createdAt`, with inactive days shown as zero. Each category is independent:
 creating a new Term and linking it to a Capture records one Term event and

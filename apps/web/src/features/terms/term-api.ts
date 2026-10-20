@@ -1,5 +1,5 @@
 import { api } from "@/lib/api-client";
-import type { Encounter, Recognition, SearchHit, StatsActivity, StatsOverview, StatsReviewHealth, Term, TermDetail, TermStat, TermStatsResponse } from "@/types/api";
+import type { Encounter, Recognition, SearchHit, StatsActivity, StatsActivityYears, StatsOverview, StatsReviewHealth, Term, TermDetail, TermStat, TermStatsResponse } from "@/types/api";
 
 export function searchTerms(query: string, signal?: AbortSignal) {
   const parameters = new URLSearchParams({ query, limit: "8" });
@@ -33,8 +33,15 @@ export function getStatsOverview() {
   return api<StatsOverview>("/api/v1/stats/overview");
 }
 
-export function getStatsActivity(days: 7 | 30 | 365) {
-  return api<StatsActivity>(`/api/v1/stats/activity?days=${days}`);
+export type ActivityRangeInput = { days: 7 | 30 | 365 } | { start: string; end: string };
+
+export function getStatsActivity(input: ActivityRangeInput) {
+  const query = new URLSearchParams("days" in input ? { days: String(input.days) } : { start: input.start, end: input.end });
+  return api<StatsActivity>(`/api/v1/stats/activity?${query}`);
+}
+
+export function getStatsActivityYears() {
+  return api<StatsActivityYears>("/api/v1/stats/activity/years");
 }
 
 export function getStatsReviewHealth() {

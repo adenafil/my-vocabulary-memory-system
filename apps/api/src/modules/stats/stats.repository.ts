@@ -1,9 +1,8 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql, type AnyColumn, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import { APP_TIME_ZONE } from "../../lib/app-day";
-import { captures, captureSessions, encounters, termListState, termReviews, terms } from "../../db/schema";
+import { captures, encounters, termListState, termReviews, terms } from "../../db/schema";
 import { AppError } from "../../http/errors";
-import type { CaptureStatus } from "../captures/capture.repository";
 import type { recognitionValues } from "../../db/schema";
 
 type Recognition = (typeof recognitionValues)[number];
@@ -80,17 +79,15 @@ export type ReviewLeakageStats = {
 };
 
 export interface StatsRepository {
-  countCapturesByStatus(): Promise<Record<CaptureStatus, number>>;
   countTerms(): Promise<number>;
-  countEncounters(): Promise<number>;
   termAggregates(): Promise<TermAggregate[]>;
   getTermListRevision(): Promise<number>;
   listTermPage(input: { sort: TermPageSort; seed?: string; limit: number; cursor?: TermPageCursor }): Promise<TermPageRow[]>;
   ratedEncounters(): Promise<RatedEncounter[]>;
   ratedEncountersForTerms(termIds: string[]): Promise<RatedEncounter[]>;
   latestEncountersForTerms(termIds: string[]): Promise<TermEncounterExcerpt[]>;
-  countDistinctSources(): Promise<{ titles: number; types: number }>;
   activityCounts(start: Date, endExclusive: Date): Promise<ActivityCounts>;
+  activityYears(): Promise<number[]>;
   reviewQueueSnapshot(cutoff: Date): Promise<ReviewQueueSnapshot>;
   reviewPace(input: { todayStart: Date; start7: Date; start30: Date }): Promise<ReviewPaceCounts>;
   reviewSpacing(): Promise<ReviewSpacingStats>;
@@ -113,16 +110,6 @@ export type TermPageRow = TermAggregate & { randomKey?: string | null };
 export class DrizzleStatsRepository implements StatsRepository {
   constructor(private readonly db: Database) {}
 
-  async countCapturesByStatus(): Promise<Record<CaptureStatus, number>> {
-    const rows = await this.db
-      .select({ status: captures.status, count: sql<number>`count(*)::int` })
-      .from(captures)
-      .groupBy(captures.status);
-    const counts: Record<CaptureStatus, number> = { inbox: 0, in_progress: 0, curated: 0, archived: 0 };
-    for (const row of rows) counts[row.status] = row.count;
-    return counts;
-  }
-
   async countTerms(): Promise<number> {
     const [row] = await this.db.select({ count: sql<number>`count(*)::int` }).from(terms);
     return row?.count ?? 0;
@@ -131,11 +118,6 @@ export class DrizzleStatsRepository implements StatsRepository {
   async getTermListRevision(): Promise<number> {
     const [row] = await this.db.select({ revision: termListState.revision }).from(termListState).where(eq(termListState.id, 1)).limit(1);
     return row?.revision ?? 0;
-  }
-
-  async countEncounters(): Promise<number> {
-    const [row] = await this.db.select({ count: sql<number>`count(*)::int` }).from(encounters);
-    return row?.count ?? 0;
   }
 
   async termAggregates(): Promise<TermAggregate[]> {
@@ -303,15 +285,6 @@ export class DrizzleStatsRepository implements StatsRepository {
       .orderBy(encounters.termId, desc(encounters.createdAt), desc(encounters.id));
   }
 
-  async countDistinctSources(): Promise<{ titles: number; types: number }> {
-    const [row] = await this.db.select({
-      titles: sql<number>`count(distinct coalesce(${captures.sourceTitle}, ${captureSessions.sourceTitle}))::int`,
-      types: sql<number>`count(distinct coalesce(${captures.sourceType}, ${captureSessions.sourceType}))::int`,
-    }).from(captures)
-      .leftJoin(captureSessions, eq(captures.captureSessionId, captureSessions.id));
-    return { titles: row?.titles ?? 0, types: row?.types ?? 0 };
-  }
-
   async activityCounts(start: Date, endExclusive: Date): Promise<ActivityCounts> {
     // Inline the zone so the SELECT and GROUP BY expressions are textually
     // identical; two bound parameters would make Postgres treat them as
@@ -346,6 +319,23 @@ export class DrizzleStatsRepository implements StatsRepository {
         .groupBy(day(termReviews.createdAt)),
     ]);
     return { captures: captureRows, curated, terms: termRows, encounters: encounterRows, reviews: reviewRows };
+  }
+
+  /** Every WIB calendar year that holds at least one recorded event, newest first. */
+  async activityYears(): Promise<number[]> {
+    const appTimeZone = sql.raw(`'${APP_TIME_ZONE}'`);
+    const rows = await this.rawRows<{ year: number }>(sql`
+      select distinct to_char(activity_at at time zone ${appTimeZone}, 'YYYY')::int as year
+      from (
+        select uploaded_at as activity_at from captures
+        union all select curated_at from captures where curated_at is not null
+        union all select created_at from terms
+        union all select created_at from encounters
+        union all select created_at from term_reviews
+      ) events
+      order by year desc
+    `);
+    return rows.map((row) => Number(row.year)).filter((year) => Number.isFinite(year));
   }
 
   /**

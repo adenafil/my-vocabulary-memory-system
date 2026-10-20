@@ -57,15 +57,7 @@ const health = {
 };
 
 vi.mock("@/features/terms/term-api", () => ({
-  getStatsOverview: vi.fn(async () => ({
-    captures: { total: 3, byStatus: { inbox: 1, in_progress: 0, curated: 2, archived: 0 } },
-    terms: { total: 2 },
-    encounters: { total: 4 },
-    repeatedTerms: { twice: 2, thriceOrMore: 0 },
-    learned: [],
-    forgotten: [],
-    distinctSources: { titles: 1, types: 1 },
-  })),
+  getStatsOverview: vi.fn(async () => ({ learned: [], forgotten: [] })),
   getStatsActivity: vi.fn(async () => ({
     days: 365,
     startDate: "2025-09-23",
@@ -73,6 +65,7 @@ vi.mock("@/features/terms/term-api", () => ({
     totals: { captures: 0, curated: 0, terms: 0, encounters: 0, reviews: 0 },
     buckets: [],
   })),
+  getStatsActivityYears: vi.fn(async () => ({ years: [2026, 2025] })),
   getStatsReviewHealth: vi.fn(async () => health),
 }));
 
@@ -92,6 +85,15 @@ describe("stats page", () => {
     renderPage();
     expect(await screen.findByText("Review health")).toBeInTheDocument();
     expect(screen.queryByText("Most frequent")).not.toBeInTheDocument();
+  });
+
+  test("does not repeat archive totals as stat cards", async () => {
+    renderPage();
+    expect(await screen.findByText("Review health")).toBeInTheDocument();
+    expect(screen.queryByText("Unique terms")).not.toBeInTheDocument();
+    expect(screen.queryByText("Encounters")).not.toBeInTheDocument();
+    expect(screen.queryByText("Seen 2× / 3×+")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Inbox 1/)).not.toBeInTheDocument();
   });
 
   test("shows the queue split and the eligible recognition mix", async () => {

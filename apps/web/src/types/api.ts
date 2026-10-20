@@ -124,13 +124,8 @@ export type TermStatsResponse = {
 };
 
 export type StatsOverview = {
-  captures: { total: number; byStatus: Record<CaptureStatus, number> };
-  terms: { total: number };
-  encounters: { total: number };
-  repeatedTerms: { twice: number; thriceOrMore: number };
   learned: Array<{ term: Pick<Term, "id" | "canonicalForm"> }>;
   forgotten: Array<{ term: Pick<Term, "id" | "canonicalForm"> }>;
-  distinctSources: { titles: number; types: number };
 };
 
 export type StatsActivityDay = {
@@ -148,6 +143,10 @@ export type StatsActivity = {
   endDate: string;
   totals: { captures: number; curated: number; terms: number; encounters: number; reviews: number };
   buckets: StatsActivityDay[];
+};
+
+export type StatsActivityYears = {
+  years: number[];
 };
 
 export type StatsReviewHealth = {

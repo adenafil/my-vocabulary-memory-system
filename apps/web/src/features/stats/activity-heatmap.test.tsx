@@ -45,6 +45,17 @@ describe("activity heatmap", () => {
     expect(screen.getByRole("status")).toHaveTextContent("0 captures · 0 curated · 2 terms · 0 encounters · 0 reviews");
   });
 
+  test("adds a year band to a multi-year heatmap", () => {
+    const multiYear = Array.from({ length: 16 }, (_, index) => {
+      const date = new Date(Date.parse("2024-12-22T00:00:00Z") + index * 86_400_000).toISOString().slice(0, 10);
+      return { date, captures: 0, curated: 0, terms: 0, encounters: 0, reviews: 0 };
+    });
+    render(<ActivityHeatmap buckets={multiYear} days={16} rangeKey="2024-12-22:2025-01-06" />);
+
+    expect(screen.getByText("2024")).toBeInTheDocument();
+    expect(screen.getByText("2025")).toBeInTheDocument();
+  });
+
   test("previews with hover and supports arrow-key navigation from one tab stop", async () => {
     render(<ActivityHeatmap buckets={buckets} days={7} />);
 

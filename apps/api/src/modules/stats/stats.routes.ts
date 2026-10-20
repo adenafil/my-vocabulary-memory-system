@@ -17,11 +17,16 @@ export function createStatsRoutes(service: StatsService, preferences?: Preferenc
       : DEFAULT_REVIEW_DAILY_GOAL;
     return context.json(await service.reviewHealth(goal));
   });
+  routes.get("/activity/years", requireSession, async (context) => context.json(await service.activityYears()));
   routes.get("/activity", requireSession, zValidator("query", statsActivityQuerySchema, (result, context) => {
     if (!result.success) return validationErrorResponse(result, context as never);
   }), async (context) => {
     const query = context.req.valid("query");
-    return context.json(await service.activity(query.days as 7 | 30 | 365));
+    return context.json(await service.activity({
+      ...(query.days !== undefined ? { days: query.days as 7 | 30 | 365 } : {}),
+      ...(query.start !== undefined ? { start: query.start } : {}),
+      ...(query.end !== undefined ? { end: query.end } : {}),
+    }));
   });
   routes.get("/terms", requireSession, zValidator("query", statsTermsQuerySchema, (result, context) => {
     if (!result.success) return validationErrorResponse(result, context as never);

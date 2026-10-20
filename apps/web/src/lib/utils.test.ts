@@ -1,10 +1,17 @@
 import { describe, expect, test } from "vitest";
-import { formatSavedAt, fromDateTimeLocalValue, toDateTimeLocalValue } from "./utils";
+import { formatCalendarDate, formatSavedAt, fromDateTimeLocalValue, toDateTimeLocalValue } from "./utils";
 
 describe("datetime-local conversion", () => {
   test("round-trips an instant without changing it", () => {
     const instant = "2026-09-22T12:34:00.000Z";
     expect(fromDateTimeLocalValue(toDateTimeLocalValue(instant))).toBe(instant);
+  });
+});
+
+describe("formatCalendarDate", () => {
+  test("formats a WIB calendar date without timezone drift", () => {
+    expect(formatCalendarDate("2024-01-01")).toBe("Jan 1, 2024");
+    expect(formatCalendarDate("2026-10-12")).toBe("Oct 12, 2026");
   });
 });
 

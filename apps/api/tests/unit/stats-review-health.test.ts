@@ -8,7 +8,6 @@ import type {
   ReviewSpacingStats,
   StatsRepository,
 } from "../../src/modules/stats/stats.repository";
-import type { CaptureStatus } from "../../src/modules/captures/capture.repository";
 
 type Stub = {
   queue?: Partial<ReviewQueueSnapshot>;
@@ -52,17 +51,15 @@ function createService(stub: Stub = {}): StatsService {
     ...stub.leakage,
   };
   const repository: StatsRepository = {
-    countCapturesByStatus: async () => ({ inbox: 0, in_progress: 0, curated: 0, archived: 0 }) as Record<CaptureStatus, number>,
     countTerms: async () => 0,
-    countEncounters: async () => 0,
     termAggregates: async () => [],
     getTermListRevision: async () => 0,
     listTermPage: async () => [],
     ratedEncounters: async () => [],
     ratedEncountersForTerms: async () => [],
     latestEncountersForTerms: async () => [],
-    countDistinctSources: async () => ({ titles: 0, types: 0 }),
     activityCounts: async () => emptyActivity,
+    activityYears: async () => [],
     reviewQueueSnapshot: async () => queue,
     reviewPace: async () => pace,
     reviewSpacing: async () => spacing,

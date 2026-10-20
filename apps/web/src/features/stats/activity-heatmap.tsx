@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { StatsActivityDay } from "@/types/api";
-import { formatDate } from "@/lib/utils";
+import { formatCalendarDate } from "@/lib/utils";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -33,6 +33,20 @@ function buildWeeks(buckets: StatsActivityDay[]): Array<Array<StatsActivityDay |
   return weeks;
 }
 
+/** Contiguous week columns grouped by the year of their first recorded day. */
+function yearRuns(weeks: Array<Array<StatsActivityDay | null>>): Array<{ year: number; count: number }> {
+  const runs: Array<{ year: number; count: number }> = [];
+  for (const column of weeks) {
+    const firstDay = column.find((day) => day !== null);
+    if (!firstDay) continue;
+    const year = Number(firstDay.date.slice(0, 4));
+    const last = runs.at(-1);
+    if (last?.year === year) last.count += 1;
+    else runs.push({ year, count: 1 });
+  }
+  return runs;
+}
+
 function intensity(total: number, max: number): 0 | 1 | 2 | 3 | 4 {
   if (total <= 0 || max <= 0) return 0;
   return Math.min(4, Math.ceil((total / max) * 4)) as 0 | 1 | 2 | 3 | 4;
@@ -45,7 +59,7 @@ function totalOf(bucket: StatsActivityDay): number {
 }
 
 function dateOf(bucket: StatsActivityDay): string {
-  return formatDate(bucket.date, { month: "short", day: "numeric", year: "numeric" });
+  return formatCalendarDate(bucket.date);
 }
 
 function describe(bucket: StatsActivityDay): string {
@@ -115,17 +129,23 @@ function WeekStrip({ buckets, max, interaction }: { buckets: StatsActivityDay[];
  *  screens the columns keep a minimum width and scroll horizontally. */
 function MonthYearGrid({ buckets, max, interaction }: { buckets: StatsActivityDay[]; max: number; interaction: CellInteraction }) {
   const weeks = buildWeeks(buckets);
+  const years = yearRuns(weeks);
   let lastMonth = -1;
   const monthLabels = weeks.map((column) => {
     const firstDay = column.find((day) => day !== null);
-    const month = firstDay ? monthIndex(firstDay.date) : lastMonth;
-    const label = month !== lastMonth && firstDay ? MONTHS[month] : "";
-    if (firstDay) lastMonth = month;
+    if (!firstDay) return "";
+    const month = monthIndex(firstDay.date);
+    const label = month !== lastMonth ? MONTHS[month] : "";
+    lastMonth = month;
     return label;
   });
 
   return <div className="overflow-x-auto pb-1">
     <ol aria-label="Daily activity" className="activity-heatmap-grid grid min-w-full gap-1" style={{ "--activity-week-count": weeks.length } as CSSProperties}>
+      {years.length > 1 && <>
+        <span aria-hidden="true" />
+        {years.map((run) => <span aria-hidden="true" key={run.year} style={{ gridColumn: `span ${run.count}` }} className="h-4 whitespace-nowrap border-l-2 border-ink/20 pl-1 font-mono text-[10px] font-bold leading-none text-muted-foreground">{run.year}</span>)}
+      </>}
       <span aria-hidden="true" />
       {monthLabels.map((label, index) => <span aria-hidden="true" key={index} className="h-4 truncate font-mono text-[10px] leading-none text-muted-foreground">{label}</span>)}
       {[0, 1, 2, 3, 4, 5, 6].map((row) => <Fragment key={row}>
@@ -141,19 +161,20 @@ function MonthYearGrid({ buckets, max, interaction }: { buckets: StatsActivityDa
   </div>;
 }
 
-export function ActivityHeatmap({ buckets, days }: { buckets: StatsActivityDay[]; days: number }) {
+export function ActivityHeatmap({ buckets, days, rangeKey }: { buckets: StatsActivityDay[]; days: number; rangeKey?: string }) {
   const max = Math.max(0, ...buckets.map(totalOf));
   const latestDate = buckets.at(-1)?.date ?? null;
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [previewDate, setPreviewDate] = useState<string | null>(null);
   const [focusDate, setFocusDate] = useState<string | null>(latestDate);
   const cellRefs = useRef(new Map<string, HTMLButtonElement>());
+  const resetKey = rangeKey ?? String(days);
 
   useEffect(() => {
     setSelectedDate(null);
     setPreviewDate(null);
     setFocusDate(latestDate);
-  }, [days, latestDate]);
+  }, [resetKey, latestDate]);
 
   const dayByDate = new Map(buckets.map((bucket) => [bucket.date, bucket]));
   const activeDay = (previewDate ? dayByDate.get(previewDate) : undefined) ?? (selectedDate ? dayByDate.get(selectedDate) : undefined) ?? null;

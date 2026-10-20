@@ -30,6 +30,21 @@ export function formatDate(value: string, options?: Intl.DateTimeFormatOptions) 
   }).format(new Date(value));
 }
 
+/** Format a WIB calendar date (`YYYY-MM-DD`) without shifting it into the browser's timezone. */
+export function formatCalendarDate(value: string) {
+  return new Intl.DateTimeFormat(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${value}T00:00:00Z`));
+}
+
+/** The WIB calendar date as `YYYY-MM-DD`, matching the API's activity calendar. */
+export function todayInAppTimeZone(): string {
+  return new Date(Date.now() + 7 * 60 * 60 * 1_000).toISOString().slice(0, 10);
+}
+
 export function formatSavedAtTitle(value: string) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" }).format(new Date(value));
 }

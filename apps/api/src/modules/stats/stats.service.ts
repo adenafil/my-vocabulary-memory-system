@@ -1,6 +1,6 @@
 import { AppError } from "../../http/errors";
 import type { recognitionValues } from "../../db/schema";
-import { DAY_MS, startOfAppDay, toAppDateString } from "../../lib/app-day";
+import { DAY_MS, startOfAppDate, startOfAppDay, toAppDateString } from "../../lib/app-day";
 import { REVIEW_COOLDOWN_HOURS } from "../reviews/review.service";
 import type { StatsRepository, TermAggregate, TermEncounterExcerpt } from "./stats.repository";
 import { decodeTermCursor, encodeTermCursor } from "./term-cursor";
@@ -118,28 +118,15 @@ export class StatsService {
   }
 
   async overview() {
-    const [byStatus, termTotal, encounterTotal, aggregates, distinctSources] = await Promise.all([
-      this.repository.countCapturesByStatus(),
-      this.repository.countTerms(),
-      this.repository.countEncounters(),
+    const [aggregates, sequences] = await Promise.all([
       this.repository.termAggregates(),
-      this.repository.countDistinctSources(),
+      this.sequences(),
     ]);
-    const sequences = await this.sequences();
-    const total = Object.values(byStatus).reduce((sum, count) => sum + count, 0);
     const learned = aggregates.filter((row) => isLearnedJourney(sequences.get(row.termId) ?? []));
     const forgotten = aggregates.filter((row) => isForgottenJourney(sequences.get(row.termId) ?? []));
     return {
-      captures: { total, byStatus },
-      terms: { total: termTotal },
-      encounters: { total: encounterTotal },
-      repeatedTerms: {
-        twice: aggregates.filter((row) => row.encounterCount === 2).length,
-        thriceOrMore: aggregates.filter((row) => row.encounterCount >= 3).length,
-      },
       learned: learned.map((row) => ({ term: { id: row.termId, canonicalForm: row.canonicalForm } })),
       forgotten: forgotten.map((row) => ({ term: { id: row.termId, canonicalForm: row.canonicalForm } })),
-      distinctSources,
     };
   }
 
@@ -277,10 +264,35 @@ export class StatsService {
     return previews;
   }
 
-  async activity(days: 7 | 30 | 365, now = new Date()): Promise<ActivitySummary> {
-    const today = startOfAppDay(now);
-    const start = new Date(today.getTime() - (days - 1) * 24 * 60 * 60 * 1_000);
-    const endExclusive = new Date(today.getTime() + 24 * 60 * 60 * 1_000);
+  async activity(input: { days?: 7 | 30 | 365; start?: string; end?: string }, now = new Date()): Promise<ActivitySummary> {
+    const todayKey = toAppDateString(startOfAppDay(now));
+    let startKey: string;
+    let endKey: string;
+
+    if (input.start !== undefined && input.end !== undefined) {
+      startKey = input.start;
+      // A calendar year that has not finished yet ends today, not in the future.
+      endKey = input.end > todayKey ? todayKey : input.end;
+      if (startKey > endKey) {
+        throw new AppError("VALIDATION_ERROR", "The start date must be before the end date.", 400, [
+          { path: "start", message: "The start date must be before the end date." },
+        ]);
+      }
+    } else {
+      const days = input.days ?? 30;
+      endKey = todayKey;
+      startKey = toAppDateString(new Date(startOfAppDate(todayKey).getTime() - (days - 1) * DAY_MS));
+    }
+
+    const start = startOfAppDate(startKey);
+    const endExclusive = new Date(startOfAppDate(endKey).getTime() + DAY_MS);
+    const days = Math.round((endExclusive.getTime() - start.getTime()) / DAY_MS);
+    if (days > 3_660) {
+      throw new AppError("VALIDATION_ERROR", "Choose a range of up to 10 years.", 400, [
+        { path: "end", message: "Choose a range of up to 10 years." },
+      ]);
+    }
+
     const counts = await this.repository.activityCounts(start, endExclusive);
     const captures = new Map(counts.captures.map((row) => [row.day, row.count]));
     const curated = new Map(counts.curated.map((row) => [row.day, row.count]));
@@ -289,8 +301,7 @@ export class StatsService {
     const reviewCounts = new Map(counts.reviews.map((row) => [row.day, row.count]));
     const buckets: ActivityDay[] = [];
     for (let index = 0; index < days; index += 1) {
-      const date = new Date(start.getTime() + index * 24 * 60 * 60 * 1_000);
-      const key = toAppDateString(date);
+      const key = toAppDateString(new Date(start.getTime() + index * DAY_MS));
       buckets.push({
         date: key,
         captures: captures.get(key) ?? 0,
@@ -310,7 +321,19 @@ export class StatsService {
       }),
       { captures: 0, curated: 0, terms: 0, encounters: 0, reviews: 0 },
     );
-    return { days, startDate: toAppDateString(start), endDate: toAppDateString(today), totals, buckets };
+    return { days, startDate: startKey, endDate: endKey, totals, buckets };
+  }
+
+  /** Calendar years that can be offered by the activity range picker. */
+  async activityYears(now = new Date()): Promise<{ years: number[] }> {
+    const currentYear = Number(toAppDateString(startOfAppDay(now)).slice(0, 4));
+    const recordedYears = await this.repository.activityYears();
+    if (recordedYears.length === 0) return { years: [] };
+    const earliestYear = Math.min(...recordedYears);
+    if (earliestYear > currentYear) return { years: [] };
+    return {
+      years: Array.from({ length: currentYear - earliestYear + 1 }, (_, index) => currentYear - index),
+    };
   }
 
   /**

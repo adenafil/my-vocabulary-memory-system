@@ -264,7 +264,7 @@ A warm paper-and-ink base interrupted by five loud, saturated stickers and one r
 - **Title** (900, 1.25–1.5rem): dialog titles, "Curation details", encounter term names inside cards.
 - **Lede** (400, 1rem, 1.625): the quiet description under a display statement, capped at 58ch; 14px on small screens.
 - **Body** (400, 0.875rem, 1.625): all card prose, hints, and descriptions; muted-ink unless the surface is a colored sticker.
-- **Label** (600, 0.625rem, 0.1em tracking, uppercase, mono): every micro-label — stickers, badges, dates, counts, session metadata, file statuses. Section-level mono labels step to 11px with 0.16em tracking ("764 recorded events in the last year").
+- **Label** (600, 0.625rem, 0.1em tracking, uppercase, mono): every micro-label — stickers, badges, dates, counts, session metadata, file statuses. Section-level mono labels step to 11px with 0.16em tracking ("764 recorded events in the last 12 months").
 - **Button** (700, 0.875rem, −0.01em): control text; small buttons keep the same size, large steps to 1rem.
 
 ### Named Rules

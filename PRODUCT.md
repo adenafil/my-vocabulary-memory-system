@@ -65,8 +65,9 @@ through a Pages Function proxy.
 - Reviews are stored apart from encounters, cap one appearance per term per
   review session, and hold a 72-hour cooldown that can be explicitly
   overridden.
-- Statistics: totals, learned (unknown → known), slipping, review health, and
-  a 7/30/365-day activity record (captures, curation, terms, encounters,
+- Statistics: learned (unknown → known), slipping, review health, and a quiet
+  activity record over rolling 7/30/365-day windows, individual calendar
+  years, or a custom multi-year range (captures, curation, terms, encounters,
   reviews) where inactive days are normal, zero-filled values.
 - Search spans canonical forms, surface forms, meanings, notes, and capture
   context. Export is a dated JSON archive; import does not exist yet.

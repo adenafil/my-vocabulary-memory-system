@@ -22,3 +22,8 @@ export function startOfAppDay(date: Date): Date {
 export function toAppDateString(date: Date): string {
   return new Date(date.getTime() + APP_UTC_OFFSET_MS).toISOString().slice(0, 10);
 }
+
+/** The instant of 00:00 WIB on a `YYYY-MM-DD` calendar date. */
+export function startOfAppDate(date: string): Date {
+  return new Date(`${date}T00:00:00+07:00`);
+}

@@ -46,7 +46,7 @@ integrationTest("aggregates terms and reviews into WIB activity buckets", async 
       migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
     });
 
-    const before = await service.activity(7, now);
+    const before = await service.activity({ days: 7 }, now);
 
     await db.insert(schema.captures).values([
       {
@@ -91,7 +91,7 @@ integrationTest("aggregates terms and reviews into WIB activity buckets", async 
       { id: ids.reviewToday, termId: ids.termToday, encounterId: ids.encounterToday, recognition: "known", createdAt: today },
     ]);
 
-    const summary = await service.activity(7, now);
+    const summary = await service.activity({ days: 7 }, now);
     expect({
       captures: summary.totals.captures - before.totals.captures,
       curated: summary.totals.curated - before.totals.curated,
@@ -99,6 +99,7 @@ integrationTest("aggregates terms and reviews into WIB activity buckets", async 
       encounters: summary.totals.encounters - before.totals.encounters,
       reviews: summary.totals.reviews - before.totals.reviews,
     }).toEqual({ captures: 2, curated: 1, terms: 2, encounters: 2, reviews: 2 });
+    expect(await repository.activityYears()).toContain(Number(todayKey.slice(0, 4)));
     const yesterdayBucket = summary.buckets.find((bucket) => bucket.date === yesterdayKey)!;
     const todayBucket = summary.buckets.find((bucket) => bucket.date === todayKey)!;
     expect(yesterdayBucket.captures).toBeGreaterThanOrEqual(1);
