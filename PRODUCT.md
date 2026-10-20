@@ -37,8 +37,8 @@ for the owner: they search their own sources and write their own understanding,
 and the product holds the archive of real contexts plus the honest history of
 recognition. A neighboring product could copy the features but not the
 personal context archive or the deliberate, human-paced ritual around it.
-Deliberate Reviews stay separate from natural Encounters, and unrated
-encounters never count as "unknown".
+Deliberate Reviews stay separate from natural Encounters, and a skipped
+rating is stored plainly as `unknown` rather than a separate unrated state.
 
 ## Operating Context
 
@@ -60,12 +60,13 @@ through a Pages Function proxy.
   `archived`.
 - A Term is a canonical form plus part of speech; Encounters link Terms to
   Captures; recognition values are `unknown`, `familiar`, `uncertain`,
-  `known`, plus "not assessed".
+  `known`. Every Encounter carries one, and a skipped rating is stored as
+  `unknown`.
 - Reviews are stored apart from encounters, cap one appearance per term per
   review session, and hold a 72-hour cooldown that can be explicitly
   overridden.
-- Statistics: totals, most frequent terms, learned (unknown → known), slipping,
-  and a 7/30/365-day activity record (captures, curation, terms, encounters,
+- Statistics: totals, learned (unknown → known), slipping, review health, and
+  a 7/30/365-day activity record (captures, curation, terms, encounters,
   reviews) where inactive days are normal, zero-filled values.
 - Search spans canonical forms, surface forms, meanings, notes, and capture
   context. Export is a dated JSON archive; import does not exist yet.
@@ -106,9 +107,9 @@ through a Pages Function proxy.
    fields are optional, bulk upload is the norm, and curation always waits.
 2. **The owner's own context is the material.** Nothing is interpreted
    automatically; meanings, notes, and recognition are the archive's value.
-3. **Quiet honesty.** No pressure mechanics; zero and unrated are shown as
-   themselves, history is never overwritten, and separation between natural
-   encounters and deliberate reviews is preserved.
+3. **Quiet honesty.** No pressure mechanics; zero is shown as zero, a skipped
+   rating is stored as `unknown`, history is never overwritten, and separation
+   between natural encounters and deliberate reviews is preserved.
 4. **Private by default.** Single owner, private media, exportable archive;
    nothing is public unless the owner acts.
 5. **The interface is a calm workbench.** Familiar controls, obvious state,

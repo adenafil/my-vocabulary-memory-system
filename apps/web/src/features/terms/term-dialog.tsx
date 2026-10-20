@@ -21,7 +21,7 @@ const schema = z.object({
   partOfSpeech: z.string().max(100),
   surfaceForm: z.string().max(200),
   meaningInContext: z.string().max(10_000),
-  recognition: z.enum(["not_assessed", "unknown", "familiar", "uncertain", "known"]),
+  recognition: z.enum(["unknown", "familiar", "uncertain", "known"]),
   note: z.string().max(10_000),
 });
 export const partOfSpeechOptions = ["noun", "pronoun", "verb", "adjective", "adverb", "preposition", "conjunction", "interjection", "determiner", "phrasal verb"] as const;
@@ -36,7 +36,7 @@ export function TermDialog({ captureId }: { captureId: string }) {
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const resultsId = useId();
   const queryClient = useQueryClient();
-  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { canonicalForm: "", partOfSpeech: "", surfaceForm: "", meaningInContext: "", recognition: "not_assessed", note: "" } });
+  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { canonicalForm: "", partOfSpeech: "", surfaceForm: "", meaningInContext: "", recognition: "unknown", note: "" } });
   const canonicalForm = form.watch("canonicalForm");
 
   const trimmedQuery = canonicalForm.trim();
@@ -50,7 +50,7 @@ export function TermDialog({ captureId }: { captureId: string }) {
       const term = selectedTerm && selectedTerm.partOfSpeech === values.partOfSpeech
         ? selectedTerm
         : (await createTerm({ canonicalForm: values.canonicalForm, partOfSpeech: emptyToNull(values.partOfSpeech) })).term;
-      return createEncounter(captureId, { termId: term.id, surfaceForm: emptyToNull(values.surfaceForm), meaningInContext: emptyToNull(values.meaningInContext), recognition: values.recognition === "not_assessed" ? null : values.recognition as Recognition, note: emptyToNull(values.note) });
+      return createEncounter(captureId, { termId: term.id, surfaceForm: emptyToNull(values.surfaceForm), meaningInContext: emptyToNull(values.meaningInContext), recognition: values.recognition as Recognition, note: emptyToNull(values.note) });
     },
     onSuccess: async () => {
       const cached = queryClient.getQueryData<{ capture: { status: string } }>(["capture", captureId]);
@@ -129,7 +129,7 @@ export function TermDialog({ captureId }: { captureId: string }) {
         <div className="space-y-2"><HelpLabel htmlFor="surfaceForm" label="form shown" help="The exact form as it appeared in this capture — for example shelled out.">Form shown</HelpLabel><Input id="surfaceForm" placeholder="shelled out" {...form.register("surfaceForm")} /></div>
         <div className="space-y-2"><HelpLabel htmlFor="partOfSpeech" label="part of speech" help="Pick the grammar role of the canonical term. Changing it after picking an existing term creates a separate entry instead.">Part of speech</HelpLabel><Select value={form.watch("partOfSpeech") || "unspecified"} onValueChange={onPartOfSpeechChange}><SelectTrigger id="partOfSpeech"><SelectValue placeholder="Not specified" /></SelectTrigger><SelectContent><SelectItem value="unspecified">Not specified</SelectItem>{partOfSpeechOptions.map(option => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select></div>
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="meaningInContext" label="meaning in this context" help="What the term means right here, in this specific moment — not its general dictionary meaning.">Meaning in this context</HelpLabel><Textarea id="meaningInContext" {...form.register("meaningInContext")} /></div>
-        <div className="space-y-2"><HelpLabel label="recognition" help="How well you knew the term before looking it up. Not assessed means you skipped rating; Unknown means you rated it as not knowing.">Recognition</HelpLabel><Select value={form.watch("recognition")} onValueChange={value => form.setValue("recognition", value as Values["recognition"])}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="not_assessed">Not assessed</SelectItem><SelectItem value="unknown">Unknown</SelectItem><SelectItem value="familiar">Familiar</SelectItem><SelectItem value="uncertain">Uncertain</SelectItem><SelectItem value="known">Known</SelectItem></SelectContent></Select></div>
+        <div className="space-y-2"><HelpLabel label="recognition" help="How well you knew the term before looking it up. Unknown means you did not know it yet.">Recognition</HelpLabel><Select value={form.watch("recognition")} onValueChange={value => form.setValue("recognition", value as Values["recognition"])}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="unknown">Unknown</SelectItem><SelectItem value="familiar">Familiar</SelectItem><SelectItem value="uncertain">Uncertain</SelectItem><SelectItem value="known">Known</SelectItem></SelectContent></Select></div>
         <div className="space-y-2"><HelpLabel htmlFor="termNote" label="encounter note" help="Anything worth remembering about this single encounter — tone, surprise, or confusion. Not the meaning itself.">Encounter note</HelpLabel><Textarea id="termNote" rows={4} {...form.register("note")} /></div>
         {mutation.isError && <Alert className="sm:col-span-2">{mutation.error.message}</Alert>}
         <div className="sticky bottom-0 flex flex-wrap justify-end gap-3 bg-background pb-1 pt-3 sm:col-span-2"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? "Linking…" : selectedTerm ? "Link existing term" : "Create and link term"}</Button></div>

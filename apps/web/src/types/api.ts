@@ -1,6 +1,6 @@
 export type CaptureStatus = "inbox" | "in_progress" | "curated" | "archived";
 export type Recognition = "unknown" | "familiar" | "uncertain" | "known";
-export type ReviewRecognitionFilter = Recognition | "not_assessed";
+export type ReviewRecognitionFilter = Recognition;
 
 export type User = { id: string; username: string };
 
@@ -156,7 +156,7 @@ export type StatsReviewHealth = {
     neverReviewed: number;
     inCooldown: number;
     eligible: number;
-    eligibleByRecognition: Record<Recognition | "not_assessed", number>;
+    eligibleByRecognition: Record<Recognition, number>;
   };
   pace: {
     reviewsTotal: number;

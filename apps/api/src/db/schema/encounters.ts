@@ -16,7 +16,7 @@ export const encounters = pgTable(
       .references(() => terms.id, { onDelete: "restrict" }),
     surfaceForm: text("surface_form"),
     meaningInContext: text("meaning_in_context"),
-    recognition: recognitionEnum("recognition"),
+    recognition: recognitionEnum("recognition").notNull().default("unknown"),
     note: text("note"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

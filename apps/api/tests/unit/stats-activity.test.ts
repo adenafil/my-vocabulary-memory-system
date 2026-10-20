@@ -16,7 +16,7 @@ function createRepository(counts: ActivityCounts): StatsRepository {
     latestEncountersForTerms: async () => [],
     countDistinctSources: async () => ({ titles: 0, types: 0 }),
     activityCounts: async () => counts,
-    reviewQueueSnapshot: async () => ({ reviewable: 0, neverReviewed: 0, inCooldown: 0, eligible: 0, eligibleByRecognition: { not_assessed: 0, unknown: 0, familiar: 0, uncertain: 0, known: 0 } }),
+    reviewQueueSnapshot: async () => ({ reviewable: 0, neverReviewed: 0, inCooldown: 0, eligible: 0, eligibleByRecognition: { unknown: 0, familiar: 0, uncertain: 0, known: 0 } }),
     reviewPace: async () => ({ reviewsTotal: 0, reviewsToday: 0, reviewsLast7Days: 0, reviewsLast30Days: 0, activeDaysLast30Days: 0, termsLast7Days: 0, termsLast30Days: 0 }),
     reviewSpacing: async () => ({ medianRepeatIntervalDays: null, medianFirstReviewLatencyHours: null, termsReviewedOnce: 0, termsReviewedTwiceOrMore: 0 }),
     reviewLeakage: async (_sittingGapMinutes: number) => ({ sameDayRepeats: 0, sameSittingRepeats: 0, medianSecondsPerReview: null }),
@@ -39,7 +39,7 @@ describe("recent activity summary", () => {
     }
   });
 
-  test("assigns UTC midnight boundaries to the correct day", async () => {
+  test("assigns WIB midnight boundaries to the correct day", async () => {
     const service = new StatsService(createRepository({
       captures: [{ day: "2026-09-19", count: 1 }],
       curated: [{ day: "2026-09-18", count: 2 }],
@@ -47,7 +47,8 @@ describe("recent activity summary", () => {
       encounters: [{ day: "2026-09-19", count: 3 }],
       reviews: [{ day: "2026-09-18", count: 1 }],
     }));
-    const summary = await service.activity(7, new Date("2026-09-19T00:00:00Z"));
+    // 18:00 UTC is already 01:00 WIB on the next calendar day.
+    const summary = await service.activity(7, new Date("2026-09-18T18:00:00Z"));
     expect(summary.buckets.find((bucket) => bucket.date === "2026-09-19")).toEqual({ date: "2026-09-19", captures: 1, curated: 0, terms: 1, encounters: 3, reviews: 0 });
     expect(summary.buckets.find((bucket) => bucket.date === "2026-09-18")).toEqual({ date: "2026-09-18", captures: 0, curated: 2, terms: 0, encounters: 0, reviews: 1 });
     expect(summary.totals).toEqual({ captures: 1, curated: 2, terms: 1, encounters: 3, reviews: 1 });

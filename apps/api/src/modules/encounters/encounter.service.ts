@@ -21,22 +21,25 @@ export class EncounterService {
       id: crypto.randomUUID(), captureId, termId: input.termId,
       surfaceForm: input.surfaceForm ?? null,
       meaningInContext: input.meaningInContext ?? null,
-      recognition: input.recognition ?? null,
+      recognition: input.recognition ?? "unknown",
       note: input.note ?? null,
     });
     if (capture.status === "inbox") await this.captures.update(captureId, { status: "in_progress" });
     return encounter;
   }
-  async update(id: string, input: UpdateEncounter) {
+  async update(id: string, input: UpdateEncounter & { recognition?: Recognition | null }) {
+    const normalized: UpdateEncounter = input.recognition === null
+      ? { ...input, recognition: "unknown" }
+      : input;
     if (input.termId === undefined) {
-      const encounter = await this.repository.update(id, input);
+      const encounter = await this.repository.update(id, normalized);
       if (!encounter) throw new AppError("ENCOUNTER_NOT_FOUND", "Encounter was not found.", 404);
       return encounter;
     }
     const current = await this.repository.findById(id);
     if (!current) throw new AppError("ENCOUNTER_NOT_FOUND", "Encounter was not found.", 404);
     if (!await this.terms.findById(input.termId)) throw new AppError("TERM_NOT_FOUND", "Term was not found.", 404);
-    const reassigned = await this.repository.reassign(id, { ...input, termId: input.termId });
+    const reassigned = await this.repository.reassign(id, { ...normalized, termId: input.termId });
     if (!reassigned) throw new AppError("ENCOUNTER_NOT_FOUND", "Encounter was not found.", 404);
     return reassigned;
   }

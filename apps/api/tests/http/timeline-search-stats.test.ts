@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { createApp } from "../../src/app";
+import { DAY_MS, startOfAppDay, toAppDateString } from "../../src/lib/app-day";
 import { AuthService } from "../../src/modules/auth/auth.service";
 import { CaptureService } from "../../src/modules/captures/capture.service";
 import type { CaptureStatus } from "../../src/modules/captures/capture.repository";
@@ -163,7 +164,7 @@ class FakeStatsRepository implements StatsRepository {
     return { titles: titles.size, types: types.size };
   }
   async activityCounts(start: Date, endExclusive: Date) {
-    const key = (date: Date) => date.toISOString().slice(0, 10);
+    const key = (date: Date) => toAppDateString(date);
     const captures = new Map<string, number>();
     const curated = new Map<string, number>();
     const termBuckets = new Map<string, number>();
@@ -201,17 +202,16 @@ class FakeStatsRepository implements StatsRepository {
     return { captures: toList(captures), curated: toList(curated), terms: toList(termBuckets), encounters: toList(encounterBuckets), reviews: toList(reviewBuckets) };
   }
   async reviewQueueSnapshot(): Promise<ReviewQueueSnapshot> {
-    const latest = new Map<string, { recognition: "unknown" | "familiar" | "uncertain" | "known" | null; at: number; id: string }>();
+    const latest = new Map<string, { recognition: "unknown" | "familiar" | "uncertain" | "known"; at: number; id: string }>();
     for (const encounter of this.encounters.encounters.values()) {
       const previous = latest.get(encounter.termId);
       if (!previous || encounter.createdAt.getTime() > previous.at || (encounter.createdAt.getTime() === previous.at && encounter.id > previous.id)) {
         latest.set(encounter.termId, { recognition: encounter.recognition, at: encounter.createdAt.getTime(), id: encounter.id });
       }
     }
-    const eligibleByRecognition: ReviewQueueSnapshot["eligibleByRecognition"] = { not_assessed: 0, unknown: 0, familiar: 0, uncertain: 0, known: 0 };
+    const eligibleByRecognition: ReviewQueueSnapshot["eligibleByRecognition"] = { unknown: 0, familiar: 0, uncertain: 0, known: 0 };
     for (const row of latest.values()) {
-      if (row.recognition === null) eligibleByRecognition.not_assessed += 1;
-      else eligibleByRecognition[row.recognition] += 1;
+      eligibleByRecognition[row.recognition] += 1;
     }
     return {
       reviewable: latest.size,
@@ -293,7 +293,7 @@ describe("timeline, search, and stats API", () => {
     const resting = await terms.create({ id: crypto.randomUUID(), canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: "verb", generalNote: null });
     const first = await seedCapture("curated");
     const second = await seedCapture("curated");
-    await encounters.create({ id: crypto.randomUUID(), captureId: first.id, termId: fresh.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+    await encounters.create({ id: crypto.randomUUID(), captureId: first.id, termId: fresh.id, surfaceForm: null, meaningInContext: null, recognition: "unknown", note: null });
     await encounters.create({ id: crypto.randomUUID(), captureId: second.id, termId: resting.id, surfaceForm: null, meaningInContext: null, recognition: "unknown", note: null });
     statsRepository.reviews.push(new Date());
 
@@ -431,7 +431,7 @@ describe("timeline, search, and stats API", () => {
     const unlabeled = await terms.create({ id: crypto.randomUUID(), canonicalForm: "pay-per-view", normalizedForm: "pay-per-view", partOfSpeech: "", generalNote: null });
     const capture = await seedCapture("curated");
     for (const term of [verb, noun, unlabeled]) {
-      await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: term.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+      await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: term.id, surfaceForm: null, meaningInContext: null, recognition: "unknown", note: null });
     }
 
     const first = await app.request("/api/v1/stats/terms?sort=random&seed=seed-one&limit=10", { headers: { cookie } });
@@ -461,7 +461,7 @@ describe("timeline, search, and stats API", () => {
     }
     const capture = await seedCapture("curated");
     for (const id of ids) {
-      await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+      await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: id, surfaceForm: null, meaningInContext: null, recognition: "unknown", note: null });
     }
 
     const first = await app.request("/api/v1/stats/terms?sort=random&seed=seed-one&limit=2", { headers: { cookie } });
@@ -487,7 +487,7 @@ describe("timeline, search, and stats API", () => {
     const lonely = await terms.create({ id: crypto.randomUUID(), canonicalForm: "lonely", normalizedForm: "lonely", partOfSpeech: "", generalNote: null });
     const capture = await seedCapture("curated");
     const busy = await terms.create({ id: crypto.randomUUID(), canonicalForm: "busy", normalizedForm: "busy", partOfSpeech: "", generalNote: null });
-    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: busy.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: busy.id, surfaceForm: null, meaningInContext: null, recognition: "unknown", note: null });
 
     const response = await app.request("/api/v1/stats/terms?sort=alpha&limit=10", { headers: { cookie } });
     const body = await response.json() as { terms: Array<{ termId: string; encounterCount: number }>; total: number; nextCursor: string | null };
@@ -505,15 +505,15 @@ describe("timeline, search, and stats API", () => {
     const capture = await seedCapture("curated");
     const now = new Date();
     const earlier = new Date(now.getTime() - 60_000);
-    const cutOutOlder = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: cutOut.id, surfaceForm: null, meaningInContext: "to remove something by cutting", recognition: null, note: "noted in class" });
-    const cutOutNewer = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: cutOut.id, surfaceForm: null, meaningInContext: "to stop doing something", recognition: null, note: null });
-    const ripeOlder = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: ripe.id, surfaceForm: null, meaningInContext: "ready to eat", recognition: null, note: null });
-    const ripeNewer = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: ripe.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
-    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: accomplice.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
-    const dimOlder = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: dim.id, surfaceForm: null, meaningInContext: "not bright", recognition: null, note: null });
-    const dimNewer = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: dim.id, surfaceForm: null, meaningInContext: "   ", recognition: null, note: "" });
-    const starkOlder = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: stark.id, surfaceForm: null, meaningInContext: "bare and plain", recognition: null, note: null });
-    const starkNewer = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: stark.id, surfaceForm: null, meaningInContext: "", recognition: null, note: "line from a book" });
+    const cutOutOlder = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: cutOut.id, surfaceForm: null, meaningInContext: "to remove something by cutting", recognition: "unknown", note: "noted in class" });
+    const cutOutNewer = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: cutOut.id, surfaceForm: null, meaningInContext: "to stop doing something", recognition: "unknown", note: null });
+    const ripeOlder = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: ripe.id, surfaceForm: null, meaningInContext: "ready to eat", recognition: "unknown", note: null });
+    const ripeNewer = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: ripe.id, surfaceForm: null, meaningInContext: null, recognition: "unknown", note: null });
+    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: accomplice.id, surfaceForm: null, meaningInContext: null, recognition: "unknown", note: null });
+    const dimOlder = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: dim.id, surfaceForm: null, meaningInContext: "not bright", recognition: "unknown", note: null });
+    const dimNewer = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: dim.id, surfaceForm: null, meaningInContext: "   ", recognition: "unknown", note: "" });
+    const starkOlder = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: stark.id, surfaceForm: null, meaningInContext: "bare and plain", recognition: "unknown", note: null });
+    const starkNewer = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: stark.id, surfaceForm: null, meaningInContext: "", recognition: "unknown", note: "line from a book" });
     encounters.encounters.set(cutOutOlder.id, { ...encounters.encounters.get(cutOutOlder.id)!, createdAt: earlier });
     encounters.encounters.set(cutOutNewer.id, { ...encounters.encounters.get(cutOutNewer.id)!, createdAt: now });
     encounters.encounters.set(ripeOlder.id, { ...encounters.encounters.get(ripeOlder.id)!, createdAt: earlier });
@@ -539,9 +539,9 @@ describe("timeline, search, and stats API", () => {
   test("rejects a cursor that does not match the sort or seed", async () => {
     const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: "alpha", normalizedForm: "alpha", partOfSpeech: "", generalNote: null });
     const capture = await seedCapture("curated");
-    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: term.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: term.id, surfaceForm: null, meaningInContext: null, recognition: "unknown", note: null });
     const other = await terms.create({ id: crypto.randomUUID(), canonicalForm: "bravo", normalizedForm: "bravo", partOfSpeech: "", generalNote: null });
-    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: other.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: other.id, surfaceForm: null, meaningInContext: null, recognition: "unknown", note: null });
 
     const first = await app.request("/api/v1/stats/terms?sort=alpha&limit=1", { headers: { cookie } });
     const firstBody = await first.json() as { nextCursor: string | null };
@@ -554,7 +554,7 @@ describe("timeline, search, and stats API", () => {
     for (const name of ["alpha", "bravo"]) {
       const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: name, normalizedForm: name, partOfSpeech: "", generalNote: null });
       const capture = await seedCapture("curated");
-      await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: term.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+      await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: term.id, surfaceForm: null, meaningInContext: null, recognition: "unknown", note: null });
     }
     const first = await app.request("/api/v1/stats/terms?sort=alpha&limit=1", { headers: { cookie } });
     const firstBody = await first.json() as { terms: Array<{ termId: string; canonicalForm: string }>; total: number; nextCursor: string | null };
@@ -592,8 +592,8 @@ describe("timeline, search, and stats API", () => {
     const one = await terms.create({ id: crypto.randomUUID(), canonicalForm: "alpha", normalizedForm: "alpha", partOfSpeech: "", generalNote: null });
     const two = await terms.create({ id: crypto.randomUUID(), canonicalForm: "bravo", normalizedForm: "bravo", partOfSpeech: "", generalNote: null });
     const capture = await seedCapture("curated");
-    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: one.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
-    const doomed = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: two.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: one.id, surfaceForm: null, meaningInContext: null, recognition: "unknown", note: null });
+    const doomed = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: two.id, surfaceForm: null, meaningInContext: null, recognition: "unknown", note: null });
 
     const first = await app.request("/api/v1/stats/terms?sort=recent&limit=1", { headers: { cookie } });
     const firstBody = await first.json() as { nextCursor: string | null };
@@ -633,13 +633,13 @@ describe("timeline, search, and stats API", () => {
     }
   });
 
-  test("groups captures, curation, terms, encounters, and reviews by UTC day", async () => {
+  test("groups captures, curation, terms, encounters, and reviews by WIB day", async () => {
     const now = new Date();
-    const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-    const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1_000);
-    const outside = new Date(today.getTime() - 10 * 24 * 60 * 60 * 1_000);
-    const todayKey = today.toISOString().slice(0, 10);
-    const yesterdayKey = yesterday.toISOString().slice(0, 10);
+    const today = startOfAppDay(now);
+    const yesterday = new Date(today.getTime() - DAY_MS);
+    const outside = new Date(today.getTime() - 10 * DAY_MS);
+    const todayKey = toAppDateString(today);
+    const yesterdayKey = toAppDateString(yesterday);
 
     const first = await seedCapture("curated");
     const second = await seedCapture("inbox");
@@ -682,7 +682,7 @@ describe("timeline, search, and stats API", () => {
     captures.captures.set(capture.id, { ...captures.captures.get(capture.id)!, uploadedAt: outside, curatedAt: null });
 
     const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: "brand new", normalizedForm: "brand new", partOfSpeech: "", generalNote: null });
-    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: term.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: term.id, surfaceForm: null, meaningInContext: null, recognition: "unknown", note: null });
 
     const response = await app.request("/api/v1/stats/activity?days=7", { headers: { cookie } });
     expect(response.status).toBe(200);

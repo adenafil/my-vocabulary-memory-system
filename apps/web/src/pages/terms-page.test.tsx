@@ -67,7 +67,7 @@ describe("terms page search", () => {
     expect(await screen.findByText("run")).toBeInTheDocument();
     expect(screen.getByText("verb")).toBeInTheDocument();
     expect(screen.getByText("Unspecified")).toBeInTheDocument();
-    expect(screen.getByText("unknown")).toBeInTheDocument();
+    expect(screen.getAllByText("unknown").length).toBeGreaterThan(0);
   });
 
   test("debounces rapid input into one search and one URL update", async () => {

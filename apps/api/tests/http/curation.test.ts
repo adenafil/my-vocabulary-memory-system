@@ -89,7 +89,7 @@ describe("curation API", () => {
     const linked = await app.request(`/api/v1/captures/${captureId}/encounters`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ termId: term.id, surfaceForm: "shelled out", recognition: null }) });
     expect(linked.status).toBe(201);
     const detail = await app.request(`/api/v1/captures/${captureId}`, { headers: { cookie } });
-    expect(await detail.json()).toMatchObject({ capture: { encounters: [{ recognition: null, surfaceForm: "shelled out", term: { canonicalForm: "Shell   Out" } }] } });
+    expect(await detail.json()).toMatchObject({ capture: { encounters: [{ recognition: "unknown", surfaceForm: "shelled out", term: { canonicalForm: "Shell   Out" } }] } });
   });
 
   test("allows the same spelling as separate terms per part of speech", async () => {

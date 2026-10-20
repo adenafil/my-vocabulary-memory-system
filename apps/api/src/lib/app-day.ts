@@ -1,0 +1,24 @@
+/**
+ * The product's calendar runs on Jakarta time. Every daily bucket — activity,
+ * review goal, same-day leakage — uses this zone so "today" means the same
+ * thing in the database and in the interface.
+ */
+export const APP_TIME_ZONE = "Asia/Jakarta";
+
+/** WIB is UTC+7 year-round (no daylight saving), so day arithmetic is a constant offset. */
+export const APP_UTC_OFFSET_MS = 7 * 60 * 60 * 1_000;
+
+export const DAY_MS = 24 * 60 * 60 * 1_000;
+
+/** The instant of the most recent 00:00 WIB. */
+export function startOfAppDay(date: Date): Date {
+  const shifted = new Date(date.getTime() + APP_UTC_OFFSET_MS);
+  return new Date(
+    Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) - APP_UTC_OFFSET_MS,
+  );
+}
+
+/** The WIB calendar date as `YYYY-MM-DD`. */
+export function toAppDateString(date: Date): string {
+  return new Date(date.getTime() + APP_UTC_OFFSET_MS).toISOString().slice(0, 10);
+}

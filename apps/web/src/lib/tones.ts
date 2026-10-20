@@ -1,4 +1,4 @@
-import type { CaptureStatus, Recognition, ReviewRecognitionFilter } from "@/types/api";
+import type { CaptureStatus, Recognition } from "@/types/api";
 
 /** Sticker tones with fixed jobs; see the direction contract in the surface brief. */
 export type Tone = "yellow" | "pink" | "lime" | "purple" | "cyan" | "red" | "paper" | "ivory";
@@ -53,7 +53,7 @@ export const captureStatusLabel: Record<CaptureStatus, string> = {
   archived: "Archived",
 };
 
-export function recognitionTone(value: Recognition | ReviewRecognitionFilter | null): Tone {
+export function recognitionTone(value: Recognition | null): Tone {
   switch (value) {
     case "unknown": return "red";
     case "familiar": return "cyan";
@@ -63,8 +63,7 @@ export function recognitionTone(value: Recognition | ReviewRecognitionFilter | n
   }
 }
 
-export const recognitionLabel: Record<Recognition | ReviewRecognitionFilter, string> = {
-  not_assessed: "Not assessed",
+export const recognitionLabel: Record<Recognition, string> = {
   unknown: "Unknown",
   familiar: "Familiar",
   uncertain: "Uncertain",

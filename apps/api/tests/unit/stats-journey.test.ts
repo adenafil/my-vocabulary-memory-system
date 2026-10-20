@@ -20,7 +20,7 @@ describe("recognition journey classification", () => {
     expect(isForgottenJourney([])).toBe(false);
   });
 
-  test("unrated encounters never influence the classification", () => {
+  test("an empty recognition sequence is never learned or forgotten", () => {
     expect(isLearnedJourney([])).toBe(false);
     expect(isForgottenJourney([])).toBe(false);
   });

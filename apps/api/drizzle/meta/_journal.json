@@ -92,6 +92,13 @@
       "when": 1792474759361,
       "tag": "0012_review_daily_goal",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1792480494818,
+      "tag": "0013_encounter_recognition_required",
+      "breakpoints": true
     }
   ]
 }

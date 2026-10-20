@@ -43,7 +43,7 @@ export function TermDetailPage() {
       </div>
       {value.term.generalNote && <p className="mt-4 max-w-3xl leading-relaxed text-muted-foreground">{value.term.generalNote}</p>}
       <div className="mt-5 rounded-xl border-2 border-ink bg-sticker-purple/15 p-3">
-        {value.recognitionSequence.length ? <RecognitionTrail sequence={value.recognitionSequence} /> : <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">No recognition rated yet — unrated encounters stay out of this journey.</p>}
+        {value.recognitionSequence.length ? <RecognitionTrail sequence={value.recognitionSequence} /> : <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">No encounters linked yet — this journey starts when the term meets a moment.</p>}
       </div>
     </header>
 

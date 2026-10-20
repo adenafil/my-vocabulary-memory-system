@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import { captures, encounters, termReviews, terms } from "../../db/schema";
 import type { NewTermReview, TermReviewRecord } from "../../db/schema";
@@ -16,8 +16,8 @@ export type ReviewWithContext = TermReviewRecord & {
 
 export type ReviewableTermSummary = {
   termId: string;
-  /** Latest encounter recognition; `null` means not assessed yet. */
-  recognition: Recognition | null;
+  /** Latest encounter recognition; every encounter is rated, unrated saves land on `unknown`. */
+  recognition: Recognition;
   lastReviewedAt: Date | null;
 };
 
@@ -42,7 +42,7 @@ export interface ReviewRepository {
   create(input: NewTermReview): Promise<TermReviewRecord>;
   listByTerm(termId: string): Promise<ReviewWithContext[]>;
   listReviewableTerms(): Promise<ReviewableTermSummary[]>;
-  randomEncounter(termId: string, recognition: Recognition | null, seed?: string): Promise<NextReviewCandidate | null>;
+  randomEncounter(termId: string, recognition: Recognition, seed?: string): Promise<NextReviewCandidate | null>;
   progressCounts(input: { dayStart: Date; dayEnd: Date; cutoff: Date }): Promise<ReviewProgressCounts>;
 }
 
@@ -97,7 +97,7 @@ export class DrizzleReviewRepository implements ReviewRepository {
     );
   }
 
-  async randomEncounter(termId: string, recognition: Recognition | null, seed?: string): Promise<NextReviewCandidate | null> {
+  async randomEncounter(termId: string, recognition: Recognition, seed?: string): Promise<NextReviewCandidate | null> {
     const trimmedSeed = seed?.trim() || undefined;
     const [row] = await this.db
       .select({
@@ -122,7 +122,7 @@ export class DrizzleReviewRepository implements ReviewRepository {
       .innerJoin(captures, eq(encounters.captureId, captures.id))
       .where(and(
         eq(encounters.termId, termId),
-        recognition === null ? isNull(encounters.recognition) : eq(encounters.recognition, recognition),
+        eq(encounters.recognition, recognition),
       ))
       .orderBy(
         ...(trimmedSeed

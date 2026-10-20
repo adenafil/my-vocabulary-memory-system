@@ -10,15 +10,14 @@ import { Sticker } from "@/components/ui/sticker";
 import { getStatsReviewHealth } from "@/features/terms/term-api";
 import { api } from "@/lib/api-client";
 import { TONE_BG, type Tone } from "@/lib/tones";
-import type { ReviewRecognitionFilter, StatsReviewHealth, UserPreferences } from "@/types/api";
+import type { Recognition, StatsReviewHealth, UserPreferences } from "@/types/api";
 
 const GOAL_MIN = 10;
 const GOAL_MAX = 300;
 
 const number = (value: number): string => value.toLocaleString();
 
-const recognitionRow: Array<{ key: ReviewRecognitionFilter; label: string; tone: Tone }> = [
-  { key: "not_assessed", label: "Not assessed", tone: "paper" },
+const recognitionRow: Array<{ key: Recognition; label: string; tone: Tone }> = [
   { key: "unknown", label: "Unknown", tone: "red" },
   { key: "familiar", label: "Familiar", tone: "cyan" },
   { key: "uncertain", label: "Uncertain", tone: "yellow" },
@@ -52,7 +51,7 @@ function RecognitionBar({ health }: { health: StatsReviewHealth }) {
         return <div key={row.key} className={`${TONE_BG[row.tone]} border-r-2 border-ink last:border-r-0`} style={{ width: `${width}%` }} title={`${row.label}: ${number(count)}`} />;
       })}
     </div>
-    <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
+    <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
       {recognitionRow.map((row) => <div key={row.key} className="flex items-center justify-between gap-2 text-xs">
         <dt className="flex min-w-0 items-center gap-1.5 text-muted-foreground"><span className={`size-2.5 shrink-0 rounded-full border border-ink ${TONE_BG[row.tone]}`} aria-hidden />{row.label}</dt>
         <dd className="font-mono font-bold">{number(health.queue.eligibleByRecognition[row.key])}</dd>

@@ -9,7 +9,7 @@ export const createReviewSchema = z.strictObject({
   note: z.string().trim().max(10_000).nullable().optional(),
 });
 
-const reviewFilterValues = [...recognitionValues, "not_assessed"] as const;
+const reviewFilterValues = recognitionValues;
 const parseRecognitionFilter = (value: unknown) => typeof value === "string"
   ? value.split(",").map((part) => part.trim()).filter(Boolean)
   : value;

@@ -453,19 +453,19 @@ describe("review page", () => {
     expect(screen.queryByRole("button", { name: /include recently reviewed terms/i })).not.toBeInTheDocument();
   });
 
-  test("requests only not-assessed terms when that filter is selected", async () => {
+  test("requests only unknown terms when that filter is selected", async () => {
     mockedNext.mockResolvedValueOnce(imageCandidate).mockResolvedValueOnce(textCandidate);
     const user = userEvent.setup();
     renderReview();
 
     await screen.findByText("shell out");
-    await user.click(within(screen.getByRole("group", { name: "Filter by latest recognition" })).getByRole("button", { name: "Not assessed" }));
+    await user.click(within(screen.getByRole("group", { name: "Filter by latest recognition" })).getByRole("button", { name: "unknown" }));
 
     await screen.findByText("hat-trick");
-    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: ["not_assessed"], excludedTermIds: ["term-1"], includeRecent: false, seed: expect.any(String) });
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: ["unknown"], excludedTermIds: ["term-1"], includeRecent: false, seed: expect.any(String) });
   });
 
-  test("labels a not-assessed encounter on the review card", async () => {
+  test("labels an encounter without a stored rating as unknown", async () => {
     mockedNext.mockResolvedValue({
       candidate: {
         term: { id: "term-1", canonicalForm: "shell out", partOfSpeech: "phrasal verb" },
@@ -476,7 +476,7 @@ describe("review page", () => {
     renderReview();
 
     await screen.findByText("shell out");
-    expect(screen.getByText("not assessed")).toBeInTheDocument();
+    expect(within(screen.getByRole("article")).getAllByText("unknown").length).toBeGreaterThan(0);
   });
 
   test("reuses one shuffle seed across cards and filters within a session", async () => {

@@ -77,7 +77,7 @@ integrationTest("initial migration enforces domain and authentication constraint
       .select()
       .from(schema.encounters)
       .where(eq(schema.encounters.id, encounterId));
-    expect(encounter?.recognition).toBeNull();
+    expect(encounter?.recognition).toBe("unknown");
 
     await db.insert(schema.sessions).values({
       id: crypto.randomUUID(),

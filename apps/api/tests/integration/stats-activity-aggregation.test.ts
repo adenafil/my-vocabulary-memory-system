@@ -5,13 +5,14 @@ import { drizzle } from "drizzle-orm/bun-sql";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
 import { fileURLToPath } from "node:url";
 import * as schema from "../../src/db/schema";
+import { DAY_MS, startOfAppDay, toAppDateString } from "../../src/lib/app-day";
 import { DrizzleStatsRepository } from "../../src/modules/stats/stats.repository";
 import { StatsService } from "../../src/modules/stats/stats.service";
 
 const testDatabaseUrl = Bun.env.TEST_DATABASE_URL;
 const integrationTest = testDatabaseUrl ? test : test.skip;
 
-integrationTest("aggregates terms and reviews into UTC activity buckets", async () => {
+integrationTest("aggregates terms and reviews into WIB activity buckets", async () => {
   if (!testDatabaseUrl) return;
   const databaseName = new URL(testDatabaseUrl).pathname.slice(1).toLocaleLowerCase("en-US");
   if (!databaseName.includes("test")) {
@@ -24,10 +25,10 @@ integrationTest("aggregates terms and reviews into UTC activity buckets", async 
   const service = new StatsService(repository);
 
   const now = new Date();
-  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 12));
-  const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1_000);
-  const todayKey = today.toISOString().slice(0, 10);
-  const yesterdayKey = yesterday.toISOString().slice(0, 10);
+  const today = startOfAppDay(now);
+  const yesterday = new Date(today.getTime() - DAY_MS);
+  const todayKey = toAppDateString(today);
+  const yesterdayKey = toAppDateString(yesterday);
 
   const ids = {
     captureYesterday: "30000000-0000-4000-8000-000000000001",

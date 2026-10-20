@@ -19,7 +19,7 @@ const health = {
     neverReviewed: 700,
     inCooldown: 97,
     eligible: 1011,
-    eligibleByRecognition: { not_assessed: 854, unknown: 151, familiar: 6, uncertain: 0, known: 0 },
+    eligibleByRecognition: { unknown: 1005, familiar: 6, uncertain: 0, known: 0 },
   },
   pace: {
     reviewsTotal: 879,
@@ -100,8 +100,7 @@ describe("stats page", () => {
     expect(screen.getByText("1,108 reviewable")).toBeInTheDocument();
     expect(screen.getByText("700")).toBeInTheDocument();
     expect(screen.getAllByText("97").length).toBeGreaterThan(0);
-    expect(screen.getByText("854")).toBeInTheDocument();
-    expect(screen.getByText("151")).toBeInTheDocument();
+    expect(screen.getAllByText("1,005").length).toBeGreaterThan(0);
   });
 
   test("prices each scenario and marks the goal", async () => {

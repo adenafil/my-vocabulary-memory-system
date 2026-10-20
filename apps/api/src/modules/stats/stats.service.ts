@@ -1,6 +1,6 @@
 import { AppError } from "../../http/errors";
 import type { recognitionValues } from "../../db/schema";
-import { DAY_MS, startOfUtcDay, toUtcDateString } from "../../lib/utc-day";
+import { DAY_MS, startOfAppDay, toAppDateString } from "../../lib/app-day";
 import { REVIEW_COOLDOWN_HOURS } from "../reviews/review.service";
 import type { StatsRepository, TermAggregate, TermEncounterExcerpt } from "./stats.repository";
 import { decodeTermCursor, encodeTermCursor } from "./term-cursor";
@@ -54,7 +54,7 @@ export type ReviewHealth = {
     neverReviewed: number;
     inCooldown: number;
     eligible: number;
-    eligibleByRecognition: Record<Recognition | "not_assessed", number>;
+    eligibleByRecognition: Record<Recognition, number>;
   };
   pace: {
     reviewsTotal: number;
@@ -278,7 +278,7 @@ export class StatsService {
   }
 
   async activity(days: 7 | 30 | 365, now = new Date()): Promise<ActivitySummary> {
-    const today = startOfUtcDay(now);
+    const today = startOfAppDay(now);
     const start = new Date(today.getTime() - (days - 1) * 24 * 60 * 60 * 1_000);
     const endExclusive = new Date(today.getTime() + 24 * 60 * 60 * 1_000);
     const counts = await this.repository.activityCounts(start, endExclusive);
@@ -290,7 +290,7 @@ export class StatsService {
     const buckets: ActivityDay[] = [];
     for (let index = 0; index < days; index += 1) {
       const date = new Date(start.getTime() + index * 24 * 60 * 60 * 1_000);
-      const key = toUtcDateString(date);
+      const key = toAppDateString(date);
       buckets.push({
         date: key,
         captures: captures.get(key) ?? 0,
@@ -310,7 +310,7 @@ export class StatsService {
       }),
       { captures: 0, curated: 0, terms: 0, encounters: 0, reviews: 0 },
     );
-    return { days, startDate: toUtcDateString(start), endDate: toUtcDateString(today), totals, buckets };
+    return { days, startDate: toAppDateString(start), endDate: toAppDateString(today), totals, buckets };
   }
 
   /**
@@ -322,7 +322,7 @@ export class StatsService {
    * `reviewable / R - 3` days. It is a model, not a measurement.
    */
   async reviewHealth(goal: number, now = new Date()): Promise<ReviewHealth> {
-    const todayStart = startOfUtcDay(now);
+    const todayStart = startOfAppDay(now);
     const start7 = new Date(todayStart.getTime() - 6 * DAY_MS);
     const start30 = new Date(todayStart.getTime() - 29 * DAY_MS);
     const cutoff = new Date(now.getTime() - REVIEW_COOLDOWN_HOURS * 60 * 60 * 1_000);

@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/bun-sql";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
 import { fileURLToPath } from "node:url";
 import * as schema from "../../src/db/schema";
+import { DAY_MS, startOfAppDay } from "../../src/lib/app-day";
 import { DrizzleEncounterRepository } from "../../src/modules/encounters/encounter.repository";
 import { DrizzleReviewRepository } from "../../src/modules/reviews/review.repository";
 import { ReviewService } from "../../src/modules/reviews/review.service";
@@ -21,7 +22,7 @@ integrationTest("aggregates the review queue, pace, spacing, and leakage", async
   const databaseName = new URL(testDatabaseUrl).pathname.slice(1).toLocaleLowerCase("en-US");
   if (!databaseName.includes("test")) throw new Error("TEST_DATABASE_URL must target a database whose name contains 'test'.");
 
-  // A fixed midday anchor keeps the 72-hour boundary and the UTC day bucket
+  // A fixed midday anchor keeps the 72-hour boundary and the WIB day bucket
   // independent of when the suite runs.
   const now = new Date();
   now.setUTCHours(12, 0, 0, 0);
@@ -87,7 +88,7 @@ integrationTest("aggregates the review queue, pace, spacing, and leakage", async
       { id: ids.repeatedTerm, canonicalForm: "repeated", normalizedForm: "repeated", partOfSpeech: "" },
     ]);
     await db.insert(schema.encounters).values([
-      { id: ids.neverEncounter, captureId: ids.capture, termId: ids.neverTerm, recognition: null, createdAt: fourDaysAgo, updatedAt: fourDaysAgo },
+      { id: ids.neverEncounter, captureId: ids.capture, termId: ids.neverTerm, recognition: "unknown", createdAt: fourDaysAgo, updatedAt: fourDaysAgo },
       { id: ids.restingEncounter, captureId: ids.capture, termId: ids.restingTerm, recognition: "unknown", createdAt: fourDaysAgo, updatedAt: fourDaysAgo },
       { id: ids.staleEncounter, captureId: ids.capture, termId: ids.staleTerm, recognition: "familiar", createdAt: fourDaysAgo, updatedAt: fourDaysAgo },
       { id: ids.repeatedEncounter, captureId: ids.capture, termId: ids.repeatedTerm, recognition: "uncertain", createdAt: fourDaysAgo, updatedAt: fourDaysAgo },
@@ -105,7 +106,7 @@ integrationTest("aggregates the review queue, pace, spacing, and leakage", async
     expect(after.queue.neverReviewed - before.queue.neverReviewed).toBe(1);
     expect(after.queue.inCooldown - before.queue.inCooldown).toBe(2);
     expect(after.queue.eligible - before.queue.eligible).toBe(2);
-    expect(after.queue.eligibleByRecognition.not_assessed - before.queue.eligibleByRecognition.not_assessed).toBe(1);
+    expect(after.queue.eligibleByRecognition.unknown - before.queue.eligibleByRecognition.unknown).toBe(1);
     expect(after.queue.eligibleByRecognition.familiar - before.queue.eligibleByRecognition.familiar).toBe(1);
 
     expect(after.spacing.termsReviewedOnce - before.spacing.termsReviewedOnce).toBe(2);
@@ -126,6 +127,81 @@ integrationTest("aggregates the review queue, pace, spacing, and leakage", async
     await client`delete from term_reviews where id in (${ids.restingReview}, ${ids.staleReview}, ${ids.repeatedReviewFirst}, ${ids.repeatedReviewSecond})`;
     await client`delete from encounters where id in (${ids.neverEncounter}, ${ids.restingEncounter}, ${ids.staleEncounter}, ${ids.repeatedEncounter})`;
     await client`delete from terms where id in (${ids.neverTerm}, ${ids.restingTerm}, ${ids.staleTerm}, ${ids.repeatedTerm})`;
+    await client`delete from captures where id = ${ids.capture}`;
+    await client.close();
+  }
+});
+
+integrationTest("counts same-day repeats on the WIB calendar instead of the UTC calendar", async () => {
+  if (!testDatabaseUrl) return;
+
+  const databaseName = new URL(testDatabaseUrl).pathname.slice(1).toLocaleLowerCase("en-US");
+  if (!databaseName.includes("test")) throw new Error("TEST_DATABASE_URL must target a database whose name contains 'test'.");
+
+  const now = new Date();
+  now.setUTCHours(12, 0, 0, 0);
+
+  const client = new SQL({ url: testDatabaseUrl, max: 1 });
+  const db = drizzle({ client, schema });
+  const stats = new StatsService(new DrizzleStatsRepository(db));
+
+  const ids = {
+    capture: crypto.randomUUID(),
+    term: crypto.randomUUID(),
+    encounter: crypto.randomUUID(),
+    firstReview: crypto.randomUUID(),
+    secondReview: crypto.randomUUID(),
+  } as const;
+
+  try {
+    await migrate(db, {
+      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
+    });
+
+    const before = await stats.reviewHealth(60, now);
+
+    // Midnight WIB is 17:00 UTC the previous day. These two reviews are on
+    // different UTC dates but on the same WIB date.
+    const wibDayStart = startOfAppDay(now).getTime() - DAY_MS;
+    const firstAt = new Date(wibDayStart + 1 * 60 * 60 * 1_000);
+    const secondAt = new Date(wibDayStart + 23 * 60 * 60 * 1_000);
+
+    await db.insert(schema.captures).values({
+      id: ids.capture,
+      kind: "image",
+      textContent: null,
+      objectKey: `captures/test/${ids.capture}/display.webp`,
+      thumbnailObjectKey: `captures/test/${ids.capture}/thumbnail.webp`,
+      mimeType: "image/webp",
+      byteSize: 100,
+      width: 100,
+      height: 50,
+      contentHash: `hash-${ids.capture}`,
+    });
+    await db.insert(schema.terms).values({
+      id: ids.term,
+      canonicalForm: "wib boundary",
+      normalizedForm: "wib boundary",
+      partOfSpeech: "",
+    });
+    await db.insert(schema.encounters).values({
+      id: ids.encounter,
+      captureId: ids.capture,
+      termId: ids.term,
+      recognition: "unknown",
+      createdAt: new Date(wibDayStart - DAY_MS),
+    });
+    await db.insert(schema.termReviews).values([
+      { id: ids.firstReview, termId: ids.term, encounterId: ids.encounter, recognition: "familiar", createdAt: firstAt },
+      { id: ids.secondReview, termId: ids.term, encounterId: ids.encounter, recognition: "known", createdAt: secondAt },
+    ]);
+
+    const after = await stats.reviewHealth(60, now);
+    expect(after.leakage.sameDayRepeats - before.leakage.sameDayRepeats).toBe(1);
+  } finally {
+    await client`delete from term_reviews where id in (${ids.firstReview}, ${ids.secondReview})`;
+    await client`delete from encounters where id = ${ids.encounter}`;
+    await client`delete from terms where id = ${ids.term}`;
     await client`delete from captures where id = ${ids.capture}`;
     await client.close();
   }

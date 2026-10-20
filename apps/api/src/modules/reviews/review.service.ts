@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { AppError } from "../../http/errors";
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
-import { DAY_MS, startOfUtcDay } from "../../lib/utc-day";
+import { DAY_MS, startOfAppDay } from "../../lib/app-day";
 import type { EncounterRepository } from "../encounters/encounter.repository";
 import type { TermRepository } from "../terms/term.repository";
 import type { NextReviewCandidate, ReviewRepository } from "./review.repository";
@@ -32,8 +32,7 @@ export type NextReviewInput = {
   seed?: string | undefined;
 };
 
-/** Filter value for encounters whose recognition was never rated. */
-export type ReviewRecognitionFilter = Recognition | "not_assessed";
+export type ReviewRecognitionFilter = Recognition;
 
 /** Deterministic shuffle key mirroring the Moments feed (`md5(seed || id)`). */
 export function reviewSeedKey(seed: string, id: string): string {
@@ -74,7 +73,7 @@ export class ReviewService {
 
   /** Today's count against the standing goal, plus a quick read on the waiting queue. */
   async progress(goal: number, now = this.now()): Promise<ReviewProgress> {
-    const dayStart = startOfUtcDay(now);
+    const dayStart = startOfAppDay(now);
     const dayEnd = new Date(dayStart.getTime() + DAY_MS);
     const counts = await this.repository.progressCounts({
       dayStart,
@@ -93,8 +92,7 @@ export class ReviewService {
     const states = await this.repository.listReviewableTerms();
     if (states.length === 0) return emptyReview("no_rated_encounters");
     const recognitions = input.recognitions?.length ? new Set<ReviewRecognitionFilter>(input.recognitions) : null;
-    const matching = states.filter(state => !recognitions
-      || (state.recognition === null ? recognitions.has("not_assessed") : recognitions.has(state.recognition)));
+    const matching = states.filter(state => !recognitions || recognitions.has(state.recognition));
     if (matching.length === 0) return emptyReview("no_matches");
 
     const excludedTermIds = new Set(input.excludedTermIds ?? []);

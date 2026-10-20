@@ -25,7 +25,7 @@ function createService(stub: Stub = {}): StatsService {
     neverReviewed: 0,
     inCooldown: 0,
     eligible: 0,
-    eligibleByRecognition: { not_assessed: 0, unknown: 0, familiar: 0, uncertain: 0, known: 0 },
+    eligibleByRecognition: { unknown: 0, familiar: 0, uncertain: 0, known: 0 },
     ...stub.queue,
   };
   const pace: ReviewPaceCounts = {
@@ -192,10 +192,10 @@ describe("review health pace, spacing, and leakage", () => {
         neverReviewed: 700,
         inCooldown: 97,
         eligible: 1011,
-        eligibleByRecognition: { not_assessed: 854, unknown: 151, familiar: 6, uncertain: 0, known: 0 },
+        eligibleByRecognition: { unknown: 1005, familiar: 6, uncertain: 0, known: 0 },
       },
     }).reviewHealth(60, NOW);
     expect(health.queue.eligible).toBe(1011);
-    expect(health.queue.eligibleByRecognition.not_assessed).toBe(854);
+    expect(health.queue.eligibleByRecognition.unknown).toBe(1005);
   });
 });

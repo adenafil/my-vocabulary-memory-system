@@ -72,9 +72,9 @@ integrationTest("builds review candidates from the latest encounter and review s
     await db.insert(schema.encounters).values([
       { id: ids.recentEncounter, captureId: ids.recentCapture, termId: ids.recentTerm, recognition: "known", createdAt: now },
       { id: ids.availableEncounter, captureId: ids.availableCapture, termId: ids.availableTerm, recognition: "familiar", createdAt: now },
-      { id: ids.availableUnratedEncounter, captureId: ids.availableCapture, termId: ids.availableTerm, recognition: null, createdAt: new Date(now.getTime() - 1_000) },
+      { id: ids.availableUnratedEncounter, captureId: ids.availableCapture, termId: ids.availableTerm, recognition: "unknown", createdAt: new Date(now.getTime() - 1_000) },
       { id: ids.oldEncounter, captureId: ids.oldCapture, termId: ids.oldTerm, recognition: "uncertain", createdAt: now },
-      { id: ids.freshEncounter, captureId: ids.freshCapture, termId: ids.freshTerm, recognition: null, createdAt: now },
+      { id: ids.freshEncounter, captureId: ids.freshCapture, termId: ids.freshTerm, recognition: "unknown", createdAt: now },
     ]);
     await db.insert(schema.termReviews).values([
       { id: ids.recentReview, termId: ids.recentTerm, encounterId: ids.recentEncounter, recognition: "known", createdAt: new Date(now.getTime() - 60 * 60 * 1_000) },
@@ -85,7 +85,7 @@ integrationTest("builds review candidates from the latest encounter and review s
     expect(states.find(state => state.termId === ids.recentTerm)).toMatchObject({ recognition: "known", lastReviewedAt: new Date(now.getTime() - 60 * 60 * 1_000) });
     expect(states.find(state => state.termId === ids.availableTerm)).toMatchObject({ recognition: "familiar", lastReviewedAt: null });
     expect(states.find(state => state.termId === ids.oldTerm)).toMatchObject({ recognition: "uncertain", lastReviewedAt: new Date(now.getTime() - 72 * 60 * 60 * 1_000) });
-    expect(states.find(state => state.termId === ids.freshTerm)).toMatchObject({ recognition: null, lastReviewedAt: null });
+    expect(states.find(state => state.termId === ids.freshTerm)).toMatchObject({ recognition: "unknown", lastReviewedAt: null });
 
     const fixtureTermIds: string[] = [ids.recentTerm, ids.availableTerm, ids.oldTerm, ids.freshTerm];
     const unrelatedTermIds = states.map(state => state.termId).filter(termId => !fixtureTermIds.includes(termId));
@@ -96,9 +96,9 @@ integrationTest("builds review candidates from the latest encounter and review s
     expect(available.candidate?.term.id).toBe(ids.availableTerm);
     expect(available.candidate?.encounter.recognition).toBe("familiar");
     expect((await service.next({ recognitions: ["uncertain"], excludedTermIds: unrelatedTermIds })).candidate?.term.id).toBe(ids.oldTerm);
-    const fresh = await service.next({ recognitions: ["not_assessed"], excludedTermIds: unrelatedTermIds });
+    const fresh = await service.next({ recognitions: ["unknown"], excludedTermIds: unrelatedTermIds });
     expect(fresh.candidate?.term.id).toBe(ids.freshTerm);
-    expect(fresh.candidate?.encounter.recognition).toBeNull();
+    expect(fresh.candidate?.encounter.recognition).toBe("unknown");
     expect((await service.next({ recognitions: ["familiar"], excludedTermIds: [ids.availableTerm, ...unrelatedTermIds] })).reason).toBe("all_seen");
   } finally {
     await db.delete(schema.termReviews).where(inArray(schema.termReviews.id, [ids.recentReview, ids.oldReview]));

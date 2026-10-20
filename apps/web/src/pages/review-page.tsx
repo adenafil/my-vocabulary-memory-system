@@ -17,11 +17,7 @@ import { emptyToNull, formatDate } from "@/lib/utils";
 import type { Recognition, ReviewNextResponse, ReviewRecognitionFilter, ReviewUnavailableReason } from "@/types/api";
 
 const ratingOptions: Recognition[] = ["unknown", "familiar", "uncertain", "known"];
-const filterOptions: ReviewRecognitionFilter[] = [...ratingOptions, "not_assessed"];
-
-function filterLabel(value: ReviewRecognitionFilter): string {
-  return value === "not_assessed" ? "Not assessed" : value;
-}
+const filterOptions: ReviewRecognitionFilter[] = ratingOptions;
 
 function parseInitial(params: URLSearchParams): ReviewRecognitionFilter[] {
   const raw = params.get("recognition");
@@ -170,7 +166,7 @@ export function ReviewPage() {
         <Link to="/stats" className="self-center font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground underline decoration-2 underline-offset-4 hover:text-foreground">Review health</Link>
       </div>}
       <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Filter by latest recognition">
-        {filterOptions.map(value => <Button key={value} variant={!selected.includes(value) ? "secondary" : value === "unknown" ? "destructive" : value === "familiar" ? "cyan" : value === "known" ? "lime" : value === "uncertain" ? "default" : "ivory"} size="sm" onClick={() => toggle(value)} aria-pressed={selected.includes(value)}>{filterLabel(value)}</Button>)}
+        {filterOptions.map(value => <Button key={value} variant={!selected.includes(value) ? "secondary" : value === "unknown" ? "destructive" : value === "familiar" ? "cyan" : value === "known" ? "lime" : "default"} size="sm" onClick={() => toggle(value)} aria-pressed={selected.includes(value)}>{value}</Button>)}
         {selected.length > 0 ? <Button variant="ghost" size="sm" onClick={() => changeFilters([])}>Clear</Button> : <Sticker tone="paper" className="self-center">All states included</Sticker>}
       </div>
     </section>

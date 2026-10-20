@@ -34,8 +34,9 @@ Encounter doesn't delete the Term.
 
 ## Encounter
 
-An Encounter records one Term found in one Capture. Deleting the Capture
-cascade-deletes its Encounters.
+An Encounter records one Term found in one Capture. Every Encounter carries a
+recognition: when the rating is skipped, the Encounter is stored as `unknown`.
+Deleting the Capture cascade-deletes its Encounters.
 
 ## Review
 
@@ -54,7 +55,7 @@ Terms already seen in the current session remain excluded.
 ## Daily review goal
 
 The Daily review goal is the standing number of Reviews the user intends to
-complete per UTC day, stored in `users.reviewDailyGoal` and editable from
+complete per WIB day (Asia/Jakarta), stored in `users.reviewDailyGoal` and editable from
 Review health. It is a target, not a streak: the Review page compares today's
 completed Reviews against it, and Review health projects what each pace would
 do to the queue. The suggested goal tracks seven-day Term inflow with headroom
@@ -69,7 +70,7 @@ into never reviewed, in cooldown, and eligible by latest recognition), the pace
 (reviews today, reviews per active day, and new-Term inflow), spacing (median
 interval between two Reviews of the same Term, delay before the first Review,
 and how many reviewed Terms were only reviewed once), and leakage (Reviews that
-repeat the same Term on the same day or within 45 minutes, plus the median
+repeat the same Term on the same WIB day or within 45 minutes, plus the median
 seconds between Reviews inside a sitting).
 
 **Queue turnaround** is a model, not a measurement: at a steady rate of `R`
@@ -82,7 +83,7 @@ with the seven-day inflow; the active-day average is reported separately.
 
 ## Recent activity
 
-Recent activity is a descriptive reflection over the last 7, 30, or 365 UTC
+Recent activity is a descriptive reflection over the last 7, 30, or 365 WIB
 calendar days, not a goal or streak. It counts added Captures by
 `uploadedAt`, curated Captures by `curatedAt`, new canonical Terms by
 `createdAt`, natural Encounters by `createdAt`, and completed Reviews by

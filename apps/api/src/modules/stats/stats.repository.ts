@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql, type AnyColumn, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { Database } from "../../db/client";
+import { APP_TIME_ZONE } from "../../lib/app-day";
 import { captures, captureSessions, encounters, termListState, termReviews, terms } from "../../db/schema";
 import { AppError } from "../../http/errors";
 import type { CaptureStatus } from "../captures/capture.repository";
@@ -49,7 +50,7 @@ export type ReviewQueueSnapshot = {
   neverReviewed: number;
   inCooldown: number;
   eligible: number;
-  eligibleByRecognition: Record<Recognition | "not_assessed", number>;
+  eligibleByRecognition: Record<Recognition, number>;
 };
 
 /** Raw review and term-inflow counts. The service turns these into per-day rates. */
@@ -312,33 +313,37 @@ export class DrizzleStatsRepository implements StatsRepository {
   }
 
   async activityCounts(start: Date, endExclusive: Date): Promise<ActivityCounts> {
-    const day = (column: SQLWrapper) => sql<string>`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD')`;
+    // Inline the zone so the SELECT and GROUP BY expressions are textually
+    // identical; two bound parameters would make Postgres treat them as
+    // different expressions.
+    const appTimeZone = sql.raw(`'${APP_TIME_ZONE}'`);
+    const day = (column: SQLWrapper) => sql<string>`to_char(${column} at time zone ${appTimeZone}, 'YYYY-MM-DD')`;
     const [captureRows, curated, termRows, encounterRows, reviewRows] = await Promise.all([
       this.db
         .select({ day: day(captures.uploadedAt).as("day"), count: sql<number>`count(*)::int` })
         .from(captures)
         .where(sql`${captures.uploadedAt} >= ${start} and ${captures.uploadedAt} < ${endExclusive}`)
-        .groupBy(sql`to_char(${captures.uploadedAt} at time zone 'UTC', 'YYYY-MM-DD')`),
+        .groupBy(day(captures.uploadedAt)),
       this.db
         .select({ day: day(captures.curatedAt).as("day"), count: sql<number>`count(*)::int` })
         .from(captures)
         .where(sql`${captures.curatedAt} is not null and ${captures.curatedAt} >= ${start} and ${captures.curatedAt} < ${endExclusive}`)
-        .groupBy(sql`to_char(${captures.curatedAt} at time zone 'UTC', 'YYYY-MM-DD')`),
+        .groupBy(day(captures.curatedAt)),
       this.db
         .select({ day: day(terms.createdAt).as("day"), count: sql<number>`count(*)::int` })
         .from(terms)
         .where(sql`${terms.createdAt} >= ${start} and ${terms.createdAt} < ${endExclusive}`)
-        .groupBy(sql`to_char(${terms.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`),
+        .groupBy(day(terms.createdAt)),
       this.db
         .select({ day: day(encounters.createdAt).as("day"), count: sql<number>`count(*)::int` })
         .from(encounters)
         .where(sql`${encounters.createdAt} >= ${start} and ${encounters.createdAt} < ${endExclusive}`)
-        .groupBy(sql`to_char(${encounters.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`),
+        .groupBy(day(encounters.createdAt)),
       this.db
         .select({ day: day(termReviews.createdAt).as("day"), count: sql<number>`count(*)::int` })
         .from(termReviews)
         .where(sql`${termReviews.createdAt} >= ${start} and ${termReviews.createdAt} < ${endExclusive}`)
-        .groupBy(sql`to_char(${termReviews.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`),
+        .groupBy(day(termReviews.createdAt)),
     ]);
     return { captures: captureRows, curated, terms: termRows, encounters: encounterRows, reviews: reviewRows };
   }
@@ -360,7 +365,6 @@ export class DrizzleStatsRepository implements StatsRepository {
       never_reviewed: number;
       in_cooldown: number;
       eligible: number;
-      eligible_not_assessed: number;
       eligible_unknown: number;
       eligible_familiar: number;
       eligible_uncertain: number;
@@ -384,7 +388,6 @@ export class DrizzleStatsRepository implements StatsRepository {
         count(*) filter (where reviewed_at is null)::int as never_reviewed,
         count(*) filter (where reviewed_at is not null and reviewed_at > ${cutoff})::int as in_cooldown,
         count(*) filter (where reviewed_at is null or reviewed_at <= ${cutoff})::int as eligible,
-        count(*) filter (where (reviewed_at is null or reviewed_at <= ${cutoff}) and recognition is null)::int as eligible_not_assessed,
         count(*) filter (where (reviewed_at is null or reviewed_at <= ${cutoff}) and recognition = 'unknown')::int as eligible_unknown,
         count(*) filter (where (reviewed_at is null or reviewed_at <= ${cutoff}) and recognition = 'familiar')::int as eligible_familiar,
         count(*) filter (where (reviewed_at is null or reviewed_at <= ${cutoff}) and recognition = 'uncertain')::int as eligible_uncertain,
@@ -397,7 +400,6 @@ export class DrizzleStatsRepository implements StatsRepository {
       inCooldown: row?.in_cooldown ?? 0,
       eligible: row?.eligible ?? 0,
       eligibleByRecognition: {
-        not_assessed: row?.eligible_not_assessed ?? 0,
         unknown: row?.eligible_unknown ?? 0,
         familiar: row?.eligible_familiar ?? 0,
         uncertain: row?.eligible_uncertain ?? 0,
@@ -419,7 +421,7 @@ export class DrizzleStatsRepository implements StatsRepository {
         count(*) filter (where created_at >= ${input.todayStart})::int as reviews_today,
         count(*) filter (where created_at >= ${input.start7})::int as reviews_7d,
         count(*) filter (where created_at >= ${input.start30})::int as reviews_30d,
-        count(distinct (created_at at time zone 'UTC')::date) filter (where created_at >= ${input.start30})::int as active_days_30d
+        count(distinct (created_at at time zone ${APP_TIME_ZONE})::date) filter (where created_at >= ${input.start30})::int as active_days_30d
       from term_reviews
     `);
     const [termRow] = await this.rawRows<{ terms_7d: number; terms_30d: number }>(sql`
@@ -489,7 +491,7 @@ export class DrizzleStatsRepository implements StatsRepository {
         from term_reviews
       ), same_day as (
         select count(*)::int as n from (
-          select row_number() over (partition by term_id, (created_at at time zone 'UTC')::date order by created_at, id) as rn
+          select row_number() over (partition by term_id, (created_at at time zone ${APP_TIME_ZONE})::date order by created_at, id) as rn
           from term_reviews
         ) ranked where rn > 1
       )
