@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { IconSticker, Sticker } from "@/components/ui/sticker";
 import { PronounceButton } from "@/features/speech/pronounce-button";
+import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { createReview, createReviewSeed, getReviewProgress, nextReviewCandidate } from "@/features/reviews/review-api";
 import { emptyToNull, formatDate } from "@/lib/utils";
@@ -181,7 +182,10 @@ export function ReviewPage() {
                 <RecognitionBadge value={item.encounter.recognition} />
               </div>
               {item.encounter.capture.kind === "text"
-                ? <div className="max-h-[70vh] overflow-y-auto border-b-2 border-ink bg-sticker-ivory p-5 text-sticker-ink"><Sticker tone="cyan">Text capture</Sticker><blockquote className="mt-3 whitespace-pre-wrap text-base leading-relaxed md:text-lg">{item.encounter.capture.textContent}</blockquote></div>
+                ? <div className="border-b-2 border-ink bg-sticker-ivory text-sticker-ink">
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-0"><Sticker tone="cyan">Text capture</Sticker><ReadAloudButton text={item.encounter.capture.textContent ?? ""} /></div>
+                  <div className="max-h-[70vh] overflow-y-auto p-5 pt-3"><blockquote className="whitespace-pre-wrap text-base leading-relaxed md:text-lg">{item.encounter.capture.textContent}</blockquote></div>
+                </div>
                 : item.encounter.capture.imageUrl ? <div className="border-b-2 border-ink bg-muted"><img src={item.encounter.capture.imageUrl} alt="" className="max-h-[70vh] w-full object-contain" /></div> : <div className="grid aspect-[16/10] place-items-center bg-muted text-muted-foreground">No image</div>}
               <div className="space-y-4 p-5">
                 {item.encounter.surfaceForm && <div className="flex min-w-0 flex-wrap items-center gap-2"><p className="min-w-0 break-words text-lg font-black">“{item.encounter.surfaceForm}”</p><PronounceButton text={item.encounter.surfaceForm} /></div>}

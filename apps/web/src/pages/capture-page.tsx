@@ -21,6 +21,7 @@ import { buildAiAnalysisPrompt, copyTextToClipboard } from "@/features/captures/
 import { OcrCropDialog, type OcrApplyMode, type OcrDialogMode } from "@/features/captures/ocr-crop-dialog";
 import { downloadImageFile, fetchCaptureImageFile, fileShareSupport, shareImageFile } from "@/features/captures/share-image";
 import { shareTextContent } from "@/features/captures/share-text";
+import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { listAllSessions } from "@/features/sessions/session-api";
 import { EncounterList } from "@/features/terms/encounter-list";
 import { TermDialog } from "@/features/terms/term-dialog";
@@ -434,7 +435,17 @@ export function CapturePage() {
         </div>}
       </div>
       {capture.kind === "text"
-        ? <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-4 py-4 lg:px-0 lg:py-6"><figure className="max-h-full w-full overflow-y-auto rounded-2xl border-2 border-sticker-ink bg-sticker-ivory p-6 text-sticker-ink shadow-hard-lg md:p-8"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-sticker-ink/60">Text capture</p><blockquote className="mt-3 whitespace-pre-wrap text-lg leading-relaxed md:text-xl">{capture.textContent}</blockquote></figure></div>
+        ? <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-4 py-4 lg:px-0 lg:py-6">
+          <figure className="flex max-h-full w-full flex-col overflow-hidden rounded-2xl border-2 border-sticker-ink bg-sticker-ivory p-6 text-sticker-ink shadow-hard-lg md:p-8">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-sticker-ink/60">Text capture</p>
+              <ReadAloudButton text={capture.textContent} />
+            </div>
+            <div className="mt-3 min-h-0 overflow-y-auto">
+              <blockquote className="whitespace-pre-wrap text-lg leading-relaxed md:text-xl">{capture.textContent}</blockquote>
+            </div>
+          </figure>
+        </div>
         : <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 py-4 lg:py-6">
           {capture.imageUrl
             ? <button type="button" className="grid w-full place-items-center cursor-zoom-in lg:w-auto" aria-label="Enlarge screenshot" onClick={openViewer}><img src={capture.imageUrl} alt="Screenshot being curated" className="max-h-[55dvh] w-full border-2 border-white/30 object-contain shadow-[10px_10px_0_rgba(255,255,255,0.08)] lg:max-h-full lg:w-auto lg:max-w-full" /></button>

@@ -911,3 +911,46 @@ describe("capture page subtitle extraction", () => {
     expect(screen.queryByRole("button", { name: /extract from screenshot/i })).not.toBeInTheDocument();
   });
 });
+
+describe("capture page read aloud", () => {
+  function stubSpeech() {
+    const speak = vi.fn();
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; rate = 0; pitch = 0; voice = null; onstart = null; onend = null; onerror = null; constructor(public text: string) {} });
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn(), pause: vi.fn(), resume: vi.fn(), speaking: false, pending: false, getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    return speak;
+  }
+
+  const textCapture = {
+    ...inbox2,
+    id: "cap-text-1",
+    kind: "text" as const,
+    textContent: "Saved passage.",
+    mimeType: null,
+    byteSize: null,
+    width: null,
+    height: null,
+    imageUrl: undefined,
+  };
+
+  test("reads a text capture aloud", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({ capture: textCapture } as never);
+    const speak = stubSpeech();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-text-1");
+
+    await user.click(await screen.findByRole("button", { name: "Read aloud" }));
+
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "Saved passage.", lang: "en-US", rate: 1 });
+  });
+
+  test("does not offer read aloud for image captures", async () => {
+    setupMocks();
+    stubSpeech();
+    renderCapture("/captures/cap-inbox-1");
+
+    await screen.findByText("What happened here?");
+    expect(screen.queryByRole("button", { name: "Read aloud" })).not.toBeInTheDocument();
+  });
+});

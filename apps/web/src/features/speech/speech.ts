@@ -11,6 +11,14 @@ const PREFERRED_EN_US_VOICE_NAMES = [
 /** Where the pronunciation picker remembers the voice the reader chose. */
 export const SPEECH_VOICE_STORAGE_KEY = "wordkeep-speech-voice";
 
+/** Reading speeds offered while a text capture is read aloud. */
+export const READ_ALOUD_RATES = [0.75, 1, 1.25, 1.5] as const;
+export type ReadAloudRate = (typeof READ_ALOUD_RATES)[number];
+export const DEFAULT_READ_ALOUD_RATE: ReadAloudRate = 1;
+
+/** Where the read-aloud control remembers its speed. */
+export const READ_ALOUD_RATE_STORAGE_KEY = "wordkeep-read-aloud-rate";
+
 /** SpeechSynthesis is missing on a few embedded browsers; feature-detect before offering it. */
 export function isSpeechSupported(): boolean {
   return typeof window !== "undefined" && Boolean(window.speechSynthesis);
@@ -32,6 +40,25 @@ export function setStoredVoiceURI(voiceURI: string | null): void {
   try {
     if (voiceURI) window.localStorage.setItem(SPEECH_VOICE_STORAGE_KEY, voiceURI);
     else window.localStorage.removeItem(SPEECH_VOICE_STORAGE_KEY);
+  } catch {
+    // The preference just won't survive a reload when storage is blocked.
+  }
+}
+
+/** Reads the saved read-aloud speed, falling back to normal speed for unknown values. */
+export function getStoredReadAloudRate(): ReadAloudRate {
+  try {
+    const stored = Number(window.localStorage.getItem(READ_ALOUD_RATE_STORAGE_KEY));
+    return READ_ALOUD_RATES.find(rate => rate === stored) ?? DEFAULT_READ_ALOUD_RATE;
+  } catch {
+    return DEFAULT_READ_ALOUD_RATE;
+  }
+}
+
+/** Remembers the read-aloud speed for the next passage. */
+export function setStoredReadAloudRate(rate: ReadAloudRate): void {
+  try {
+    window.localStorage.setItem(READ_ALOUD_RATE_STORAGE_KEY, String(rate));
   } catch {
     // The preference just won't survive a reload when storage is blocked.
   }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { getStoredVoiceURI, listEnglishVoices, pickEnglishVoice, setStoredVoiceURI, SPEECH_VOICE_STORAGE_KEY } from "./speech";
+import { getStoredReadAloudRate, getStoredVoiceURI, listEnglishVoices, pickEnglishVoice, READ_ALOUD_RATE_STORAGE_KEY, setStoredReadAloudRate, setStoredVoiceURI, SPEECH_VOICE_STORAGE_KEY } from "./speech";
 
 function voice(overrides: Partial<SpeechSynthesisVoice> & Pick<SpeechSynthesisVoice, "name" | "lang">): SpeechSynthesisVoice {
   return { default: false, localService: false, voiceURI: overrides.name, ...overrides };
@@ -104,5 +104,22 @@ describe("stored voice preference", () => {
     expect(getStoredVoiceURI()).toBeNull();
     setItem.mockRestore();
     getItem.mockRestore();
+  });
+});
+
+describe("stored read-aloud speed", () => {
+  test("defaults to normal speed", () => {
+    expect(getStoredReadAloudRate()).toBe(1);
+  });
+
+  test("round-trips a supported speed", () => {
+    setStoredReadAloudRate(1.25);
+    expect(window.localStorage.getItem(READ_ALOUD_RATE_STORAGE_KEY)).toBe("1.25");
+    expect(getStoredReadAloudRate()).toBe(1.25);
+  });
+
+  test("ignores an unsupported stored speed", () => {
+    window.localStorage.setItem(READ_ALOUD_RATE_STORAGE_KEY, "3");
+    expect(getStoredReadAloudRate()).toBe(1);
   });
 });

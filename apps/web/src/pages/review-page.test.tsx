@@ -93,6 +93,13 @@ function renderReview(client?: QueryClient) {
   return queryClient;
 }
 
+function stubSpeech() {
+  const speak = vi.fn();
+  vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; rate = 1; pitch = 0; voice = null; onstart = null; onend = null; onerror = null; constructor(public text: string) {} });
+  vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn(), pause: vi.fn(), resume: vi.fn(), speaking: false, pending: false, getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() });
+  return speak;
+}
+
 describe("review page", () => {
   test("renders the full display image without cropping", async () => {
     mockedNext.mockResolvedValue(imageCandidate);
@@ -546,5 +553,26 @@ describe("review page", () => {
 
     expect(speak).toHaveBeenCalledTimes(1);
     expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "shelled out", lang: "en-US" });
+  });
+
+  test("reads a text capture aloud on the review card", async () => {
+    mockedNext.mockResolvedValue(textCandidate);
+    const speak = stubSpeech();
+    const user = userEvent.setup();
+    renderReview();
+
+    await user.click(await screen.findByRole("button", { name: "Read aloud" }));
+
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: textCandidate.candidate.encounter.capture.textContent, lang: "en-US", rate: 1 });
+  });
+
+  test("does not offer read aloud for image captures", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    stubSpeech();
+    renderReview();
+
+    await screen.findByText("shell out");
+    expect(screen.queryByRole("button", { name: "Read aloud" })).not.toBeInTheDocument();
   });
 });
