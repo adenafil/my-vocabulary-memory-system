@@ -75,6 +75,54 @@ function buildImageAiAnalysisPrompt(capture: Capture): string {
   ].join("\n");
 }
 
+function buildImageOcrAiAnalysisPrompt(capture: Capture, ocrText: string): string {
+  const contextLines = formatContextLines(capture);
+  return [
+    "Analyze the English subtitle text below. It was extracted from the",
+    "screenshot with OCR; the screenshot itself is optional.",
+    "Explain the result in Indonesian.",
+    "",
+    "Extracted subtitle text (OCR):",
+    ocrText,
+    "",
+    "Follow these rules:",
+    "",
+    "1. Treat the extracted text as the primary transcription. If a screenshot",
+    "   is attached, use it to verify the text and correct only obvious OCR",
+    "   slips. Do not silently rewrite or complete it. Mark any unreadable or",
+    "   uncertain words.",
+    "2. Give a natural Indonesian translation, not only a word-for-word",
+    "   translation.",
+    "3. Explain the sentence structure, including fragments, ellipsis,",
+    "   implied subjects, verbs, or objects.",
+    "4. Break down important words, phrases, phrasal verbs, idioms, and",
+    "   collocations. For each useful item, provide:",
+    "   - canonical form",
+    "   - exact form shown",
+    "   - part of speech",
+    "   - meaning in this specific context",
+    "5. Explain the tone, intention, and pragmatics of the dialogue.",
+    "6. Clearly separate:",
+    "   - what the extracted text explicitly says",
+    "   - what is a reasonable contextual inference",
+    "7. Do not invent plot details, speakers, relationships, or background",
+    "   that cannot be established from the text or an attached screenshot.",
+    "8. Mention alternative interpretations when the text is ambiguous.",
+    "9. State your confidence and tell me what should be verified in a",
+    "   dictionary or another reliable source.",
+    "",
+    "Keep the explanation concise but detailed enough for a personal",
+    "vocabulary archive.",
+    "",
+    "Known source information:",
+    formatSourceLine(capture),
+    "",
+    "Existing context or notes:",
+    contextLines.length > 0 ? contextLines.join("\n\n") : "None recorded yet.",
+    "",
+  ].join("\n");
+}
+
 function buildTextAiAnalysisPrompt(capture: Capture): string {
   // The saved passage sits at the top here, so the context block skips it.
   const contextLines = formatContextLines(capture, { includeSavedText: false });
@@ -114,8 +162,10 @@ function buildTextAiAnalysisPrompt(capture: Capture): string {
   ].join("\n");
 }
 
-export function buildAiAnalysisPrompt(capture: Capture): string {
-  return capture.kind === "text" ? buildTextAiAnalysisPrompt(capture) : buildImageAiAnalysisPrompt(capture);
+export function buildAiAnalysisPrompt(capture: Capture, options: { ocrText?: string | null } = {}): string {
+  if (capture.kind === "text") return buildTextAiAnalysisPrompt(capture);
+  const ocrText = cleaned(options.ocrText);
+  return ocrText ? buildImageOcrAiAnalysisPrompt(capture, ocrText) : buildImageAiAnalysisPrompt(capture);
 }
 
 export async function copyTextToClipboard(text: string): Promise<void> {

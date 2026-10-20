@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { extractCaptureText } from "@/features/captures/capture-api";
-import { OcrCropDialog, type OcrApplyMode } from "./ocr-crop-dialog";
+import { OcrCropDialog, type OcrApplyMode, type OcrDialogMode } from "./ocr-crop-dialog";
 
 vi.mock("@/features/captures/capture-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/captures/capture-api")>();
@@ -16,15 +16,17 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderDialog(options: { existingContext?: string; onOpenChange?: (open: boolean) => void; onApply?: (text: string, mode: OcrApplyMode) => void } = {}) {
+function renderDialog(options: { existingContext?: string; mode?: OcrDialogMode; onOpenChange?: (open: boolean) => void; onApply?: (text: string, mode: OcrApplyMode) => void; onCopyPrompt?: (text: string) => Promise<boolean> } = {}) {
   return render(
     <OcrCropDialog
       open
       captureId="capture-1"
       imageUrl="https://cdn.example/display.webp"
       existingContext={options.existingContext ?? ""}
+      mode={options.mode ?? "context"}
       onOpenChange={options.onOpenChange ?? (() => {})}
       onApply={options.onApply ?? (() => {})}
+      {...(options.onCopyPrompt ? { onCopyPrompt: options.onCopyPrompt } : {})}
     />,
   );
 }
@@ -107,5 +109,36 @@ describe("OCR crop dialog", () => {
 
     await extract(user);
     expect(await screen.findByRole("alert")).toHaveTextContent(/text extraction is busy/i);
+  });
+
+  test("copies the OCR prompt without offering context actions", async () => {
+    const user = userEvent.setup();
+    const onCopyPrompt = vi.fn().mockResolvedValue(true);
+    const onOpenChange = vi.fn();
+    mockedExtract.mockResolvedValue({ text: "Isn't that swell?", psm: 7, confidence: 96 });
+    renderDialog({ mode: "prompt", onCopyPrompt, onOpenChange });
+
+    await extract(user);
+    expect(await screen.findByLabelText("Extracted subtitle text")).toHaveValue("Isn't that swell?");
+    expect(screen.queryByRole("button", { name: /fill context/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /append below/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /copy ai prompt/i }));
+    await waitFor(() => expect(onCopyPrompt).toHaveBeenCalledWith("Isn't that swell?"));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  test("keeps the OCR prompt open when copying fails", async () => {
+    const user = userEvent.setup();
+    const onCopyPrompt = vi.fn().mockResolvedValue(false);
+    const onOpenChange = vi.fn();
+    mockedExtract.mockResolvedValue({ text: "Go.", psm: 6, confidence: 92 });
+    renderDialog({ mode: "prompt", onCopyPrompt, onOpenChange });
+
+    await extract(user);
+    await user.click(await screen.findByRole("button", { name: /copy ai prompt/i }));
+    await waitFor(() => expect(onCopyPrompt).toHaveBeenCalledWith("Go."));
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(screen.getByLabelText("Extracted subtitle text")).toHaveValue("Go.");
   });
 });

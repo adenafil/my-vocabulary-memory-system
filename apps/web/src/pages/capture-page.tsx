@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, ArrowRight, CaretDown, Check, CheckCircle, Copy, FloppyDisk, ImageBroken, LinkSimple, MagicWand, NotePencil, ShareNetwork, Trash, X } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, CaretDown, Check, CheckCircle, Copy, FloppyDisk, ImageBroken, LinkSimple, MagicWand, NotePencil, Scan, ShareNetwork, Trash, X } from "@phosphor-icons/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -18,7 +18,7 @@ import { Sticker } from "@/components/ui/sticker";
 import { Textarea } from "@/components/ui/textarea";
 import { deleteCapture, getCapture, listCaptures, listSessionCaptures, setCaptureSession, uniqueCaptures, updateCapture } from "@/features/captures/capture-api";
 import { buildAiAnalysisPrompt, copyTextToClipboard } from "@/features/captures/ai-prompt";
-import { OcrCropDialog, type OcrApplyMode } from "@/features/captures/ocr-crop-dialog";
+import { OcrCropDialog, type OcrApplyMode, type OcrDialogMode } from "@/features/captures/ocr-crop-dialog";
 import { downloadImageFile, fetchCaptureImageFile, fileShareSupport, shareImageFile } from "@/features/captures/share-image";
 import { shareTextContent } from "@/features/captures/share-text";
 import { listAllSessions } from "@/features/sessions/session-api";
@@ -180,6 +180,7 @@ export function CapturePage() {
   };
   const [promptCopied, setPromptCopied] = useState(false);
   const [ocrOpen, setOcrOpen] = useState(false);
+  const [ocrMode, setOcrMode] = useState<OcrDialogMode>("context");
   const [ocrExistingContext, setOcrExistingContext] = useState("");
   const copyTimer = useRef<number | null>(null);
   useEffect(() => () => { if (copyTimer.current !== null) window.clearTimeout(copyTimer.current); }, []);
@@ -317,7 +318,12 @@ export function CapturePage() {
     }
   };
   const openSubtitleExtraction = () => {
+    setOcrMode("context");
     setOcrExistingContext(form.getValues("contextText"));
+    setOcrOpen(true);
+  };
+  const openOcrPrompt = () => {
+    setOcrMode("prompt");
     setOcrOpen(true);
   };
   const applyExtractedText = (text: string, mode: OcrApplyMode) => {
@@ -326,6 +332,17 @@ export function CapturePage() {
     form.setValue("contextText", next, { shouldDirty: true, shouldValidate: true });
     setOcrOpen(false);
     toast.success(mode === "append" ? "Extracted text appended to Context. Review it, then save." : "Extracted text added to Context. Review it, then save.");
+  };
+  const copyOcrPrompt = async (text: string) => {
+    if (!capture) return false;
+    try {
+      await copyTextToClipboard(buildAiAnalysisPrompt(capture, { ocrText: text }));
+      toast.success("AI prompt with the extracted subtitle copied. Attach the screenshot only if you want it verified.");
+      return true;
+    } catch {
+      toast.error("Could not copy the prompt. The extracted text is still here — try again.");
+      return false;
+    }
   };
   const shareImage = async () => {
     if (!capture || capture.kind !== "image" || !capture.imageUrl || sharePhase === "preparing") return;
@@ -427,11 +444,12 @@ export function CapturePage() {
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 lg:px-0">
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={() => void copyAiPrompt()} aria-live="polite">{promptCopied ? <><Check weight="bold" /> Copied</> : <><Copy weight="bold" /> Copy AI prompt</>}</Button>
+          {capture.kind === "image" && capture.imageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={openOcrPrompt}><Scan weight="bold" /> Copy AI prompt + OCR</Button>}
           {capture.kind === "image" && capture.imageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={() => void shareImage()} disabled={sharePhase === "preparing"} aria-live="polite">{sharePhase === "preparing" ? "Preparing image…" : sharePhase === "ready" ? "Tap to share" : <><ShareNetwork weight="bold" /> Share image</>}</Button>}
           {capture.kind === "text" && capture.textContent && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={() => void shareText()} disabled={textSharePending} aria-live="polite"><ShareNetwork weight="bold" /> Share text</Button>}
         </div>
         {((capture.kind === "image" && capture.imageUrl) || (capture.kind === "text" && capture.textContent))
-          ? <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60">{capture.kind === "text" ? "Share the text to your AI chat — the prompt is included" : "Share the image to your AI chat, then paste the prompt"}</p>
+          ? <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60">{capture.kind === "text" ? "Share the text to your AI chat — the prompt is included" : "Share the image for visual analysis, or use the OCR prompt without it"}</p>
           : null}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/25 px-4 py-4 font-mono text-[10px] uppercase tracking-[0.12em] text-white/70 lg:px-0 lg:pt-4"><span>{formatDate(capture.uploadedAt, { dateStyle: "medium", timeStyle: "short" })}</span><span>{form.formState.isDirty ? "Unsaved changes" : "All changes saved"}</span></div>
@@ -480,7 +498,9 @@ export function CapturePage() {
         captureId={capture.id}
         imageUrl={capture.imageUrl}
         existingContext={ocrExistingContext}
+        mode={ocrMode}
         onApply={applyExtractedText}
+        onCopyPrompt={copyOcrPrompt}
       />
     )}
   </main>;

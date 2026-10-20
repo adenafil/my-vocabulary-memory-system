@@ -859,7 +859,8 @@ nyata menunjukkan kebutuhan untuk mengubahnya.
 - Field teks dan metadata boleh kosong untuk waktu yang tidak ditentukan.
 - Pengguna mencari arti melalui AI, Google, kamus, atau sumber pilihannya sendiri.
 - Produk menyediakan pembacaan teks subtitle manual dari crop screenshot sebagai
-  bantuan mengisi Context; tidak ada OCR otomatis di latar belakang.
+  bantuan mengisi Context atau menyertakan teksnya dalam prompt AI yang disalin;
+  tidak ada OCR otomatis di latar belakang.
 - Produk tidak memproses screenshot melalui AI di latar belakang.
 - Produk tidak mengisi arti atau tag secara otomatis.
 - Satu term dapat memiliki banyak encounter.

@@ -68,6 +68,21 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).toContain("None recorded yet.");
   });
 
+  test("embeds extracted OCR text and makes the screenshot optional", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture({ contextText: "Towel and robe upstairs. Go." }), { ocrText: "  Isn't that swell?  " });
+    expect(prompt).toContain("screenshot itself is optional");
+    expect(prompt).toContain("Extracted subtitle text (OCR):\nIsn't that swell?");
+    expect(prompt).toContain("Treat the extracted text as the primary transcription");
+    expect(prompt).toContain("Towel and robe upstairs. Go.");
+    expect(prompt).not.toContain("Transcribe the exact visible English text first");
+  });
+
+  test("uses the normal image prompt when the OCR text is blank", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture(), { ocrText: "   " });
+    expect(prompt).toContain("Transcribe the exact visible English text first");
+    expect(prompt).not.toContain("Extracted subtitle text (OCR):");
+  });
+
   test("includes saved text for text captures", () => {
     const prompt = buildAiAnalysisPrompt(makeCapture({
       kind: "text",

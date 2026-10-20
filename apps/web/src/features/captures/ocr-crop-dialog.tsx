@@ -5,14 +5,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { extractCaptureText, type OcrRegion } from "@/features/captures/capture-api";
 
 export type OcrApplyMode = "fill" | "replace" | "append";
+export type OcrDialogMode = "context" | "prompt";
 
 type OcrCropDialogProps = {
   open: boolean;
   captureId: string;
   imageUrl: string;
-  existingContext: string;
+  existingContext?: string;
+  mode?: OcrDialogMode;
   onOpenChange: (open: boolean) => void;
-  onApply: (text: string, mode: OcrApplyMode) => void;
+  onApply?: (text: string, mode: OcrApplyMode) => void;
+  onCopyPrompt?: (text: string) => Promise<boolean>;
 };
 
 /** Generous subtitle band: most film subtitles sit inside the bottom quarter. */
@@ -44,12 +47,13 @@ function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
 }
 
-export function OcrCropDialog({ open, captureId, imageUrl, existingContext, onOpenChange, onApply }: OcrCropDialogProps) {
+export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "", mode = "context", onOpenChange, onApply, onCopyPrompt }: OcrCropDialogProps) {
   const [step, setStep] = useState<"crop" | "result">("crop");
   const [region, setRegion] = useState<OcrRegion>(DEFAULT_REGION);
   const [text, setText] = useState("");
   const [confidence, setConfidence] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
+  const [copying, setCopying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
@@ -63,6 +67,7 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext, onOp
     setText("");
     setConfidence(null);
     setPending(false);
+    setCopying(false);
     setError(null);
     dragRef.current = null;
   }, [open]);
@@ -159,18 +164,33 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext, onOp
     }
   };
 
-  const apply = (mode: OcrApplyMode) => {
+  const apply = (applyMode: OcrApplyMode) => {
     const value = text.trim();
-    if (!value) return;
-    onApply(value, mode);
+    if (!value || !onApply) return;
+    onApply(value, applyMode);
     onOpenChange(false);
   };
 
+  const copyPrompt = async () => {
+    const value = text.trim();
+    if (!value || !onCopyPrompt || copying) return;
+    setCopying(true);
+    setError(null);
+    try {
+      if (await onCopyPrompt(value)) onOpenChange(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not copy the prompt.");
+    } finally {
+      setCopying(false);
+    }
+  };
+
   const handleOpenChange = (next: boolean) => {
-    if (pending) return;
+    if (pending || copying) return;
     onOpenChange(next);
   };
 
+  const isPrompt = mode === "prompt";
   const hasExistingContext = existingContext.trim().length > 0;
   const dimRight = Math.max(0, 1 - region.x - region.width);
   const dimBottom = Math.max(0, 1 - region.y - region.height);
@@ -183,7 +203,9 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext, onOp
           <DialogDescription>
             {step === "crop"
               ? "Drag the box around the subtitle, resize the corners if needed, then extract. A tight crop reads better."
-              : "Fix any misread words first. Nothing is saved until you save the capture."}
+              : isPrompt
+                ? "Fix any misread words first. The text is included in the AI prompt; nothing is saved."
+                : "Fix any misread words first. Nothing is saved until you save the capture."}
           </DialogDescription>
         </DialogHeader>
 
@@ -270,8 +292,12 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext, onOp
             {error !== null && <p role="alert" className="text-sm font-semibold text-destructive">{error}</p>}
 
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button type="button" variant="ghost" onClick={() => setStep("crop")}>Adjust crop</Button>
-              {hasExistingContext ? (
+              <Button type="button" variant="ghost" onClick={() => setStep("crop")} disabled={copying}>Adjust crop</Button>
+              {isPrompt ? (
+                <Button type="button" onClick={() => void copyPrompt()} disabled={!text.trim() || copying || !onCopyPrompt}>
+                  {copying ? "Copying…" : "Copy AI prompt"}
+                </Button>
+              ) : hasExistingContext ? (
                 <>
                   <Button type="button" variant="secondary" onClick={() => apply("append")} disabled={!text.trim()}>
                     Append below

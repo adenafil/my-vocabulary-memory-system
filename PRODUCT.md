@@ -62,9 +62,9 @@ through a Pages Function proxy.
   curation queue. Capture statuses: `inbox`, `in_progress`, `curated`,
   `archived`.
 - Image captures offer a manual subtitle reader: crop the subtitle area, review
-  and edit the extracted text, then place it in Context. It never runs during
-  upload, in the background, or without confirmation, and it does not fill
-  meanings, translations, or tags.
+  and edit the extracted text, then place it in Context or include it in a
+  copied AI prompt. It never runs during upload, in the background, or without
+  confirmation, and it does not fill meanings, translations, or tags.
 - A Term is a canonical form plus part of speech; Encounters link Terms to
   Captures; recognition values are `unknown`, `familiar`, `uncertain`,
   `known`. Every Encounter carries one, and a skipped rating is stored as

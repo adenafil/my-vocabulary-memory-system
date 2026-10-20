@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { transferableAbortController } from "node:util";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { getCapture, listCaptures, listSessionCaptures, updateCapture } from "@/features/captures/capture-api";
+import { extractCaptureText, getCapture, listCaptures, listSessionCaptures, updateCapture } from "@/features/captures/capture-api";
 import { listAllSessions } from "@/features/sessions/session-api";
 import { CapturePage } from "./capture-page";
 import type { Capture } from "@/types/api";
@@ -17,7 +17,7 @@ vi.mock("react-router", async (importOriginal) => {
 
 vi.mock("@/features/captures/capture-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/captures/capture-api")>();
-  return { ...actual, getCapture: vi.fn(), listCaptures: vi.fn(), listSessionCaptures: vi.fn(), updateCapture: vi.fn() };
+  return { ...actual, getCapture: vi.fn(), listCaptures: vi.fn(), listSessionCaptures: vi.fn(), updateCapture: vi.fn(), extractCaptureText: vi.fn() };
 });
 
 vi.mock("@/features/sessions/session-api", async (importOriginal) => {
@@ -33,6 +33,7 @@ const mockedUpdate = vi.mocked(updateCapture);
 const mockedSessionList = vi.mocked(listSessionCaptures);
 const mockedInboxList = vi.mocked(listCaptures);
 const mockedSessions = vi.mocked(listAllSessions);
+const mockedExtract = vi.mocked(extractCaptureText);
 
 function makeCapture(id: string, status: Capture["status"] = "inbox"): Capture {
   return {
@@ -76,6 +77,7 @@ function setupMocks() {
   mockedNavigateHook.mockReturnValue(mockNavigate as never);
   mockedSessions.mockResolvedValue({ sessions: [] } as never);
   mockedInboxList.mockResolvedValue({ captures: [], nextCursor: null } as never);
+  mockedExtract.mockResolvedValue({ text: "Isn't that swell?", psm: 7, confidence: 96 });
   mockedGet.mockImplementation(async (id: string) => {
     const found = [inbox1, inbox2, inbox3].find(item => item.id === id) ?? inbox2;
     return { capture: found } as never;
@@ -312,7 +314,7 @@ describe("capture page session navigation", () => {
     renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
     const user = userEvent.setup();
 
-    const copyButton = await screen.findByRole("button", { name: /copy ai prompt/i });
+    const copyButton = await screen.findByRole("button", { name: /^copy ai prompt$/i });
     await user.click(copyButton);
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
@@ -324,6 +326,35 @@ describe("capture page session navigation", () => {
     await waitFor(() => {
       expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Analysis prompt copied. Attach the screenshot in your AI chat.");
     });
+  });
+
+  test("copies an AI prompt with the OCR subtitle text", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: {
+        ...inbox2,
+        contextText: "Towel and robe upstairs. Go.",
+      },
+    } as never);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(navigator.clipboard, "writeText").mockImplementation(writeText);
+    renderCapture("/captures/cap-inbox-2");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: /copy ai prompt \+ ocr/i }));
+    await user.click(await screen.findByRole("button", { name: /^extract text$/i }));
+    expect(await screen.findByLabelText("Extracted subtitle text")).toHaveValue("Isn't that swell?");
+
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: /^copy ai prompt$/i }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const copied = writeText.mock.calls[0]?.[0] as string;
+    expect(copied).toContain("Extracted subtitle text (OCR):");
+    expect(copied).toContain("Isn't that swell?");
+    expect(copied).toContain("screenshot itself is optional");
+    expect(copied).toContain("Towel and robe upstairs. Go.");
+    expect(vi.mocked(toast.success)).toHaveBeenCalledWith("AI prompt with the extracted subtitle copied. Attach the screenshot only if you want it verified.");
   });
 });
 
@@ -379,7 +410,8 @@ describe("capture page share image", () => {
     await screen.findByText("What happened here?");
     expect(screen.queryByRole("button", { name: /share image/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /share text/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /copy ai prompt/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^copy ai prompt$/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /copy ai prompt \+ ocr/i })).not.toBeInTheDocument();
   });
 
   test("hides the share action when the image is unavailable", async () => {
@@ -391,7 +423,8 @@ describe("capture page share image", () => {
 
     await screen.findByText("What happened here?");
     expect(screen.queryByRole("button", { name: /share image/i })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /copy ai prompt/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^copy ai prompt$/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /copy ai prompt \+ ocr/i })).not.toBeInTheDocument();
   });
 
   test("downloads the image when file sharing is unsupported", async () => {
