@@ -20,6 +20,18 @@ ports 80 and 443.
 Install Bun 1.4.3 at `/usr/local/bin/bun`. Do not point systemd at a Bun binary
 inside `/home`, because the unit uses `ProtectHome=true`.
 
+Install the OCR engine used by the manual subtitle reader. The English model is
+required; install the Indonesian model too if Indonesian subtitles are used:
+
+```sh
+sudo apt-get update
+sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-ind
+tesseract --version
+```
+
+The API runs OCR only on demand, with at most one process and a 15-second
+deadline, so it needs no extra worker service.
+
 ## DNS and TLS modes
 
 ### Mode A: direct origin (default)

@@ -25,9 +25,9 @@ dan menampilkan riwayat personal pengguna, termasuk kapan kata tersebut pertama
 kali ditemukan, seberapa sering kata itu muncul, dalam konteks apa saja kata
 tersebut digunakan, dan bagaimana tingkat pengenalannya berubah.
 
-Produk ini bukan kamus, bukan aplikasi OCR, dan bukan sistem pembelajaran yang
-mengkurasi materi secara otomatis. Nilai utamanya terletak pada arsip konteks
-personal, kurasi sadar oleh pengguna, dan statistik perjalanan belajar.
+Produk ini bukan kamus, bukan alat OCR otomatis, dan bukan sistem pembelajaran
+yang mengkurasi materi secara otomatis. Nilai utamanya terletak pada arsip
+konteks personal, kurasi sadar oleh pengguna, dan statistik perjalanan belajar.
 
 ## Latar belakang
 
@@ -87,7 +87,7 @@ pengguna.
 
 Hal-hal berikut tidak termasuk dalam cakupan awal:
 
-- Melakukan OCR terhadap screenshot.
+- Melakukan OCR otomatis atau di latar belakang terhadap screenshot.
 - Mengirim semua screenshot ke AI untuk diproses di latar belakang.
 - Menghasilkan arti, terjemahan, atau tag secara otomatis.
 - Menggantikan Google, AI assistant, atau kamus sebagai sumber definisi.
@@ -334,6 +334,9 @@ informasi.
 - Seluruh field kurasi bersifat opsional.
 - Pengguna dapat menyimpan perubahan parsial sebagai draft.
 - Pengguna dapat menambahkan teks konteks secara manual.
+- Untuk capture gambar, pengguna dapat memilih area subtitle pada screenshot dan
+  menjalankan pembacaan teks manual; hasilnya selalu tampil sebagai pratinjau
+  yang dapat diedit dan tidak diterapkan tanpa konfirmasi.
 - Pengguna dapat menambahkan terjemahan secara manual.
 - Pengguna dapat menambahkan catatan personal.
 - Pengguna dapat menambahkan informasi sumber jika mengetahuinya.
@@ -673,8 +676,8 @@ metadata dan object key, bukan binary image atau temporary access URL.
 - Produk menyimpan object key yang stabil di database.
 - Produk membuat temporary access URL ketika media perlu ditampilkan.
 - Temporary URL tidak disimpan sebagai data permanen.
-- Image validation dan compression merupakan bagian dari upload, bukan OCR atau
-  AI processing.
+- Image validation dan compression merupakan bagian dari upload, bukan OCR
+  otomatis atau AI processing.
 - Produk dapat membuat thumbnail untuk inbox dan timeline.
 - Original image dapat dihapus setelah turunan tervalidasi jika kebijakan
   penyimpanan memilih untuk tidak mempertahankannya.
@@ -727,11 +730,13 @@ MVP mencakup:
 - Halaman detail term dan timeline encounter.
 - Pencarian term.
 - Statistik dasar capture, term, encounter, dan recognition.
+- Pembacaan teks subtitle manual dari crop screenshot, dengan pratinjau yang
+  dapat diedit sebelum mengisi Context.
 - Pengarsipan dan penghapusan capture.
 
 MVP tidak mencakup:
 
-- OCR.
+- OCR otomatis atau ekstraksi teks di latar belakang.
 - Automatic transcription.
 - Automatic translation.
 - Automatic term extraction.
@@ -823,7 +828,7 @@ berguna.
 - Pengelompokan upload berdasarkan sesi.
 - Ekspor dan impor data.
 
-Fase ini tetap tidak memerlukan OCR atau pemrosesan AI otomatis.
+Fase ini tidak memerlukan OCR otomatis atau pemrosesan AI otomatis.
 
 ## Pertanyaan terbuka
 
@@ -853,7 +858,8 @@ nyata menunjukkan kebutuhan untuk mengubahnya.
 - Screenshot masuk ke inbox dan dikurasi secara manual.
 - Field teks dan metadata boleh kosong untuk waktu yang tidak ditentukan.
 - Pengguna mencari arti melalui AI, Google, kamus, atau sumber pilihannya sendiri.
-- Produk tidak memiliki OCR.
+- Produk menyediakan pembacaan teks subtitle manual dari crop screenshot sebagai
+  bantuan mengisi Context; tidak ada OCR otomatis di latar belakang.
 - Produk tidak memproses screenshot melalui AI di latar belakang.
 - Produk tidak mengisi arti atau tag secara otomatis.
 - Satu term dapat memiliki banyak encounter.

@@ -847,3 +847,34 @@ describe("capture page encounter forms", () => {
     expect(speak.mock.calls[1]?.[0]).toMatchObject({ text: "pat you down", lang: "en-US" });
   });
 });
+
+describe("capture page subtitle extraction", () => {
+  test("offers text extraction from the screenshot for image captures", async () => {
+    setupMocks();
+    renderCapture("/captures/cap-inbox-1");
+
+    await screen.findByText("What happened here?");
+    expect(await screen.findByRole("button", { name: /extract from screenshot/i })).toBeInTheDocument();
+  });
+
+  test("hides text extraction for text captures", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: {
+        ...inbox2,
+        id: "cap-text-1",
+        kind: "text",
+        textContent: "Saved passage.",
+        mimeType: null,
+        byteSize: null,
+        width: null,
+        height: null,
+        imageUrl: undefined,
+      },
+    } as never);
+    renderCapture("/captures/cap-text-1");
+
+    await screen.findByText("What happened here?");
+    expect(screen.queryByRole("button", { name: /extract from screenshot/i })).not.toBeInTheDocument();
+  });
+});

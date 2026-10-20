@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { captureStatusValues } from "../../db/schema";
+import { ocrLanguages } from "./ocr.service";
 
 export const captureListQuerySchema = z.strictObject({
   status: z.enum(captureStatusValues).default("inbox"),
@@ -70,4 +71,23 @@ export const captureUploadMetadataSchema = z.strictObject({
 }).refine(
   input => (input.uploadBatchId === undefined) === (input.batchPosition === undefined),
   { message: "Upload batch id and position must be provided together." },
+);
+
+const ocrRegionSchema = z.strictObject({
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  width: z.number().positive().max(1),
+  height: z.number().positive().max(1),
+});
+
+// Allow float noise in x + width while keeping the crop inside the image.
+const CROP_SUM_TOLERANCE = 1e-6;
+
+export const extractCaptureTextSchema = z.strictObject({
+  region: ocrRegionSchema,
+  lang: z.enum(ocrLanguages).default("eng"),
+}).refine(
+  input => input.region.x + input.region.width <= 1 + CROP_SUM_TOLERANCE
+    && input.region.y + input.region.height <= 1 + CROP_SUM_TOLERANCE,
+  { path: ["region"], message: "The crop region must fit inside the image." },
 );

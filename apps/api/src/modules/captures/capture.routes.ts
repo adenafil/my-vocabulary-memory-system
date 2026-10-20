@@ -5,9 +5,10 @@ import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
 import type { CaptureService } from "./capture.service";
-import { bulkDeleteCapturesSchema, captureCountsQuerySchema, captureIdSchema, captureListQuerySchema, captureUploadMetadataSchema, createTextCaptureSchema, exploreQuerySchema, setCaptureSessionSchema, updateCaptureSchema } from "./capture.schemas";
+import type { OcrService } from "./ocr.service";
+import { bulkDeleteCapturesSchema, captureCountsQuerySchema, captureIdSchema, captureListQuerySchema, captureUploadMetadataSchema, createTextCaptureSchema, exploreQuerySchema, extractCaptureTextSchema, setCaptureSessionSchema, updateCaptureSchema } from "./capture.schemas";
 
-export function createCaptureRoutes(captureService: CaptureService) {
+export function createCaptureRoutes(captureService: CaptureService, ocrService?: OcrService) {
   const routes = new Hono<{ Variables: AppVariables }>();
 
   routes.get("/explore", requireSession, zValidator("query", exploreQuerySchema, (result, context) => {
@@ -80,6 +81,28 @@ export function createCaptureRoutes(captureService: CaptureService) {
           ? undefined
           : { captureSessionId: query.captureSessionId === "none" ? null : query.captureSessionId },
       ));
+    },
+  );
+
+  routes.post(
+    "/:captureId/ocr",
+    requireSession,
+    zValidator("param", captureIdSchema, (result, context) => {
+      if (!result.success) {
+        return validationErrorResponse(result, context as unknown as Context<{ Variables: AppVariables }>);
+      }
+    }),
+    zValidator("json", extractCaptureTextSchema, (result, context) => {
+      if (!result.success) {
+        return validationErrorResponse(result, context as unknown as Context<{ Variables: AppVariables }>);
+      }
+    }),
+    async (context) => {
+      if (!ocrService) {
+        throw new AppError("OCR_UNAVAILABLE", "Text extraction is not available.", 503);
+      }
+      const input = context.req.valid("json");
+      return context.json(await ocrService.extract(context.req.valid("param").captureId, input.region, input.lang));
     },
   );
 

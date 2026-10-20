@@ -9,6 +9,7 @@ import { sessionMiddleware } from "./modules/auth/auth.middleware";
 import type { AuthService } from "./modules/auth/auth.service";
 import { createCaptureRoutes } from "./modules/captures/capture.routes";
 import type { CaptureService } from "./modules/captures/capture.service";
+import type { OcrService } from "./modules/captures/ocr.service";
 import { createHealthRoutes } from "./modules/health/health.routes";
 import type { ReadinessCheck } from "./modules/health/health.service";
 import { createTermRoutes } from "./modules/terms/term.routes";
@@ -32,6 +33,7 @@ export type AppDependencies = {
   config: AppConfig;
   authService: AuthService;
   captureService?: CaptureService;
+  ocrService?: OcrService;
   termService?: TermService;
   encounterService?: EncounterService;
   captureSessionService?: CaptureSessionService;
@@ -55,7 +57,7 @@ export function createApp(dependencies: AppDependencies) {
   app.route("/health", createHealthRoutes(dependencies.readiness));
   app.route("/api/v1/auth", createAuthRoutes(dependencies.authService, dependencies.config));
   if (dependencies.captureService) {
-    app.route("/api/v1/captures", createCaptureRoutes(dependencies.captureService));
+    app.route("/api/v1/captures", createCaptureRoutes(dependencies.captureService, dependencies.ocrService));
   }
   if (dependencies.captureService && dependencies.captureSessionService) {
     app.route("/api/v1/capture-sessions", createCaptureSessionRoutes(dependencies.captureSessionService, dependencies.captureService));

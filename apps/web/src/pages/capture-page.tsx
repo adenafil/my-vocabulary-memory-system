@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, ArrowRight, CaretDown, Check, CheckCircle, Copy, FloppyDisk, ImageBroken, LinkSimple, NotePencil, ShareNetwork, Trash, X } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, CaretDown, Check, CheckCircle, Copy, FloppyDisk, ImageBroken, LinkSimple, MagicWand, NotePencil, ShareNetwork, Trash, X } from "@phosphor-icons/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -18,6 +18,7 @@ import { Sticker } from "@/components/ui/sticker";
 import { Textarea } from "@/components/ui/textarea";
 import { deleteCapture, getCapture, listCaptures, listSessionCaptures, setCaptureSession, uniqueCaptures, updateCapture } from "@/features/captures/capture-api";
 import { buildAiAnalysisPrompt, copyTextToClipboard } from "@/features/captures/ai-prompt";
+import { OcrCropDialog, type OcrApplyMode } from "@/features/captures/ocr-crop-dialog";
 import { downloadImageFile, fetchCaptureImageFile, fileShareSupport, shareImageFile } from "@/features/captures/share-image";
 import { shareTextContent } from "@/features/captures/share-text";
 import { listAllSessions } from "@/features/sessions/session-api";
@@ -178,6 +179,8 @@ export function CapturePage() {
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   };
   const [promptCopied, setPromptCopied] = useState(false);
+  const [ocrOpen, setOcrOpen] = useState(false);
+  const [ocrExistingContext, setOcrExistingContext] = useState("");
   const copyTimer = useRef<number | null>(null);
   useEffect(() => () => { if (copyTimer.current !== null) window.clearTimeout(copyTimer.current); }, []);
   const [sharePhase, setSharePhase] = useState<"idle" | "preparing" | "ready">("idle");
@@ -313,6 +316,17 @@ export function CapturePage() {
       toast.error("Could not copy the prompt.");
     }
   };
+  const openSubtitleExtraction = () => {
+    setOcrExistingContext(form.getValues("contextText"));
+    setOcrOpen(true);
+  };
+  const applyExtractedText = (text: string, mode: OcrApplyMode) => {
+    const current = form.getValues("contextText");
+    const next = mode === "append" ? [current.trim(), text].filter(Boolean).join("\n") : text;
+    form.setValue("contextText", next, { shouldDirty: true, shouldValidate: true });
+    setOcrOpen(false);
+    toast.success(mode === "append" ? "Extracted text appended to Context. Review it, then save." : "Extracted text added to Context. Review it, then save.");
+  };
   const shareImage = async () => {
     if (!capture || capture.kind !== "image" || !capture.imageUrl || sharePhase === "preparing") return;
     const currentId = capture.id;
@@ -428,7 +442,17 @@ export function CapturePage() {
       <div className={formOpen ? "min-w-0" : "hidden"}><div className="mt-8 min-w-0 space-y-2"><HelpLabel label="session" help="Group this capture with one activity or source. Moving adopts that Session's source info; detaching keeps the current values on this capture.">Session</HelpLabel><Select value={capture.captureSessionId ?? "none"} onValueChange={value => sessionMutation.mutate(value === "none" ? null : value)} disabled={sessionMutation.isPending}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">No Session</SelectItem>{sessionsQuery.data?.sessions.map(session => <SelectItem key={session.id} value={session.id}>{session.name || session.sourceTitle || "Untitled Session"}</SelectItem>)}</SelectContent></Select><p className="min-w-0 break-words text-xs text-muted-foreground">Moving adopts the destination Session metadata. Detaching preserves the current effective source fields.</p></div>
       <form className="grid min-w-0 gap-6 py-9 sm:grid-cols-2 [&>*]:min-w-0" onSubmit={handleSave}>
         {capture.kind === "text" && <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="textContent" label="text" help="The saved passage itself. It must not be empty.">Text</HelpLabel><Textarea id="textContent" rows={6} placeholder="The passage you saved" {...form.register("textContent")} /></div>}
-        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="contextText" label="context" help="The sentence or dialogue around the term in this capture. Write what you saw or heard, in the original language.">Context</HelpLabel><Textarea id="contextText" placeholder="The sentence or surrounding dialogue" {...form.register("contextText")} /></div>
+        <div className="space-y-2 sm:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <HelpLabel htmlFor="contextText" label="context" help="The sentence or dialogue around the term in this capture. Write what you saw or heard, in the original language, or extract it from the screenshot.">Context</HelpLabel>
+            {capture.kind === "image" && capture.imageUrl && (
+              <Button type="button" variant="secondary" size="sm" onClick={openSubtitleExtraction}>
+                <MagicWand weight="bold" /> Extract from screenshot
+              </Button>
+            )}
+          </div>
+          <Textarea id="contextText" placeholder="The sentence or surrounding dialogue" {...form.register("contextText")} />
+        </div>
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="translation" label="translation" help="Your own translation of the context above. Keep it in your own words; nothing is filled in automatically.">Translation</HelpLabel><Textarea id="translation" placeholder="Your translation, in your own words" {...form.register("translation")} /></div>
         {capture.captureSessionId && <p className="min-w-0 break-words sm:col-span-2 rounded-xl border-2 border-ink bg-sticker-cyan/20 p-3 text-sm text-muted-foreground">These fields are capture-specific overrides. Blank fields inherit from <strong className="break-words">{capture.sessionName || "the Session"}</strong>.</p>}
         <div className="space-y-2"><HelpLabel htmlFor="sourceType" label="source type" help="What kind of source this is — film, series, article, book, conversation, and so on. Blank inherits the Session value.">Source type</HelpLabel><Input id="sourceType" placeholder={capture.sourceType || "Film, article, conversation…"} {...form.register("sourceType")} /></div>
@@ -449,5 +473,15 @@ export function CapturePage() {
       <div className="flex items-center justify-between gap-3 pb-2"><p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60">Pinch or + to zoom · arrows pan · 0 resets</p><Button type="button" variant="ghost" size="icon" aria-label="Close screenshot viewer" className="border-white/40 text-white hover:bg-white/10" onClick={() => setViewerOpen(false)}><X weight="bold" /></Button></div>
       <div className="grid min-h-0 flex-1 place-items-center overflow-hidden"><ZoomableImage src={capture.imageUrl} alt="Screenshot enlarged" /></div>
     </div>}
+    {capture.kind === "image" && capture.imageUrl && (
+      <OcrCropDialog
+        open={ocrOpen}
+        onOpenChange={setOcrOpen}
+        captureId={capture.id}
+        imageUrl={capture.imageUrl}
+        existingContext={ocrExistingContext}
+        onApply={applyExtractedText}
+      />
+    )}
   </main>;
 }

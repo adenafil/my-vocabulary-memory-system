@@ -7,9 +7,10 @@
 Wordkeep (*your personal language archive*) is a private, single-user
 vocabulary memory system. The current implementation provides a Bun workspace,
 a Hono API, PostgreSQL migrations, server-side session authentication, private
-Cloudflare R2 storage, Capture Sessions, capture upload and curation, terms
-and encounters, deliberate reviews, personal statistics, duplicate detection,
-data export, and an installable Vite/React PWA with a Web Share Target.
+Cloudflare R2 storage, Capture Sessions, capture upload and curation, manual
+subtitle text extraction, terms and encounters, deliberate reviews, personal
+statistics, duplicate detection, data export, and an installable Vite/React PWA
+with a Web Share Target.
 
 ## Requirements
 
@@ -18,6 +19,8 @@ You need the following software and services before you run the API:
 - Bun 1.4.3 or later.
 - PostgreSQL with a dedicated application database and non-superuser role.
 - A private Cloudflare R2 bucket with bucket-scoped credentials.
+- Tesseract OCR with English language data (`tesseract-ocr` and
+  `tesseract-ocr-eng` on Debian/Ubuntu) for the manual subtitle reader.
 
 Do not use PostgreSQL's `postgres` superuser as `DATABASE_URL`. Do not enable an
 R2 public development URL or public bucket access.
@@ -174,9 +177,9 @@ Skip only excludes it for the current session. If all matching terms are in the
 cooldown, the response explains that state and the UI can explicitly include
 recent reviews without repeating terms already seen in the session.
 
-There is no signup, OAuth, JWT, public password-reset, OCR, translation, or AI
-processing endpoint. Password recovery is available only through the
-administrative `user:reset-password` CLI command.
+There is no signup, OAuth, JWT, public password-reset, automatic OCR,
+translation, or AI processing endpoint. Password recovery is available only
+through the administrative `user:reset-password` CLI command.
 
 The capture upload endpoint accepts JPEG, PNG, or WebP input up to 20 MiB. It
 validates the file signature, limits decoded pixels, removes metadata, creates
@@ -188,6 +191,16 @@ One upload action accepts at most 200 files. The browser uploads up to three
 files concurrently through independent requests, and the upload manifest
 preserves the selected order. Run `bun run media:cleanup` from a scheduled VPS
 job to retry any R2 deletion that failed after its database transaction.
+
+`POST /api/v1/captures/:captureId/ocr` reads text from an image capture's crop.
+The JSON body is `{ "region": { "x", "y", "width", "height" } }` with
+normalized coordinates, plus an optional `lang` of `eng`, `ind`, or `eng+ind`.
+It responds with `{ "text", "psm", "confidence" }`. This is a manual assist: it
+never runs during upload or in the background, and the web UI shows an editable
+preview before filling Context. The API requires the `tesseract` CLI with the
+matching language data, runs at most one OCR process at a time with
+`OMP_THREAD_LIMIT=1`, and enforces a 15-second deadline; a busy server returns
+503.
 
 To exercise the complete image pipeline against the isolated test database and
 private R2, run the opt-in integration test:

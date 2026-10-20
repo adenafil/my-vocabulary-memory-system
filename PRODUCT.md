@@ -32,11 +32,14 @@ contexts stay findable.
 
 ## Positioning
 
-Not a dictionary, not OCR, not an automatic AI tutor. Nothing is interpreted
-for the owner: they search their own sources and write their own understanding,
-and the product holds the archive of real contexts plus the honest history of
-recognition. A neighboring product could copy the features but not the
-personal context archive or the deliberate, human-paced ritual around it.
+Not a dictionary, not an automatic OCR pipeline, not an automatic AI tutor.
+Nothing is interpreted for the owner: they search their own sources and write
+their own understanding, and the product holds the archive of real contexts
+plus the honest history of recognition. The optional subtitle reader is a
+manual transcription aid for a crop the owner selects; it never runs in the
+background or writes anything without confirmation. A neighboring product could
+copy the features but not the personal context archive or the deliberate,
+human-paced ritual around it.
 Deliberate Reviews stay separate from natural Encounters, and a skipped
 rating is stored plainly as `unknown` rather than a separate unrated state.
 
@@ -58,6 +61,10 @@ through a Pages Function proxy.
 - Capture Sessions group captures by source; the Inbox is the cross-session
   curation queue. Capture statuses: `inbox`, `in_progress`, `curated`,
   `archived`.
+- Image captures offer a manual subtitle reader: crop the subtitle area, review
+  and edit the extracted text, then place it in Context. It never runs during
+  upload, in the background, or without confirmation, and it does not fill
+  meanings, translations, or tags.
 - A Term is a canonical form plus part of speech; Encounters link Terms to
   Captures; recognition values are `unknown`, `familiar`, `uncertain`,
   `known`. Every Encounter carries one, and a skipped rating is stored as
@@ -71,7 +78,8 @@ through a Pages Function proxy.
   reviews) where inactive days are normal, zero-filled values.
 - Search spans canonical forms, surface forms, meanings, notes, and capture
   context. Export is a dated JSON archive; import does not exist yet.
-- No signup, OAuth, OCR, translation, AI processing, or public password reset;
+- No signup, OAuth, automatic OCR, translation, AI processing, or public
+  password reset;
   single owner; password recovery is an administrative CLI command.
 - Stack is fixed: Bun workspace with a Vite + React + TypeScript PWA
   (Tailwind CSS v4, Radix-based shadcn/ui-style components, TanStack Query,

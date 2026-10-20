@@ -67,3 +67,20 @@ export function uploadCapture(file: File, batch?: { id: string; position: number
 export const deleteCapture = (id: string) => api<void>(`/api/v1/captures/${id}`, { method: "DELETE" });
 export const deleteCaptures = (captureIds: string[]) => api<{ deletedCount: number }>("/api/v1/captures/bulk-delete", { method: "POST", body: JSON.stringify({ captureIds }) });
 export const setCaptureSession = (captureIds: string[], captureSessionId: string | null, sourceStrategy: "adopt_destination" | "preserve_current") => api<{ updatedCount: number }>("/api/v1/captures/session", { method: "PATCH", body: JSON.stringify({ captureIds, captureSessionId, sourceStrategy }) });
+
+export type OcrRegion = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+export type OcrExtraction = {
+  text: string;
+  psm: number;
+  confidence: number;
+};
+
+export function extractCaptureText(id: string, region: OcrRegion) {
+  return api<OcrExtraction>(`/api/v1/captures/${id}/ocr`, { method: "POST", body: JSON.stringify({ region }) });
+}

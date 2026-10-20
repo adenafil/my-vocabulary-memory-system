@@ -8,6 +8,7 @@ import { R2ObjectStorage } from "./infrastructure/storage/r2-object-storage";
 import { SharpImageProcessor } from "./infrastructure/image/sharp-image-processor";
 import { DrizzleCaptureRepository } from "./modules/captures/capture.repository";
 import { CaptureService } from "./modules/captures/capture.service";
+import { OcrService } from "./modules/captures/ocr.service";
 import { DrizzleTermRepository } from "./modules/terms/term.repository";
 import { TermService } from "./modules/terms/term.service";
 import { DrizzleEncounterRepository } from "./modules/encounters/encounter.repository";
@@ -51,6 +52,7 @@ const captureService = new CaptureService(
   captureSessionRepository,
 );
 const captureSessionService = new CaptureSessionService(captureSessionRepository, captureRepository, objectStorage);
+const ocrService = new OcrService({ repository: captureRepository, storage: objectStorage });
 const searchService = new SearchService(new DrizzleSearchRepository(database.db), objectStorage, config.R2_PRESIGNED_URL_TTL_SECONDS);
 const statsService = new StatsService(new DrizzleStatsRepository(database.db));
 const exportService = new ExportService(new DrizzleExportRepository(database.db));
@@ -65,6 +67,7 @@ const app = createApp({
   config,
   authService,
   captureService,
+  ocrService,
   termService,
   encounterService,
   captureSessionService,
