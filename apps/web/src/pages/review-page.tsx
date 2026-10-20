@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { IconSticker, Sticker } from "@/components/ui/sticker";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
-import { createReview, createReviewSeed, nextReviewCandidate } from "@/features/reviews/review-api";
+import { createReview, createReviewSeed, getReviewProgress, nextReviewCandidate } from "@/features/reviews/review-api";
 import { emptyToNull, formatDate } from "@/lib/utils";
 import type { Recognition, ReviewNextResponse, ReviewRecognitionFilter, ReviewUnavailableReason } from "@/types/api";
 
@@ -102,6 +102,7 @@ export function ReviewPage() {
     queryKey,
     queryFn: fetchCandidate,
   });
+  const progress = useQuery({ queryKey: ["review-progress"], queryFn: getReviewProgress, staleTime: 30_000 });
   const item = candidate.data?.candidate;
   useEffect(() => {
     const termId = item?.term.id ?? null;
@@ -140,6 +141,8 @@ export function ReviewPage() {
     onSuccess: async (_data, variables, context) => {
       await queryClient.invalidateQueries({ queryKey: ["stats-overview"] });
       await queryClient.invalidateQueries({ queryKey: ["stats-activity"] });
+      await queryClient.invalidateQueries({ queryKey: ["stats-review-health"] });
+      await queryClient.invalidateQueries({ queryKey: ["review-progress"] });
       toast.success("Review saved — your encounter history is untouched.");
       if (context.advanceCount === advanceCount.current) advanceReview(variables.termId);
     },
@@ -160,6 +163,12 @@ export function ReviewPage() {
     <section className="border-b-2 border-ink pb-8">
       <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em]">Meet an old friend.</h1>
       <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Guess the meaning before revealing the answer. Each term appears once per review session, and a saved review rests it for 72 hours.</p>
+      {progress.data && <div className="mt-4 flex flex-wrap gap-2" aria-label="Review progress">
+        <Sticker tone={progress.data.goalMet ? "lime" : "yellow"}>{progress.data.today.toLocaleString()} / {progress.data.goal.toLocaleString()} today</Sticker>
+        <Sticker tone="cyan">{progress.data.eligible.toLocaleString()} waiting</Sticker>
+        <Sticker tone="purple">{progress.data.neverReviewed.toLocaleString()} never reviewed</Sticker>
+        <Link to="/stats" className="self-center font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground underline decoration-2 underline-offset-4 hover:text-foreground">Review health</Link>
+      </div>}
       <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Filter by latest recognition">
         {filterOptions.map(value => <Button key={value} variant={!selected.includes(value) ? "secondary" : value === "unknown" ? "destructive" : value === "familiar" ? "cyan" : value === "known" ? "lime" : value === "uncertain" ? "default" : "ivory"} size="sm" onClick={() => toggle(value)} aria-pressed={selected.includes(value)}>{filterLabel(value)}</Button>)}
         {selected.length > 0 ? <Button variant="ghost" size="sm" onClick={() => changeFilters([])}>Clear</Button> : <Sticker tone="paper" className="self-center">All states included</Sticker>}

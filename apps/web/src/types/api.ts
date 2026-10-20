@@ -128,7 +128,6 @@ export type StatsOverview = {
   terms: { total: number };
   encounters: { total: number };
   repeatedTerms: { twice: number; thriceOrMore: number };
-  mostFrequent: Array<{ term: Pick<Term, "id" | "canonicalForm" | "normalizedForm" | "partOfSpeech">; encounterCount: number; firstSeen: string | null; lastSeen: string | null }>;
   learned: Array<{ term: Pick<Term, "id" | "canonicalForm"> }>;
   forgotten: Array<{ term: Pick<Term, "id" | "canonicalForm"> }>;
   distinctSources: { titles: number; types: number };
@@ -149,6 +148,65 @@ export type StatsActivity = {
   endDate: string;
   totals: { captures: number; curated: number; terms: number; encounters: number; reviews: number };
   buckets: StatsActivityDay[];
+};
+
+export type StatsReviewHealth = {
+  queue: {
+    reviewable: number;
+    neverReviewed: number;
+    inCooldown: number;
+    eligible: number;
+    eligibleByRecognition: Record<Recognition | "not_assessed", number>;
+  };
+  pace: {
+    reviewsTotal: number;
+    reviewsToday: number;
+    reviewsLast7Days: number;
+    reviewsLast30Days: number;
+    activeDaysLast30Days: number;
+    averagePerActiveDay: number;
+    inflowPerDay: { last7Days: number; last30Days: number };
+    goal: number;
+    goalMet: boolean;
+    progressPercent: number;
+  };
+  spacing: {
+    medianRepeatIntervalDays: number | null;
+    medianFirstReviewLatencyHours: number | null;
+    termsReviewedOnce: number;
+    termsReviewedTwiceOrMore: number;
+    neverRepeatedPercent: number | null;
+  };
+  leakage: {
+    sameDayRepeats: number;
+    sameSittingRepeats: number;
+    medianSecondsPerReview: number | null;
+  };
+  projection: {
+    current: { rate: number; turnaroundDays: number | null; backlogDaysToClear: number | null };
+    scenarios: Array<{
+      reviewsPerDay: number;
+      turnaroundDays: number;
+      backlogDaysToClear: number | null;
+      minutesPerDay: number;
+      isGoal: boolean;
+    }>;
+    suggestedDailyReviews: number;
+  };
+};
+
+export type ReviewProgress = {
+  today: number;
+  goal: number;
+  eligible: number;
+  neverReviewed: number;
+  progressPercent: number;
+  goalMet: boolean;
+};
+
+export type UserPreferences = {
+  defaultWorkspace: "sessions" | "inbox";
+  reviewDailyGoal: number;
 };
 
 export type SearchHit = {

@@ -31,11 +31,19 @@ export type NextReviewCandidate = {
   >;
 };
 
+/** Small counters for the review page header, without loading the whole queue. */
+export type ReviewProgressCounts = {
+  today: number;
+  eligible: number;
+  neverReviewed: number;
+};
+
 export interface ReviewRepository {
   create(input: NewTermReview): Promise<TermReviewRecord>;
   listByTerm(termId: string): Promise<ReviewWithContext[]>;
   listReviewableTerms(): Promise<ReviewableTermSummary[]>;
   randomEncounter(termId: string, recognition: Recognition | null, seed?: string): Promise<NextReviewCandidate | null>;
+  progressCounts(input: { dayStart: Date; dayEnd: Date; cutoff: Date }): Promise<ReviewProgressCounts>;
 }
 
 export class DrizzleReviewRepository implements ReviewRepository {
@@ -123,5 +131,31 @@ export class DrizzleReviewRepository implements ReviewRepository {
       )
       .limit(1);
     return row ?? null;
+  }
+
+  async progressCounts(input: { dayStart: Date; dayEnd: Date; cutoff: Date }): Promise<ReviewProgressCounts> {
+    const [row] = await this.db.execute(sql`
+      with latest as (
+        select distinct on (term_id) term_id
+        from encounters
+        order by term_id, created_at desc, id desc
+      ), last_review as (
+        select distinct on (term_id) term_id, created_at
+        from term_reviews
+        order by term_id, created_at desc, id desc
+      )
+      select
+        (select count(*) from term_reviews
+          where created_at >= ${input.dayStart} and created_at < ${input.dayEnd})::int as today,
+        count(*) filter (where lr.created_at is null or lr.created_at <= ${input.cutoff})::int as eligible,
+        count(*) filter (where lr.created_at is null)::int as never_reviewed
+      from latest l
+      left join last_review lr using (term_id)
+    `) as Array<{ today: number; eligible: number; never_reviewed: number }>;
+    return {
+      today: row?.today ?? 0,
+      eligible: row?.eligible ?? 0,
+      neverReviewed: row?.never_reviewed ?? 0,
+    };
   }
 }

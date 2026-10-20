@@ -1,14 +1,27 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
+import { DEFAULT_REVIEW_DAILY_GOAL } from "../../db/schema";
 import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
+import type { PreferenceRepository } from "../preferences/preference.repository";
 import { termIdSchema } from "../terms/term.schemas";
 import { createReviewSchema, nextReviewQuerySchema, nextReviewRequestSchema } from "./review.schemas";
 import type { ReviewService } from "./review.service";
 
-export function createReviewRoutes(service: ReviewService) {
+export function createReviewRoutes(service: ReviewService, preferences?: PreferenceRepository) {
   const routes = new Hono<{ Variables: AppVariables }>();
+
+  routes.get(
+    "/reviews/progress",
+    requireSession,
+    async (context) => {
+      const goal = preferences
+        ? (await preferences.get(context.get("user")!.id)).reviewDailyGoal
+        : DEFAULT_REVIEW_DAILY_GOAL;
+      return context.json(await service.progress(goal));
+    },
+  );
 
   routes.get(
     "/reviews/next",

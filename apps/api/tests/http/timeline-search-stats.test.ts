@@ -9,7 +9,7 @@ import { StaticReadinessCheck } from "../../src/modules/health/health.service";
 import { SearchService } from "../../src/modules/search/search.service";
 import type { SearchHit, SearchRepository } from "../../src/modules/search/search.repository";
 import { StatsService } from "../../src/modules/stats/stats.service";
-import type { RatedEncounter, StatsRepository, TermAggregate, TermEncounterExcerpt, TermPageRow } from "../../src/modules/stats/stats.repository";
+import type { RatedEncounter, ReviewLeakageStats, ReviewPaceCounts, ReviewQueueSnapshot, ReviewSpacingStats, StatsRepository, TermAggregate, TermEncounterExcerpt, TermPageRow } from "../../src/modules/stats/stats.repository";
 import type { TermRecord } from "../../src/modules/terms/term.repository";
 import { TermService } from "../../src/modules/terms/term.service";
 import { FakeAuthRepository } from "../helpers/fake-auth-repository";
@@ -200,6 +200,45 @@ class FakeStatsRepository implements StatsRepository {
     const toList = (counts: Map<string, number>) => [...counts.entries()].map(([day, count]) => ({ day, count }));
     return { captures: toList(captures), curated: toList(curated), terms: toList(termBuckets), encounters: toList(encounterBuckets), reviews: toList(reviewBuckets) };
   }
+  async reviewQueueSnapshot(): Promise<ReviewQueueSnapshot> {
+    const latest = new Map<string, { recognition: "unknown" | "familiar" | "uncertain" | "known" | null; at: number; id: string }>();
+    for (const encounter of this.encounters.encounters.values()) {
+      const previous = latest.get(encounter.termId);
+      if (!previous || encounter.createdAt.getTime() > previous.at || (encounter.createdAt.getTime() === previous.at && encounter.id > previous.id)) {
+        latest.set(encounter.termId, { recognition: encounter.recognition, at: encounter.createdAt.getTime(), id: encounter.id });
+      }
+    }
+    const eligibleByRecognition: ReviewQueueSnapshot["eligibleByRecognition"] = { not_assessed: 0, unknown: 0, familiar: 0, uncertain: 0, known: 0 };
+    for (const row of latest.values()) {
+      if (row.recognition === null) eligibleByRecognition.not_assessed += 1;
+      else eligibleByRecognition[row.recognition] += 1;
+    }
+    return {
+      reviewable: latest.size,
+      neverReviewed: latest.size,
+      inCooldown: 0,
+      eligible: latest.size,
+      eligibleByRecognition,
+    };
+  }
+  async reviewPace(input: { todayStart: Date; start7: Date; start30: Date }): Promise<ReviewPaceCounts> {
+    const since = (from: Date) => this.reviews.filter((date) => date >= from);
+    return {
+      reviewsTotal: this.reviews.length,
+      reviewsToday: since(input.todayStart).length,
+      reviewsLast7Days: since(input.start7).length,
+      reviewsLast30Days: since(input.start30).length,
+      activeDaysLast30Days: new Set(since(input.start30).map((date) => date.toISOString().slice(0, 10))).size,
+      termsLast7Days: [...this.terms.terms.values()].filter((term) => term.createdAt >= input.start7).length,
+      termsLast30Days: [...this.terms.terms.values()].filter((term) => term.createdAt >= input.start30).length,
+    };
+  }
+  async reviewSpacing(): Promise<ReviewSpacingStats> {
+    return { medianRepeatIntervalDays: null, medianFirstReviewLatencyHours: null, termsReviewedOnce: 0, termsReviewedTwiceOrMore: 0 };
+  }
+  async reviewLeakage(): Promise<ReviewLeakageStats> {
+    return { sameDayRepeats: 0, sameSittingRepeats: 0, medianSecondsPerReview: null };
+  }
 }
 
 const authRepository = new FakeAuthRepository();
@@ -244,8 +283,41 @@ describe("timeline, search, and stats API", () => {
     expect((await app.request(`/api/v1/terms/${crypto.randomUUID()}`)).status).toBe(401);
     expect((await app.request("/api/v1/search?query=shell")).status).toBe(401);
     expect((await app.request("/api/v1/stats/overview")).status).toBe(401);
+    expect((await app.request("/api/v1/stats/review-health")).status).toBe(401);
     expect((await app.request("/api/v1/stats/terms")).status).toBe(401);
     expect((await app.request("/api/v1/stats/activity")).status).toBe(401);
+  });
+
+  test("describes the review queue, pace, spacing, leakage, and projection", async () => {
+    const fresh = await terms.create({ id: crypto.randomUUID(), canonicalForm: "run into", normalizedForm: "run into", partOfSpeech: "", generalNote: null });
+    const resting = await terms.create({ id: crypto.randomUUID(), canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: "verb", generalNote: null });
+    const first = await seedCapture("curated");
+    const second = await seedCapture("curated");
+    await encounters.create({ id: crypto.randomUUID(), captureId: first.id, termId: fresh.id, surfaceForm: null, meaningInContext: null, recognition: null, note: null });
+    await encounters.create({ id: crypto.randomUUID(), captureId: second.id, termId: resting.id, surfaceForm: null, meaningInContext: null, recognition: "unknown", note: null });
+    statsRepository.reviews.push(new Date());
+
+    const response = await app.request("/api/v1/stats/review-health", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as {
+      queue: { reviewable: number; neverReviewed: number; eligible: number; inCooldown: number };
+      pace: { reviewsToday: number; goal: number; goalMet: boolean; progressPercent: number; averagePerActiveDay: number; inflowPerDay: { last7Days: number } };
+      spacing: { termsReviewedOnce: number; neverRepeatedPercent: number | null };
+      leakage: { sameDayRepeats: number; sameSittingRepeats: number };
+      projection: { current: { rate: number; turnaroundDays: number | null }; scenarios: Array<{ reviewsPerDay: number; isGoal: boolean }>; suggestedDailyReviews: number };
+    };
+    expect(body.queue.reviewable).toBe(2);
+    expect(body.queue.eligible).toBe(2);
+    expect(body.queue.inCooldown).toBe(0);
+    expect(body.pace.goal).toBe(60);
+    expect(body.pace.goalMet).toBe(false);
+    expect(body.pace.progressPercent).toBe(2);
+    expect(body.spacing.termsReviewedOnce).toBeGreaterThanOrEqual(0);
+    expect(body.leakage.sameDayRepeats).toBe(0);
+    expect(body.projection.scenarios.some((scenario) => scenario.isGoal)).toBe(true);
+    expect(body.projection.suggestedDailyReviews).toBeGreaterThanOrEqual(30);
+    expect(body.projection.suggestedDailyReviews).toBeLessThanOrEqual(120);
+    expect(body.pace.inflowPerDay.last7Days).toBeGreaterThan(0);
   });
 
   test("counts captures by status", async () => {
@@ -322,7 +394,6 @@ describe("timeline, search, and stats API", () => {
       terms: { total: number };
       encounters: { total: number };
       repeatedTerms: { twice: number; thriceOrMore: number };
-      mostFrequent: Array<{ term: { canonicalForm: string; partOfSpeech: string }; encounterCount: number }>;
       learned: Array<{ term: { canonicalForm: string } }>;
       forgotten: Array<{ term: { canonicalForm: string } }>;
       distinctSources: { titles: number; types: number };
@@ -331,9 +402,7 @@ describe("timeline, search, and stats API", () => {
     expect(body.terms).toEqual({ total: 2 });
     expect(body.encounters).toEqual({ total: 4 });
     expect(body.repeatedTerms).toEqual({ twice: 2, thriceOrMore: 0 });
-    expect(body.mostFrequent).toHaveLength(2);
-    expect(body.mostFrequent).toContainEqual(expect.objectContaining({ term: expect.objectContaining({ canonicalForm: "shell out", partOfSpeech: "verb" }) }));
-    expect(body.mostFrequent).toContainEqual(expect.objectContaining({ term: expect.objectContaining({ canonicalForm: "run into", partOfSpeech: "" }) }));
+    expect(body).not.toHaveProperty("mostFrequent");
     expect(body.learned).toMatchObject([{ term: { canonicalForm: "shell out" } }]);
     expect(body.forgotten).toMatchObject([{ term: { canonicalForm: "run into" } }]);
     expect(body.distinctSources).toEqual({ titles: 2, types: 2 });

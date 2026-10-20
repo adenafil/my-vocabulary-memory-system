@@ -62,9 +62,9 @@ export function createApp(dependencies: AppDependencies) {
     app.route("/api/v1/capture-upload-batches", createUploadBatchRoutes(dependencies.captureSessionService));
   }
   if (dependencies.preferenceRepository) app.route("/api/v1/me/preferences", createPreferenceRoutes(dependencies.preferenceRepository));
-  if (dependencies.statsService) app.route("/api/v1/stats", createStatsRoutes(dependencies.statsService));
+  if (dependencies.statsService) app.route("/api/v1/stats", createStatsRoutes(dependencies.statsService, dependencies.preferenceRepository));
   if (dependencies.exportService) app.route("/api/v1/export", createExportRoutes(dependencies.exportService));
-  if (dependencies.reviewService) app.route("/api/v1", createReviewRoutes(dependencies.reviewService));
+  if (dependencies.reviewService) app.route("/api/v1", createReviewRoutes(dependencies.reviewService, dependencies.preferenceRepository));
   if (dependencies.searchService) app.route("/api/v1/search", createSearchRoutes(dependencies.searchService));
   if (dependencies.termService) app.route("/api/v1/terms", createTermRoutes(dependencies.termService));
   if (dependencies.encounterService) {

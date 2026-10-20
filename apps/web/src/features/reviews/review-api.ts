@@ -1,5 +1,5 @@
 import { api } from "@/lib/api-client";
-import type { Recognition, ReviewNextResponse, ReviewRecognitionFilter, TermReview } from "@/types/api";
+import type { Recognition, ReviewNextResponse, ReviewProgress, ReviewRecognitionFilter, TermReview } from "@/types/api";
 
 export type NextReviewOptions = {
   recognitions: ReviewRecognitionFilter[];
@@ -32,4 +32,8 @@ export function createReview(termId: string, input: { encounterId?: string | nul
 
 export function listTermReviews(termId: string) {
   return api<{ reviews: TermReview[] }>(`/api/v1/terms/${termId}/reviews`);
+}
+
+export function getReviewProgress() {
+  return api<ReviewProgress>("/api/v1/reviews/progress");
 }

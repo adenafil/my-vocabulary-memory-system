@@ -14,6 +14,7 @@ vi.mock("@/features/reviews/review-api", async (importOriginal) => {
     ...actual,
     nextReviewCandidate: vi.fn(),
     createReview: vi.fn(),
+    getReviewProgress: vi.fn(async () => ({ today: 12, goal: 60, eligible: 1011, neverReviewed: 700, progressPercent: 20, goalMet: false })),
   };
 });
 

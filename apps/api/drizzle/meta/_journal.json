@@ -85,6 +85,13 @@
       "when": 1790230000000,
       "tag": "0011_term_list_revision_statement_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1792474759361,
+      "tag": "0012_review_daily_goal",
+      "breakpoints": true
     }
   ]
 }

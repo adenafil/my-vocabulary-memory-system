@@ -1,4 +1,4 @@
-import { ChartBar, DownloadSimple, Eye, Brain, Warning } from "@phosphor-icons/react";
+import { ChartBar, DownloadSimple, Brain, Warning } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -10,9 +10,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
 import { getStatsOverview } from "@/features/terms/term-api";
 import { ActivitySection } from "@/features/stats/activity-section";
+import { ReviewHealthSection } from "@/features/stats/review-health-section";
 import { ApiError } from "@/lib/api-client";
 import { TONE_BG, type Tone } from "@/lib/tones";
-import { formatDate } from "@/lib/utils";
 
 function StatCard({ label, value, hint, tone = "paper", sticker = "yellow" }: { label: string; value: string; hint?: string; tone?: Tone; sticker?: Tone }) {
   return <div className={`relative flex min-h-44 flex-col justify-between rounded-2xl border-2 border-ink p-5 pt-7 shadow-hard ${TONE_BG[tone]} ${tone === "paper" ? "" : "text-sticker-ink"}`}>
@@ -63,15 +63,9 @@ export function StatsPage() {
 
     <ActivitySection />
 
+    <ReviewHealthSection />
+
     <section className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-2">
-      <div>
-        <h2 className="flex items-center gap-2 text-2xl font-black"><Eye weight="bold" /> Most frequent</h2>
-        {value.mostFrequent.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No encounters yet.</p>
-          : <div className="mt-4 divide-y-2 divide-border border-y-2 border-border">{value.mostFrequent.map(item => <Link key={item.term.id} to={`/terms/${item.term.id}`} className="flex items-center justify-between gap-4 py-4 hover:bg-secondary/40">
-            <div className="min-w-0"><div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><p className="min-w-0 break-words line-clamp-2 font-bold">{item.term.canonicalForm}</p><Badge variant={item.term.partOfSpeech ? "secondary" : "outline"}>{item.term.partOfSpeech || "Unspecified"}</Badge></div><p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Last {item.lastSeen ? formatDate(item.lastSeen, { dateStyle: "medium" }) : "—"}</p></div>
-            <Badge className="shrink-0">{item.encounterCount}×</Badge>
-          </Link>)}</div>}
-      </div>
       <div className="space-y-8">
         <div>
           <h2 className="flex items-center gap-2 text-2xl font-black"><Brain weight="bold" /> Learned <span className="font-mono text-xs font-bold uppercase text-muted-foreground">unknown → known</span></h2>
@@ -83,6 +77,8 @@ export function StatsPage() {
           {value.forgotten.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No slipping terms. Revisit any term to keep its contexts fresh.</p>
             : <><div className="mt-4 flex flex-wrap gap-2">{value.forgotten.map(item => <Link key={item.term.id} to={`/terms/${item.term.id}`}><Badge variant="outline" className="px-3 py-1.5">{item.term.canonicalForm}</Badge></Link>)}</div><Button asChild variant="secondary" size="sm" className="mt-4"><Link to="/review?recognition=familiar,uncertain,unknown">Review shaky terms</Link></Button></>}
         </div>
+      </div>
+      <div className="space-y-8">
         <div className="flex items-center gap-2 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-4 text-sm text-muted-foreground"><ChartBar weight="bold" className="shrink-0" /> Deleting a capture updates every number here automatically.</div>
         <div className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
           <h2 className="flex items-center gap-2 text-2xl font-black"><DownloadSimple weight="bold" /> Your data</h2>

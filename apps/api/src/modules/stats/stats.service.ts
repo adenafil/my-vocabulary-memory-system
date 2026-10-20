@@ -1,5 +1,7 @@
 import { AppError } from "../../http/errors";
 import type { recognitionValues } from "../../db/schema";
+import { DAY_MS, startOfUtcDay, toUtcDateString } from "../../lib/utc-day";
+import { REVIEW_COOLDOWN_HOURS } from "../reviews/review.service";
 import type { StatsRepository, TermAggregate, TermEncounterExcerpt } from "./stats.repository";
 import { decodeTermCursor, encodeTermCursor } from "./term-cursor";
 
@@ -28,20 +30,77 @@ export type ActivitySummary = {
   buckets: ActivityDay[];
 };
 
-export function startOfUtcDay(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-}
-
-export function toUtcDateString(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
 export function isLearnedJourney(sequence: readonly Recognition[]): boolean {
   return sequence.length > 0 && sequence[0] === "unknown" && sequence.at(-1) === "known";
 }
 
 export function isForgottenJourney(sequence: readonly Recognition[]): boolean {
   return sequence.length > 0 && sequence.includes("known") && sequence.at(-1) !== "known";
+}
+
+/** Days a saved review keeps its term out of the queue, derived from the review cooldown. */
+const COOLDOWN_DAYS = REVIEW_COOLDOWN_HOURS / 24;
+/** A review less than this long after a sitting's previous review counts as the same sitting. */
+export const SITTING_GAP_MINUTES = 45;
+/** A goal this much above the daily inflow drains the backlog while keeping the queue healthy. */
+const GOAL_INFLOW_MULTIPLIER = 1.3;
+/** Planning cost per card. Deliberately slower than the observed firehose pace. */
+export const PLANNING_SECONDS_PER_REVIEW = 40;
+const SCENARIO_RATES = [60, 90, 120] as const;
+
+export type ReviewHealth = {
+  queue: {
+    reviewable: number;
+    neverReviewed: number;
+    inCooldown: number;
+    eligible: number;
+    eligibleByRecognition: Record<Recognition | "not_assessed", number>;
+  };
+  pace: {
+    reviewsTotal: number;
+    reviewsToday: number;
+    reviewsLast7Days: number;
+    reviewsLast30Days: number;
+    activeDaysLast30Days: number;
+    averagePerActiveDay: number;
+    inflowPerDay: { last7Days: number; last30Days: number };
+    goal: number;
+    goalMet: boolean;
+    progressPercent: number;
+  };
+  spacing: {
+    medianRepeatIntervalDays: number | null;
+    medianFirstReviewLatencyHours: number | null;
+    termsReviewedOnce: number;
+    termsReviewedTwiceOrMore: number;
+    neverRepeatedPercent: number | null;
+  };
+  leakage: {
+    sameDayRepeats: number;
+    sameSittingRepeats: number;
+    medianSecondsPerReview: number | null;
+  };
+  projection: {
+    current: {
+      rate: number;
+      turnaroundDays: number | null;
+      backlogDaysToClear: number | null;
+    };
+    scenarios: Array<{
+      reviewsPerDay: number;
+      turnaroundDays: number;
+      backlogDaysToClear: number | null;
+      minutesPerDay: number;
+      isGoal: boolean;
+    }>;
+    suggestedDailyReviews: number;
+  };
+};
+
+const round1 = (value: number): number => Math.round(value * 10) / 10;
+
+function clamp(value: number, minimum: number, maximum: number): number {
+  return Math.min(maximum, Math.max(minimum, value));
 }
 
 export class StatsService {
@@ -68,10 +127,6 @@ export class StatsService {
     ]);
     const sequences = await this.sequences();
     const total = Object.values(byStatus).reduce((sum, count) => sum + count, 0);
-    const mostFrequent = [...aggregates]
-      .filter((row) => row.encounterCount > 0)
-      .sort((a, b) => b.encounterCount - a.encounterCount || a.canonicalForm.localeCompare(b.canonicalForm) || a.termId.localeCompare(b.termId))
-      .slice(0, 10);
     const learned = aggregates.filter((row) => isLearnedJourney(sequences.get(row.termId) ?? []));
     const forgotten = aggregates.filter((row) => isForgottenJourney(sequences.get(row.termId) ?? []));
     return {
@@ -82,12 +137,6 @@ export class StatsService {
         twice: aggregates.filter((row) => row.encounterCount === 2).length,
         thriceOrMore: aggregates.filter((row) => row.encounterCount >= 3).length,
       },
-      mostFrequent: mostFrequent.map((row) => ({
-        term: { id: row.termId, canonicalForm: row.canonicalForm, normalizedForm: row.normalizedForm, partOfSpeech: row.partOfSpeech },
-        encounterCount: row.encounterCount,
-        firstSeen: row.firstSeen,
-        lastSeen: row.lastSeen,
-      })),
       learned: learned.map((row) => ({ term: { id: row.termId, canonicalForm: row.canonicalForm } })),
       forgotten: forgotten.map((row) => ({ term: { id: row.termId, canonicalForm: row.canonicalForm } })),
       distinctSources,
@@ -262,5 +311,89 @@ export class StatsService {
       { captures: 0, curated: 0, terms: 0, encounters: 0, reviews: 0 },
     );
     return { days, startDate: toUtcDateString(start), endDate: toUtcDateString(today), totals, buckets };
+  }
+
+  /**
+   * Descriptive review health: what is waiting, how fast it is moving, how far
+   * apart repeats land, and how much effort repeats the same term.
+   *
+   * `turnaroundDays` follows from the cooldown: at a steady rate of R reviews a
+   * day, roughly 3R terms are resting, so the queue cycles in
+   * `reviewable / R - 3` days. It is a model, not a measurement.
+   */
+  async reviewHealth(goal: number, now = new Date()): Promise<ReviewHealth> {
+    const todayStart = startOfUtcDay(now);
+    const start7 = new Date(todayStart.getTime() - 6 * DAY_MS);
+    const start30 = new Date(todayStart.getTime() - 29 * DAY_MS);
+    const cutoff = new Date(now.getTime() - REVIEW_COOLDOWN_HOURS * 60 * 60 * 1_000);
+
+    const [queue, pace, spacing, leakage] = await Promise.all([
+      this.repository.reviewQueueSnapshot(cutoff),
+      this.repository.reviewPace({ todayStart, start7, start30 }),
+      this.repository.reviewSpacing(),
+      this.repository.reviewLeakage(SITTING_GAP_MINUTES),
+    ]);
+
+    const averagePerActiveDay = pace.activeDaysLast30Days > 0
+      ? pace.reviewsLast30Days / pace.activeDaysLast30Days
+      : 0;
+    // Projections compare against calendar-day inflow, so the current rate must
+    // be a calendar-day rate too. The active-day average stays descriptive only.
+    const currentRate = round1(pace.reviewsLast7Days / 7);
+    const inflowPerDay = {
+      last7Days: pace.termsLast7Days / 7,
+      last30Days: pace.termsLast30Days / 30,
+    };
+
+    const turnaroundDays = (rate: number): number | null => rate > 0
+      ? Math.max(0, round1(queue.reviewable / rate - COOLDOWN_DAYS))
+      : null;
+    const backlogDaysToClear = (rate: number): number | null => rate > inflowPerDay.last7Days
+      ? round1(queue.neverReviewed / (rate - inflowPerDay.last7Days))
+      : null;
+
+    const rates = [...new Set<number>([...SCENARIO_RATES, Math.round(goal)])].sort((left, right) => left - right);
+    const scenarios = rates.map((reviewsPerDay) => ({
+      reviewsPerDay,
+      turnaroundDays: turnaroundDays(reviewsPerDay) ?? 0,
+      backlogDaysToClear: backlogDaysToClear(reviewsPerDay),
+      minutesPerDay: Math.round((reviewsPerDay * PLANNING_SECONDS_PER_REVIEW) / 60),
+      isGoal: reviewsPerDay === Math.round(goal),
+    }));
+
+    const reviewedTerms = spacing.termsReviewedOnce + spacing.termsReviewedTwiceOrMore;
+    return {
+      queue,
+      pace: {
+        ...pace,
+        averagePerActiveDay: round1(averagePerActiveDay),
+        inflowPerDay: {
+          last7Days: round1(inflowPerDay.last7Days),
+          last30Days: round1(inflowPerDay.last30Days),
+        },
+        goal,
+        goalMet: goal > 0 && pace.reviewsToday >= goal,
+        progressPercent: goal > 0 ? Math.min(100, Math.round((pace.reviewsToday / goal) * 100)) : 0,
+      },
+      spacing: {
+        ...spacing,
+        medianRepeatIntervalDays: spacing.medianRepeatIntervalDays === null ? null : round1(spacing.medianRepeatIntervalDays),
+        medianFirstReviewLatencyHours: spacing.medianFirstReviewLatencyHours === null ? null : round1(spacing.medianFirstReviewLatencyHours),
+        neverRepeatedPercent: reviewedTerms > 0 ? round1((spacing.termsReviewedOnce / reviewedTerms) * 100) : null,
+      },
+      leakage: {
+        ...leakage,
+        medianSecondsPerReview: leakage.medianSecondsPerReview === null ? null : Math.round(leakage.medianSecondsPerReview),
+      },
+      projection: {
+        current: {
+          rate: currentRate,
+          turnaroundDays: turnaroundDays(currentRate),
+          backlogDaysToClear: backlogDaysToClear(currentRate),
+        },
+        scenarios,
+        suggestedDailyReviews: clamp(Math.round(inflowPerDay.last7Days * GOAL_INFLOW_MULTIPLIER), 30, 120),
+      },
+    };
   }
 }

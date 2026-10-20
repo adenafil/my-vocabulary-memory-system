@@ -51,6 +51,35 @@ skips it. A saved Review places that Term in a 72-hour cooldown based on its
 latest `term_reviews.createdAt`. The cooldown can be explicitly overridden, but
 Terms already seen in the current session remain excluded.
 
+## Daily review goal
+
+The Daily review goal is the standing number of Reviews the user intends to
+complete per UTC day, stored in `users.reviewDailyGoal` and editable from
+Review health. It is a target, not a streak: the Review page compares today's
+completed Reviews against it, and Review health projects what each pace would
+do to the queue. The suggested goal tracks seven-day Term inflow with headroom
+to drain the backlog and is clamped to 30–120; the user may set anything from
+10 to 300.
+
+## Review health
+
+Review health is the descriptive statistics block on the Stats page. It reads
+the live database and reports four things: the queue (reviewable Terms split
+into never reviewed, in cooldown, and eligible by latest recognition), the pace
+(reviews today, reviews per active day, and new-Term inflow), spacing (median
+interval between two Reviews of the same Term, delay before the first Review,
+and how many reviewed Terms were only reviewed once), and leakage (Reviews that
+repeat the same Term on the same day or within 45 minutes, plus the median
+seconds between Reviews inside a sitting).
+
+**Queue turnaround** is a model, not a measurement: at a steady rate of `R`
+Reviews per day, roughly `3R` Terms are resting in the 72-hour cooldown, so the
+whole reviewable queue cycles in `reviewable / R - 3` days. **Backlog** clears
+only while `R` exceeds the seven-day new-Term inflow, in
+`neverReviewed / (R - inflowPerDay)` days; it is open-ended otherwise. The
+current row uses the seven-day review rate so its per-day figure is comparable
+with the seven-day inflow; the active-day average is reported separately.
+
 ## Recent activity
 
 Recent activity is a descriptive reflection over the last 7, 30, or 365 UTC

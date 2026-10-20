@@ -112,6 +112,10 @@ function createService(rows: TermAggregate[], options: { revisionReader?: () => 
     latestEncountersForTerms: async (termIds) => (options.latestEncounters ?? []).filter((row) => termIds.includes(row.termId)),
     countDistinctSources: async () => ({ titles: 0, types: 0 }),
     activityCounts: async () => ({ captures: [], curated: [], terms: [], encounters: [], reviews: [] }),
+    reviewQueueSnapshot: async () => ({ reviewable: 0, neverReviewed: 0, inCooldown: 0, eligible: 0, eligibleByRecognition: { not_assessed: 0, unknown: 0, familiar: 0, uncertain: 0, known: 0 } }),
+    reviewPace: async () => ({ reviewsTotal: 0, reviewsToday: 0, reviewsLast7Days: 0, reviewsLast30Days: 0, activeDaysLast30Days: 0, termsLast7Days: 0, termsLast30Days: 0 }),
+    reviewSpacing: async () => ({ medianRepeatIntervalDays: null, medianFirstReviewLatencyHours: null, termsReviewedOnce: 0, termsReviewedTwiceOrMore: 0 }),
+    reviewLeakage: async (_sittingGapMinutes: number) => ({ sameDayRepeats: 0, sameSittingRepeats: 0, medianSecondsPerReview: null }),
   };
   return new StatsService(repository);
 }

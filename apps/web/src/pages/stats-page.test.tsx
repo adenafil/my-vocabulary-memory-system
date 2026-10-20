@@ -1,8 +1,60 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { api } from "@/lib/api-client";
 import { StatsPage } from "./stats-page";
+
+vi.mock("@/lib/api-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api-client")>();
+  return {
+    ...actual,
+    api: vi.fn(async () => ({ defaultWorkspace: "sessions", reviewDailyGoal: 80 })),
+  };
+});
+
+const health = {
+  queue: {
+    reviewable: 1108,
+    neverReviewed: 700,
+    inCooldown: 97,
+    eligible: 1011,
+    eligibleByRecognition: { not_assessed: 854, unknown: 151, familiar: 6, uncertain: 0, known: 0 },
+  },
+  pace: {
+    reviewsTotal: 879,
+    reviewsToday: 20,
+    reviewsLast7Days: 244,
+    reviewsLast30Days: 349,
+    activeDaysLast30Days: 10,
+    averagePerActiveDay: 34.9,
+    inflowPerDay: { last7Days: 48.7, last30Days: 36.7 },
+    goal: 60,
+    goalMet: false,
+    progressPercent: 33,
+  },
+  spacing: {
+    medianRepeatIntervalDays: 3.4,
+    medianFirstReviewLatencyHours: 48.5,
+    termsReviewedOnce: 204,
+    termsReviewedTwiceOrMore: 208,
+    neverRepeatedPercent: 49.5,
+  },
+  leakage: {
+    sameDayRepeats: 97,
+    sameSittingRepeats: 82,
+    medianSecondsPerReview: 8,
+  },
+  projection: {
+    current: { rate: 34.9, turnaroundDays: 28.7, backlogDaysToClear: null },
+    scenarios: [
+      { reviewsPerDay: 60, turnaroundDays: 15.5, backlogDaysToClear: 62, minutesPerDay: 40, isGoal: true },
+      { reviewsPerDay: 90, turnaroundDays: 9.3, backlogDaysToClear: 17, minutesPerDay: 60, isGoal: false },
+      { reviewsPerDay: 120, turnaroundDays: 6.2, backlogDaysToClear: 9.8, minutesPerDay: 80, isGoal: false },
+    ],
+    suggestedDailyReviews: 63,
+  },
+};
 
 vi.mock("@/features/terms/term-api", () => ({
   getStatsOverview: vi.fn(async () => ({
@@ -10,11 +62,6 @@ vi.mock("@/features/terms/term-api", () => ({
     terms: { total: 2 },
     encounters: { total: 4 },
     repeatedTerms: { twice: 2, thriceOrMore: 0 },
-    mostFrequent: [
-      { term: { id: "term-verb", canonicalForm: "run", normalizedForm: "run", partOfSpeech: "verb" }, encounterCount: 3, firstSeen: null, lastSeen: null },
-      { term: { id: "term-plain", canonicalForm: "retar", normalizedForm: "retar", partOfSpeech: "" }, encounterCount: 2, firstSeen: null, lastSeen: null },
-      { term: { id: "term-long", canonicalForm: "bust balls (variasi ejaan: bust someone's balls)", normalizedForm: "bust balls (variasi ejaan: bust someone's balls)", partOfSpeech: "noun" }, encounterCount: 2, firstSeen: null, lastSeen: null },
-    ],
     learned: [],
     forgotten: [],
     distinctSources: { titles: 1, types: 1 },
@@ -26,6 +73,7 @@ vi.mock("@/features/terms/term-api", () => ({
     totals: { captures: 0, curated: 0, terms: 0, encounters: 0, reviews: 0 },
     buckets: [],
   })),
+  getStatsReviewHealth: vi.fn(async () => health),
 }));
 
 afterEach(() => {
@@ -33,23 +81,63 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("stats page most frequent", () => {
-  test("shows a part-of-speech label for every frequent term", async () => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const router = createMemoryRouter([{ path: "/stats", Component: StatsPage }], { initialEntries: ["/stats"] });
-    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+function renderPage() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const router = createMemoryRouter([{ path: "/stats", Component: StatsPage }], { initialEntries: ["/stats"] });
+  return render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+}
 
-    expect(await screen.findByText("Most frequent")).toBeInTheDocument();
-    expect(await screen.findByText("run")).toBeInTheDocument();
-    expect(screen.getByText("verb")).toBeInTheDocument();
-    expect(screen.getByText("Unspecified")).toBeInTheDocument();
+describe("stats page", () => {
+  test("no longer renders the most frequent list", async () => {
+    renderPage();
+    expect(await screen.findByText("Review health")).toBeInTheDocument();
+    expect(screen.queryByText("Most frequent")).not.toBeInTheDocument();
   });
 
-  test("renders the full canonical form for long term names", async () => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const router = createMemoryRouter([{ path: "/stats", Component: StatsPage }], { initialEntries: ["/stats"] });
-    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+  test("shows the queue split and the eligible recognition mix", async () => {
+    renderPage();
+    expect(await screen.findByText("1,011 ready to review")).toBeInTheDocument();
+    expect(screen.getByText("1,108 reviewable")).toBeInTheDocument();
+    expect(screen.getByText("700")).toBeInTheDocument();
+    expect(screen.getAllByText("97").length).toBeGreaterThan(0);
+    expect(screen.getByText("854")).toBeInTheDocument();
+    expect(screen.getByText("151")).toBeInTheDocument();
+  });
 
-    expect(await screen.findByText("bust balls (variasi ejaan: bust someone's balls)")).toBeInTheDocument();
+  test("prices each scenario and marks the goal", async () => {
+    renderPage();
+    expect(await screen.findByText("What each pace buys you")).toBeInTheDocument();
+    expect(screen.getByText("15.5 days")).toBeInTheDocument();
+    expect(screen.getByText("62 days")).toBeInTheDocument();
+    expect(screen.getByText("40 min")).toBeInTheDocument();
+    expect(screen.getByText("80 min")).toBeInTheDocument();
+    expect(screen.getByText("Stalls")).toBeInTheDocument();
+  });
+
+  test("shows the leakage warning and the measured pace", async () => {
+    renderPage();
+    expect(await screen.findByText("Effort that repeats itself")).toBeInTheDocument();
+    expect(screen.getByText("82")).toBeInTheDocument();
+    expect(screen.getByText("8s")).toBeInTheDocument();
+    expect(screen.getByText(/recognition check, not a recall/)).toBeInTheDocument();
+  });
+
+  test("saves a new daily goal", async () => {
+    renderPage();
+    const input = await screen.findByLabelText("Reviews per day");
+    fireEvent.change(input, { target: { value: "80" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+
+    await waitFor(() => expect(vi.mocked(api)).toHaveBeenCalledWith("/api/v1/me/preferences", {
+      method: "PATCH",
+      body: JSON.stringify({ reviewDailyGoal: 80 }),
+    }));
+  });
+
+  test("refuses a goal outside the supported range", async () => {
+    renderPage();
+    const input = await screen.findByLabelText("Reviews per day");
+    fireEvent.change(input, { target: { value: "5" } });
+    expect(screen.getByRole("button", { name: "Save goal" })).toBeDisabled();
   });
 });

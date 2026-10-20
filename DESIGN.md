@@ -260,7 +260,7 @@ A warm paper-and-ink base interrupted by five loud, saturated stickers and one r
 
 ### Hierarchy
 - **Display** (900, `clamp(2.5rem, 10vw, 3.75rem)` → md `clamp(3rem, 7vw, 6rem)`, 0.92→0.9): the single statement that opens each route ("Words arrive with baggage.", "Progress, not pressure."). Sessions page runs larger (`clamp(3rem, 8vw, 7rem)`, 0.84); term detail `clamp(2.5rem, 9vw, 5rem)`; capture statement `clamp(2.5rem, 5vw, 4.6rem)`. One per route.
-- **Headline** (900, 1.5rem): section and card headings inside the page ("Recent activity", "Encounters", "Most frequent"), usually tracking −0.035em, often preceded by an icon or a sticker.
+- **Headline** (900, 1.5rem): section and card headings inside the page ("Recent activity", "Encounters", "Review health"), usually tracking −0.035em, often preceded by an icon or a sticker.
 - **Title** (900, 1.25–1.5rem): dialog titles, "Curation details", encounter term names inside cards.
 - **Lede** (400, 1rem, 1.625): the quiet description under a display statement, capped at 58ch; 14px on small screens.
 - **Body** (400, 0.875rem, 1.625): all card prose, hints, and descriptions; muted-ink unless the surface is a colored sticker.

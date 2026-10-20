@@ -8,7 +8,7 @@ export type ExportDump = {
   captures: Array<typeof captures.$inferSelect>;
   terms: Array<typeof terms.$inferSelect>;
   encounters: Array<typeof encounters.$inferSelect>;
-  preferences: { defaultWorkspace: string | null };
+  preferences: { defaultWorkspace: string | null; reviewDailyGoal: number | null };
 };
 
 export interface ExportRepository {
@@ -24,7 +24,7 @@ export class DrizzleExportRepository implements ExportRepository {
       this.db.select().from(captures),
       this.db.select().from(terms),
       this.db.select().from(encounters),
-      this.db.select({ defaultWorkspace: users.defaultWorkspace }).from(users).limit(1),
+      this.db.select({ defaultWorkspace: users.defaultWorkspace, reviewDailyGoal: users.reviewDailyGoal }).from(users).limit(1),
     ]);
     return {
       version: 1,
@@ -33,7 +33,10 @@ export class DrizzleExportRepository implements ExportRepository {
       captures: captureRows,
       terms: termRows,
       encounters: encounterRows,
-      preferences: { defaultWorkspace: preferenceRows[0]?.defaultWorkspace ?? null },
+      preferences: {
+        defaultWorkspace: preferenceRows[0]?.defaultWorkspace ?? null,
+        reviewDailyGoal: preferenceRows[0]?.reviewDailyGoal ?? null,
+      },
     };
   }
 }

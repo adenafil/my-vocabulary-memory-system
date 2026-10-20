@@ -1,14 +1,22 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
+import { DEFAULT_REVIEW_DAILY_GOAL } from "../../db/schema";
 import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
+import type { PreferenceRepository } from "../preferences/preference.repository";
 import { statsActivityQuerySchema, statsTermsQuerySchema } from "./stats.schemas";
 import type { StatsService } from "./stats.service";
 
-export function createStatsRoutes(service: StatsService) {
+export function createStatsRoutes(service: StatsService, preferences?: PreferenceRepository) {
   const routes = new Hono<{ Variables: AppVariables }>();
   routes.get("/overview", requireSession, async (context) => context.json(await service.overview()));
+  routes.get("/review-health", requireSession, async (context) => {
+    const goal = preferences
+      ? (await preferences.get(context.get("user")!.id)).reviewDailyGoal
+      : DEFAULT_REVIEW_DAILY_GOAL;
+    return context.json(await service.reviewHealth(goal));
+  });
   routes.get("/activity", requireSession, zValidator("query", statsActivityQuerySchema, (result, context) => {
     if (!result.success) return validationErrorResponse(result, context as never);
   }), async (context) => {

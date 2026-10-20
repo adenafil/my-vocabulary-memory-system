@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { AppError } from "../../http/errors";
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
+import { DAY_MS, startOfUtcDay } from "../../lib/utc-day";
 import type { EncounterRepository } from "../encounters/encounter.repository";
 import type { TermRepository } from "../terms/term.repository";
 import type { NextReviewCandidate, ReviewRepository } from "./review.repository";
@@ -8,10 +9,19 @@ import type { recognitionValues } from "../../db/schema";
 
 type Recognition = (typeof recognitionValues)[number];
 
-const REVIEW_COOLDOWN_HOURS = 72;
-const REVIEW_COOLDOWN_MS = REVIEW_COOLDOWN_HOURS * 60 * 60 * 1_000;
+export const REVIEW_COOLDOWN_HOURS = 72;
+export const REVIEW_COOLDOWN_MS = REVIEW_COOLDOWN_HOURS * 60 * 60 * 1_000;
 
 type ReviewUnavailableReason = "no_rated_encounters" | "no_matches" | "all_seen" | "all_recent";
+
+export type ReviewProgress = {
+  today: number;
+  goal: number;
+  eligible: number;
+  neverReviewed: number;
+  progressPercent: number;
+  goalMet: boolean;
+};
 
 const emptyReview = (reason: ReviewUnavailableReason) => ({ candidate: null, reason });
 
@@ -60,6 +70,23 @@ export class ReviewService {
   async listByTerm(termId: string) {
     if (!await this.terms.findById(termId)) throw new AppError("TERM_NOT_FOUND", "Term was not found.", 404);
     return this.repository.listByTerm(termId);
+  }
+
+  /** Today's count against the standing goal, plus a quick read on the waiting queue. */
+  async progress(goal: number, now = this.now()): Promise<ReviewProgress> {
+    const dayStart = startOfUtcDay(now);
+    const dayEnd = new Date(dayStart.getTime() + DAY_MS);
+    const counts = await this.repository.progressCounts({
+      dayStart,
+      dayEnd,
+      cutoff: new Date(now.getTime() - REVIEW_COOLDOWN_MS),
+    });
+    return {
+      ...counts,
+      goal,
+      progressPercent: goal > 0 ? Math.min(100, Math.round((counts.today / goal) * 100)) : 0,
+      goalMet: goal > 0 && counts.today >= goal,
+    };
   }
 
   async next(input: NextReviewInput = {}) {

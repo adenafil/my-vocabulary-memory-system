@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "review_daily_goal" integer DEFAULT 60 NOT NULL;

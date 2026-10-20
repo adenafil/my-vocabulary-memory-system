@@ -46,6 +46,27 @@ class FakeReviewRepository implements ReviewRepository {
     const capture = this.captures.captures.get(encounter.captureId)!;
     return { encounter, term: { id: term.id, canonicalForm: term.canonicalForm, partOfSpeech: term.partOfSpeech }, capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, objectKey: capture.objectKey, thumbnailObjectKey: capture.thumbnailObjectKey, contextText: capture.contextText, sourceType: capture.sourceType, sourceTitle: capture.sourceTitle, sourceDetail: capture.sourceDetail, uploadedAt: capture.uploadedAt } };
   }
+  async progressCounts(input: { dayStart: Date; dayEnd: Date; cutoff: Date }): Promise<{ today: number; eligible: number; neverReviewed: number }> {
+    const reviewable = new Set([...this.encounters.encounters.values()].map(encounter => encounter.termId));
+    let eligible = 0;
+    let neverReviewed = 0;
+    for (const termId of reviewable) {
+      const latest = this.reviews
+        .filter(review => review.termId === termId)
+        .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime() || right.id.localeCompare(left.id))[0];
+      if (!latest) {
+        neverReviewed += 1;
+        eligible += 1;
+      } else if (latest.createdAt <= input.cutoff) {
+        eligible += 1;
+      }
+    }
+    return {
+      today: this.reviews.filter(review => review.createdAt >= input.dayStart && review.createdAt < input.dayEnd).length,
+      eligible,
+      neverReviewed,
+    };
+  }
 }
 
 const authRepository = new FakeAuthRepository();
@@ -89,6 +110,23 @@ describe("review API", () => {
     expect((await app.request("/api/v1/reviews/next")).status).toBe(401);
     expect((await app.request("/api/v1/reviews/next", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(401);
     expect((await app.request(`/api/v1/terms/${crypto.randomUUID()}/reviews`)).status).toBe(401);
+    expect((await app.request("/api/v1/reviews/progress")).status).toBe(401);
+  });
+
+  test("reports today's reviews against the goal and the waiting queue", async () => {
+    const fresh = await seedEncounter("uncertain", "fresh term");
+    await seedEncounter("unknown", "rated term");
+    await reviewRepository.create({ id: crypto.randomUUID(), termId: fresh.term.id, encounterId: fresh.encounter.id, recognition: "familiar", note: null });
+
+    const response = await app.request("/api/v1/reviews/progress", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as { today: number; goal: number; eligible: number; neverReviewed: number; progressPercent: number; goalMet: boolean };
+    expect(body.today).toBe(1);
+    expect(body.goal).toBe(60);
+    expect(body.eligible).toBe(1);
+    expect(body.neverReviewed).toBe(1);
+    expect(body.progressPercent).toBe(2);
+    expect(body.goalMet).toBe(false);
   });
 
   test("serves a random candidate without touching encounter history", async () => {
