@@ -175,7 +175,9 @@ mc ls --recursive --json rustfs-local/vocabulary-memory | wc -l
 During the trial, `wordkeep-r2-sync` mirrors RustFS back to R2 so the R2 bucket
 is ready to serve traffic. A failover environment is kept at
 `/etc/wordkeep/api.env.r2`; it uses the R2 endpoint, `S3_REGION=auto`,
-`S3_FORCE_PATH_STYLE=false`, and the R2 credentials. To fail over:
+`S3_FORCE_PATH_STYLE=false`, and the R2 credentials. Derive it from `api.env`
+by replacing the `S3_*` storage values and keep it `root:wordkeep`, `640`. To
+fail over:
 
 ```sh
 sudo mv /etc/cron.d/wordkeep-r2-sync /root/wordkeep-r2-sync.cron.disabled
@@ -201,6 +203,7 @@ successful run, so a broken source cannot wipe R2 by accident.
 Create the dedicated alias from the existing R2 credentials:
 
 ```sh
+set -a; . /etc/wordkeep/api.env; set +a
 mc alias set --api S3v4 r2-sync \
   "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" \
   "$R2_ACCESS_KEY_ID" "$R2_SECRET_ACCESS_KEY"
