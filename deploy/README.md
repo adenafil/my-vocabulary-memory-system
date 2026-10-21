@@ -139,14 +139,21 @@ S3_PRESIGNED_URL_TTL_SECONDS=900
 ### Public S3 hostname
 
 Create a DNS-only (grey-cloud) A record for `s3.wordkeep.my.id` pointing at the
-VPS public IP. The Caddyfile in this directory contains the matching block and
-preserves the signed `Host` header. After DNS and the A record are correct:
+VPS public IP. Caddy passes the signed `Host` header through unchanged; do not
+add a `header_up Host` override because it can drop a non-default port. After
+DNS and the A record are correct:
 
 ```sh
 sudo caddy validate --config /etc/caddy/Caddyfile
 sudo systemctl reload caddy
 curl -fsS https://s3.wordkeep.my.id/health/ready
 ```
+
+If the record cannot be made DNS-only immediately, the Caddyfile includes a
+temporary `api.wordkeep.my.id:8443` block. Set
+`S3_PUBLIC_ENDPOINT=https://api.wordkeep.my.id:8443`, allow port 8443, and use
+that URL. Switch back to `https://s3.wordkeep.my.id` as soon as the DNS-only
+record and certificate are working; the fallback is not the permanent design.
 
 Do not proxy this hostname through Cloudflare. ACME HTTP validation fails when
 the record is proxied without an Origin Certificate, and presigned uploads are
@@ -238,17 +245,20 @@ pg_restore --exit-on-error --single-transaction --no-owner --no-privileges \
 
 ## Firewall
 
-Allow only SSH and HTTP(S):
+Allow SSH, HTTP(S), and the temporary S3 fallback port:
 
 ```sh
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
 sudo ufw allow 22/tcp
 sudo ufw allow 80,443/tcp
+sudo ufw allow 8443/tcp
 sudo ufw enable
 ```
 
-PostgreSQL listens on `127.0.0.1:5432`; do not expose ports 5432 or 3100.
+Remove the 8443 rule after `S3_PUBLIC_ENDPOINT` has moved to
+`https://s3.wordkeep.my.id`. PostgreSQL listens on `127.0.0.1:5432`; do not
+expose ports 5432, 3100, 9000, or 9001.
 
 ## CI/CD
 
