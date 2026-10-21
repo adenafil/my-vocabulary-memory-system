@@ -2,11 +2,11 @@ import { asc, eq } from "drizzle-orm";
 import { getConfig } from "../src/config/env";
 import { createDatabase } from "../src/db/client";
 import { mediaDeletionJobs } from "../src/db/schema";
-import { R2ObjectStorage } from "../src/infrastructure/storage/r2-object-storage";
+import { S3ObjectStorage } from "../src/infrastructure/storage/s3-object-storage";
 
 const config = getConfig();
 const database = createDatabase(config);
-const storage = new R2ObjectStorage(config);
+const storage = new S3ObjectStorage(config);
 let failed = 0;
 try {
   const jobs = await database.db.select().from(mediaDeletionJobs).orderBy(asc(mediaDeletionJobs.createdAt)).limit(1_000);

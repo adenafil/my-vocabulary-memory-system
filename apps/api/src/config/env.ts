@@ -22,11 +22,17 @@ export const envSchema = z
     SESSION_COOKIE_NAME: z.string().min(1).default("vocabulary_session"),
     SESSION_TTL_SECONDS: z.coerce.number().int().min(300).default(2_592_000),
     API_PROXY_SECRET: proxySecret.optional(),
-    R2_ACCOUNT_ID: secret,
-    R2_ACCESS_KEY_ID: secret,
-    R2_SECRET_ACCESS_KEY: secret,
-    R2_BUCKET_NAME: secret,
-    R2_PRESIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(1).max(604_800).default(900),
+    S3_ENDPOINT: z.url(),
+    S3_PUBLIC_ENDPOINT: z.url().optional(),
+    S3_REGION: z.string().min(1).default("us-east-1"),
+    S3_FORCE_PATH_STYLE: z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((value) => value === "true"),
+    S3_ACCESS_KEY_ID: secret,
+    S3_SECRET_ACCESS_KEY: secret,
+    S3_BUCKET_NAME: secret,
+    S3_PRESIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(1).max(604_800).default(900),
   })
   .superRefine((environment, context) => {
     if (environment.NODE_ENV === "production" && !environment.APP_ORIGIN.startsWith("https://")) {

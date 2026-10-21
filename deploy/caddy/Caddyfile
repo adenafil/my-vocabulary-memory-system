@@ -6,3 +6,16 @@ api.wordkeep.my.id {
 		header_up -CF-Connecting-IP
 	}
 }
+
+# Private S3 API. Keep this hostname DNS-only so Caddy can obtain a public
+# certificate; proxied presigned uploads would otherwise be subject to
+# Cloudflare's request limits and cache behavior.
+s3.wordkeep.my.id {
+	reverse_proxy 127.0.0.1:9000 {
+		# Preserve the exact Host used to sign presigned URLs.
+		header_up Host {http.request.host}
+		health_uri /health/ready
+		health_interval 10s
+		health_timeout 5s
+	}
+}

@@ -4,7 +4,7 @@ import { createDatabase } from "./db/client";
 import { DrizzleAuthRepository } from "./modules/auth/auth.repository";
 import { AuthService } from "./modules/auth/auth.service";
 import { PostgresReadinessCheck } from "./modules/health/postgres-readiness";
-import { R2ObjectStorage } from "./infrastructure/storage/r2-object-storage";
+import { S3ObjectStorage } from "./infrastructure/storage/s3-object-storage";
 import { SharpImageProcessor } from "./infrastructure/image/sharp-image-processor";
 import { DrizzleCaptureRepository } from "./modules/captures/capture.repository";
 import { CaptureService } from "./modules/captures/capture.service";
@@ -35,25 +35,25 @@ const captureRepository = new DrizzleCaptureRepository(database.db);
 const termRepository = new DrizzleTermRepository(database.db);
 const encounterRepository = new DrizzleEncounterRepository(database.db);
 const captureSessionRepository = new DrizzleCaptureSessionRepository(database.db);
-const objectStorage = new R2ObjectStorage(config);
+const objectStorage = new S3ObjectStorage(config);
 const termService = new TermService(termRepository, {
   encounters: encounterRepository,
   captures: captureRepository,
   storage: objectStorage,
-  temporaryUrlTtlSeconds: config.R2_PRESIGNED_URL_TTL_SECONDS,
+  temporaryUrlTtlSeconds: config.S3_PRESIGNED_URL_TTL_SECONDS,
 });
 const encounterService = new EncounterService(encounterRepository, captureRepository, termRepository);
 const captureService = new CaptureService(
   captureRepository,
   objectStorage,
   new SharpImageProcessor(),
-  config.R2_PRESIGNED_URL_TTL_SECONDS,
+  config.S3_PRESIGNED_URL_TTL_SECONDS,
   encounterRepository,
   captureSessionRepository,
 );
 const captureSessionService = new CaptureSessionService(captureSessionRepository, captureRepository, objectStorage);
 const ocrService = new OcrService({ repository: captureRepository, storage: objectStorage });
-const searchService = new SearchService(new DrizzleSearchRepository(database.db), objectStorage, config.R2_PRESIGNED_URL_TTL_SECONDS);
+const searchService = new SearchService(new DrizzleSearchRepository(database.db), objectStorage, config.S3_PRESIGNED_URL_TTL_SECONDS);
 const statsService = new StatsService(new DrizzleStatsRepository(database.db));
 const exportService = new ExportService(new DrizzleExportRepository(database.db));
 const reviewService = new ReviewService(
@@ -61,7 +61,7 @@ const reviewService = new ReviewService(
   termRepository,
   encounterRepository,
   objectStorage,
-  config.R2_PRESIGNED_URL_TTL_SECONDS,
+  config.S3_PRESIGNED_URL_TTL_SECONDS,
 );
 const app = createApp({
   config,

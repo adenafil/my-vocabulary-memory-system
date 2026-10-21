@@ -1,7 +1,7 @@
 import { getConfig } from "../src/config/env";
 import { createDatabase } from "../src/db/client";
 import { SharpImageProcessor } from "../src/infrastructure/image/sharp-image-processor";
-import { R2ObjectStorage } from "../src/infrastructure/storage/r2-object-storage";
+import { S3ObjectStorage } from "../src/infrastructure/storage/s3-object-storage";
 import { DrizzleCaptureRepository } from "../src/modules/captures/capture.repository";
 import { MediaOptimizer } from "../src/modules/captures/media-optimizer";
 
@@ -70,7 +70,7 @@ const database = createDatabase(config);
 try {
   const optimizer = new MediaOptimizer({
     repository: new DrizzleCaptureRepository(database.db),
-    storage: new R2ObjectStorage(config),
+    storage: new S3ObjectStorage(config),
     processor: new SharpImageProcessor(),
   });
   console.log(apply ? "Applying media optimization." : "Dry run: nothing will be written.");

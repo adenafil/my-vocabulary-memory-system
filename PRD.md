@@ -591,7 +591,7 @@ produk yang berfokus pada manual curation.
 | API framework | Hono | Menyediakan HTTP API yang ringan. |
 | Database | PostgreSQL di VPS | Menyimpan metadata, term, encounter, dan statistik. |
 | Database access | Drizzle dan Bun SQL | Mengelola schema, migration, dan query PostgreSQL. |
-| Media storage | Private Cloudflare R2 | Menyimpan screenshot dan turunannya. |
+| Media storage | Private S3-compatible object storage | Menyimpan screenshot dan turunannya. |
 | Authentication | Server-side session | Mengamankan aplikasi single-user. |
 | Frontend | Astro | Menyediakan application shell dan halaman produk. |
 | Hosting aplikasi | VPS | Menjalankan API dan menyajikan frontend. |
@@ -610,7 +610,7 @@ Reverse proxy on VPS
    ├── Astro frontend
    └── /api → Bun + Hono
                    ├── Drizzle + Bun SQL → PostgreSQL
-                   └── Private Cloudflare R2
+                   └── Private S3-compatible object storage
 ```
 
 Hono mendukung beberapa runtime, tetapi portabilitas runtime bukan sasaran MVP.
@@ -669,7 +669,7 @@ interactive island yang terisolasi.
 
 ### Media storage
 
-Cloudflare R2 menyimpan screenshot secara privat. PostgreSQL hanya menyimpan
+Private S3-compatible object storage menyimpan screenshot secara privat. PostgreSQL hanya menyimpan
 metadata dan object key, bukan binary image atau temporary access URL.
 
 - Bucket media tidak memiliki public access.
@@ -681,7 +681,7 @@ metadata dan object key, bukan binary image atau temporary access URL.
 - Produk dapat membuat thumbnail untuk inbox dan timeline.
 - Original image dapat dihapus setelah turunan tervalidasi jika kebijakan
   penyimpanan memilih untuk tidak mempertahankannya.
-- Backup database disimpan terpisah dari media operasional jika R2 juga dipakai
+- Backup database disimpan terpisah dari media operasional jika object storage yang sama juga dipakai
   sebagai lokasi backup.
 
 ### Pencarian
@@ -871,7 +871,7 @@ nyata menunjukkan kebutuhan untuk mengubahnya.
 - API menggunakan Bun, TypeScript, dan Hono.
 - Metadata disimpan di PostgreSQL yang dikelola sendiri pada VPS.
 - Database diakses melalui Drizzle dan Bun SQL.
-- Screenshot disimpan dalam private Cloudflare R2.
+- Screenshot disimpan dalam private S3-compatible object storage.
 - Authentication menggunakan server-side session, bukan Lucia atau JWT.
 - Frontend menggunakan Astro dan direncanakan berjalan pada VPS yang sama dengan
   API.

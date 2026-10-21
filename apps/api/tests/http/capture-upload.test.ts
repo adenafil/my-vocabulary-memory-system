@@ -168,7 +168,7 @@ describe("POST /api/v1/captures", () => {
     expect(captureRepository.captures.size).toBe(0);
   });
 
-  test("removes both R2 objects when the database insert fails", async () => {
+  test("removes both stored objects when the database insert fails", async () => {
     captureRepository.failOnCreate = true;
     const response = await uploadRequest(new File([jpegSignature], "capture.jpg", { type: "image/jpeg" }));
     expect(response.status).toBe(500);

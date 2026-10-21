@@ -1,0 +1,4 @@
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+MAILTO=""
+47 3 * * * root /usr/local/bin/wordkeep-media-backup >> /var/log/wordkeep/media-backup.log 2>&1

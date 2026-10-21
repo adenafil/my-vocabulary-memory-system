@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+
+# Mirrors RustFS media to a separate R2 bucket. This is additive: objects that
+# exist only in R2 are never deleted by this script.
+MC_BIN="${MC_BIN:-/usr/local/bin/mc}"
+SOURCE="${MEDIA_BACKUP_SOURCE:-rustfs-app/vocabulary-memory}"
+DEST="${MEDIA_BACKUP_DEST:-r2:wordkeep-media-backup/rustfs-vocabulary-memory}"
+
+if [[ ! -x "$MC_BIN" ]]; then
+  echo "media backup failed: $MC_BIN is not executable" >&2
+  exit 1
+fi
+
+mirror_log="$(mktemp)"
+trap 'rm -f "$mirror_log"' EXIT
+
+echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] media backup started: $SOURCE -> $DEST"
+source_count="$("$MC_BIN" ls --recursive --json "$SOURCE" | wc -l)"
+
+if ! "$MC_BIN" mirror --overwrite --quiet "$SOURCE" "$DEST" >"$mirror_log" 2>&1; then
+  cat "$mirror_log" >&2
+  echo "media backup failed: mirror command returned an error" >&2
+  exit 1
+fi
+
+dest_count="$("$MC_BIN" ls --recursive --json "$DEST" | wc -l)"
+
+if (( dest_count < source_count )); then
+  echo "media backup failed: source=${source_count} destination=${dest_count}" >&2
+  exit 1
+fi
+
+echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] media backup complete: source=${source_count} destination=${dest_count}"

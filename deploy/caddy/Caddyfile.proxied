@@ -6,3 +6,13 @@ api.wordkeep.my.id {
 	tls /etc/caddy/certs/api.wordkeep.my.id.pem /etc/caddy/certs/api.wordkeep.my.id.key
 	reverse_proxy 127.0.0.1:3100
 }
+
+# Keep the S3 hostname DNS-only even when the API uses the Cloudflare proxy.
+s3.wordkeep.my.id {
+	reverse_proxy 127.0.0.1:9000 {
+		header_up Host {http.request.host}
+		health_uri /health/ready
+		health_interval 10s
+		health_timeout 5s
+	}
+}

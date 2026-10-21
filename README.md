@@ -7,7 +7,7 @@
 Wordkeep (*your personal language archive*) is a private, single-user
 vocabulary memory system. The current implementation provides a Bun workspace,
 a Hono API, PostgreSQL migrations, server-side session authentication, private
-Cloudflare R2 storage, Capture Sessions, capture upload and curation, manual
+private S3-compatible object storage, Capture Sessions, capture upload and curation, manual
 subtitle text extraction, terms and encounters, deliberate reviews, personal
 statistics, duplicate detection, data export, and an installable Vite/React PWA
 with a Web Share Target.
@@ -18,12 +18,11 @@ You need the following software and services before you run the API:
 
 - Bun 1.4.3 or later.
 - PostgreSQL with a dedicated application database and non-superuser role.
-- A private Cloudflare R2 bucket with bucket-scoped credentials.
+- A private S3-compatible bucket with bucket-scoped credentials.
 - Tesseract OCR with English language data (`tesseract-ocr` and
   `tesseract-ocr-eng` on Debian/Ubuntu) for the manual subtitle reader.
 
-Do not use PostgreSQL's `postgres` superuser as `DATABASE_URL`. Do not enable an
-R2 public development URL or public bucket access.
+Do not use PostgreSQL's `postgres` superuser as `DATABASE_URL`. Do not enable public bucket access.
 
 ## Install and configure
 
@@ -78,7 +77,7 @@ Set up a local development environment with these steps:
 The React application runs at `http://localhost:4321`, and its Vite development server
 proxies API requests to `http://localhost:3000`. The liveness endpoint is
 `GET /health/live`. The readiness endpoint is
-`GET /health/ready`; it verifies PostgreSQL without uploading an R2 object.
+`GET /health/ready`; it verifies PostgreSQL without uploading an object.
 
 ## Reset the owner password
 
@@ -114,8 +113,8 @@ TEST_DATABASE_URL='postgresql://app_test:secret@localhost:5432/vocabulary_test' 
   bun run test:integration
 ```
 
-The private R2 diagnostic uploads, checks, signs, and deletes a small object. It
-doesn't print the presigned URL. Run it only when PostgreSQL and R2 credentials
+The private S3 diagnostic uploads, checks, signs, and deletes a small object. It
+doesn't print the presigned URL. Run it only when PostgreSQL and S3 credentials
 in `.env` point to the intended resources:
 
 ```sh
@@ -183,14 +182,14 @@ through the administrative `user:reset-password` CLI command.
 
 The capture upload endpoint accepts JPEG, PNG, or WebP input up to 20 MiB. It
 validates the file signature, limits decoded pixels, removes metadata, creates
-bounded WebP display and thumbnail objects, stores them privately in R2, and
+bounded WebP display and thumbnail objects, stores them privately in S3-compatible storage, and
 creates an `inbox` row. If object upload or the database insert fails, it
 removes objects already uploaded during that request.
 
 One upload action accepts at most 200 files. The browser uploads up to three
 files concurrently through independent requests, and the upload manifest
 preserves the selected order. Run `bun run media:cleanup` from a scheduled VPS
-job to retry any R2 deletion that failed after its database transaction.
+job to retry any object-storage deletion that failed after its database transaction.
 
 `POST /api/v1/captures/:captureId/ocr` reads text from an image capture's crop.
 The JSON body is `{ "region": { "x", "y", "width", "height" } }` with
@@ -205,14 +204,14 @@ the matching language data, runs at most one OCR process at a time with
 503.
 
 To exercise the complete image pipeline against the isolated test database and
-private R2, run the opt-in integration test:
+private S3-compatible storage, run the opt-in integration test:
 
 ```sh
-RUN_R2_INTEGRATION=1 bun run test:integration
+RUN_S3_INTEGRATION=1 bun run test:integration
 ```
 
 The test uses `apps/api/tests/fixtures/contoh.jpeg` and deletes its database row
-and R2 objects in a `finally` block.
+and object-storage objects in a `finally` block.
 
 The capture list defaults to `status=inbox` and `limit=20`, orders results from
 newest to oldest, and returns a `nextCursor` when another page exists. Each list
@@ -244,7 +243,7 @@ Test recovery regularly by restoring a backup into a separate database, running
 the migrations, and checking login and representative records. Never test a
 restore by overwriting the active production database.
 
-R2 objects require a separate backup or replication policy. PostgreSQL backups
+Object-storage data requires a separate backup or replication policy. PostgreSQL backups
 contain only metadata and private object keys; they don't contain image bytes.
 
 ## Production safeguards
@@ -255,9 +254,9 @@ Before production use, complete these operational controls:
 - Run the API under a service manager with automatic restart and graceful stop.
 - Restrict PostgreSQL with a firewall and `pg_hba.conf`, or use an SSH tunnel
   for approved remote administration.
-- Restrict R2 credentials to the private application bucket.
+- Restrict S3 credentials to the private application bucket.
 - Monitor API readiness, PostgreSQL health, disk space, and backup jobs.
-- Test database and R2 recovery before relying on the system as the only copy.
+- Test database and object-storage recovery before relying on the system as the only copy.
 
 ## Deploy the API to the VPS
 
@@ -311,7 +310,7 @@ Pushes to `main` and manual dispatches continue to the `deploy-api` job
 `bun run db:migrate`, restarts the service, and checks `/health/ready`.
 
 Required GitHub secrets: `DEPLOY_HOST`, `DEPLOY_PORT`, `DEPLOY_USER`,
-`DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`. Database and R2 credentials live
+`DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`. Database and S3 credentials live
 only in `/etc/wordkeep/api.env` on the VPS, never in GitHub Actions.
 
 ## Web workflow

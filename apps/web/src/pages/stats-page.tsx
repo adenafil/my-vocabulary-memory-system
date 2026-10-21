@@ -69,7 +69,7 @@ export function StatsPage() {
         <div className="flex items-center gap-2 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-4 text-sm text-muted-foreground"><ChartBar weight="bold" className="shrink-0" /> Deleting a capture updates every number here automatically.</div>
         <div className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
           <h2 className="flex items-center gap-2 text-2xl font-black"><DownloadSimple weight="bold" /> Your data</h2>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Download every session, capture record, term, and encounter as one JSON file. Image bytes stay in private R2; the file references them by object key.</p>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Download every session, capture record, term, and encounter as one JSON file. Image bytes stay in private object storage; the file references them by object key.</p>
           <Button className="mt-4 w-full sm:w-auto" disabled={downloading || download.isPending} onClick={() => { setDownloading(true); download.mutate(); }}>{downloading || download.isPending ? "Preparing…" : "Export archive (JSON)"}</Button>
         </div>
       </div>

@@ -10,19 +10,40 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { AppConfig } from "../../config/env";
 import type { ObjectMetadata, ObjectStorage, StoredObject } from "./object-storage";
 
-export class R2ObjectStorage implements ObjectStorage {
+export class S3ObjectStorage implements ObjectStorage {
   private readonly client: S3Client;
+  private readonly presignClient: S3Client;
   private readonly bucket: string;
 
-  constructor(config: Pick<AppConfig, "R2_ACCOUNT_ID" | "R2_ACCESS_KEY_ID" | "R2_SECRET_ACCESS_KEY" | "R2_BUCKET_NAME">) {
-    this.bucket = config.R2_BUCKET_NAME;
-    this.client = new S3Client({
-      region: "auto",
-      endpoint: `https://${config.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+  constructor(
+    config: Pick<
+      AppConfig,
+      | "S3_ENDPOINT"
+      | "S3_PUBLIC_ENDPOINT"
+      | "S3_REGION"
+      | "S3_FORCE_PATH_STYLE"
+      | "S3_ACCESS_KEY_ID"
+      | "S3_SECRET_ACCESS_KEY"
+      | "S3_BUCKET_NAME"
+    >,
+  ) {
+    this.bucket = config.S3_BUCKET_NAME;
+    const clientConfig = {
+      region: config.S3_REGION,
+      forcePathStyle: config.S3_FORCE_PATH_STYLE,
       credentials: {
-        accessKeyId: config.R2_ACCESS_KEY_ID,
-        secretAccessKey: config.R2_SECRET_ACCESS_KEY,
+        accessKeyId: config.S3_ACCESS_KEY_ID,
+        secretAccessKey: config.S3_SECRET_ACCESS_KEY,
       },
+    };
+
+    this.client = new S3Client({
+      ...clientConfig,
+      endpoint: config.S3_ENDPOINT,
+    });
+    this.presignClient = new S3Client({
+      ...clientConfig,
+      endpoint: config.S3_PUBLIC_ENDPOINT ?? config.S3_ENDPOINT,
     });
   }
 
@@ -71,7 +92,7 @@ export class R2ObjectStorage implements ObjectStorage {
 
   async createTemporaryReadUrl(objectKey: string, ttlSeconds: number): Promise<string> {
     return getSignedUrl(
-      this.client,
+      this.presignClient,
       new GetObjectCommand({ Bucket: this.bucket, Key: objectKey }),
       { expiresIn: ttlSeconds },
     );

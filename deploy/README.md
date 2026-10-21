@@ -10,12 +10,15 @@ ports 80 and 443.
 |---|---|
 | `/opt/wordkeep` | Git checkout, tracking `origin/main` |
 | `/etc/wordkeep/api.env` | Production environment (`root:wordkeep`, `640`) |
+| `/etc/wordkeep/rustfs-app.env` | Scoped RustFS S3 credentials (`root:root`, `600`) |
+| `/etc/default/rustfs` | RustFS root credentials and listeners (`root:root`, `600`) |
+| `/data/rustfs` | RustFS object data |
 | `/opt/wordkeep/.env` | Symlink to `/etc/wordkeep/api.env` |
 | `/etc/systemd/system/wordkeep-api.service` | systemd unit |
 | `/etc/sudoers.d/wordkeep-api` | Allows the deploy user to restart only the API |
 | `/etc/caddy/Caddyfile` | Active Caddy configuration |
 | `/etc/caddy/Caddyfile.proxied` | Cloudflare-proxied variant |
-| `/var/log/wordkeep/` | API and media-cleanup logs |
+| `/var/log/wordkeep/` | API, media-cleanup, and media-backup logs |
 
 Install Bun 1.4.3 at `/usr/local/bin/bun`. Do not point systemd at a Bun binary
 inside `/home`, because the unit uses `ProtectHome=true`.
@@ -65,6 +68,142 @@ Tunnel.
 A public Let's Encrypt certificate can also work with Cloudflare Full (strict),
 but an Origin Certificate avoids ACME renewal complications while the proxy is
 enabled.
+
+## Object storage (RustFS)
+
+The API uses generic S3 settings, so production can use RustFS and fall back to
+Cloudflare R2 without a code change. Production currently runs the pinned
+RustFS 1.0.3 package on this host. R2 remains configured for rollback during the
+trial.
+
+Install the x86_64 Debian package from the RustFS 1.0.3 GitHub release, verify
+its published SHA-256, then hold the version:
+
+```sh
+sudo dpkg -i rustfs-linux-x86_64-gnu-v1.0.3.deb
+sudo apt-mark hold rustfs
+```
+
+Configure `/etc/default/rustfs` (`root:root`, `600`) with generated credentials
+and loopback-only listeners:
+
+```sh
+RUSTFS_ACCESS_KEY=replace-with-a-generated-root-access-key
+RUSTFS_SECRET_KEY=replace-with-a-generated-root-secret
+RUSTFS_VOLUMES=/data/rustfs
+RUSTFS_ADDRESS=127.0.0.1:9000
+RUSTFS_CONSOLE_ADDRESS=127.0.0.1:9001
+RUSTFS_CONSOLE_ENABLE=true
+RUSTFS_OBS_LOGGER_LEVEL=warn
+RUSTFS_OBS_LOG_DIRECTORY=/var/log/rustfs/
+```
+
+The package creates the `rustfs` service user and owns `/data/rustfs` and
+`/var/log/rustfs`. Do not expose ports 9000 or 9001 publicly; use an SSH tunnel
+for the console. Start and check the service:
+
+```sh
+sudo systemctl enable --now rustfs
+curl -fsS http://127.0.0.1:9000/health/ready
+```
+
+### Bucket and scoped credentials
+
+Create the bucket and a bucket-scoped application user with `mc`. Keep the root
+credentials only in `/etc/default/rustfs`; the API must use the scoped user.
+Store the application credentials in `/etc/wordkeep/rustfs-app.env` (`600`).
+
+```sh
+mc alias set rustfs-local http://127.0.0.1:9000 "$RUSTFS_ACCESS_KEY" "$RUSTFS_SECRET_KEY"
+mc mb --ignore-existing rustfs-local/vocabulary-memory
+mc admin user add rustfs-local "$S3_ACCESS_KEY_ID" "$S3_SECRET_ACCESS_KEY"
+mc admin policy create rustfs-local wordkeep-rw deploy/rustfs/wordkeep-rw.json
+mc admin policy attach rustfs-local wordkeep-rw --user "$S3_ACCESS_KEY_ID"
+```
+
+Set these values in `/etc/wordkeep/api.env`. The internal endpoint is used for
+server-side reads and writes; the public endpoint is used only to sign browser
+URLs. The bucket stays private.
+
+```sh
+S3_ENDPOINT=http://127.0.0.1:9000
+S3_PUBLIC_ENDPOINT=https://s3.wordkeep.my.id
+S3_REGION=us-east-1
+S3_FORCE_PATH_STYLE=true
+S3_ACCESS_KEY_ID=replace-with-scoped-access-key
+S3_SECRET_ACCESS_KEY=replace-with-scoped-secret
+S3_BUCKET_NAME=vocabulary-memory
+S3_PRESIGNED_URL_TTL_SECONDS=900
+```
+
+### Public S3 hostname
+
+Create a DNS-only (grey-cloud) A record for `s3.wordkeep.my.id` pointing at the
+VPS public IP. The Caddyfile in this directory contains the matching block and
+preserves the signed `Host` header. After DNS and the A record are correct:
+
+```sh
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+curl -fsS https://s3.wordkeep.my.id/health/ready
+```
+
+Do not proxy this hostname through Cloudflare. ACME HTTP validation fails when
+the record is proxied without an Origin Certificate, and presigned uploads are
+better kept outside Cloudflare's request limits.
+
+### Migration and rollback
+
+Use `mc` for R2 <-> RustFS copies. Do not use `mc mirror --preserve` against
+RustFS 1.0.3: it requests metadata during listing and fails with
+`ListObjectsV2 search parameter metadata not implemented`. Content types are
+preserved by a normal mirror. Verify object counts and sizes after each run.
+
+```sh
+mc mirror --overwrite r2/vocabulary-memory rustfs-local/vocabulary-memory
+mc ls --recursive --json r2/vocabulary-memory | wc -l
+mc ls --recursive --json rustfs-local/vocabulary-memory | wc -l
+```
+
+For the final cutover, run the mirror once more while the API is stopped, switch
+the `S3_*` values from R2 to RustFS, and restart the API. Keep the `R2_*` values
+in `api.env` until the trial ends. Rollback means setting `S3_ENDPOINT` and
+`S3_PUBLIC_ENDPOINT` back to R2, `S3_REGION=auto`,
+`S3_FORCE_PATH_STYLE=false`, restoring the R2 credentials, and restarting.
+
+### Offsite backup
+
+`deploy/backup/wordkeep-media-backup` mirrors the RustFS bucket to a separate
+private R2 bucket (`wordkeep-media-backup`) under the
+`rustfs-vocabulary-memory/` prefix. It is additive and never deletes R2-only
+objects. Install it and the daily cron entry:
+
+```sh
+sudo install -o root -g root -m 755 deploy/backup/wordkeep-media-backup /usr/local/bin/
+sudo install -o root -g root -m 644 deploy/cron/wordkeep-media-backup /etc/cron.d/
+sudo install -d -o wordkeep -g wordkeep -m 755 /var/log/wordkeep
+sudo touch /var/log/wordkeep/media-backup.log
+sudo chown wordkeep:wordkeep /var/log/wordkeep/media-backup.log
+sudo chmod 640 /var/log/wordkeep/media-backup.log
+```
+
+The script uses root's `mc` aliases `rustfs-app` and `r2`. Restore a backup with
+`mc mirror --overwrite r2:wordkeep-media-backup/rustfs-vocabulary-memory
+rustfs-local/vocabulary-memory`. Check `/var/log/wordkeep/media-backup.log`
+after the first run. This backup does not replace Tencent Cloud daily disk
+snapshots; enable those in the console as a second recovery layer.
+
+### Capacity
+
+The disk is 40 GB. Keep media below roughly 20 GB so PostgreSQL, the OS, logs,
+and snapshots retain headroom. Monitor `/data/rustfs` and `/` regularly:
+
+```sh
+df -h /
+du -sh /data/rustfs
+```
+
+RustFS uses about 100 MB of RSS when idle, which is acceptable on a 2 GB host.
 
 ## Install host files
 
@@ -126,7 +265,7 @@ Repository secrets:
 - `DEPLOY_SSH_KEY`
 - `DEPLOY_KNOWN_HOSTS`
 
-The deploy user needs only the sudoers rule in this directory. Database, R2, and
+The deploy user needs only the sudoers rule in this directory. Database, S3, and
 proxy secrets stay in `/etc/wordkeep/api.env` and must never be committed.
 
 ## Cutover and rollback
