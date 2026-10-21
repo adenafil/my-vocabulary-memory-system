@@ -1,0 +1,4 @@
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+MAILTO=""
+*/5 * * * * root /usr/local/bin/wordkeep-r2-sync >> /var/log/wordkeep/r2-sync.log 2>&1

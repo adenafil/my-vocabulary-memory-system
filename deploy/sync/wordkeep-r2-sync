@@ -1,0 +1,93 @@
+#!/bin/bash
+set -euo pipefail
+
+# Keep local-path resolution from shadowing the r2-sync alias if a directory
+# with a similar name exists in the invoking user's home.
+cd /
+
+# Keeps the R2 media bucket as an exact live replica of the RustFS bucket.
+# This is a synchronization job, not a backup: objects removed from RustFS are
+# removed from R2 as well. The bucket is intended for failover, not archival.
+MC_BIN="${MC_BIN:-/usr/local/bin/mc}"
+MC_CONFIG_DIR="${MC_CONFIG_DIR:-/root/.mc}"
+SOURCE="${R2_SYNC_SOURCE:-rustfs-app/vocabulary-memory}"
+DEST="${R2_SYNC_DEST:-r2-sync/vocabulary-memory}"
+MIN_SOURCE_OBJECTS="${R2_SYNC_MIN_SOURCE_OBJECTS:-1}"
+MIN_SOURCE_PERCENT="${R2_SYNC_MIN_SOURCE_PERCENT:-50}"
+ALLOW_SHRINK="${R2_SYNC_ALLOW_SHRINK:-0}"
+STATE_DIR="${R2_SYNC_STATE_DIR:-/var/lib/wordkeep}"
+COUNT_FILE="$STATE_DIR/r2-sync.count"
+LOCK_FILE="${R2_SYNC_LOCK_FILE:-/run/wordkeep-r2-sync.lock}"
+
+if [[ ! -x "$MC_BIN" ]]; then
+  echo "r2 sync failed: $MC_BIN is not executable" >&2
+  exit 1
+fi
+
+install -d -m 755 "$STATE_DIR"
+
+exec 9>"$LOCK_FILE"
+if ! flock -n 9; then
+  echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] r2 sync skipped: another run is active"
+  exit 0
+fi
+
+if ! source_count="$("$MC_BIN" --config-dir "$MC_CONFIG_DIR" ls --recursive --json "$SOURCE" | wc -l)"; then
+  echo "r2 sync failed: cannot list $SOURCE" >&2
+  exit 1
+fi
+source_count="${source_count//[[:space:]]/}"
+
+if [[ ! "$source_count" =~ ^[0-9]+$ ]] || (( source_count < MIN_SOURCE_OBJECTS )); then
+  echo "r2 sync aborted: source has ${source_count:-unknown} objects; refusing to mirror an empty or unreadable bucket" >&2
+  exit 1
+fi
+
+last_count=0
+if [[ -f "$COUNT_FILE" ]]; then
+  last_count="$(<"$COUNT_FILE")"
+  last_count="${last_count//[[:space:]]/}"
+  [[ "$last_count" =~ ^[0-9]+$ ]] || last_count=0
+fi
+
+if (( last_count > 0 && source_count * 100 < last_count * MIN_SOURCE_PERCENT )); then
+  if [[ "$ALLOW_SHRINK" != "1" ]]; then
+    echo "r2 sync aborted: source dropped from $last_count to $source_count objects (threshold ${MIN_SOURCE_PERCENT}%); set R2_SYNC_ALLOW_SHRINK=1 to allow this run" >&2
+    exit 1
+  fi
+  echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] r2 sync warning: source dropped from $last_count to $source_count objects; continuing because R2_SYNC_ALLOW_SHRINK=1"
+fi
+
+mirror_log="$(mktemp)"
+trap 'rm -f "$mirror_log"' EXIT
+
+echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] r2 sync started: $SOURCE -> $DEST (source=${source_count})"
+
+if ! "$MC_BIN" --config-dir "$MC_CONFIG_DIR" mirror \
+  --overwrite --remove --retry --summary \
+  "$SOURCE" "$DEST" >"$mirror_log" 2>&1; then
+  cat "$mirror_log" >&2
+  echo "r2 sync failed: mirror command returned an error" >&2
+  exit 1
+fi
+
+cat "$mirror_log"
+
+dest_count="$("$MC_BIN" --config-dir "$MC_CONFIG_DIR" ls --recursive --json "$DEST" | wc -l)"
+dest_count="${dest_count//[[:space:]]/}"
+if [[ ! "$dest_count" =~ ^[0-9]+$ ]] || (( dest_count != source_count )); then
+  echo "r2 sync failed: object count mismatch source=$source_count destination=${dest_count:-unknown}" >&2
+  exit 1
+fi
+
+source_size="$("$MC_BIN" --config-dir "$MC_CONFIG_DIR" du --json "$SOURCE" | jq -r '.size')"
+dest_size="$("$MC_BIN" --config-dir "$MC_CONFIG_DIR" du --json "$DEST" | jq -r '.size')"
+if [[ "$source_size" != "$dest_size" ]]; then
+  echo "r2 sync failed: size mismatch source=$source_size destination=$dest_size" >&2
+  exit 1
+fi
+
+printf '%s\n' "$source_count" > "$COUNT_FILE.tmp"
+mv "$COUNT_FILE.tmp" "$COUNT_FILE"
+
+echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] r2 sync complete: objects=$source_count bytes=$source_size"

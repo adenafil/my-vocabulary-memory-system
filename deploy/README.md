@@ -10,6 +10,7 @@ ports 80 and 443.
 |---|---|
 | `/opt/wordkeep` | Git checkout, tracking `origin/main` |
 | `/etc/wordkeep/api.env` | Production environment (`root:wordkeep`, `640`) |
+| `/etc/wordkeep/api.env.r2` | Failover environment pointing at R2 (`root:wordkeep`, `640`) |
 | `/etc/wordkeep/rustfs-app.env` | Scoped RustFS S3 credentials (`root:root`, `600`) |
 | `/etc/default/rustfs` | RustFS root credentials and listeners (`root:root`, `600`) |
 | `/data/rustfs` | RustFS object data |
@@ -18,7 +19,7 @@ ports 80 and 443.
 | `/etc/sudoers.d/wordkeep-api` | Allows the deploy user to restart only the API |
 | `/etc/caddy/Caddyfile` | Active Caddy configuration |
 | `/etc/caddy/Caddyfile.proxied` | Cloudflare-proxied variant |
-| `/var/log/wordkeep/` | API, media-cleanup, media-backup, and db-backup logs |
+| `/var/log/wordkeep/` | API, media-cleanup, r2-sync, and db-backup logs |
 
 Install Bun 1.4.3 at `/usr/local/bin/bun`. Do not point systemd at a Bun binary
 inside `/home`, because the unit uses `ProtectHome=true`.
@@ -71,10 +72,10 @@ enabled.
 
 ## Object storage (RustFS)
 
-The API uses generic S3 settings, so production can use RustFS and fall back to
+The API uses generic S3 settings, so production can use RustFS and fail over to
 Cloudflare R2 without a code change. Production currently runs the pinned
-RustFS 1.0.3 package on this host. R2 remains configured for rollback during the
-trial.
+RustFS 1.0.3 package on this host. R2 is kept as a live sync replica for
+failover; it is not a separate backup.
 
 Install the x86_64 Debian package from the RustFS 1.0.3 GitHub release, verify
 its published SHA-256, then hold the version:
@@ -155,10 +156,15 @@ better kept outside Cloudflare's request limits.
 
 ### Migration and rollback
 
-Use `mc` for R2 <-> RustFS copies. Do not use `mc mirror --preserve` against
-RustFS 1.0.3: it requests metadata during listing and fails with
-`ListObjectsV2 search parameter metadata not implemented`. Content types are
-preserved by a normal mirror. Verify object counts and sizes after each run.
+Use `mc` for R2 <-> RustFS copies. Always use `ALIAS/BUCKET` paths, not
+`ALIAS:BUCKET`: the colon form is treated as a local filesystem path and can
+silently create a local copy instead of touching R2. Do not use
+`mc mirror --preserve` against RustFS 1.0.3: it requests metadata during listing
+and fails with `ListObjectsV2 search parameter metadata not implemented`.
+Content types are preserved by a normal mirror. Verify object counts and sizes
+after each run.
+
+The initial migration copied R2 into RustFS:
 
 ```sh
 mc mirror --overwrite r2/vocabulary-memory rustfs-local/vocabulary-memory
@@ -166,44 +172,72 @@ mc ls --recursive --json r2/vocabulary-memory | wc -l
 mc ls --recursive --json rustfs-local/vocabulary-memory | wc -l
 ```
 
-For the final cutover, run the mirror once more while the API is stopped, switch
-the `S3_*` values from R2 to RustFS, and restart the API. Keep the `R2_*` values
-in `api.env` until the trial ends. Rollback means setting `S3_ENDPOINT` and
-`S3_PUBLIC_ENDPOINT` back to R2, `S3_REGION=auto`,
-`S3_FORCE_PATH_STYLE=false`, restoring the R2 credentials, and restarting.
-
-### Offsite backups
-
-`deploy/backup/wordkeep-media-backup` mirrors the RustFS bucket to a separate
-private R2 bucket (`wordkeep-media-backup`) under the
-`rustfs-vocabulary-memory/` prefix. It is additive and never deletes R2-only
-objects. Install it and the daily cron entry:
+During the trial, `wordkeep-r2-sync` mirrors RustFS back to R2 so the R2 bucket
+is ready to serve traffic. A failover environment is kept at
+`/etc/wordkeep/api.env.r2`; it uses the R2 endpoint, `S3_REGION=auto`,
+`S3_FORCE_PATH_STYLE=false`, and the R2 credentials. To fail over:
 
 ```sh
-sudo install -o root -g root -m 755 deploy/backup/wordkeep-media-backup /usr/local/bin/
-sudo install -o root -g root -m 644 deploy/cron/wordkeep-media-backup /etc/cron.d/
-sudo install -d -o wordkeep -g wordkeep -m 755 /var/log/wordkeep
-sudo touch /var/log/wordkeep/media-backup.log
-sudo chown wordkeep:wordkeep /var/log/wordkeep/media-backup.log
-sudo chmod 640 /var/log/wordkeep/media-backup.log
+sudo mv /etc/cron.d/wordkeep-r2-sync /root/wordkeep-r2-sync.cron.disabled
+sudo ln -sfn /etc/wordkeep/api.env.r2 /opt/wordkeep/.env
+sudo chown -h wordkeep:wordkeep /opt/wordkeep/.env
+sudo systemctl restart wordkeep-api
+curl -fsS http://127.0.0.1:3100/health/ready
 ```
 
-The script uses root's `mc` aliases `rustfs-app` and `r2`. Restore a backup with
-`mc mirror --overwrite r2:wordkeep-media-backup/rustfs-vocabulary-memory
-rustfs-local/vocabulary-memory`. Check `/var/log/wordkeep/media-backup.log`
-after the first run.
+Test a presigned read and an upload before relying on the switch. To return to
+RustFS, stop the API, mirror R2 back to RustFS once, point `/opt/wordkeep/.env`
+at `/etc/wordkeep/api.env`, start the API, and restore the sync cron.
+
+### R2 sync replica
+
+`deploy/sync/wordkeep-r2-sync` keeps the private R2 bucket
+`r2-sync/vocabulary-memory` an exact replica of RustFS. It uses
+`mc mirror --overwrite --remove`; objects deleted in RustFS are deleted in R2.
+This is a failover replica, not a backup or archive. The script refuses to run
+when the source is empty or when its object count drops below 50% of the last
+successful run, so a broken source cannot wipe R2 by accident.
+
+Create the dedicated alias from the existing R2 credentials:
+
+```sh
+mc alias set --api S3v4 r2-sync \
+  "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" \
+  "$R2_ACCESS_KEY_ID" "$R2_SECRET_ACCESS_KEY"
+```
+
+Install the script and the 5-minute cron entry:
+
+```sh
+sudo install -o root -g root -m 755 deploy/sync/wordkeep-r2-sync /usr/local/bin/
+sudo install -o root -g root -m 644 deploy/cron/wordkeep-r2-sync /etc/cron.d/
+sudo install -d -o root -g root -m 755 /var/lib/wordkeep
+sudo install -d -o wordkeep -g wordkeep -m 755 /var/log/wordkeep
+sudo touch /var/log/wordkeep/r2-sync.log
+sudo chown wordkeep:wordkeep /var/log/wordkeep/r2-sync.log
+sudo chmod 640 /var/log/wordkeep/r2-sync.log
+```
+
+The script uses root's `mc` aliases `rustfs-app` and `r2-sync`. Check
+`/var/log/wordkeep/r2-sync.log` after the first run. The last successful object
+count is stored in `/var/lib/wordkeep/r2-sync.count`. For a deliberate bulk
+deletion, run the script once with `R2_SYNC_ALLOW_SHRINK=1`.
 
 ### Database backup
 
 This VPS is resold infrastructure without provider snapshots. The optional
 `deploy/backup/wordkeep-db-backup` job creates a custom-format `pg_dump`,
-verifies it with `pg_restore --list`, uploads it to the private R2 bucket under
-`postgres/`, and keeps 14 remote copies plus 2 local copies. The R2 bucket is
-private; Cloudflare encrypts it at rest. Add client-side encryption if the
-database contents require protection from the R2 account as well.
+verifies it with `pg_restore --list`, uploads it to a separate private R2
+bucket (`wordkeep-db-backup`) under `postgres/`, and keeps 14 remote copies
+plus 2 local copies. The bucket is not created by this runbook. Create it and
+grant the R2 token write access before enabling the job. The bucket is private;
+Cloudflare encrypts it at rest. Add client-side encryption if the database
+contents require protection from the R2 account as well.
 
-The trial deployment has the database backup cron disabled; the script and
-existing dumps remain in place. Install the cron file below to re-enable it.
+The trial deployment has the database backup cron disabled. Local dumps under
+`/var/backups/wordkeep` remain. The old `wordkeep-media-backup` bucket is no
+longer used; delete it from Cloudflare when a token with bucket-admin access is
+available. Install the cron file below only after creating the target bucket.
 
 ```sh
 sudo install -o root -g root -m 755 deploy/backup/wordkeep-db-backup /usr/local/bin/
@@ -213,23 +247,22 @@ sudo chown wordkeep:wordkeep /var/log/wordkeep/db-backup.log
 sudo chmod 640 /var/log/wordkeep/db-backup.log
 ```
 
-The cron runs at 03:17 server time (Asia/Jakarta, WIB); media backup runs at
-03:47. Restore a dump into a separate database first, then verify login and
-representative records:
+The cron runs at 03:17 server time (Asia/Jakarta, WIB). Restore a dump into a
+separate database first, then verify login and representative records:
 
 ```sh
-mc cp r2:wordkeep-media-backup/postgres/<dump-file> /tmp/
+mc cp r2/wordkeep-db-backup/postgres/<dump-file> /tmp/
 pg_restore --exit-on-error --single-transaction --no-owner --no-privileges \
   --dbname="$DATABASE_URL" /tmp/<dump-file>
 ```
 
 If provider snapshots become available, enable them as an additional layer;
-they are not a substitute for the offsite copies above.
+they are not a substitute for the R2 replica or the optional database dumps.
 
 ### Capacity
 
-The disk is 40 GB. Keep media below roughly 20 GB so PostgreSQL, the OS, logs,
-and backups retain headroom. Monitor `/data/rustfs` and `/` regularly:
+The disk is 40 GB. Keep media below roughly 20 GB so PostgreSQL, the OS, and
+logs retain headroom. Monitor `/data/rustfs` and `/` regularly:
 
 ```sh
 df -h /
@@ -247,6 +280,7 @@ sudo install -o root -g root -m 644 deploy/systemd/wordkeep-api.service /etc/sys
 sudo install -o root -g root -m 440 deploy/sudoers/wordkeep-api /etc/sudoers.d/wordkeep-api
 sudo install -o root -g root -m 644 deploy/logrotate/wordkeep /etc/logrotate.d/wordkeep
 sudo install -o root -g root -m 644 deploy/cron/wordkeep-media-cleanup /etc/cron.d/wordkeep-media-cleanup
+sudo install -o root -g root -m 644 deploy/cron/wordkeep-r2-sync /etc/cron.d/wordkeep-r2-sync
 sudo install -o root -g root -m 644 deploy/caddy/Caddyfile /etc/caddy/Caddyfile
 sudo install -o root -g root -m 644 deploy/caddy/Caddyfile.proxied /etc/caddy/Caddyfile.proxied
 sudo systemctl daemon-reload

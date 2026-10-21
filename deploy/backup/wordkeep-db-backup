@@ -1,10 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 
-# Creates a PostgreSQL custom-format dump and uploads it to the private R2
-# backup bucket. Keeps 14 offsite copies and 2 local copies.
+# Creates a PostgreSQL custom-format dump and uploads it to a private R2
+# bucket. Keeps 14 offsite copies and 2 local copies. The job is optional and is
+# disabled during the RustFS trial; create the target bucket before enabling it.
 MC_BIN="${MC_BIN:-/usr/local/bin/mc}"
-DEST="${DB_BACKUP_DEST:-r2:wordkeep-media-backup/postgres}"
+DEST="${DB_BACKUP_DEST:-r2/wordkeep-db-backup/postgres}"
 STAGE="${DB_BACKUP_STAGE:-/var/backups/wordkeep}"
 KEEP_REMOTE="${DB_BACKUP_KEEP_REMOTE:-14}"
 KEEP_LOCAL_DAYS="${DB_BACKUP_KEEP_LOCAL_DAYS:-2}"

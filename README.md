@@ -235,22 +235,25 @@ Commit generated SQL and metadata under `apps/api/drizzle/`. Never use
 
 ## Backup and recovery
 
-Before storing irreplaceable personal data, configure an automated encrypted
-`pg_dump` job with an offsite destination. Keep daily, weekly, and monthly
-retention copies. Monitor job failures and destination capacity.
+Before storing irreplaceable personal data, plan an encrypted `pg_dump` job with
+an offsite destination. Keep daily, weekly, and monthly retention copies, and
+monitor job failures and destination capacity.
 
-The deployment includes an optional automated `pg_dump` job that uploads to a
-private R2 backup bucket and keeps 14 remote copies; see `deploy/README.md` for
-install and restore steps. It is currently disabled for the trial. The R2
-bucket is encrypted at rest; add client-side encryption if the database needs
-protection from the R2 account as well.
+The trial deployment has the optional `pg_dump` job disabled; the script and
+local dumps remain in `deploy/backup/wordkeep-db-backup` and
+`/var/backups/wordkeep`. See `deploy/README.md` for the target bucket and restore
+steps. The R2 bucket is encrypted at rest; add client-side encryption if the
+database needs protection from the R2 account as well.
 
-Test recovery regularly by restoring a backup into a separate database, running
-the migrations, and checking login and representative records. Never test a
-restore by overwriting the active production database.
+Object storage is not backed up separately. `deploy/sync/wordkeep-r2-sync`
+keeps R2 as an exact live replica of RustFS for failover. This is not a backup:
+deletions and overwrites in RustFS propagate to R2. The ready-to-use failover
+environment is `/etc/wordkeep/api.env.r2`. PostgreSQL dumps contain only
+metadata and private object keys; they don't contain image bytes.
 
-Object-storage data requires a separate backup or replication policy. PostgreSQL backups
-contain only metadata and private object keys; they don't contain image bytes.
+Test database restore and R2 failover regularly. Restore into a separate
+database and verify login and representative records; never overwrite the
+active production database while testing.
 
 ## Production safeguards
 
@@ -261,8 +264,8 @@ Before production use, complete these operational controls:
 - Restrict PostgreSQL with a firewall and `pg_hba.conf`, or use an SSH tunnel
   for approved remote administration.
 - Restrict S3 credentials to the private application bucket.
-- Monitor API readiness, PostgreSQL health, disk space, and backup jobs.
-- Test database and object-storage recovery before relying on the system as the only copy.
+- Monitor API readiness, PostgreSQL health, disk space, and the R2 sync job.
+- Test database restore and R2 failover before relying on either copy.
 
 ## Deploy the API to the VPS
 
