@@ -211,8 +211,9 @@ sudo chown wordkeep:wordkeep /var/log/wordkeep/db-backup.log
 sudo chmod 640 /var/log/wordkeep/db-backup.log
 ```
 
-The cron runs at 03:17 UTC; media backup runs at 03:47. Restore a dump into a
-separate database first, then verify login and representative records:
+The cron runs at 03:17 server time (Asia/Jakarta, WIB); media backup runs at
+03:47. Restore a dump into a separate database first, then verify login and
+representative records:
 
 ```sh
 mc cp r2:wordkeep-media-backup/postgres/<dump-file> /tmp/
