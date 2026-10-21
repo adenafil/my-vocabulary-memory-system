@@ -18,7 +18,7 @@ ports 80 and 443.
 | `/etc/sudoers.d/wordkeep-api` | Allows the deploy user to restart only the API |
 | `/etc/caddy/Caddyfile` | Active Caddy configuration |
 | `/etc/caddy/Caddyfile.proxied` | Cloudflare-proxied variant |
-| `/var/log/wordkeep/` | API, media-cleanup, and media-backup logs |
+| `/var/log/wordkeep/` | API, media-cleanup, media-backup, and db-backup logs |
 
 Install Bun 1.4.3 at `/usr/local/bin/bun`. Do not point systemd at a Bun binary
 inside `/home`, because the unit uses `ProtectHome=true`.
@@ -172,7 +172,7 @@ in `api.env` until the trial ends. Rollback means setting `S3_ENDPOINT` and
 `S3_PUBLIC_ENDPOINT` back to R2, `S3_REGION=auto`,
 `S3_FORCE_PATH_STYLE=false`, restoring the R2 credentials, and restarting.
 
-### Offsite backup
+### Offsite backups
 
 `deploy/backup/wordkeep-media-backup` mirrors the RustFS bucket to a separate
 private R2 bucket (`wordkeep-media-backup`) under the
@@ -191,20 +191,51 @@ sudo chmod 640 /var/log/wordkeep/media-backup.log
 The script uses root's `mc` aliases `rustfs-app` and `r2`. Restore a backup with
 `mc mirror --overwrite r2:wordkeep-media-backup/rustfs-vocabulary-memory
 rustfs-local/vocabulary-memory`. Check `/var/log/wordkeep/media-backup.log`
-after the first run. This backup does not replace Tencent Cloud daily disk
-snapshots; enable those in the console as a second recovery layer.
+after the first run.
+
+### Database backup
+
+This VPS is resold infrastructure without provider snapshots, so the database
+also needs an offsite copy. `deploy/backup/wordkeep-db-backup` creates a
+custom-format `pg_dump`, verifies it with `pg_restore --list`, uploads it to the
+private R2 bucket under `postgres/`, and keeps 14 remote copies plus 2 local
+copies. The R2 bucket is private; Cloudflare encrypts it at rest. Add
+client-side encryption if the database contents require protection from the R2
+account as well.
+
+```sh
+sudo install -o root -g root -m 755 deploy/backup/wordkeep-db-backup /usr/local/bin/
+sudo install -o root -g root -m 644 deploy/cron/wordkeep-db-backup /etc/cron.d/
+sudo touch /var/log/wordkeep/db-backup.log
+sudo chown wordkeep:wordkeep /var/log/wordkeep/db-backup.log
+sudo chmod 640 /var/log/wordkeep/db-backup.log
+```
+
+The cron runs at 03:17 UTC; media backup runs at 03:47. Restore a dump into a
+separate database first, then verify login and representative records:
+
+```sh
+mc cp r2:wordkeep-media-backup/postgres/<dump-file> /tmp/
+pg_restore --exit-on-error --single-transaction --no-owner --no-privileges \
+  --dbname="$DATABASE_URL" /tmp/<dump-file>
+```
+
+If provider snapshots become available, enable them as an additional layer;
+they are not a substitute for the offsite copies above.
 
 ### Capacity
 
 The disk is 40 GB. Keep media below roughly 20 GB so PostgreSQL, the OS, logs,
-and snapshots retain headroom. Monitor `/data/rustfs` and `/` regularly:
+and backups retain headroom. Monitor `/data/rustfs` and `/` regularly:
 
 ```sh
 df -h /
 du -sh /data/rustfs
 ```
 
-RustFS uses about 100 MB of RSS when idle, which is acceptable on a 2 GB host.
+RustFS used about 100 MB of RSS after installation and roughly 370 MB after the
+initial 2,060-object migration. Monitor it on the 2 GB host; keep at least
+500 MB available memory.
 
 ## Install host files
 

@@ -1,0 +1,53 @@
+#!/bin/bash
+set -euo pipefail
+
+# Creates a PostgreSQL custom-format dump and uploads it to the private R2
+# backup bucket. Keeps 14 offsite copies and 2 local copies.
+MC_BIN="${MC_BIN:-/usr/local/bin/mc}"
+DEST="${DB_BACKUP_DEST:-r2:wordkeep-media-backup/postgres}"
+STAGE="${DB_BACKUP_STAGE:-/var/backups/wordkeep}"
+KEEP_REMOTE="${DB_BACKUP_KEEP_REMOTE:-14}"
+KEEP_LOCAL_DAYS="${DB_BACKUP_KEEP_LOCAL_DAYS:-2}"
+
+if [[ ! -x "$MC_BIN" ]]; then
+  echo "database backup failed: $MC_BIN is not executable" >&2
+  exit 1
+fi
+
+umask 077
+install -d -m 700 "$STAGE"
+set -a
+# shellcheck disable=SC1091
+. /etc/wordkeep/api.env
+set +a
+
+name="vocabulary_memory-$(date -u +%Y%m%dT%H%M%SZ).dump"
+local_path="$STAGE/$name"
+remote_path="$DEST/$name"
+
+echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] database backup started: $remote_path"
+pg_dump --format=custom --no-owner --no-privileges "$DATABASE_URL" > "$local_path"
+pg_restore --list "$local_path" >/dev/null
+
+local_size="$(stat -c %s "$local_path")"
+"$MC_BIN" cp "$local_path" "$remote_path"
+remote_size="$("$MC_BIN" stat --json "$remote_path" | jq -r '.size')"
+if [[ "$local_size" != "$remote_size" ]]; then
+  echo "database backup failed: size mismatch local=${local_size} remote=${remote_size}" >&2
+  exit 1
+fi
+
+# Local copies are only for quick restore; R2 is the durable copy.
+find "$STAGE" -maxdepth 1 -type f -name '*.dump' -mtime "+$KEEP_LOCAL_DAYS" -delete
+
+# Keep the newest N remote dumps. The JSON timestamp sorts chronologically.
+"$MC_BIN" ls --recursive --json "$DEST" \
+  | jq -r '[.lastModified, .key] | @tsv' \
+  | sort \
+  | head -n "-$KEEP_REMOTE" \
+  | while IFS=$'\t' read -r _ key; do
+      [[ -n "$key" ]] && "$MC_BIN" rm "$DEST/$key" >/dev/null
+    done
+
+remote_count="$("$MC_BIN" ls --recursive --json "$DEST" | wc -l)"
+echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] database backup complete: size=${local_size} remote_copies=${remote_count}"
