@@ -195,13 +195,15 @@ after the first run.
 
 ### Database backup
 
-This VPS is resold infrastructure without provider snapshots, so the database
-also needs an offsite copy. `deploy/backup/wordkeep-db-backup` creates a
-custom-format `pg_dump`, verifies it with `pg_restore --list`, uploads it to the
-private R2 bucket under `postgres/`, and keeps 14 remote copies plus 2 local
-copies. The R2 bucket is private; Cloudflare encrypts it at rest. Add
-client-side encryption if the database contents require protection from the R2
-account as well.
+This VPS is resold infrastructure without provider snapshots. The optional
+`deploy/backup/wordkeep-db-backup` job creates a custom-format `pg_dump`,
+verifies it with `pg_restore --list`, uploads it to the private R2 bucket under
+`postgres/`, and keeps 14 remote copies plus 2 local copies. The R2 bucket is
+private; Cloudflare encrypts it at rest. Add client-side encryption if the
+database contents require protection from the R2 account as well.
+
+The trial deployment has the database backup cron disabled; the script and
+existing dumps remain in place. Install the cron file below to re-enable it.
 
 ```sh
 sudo install -o root -g root -m 755 deploy/backup/wordkeep-db-backup /usr/local/bin/

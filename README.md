@@ -239,11 +239,11 @@ Before storing irreplaceable personal data, configure an automated encrypted
 `pg_dump` job with an offsite destination. Keep daily, weekly, and monthly
 retention copies. Monitor job failures and destination capacity.
 
-The production deployment includes an automated `pg_dump` job that uploads to
-a private R2 backup bucket and keeps 14 remote copies; see
-`deploy/README.md` for install and restore steps. The R2 bucket is encrypted at
-rest. Add client-side encryption if the database needs protection from the R2
-account as well.
+The deployment includes an optional automated `pg_dump` job that uploads to a
+private R2 backup bucket and keeps 14 remote copies; see `deploy/README.md` for
+install and restore steps. It is currently disabled for the trial. The R2
+bucket is encrypted at rest; add client-side encryption if the database needs
+protection from the R2 account as well.
 
 Test recovery regularly by restoring a backup into a separate database, running
 the migrations, and checking login and representative records. Never test a
