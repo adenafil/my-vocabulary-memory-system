@@ -238,9 +238,11 @@ Cloudflare encrypts it at rest. Add client-side encryption if the database
 contents require protection from the R2 account as well.
 
 The trial deployment has the database backup cron disabled. Local dumps under
-`/var/backups/wordkeep` remain. The old `wordkeep-media-backup` bucket is no
-longer used; delete it from Cloudflare when a token with bucket-admin access is
-available. Install the cron file below only after creating the target bucket.
+`/var/backups/wordkeep` remain. R2 contains only `vocabulary-memory`; the old
+`wordkeep-media-backup` bucket does not exist. The old script used the wrong
+`r2:` path form, so it wrote local copies instead of uploading to R2; those
+copies have been removed. Install the cron file below only after creating the
+target bucket.
 
 ```sh
 sudo install -o root -g root -m 755 deploy/backup/wordkeep-db-backup /usr/local/bin/
