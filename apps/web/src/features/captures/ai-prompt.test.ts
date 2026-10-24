@@ -83,12 +83,16 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).not.toContain("tone, intention, and pragmatics");
   });
 
-  test("asks for per-word glosses on phrases while keeping phrasal verbs whole", () => {
+  test("asks for per-word glosses in the translation and vocabulary breakdown", () => {
     const prompt = buildAiAnalysisPrompt(makeCapture(), { ocrText: "And look, my loaf of bread riseth." });
-    expect(prompt).toContain("loaf of bread\" -> loaf = ..., bread = ..., whole phrase = ...");
-    expect(prompt).toContain("meaning of each meaningful word separately");
+    expect(prompt).toContain("\"my loaf of bread = roti saya; loaf = ...; bread = ...\"");
+    expect(prompt).toContain("clearly separated \"Per-word");
+    expect(prompt).toContain("each meaningful word on its own line");
+    expect(prompt).toContain("\"loaf of bread\" (noun phrase): ...");
+    expect(prompt).toContain("- loaf (noun): ...");
+    expect(prompt).toContain("- bread (noun): ...");
     expect(prompt).toContain("treat phrasal verbs as a single lexical unit");
-    expect(prompt).toContain("keep up\" -> explain \"keep up\" as one unit, not keep + up");
+    expect(prompt).toContain("\"keep up\" -> one entry only; do not list \"keep\" or \"up\"");
   });
 
   test("uses the normal image prompt when the OCR text is blank", () => {
