@@ -101,7 +101,7 @@ export function ReviewCardsSetupDialog(props: {
         <div className="rounded-xl border-2 border-border p-3">
           <SwitchRow
             label="Show the capture image"
-            help="Android shows a large image under the card. Turn this off for a text-only notification."
+            help="Android shows the full-size capture image under the card. Turn this off for a text-only notification."
             checked={state.settings.showImage}
             disabled={busy}
             onChange={(next) => saveSettings.mutate({ showImage: next })}

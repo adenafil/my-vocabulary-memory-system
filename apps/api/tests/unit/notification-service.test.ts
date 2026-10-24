@@ -261,7 +261,8 @@ describe("review card payload", () => {
     expect(payload.body).toContain("Norwegian Wood");
     expect(payload.body).toContain("I ran into an old friend.");
     expect(payload.meaning).toBe("bertemu tanpa sengaja");
-    expect(payload.image).toContain("thumb.webp");
+    expect(payload.image).toContain("image.webp");
+    expect(payload.image).not.toContain("thumb.webp");
     expect(payload.url).toBe("/review/quick/term-1/encounter-1");
     expect(payload.vague).toBeFalse();
   });

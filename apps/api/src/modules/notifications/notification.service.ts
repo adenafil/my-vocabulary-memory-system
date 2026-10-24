@@ -195,7 +195,7 @@ export function buildReviewCardPayload(input: {
     title: settings.vagueNotifications ? "Wordkeep" : title,
     body: settings.vagueNotifications ? "A word from your archive is waiting." : body,
     meaning,
-    image: settings.showImage && !settings.vagueNotifications ? candidate.encounter.capture.thumbnailUrl : null,
+    image: settings.showImage && !settings.vagueNotifications ? candidate.encounter.capture.imageUrl : null,
     url: `/review/quick/${term.id}/${candidate.encounter.id}`,
     tag: "wordkeep-review",
     vague: settings.vagueNotifications,
