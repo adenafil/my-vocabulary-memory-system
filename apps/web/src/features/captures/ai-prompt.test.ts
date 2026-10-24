@@ -68,13 +68,27 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).toContain("None recorded yet.");
   });
 
-  test("embeds extracted OCR text and makes the screenshot optional", () => {
+  test("embeds extracted OCR text and asks for the three archive sections", () => {
     const prompt = buildAiAnalysisPrompt(makeCapture({ contextText: "Towel and robe upstairs. Go." }), { ocrText: "  Isn't that swell?  " });
     expect(prompt).toContain("screenshot itself is optional");
     expect(prompt).toContain("Extracted subtitle text (OCR):\nIsn't that swell?");
     expect(prompt).toContain("Treat the extracted text as the primary transcription");
     expect(prompt).toContain("Towel and robe upstairs. Go.");
+    expect(prompt).toContain("Return only the following three sections");
+    expect(prompt).toContain("1. Terjemahan Bahasa Indonesia");
+    expect(prompt).toContain("2. Bedah Kosakata dan Frasa Penting");
+    expect(prompt).toContain("3. Tingkat Keyakinan dan Verifikasi Kamus");
     expect(prompt).not.toContain("Transcribe the exact visible English text first");
+    expect(prompt).not.toContain("Explain the sentence structure");
+    expect(prompt).not.toContain("tone, intention, and pragmatics");
+  });
+
+  test("asks for per-word glosses on phrases while keeping phrasal verbs whole", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture(), { ocrText: "And look, my loaf of bread riseth." });
+    expect(prompt).toContain("loaf of bread\" -> loaf = ..., bread = ..., whole phrase = ...");
+    expect(prompt).toContain("meaning of each meaningful word separately");
+    expect(prompt).toContain("treat phrasal verbs as a single lexical unit");
+    expect(prompt).toContain("keep up\" -> explain \"keep up\" as one unit, not keep + up");
   });
 
   test("uses the normal image prompt when the OCR text is blank", () => {
