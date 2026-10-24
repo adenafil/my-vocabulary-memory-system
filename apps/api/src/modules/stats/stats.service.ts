@@ -1,6 +1,6 @@
 import { AppError } from "../../http/errors";
-import type { recognitionValues } from "../../db/schema";
-import { DAY_MS, startOfAppDate, startOfAppDay, toAppDateString } from "../../lib/app-day";
+import { recognitionValues } from "../../db/schema";
+import { DAY_MS, startOfAppDate, startOfAppDay, startOfAppWeek, toAppDateString } from "../../lib/app-day";
 import { REVIEW_COOLDOWN_HOURS } from "../reviews/review.service";
 import type { StatsRepository, TermAggregate, TermEncounterExcerpt } from "./stats.repository";
 import { decodeTermCursor, encodeTermCursor } from "./term-cursor";
@@ -47,6 +47,12 @@ const GOAL_INFLOW_MULTIPLIER = 1.3;
 /** Planning cost per card. Deliberately slower than the observed firehose pace. */
 export const PLANNING_SECONDS_PER_REVIEW = 40;
 const SCENARIO_RATES = [60, 90, 120] as const;
+/** A term reviewed this many times without reaching `known` earns a different approach, not another pass. */
+export const TROUBLE_MIN_REVIEWS = 5;
+const TROUBLE_LIMIT = 12;
+const MOVEMENT_TREND_WEEKS = 8;
+const HABIT_WINDOW_DAYS = 30;
+const RECOGNITION_RANK: Record<Recognition, number> = { unknown: 0, familiar: 1, uncertain: 2, known: 3 };
 
 export type ReviewHealth = {
   queue: {
@@ -98,6 +104,103 @@ export type ReviewHealth = {
 };
 
 const round1 = (value: number): number => Math.round(value * 10) / 10;
+
+export type RecapDay = {
+  date: string;
+  reviews: number;
+  newTerms: number;
+  captures: number;
+  curated: number;
+  encounters: number;
+  sessions: number;
+  known: number;
+  up: number;
+  flat: number;
+  down: number;
+  gainedKnown: number;
+  lostKnown: number;
+};
+
+export type RecapTotals = {
+  reviews: number;
+  newTerms: number;
+  captures: number;
+  curated: number;
+  encounters: number;
+  sessions: number;
+  activeDays: number;
+  known: number;
+  up: number;
+  flat: number;
+  down: number;
+  gainedKnown: number;
+  lostKnown: number;
+};
+
+export type RecapWeek = {
+  startDate: string;
+  endDate: string;
+  daysElapsed: number;
+  totals: RecapTotals;
+  days: RecapDay[];
+};
+
+export type WeeklyRecap = {
+  current: RecapWeek;
+  previous: RecapWeek;
+};
+
+export type LearningStreak = {
+  current: number;
+  longest: number;
+  activeDaysThisWeek: number;
+  lastActiveDate: string | null;
+};
+
+export type DueForecast = {
+  neverReviewed: number;
+  overdue: number;
+  dueToday: number;
+  /** Terms a review can start on right now: never reviewed plus overdue. */
+  readyNow: number;
+  days: Array<{ date: string; due: number; isToday: boolean }>;
+};
+
+export type MovementSummary = {
+  up: number;
+  flat: number;
+  down: number;
+  net: number;
+  gainedKnown: number;
+  lostKnown: number;
+};
+
+export type MovementWeek = MovementSummary & {
+  startDate: string;
+  isCurrent: boolean;
+};
+
+export type Movement = {
+  matrix: Record<Recognition, Record<Recognition, number>>;
+  allTime: MovementSummary;
+  weeks: MovementWeek[];
+};
+
+export type TroubleTerm = {
+  term: { id: string; canonicalForm: string; partOfSpeech: string };
+  reviews: number;
+  latestRecognition: Recognition;
+  lastReviewedAt: string;
+};
+
+export type LearningStats = {
+  recap: WeeklyRecap;
+  streak: LearningStreak;
+  forecast: DueForecast;
+  movement: Movement;
+  hours: Array<{ hour: number; reviews: number }>;
+  trouble: TroubleTerm[];
+};
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
@@ -417,6 +520,203 @@ export class StatsService {
         scenarios,
         suggestedDailyReviews: clamp(Math.round(inflowPerDay.last7Days * GOAL_INFLOW_MULTIPLIER), 30, 120),
       },
+    };
+  }
+
+  /**
+   * The learning dashboard: this week against last week, the review streak,
+   * when terms leave their cooldown, how ratings move on the ladder, when
+   * reviews actually happen, and which terms keep resisting.
+   */
+  async learning(now = new Date()): Promise<LearningStats> {
+    const todayStart = startOfAppDay(now);
+    const weekStart = startOfAppWeek(now);
+    const weekEnd = new Date(weekStart.getTime() + 7 * DAY_MS);
+    const previousStart = new Date(weekStart.getTime() - 7 * DAY_MS);
+    const hoursStart = new Date(todayStart.getTime() - (HABIT_WINDOW_DAYS - 1) * DAY_MS);
+    const trendStart = new Date(weekStart.getTime() - (MOVEMENT_TREND_WEEKS - 1) * 7 * DAY_MS);
+    const horizon = new Date(todayStart.getTime() + 7 * DAY_MS);
+
+    const [counts, runs, forecastCounts, matrixRows, weeklyRows, hourRows, troubleRows] = await Promise.all([
+      this.repository.recapCounts(previousStart, weekEnd, SITTING_GAP_MINUTES),
+      this.repository.streakRuns(),
+      this.repository.dueForecast({ now, cooldownHours: REVIEW_COOLDOWN_HOURS, horizon }),
+      this.repository.recognitionTransitions(),
+      this.repository.weeklyTransitions(trendStart, weekEnd),
+      this.repository.reviewHours(hoursStart),
+      this.repository.troubleTerms({ minReviews: TROUBLE_MIN_REVIEWS, limit: TROUBLE_LIMIT }),
+    ]);
+
+    const byDay = (rows: Array<{ day: string; count: number }>): Map<string, number> =>
+      new Map(rows.map((row) => [row.day, row.count]));
+    const reviewsByDay = byDay(counts.reviews);
+    const newTermsByDay = byDay(counts.newTerms);
+    const capturesByDay = byDay(counts.captures);
+    const curatedByDay = byDay(counts.curated);
+    const encountersByDay = byDay(counts.encounters);
+    const sessionsByDay = byDay(counts.sessions);
+    const knownByDay = byDay(counts.known);
+    const transitionsByDay = new Map(counts.transitions.map((row) => [row.day, row]));
+
+    const daysOf = (start: Date): RecapDay[] => Array.from({ length: 7 }, (_, index) => {
+      const date = toAppDateString(new Date(start.getTime() + index * DAY_MS));
+      const transition = transitionsByDay.get(date);
+      return {
+        date,
+        reviews: reviewsByDay.get(date) ?? 0,
+        newTerms: newTermsByDay.get(date) ?? 0,
+        captures: capturesByDay.get(date) ?? 0,
+        curated: curatedByDay.get(date) ?? 0,
+        encounters: encountersByDay.get(date) ?? 0,
+        sessions: sessionsByDay.get(date) ?? 0,
+        known: knownByDay.get(date) ?? 0,
+        up: transition?.up ?? 0,
+        flat: transition?.flat ?? 0,
+        down: transition?.down ?? 0,
+        gainedKnown: transition?.gainedKnown ?? 0,
+        lostKnown: transition?.lostKnown ?? 0,
+      };
+    });
+
+    const totalsOf = (days: RecapDay[]): RecapTotals => days.reduce<RecapTotals>((total, day) => ({
+      reviews: total.reviews + day.reviews,
+      newTerms: total.newTerms + day.newTerms,
+      captures: total.captures + day.captures,
+      curated: total.curated + day.curated,
+      encounters: total.encounters + day.encounters,
+      sessions: total.sessions + day.sessions,
+      activeDays: total.activeDays + (day.reviews > 0 ? 1 : 0),
+      known: total.known + day.known,
+      up: total.up + day.up,
+      flat: total.flat + day.flat,
+      down: total.down + day.down,
+      gainedKnown: total.gainedKnown + day.gainedKnown,
+      lostKnown: total.lostKnown + day.lostKnown,
+    }), {
+      reviews: 0,
+      newTerms: 0,
+      captures: 0,
+      curated: 0,
+      encounters: 0,
+      sessions: 0,
+      activeDays: 0,
+      known: 0,
+      up: 0,
+      flat: 0,
+      down: 0,
+      gainedKnown: 0,
+      lostKnown: 0,
+    });
+
+    const currentDays = daysOf(weekStart);
+    const previousDays = daysOf(previousStart);
+    const currentTotals = totalsOf(currentDays);
+    const previousTotals = totalsOf(previousDays);
+
+    const title = (start: Date, end: Date) => ({
+      startDate: toAppDateString(start),
+      endDate: toAppDateString(new Date(end.getTime() - DAY_MS)),
+    });
+
+    const todayKey = toAppDateString(todayStart);
+    const yesterdayKey = toAppDateString(new Date(todayStart.getTime() - DAY_MS));
+    const newestRun = runs[0];
+    const currentStreak = newestRun && (newestRun.end === todayKey || newestRun.end === yesterdayKey)
+      ? newestRun.length
+      : 0;
+
+    const dueByDay = byDay(forecastCounts.days);
+    const forecastDays = Array.from({ length: 7 }, (_, index) => {
+      const date = toAppDateString(new Date(todayStart.getTime() + index * DAY_MS));
+      return { date, due: dueByDay.get(date) ?? 0, isToday: index === 0 };
+    });
+
+    // The matrix is keyed previous → next so the diagonal is "stayed put".
+    const matrix = Object.fromEntries(recognitionValues.map((previous) => [
+      previous,
+      Object.fromEntries(recognitionValues.map((next) => [next, 0])),
+    ])) as Record<Recognition, Record<Recognition, number>>;
+    for (const row of matrixRows) matrix[row.previous][row.next] = row.moves;
+
+    const summarizeMoves = (cells: Array<{ previous: Recognition; next: Recognition; moves: number }>): MovementSummary => {
+      let up = 0;
+      let flat = 0;
+      let down = 0;
+      let gainedKnown = 0;
+      let lostKnown = 0;
+      for (const cell of cells) {
+        const previousRank = RECOGNITION_RANK[cell.previous];
+        const nextRank = RECOGNITION_RANK[cell.next];
+        if (nextRank > previousRank) up += cell.moves;
+        else if (nextRank < previousRank) down += cell.moves;
+        else flat += cell.moves;
+        if (cell.previous !== "known" && cell.next === "known") gainedKnown += cell.moves;
+        if (cell.previous === "known" && cell.next !== "known") lostKnown += cell.moves;
+      }
+      return { up, flat, down, net: up - down, gainedKnown, lostKnown };
+    };
+
+    const weeklyByStart = new Map(weeklyRows.map((row) => [row.weekStart, row]));
+    const weeks: MovementWeek[] = Array.from({ length: MOVEMENT_TREND_WEEKS }, (_, index) => {
+      const start = new Date(trendStart.getTime() + index * 7 * DAY_MS);
+      const key = toAppDateString(start);
+      const row = weeklyByStart.get(key);
+      const up = row?.up ?? 0;
+      const down = row?.down ?? 0;
+      return {
+        startDate: key,
+        isCurrent: key === toAppDateString(weekStart),
+        up,
+        flat: row?.flat ?? 0,
+        down,
+        net: up - down,
+        gainedKnown: row?.gainedKnown ?? 0,
+        lostKnown: row?.lostKnown ?? 0,
+      };
+    });
+
+    const hoursByHour = new Map(hourRows.map((row) => [row.hour, row.reviews]));
+
+    return {
+      recap: {
+        current: {
+          ...title(weekStart, weekEnd),
+          daysElapsed: Math.min(7, Math.max(1, Math.round((todayStart.getTime() - weekStart.getTime()) / DAY_MS) + 1)),
+          totals: currentTotals,
+          days: currentDays,
+        },
+        previous: {
+          ...title(previousStart, weekStart),
+          daysElapsed: 7,
+          totals: previousTotals,
+          days: previousDays,
+        },
+      },
+      streak: {
+        current: currentStreak,
+        longest: runs.reduce((longest, run) => Math.max(longest, run.length), 0),
+        activeDaysThisWeek: currentTotals.activeDays,
+        lastActiveDate: newestRun?.end ?? null,
+      },
+      forecast: {
+        neverReviewed: forecastCounts.neverReviewed,
+        overdue: forecastCounts.overdue,
+        dueToday: forecastDays[0]?.due ?? 0,
+        readyNow: forecastCounts.neverReviewed + forecastCounts.overdue,
+        days: forecastDays,
+      },
+      movement: {
+        matrix,
+        allTime: summarizeMoves(matrixRows),
+        weeks,
+      },
+      hours: Array.from({ length: 24 }, (_, hour) => ({ hour, reviews: hoursByHour.get(hour) ?? 0 })),
+      trouble: troubleRows.map((row) => ({
+        term: { id: row.termId, canonicalForm: row.canonicalForm, partOfSpeech: row.partOfSpeech },
+        reviews: row.reviews,
+        latestRecognition: row.latestRecognition,
+        lastReviewedAt: row.lastReviewedAt.toISOString(),
+      })),
     };
   }
 }

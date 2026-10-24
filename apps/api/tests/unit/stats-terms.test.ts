@@ -113,6 +113,13 @@ function createService(rows: TermAggregate[], options: { revisionReader?: () => 
     reviewPace: async () => ({ reviewsTotal: 0, reviewsToday: 0, reviewsLast7Days: 0, reviewsLast30Days: 0, activeDaysLast30Days: 0, termsLast7Days: 0, termsLast30Days: 0 }),
     reviewSpacing: async () => ({ medianRepeatIntervalDays: null, medianFirstReviewLatencyHours: null, termsReviewedOnce: 0, termsReviewedTwiceOrMore: 0 }),
     reviewLeakage: async (_sittingGapMinutes: number) => ({ sameDayRepeats: 0, sameSittingRepeats: 0, medianSecondsPerReview: null }),
+    recapCounts: async () => ({ reviews: [], reviewTerms: [], newTerms: [], captures: [], curated: [], encounters: [], known: [], transitions: [], sessions: [] }),
+    streakRuns: async () => [],
+    dueForecast: async () => ({ neverReviewed: 0, overdue: 0, dueToday: 0, days: [] }),
+    recognitionTransitions: async () => [],
+    weeklyTransitions: async () => [],
+    reviewHours: async () => [],
+    troubleTerms: async () => [],
   };
   return new StatsService(repository);
 }

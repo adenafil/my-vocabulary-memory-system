@@ -64,6 +64,13 @@ function createService(stub: Stub = {}): StatsService {
     reviewPace: async () => pace,
     reviewSpacing: async () => spacing,
     reviewLeakage: async () => leakage,
+    recapCounts: async () => ({ reviews: [], reviewTerms: [], newTerms: [], captures: [], curated: [], encounters: [], known: [], transitions: [], sessions: [] }),
+    streakRuns: async () => [],
+    dueForecast: async () => ({ neverReviewed: 0, overdue: 0, dueToday: 0, days: [] }),
+    recognitionTransitions: async () => [],
+    weeklyTransitions: async () => [],
+    reviewHours: async () => [],
+    troubleTerms: async () => [],
   };
   return new StatsService(repository);
 }

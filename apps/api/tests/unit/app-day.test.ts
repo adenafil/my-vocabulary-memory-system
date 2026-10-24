@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { APP_TIME_ZONE, APP_UTC_OFFSET_MS, DAY_MS, startOfAppDay, toAppDateString } from "../../src/lib/app-day";
+import { APP_TIME_ZONE, APP_UTC_OFFSET_MS, DAY_MS, startOfAppDay, startOfAppWeek, toAppDateString } from "../../src/lib/app-day";
 
 describe("WIB calendar helpers", () => {
   test("uses Asia/Jakarta with a fixed UTC+7 offset", () => {
@@ -16,5 +16,14 @@ describe("WIB calendar helpers", () => {
   test("returns the instant of the most recent midnight WIB", () => {
     expect(startOfAppDay(new Date("2026-10-20T17:30:00.000Z")).toISOString()).toBe("2026-10-20T17:00:00.000Z");
     expect(startOfAppDay(new Date("2026-10-20T10:00:00.000Z")).toISOString()).toBe("2026-10-19T17:00:00.000Z");
+  });
+
+  test("anchors weeks to Monday midnight WIB", () => {
+    // Wednesday 21 Oct 2026, 19:00 WIB.
+    expect(startOfAppWeek(new Date("2026-10-21T12:00:00.000Z")).toISOString()).toBe("2026-10-18T17:00:00.000Z");
+    // Monday 19 Oct 2026, 00:00 WIB is the boundary itself.
+    expect(startOfAppWeek(new Date("2026-10-18T17:00:00.000Z")).toISOString()).toBe("2026-10-18T17:00:00.000Z");
+    // Sunday 25 Oct 2026, 23:59 WIB still belongs to the same week.
+    expect(startOfAppWeek(new Date("2026-10-25T16:59:00.000Z")).toISOString()).toBe("2026-10-18T17:00:00.000Z");
   });
 });

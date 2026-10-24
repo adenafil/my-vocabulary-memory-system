@@ -10,7 +10,7 @@ import { StaticReadinessCheck } from "../../src/modules/health/health.service";
 import { SearchService } from "../../src/modules/search/search.service";
 import type { SearchHit, SearchRepository } from "../../src/modules/search/search.repository";
 import { StatsService } from "../../src/modules/stats/stats.service";
-import type { RatedEncounter, ReviewLeakageStats, ReviewPaceCounts, ReviewQueueSnapshot, ReviewSpacingStats, StatsRepository, TermAggregate, TermEncounterExcerpt, TermPageRow } from "../../src/modules/stats/stats.repository";
+import type { DueForecastCounts, RatedEncounter, RecognitionTransitionRow, RecapCounts, ReviewHourRow, ReviewLeakageStats, ReviewPaceCounts, ReviewQueueSnapshot, ReviewSpacingStats, StatsRepository, StreakRun, TermAggregate, TermEncounterExcerpt, TermPageRow, TroubleTermRow, WeeklyTransitionRow } from "../../src/modules/stats/stats.repository";
 import type { TermRecord } from "../../src/modules/terms/term.repository";
 import { TermService } from "../../src/modules/terms/term.service";
 import { FakeAuthRepository } from "../helpers/fake-auth-repository";
@@ -238,6 +238,27 @@ class FakeStatsRepository implements StatsRepository {
   async reviewLeakage(): Promise<ReviewLeakageStats> {
     return { sameDayRepeats: 0, sameSittingRepeats: 0, medianSecondsPerReview: null };
   }
+  async recapCounts(): Promise<RecapCounts> {
+    return { reviews: [], reviewTerms: [], newTerms: [], captures: [], curated: [], encounters: [], known: [], transitions: [], sessions: [] };
+  }
+  async streakRuns(): Promise<StreakRun[]> {
+    return [];
+  }
+  async dueForecast(): Promise<DueForecastCounts> {
+    return { neverReviewed: 0, overdue: 0, dueToday: 0, days: [] };
+  }
+  async recognitionTransitions(): Promise<RecognitionTransitionRow[]> {
+    return [];
+  }
+  async weeklyTransitions(): Promise<WeeklyTransitionRow[]> {
+    return [];
+  }
+  async reviewHours(): Promise<ReviewHourRow[]> {
+    return [];
+  }
+  async troubleTerms(): Promise<TroubleTermRow[]> {
+    return [];
+  }
 }
 
 const authRepository = new FakeAuthRepository();
@@ -282,10 +303,34 @@ describe("timeline, search, and stats API", () => {
     expect((await app.request(`/api/v1/terms/${crypto.randomUUID()}`)).status).toBe(401);
     expect((await app.request("/api/v1/search?query=shell")).status).toBe(401);
     expect((await app.request("/api/v1/stats/overview")).status).toBe(401);
+    expect((await app.request("/api/v1/stats/learning")).status).toBe(401);
     expect((await app.request("/api/v1/stats/review-health")).status).toBe(401);
     expect((await app.request("/api/v1/stats/terms")).status).toBe(401);
     expect((await app.request("/api/v1/stats/activity")).status).toBe(401);
     expect((await app.request("/api/v1/stats/activity/years")).status).toBe(401);
+  });
+
+  test("describes the weekly learning recap, forecast, and movement", async () => {
+    const response = await app.request("/api/v1/stats/learning", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as {
+      recap: { current: { days: unknown[]; totals: { reviews: number } }; previous: { days: unknown[] } };
+      streak: { current: number; longest: number; activeDaysThisWeek: number; lastActiveDate: string | null };
+      forecast: { readyNow: number; days: unknown[] };
+      movement: { weeks: unknown[]; matrix: Record<string, Record<string, number>> };
+      hours: unknown[];
+      trouble: unknown[];
+    };
+    expect(body.recap.current.days).toHaveLength(7);
+    expect(body.recap.previous.days).toHaveLength(7);
+    expect(body.recap.current.totals.reviews).toBe(0);
+    expect(body.streak).toEqual({ current: 0, longest: 0, activeDaysThisWeek: 0, lastActiveDate: null });
+    expect(body.forecast.readyNow).toBe(0);
+    expect(body.forecast.days).toHaveLength(7);
+    expect(body.movement.weeks).toHaveLength(8);
+    expect(body.movement.matrix.unknown?.known).toBe(0);
+    expect(body.hours).toHaveLength(24);
+    expect(body.trouble).toEqual([]);
   });
 
   test("describes the review queue, pace, spacing, leakage, and projection", async () => {

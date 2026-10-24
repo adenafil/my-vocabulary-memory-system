@@ -249,6 +249,97 @@ export type StatsReviewHealth = {
   };
 };
 
+export type StatsRecapDay = {
+  date: string;
+  reviews: number;
+  newTerms: number;
+  captures: number;
+  curated: number;
+  encounters: number;
+  sessions: number;
+  known: number;
+  up: number;
+  flat: number;
+  down: number;
+  gainedKnown: number;
+  lostKnown: number;
+};
+
+export type StatsRecapTotals = {
+  reviews: number;
+  newTerms: number;
+  captures: number;
+  curated: number;
+  encounters: number;
+  sessions: number;
+  activeDays: number;
+  known: number;
+  up: number;
+  flat: number;
+  down: number;
+  gainedKnown: number;
+  lostKnown: number;
+};
+
+export type StatsRecapWeek = {
+  startDate: string;
+  endDate: string;
+  daysElapsed: number;
+  totals: StatsRecapTotals;
+  days: StatsRecapDay[];
+};
+
+export type StatsLearningStreak = {
+  current: number;
+  longest: number;
+  activeDaysThisWeek: number;
+  lastActiveDate: string | null;
+};
+
+export type StatsDueForecast = {
+  neverReviewed: number;
+  overdue: number;
+  dueToday: number;
+  readyNow: number;
+  days: Array<{ date: string; due: number; isToday: boolean }>;
+};
+
+export type StatsMovementSummary = {
+  up: number;
+  flat: number;
+  down: number;
+  net: number;
+  gainedKnown: number;
+  lostKnown: number;
+};
+
+export type StatsMovementWeek = StatsMovementSummary & {
+  startDate: string;
+  isCurrent: boolean;
+};
+
+export type StatsMovement = {
+  matrix: Record<Recognition, Record<Recognition, number>>;
+  allTime: StatsMovementSummary;
+  weeks: StatsMovementWeek[];
+};
+
+export type StatsTroubleTerm = {
+  term: { id: string; canonicalForm: string; partOfSpeech: string };
+  reviews: number;
+  latestRecognition: Recognition;
+  lastReviewedAt: string;
+};
+
+export type StatsLearning = {
+  recap: { current: StatsRecapWeek; previous: StatsRecapWeek };
+  streak: StatsLearningStreak;
+  forecast: StatsDueForecast;
+  movement: StatsMovement;
+  hours: Array<{ hour: number; reviews: number }>;
+  trouble: StatsTroubleTerm[];
+};
+
 export type ReviewProgress = {
   today: number;
   goal: number;
@@ -257,7 +348,6 @@ export type ReviewProgress = {
   progressPercent: number;
   goalMet: boolean;
 };
-
 export type UserPreferences = {
   defaultWorkspace: "sessions" | "inbox";
   reviewDailyGoal: number;

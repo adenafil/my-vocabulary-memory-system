@@ -11,6 +11,7 @@ import type { StatsService } from "./stats.service";
 export function createStatsRoutes(service: StatsService, preferences?: PreferenceRepository) {
   const routes = new Hono<{ Variables: AppVariables }>();
   routes.get("/overview", requireSession, async (context) => context.json(await service.overview()));
+  routes.get("/learning", requireSession, async (context) => context.json(await service.learning()));
   routes.get("/review-health", requireSession, async (context) => {
     const goal = preferences
       ? (await preferences.get(context.get("user")!.id)).reviewDailyGoal

@@ -78,6 +78,76 @@ export type ReviewLeakageStats = {
   medianSecondsPerReview: number | null;
 };
 
+/** A day's rating moves, split by direction on the unknown → familiar → uncertain → known ladder. */
+export type TransitionBucketInput = {
+  day: string;
+  up: number;
+  flat: number;
+  down: number;
+  gainedKnown: number;
+  lostKnown: number;
+};
+
+/** Everything the weekly recap needs, one bucket list per metric. */
+export type RecapCounts = {
+  reviews: ActivityBucketInput[];
+  reviewTerms: ActivityBucketInput[];
+  newTerms: ActivityBucketInput[];
+  captures: ActivityBucketInput[];
+  curated: ActivityBucketInput[];
+  encounters: ActivityBucketInput[];
+  known: ActivityBucketInput[];
+  transitions: TransitionBucketInput[];
+  sessions: ActivityBucketInput[];
+};
+
+/** A consecutive run of WIB days that each hold at least one review. */
+export type StreakRun = {
+  start: string;
+  end: string;
+  length: number;
+};
+
+/** When terms leave their 72-hour cooldown, plus the terms already waiting. */
+export type DueForecastCounts = {
+  neverReviewed: number;
+  overdue: number;
+  dueToday: number;
+  days: ActivityBucketInput[];
+};
+
+/** One cell of the all-time recognition transition matrix. */
+export type RecognitionTransitionRow = {
+  previous: Recognition;
+  next: Recognition;
+  moves: number;
+};
+
+/** Rating moves grouped by the WIB Monday that starts their week. */
+export type WeeklyTransitionRow = {
+  weekStart: string;
+  up: number;
+  flat: number;
+  down: number;
+  gainedKnown: number;
+  lostKnown: number;
+};
+
+export type ReviewHourRow = {
+  hour: number;
+  reviews: number;
+};
+
+/** A term that keeps coming back without reaching `known`. */
+export type TroubleTermRow = {
+  termId: string;
+  canonicalForm: string;
+  partOfSpeech: string;
+  reviews: number;
+  latestRecognition: Recognition;
+  lastReviewedAt: Date;
+};
+
 export interface StatsRepository {
   countTerms(): Promise<number>;
   termAggregates(): Promise<TermAggregate[]>;
@@ -92,6 +162,13 @@ export interface StatsRepository {
   reviewPace(input: { todayStart: Date; start7: Date; start30: Date }): Promise<ReviewPaceCounts>;
   reviewSpacing(): Promise<ReviewSpacingStats>;
   reviewLeakage(sittingGapMinutes: number): Promise<ReviewLeakageStats>;
+  recapCounts(start: Date, endExclusive: Date, sittingGapMinutes: number): Promise<RecapCounts>;
+  streakRuns(): Promise<StreakRun[]>;
+  dueForecast(input: { now: Date; cooldownHours: number; horizon: Date }): Promise<DueForecastCounts>;
+  recognitionTransitions(): Promise<RecognitionTransitionRow[]>;
+  weeklyTransitions(start: Date, endExclusive: Date): Promise<WeeklyTransitionRow[]>;
+  reviewHours(start: Date): Promise<ReviewHourRow[]>;
+  troubleTerms(input: { minReviews: number; limit: number }): Promise<TroubleTermRow[]>;
 }
 
 export type TermPageSort = "frequent" | "recent" | "alpha" | "random";
@@ -496,5 +573,280 @@ export class DrizzleStatsRepository implements StatsRepository {
       sameSittingRepeats: row?.same_sitting_repeats ?? 0,
       medianSecondsPerReview: row?.median_seconds ?? null,
     };
+  }
+
+  /**
+   * The rating ladder, low to high. `uncertain` outranks `familiar` because the
+   * product asks "do you know the meaning?", not "does the word look familiar?".
+   */
+  private static readonly rank = sql`case recognition when 'unknown' then 0 when 'familiar' then 1 when 'uncertain' then 2 when 'known' then 3 end`;
+
+  /** Daily review, curation, and movement counts for the recap window. */
+  async recapCounts(start: Date, endExclusive: Date, sittingGapMinutes: number): Promise<RecapCounts> {
+    const [reviewRows, termRows, captureRows, curatedRows, encounterRows, transitionRows, sessionRows] = await Promise.all([
+      this.rawRows<{ day: string; reviews: number; review_terms: number; known: number }>(sql`
+        select
+          to_char(created_at at time zone ${APP_TIME_ZONE}, 'YYYY-MM-DD') as day,
+          count(*)::int as reviews,
+          count(distinct term_id)::int as review_terms,
+          count(*) filter (where recognition = 'known')::int as known
+        from term_reviews
+        where created_at >= ${start} and created_at < ${endExclusive}
+        group by 1
+      `),
+      this.rawRows<{ day: string; count: number }>(sql`
+        select to_char(created_at at time zone ${APP_TIME_ZONE}, 'YYYY-MM-DD') as day, count(*)::int as count
+        from terms
+        where created_at >= ${start} and created_at < ${endExclusive}
+        group by 1
+      `),
+      this.rawRows<{ day: string; count: number }>(sql`
+        select to_char(uploaded_at at time zone ${APP_TIME_ZONE}, 'YYYY-MM-DD') as day, count(*)::int as count
+        from captures
+        where uploaded_at >= ${start} and uploaded_at < ${endExclusive}
+        group by 1
+      `),
+      this.rawRows<{ day: string; count: number }>(sql`
+        select to_char(curated_at at time zone ${APP_TIME_ZONE}, 'YYYY-MM-DD') as day, count(*)::int as count
+        from captures
+        where curated_at is not null and curated_at >= ${start} and curated_at < ${endExclusive}
+        group by 1
+      `),
+      this.rawRows<{ day: string; count: number }>(sql`
+        select to_char(created_at at time zone ${APP_TIME_ZONE}, 'YYYY-MM-DD') as day, count(*)::int as count
+        from encounters
+        where created_at >= ${start} and created_at < ${endExclusive}
+        group by 1
+      `),
+      this.rawRows<{ day: string; up: number; flat: number; down: number; gained_known: number; lost_known: number }>(sql`
+        with ranked as (
+          select
+            created_at,
+            ${DrizzleStatsRepository.rank} as r,
+            case lag(recognition) over (partition by term_id order by created_at, id)
+              when 'unknown' then 0 when 'familiar' then 1 when 'uncertain' then 2 when 'known' then 3
+            end as p
+          from term_reviews
+        )
+        select
+          to_char(created_at at time zone ${APP_TIME_ZONE}, 'YYYY-MM-DD') as day,
+          count(*) filter (where p is not null and r > p)::int as up,
+          count(*) filter (where p is not null and r = p)::int as flat,
+          count(*) filter (where p is not null and r < p)::int as down,
+          count(*) filter (where p is not null and p <> 3 and r = 3)::int as gained_known,
+          count(*) filter (where p is not null and p = 3 and r <> 3)::int as lost_known
+        from ranked
+        where created_at >= ${start} and created_at < ${endExclusive}
+        group by 1
+      `),
+      this.rawRows<{ day: string; count: number }>(sql`
+        with ordered as (
+          select created_at, created_at - lag(created_at) over (order by created_at, id) as gap
+          from term_reviews
+        )
+        select
+          to_char(created_at at time zone ${APP_TIME_ZONE}, 'YYYY-MM-DD') as day,
+          count(*) filter (where gap is null or gap > make_interval(mins => ${sittingGapMinutes}))::int as count
+        from ordered
+        where created_at >= ${start} and created_at < ${endExclusive}
+        group by 1
+      `),
+    ]);
+
+    return {
+      reviews: reviewRows.map((row) => ({ day: row.day, count: row.reviews })),
+      reviewTerms: reviewRows.map((row) => ({ day: row.day, count: row.review_terms })),
+      known: reviewRows.map((row) => ({ day: row.day, count: row.known })),
+      newTerms: termRows,
+      captures: captureRows,
+      curated: curatedRows,
+      encounters: encounterRows,
+      transitions: transitionRows.map((row) => ({
+        day: row.day,
+        up: row.up,
+        flat: row.flat,
+        down: row.down,
+        gainedKnown: row.gained_known,
+        lostKnown: row.lost_known,
+      })),
+      sessions: sessionRows,
+    };
+  }
+
+  /** Consecutive-day review runs, newest first. */
+  async streakRuns(): Promise<StreakRun[]> {
+    return this.rawRows<{ start: string; end: string; length: number }>(sql`
+      with days as (
+        select distinct (created_at at time zone ${APP_TIME_ZONE})::date as d
+        from term_reviews
+      ), grouped as (
+        select d, d - (row_number() over (order by d))::int as grp
+        from days
+      )
+      select min(d)::text as start, max(d)::text as end, count(*)::int as length
+      from grouped
+      group by grp
+      order by max(d) desc
+    `);
+  }
+
+  /**
+   * Terms bucketed by the WIB day their 72-hour cooldown ends. Terms already
+   * past the cooldown (or never reviewed) are reported as ready now.
+   */
+  async dueForecast(input: { now: Date; cooldownHours: number; horizon: Date }): Promise<DueForecastCounts> {
+    const [summary] = await this.rawRows<{ never_reviewed: number; overdue: number; due_today: number }>(sql`
+      with latest as (
+        select distinct on (term_id) term_id
+        from encounters
+        order by term_id, created_at desc, id desc
+      ), last_review as (
+        select distinct on (term_id) term_id, created_at
+        from term_reviews
+        order by term_id, created_at desc, id desc
+      ), due as (
+        select l.term_id, lr.created_at + make_interval(hours => ${input.cooldownHours}) as due_at
+        from latest l
+        left join last_review lr using (term_id)
+      )
+      select
+        count(*) filter (where due_at is null)::int as never_reviewed,
+        count(*) filter (where due_at is not null and due_at <= ${input.now})::int as overdue,
+        count(*) filter (where due_at > ${input.now} and (due_at at time zone ${APP_TIME_ZONE})::date = (${input.now} at time zone ${APP_TIME_ZONE})::date)::int as due_today
+      from due
+    `);
+    const days = await this.rawRows<{ day: string; count: number }>(sql`
+      with latest as (
+        select distinct on (term_id) term_id
+        from encounters
+        order by term_id, created_at desc, id desc
+      ), last_review as (
+        select distinct on (term_id) term_id, created_at
+        from term_reviews
+        order by term_id, created_at desc, id desc
+      )
+      select
+        to_char((lr.created_at + make_interval(hours => ${input.cooldownHours})) at time zone ${APP_TIME_ZONE}, 'YYYY-MM-DD') as day,
+        count(*)::int as count
+      from latest l
+      join last_review lr using (term_id)
+      where lr.created_at + make_interval(hours => ${input.cooldownHours}) > ${input.now}
+        and lr.created_at + make_interval(hours => ${input.cooldownHours}) < ${input.horizon}
+      group by 1
+    `);
+    return {
+      neverReviewed: summary?.never_reviewed ?? 0,
+      overdue: summary?.overdue ?? 0,
+      dueToday: summary?.due_today ?? 0,
+      days,
+    };
+  }
+
+  /** All-time moves between consecutive ratings, as sparse matrix cells. */
+  async recognitionTransitions(): Promise<RecognitionTransitionRow[]> {
+    const rows = await this.rawRows<{ previous: Recognition; next: Recognition; moves: number }>(sql`
+      with ranked as (
+        select
+          recognition,
+          lag(recognition) over (partition by term_id order by created_at, id) as previous
+        from term_reviews
+      )
+      select previous, recognition as next, count(*)::int as moves
+      from ranked
+      where previous is not null
+      group by 1, 2
+    `);
+    return rows;
+  }
+
+  /** Rating moves per WIB Monday, for the trend chart. */
+  async weeklyTransitions(start: Date, endExclusive: Date): Promise<WeeklyTransitionRow[]> {
+    const rows = await this.rawRows<{ week_start: string; up: number; flat: number; down: number; gained_known: number; lost_known: number }>(sql`
+      with ranked as (
+        select
+          created_at,
+          ${DrizzleStatsRepository.rank} as r,
+          case lag(recognition) over (partition by term_id order by created_at, id)
+            when 'unknown' then 0 when 'familiar' then 1 when 'uncertain' then 2 when 'known' then 3
+          end as p
+        from term_reviews
+      )
+      select
+        to_char(date_trunc('week', created_at at time zone ${APP_TIME_ZONE}), 'YYYY-MM-DD') as week_start,
+        count(*) filter (where p is not null and r > p)::int as up,
+        count(*) filter (where p is not null and r = p)::int as flat,
+        count(*) filter (where p is not null and r < p)::int as down,
+        count(*) filter (where p is not null and p <> 3 and r = 3)::int as gained_known,
+        count(*) filter (where p is not null and p = 3 and r <> 3)::int as lost_known
+      from ranked
+      where p is not null and created_at >= ${start} and created_at < ${endExclusive}
+      group by 1
+      order by 1
+    `);
+    return rows.map((row) => ({
+      weekStart: row.week_start,
+      up: row.up,
+      flat: row.flat,
+      down: row.down,
+      gainedKnown: row.gained_known,
+      lostKnown: row.lost_known,
+    }));
+  }
+
+  /** Review volume by WIB hour of day. */
+  async reviewHours(start: Date): Promise<ReviewHourRow[]> {
+    return this.rawRows<ReviewHourRow>(sql`
+      select
+        extract(hour from (created_at at time zone ${APP_TIME_ZONE}))::int as hour,
+        count(*)::int as reviews
+      from term_reviews
+      where created_at >= ${start}
+      group by 1
+      order by 1
+    `);
+  }
+
+  /** Terms reviewed at least `minReviews` times whose latest rating is still not `known`. */
+  async troubleTerms(input: { minReviews: number; limit: number }): Promise<TroubleTermRow[]> {
+    const rows = await this.rawRows<{
+      term_id: string;
+      canonical_form: string;
+      part_of_speech: string;
+      reviews: number;
+      latest_recognition: Recognition;
+      last_reviewed_at: Date | string;
+    }>(sql`
+      with per_term as (
+        select term_id, count(*)::int as reviews, max(created_at) as last_reviewed_at
+        from term_reviews
+        group by 1
+        having count(*) >= ${input.minReviews}
+      ), latest as (
+        select distinct on (term_id) term_id, recognition
+        from term_reviews
+        order by term_id, created_at desc, id desc
+      )
+      select
+        t.id as term_id,
+        t.canonical_form,
+        t.part_of_speech,
+        p.reviews,
+        l.recognition as latest_recognition,
+        p.last_reviewed_at
+      from per_term p
+      join terms t on t.id = p.term_id
+      join latest l on l.term_id = p.term_id
+      where l.recognition <> 'known'
+      order by p.reviews desc, p.last_reviewed_at desc
+      limit ${input.limit}
+    `);
+    return rows.map((row) => ({
+      termId: row.term_id,
+      canonicalForm: row.canonical_form,
+      partOfSpeech: row.part_of_speech,
+      reviews: row.reviews,
+      latestRecognition: row.latest_recognition,
+      lastReviewedAt: row.last_reviewed_at instanceof Date ? row.last_reviewed_at : new Date(row.last_reviewed_at),
+    }));
   }
 }

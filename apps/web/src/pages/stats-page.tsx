@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getStatsOverview } from "@/features/terms/term-api";
 import { ActivitySection } from "@/features/stats/activity-section";
+import { LearningSection } from "@/features/stats/learning-section";
 import { ReviewHealthSection } from "@/features/stats/review-health-section";
 import { ApiError } from "@/lib/api-client";
 
@@ -43,6 +44,8 @@ export function StatsPage() {
     </section>
 
     <ActivitySection />
+
+    <LearningSection />
 
     <ReviewHealthSection />
 

@@ -27,3 +27,14 @@ export function toAppDateString(date: Date): string {
 export function startOfAppDate(date: string): Date {
   return new Date(`${date}T00:00:00+07:00`);
 }
+
+/**
+ * The instant of 00:00 WIB on the Monday of the week containing `date`.
+ * Weeks run Monday–Sunday, matching how the recap labels its days.
+ */
+export function startOfAppWeek(date: Date): Date {
+  const dayStart = startOfAppDay(date);
+  const shifted = new Date(dayStart.getTime() + APP_UTC_OFFSET_MS);
+  const daysSinceMonday = (shifted.getUTCDay() + 6) % 7;
+  return new Date(dayStart.getTime() - daysSinceMonday * DAY_MS);
+}
