@@ -198,10 +198,10 @@ It responds with `{ "text", "psm", "confidence" }`. This is a manual assist: it
 never runs during upload or in the background, and the web UI shows an editable
 preview before filling Context. Image captures also offer **Copy AI prompt +
 OCR**, which puts the same editable extraction into the copied AI prompt and
-fills or appends it to Context; the screenshot is optional in that flow. The
-API requires the `tesseract` CLI with the matching language data, runs at most
-one OCR process at a time with `OMP_THREAD_LIMIT=1`, and enforces a 15-second
-deadline; a busy server returns 503.
+fills or appends it to Context and saves it there; the screenshot is optional
+in that flow. The API requires the `tesseract` CLI with the matching language
+data, runs at most one OCR process at a time with `OMP_THREAD_LIMIT=1`, and
+enforces a 15-second deadline; a busy server returns 503.
 
 To exercise the complete image pipeline against the isolated test database and
 private S3-compatible storage, run the opt-in integration test:

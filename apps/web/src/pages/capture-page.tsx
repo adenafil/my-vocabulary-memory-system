@@ -277,7 +277,13 @@ export function CapturePage() {
   const sessionsQuery = useQuery({ queryKey: ["sessions", "all"], queryFn: listAllSessions });
   const form = useForm<FormValues>({ resolver: zodResolver(formSchema), defaultValues: { textContent: "", contextText: "", translation: "", personalNote: "", sourceType: "", sourceTitle: "", sourceDetail: "", sourceUrl: "", encounteredAt: "" } });
   const capture = captureQuery.data?.capture;
-  useEffect(() => { if (!capture) return; form.reset({ textContent: capture.kind === "text" ? capture.textContent : "", contextText: capture.contextText ?? "", translation: capture.translation ?? "", personalNote: capture.personalNote ?? "", sourceType: capture.sourceOverrides.sourceType ?? "", sourceTitle: capture.sourceOverrides.sourceTitle ?? "", sourceDetail: capture.sourceOverrides.sourceDetail ?? "", sourceUrl: capture.sourceOverrides.sourceUrl ?? "", encounteredAt: capture.sourceOverrides.encounteredAt ? toDateTimeLocalValue(capture.sourceOverrides.encounteredAt) : "" }); }, [capture, form]);
+  const hydratedCaptureId = useRef<string | null>(null);
+  useEffect(() => {
+    if (!capture) return;
+    const sameCapture = hydratedCaptureId.current === capture.id;
+    hydratedCaptureId.current = capture.id;
+    form.reset({ textContent: capture.kind === "text" ? capture.textContent : "", contextText: capture.contextText ?? "", translation: capture.translation ?? "", personalNote: capture.personalNote ?? "", sourceType: capture.sourceOverrides.sourceType ?? "", sourceTitle: capture.sourceOverrides.sourceTitle ?? "", sourceDetail: capture.sourceOverrides.sourceDetail ?? "", sourceUrl: capture.sourceOverrides.sourceUrl ?? "", encounteredAt: capture.sourceOverrides.encounteredAt ? toDateTimeLocalValue(capture.sourceOverrides.encounteredAt) : "" }, { keepDirtyValues: sameCapture });
+  }, [capture, form]);
   useEffect(() => { const onBeforeUnload = (event: BeforeUnloadEvent) => { if (form.formState.isDirty) event.preventDefault(); }; window.addEventListener("beforeunload", onBeforeUnload); return () => window.removeEventListener("beforeunload", onBeforeUnload); }, [form.formState.isDirty]);
   const blocker = useBlocker(form.formState.isDirty);
 
@@ -339,20 +345,42 @@ export function CapturePage() {
     if (!capture) return false;
     try {
       await copyTextToClipboard(buildAiAnalysisPrompt(capture, { ocrText: text }));
-      const merged = mergeOcrContext(form.getValues("contextText"), text);
-      if (merged.action !== "unchanged") {
-        form.setValue("contextText", merged.value, { shouldDirty: true, shouldValidate: true });
-        openCurationForm();
-      }
-      toast.success(merged.action === "fill"
-        ? "AI prompt copied. Subtitle added to Context — review it, then save."
-        : merged.action === "append"
-          ? "AI prompt copied. Subtitle appended to Context — review it, then save."
-          : "AI prompt copied. Context already has this subtitle.");
-      return true;
     } catch {
       toast.error("Could not copy the prompt. The extracted text is still here — try again.");
       return false;
+    }
+
+    const merged = mergeOcrContext(form.getValues("contextText"), text);
+    const shouldSave = merged.action !== "unchanged" || Boolean(form.formState.dirtyFields.contextText);
+    if (!shouldSave) {
+      toast.success("AI prompt copied. Context already has this subtitle.");
+      return true;
+    }
+
+    const value = merged.value.trim();
+    form.setValue("contextText", value, { shouldDirty: true, shouldValidate: true });
+    openCurationForm();
+
+    const currentId = capture.id;
+    try {
+      const data = await updateCapture(currentId, { contextText: value });
+      queryClient.setQueryData(["capture", currentId], current => {
+        const cached = current as { capture: Capture } | undefined;
+        return cached?.capture ? { capture: { ...cached.capture, ...data.capture, encounters: cached.capture.encounters, ...(cached.capture.imageUrl ? { imageUrl: cached.capture.imageUrl } : {}) } } : current;
+      });
+      if (activeCaptureId.current === currentId) form.resetField("contextText", { defaultValue: value });
+      void queryClient.invalidateQueries({ queryKey: ["captures"] });
+      void queryClient.invalidateQueries({ queryKey: ["capture-counts"] });
+      void queryClient.invalidateQueries({ queryKey: ["stats-activity"] });
+      toast.success(merged.action === "append"
+        ? "AI prompt copied. Subtitle appended and saved to Context."
+        : merged.action === "fill"
+          ? "AI prompt copied. Subtitle saved to Context."
+          : "AI prompt copied. Context already matched the subtitle and is now saved.");
+      return true;
+    } catch {
+      toast.error("AI prompt copied, but Context couldn't be saved. It's still in the form — save it manually.");
+      return true;
     }
   };
   const shareImage = async () => {

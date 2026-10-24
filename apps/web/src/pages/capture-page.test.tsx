@@ -342,7 +342,13 @@ describe("capture page session navigation", () => {
     return writeText;
   }
 
-  test("copies an AI prompt with the OCR subtitle text and appends it to Context", async () => {
+  function stubAutoSave(contextText: string) {
+    mockedUpdate.mockResolvedValue({
+      capture: { ...inbox2, status: "in_progress", contextText },
+    } as never);
+  }
+
+  test("copies an AI prompt with the OCR subtitle text, appends it to Context, and saves it", async () => {
     setupMocks();
     mockedGet.mockResolvedValue({
       capture: {
@@ -350,6 +356,7 @@ describe("capture page session navigation", () => {
         contextText: "Towel and robe upstairs. Go.",
       },
     } as never);
+    stubAutoSave("Towel and robe upstairs. Go.\nIsn't that swell?");
     const writeText = stubClipboard();
     renderCapture("/captures/cap-inbox-2");
     const user = userEvent.setup();
@@ -362,32 +369,40 @@ describe("capture page session navigation", () => {
     expect(copied).toContain("Isn't that swell?");
     expect(copied).toContain("screenshot itself is optional");
     expect(copied).toContain("Towel and robe upstairs. Go.");
+    await waitFor(() => {
+      expect(mockedUpdate).toHaveBeenCalledWith("cap-inbox-2", { contextText: "Towel and robe upstairs. Go.\nIsn't that swell?" });
+    });
 
     const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
     await waitFor(() => expect(context).toHaveValue("Towel and robe upstairs. Go.\nIsn't that swell?"));
     await waitFor(() => {
-      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("AI prompt copied. Subtitle appended to Context — review it, then save.");
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("AI prompt copied. Subtitle appended and saved to Context.");
     });
-    expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
+    expect(screen.queryByText("Draft has unsaved changes")).not.toBeInTheDocument();
   });
 
-  test("fills an empty Context when copying an OCR prompt", async () => {
+  test("fills an empty Context when copying an OCR prompt and saves it", async () => {
     setupMocks();
     mockedGet.mockResolvedValue({ capture: { ...inbox2, contextText: null } } as never);
+    stubAutoSave("Isn't that swell?");
     stubClipboard();
     renderCapture("/captures/cap-inbox-2");
     const user = userEvent.setup();
 
     await copyOcrPromptFromDialog(user);
 
+    await waitFor(() => {
+      expect(mockedUpdate).toHaveBeenCalledWith("cap-inbox-2", { contextText: "Isn't that swell?" });
+    });
     const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
     await waitFor(() => expect(context).toHaveValue("Isn't that swell?"));
     await waitFor(() => {
-      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("AI prompt copied. Subtitle added to Context — review it, then save.");
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("AI prompt copied. Subtitle saved to Context.");
     });
+    expect(screen.queryByText("Draft has unsaved changes")).not.toBeInTheDocument();
   });
 
-  test("does not duplicate an OCR extraction already in Context", async () => {
+  test("does not duplicate or save an OCR extraction already in Context", async () => {
     setupMocks();
     mockedGet.mockResolvedValue({ capture: { ...inbox2, contextText: "Isn't that swell?" } } as never);
     stubClipboard();
@@ -401,6 +416,7 @@ describe("capture page session navigation", () => {
     await waitFor(() => {
       expect(vi.mocked(toast.success)).toHaveBeenCalledWith("AI prompt copied. Context already has this subtitle.");
     });
+    expect(mockedUpdate).not.toHaveBeenCalled();
   });
 
   test("keeps Context unchanged when copying the OCR prompt fails", async () => {
@@ -417,7 +433,46 @@ describe("capture page session navigation", () => {
     await waitFor(() => {
       expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Could not copy the prompt. The extracted text is still here — try again.");
     });
+    expect(mockedUpdate).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  test("keeps the OCR subtitle in Context and dirty when the automatic save fails", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({ capture: { ...inbox2, contextText: null } } as never);
+    mockedUpdate.mockRejectedValue(new Error("Network error"));
+    stubClipboard();
+    renderCapture("/captures/cap-inbox-2");
+    const user = userEvent.setup();
+
+    await copyOcrPromptFromDialog(user);
+
+    const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
+    await waitFor(() => expect(context).toHaveValue("Isn't that swell?"));
+    await waitFor(() => {
+      expect(vi.mocked(toast.error)).toHaveBeenCalledWith("AI prompt copied, but Context couldn't be saved. It's still in the form — save it manually.");
+    });
+    expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
+  });
+
+  test("keeps other unsaved fields when the OCR subtitle is auto-saved", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({ capture: { ...inbox2, contextText: null } } as never);
+    stubAutoSave("Isn't that swell?");
+    stubClipboard();
+    renderCapture("/captures/cap-inbox-2");
+    const user = userEvent.setup();
+
+    const translation = await screen.findByPlaceholderText("Your translation, in your own words");
+    await user.type(translation, "Rahasia.");
+
+    await copyOcrPromptFromDialog(user);
+
+    await waitFor(() => {
+      expect(mockedUpdate).toHaveBeenCalledWith("cap-inbox-2", { contextText: "Isn't that swell?" });
+    });
+    await waitFor(() => expect(translation).toHaveValue("Rahasia."));
+    expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
   });
 
   test("opens Curation details when copying an OCR prompt into a hidden form", async () => {
@@ -425,6 +480,7 @@ describe("capture page session navigation", () => {
     try {
       setupMocks();
       mockedGet.mockResolvedValue({ capture: { ...inbox2, contextText: null } } as never);
+      stubAutoSave("Isn't that swell?");
       stubClipboard();
       renderCapture("/captures/cap-inbox-2");
       const user = userEvent.setup();
@@ -437,6 +493,9 @@ describe("capture page session navigation", () => {
       expect(await screen.findByRole("button", { name: /^hide$/i })).toBeInTheDocument();
       const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
       await waitFor(() => expect(context).toHaveValue("Isn't that swell?"));
+      await waitFor(() => {
+        expect(mockedUpdate).toHaveBeenCalledWith("cap-inbox-2", { contextText: "Isn't that swell?" });
+      });
     } finally {
       window.localStorage.removeItem("capture-form-open");
     }

@@ -204,7 +204,7 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "",
             {step === "crop"
               ? "Drag the box around the subtitle, resize the corners if needed, then extract. A tight crop reads better."
               : isPrompt
-                ? "Fix any misread words first. The text is added to the AI prompt and to Context; nothing is saved until you save the capture."
+                ? "Fix any misread words first. The text goes into the AI prompt and is saved to Context when you copy it."
                 : "Fix any misread words first. Nothing is saved until you save the capture."}
           </DialogDescription>
         </DialogHeader>
