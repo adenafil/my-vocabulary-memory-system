@@ -33,8 +33,9 @@ sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-ind
 tesseract --version
 ```
 
-The API runs OCR only on demand, with at most one process and a 15-second
-deadline, so it needs no extra worker service.
+The API runs OCR only on demand, with at most one process at a time (a request
+may chain up to four sequential Tesseract runs behind a 15-second deadline),
+so it needs no extra worker service.
 
 ## DNS and TLS modes
 

@@ -5,9 +5,14 @@ import { FakeCaptureRepository } from "../helpers/fake-capture-repository";
 import { FakeObjectStorage } from "../helpers/fake-object-storage";
 import {
   OcrService,
+  chooseBlockReading,
+  LOOSE_THRESHOLD,
   padPixelCrop,
   preprocessOcrCrop,
   regionToPixelCrop,
+  STRICT_THRESHOLD,
+  type OcrReading,
+  type OcrVariant,
   type TesseractRunner,
 } from "../../src/modules/captures/ocr.service";
 
@@ -71,11 +76,11 @@ describe("OCR region mapping", () => {
 });
 
 describe("OCR preprocessing", () => {
-  test("upscales three times and pads the crop with a quiet zone", async () => {
+  test("upscales four times and pads the crop with a quiet zone", async () => {
     const prepared = await preprocessOcrCrop(imageBytes, { left: 20, top: 10, width: 60, height: 20 });
     const metadata = await sharp(prepared).metadata();
-    expect(metadata.width).toBe(60 * 3 + 40);
-    expect(metadata.height).toBe(20 * 3 + 40);
+    expect(metadata.width).toBe(60 * 4 + 40);
+    expect(metadata.height).toBe(20 * 4 + 40);
     expect(metadata.format).toBe("png");
   });
 
@@ -104,21 +109,224 @@ describe("OCR preprocessing", () => {
     // The off-white scene behind the subtitle must stay background (white after
     // the invert), while the pure-white glyph fill becomes the text (black).
     expect(sample(20, 20)).toBe(255);
-    expect(sample(30 * 3 + 20 + 30, 15 * 3 + 20 + 5)).toBe(0);
+    expect(sample(30 * 4 + 20 + 10, 15 * 4 + 20 + 5)).toBe(0);
+  });
+
+  test("the loose pass admits faded glyph fill the strict pass sheds", async () => {
+    // A subtitle whose white fill flattened to 230 on a compressed frame: the
+    // strict threshold erases it while the loose threshold still forms text.
+    const target = await sharp({
+      create: { width: 16, height: 8, channels: 3, background: "#e6e6e6" },
+    }).png().toBuffer();
+    const image = await sharp({
+      create: { width: 64, height: 32, channels: 3, background: "#101010" },
+    }).composite([{ input: target, left: 24, top: 12 }]).png().toBuffer();
+    const { data, info } = await sharp(image).grayscale().raw().toBuffer({ resolveWithObject: true });
+    const sample = (x: number, y: number) => data[y * info.width + x];
+    expect(sample(28, 16)).toBe(230);
+
+    const strictMask = await preprocessOcrCrop(image, { left: 0, top: 0, width: 64, height: 32 }, STRICT_THRESHOLD);
+    const looseMask = await preprocessOcrCrop(image, { left: 0, top: 0, width: 64, height: 32 }, LOOSE_THRESHOLD);
+    const readMask = async (prepared: Buffer) => {
+      const raw = await sharp(prepared).grayscale().raw().toBuffer({ resolveWithObject: true });
+      return (x: number, y: number) => raw.data[y * raw.info.width + x];
+    };
+    const strictSample = await readMask(strictMask);
+    const looseSample = await readMask(looseMask);
+    // After the invert the faded block is background (white) under the strict
+    // threshold and text (black) under the loose one. The centre of the block
+    // lands inside the 4x upscale plus the 20px quiet border.
+    expect(strictSample(28 * 4 + 20, 16 * 4 + 20)).toBe(255);
+    expect(looseSample(28 * 4 + 20, 16 * 4 + 20)).toBe(0);
   });
 });
 
 describe("OcrService", () => {
-  test("returns the block reading for a two-line crop without a single-line pass", async () => {
-    const seen: number[] = [];
-    const runner: TesseractRunner = async (_image, { psm }) => {
-      seen.push(psm);
+  test("reads both threshold variants and finishes a two-line block", async () => {
+    const seen: Array<{ psm: number; variant?: OcrVariant }> = [];
+    const runner: TesseractRunner = async (_image, { psm, variant }) => {
+      seen.push({ psm, variant });
       return psm === 7 ? { text: "me lip.", confidence: 95 } : { text: "Coffee-shop boy is giving me lip.\nHang on.", confidence: 72 };
     };
     const captureId = await seedCapture();
     const result = await makeService(runner).extract(captureId, { x: 0.1, y: 0.8, width: 0.8, height: 0.15 }, "eng");
     expect(result).toEqual({ text: "Coffee-shop boy is giving me lip.\nHang on.", psm: 6, confidence: 72 });
-    expect(seen).toEqual([6]);
+    expect(seen).toEqual([
+      { psm: 6, variant: "strict" },
+      { psm: 6, variant: "loose" },
+    ]);
+  });
+
+  test("keeps the full block when the loose reading lost words", async () => {
+    const runner: TesseractRunner = async (_image, { variant }) => (
+      variant === "loose"
+        ? { text: "until you marry the doctor,\nhave your own Irish brood.", confidence: 96 }
+        : { text: "Wait until you marry the doctor,\nyou'll have your own Irish brood.", confidence: 95 }
+    );
+    const captureId = await seedCapture();
+    const result = await makeService(runner).extract(captureId, { x: 0.1, y: 0.8, width: 0.8, height: 0.15 }, "eng");
+    expect(result.text).toBe("Wait until you marry the doctor,\nyou'll have your own Irish brood.");
+    expect(result.confidence).toBe(95);
+  });
+
+  test("trusts confidence when both variants read the same block", async () => {
+    const runner: TesseractRunner = async (_image, { variant }) => (
+      variant === "loose"
+        ? { text: "shelled out for the, uh,\npay-per-view here.", confidence: 88.6 }
+        : { text: "shelled out for the, uh,\npay-per-view here.", confidence: 72.3 }
+    );
+    const captureId = await seedCapture();
+    const result = await makeService(runner).extract(captureId, { x: 0.1, y: 0.8, width: 0.8, height: 0.15 }, "eng");
+    expect(result.text).toBe("shelled out for the, uh,\npay-per-view here.");
+    expect(result.confidence).toBe(89);
+  });
+
+  test("falls back to the strict image when the loose mask swallows a bright background", async () => {
+    const seen: Array<{ psm: number; variant?: OcrVariant }> = [];
+    const runner: TesseractRunner = async (_image, { psm, variant }) => {
+      seen.push({ psm, variant });
+      return psm === 7
+        ? { text: "Isn't that swell?", confidence: 97 }
+        : variant === "loose"
+          ? { text: "", confidence: 0 }
+          : { text: "Isn't that swell?", confidence: 96 };
+    };
+    const captureId = await seedCapture();
+    const result = await makeService(runner).extract(captureId, { x: 0.2, y: 0.86, width: 0.6, height: 0.1 }, "eng");
+    expect(result).toEqual({ text: "Isn't that swell?", psm: 7, confidence: 97 });
+    expect(seen).toEqual([
+      { psm: 6, variant: "strict" },
+      { psm: 6, variant: "loose" },
+      { psm: 7, variant: "strict" },
+    ]);
+  });
+
+  test("tries the strict single-line pass before trusting a loose-only token", async () => {
+    // A flooded loose mask can emit a short junk token ("|") instead of
+    // nothing, which must not suppress the psm 7 fallback the empty strict
+    // block used to get.
+    const seen: Array<{ psm: number; variant?: OcrVariant }> = [];
+    const runner: TesseractRunner = async (_image, { psm, variant }) => {
+      seen.push({ psm, variant });
+      if (psm === 7 && variant === "strict") return { text: "Isn't that swell?", confidence: 93 };
+      if (psm === 6 && variant === "loose") return { text: "|", confidence: 49 };
+      return { text: "", confidence: 0 };
+    };
+    const captureId = await seedCapture();
+    const result = await makeService(runner).extract(captureId, { x: 0.2, y: 0.86, width: 0.6, height: 0.1 }, "eng");
+    expect(result).toEqual({ text: "Isn't that swell?", psm: 7, confidence: 93 });
+    expect(seen).toEqual([
+      { psm: 6, variant: "strict" },
+      { psm: 6, variant: "loose" },
+      { psm: 7, variant: "strict" },
+    ]);
+  });
+
+  test("keeps a loose-only reading when the strict single-line pass runs out of time", async () => {
+    const runner: TesseractRunner = async (_image, { psm, variant }) => {
+      if (psm === 7 && variant === "strict") {
+        throw new AppError("OCR_TIMEOUT", "Text extraction took too long. Try a smaller crop.", 503);
+      }
+      return variant === "loose" && psm === 6
+        ? { text: "Isn't that swell?", confidence: 91 }
+        : { text: "", confidence: 0 };
+    };
+    const captureId = await seedCapture();
+    const result = await makeService(runner).extract(captureId, { x: 0.2, y: 0.86, width: 0.6, height: 0.1 }, "eng");
+    expect(result).toEqual({ text: "Isn't that swell?", psm: 6, confidence: 91 });
+  });
+
+  test("prefers a fuller loose line over a strict single-line fragment", async () => {
+    const runner: TesseractRunner = async (_image, { psm, variant }) => {
+      if (variant === "loose" && psm === 6) return { text: "Isn't that swell?", confidence: 90 };
+      if (variant === "strict" && psm === 7) return { text: "swell?", confidence: 96 };
+      return { text: "", confidence: 0 };
+    };
+    const captureId = await seedCapture();
+    const result = await makeService(runner).extract(captureId, { x: 0.2, y: 0.86, width: 0.6, height: 0.1 }, "eng");
+    expect(result).toEqual({ text: "Isn't that swell?", psm: 6, confidence: 90 });
+  });
+
+  test("trusts a two-line loose block without a strict single-line pass", async () => {
+    const seen: Array<{ psm: number; variant?: OcrVariant }> = [];
+    const runner: TesseractRunner = async (_image, { psm, variant }) => {
+      seen.push({ psm, variant });
+      return variant === "loose" && psm === 6
+        ? { text: "Towel and robe upstairs.\nGo.", confidence: 88 }
+        : { text: "", confidence: 0 };
+    };
+    const captureId = await seedCapture();
+    const result = await makeService(runner).extract(captureId, { x: 0.1, y: 0.8, width: 0.8, height: 0.15 }, "eng");
+    expect(result).toEqual({ text: "Towel and robe upstairs.\nGo.", psm: 6, confidence: 88 });
+    expect(seen).toEqual([
+      { psm: 6, variant: "strict" },
+      { psm: 6, variant: "loose" },
+    ]);
+  });
+
+  test("keeps the strict block when the loose pass runs out of time", async () => {
+    const runner: TesseractRunner = async (_image, { variant }) => {
+      if (variant === "loose") {
+        throw new AppError("OCR_TIMEOUT", "Text extraction took too long. Try a smaller crop.", 503);
+      }
+      return { text: "Towel and robe upstairs.\nGo.", confidence: 90 };
+    };
+    const captureId = await seedCapture();
+    const result = await makeService(runner).extract(captureId, { x: 0.1, y: 0.8, width: 0.8, height: 0.15 }, "eng");
+    expect(result).toEqual({ text: "Towel and robe upstairs.\nGo.", psm: 6, confidence: 90 });
+  });
+
+  test("keeps the block when the single-line follow-up runs out of time", async () => {
+    const runner: TesseractRunner = async (_image, { psm }) => {
+      if (psm === 7) {
+        throw new AppError("OCR_TIMEOUT", "Text extraction took too long. Try a smaller crop.", 503);
+      }
+      return { text: "Isn't that swell?", confidence: 84 };
+    };
+    const captureId = await seedCapture();
+    const result = await makeService(runner).extract(captureId, { x: 0.2, y: 0.86, width: 0.6, height: 0.1 }, "eng");
+    expect(result).toEqual({ text: "Isn't that swell?", psm: 6, confidence: 84 });
+  });
+
+  test("shares the read budget between the variant passes", async () => {
+    const budgets: number[] = [];
+    const runner: TesseractRunner = async (_image, { timeoutMs }) => {
+      budgets.push(timeoutMs);
+      await Bun.sleep(40);
+      return { text: "Towel and robe upstairs.\nGo.", confidence: 90 };
+    };
+    const captureId = await seedCapture();
+    const result = await makeService(runner, { timeoutMs: 200 }).extract(
+      captureId,
+      { x: 0.1, y: 0.8, width: 0.8, height: 0.15 },
+      "eng",
+    );
+    expect(result.text).toContain("Towel");
+    // The deadline is taken just before the first read, so a clock tick can
+    // shave a millisecond off the first budget; only the ordering matters.
+    const firstBudget = budgets[0] ?? 0;
+    const secondBudget = budgets[1] ?? 0;
+    expect(firstBudget).toBeLessThanOrEqual(200);
+    expect(firstBudget).toBeGreaterThan(150);
+    expect(secondBudget).toBeLessThan(firstBudget);
+    expect(secondBudget).toBeGreaterThan(0);
+  });
+
+  test("gives up with a timeout error once the shared budget is spent", async () => {
+    let calls = 0;
+    const runner: TesseractRunner = async () => {
+      calls += 1;
+      await Bun.sleep(80);
+      return { text: "   ", confidence: 0 };
+    };
+    const captureId = await seedCapture();
+    const failure = makeService(runner, { timeoutMs: 60 }).extract(
+      captureId,
+      { x: 0.2, y: 0.8, width: 0.6, height: 0.1 },
+      "eng",
+    );
+    await expect(failure).rejects.toMatchObject({ code: "OCR_TIMEOUT", status: 503 });
+    expect(calls).toBe(1);
   });
 
   test("ignores a confident fragment when the block has two lines", async () => {
@@ -154,6 +362,53 @@ describe("OcrService", () => {
     const captureId = await seedCapture();
     expect(await makeService(runner).extract(captureId, { x: 0.2, y: 0.8, width: 0.6, height: 0.1 }, "eng"))
       .toEqual({ text: "", psm: 6, confidence: 0 });
+  });
+
+  test("retries a single line on the loose mask when both blocks are empty", async () => {
+    const seen: Array<{ psm: number; variant?: OcrVariant }> = [];
+    const runner: TesseractRunner = async (_image, { psm, variant }) => {
+      seen.push({ psm, variant });
+      return psm === 7 && variant === "loose"
+        ? { text: "Isn't that swell?", confidence: 88 }
+        : { text: "", confidence: 0 };
+    };
+    const captureId = await seedCapture();
+    const result = await makeService(runner).extract(captureId, { x: 0.2, y: 0.86, width: 0.6, height: 0.1 }, "eng");
+    expect(result).toEqual({ text: "Isn't that swell?", psm: 7, confidence: 88 });
+    expect(seen).toEqual([
+      { psm: 6, variant: "strict" },
+      { psm: 6, variant: "loose" },
+      { psm: 7, variant: "strict" },
+      { psm: 7, variant: "loose" },
+    ]);
+  });
+
+  test("feeds each pass its own threshold variant of the crop", async () => {
+    const faded = await sharp({
+      create: { width: 16, height: 8, channels: 3, background: "#e6e6e6" },
+    }).png().toBuffer();
+    const image = new Uint8Array(await sharp({
+      create: { width: 64, height: 32, channels: 3, background: "#101010" },
+    }).composite([{ input: faded, left: 24, top: 12 }]).png().toBuffer());
+    storage.objects.set("display.webp", { bytes: image, metadata: { contentType: "image/png" } });
+    const captureId = await seedCapture("image", 64, 32);
+
+    const masks: Partial<Record<OcrVariant, Buffer>> = {};
+    const runner: TesseractRunner = async (prepared, { psm, variant }) => {
+      if (psm === 6) masks[variant] = Buffer.from(prepared);
+      return { text: "Towel and robe upstairs.\nGo.", confidence: 90 };
+    };
+    await makeService(runner).extract(captureId, { x: 0, y: 0, width: 1, height: 1 }, "eng");
+
+    const sample = async (prepared: Buffer | undefined) => {
+      if (!prepared) throw new Error("The runner did not receive a mask for this variant.");
+      const { data, info } = await sharp(prepared).grayscale().raw().toBuffer({ resolveWithObject: true });
+      return data[84 * info.width + 132];
+    };
+    // The faded block becomes background (255) under the strict threshold and
+    // text (0) under the loose one, so swapped or duplicated buffers show up.
+    expect(await sample(masks.strict)).toBe(255);
+    expect(await sample(masks.loose)).toBe(0);
   });
 
   test("rejects text captures", async () => {
@@ -192,6 +447,49 @@ describe("OcrService", () => {
   });
 });
 
+describe("chooseBlockReading", () => {
+  const reading = (text: string, confidence: number, variant: OcrVariant): OcrReading => ({
+    text,
+    confidence,
+    psm: 6,
+    variant,
+  });
+
+  test("prefers whichever reading produced text", () => {
+    expect(chooseBlockReading(reading("", 0, "strict"), reading("Isn't that swell?", 60, "loose")).variant).toBe("loose");
+    expect(chooseBlockReading(reading("Isn't that swell?", 60, "strict"), reading("", 0, "loose")).variant).toBe("strict");
+  });
+
+  test("discards a reading that lost words even when it is more confident", () => {
+    // Verbatim fixture readings from the mixed-background benchmark frame,
+    // where the loose threshold dropped the leading words.
+    const full = reading("Wait until you marry the doctor,\nyou'll have your own Irish brood.", 95.7, "strict");
+    const partial = reading("until you marry the doctor,\nhave your own Irish brood.", 96.2, "loose");
+    expect(chooseBlockReading(full, partial)).toBe(full);
+  });
+
+  test("applies the same coverage guard to a partial strict reading", () => {
+    const full = reading("Isn't that swell?", 50, "loose");
+    const partial = reading("swell?", 90, "strict");
+    expect(chooseBlockReading(partial, full)).toBe(full);
+  });
+
+  test("lets confidence decide between texts that cover the same ground", () => {
+    const strict = reading("shelled out for the, uh,\npay-per-view here.", 88.6, "strict");
+    const loose = reading("shelled out for the, uh,\npay-per-view here.", 72.3, "loose");
+    expect(chooseBlockReading(strict, loose)).toBe(strict);
+    const strongerLoose = reading("shelled out for the, uh,\npay-per-view here.", 88.6, "loose");
+    expect(chooseBlockReading(reading("shelled out for the, uh,\npay-per-view here.", 72.3, "strict"), strongerLoose))
+      .toBe(strongerLoose);
+  });
+
+  test("keeps the strict reading on an exact tie", () => {
+    const strict = reading("Go.", 80, "strict");
+    const loose = reading("Go.", 80, "loose");
+    expect(chooseBlockReading(strict, loose)).toBe(strict);
+  });
+});
+
 describe.skipIf(!tesseractAvailable)("OCR pipeline with the real Tesseract binary", () => {
   test("reads a cropped one-line subtitle", async () => {
     const svg = `<svg width="1280" height="720" xmlns="http://www.w3.org/2000/svg">
@@ -226,5 +524,36 @@ describe.skipIf(!tesseractAvailable)("OCR pipeline with the real Tesseract binar
     expect(result.text).toContain("pay-per-view here.");
     expect(result.psm).toBe(6);
     expect(result.confidence).toBeGreaterThan(60);
+  });
+
+  test("reads a compressed video frame with eroded glyph edges", async () => {
+    // Broadcast subtitle style: white fill over a fat black under-stroke, then
+    // softened by a blur and lossy JPEG the way a screencapped frame arrives.
+    // This is the class of frame where "have" once read back as "nave".
+    const outline = (y: number, text: string) =>
+      `<text x="640" y="${y}" font-family="DejaVu Sans" font-size="30" text-anchor="middle" fill="#000000" stroke="#000000" stroke-width="5">${text}</text>`;
+    const fill = (y: number, text: string) =>
+      `<text x="640" y="${y}" font-family="DejaVu Sans" font-size="30" text-anchor="middle" fill="#ffffff">${text}</text>`;
+    const svg = `<svg width="1280" height="576" xmlns="http://www.w3.org/2000/svg">
+      <rect width="100%" height="100%" fill="#171312"/>
+      <circle cx="180" cy="300" r="120" fill="#3a3430"/>
+      ${outline(486, "Wait until you marry the doctor,")}
+      ${fill(486, "Wait until you marry the doctor,")}
+      ${outline(522, "you'll have your own Irish brood.")}
+      ${fill(522, "you'll have your own Irish brood.")}
+    </svg>`;
+    const image = new Uint8Array(
+      await sharp(Buffer.from(svg), { density: 96 }).blur(0.4).jpeg({ quality: 75 }).toBuffer(),
+    );
+    const captureId = await seedCapture("image", 1280, 576);
+    storage.objects.set("display.webp", { bytes: image, metadata: { contentType: "image/jpeg" } });
+
+    const result = await new OcrService({ repository: captures, storage }).extract(
+      captureId,
+      { x: 0.05, y: 0.7, width: 0.9, height: 0.28 },
+      "eng",
+    );
+    expect(result.text.toLowerCase()).toContain("you'll have your own irish brood");
+    expect(result.text.toLowerCase()).not.toContain("nave");
   });
 });

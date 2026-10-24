@@ -207,14 +207,19 @@ job to retry any object-storage deletion that failed after its database transact
 `POST /api/v1/captures/:captureId/ocr` reads text from an image capture's crop.
 The JSON body is `{ "region": { "x", "y", "width", "height" } }` with
 normalized coordinates, plus an optional `lang` of `eng`, `ind`, or `eng+ind`.
-It responds with `{ "text", "psm", "confidence" }`. This is a manual assist: it
+It responds with `{ "text", "psm", "confidence" }`. Every request binarizes the
+crop twice — a strict pass that only admits near-white glyph pixels, and a
+loose pass at a lower threshold that can still read compression-eroded strokes —
+then keeps the reading with the fuller text or, when both cover the same
+ground, the higher mean word confidence. This is a manual assist: it
 never runs during upload or in the background, and the web UI shows an editable
 preview before filling Context. Image captures also offer **Copy AI prompt +
 OCR**, which puts the same editable extraction into the copied AI prompt and
 fills or appends it to Context and saves it there; the screenshot is optional
 in that flow. The API requires the `tesseract` CLI with the matching language
-data, runs at most one OCR process at a time with `OMP_THREAD_LIMIT=1`, and
-enforces a 15-second deadline; a busy server returns 503.
+data, runs at most one OCR process at a time with `OMP_THREAD_LIMIT=1` (a
+request may chain up to four sequential Tesseract runs), and enforces a
+15-second deadline; a busy server returns 503.
 
 To exercise the complete image pipeline against the isolated test database and
 private S3-compatible storage, run the opt-in integration test:

@@ -16,11 +16,17 @@ export type OcrRegion = {
 
 export type OcrExtraction = {
   text: string;
-  /** Page segmentation mode that produced the returned text. */
+  /** Segmentation mode that produced the returned text. */
   psm: number;
   /** Mean word confidence reported by Tesseract, 0–100. */
   confidence: number;
 };
+
+/**
+ * Every crop is read twice with different thresholds and the better reading
+ * wins, so neither pass has to be safe on both clean and compressed frames.
+ */
+export type OcrVariant = "strict" | "loose";
 
 export type TesseractReading = {
   text: string;
@@ -29,7 +35,7 @@ export type TesseractReading = {
 
 export type TesseractRunner = (
   image: Uint8Array,
-  options: { psm: number; lang: OcrLanguage; timeoutMs: number },
+  options: { psm: number; lang: OcrLanguage; timeoutMs: number; variant: OcrVariant },
 ) => Promise<TesseractReading>;
 
 type OcrDependencies = {
@@ -43,13 +49,27 @@ type OcrServiceOptions = {
   runner?: TesseractRunner;
 };
 
-const CROP_SCALE = 3;
-const MAX_SCALED_WIDTH = 3_000;
+const CROP_SCALE = 4;
+const MAX_SCALED_WIDTH = 4_080;
 const CROP_BORDER_PIXELS = 20;
-// Subtitle glyphs are pure white, while bright scene elements behind them
-// (shirts, windows) are usually off-white. A lower threshold pulls those
-// elements into the mask and can swallow the glyph fill next to them.
-const CROP_THRESHOLD = 235;
+/*
+ * Only pure-white pixels pass the strict threshold, which keeps bright scene
+ * elements behind the subtitle out of the text mask but erodes the
+ * antialiased glyph edges of compressed frames ("have" can lose a stroke and
+ * read as "nave"). The loose threshold keeps half-worn strokes connected —
+ * it reads eroded video frames correctly — although a luminous background
+ * floods its mask and produces nothing at all. The extraction therefore runs
+ * both and keeps the more trustworthy reading.
+ */
+export const STRICT_THRESHOLD = 235;
+export const LOOSE_THRESHOLD = 210;
+/*
+ * Character coverage of the two readings. A candidate that kept under 90% of
+ * the other's non-whitespace characters dropped words to its threshold, so
+ * only readings that cover the same ground are allowed to compete on mean
+ * word confidence.
+ */
+const VARIANT_TEXT_GUARD = 0.9;
 const CROP_PAD_X_RATIO = 0.005;
 const CROP_PAD_Y_RATIO = 0.015;
 const MIN_CROP_PAD = 4;
@@ -59,6 +79,12 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_MAX_CONCURRENT = 1;
 
 type PixelCrop = { left: number; top: number; width: number; height: number };
+
+/** A reading extended with the variant (and mode) that produced it. */
+export type OcrReading = TesseractReading & {
+  psm: number;
+  variant: OcrVariant;
+};
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
@@ -89,11 +115,17 @@ export function padPixelCrop(crop: PixelCrop, width: number, height: number): Pi
 }
 
 /**
- * Preprocesses a subtitle crop for Tesseract: crop, grayscale, 3x upscale,
- * threshold bright text, invert to dark-on-light, then pad with a quiet zone.
- * This mirrors the pipeline that reads white film subtitles reliably.
+ * Preprocesses a subtitle crop for Tesseract: crop, grayscale, 4x upscale,
+ * binarize the given threshold, invert to dark-on-light, then pad with a
+ * quiet zone. The default threshold is the historical 235, so the strict
+ * pass keeps the conservative reading the pipeline used before it read both
+ * variants.
  */
-export async function preprocessOcrCrop(image: Uint8Array, crop: PixelCrop): Promise<Buffer> {
+export async function preprocessOcrCrop(
+  image: Uint8Array,
+  crop: PixelCrop,
+  threshold: number = STRICT_THRESHOLD,
+): Promise<Buffer> {
   const targetWidth = Math.max(1, Math.min(Math.round(crop.width * CROP_SCALE), MAX_SCALED_WIDTH));
   return sharp(image, { failOn: "warning", animated: false })
     .extract(crop)
@@ -102,7 +134,7 @@ export async function preprocessOcrCrop(image: Uint8Array, crop: PixelCrop): Pro
     .removeAlpha()
     .grayscale()
     .resize({ width: targetWidth, kernel: "lanczos3" })
-    .threshold(CROP_THRESHOLD)
+    .threshold(threshold)
     .negate()
     .extend({
       top: CROP_BORDER_PIXELS,
@@ -113,6 +145,27 @@ export async function preprocessOcrCrop(image: Uint8Array, crop: PixelCrop): Pro
     })
     .png()
     .toBuffer();
+}
+
+/**
+ * Chooses between the strict and loose readings of the same block. A reading
+ * whose text retreats under 90% of the other's characters lost words to its
+ * threshold and never beats the fuller text, whatever the confidences say
+ * (LSTM scores a missing word's neighbours as if nothing were wrong).
+ * Readings that cover the same ground compete on mean word confidence, and
+ * an exact tie keeps the conservative strict pass.
+ */
+export function chooseBlockReading(strict: OcrReading, loose: OcrReading): OcrReading {
+  if (!strict.text) return loose;
+  if (!loose.text) return strict;
+  const strictLength = strict.text.replace(/\s+/g, "").length;
+  const looseLength = loose.text.replace(/\s+/g, "").length;
+  const longest = Math.max(strictLength, looseLength);
+  const shortest = Math.min(strictLength, looseLength);
+  if (shortest < longest * VARIANT_TEXT_GUARD) {
+    return strictLength >= looseLength ? strict : loose;
+  }
+  return loose.confidence > strict.confidence ? loose : strict;
 }
 
 function spawnFailure(error: unknown): AppError {
@@ -168,14 +221,31 @@ function parseTesseractTsv(tsv: string): TesseractReading {
 
 export async function runTesseract(
   image: Uint8Array,
-  options: { psm: number; lang: OcrLanguage; timeoutMs: number },
+  options: { psm: number; lang: OcrLanguage; timeoutMs: number; variant: OcrVariant },
 ): Promise<TesseractReading> {
   let child: ReturnType<typeof Bun.spawn>;
   try {
     child = Bun.spawn(
-      // The tsv config returns per-word confidences alongside the words, so the
-      // caller can compare segmentation modes instead of guessing.
-      ["tesseract", "stdin", "stdout", "-l", options.lang, "--psm", String(options.psm), "tsv"],
+      [
+        "tesseract",
+        "stdin",
+        "stdout",
+        "-l",
+        options.lang,
+        "--psm",
+        String(options.psm),
+        // OEM 1 pins the LSTM models the shipped trained data actually uses
+        // instead of relying on the default that picks whatever is available,
+        // and DPI 300 replaces the resolution Tesseract would guess for stdin
+        // pixels (stdin carries no metadata).
+        "--oem",
+        "1",
+        "--dpi",
+        "300",
+        // The tsv config returns per-word confidences alongside the words, so
+        // the caller can compare segmentation modes instead of guessing.
+        "tsv",
+      ],
       {
         stdin: image,
         stdout: "pipe",
@@ -268,41 +338,84 @@ export class OcrService {
       }
 
       const paddedCrop = padPixelCrop(crop, metadata.width, metadata.height);
-      let image: Buffer;
+      let variantImages: Record<OcrVariant, Buffer>;
       try {
-        image = await preprocessOcrCrop(stored.bytes, paddedCrop);
+        const [strict, loose] = await Promise.all([
+          preprocessOcrCrop(stored.bytes, paddedCrop, STRICT_THRESHOLD),
+          preprocessOcrCrop(stored.bytes, paddedCrop, LOOSE_THRESHOLD),
+        ]);
+        variantImages = { strict, loose };
       } catch {
         throw new AppError("INVALID_IMAGE", "The screenshot could not be processed.", 400);
       }
 
       const deadline = Date.now() + this.timeoutMs;
-      const read = async (psm: number) => {
+      // The variant reads and any single-line follow-ups draw from one deadline,
+      // so a slow early pass leaves less time for the passes that follow it.
+      const read = async (variant: OcrVariant, psm: number): Promise<OcrReading> => {
         const remaining = deadline - Date.now();
         if (remaining <= 0) {
           throw new AppError("OCR_TIMEOUT", "Text extraction took too long. Try a smaller crop.", 503);
         }
-        const reading = await this.runner(image, { psm, lang, timeoutMs: remaining });
-        return { ...reading, text: normalizeText(reading.text), psm };
+        const reading = await this.runner(variantImages[variant], { psm, lang, timeoutMs: remaining, variant });
+        return { ...reading, text: normalizeText(reading.text), psm, variant };
       };
-      const finish = (reading: { text: string; psm: number; confidence: number }): OcrExtraction => ({
+      const finish = (reading: OcrReading): OcrExtraction => ({
         text: reading.text,
         psm: reading.psm,
         confidence: Math.round(Math.min(100, Math.max(0, reading.confidence))),
       });
+      // The loose pass and the single-line follow-up only refine a reading the
+      // request already has. If one of them runs into the deadline, the text in
+      // hand is still usable, so the timeout must not turn the request into a
+      // 503. Only a run with nothing to fall back to may fail the request.
+      const readOptional = async (variant: OcrVariant, psm: number): Promise<OcrReading | null> => {
+        try {
+          return await read(variant, psm);
+        } catch (error) {
+          if (error instanceof AppError && error.code === "OCR_TIMEOUT") return null;
+          throw error;
+        }
+      };
 
       // A two-line subtitle is a block: psm 6 keeps the line break and reads
       // both rows. psm 7 assumes a single line and locks onto the tail of the
       // lower row, so only ask for it when the block holds one line (or none).
-      const block = await read(6);
-      const blockLines = block.text.length > 0 ? block.text.split("\n").length : 0;
-      if (blockLines >= 2) return finish(block);
+      const strictBlock = await read("strict", 6);
+      const looseBlock = await readOptional("loose", 6);
 
-      const singleLine = await read(7);
-      const comparable = singleLine.text.length >= block.text.length * 0.6;
-      if (!block.text) {
-        return singleLine.text.length > 0 ? finish(singleLine) : { text: "", psm: 6, confidence: 0 };
+      // A loose-only single line is the reading the loose threshold is most
+      // likely to get wrong: a flooded bright background becomes a short junk
+      // token that still passes the "reading exists" checks. psm 7 is the
+      // historical fallback for an empty strict block, so compare it with the
+      // loose reading before choosing. The pass is best-effort because a
+      // usable loose reading already exists and a timeout must not discard it.
+      if (!strictBlock.text && looseBlock?.text && !looseBlock.text.includes("\n")) {
+        const strictSingleLine = await readOptional("strict", 7);
+        if (strictSingleLine?.text && chooseBlockReading(strictSingleLine, looseBlock) === strictSingleLine) {
+          return finish(strictSingleLine);
+        }
       }
-      if (comparable && singleLine.confidence >= block.confidence) return finish(singleLine);
+
+      if (!strictBlock.text && !looseBlock?.text) {
+        // Neither mask read anything as a block: psm 7 is the last attempt.
+        // Strict goes first so the historical empty-case reading is unchanged.
+        // When it also finds nothing, the loose mask gets a best-effort turn
+        // because the strict threshold can erase faint glyphs entirely.
+        const singleLine = await read("strict", 7);
+        if (singleLine.text) return finish(singleLine);
+        const looseSingleLine = await readOptional("loose", 7);
+        return looseSingleLine?.text ? finish(looseSingleLine) : { text: "", psm: 6, confidence: 0 };
+      }
+
+      const block = looseBlock ? chooseBlockReading(strictBlock, looseBlock) : strictBlock;
+      if (block.text.split("\n").length >= 2) return finish(block);
+
+      const singleLine = await readOptional(block.variant, 7);
+      if (singleLine) {
+        const comparable = singleLine.text.length >= block.text.length * 0.6;
+        if (comparable && singleLine.confidence >= block.confidence) return finish(singleLine);
+      }
       return finish(block);
     });
   }

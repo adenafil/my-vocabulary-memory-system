@@ -110,7 +110,7 @@ describe("OCR API", () => {
     const response = await postOcr(imageCaptureId, { region });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ text: "Isn't that swell?", psm: 7, confidence: 96 });
-    expect(runnerCalls.map(call => call.psm)).toEqual([6, 7]);
+    expect(runnerCalls.map(call => call.psm)).toEqual([6, 6, 7]);
     expect(runnerCalls[0]?.lang).toBe("eng");
   });
 
