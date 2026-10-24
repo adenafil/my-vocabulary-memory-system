@@ -17,7 +17,7 @@ import {
   unsubscribeCurrentDevice,
 } from "./push-client";
 
-export const intervalOptions = [5, 10, 15, 30, 60] as const;
+export const intervalOptions = [1, 5, 10, 15, 30, 60] as const;
 
 export type ReviewCardsStatus = {
   label: string;

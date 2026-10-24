@@ -39,7 +39,7 @@ export const notificationSettings = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    check("notification_settings_interval_check", sql`${table.intervalMinutes} between 5 and 60`),
+    check("notification_settings_interval_check", sql`${table.intervalMinutes} between 1 and 60`),
     check(
       "notification_settings_quiet_hours_check",
       sql`(${table.quietHoursStart} is null and ${table.quietHoursEnd} is null) or (

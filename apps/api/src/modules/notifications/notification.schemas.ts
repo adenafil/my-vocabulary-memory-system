@@ -15,7 +15,7 @@ export const notificationQuietHoursSchema = z
 
 export const updateNotificationSettingsSchema = z.strictObject({
   enabled: z.boolean().optional(),
-  intervalMinutes: z.number().int().min(5).max(60).optional(),
+  intervalMinutes: z.number().int().min(1).max(60).optional(),
   quietHours: notificationQuietHoursSchema.nullable().optional(),
   showImage: z.boolean().optional(),
   vagueNotifications: z.boolean().optional(),

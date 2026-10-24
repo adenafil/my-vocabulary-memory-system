@@ -193,7 +193,8 @@ describe("notification API", () => {
       body: JSON.stringify(body),
     });
 
-    expect((await patch({ intervalMinutes: 4 })).status).toBe(400);
+    expect((await patch({ intervalMinutes: 0 })).status).toBe(400);
+    expect((await patch({ intervalMinutes: 1 })).status).toBe(200);
     expect((await patch({ quietHours: { start: 600, end: 600 } })).status).toBe(400);
     expect((await patch({ intervalMinutes: 15, quietHours: null, showImage: false })).status).toBe(200);
     const state = await (await patch({ enabled: true })).json() as { settings: { enabled: boolean; intervalMinutes: number; quietHours: { start: number; end: number } | null }; status: { state: string } };

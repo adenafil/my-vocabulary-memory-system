@@ -1,0 +1,2 @@
+ALTER TABLE "notification_settings" DROP CONSTRAINT "notification_settings_interval_check";--> statement-breakpoint
+ALTER TABLE "notification_settings" ADD CONSTRAINT "notification_settings_interval_check" CHECK ("notification_settings"."interval_minutes" between 1 and 60);
