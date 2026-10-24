@@ -21,7 +21,7 @@ ports 80 and 443.
 | `/etc/caddy/Caddyfile.proxied` | Cloudflare-proxied variant |
 | `/var/log/wordkeep/` | API, media-cleanup, r2-sync, and db-backup logs |
 
-Install Bun 1.4.3 at `/usr/local/bin/bun`. Do not point systemd at a Bun binary
+Install Bun 1.4.4 at `/usr/local/bin/bun`. Do not point systemd at a Bun binary
 inside `/home`, because the unit uses `ProtectHome=true`.
 
 Install the OCR engine used by the manual subtitle reader. The English model is
