@@ -49,9 +49,9 @@ function summarizeDays(days: StatsRecapDay[]) {
 
 function Metric({ label, value, hint, accent = false }: { label: string; value: string; hint: ReactNode; accent?: boolean }) {
   return <div className={`rounded-xl border-2 border-ink p-3 ${accent ? "bg-sticker-yellow text-sticker-ink" : "bg-muted/20"}`}>
-    <dt className={`font-mono text-[10px] font-bold uppercase tracking-[0.12em] ${accent ? "text-sticker-ink/70" : "text-muted-foreground"}`}>{label}</dt>
+    <dt className={`font-mono text-[10px] font-bold uppercase tracking-[0.12em] ${accent ? "text-current/70" : "text-muted-foreground"}`}>{label}</dt>
     <dd className="mt-1 text-2xl font-black leading-none tracking-[-0.02em]">{value}</dd>
-    <div className={`mt-2 ${accent ? "text-sticker-ink/80" : ""}`}>{hint}</div>
+    <div className={`mt-2 ${accent ? "text-current/80" : ""}`}>{hint}</div>
   </div>;
 }
 

@@ -124,7 +124,7 @@ export function QuickReviewPage() {
           : <div className="rounded-xl border-2 border-ink bg-sticker-ivory p-4 text-sticker-ink">
             <div className="flex items-center gap-2"><Sparkle weight="fill" /><p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em]">Meaning in this context</p></div>
             <p className="mt-3 text-sm leading-relaxed">{encounter.meaningInContext || "No contextual meaning was recorded."}</p>
-            {encounter.note?.trim() && <p className="mt-3 border-t-2 border-sticker-ink/20 pt-3 text-sm leading-relaxed text-sticker-ink/80">{encounter.note}</p>}
+            {encounter.note?.trim() && <p className="mt-3 border-t-2 border-sticker-ink/20 pt-3 text-sm leading-relaxed text-current/80">{encounter.note}</p>}
           </div>}
 
         {revealed

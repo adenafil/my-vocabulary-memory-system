@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#fbf4e4" />
+    <meta name="theme-color" content="#f4f7f2" />
     <meta name="description" content="Wordkeep — your personal language archive. Save screenshots now, curate them later." />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -15,13 +15,31 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Wordkeep — your personal language archive</title>
     <script>
-      // Apply the saved theme before first paint so dark users never see a
-      // light frame and the header never keeps a stale light raster.
+      // Apply the saved skin and register before first paint so nobody sees a
+      // flash of the default skin, a light frame on a dark device, or a stale
+      // header raster. Keep the fallbacks in sync with theme-provider.tsx.
       (function () {
         try {
-          var saved = localStorage.getItem("wordkeep-theme");
-          var dark = saved === "dark" || (saved !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-          document.documentElement.classList.toggle("dark", dark);
+          var skin = localStorage.getItem("wordkeep-skin");
+          if (skin !== "terminal" && skin !== "album") skin = "terminal";
+
+          var mode = localStorage.getItem("wordkeep-mode");
+          if (mode !== "light" && mode !== "dark") mode = localStorage.getItem("wordkeep-theme");
+          if (mode !== "light" && mode !== "dark") {
+            mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+          }
+
+          var root = document.documentElement;
+          root.dataset.skin = skin;
+          root.classList.toggle("dark", mode === "dark");
+          root.style.colorScheme = mode;
+
+          var colors = {
+            terminal: { light: "#f4f7f2", dark: "#080d0a" },
+            album: { light: "#fbf4e4", dark: "#211c16" }
+          };
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", colors[skin][mode]);
         } catch (error) {}
       })();
     </script>

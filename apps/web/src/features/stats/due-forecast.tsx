@@ -30,7 +30,7 @@ export function DueForecastPanel({ forecast }: { forecast: StatsDueForecast }) {
 
     <dl className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
       <div className="col-span-2 rounded-xl border-2 border-ink bg-sticker-lime p-3 text-sticker-ink sm:col-span-1">
-        <dt className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-sticker-ink/70">Ready now</dt>
+        <dt className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-current/70">Ready now</dt>
         <dd className="mt-1 text-2xl font-black leading-none">{forecast.readyNow.toLocaleString()}</dd>
       </div>
       <div className="rounded-xl border-2 border-ink bg-muted/20 p-3">

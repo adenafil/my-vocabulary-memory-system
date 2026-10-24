@@ -240,7 +240,7 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "",
                   <span
                     key={corner.mode}
                     aria-hidden="true"
-                    className={`absolute size-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink bg-sticker-yellow shadow-hard-sm ${corner.cursor}`}
+                    className={`absolute size-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink !bg-sticker-yellow shadow-hard-sm ${corner.cursor}`}
                     style={{ left: corner.left, top: corner.top }}
                     onPointerDown={event => beginDrag(event, corner.mode)}
                   />

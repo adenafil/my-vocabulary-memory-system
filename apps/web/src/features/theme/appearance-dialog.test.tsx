@@ -1,0 +1,52 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { AppearanceDialog } from "./appearance-dialog";
+import { ThemeProvider } from "./theme-provider";
+
+function stubMatchMedia() {
+  Object.defineProperty(window, "matchMedia", {
+    value: vi.fn((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(() => false),
+    })),
+    writable: true,
+    configurable: true,
+  });
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  document.documentElement.className = "";
+  delete document.documentElement.dataset.skin;
+  document.documentElement.style.colorScheme = "";
+  stubMatchMedia();
+});
+
+afterEach(() => {
+  cleanup();
+  delete (window as unknown as { matchMedia?: unknown }).matchMedia;
+});
+
+describe("AppearanceDialog", () => {
+  test("switches skin and register from the dialog", async () => {
+    const user = userEvent.setup();
+    render(<ThemeProvider><AppearanceDialog open onOpenChange={() => undefined} /></ThemeProvider>);
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Terminal/ })).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("button", { name: /Album/ }));
+    expect(screen.getByRole("button", { name: /Album/ })).toHaveAttribute("aria-pressed", "true");
+    expect(document.documentElement.dataset.skin).toBe("album");
+
+    await user.click(screen.getByRole("button", { name: /^dark$/i }));
+    expect(screen.getByRole("button", { name: /^dark$/i })).toHaveAttribute("aria-pressed", "true");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+  });
+});

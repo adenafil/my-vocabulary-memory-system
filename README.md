@@ -342,13 +342,17 @@ only in `/etc/wordkeep/api.env` on the VPS, never in GitHub Actions.
 
 ## Web workflow
 
-The React interface uses Tailwind CSS and shadcn/ui components with a restrained
-neobrutalist visual system. It supports login, optional Capture Sessions,
-concurrent multi-file upload, capture filtering and selection, permanent
-deletion, draft curation, explicit status changes, term search and creation,
-encounter creation or removal, chronological term timelines, cross-encounter
-search, deliberate reviews kept separate from natural history, and personal
-statistics. Review shows each term once per page session and keeps a saved
+The React interface uses Tailwind CSS and shadcn/ui components. It ships two
+visual skins — **Terminal** (the default: hairline grid, mono headings, lime and
+teal signal accents) and **Album** (the original neobrutalist sticker album) —
+each in light and dark. The **Appearance** control in the header opens a dialog
+to switch skin and register; the choice is saved on the device. It supports
+login, optional Capture Sessions, concurrent multi-file upload, capture
+filtering and selection, permanent deletion, draft curation, explicit status
+changes, term search and creation, encounter creation or removal, chronological
+term timelines, cross-encounter search, deliberate reviews kept separate from
+natural history, and personal statistics. Review shows each term once per page
+session and keeps a saved
 review out of the random pool for 72 hours; the empty state explains when a
 recent-review override is available. You can use **Sessions** to group one
 source or **Inbox** to work across every Session, and select either as the

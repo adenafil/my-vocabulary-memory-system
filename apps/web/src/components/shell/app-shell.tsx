@@ -1,4 +1,4 @@
-import { BookOpenText, ChartBar, Eye, Moon, Question, SignOut, Stack, Sun, Tray } from "@phosphor-icons/react";
+import { BookOpenText, ChartBar, Eye, Palette, Question, SignOut, Stack, Tray } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
@@ -11,8 +11,9 @@ import { useGlobalShortcuts } from "@/features/shortcuts/use-global-shortcuts";
 import { VoicePicker } from "@/features/speech/voice-picker";
 import { logout } from "@/features/auth/auth";
 import { unsubscribeCurrentDevice } from "@/features/notifications/push-client";
-import { useTheme } from "@/features/theme/theme-provider";
+import { AppearanceDialog } from "@/features/theme/appearance-dialog";
 import { api } from "@/lib/api-client";
+import { ScrollProgress } from "./scroll-progress";
 
 function sectionLabel(pathname: string) {
   if (pathname.startsWith("/sessions")) return "Sessions";
@@ -30,9 +31,9 @@ export function AppShell() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { theme, toggleTheme } = useTheme();
   const preferences = useQuery({ queryKey: ["preferences"], queryFn: () => api<{ defaultWorkspace: "sessions" | "inbox" }>("/api/v1/me/preferences") });
   const [helpOpen, setHelpOpen] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const openHelp = useCallback(() => setHelpOpen(true), []);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
   useGlobalShortcuts({ helpOpen, onOpenHelp: openHelp, onCloseHelp: closeHelp });
@@ -81,13 +82,11 @@ export function AppShell() {
           <VoicePicker />
           <Button variant="secondary" size="icon" onClick={openHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Question weight="bold" /></Button>
           <InstallButton />
-          <Button variant="secondary" size="icon" onClick={toggleTheme} aria-label={`Use ${theme === "dark" ? "light" : "dark"} theme`}>
-            {theme === "dark" ? <Sun weight="bold" /> : <Moon weight="bold" />}
-          </Button>
+          <Button variant="secondary" size="icon" onClick={() => setAppearanceOpen(true)} aria-label="Appearance" title="Appearance"><Palette weight="bold" /></Button>
           <Button variant="pink" size="icon" onClick={() => logoutMutation.mutate()} disabled={logoutMutation.isPending} aria-label="Log out" title="Log out"><SignOut weight="bold" /></Button>
         </div>
       </div>
-      <div aria-hidden className="rainbow-strip h-1.5 w-full border-y-2 border-ink" />
+      <ScrollProgress />
     </header>
     <OfflineBanner />
     <div className={isMomentRoute ? "min-h-0 min-w-0 flex-1 overflow-hidden" : "pb-[calc(120px_+_env(safe-area-inset-bottom))] md:pb-0"}>
@@ -95,5 +94,6 @@ export function AppShell() {
     </div>
     <nav aria-label="Workspace" className={`${isMomentRoute ? "relative shrink-0 px-3 pt-2 pb-[calc(12px_+_env(safe-area-inset-bottom))]" : "fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-30"} md:hidden`}>{bottomNav}</nav>
     <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
+    <AppearanceDialog open={appearanceOpen} onOpenChange={setAppearanceOpen} />
   </div>;
 }

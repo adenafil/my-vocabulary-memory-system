@@ -1,6 +1,8 @@
 ---
 name: Wordkeep
-description: Your personal language archive rendered as a physical sticker album — cream paper, ink outlines, hard offset shadows, and every piece of data wearing its own colored sticker.
+description: Your personal language archive in two skins — Terminal's dark-tech signal surface (default) and the original sticker-album system — each in light and dark.
+# The tokens below describe the Album skin. Terminal's palette lives in
+# apps/web/src/features/theme/skins.ts and its CSS block in globals.css.
 colors:
   # Surfaces (light)
   cream-paper: "#fbf4e4"
@@ -199,24 +201,43 @@ components:
 
 ## Overview
 
-**Creative North Star: "The Sticker Album"**
+Wordkeep ships two skins over the same component tree, each in a light and a dark register: **Terminal** (the default) and **Album**. Terminal is a dark-tech signal surface — hairline grid, near-square corners, mono headings, lime actions, teal focus. Album is the original physical sticker album documented in detail below; the front-matter tokens and the remaining sections describe Album unless they say otherwise.
 
-Wordkeep's workspace is a physical sticker album, not an admin dashboard. The ground is warm cream paper with a faint dot grid; every surface sits on a 2px ink outline and throws a hard, blur-free shadow like a card pressed onto the page. Data is the collectible: each capture, term, session, and statistic wears its own colored sticker — capsule labels pinned to card edges, icon chips on colored squares, counts on saturated tiles — so the archive reads as objects with status, not rows in a table.
+**Creative North Star (Album): "The Sticker Album"**
+
+The Album workspace is a physical sticker album, not an admin dashboard. The ground is warm cream paper with a faint dot grid; every surface sits on a 2px ink outline and throws a hard, blur-free shadow like a card pressed onto the page. Data is the collectible: each capture, term, session, and statistic wears its own colored sticker — capsule labels pinned to card edges, icon chips on colored squares, counts on saturated tiles — so the archive reads as objects with status, not rows in a table.
 
 The world is a vivid sticker rendition of the project's incumbent neobrutalism. Five saturated accents hold fixed jobs, and every accent always ships its word alongside the color: a pink "Inbox" sticker, a lime "Curated" sticker, a purple "Meaning here" sticker. The color is the fast channel; the mono micro-label is the truth. Nothing is ever scolded — empty states are dashed wells that say what they are, and quiet days are normal states.
 
-Dark theme is the same album under a warm lamp, not a different language: the paper turns deep umber, the ink outlines soften to a warm hairline, but the sticker fills stay their constant light values so colored data keeps the same reading in both themes. The rainbow edge strip, the ink rules, and the hard shadows all survive the theme switch; only the stage behind a screenshot goes darker still.
+Album's dark register is the same album under a warm lamp, not a different language: the paper turns deep umber, the ink outlines soften to a warm hairline, but the sticker fills stay their constant light values so colored data keeps the same reading in both themes. The scroll-progress edge strip (with its rainbow fill), the ink rules, and the hard shadows all survive the theme switch; only the stage behind a screenshot goes darker still.
 
-**Key Characteristics:**
+**Key Characteristics (Album):**
 - Warm cream paper ground with a 22px dot-grid texture, in light and dark.
 - 2px ink outlines on every surface; hard offset shadows (2/4/6/8px) with zero blur.
 - Rounded sticker geometry: cards 16px, controls 12px, small controls 8px, labels and navs full pill.
 - Five saturated accents with fixed jobs (yellow action, pink attention, lime positive, purple knowledge, cyan media) plus a reserved deep red for destruction.
 - IBM Plex Mono uppercase micro-labels (10–11px, 0.1–0.16em tracking) for all metadata; Space Grotesk black for display.
-- Capsule stickers pinned to card edges; icon chips in colored squares; a rainbow pink→purple strip as the header's bottom edge.
+- Capsule stickers pinned to card edges; icon chips in colored squares; a scroll-progress rail under the header whose rainbow pink→purple fill reveals from left to right as the page scrolls.
 - Every route opens with one display statement; sticker pills label objects and sections, never pages.
 
+## Skins
+
+A skin changes manner, not meaning. Both skins use the same component tree, routes, and semantic color jobs; they differ in surface, outline weight, corner radius, shadow, and display type.
+
+- **Selection:** `data-skin="terminal" | "album"` on `<html>` picks the skin; the `.dark` class picks the dark register. The Appearance control in the header opens a dialog with skin previews and a light/dark segmented control. The choice is stored per device in `localStorage` (`wordkeep-skin`, `wordkeep-mode`) and applied before first paint by an inline script in `index.html`.
+- **Terminal (default):** a dark-tech signal surface. Hairline 1px rules, 2–3px corner radii, no offset shadows, a 32px line grid, IBM Plex Mono headings/labels/buttons, Space Grotesk prose, lime primary, and a teal focus signal. Tone fills read as tinted paper in light; in dark they become dark signal panels with light text and a 3px tone bar on large panels. Hover lifts and press translations are suppressed. The header progress rail is a 2px lime fill on a hairline track.
+- **Album:** the original sticker album documented here. Cream paper with a 22px dot grid, 2px ink outlines, hard zero-blur shadows, 16px/12px/pill geometry, Space Grotesk black display, and constant sticker fills in both registers. Its header progress rail keeps the 6px ink-framed strip and reveals the rainbow fill as the page scrolls.
+- **Progress rail:** both skins read the same continuous scroll position (0% at the top, 100% at the bottom, every value between). The fill is clipped from the left, so 1% shows a sliver and 99% leaves a sliver of track. Normal pages track the document; Moments and Explore track their inner feed through `[data-scroll-root]`.
+- **Tokens:** both skins are CSS custom properties in `apps/web/src/styles/globals.css`. Album's blocks are scoped to `[data-skin="album"]` and Terminal's structural overrides to `[data-skin="terminal"]`, so Album keeps its original tokens while Terminal remaps the brutalist utilities; the shared progress rail is the one intentional cross-skin change. The progress rail uses `--progress-track` and `--progress-fill`; the dialog renders from the registry in `apps/web/src/features/theme/skins.ts`; adding a skin means adding a token block and one registry entry.
+
+### Named Rules
+**The Skin Owns Its Mannerisms Rule.** Outline weight, radius, shadow, and display type are skin decisions, not global constants. Album's 2px ink outlines and constant stickers apply inside Album; Terminal's hairlines and register-mapped tone fills apply inside Terminal. Semantic jobs (action, attention, positive, knowledge, media, destruction) stay stable across both.
+
+**The One Contract Rule.** A new skin must consume the existing tokens and component classes rather than fork pages. If a skin needs a structural exception, scope it under that skin's selector so the other skin is untouched.
+
 ## Colors
+
+The palette below is the Album skin. Terminal reuses the same semantic jobs with its own values (lime primary, teal signal, green-tinted neutrals); see Skins.
 
 A warm paper-and-ink base interrupted by five loud, saturated stickers and one reserved red — high contrast, high chroma, zero gray-tool neutrality.
 
@@ -246,11 +267,11 @@ A warm paper-and-ink base interrupted by five loud, saturated stickers and one r
 
 **The Words-Never-Off Rule.** Color never carries meaning alone. Every colored surface shows its word (or icon plus word) — a sticker, a label, a count, a tile title — so the system survives grayscale and color-blindness. A color with no word is a bug.
 
-**The Constant Sticker Rule.** The five sticker fills plus `sticker-ink` and `sticker-ivory` are theme-invariant constants: in dark mode they keep their light values and their ink text. Only surfaces, neutrals, and the destructive register re-map. A "dark pink" sticker doesn't exist.
+**The Constant Sticker Rule (Album).** Within the Album skin, the five sticker fills plus `sticker-ink` and `sticker-ivory` are theme-invariant constants: in dark mode they keep their light values and their ink text. Only surfaces, neutrals, and the destructive register re-map. A "dark pink" sticker doesn't exist. Terminal deliberately breaks this rule: its tones are tinted by register (see Skins).
 
 ## Typography
 
-**Display Font:** Space Grotesk, self-hosted variable (`@fontsource-variable/space-grotesk`), with Aptos / Segoe UI / sans-serif fallbacks
+**Display Font:** Space Grotesk, self-hosted variable (`@fontsource-variable/space-grotesk`), with Aptos / Segoe UI / sans-serif fallbacks (Album; Terminal uses IBM Plex Mono for headings and buttons)
 **Body Font:** Space Grotesk (same family and stack)
 **Label/Mono Font:** IBM Plex Mono, self-hosted (`@fontsource/ibm-plex-mono`, 400 + 600), with Cascadia Mono / monospace fallbacks
 
@@ -274,9 +295,9 @@ A warm paper-and-ink base interrupted by five loud, saturated stickers and one r
 
 ## Layout
 
-The shell is a sticky header with a rainbow underrule and a floating bottom pill on mobile; content sits in centered grids on cream paper.
+The shell is a sticky header with a scroll-progress underrule and a floating bottom pill on mobile; content sits in centered grids on cream paper.
 
-- **Shell:** header 64px mobile / 70px from `md`, sticky, cream ground, with the 6px rainbow strip (`h-1.5`, 2px ink top and bottom borders) as its bottom edge. Utilities on the right: mono default-workspace toggle (lg only), help, install, theme chips, pink logout chip.
+- **Shell:** header 64px mobile / 70px from `md`, sticky, cream ground, with the 6px scroll-progress rail (`h-1.5`, 2px ink top and bottom borders; rainbow fill in Album, lime fill in Terminal) as its bottom edge. The rail tracks the active scroll container continuously from 0% to 100%. Utilities on the right: mono default-workspace toggle (lg only), help, install, Appearance chip, pink logout chip.
 - **Bottom nav (mobile):** a fixed pill inset 12px from the edges above the safe area — 5 equal slots, icon over a 9px caption, active slot yellow with an ink border. Moments runs a different shell: header hidden below `md`, full-height scroll-snap feed, nav docked as a relative pill at the bottom.
 - **Content grid:** `max-w-[1500px]`, `px-4 py-8` mobile → `md:px-8 md:py-16`. Reading-width exceptions: moments 1240px, term detail 1100px, review 900px, share page 3xl (768px), login card 384px.
 - **Page statement:** display heading → description capped at 58ch → actions, closed by a 2px ink rule (`border-b-2 pb-8 md:pb-9`). Actions stack full-width on mobile and sit right/end from `sm`.
@@ -303,7 +324,7 @@ Depth is physical and printed, never atmospheric: hard offset shadows with zero 
 
 ## Shapes
 
-The form language is cut paper: generous 16px card corners, 12px control corners, 8px for small controls and mini chips, 6px for the tiniest cells (position numbers, heatmap squares), and full pills for anything that reads as a label, tab strip, or nav. Every surface carries a 2px ink outline — cards, buttons, inputs, stickers, chips, nav pills, dialogs, even the rainbow strip's edges. Dashed 2px ink borders mark provisional wells: empty states, drop zones, quiet notices sit on `bg-muted/40` with a dashed outline and centered icon chip.
+The form language is cut paper: generous 16px card corners, 12px control corners, 8px for small controls and mini chips, 6px for the tiniest cells (position numbers, heatmap squares), and full pills for anything that reads as a label, tab strip, or nav. Every surface carries a 2px ink outline — cards, buttons, inputs, stickers, chips, nav pills, dialogs, even the progress rail's edges. Dashed 2px ink borders mark provisional wells: empty states, drop zones, quiet notices sit on `bg-muted/40` with a dashed outline and centered icon chip.
 
 Ruled seams, not boxes, separate things: page statements and sections close with 2px ink `border-b`/`border-t` rules, lists divide on 2px ink (`divide-y-2`), and capture tiles sit on a 2px ink top rule with a rounded hover field beneath (a ruled seam on a rounded field — intentional, adjudicated benign). Term timelines hang off a 2px ink vertical rule with numbered yellow chips as markers. Selection is drawn as a ring (4px pink at 60% on cards, 2px on cells) plus a tint wash (pink 15% for selected, yellow 25% for a restored position); focus is a 4px ring at 50% on controls. The dark stage and ink wells frame photographs in white-on-black chrome at 35–70% white strokes and text.
 
@@ -335,7 +356,7 @@ Ruled seams, not boxes, separate things: page statements and sections close with
 - **Labels:** 12px bold uppercase with 0.1em tracking; fields that need explanation use a help label with a dotted underline and a popover.
 
 ### Navigation
-- **Header:** ink tile with the wordmark mark (40px, 12px radius, 2px ink border, hard shadow) → "Wordkeep" in black with a pinned lime section pill (mono 9px, tracking 0.12em, dot + current section name) → utility icon chips (secondary 44px) → pink logout chip. The rainbow strip closes the header.
+- **Header:** ink tile with the wordmark mark (40px, 12px radius, 2px ink border, hard shadow) → "Wordkeep" in black with a pinned lime section pill (mono 9px, tracking 0.12em, dot + current section name) → utility icon chips (secondary 44px) → pink logout chip. The scroll-progress rail closes the header.
 - **Desktop center nav:** an outlined capsule (ivory fill, 2px ink, full radius, 4px padding, hard 2px shadow); items are 36px capsule links — active is yellow with an ink border and 2px shadow, hover is a secondary wash. Hidden below `md`.
 - **Mobile nav:** the floating bottom pill described in Layout; active slot yellow with ink border; icons fill when active.
 - **Route-level chrome:** the capture page's media stage is ink-dark with white ghost buttons; its fixed save bar is a paper strip (2px ink top rule, mono status text, yellow save button) sitting above the bottom nav.
@@ -356,13 +377,14 @@ Ruled seams, not boxes, separate things: page statements and sections close with
 - **Do** keep sticker fills constant across themes with ink text on top — the dark theme changes surfaces and neutrals, never the stickers.
 - **Do** open each route with exactly one display statement, a ≤58ch quiet description, actions, and a 2px ink closing rule.
 - **Do** label metadata in IBM Plex Mono uppercase (10px/0.1em, 11px/0.16em for section counters) and PIN object labels as capsule stickers to card edges at −14px.
-- **Do** keep the rainbow strip as the header's bottom edge in both themes — 6px with 2px ink borders.
-- **Do** move interactive surfaces with the lift-then-press grammar and honor `prefers-reduced-motion`.
+- **Do** keep the scroll-progress rail as Album's header bottom edge in both themes — 6px with 2px ink borders, its rainbow fill revealing with scroll.
+- **Do** move interactive surfaces with the lift-then-press grammar and honor `prefers-reduced-motion` (Album; Terminal suppresses the translations).
+- **Do** keep both skins on the same semantic color jobs and component structure — switch skins through the Appearance dialog, never by forking a page.
 
 ### Don't:
 - **Don't** place an eyebrow, kicker, or category pill above a page heading — pills label objects (card edges, sections), the display heading opens the page.
 - **Don't** add new accent hues or reassign an existing one's job; destruction is the only place deep red appears, and cyan/purple never mean "warning" or "error".
-- **Don't** soften the world with blurred/ambient shadows, glassy translucency, or gradients — the rainbow strip is the only gradient in the system.
-- **Don't** mute, tint, or re-map sticker fills in dark mode; a washed-out sticker is a failed sticker.
+- **Don't** soften the world with blurred/ambient shadows, glassy translucency, or gradients — the rainbow progress fill is the only gradient in the system.
+- **Don't** mute, tint, or re-map sticker fills in dark mode within Album; a washed-out sticker is a failed sticker. Terminal's register-tinted tones are the sanctioned exception.
 - **Don't** run body text in mono, or stack more than one display-size statement on a screen; cards cap at headline scale (1.5rem) with 4xl only for statistic numerals.
 - **Don't** let a colored surface stand without its word, and never color-code recognition or status without the label riding along.

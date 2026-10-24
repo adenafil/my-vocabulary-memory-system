@@ -6,6 +6,7 @@
 @theme inline {
   --font-sans: "Space Grotesk", "Aptos", "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", "Cascadia Mono", monospace;
+  --font-heading: var(--type-heading);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -32,14 +33,106 @@
   --color-sticker-cyan: var(--sticker-cyan);
   --color-sticker-ivory: var(--sticker-ivory);
   --color-sticker-ink: var(--sticker-ink);
-  --shadow-hard-sm: 2px 2px 0 var(--hard-shadow);
-  --shadow-hard: 4px 4px 0 var(--hard-shadow);
-  --shadow-hard-lg: 6px 6px 0 var(--hard-shadow);
-  --shadow-hard-xl: 8px 8px 0 color-mix(in oklab, var(--hard-shadow) 92%, transparent);
+  --shadow-hard-sm: var(--plate-shadow-sm);
+  --shadow-hard: var(--plate-shadow);
+  --shadow-hard-lg: var(--plate-shadow-lg);
+  --shadow-hard-xl: var(--plate-shadow-xl);
 }
 
+/*
+ * Skins are orthogonal to the light/dark register:
+ *   data-skin="terminal" | "album"  ×  .dark (absent = light)
+ * The base block is the default skin (Terminal) in light mode. Album blocks
+ * follow the dark block so its own values win when both attributes are present.
+ */
 :root {
   color-scheme: light;
+
+  /* Terminal — light register */
+  --background: #f4f7f2;
+  --foreground: #101a13;
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+  --primary: #a3e635;
+  --primary-foreground: #0a140c;
+  --secondary: #e7eee7;
+  --muted: #e3ebe3;
+  --muted-foreground: #58695c;
+  --destructive: #c0362c;
+  --destructive-foreground: #fff7f5;
+  --border: #c3d0c4;
+  --input: #ffffff;
+  --ring: #0f766e;
+  --ink: #122016;
+  --stage: #0a0f0c;
+  --overlay: #0a0f0c;
+  --hard-shadow: #0a140d;
+  --sticker-ink: #0a140c;
+  --sticker-ivory: #f8fbf7;
+  --sticker-yellow: #fde68a;
+  --sticker-pink: #fbcfe8;
+  --sticker-lime: #d9f99d;
+  --sticker-purple: #ddd6fe;
+  --sticker-cyan: #a5f3fc;
+
+  /* Shape + type tokens shared by both registers */
+  --type-heading: "IBM Plex Mono", "Cascadia Mono", monospace;
+  --line-width: 1px;
+  --radius-control: 2px;
+  --radius-frame: 3px;
+  --radius-chip: 2px;
+  --plate-shadow-sm: 0 0 #0000;
+  --plate-shadow: 0 0 #0000;
+  --plate-shadow-lg: 0 0 #0000;
+  --plate-shadow-xl: 0 0 #0000;
+  --grid-line: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --progress-track: var(--border);
+  --progress-fill: var(--primary);
+  --rainbow: linear-gradient(90deg, var(--primary) 0 22%, var(--ring) 22% 44%, var(--border) 44% 100%);
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Terminal — dark register */
+  --background: #080d0a;
+  --foreground: #d9e6da;
+  --card: #0e1511;
+  --card-foreground: var(--foreground);
+  --popover: #111a14;
+  --popover-foreground: var(--foreground);
+  --primary: #b7ff3c;
+  --primary-foreground: #071007;
+  --secondary: #141e17;
+  --muted: #111a14;
+  --muted-foreground: #8aa091;
+  --destructive: #ff6b5e;
+  --destructive-foreground: #1a0705;
+  --border: #24362a;
+  --input: #0b120e;
+  --ring: #5eead4;
+  --ink: #1b2a20;
+  --stage: #050806;
+  --overlay: #050806;
+  --hard-shadow: #000000;
+  --sticker-ink: #07100a;
+  --sticker-ivory: #dceadf;
+  --sticker-yellow: #fbbf24;
+  --sticker-pink: #f472b6;
+  --sticker-lime: #a3e635;
+  --sticker-purple: #a78bfa;
+  --sticker-cyan: #22d3ee;
+  --grid-line: color-mix(in oklab, var(--foreground) 7%, transparent);
+  --progress-track: var(--border);
+  --progress-fill: var(--primary);
+}
+
+[data-skin="album"] {
+  color-scheme: light;
+
+  /* Album — light register (the original Wordkeep palette) */
   --background: #fbf4e4;
   --foreground: #1b1713;
   --card: #fffdf6;
@@ -67,11 +160,26 @@
   --sticker-lime: #c3e84b;
   --sticker-purple: #a98bfb;
   --sticker-cyan: #6ed3f5;
+
+  --type-heading: "Space Grotesk", "Aptos", "Segoe UI", sans-serif;
+  --line-width: 2px;
+  --radius-control: 12px;
+  --radius-frame: 16px;
+  --radius-chip: 999px;
+  --plate-shadow-sm: 2px 2px 0 var(--hard-shadow);
+  --plate-shadow: 4px 4px 0 var(--hard-shadow);
+  --plate-shadow-lg: 6px 6px 0 var(--hard-shadow);
+  --plate-shadow-xl: 8px 8px 0 color-mix(in oklab, var(--hard-shadow) 92%, transparent);
+  --grid-line: color-mix(in oklab, var(--foreground) 8%, transparent);
+  --progress-track: var(--secondary);
   --rainbow: linear-gradient(90deg, #ff7bac 0%, #ff9a62 17%, #ffd43b 36%, #c3e84b 55%, #6ed3f5 76%, #a98bfb 100%);
+  --progress-fill: var(--rainbow);
 }
 
-.dark {
+[data-skin="album"].dark {
   color-scheme: dark;
+
+  /* Album — dark register */
   --background: #211c16;
   --foreground: #f7eeda;
   --card: #2b2418;
@@ -92,6 +200,17 @@
   --stage: #12100b;
   --overlay: #12100b;
   --hard-shadow: #0e0b07;
+  /* Sticker fills are theme-invariant in the Album skin. */
+  --sticker-ink: #1b1713;
+  --sticker-ivory: #fffdf6;
+  --sticker-yellow: #ffd43b;
+  --sticker-pink: #ff7bac;
+  --sticker-lime: #c3e84b;
+  --sticker-purple: #a98bfb;
+  --sticker-cyan: #6ed3f5;
+  --grid-line: color-mix(in oklab, var(--foreground) 8%, transparent);
+  --progress-track: var(--secondary);
+  --progress-fill: var(--rainbow);
 }
 
 * { border-color: var(--border); }
@@ -111,11 +230,98 @@ button:disabled { cursor: not-allowed; }
 
 .paper-grid {
   background-color: var(--background);
-  background-image: radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--foreground) 8%, transparent) 1px, transparent 0);
+  background-image: radial-gradient(circle at 1px 1px, var(--grid-line) 1px, transparent 0);
   background-size: 22px 22px;
 }
 
-.rainbow-strip { background-image: var(--rainbow); }
+.scroll-progress {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--progress-track);
+}
+
+.scroll-progress-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--progress-fill);
+  clip-path: inset(0 calc((1 - var(--scroll-progress, 0)) * 100%) 0 0);
+  pointer-events: none;
+}
+
+/* Semantic helpers for primitives that should follow the active skin. */
+.border-line { border-width: var(--line-width); border-style: solid; }
+.rounded-control { border-radius: var(--radius-control); }
+.rounded-frame { border-radius: var(--radius-frame); }
+.rounded-chip { border-radius: var(--radius-chip); }
+
+/*
+ * Terminal structural overrides. The app predates skins, so a number of
+ * brutalist mannerisms are written as Tailwind utilities in feature files.
+ * Scoping the overrides to the Terminal skin keeps Album pixel-identical and
+ * avoids touching every page while the skin system beds in.
+ */
+[data-skin="terminal"] .border-2,
+[data-skin="terminal"] .border-\[3px\] { border-width: 1px; }
+[data-skin="terminal"] .border-t-2 { border-top-width: 1px; }
+[data-skin="terminal"] .border-b-2 { border-bottom-width: 1px; }
+[data-skin="terminal"] .border-l-2 { border-left-width: 1px; }
+[data-skin="terminal"] .border-r-2 { border-right-width: 1px; }
+[data-skin="terminal"] .border-x-2 { border-left-width: 1px; border-right-width: 1px; }
+[data-skin="terminal"] .border-y-2 { border-top-width: 1px; border-bottom-width: 1px; }
+[data-skin="terminal"] .divide-y-2 > :not([hidden]) ~ :not([hidden]) { border-top-width: 1px; }
+[data-skin="terminal"] .border-ink { border-color: var(--border); }
+[data-skin="terminal"] .divide-ink > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
+[data-skin="terminal"] .border-ink\/15 { border-color: color-mix(in oklab, var(--border) 35%, transparent); }
+[data-skin="terminal"] .border-ink\/20 { border-color: color-mix(in oklab, var(--border) 40%, transparent); }
+[data-skin="terminal"] .border-ink\/25 { border-color: color-mix(in oklab, var(--border) 50%, transparent); }
+[data-skin="terminal"] .border-ink\/30 { border-color: color-mix(in oklab, var(--border) 55%, transparent); }
+[data-skin="terminal"] .border-ink\/40 { border-color: color-mix(in oklab, var(--border) 70%, transparent); }
+[data-skin="terminal"] .border-ink\/60 { border-color: color-mix(in oklab, var(--border) 85%, transparent); }
+[data-skin="terminal"] .rounded-sm,
+[data-skin="terminal"] .rounded-md,
+[data-skin="terminal"] .rounded-lg,
+[data-skin="terminal"] .rounded-xl { border-radius: 2px; }
+[data-skin="terminal"] .rounded-2xl,
+[data-skin="terminal"] .rounded-3xl,
+[data-skin="terminal"] .rounded-\[22px\] { border-radius: 3px; }
+[data-skin="terminal"] .rounded-full { border-radius: 2px; }
+[data-skin="terminal"] .font-black { font-family: var(--type-heading); font-weight: 600; }
+[data-skin="terminal"] :is(h1, h2, h3, h4, h5, h6) { font-family: var(--type-heading); }
+[data-skin="terminal"] [class*="hover:-translate"]:hover { translate: none; transform: none; }
+[data-skin="terminal"] [class*="active:translate"]:active { translate: none; transform: none; }
+/* In the light register, tone fills read as tinted paper instead of solid stickers. */
+[data-skin="terminal"]:not(.dark) .bg-sticker-yellow { background-color: color-mix(in oklab, var(--sticker-yellow) 45%, var(--card)); }
+[data-skin="terminal"]:not(.dark) .bg-sticker-pink { background-color: color-mix(in oklab, var(--sticker-pink) 45%, var(--card)); }
+[data-skin="terminal"]:not(.dark) .bg-sticker-lime { background-color: color-mix(in oklab, var(--sticker-lime) 45%, var(--card)); }
+[data-skin="terminal"]:not(.dark) .bg-sticker-purple { background-color: color-mix(in oklab, var(--sticker-purple) 40%, var(--card)); }
+[data-skin="terminal"]:not(.dark) .bg-sticker-cyan { background-color: color-mix(in oklab, var(--sticker-cyan) 45%, var(--card)); }
+/* In the dark register, text-bearing tone fills become dark signal panels with
+ * light labels. Data marks (heatmap cells, bars, chart swatches) keep the raw
+ * token so their brightness ramp stays intact. */
+[data-skin="terminal"].dark .bg-sticker-yellow:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-yellow) 16%, var(--card)); }
+[data-skin="terminal"].dark .bg-sticker-pink:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-pink) 16%, var(--card)); }
+[data-skin="terminal"].dark .bg-sticker-lime:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-lime) 16%, var(--card)); }
+[data-skin="terminal"].dark .bg-sticker-purple:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-purple) 16%, var(--card)); }
+[data-skin="terminal"].dark .bg-sticker-cyan:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-cyan) 16%, var(--card)); }
+/* Alpha washes that carry text need a darker mix than the solid tone fills. */
+[data-skin="terminal"].dark .bg-sticker-yellow\/50 { background-color: color-mix(in oklab, var(--sticker-yellow) 24%, var(--card)); }
+[data-skin="terminal"].dark .text-sticker-ink:not(.bg-primary):not(.bg-sticker-ivory) { color: var(--foreground); }
+[data-skin="terminal"].dark .border-sticker-ink:not(.bg-primary):not(.bg-sticker-ivory) { border-color: color-mix(in oklab, var(--foreground) 35%, transparent); }
+[data-skin="terminal"].dark .bg-sticker-ink { background-color: var(--foreground); }
+/* Large tone panels get a signal bar; small chips keep their quiet outline. */
+[data-skin="terminal"] .bg-sticker-yellow.shadow-hard { box-shadow: inset 3px 0 0 var(--sticker-yellow); }
+[data-skin="terminal"] .bg-sticker-pink.shadow-hard { box-shadow: inset 3px 0 0 var(--sticker-pink); }
+[data-skin="terminal"] .bg-sticker-lime.shadow-hard { box-shadow: inset 3px 0 0 var(--sticker-lime); }
+[data-skin="terminal"] .bg-sticker-purple.shadow-hard { box-shadow: inset 3px 0 0 var(--sticker-purple); }
+[data-skin="terminal"] .bg-sticker-cyan.shadow-hard { box-shadow: inset 3px 0 0 var(--sticker-cyan); }
+[data-skin="terminal"] .paper-grid {
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+[data-skin="terminal"] .scroll-progress { height: 2px; border-width: 0; }
+[data-skin="terminal"] .sticker-bob { animation: terminal-pulse 1.3s steps(2, end) infinite; }
 
 @keyframes sticker-bob {
   from { transform: translateY(0); }
@@ -123,6 +329,11 @@ button:disabled { cursor: not-allowed; }
 }
 
 .sticker-bob { animation: sticker-bob 1.1s ease-in-out infinite alternate; }
+
+@keyframes terminal-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
 
 @keyframes speaker-pulse {
   from { opacity: 1; }

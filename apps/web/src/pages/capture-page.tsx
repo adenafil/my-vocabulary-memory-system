@@ -476,7 +476,7 @@ export function CapturePage() {
         ? <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-4 py-4 lg:px-0 lg:py-6">
           <figure className="flex max-h-full w-full flex-col overflow-hidden rounded-2xl border-2 border-sticker-ink bg-sticker-ivory p-6 text-sticker-ink shadow-hard-lg md:p-8">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-sticker-ink/60">Text capture</p>
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-current/60">Text capture</p>
               <ReadAloudButton text={capture.textContent} />
             </div>
             <div className="mt-3 min-h-0 overflow-y-auto">
