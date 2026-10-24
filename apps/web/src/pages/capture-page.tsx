@@ -18,6 +18,7 @@ import { Sticker } from "@/components/ui/sticker";
 import { Textarea } from "@/components/ui/textarea";
 import { deleteCapture, getCapture, listCaptures, listSessionCaptures, setCaptureSession, uniqueCaptures, updateCapture } from "@/features/captures/capture-api";
 import { buildAiAnalysisPrompt, copyTextToClipboard } from "@/features/captures/ai-prompt";
+import { mergeOcrContext } from "@/features/captures/context-text";
 import { OcrCropDialog, type OcrApplyMode, type OcrDialogMode } from "@/features/captures/ocr-crop-dialog";
 import { downloadImageFile, fetchCaptureImageFile, fileShareSupport, shareImageFile } from "@/features/captures/share-image";
 import { shareTextContent } from "@/features/captures/share-text";
@@ -338,7 +339,16 @@ export function CapturePage() {
     if (!capture) return false;
     try {
       await copyTextToClipboard(buildAiAnalysisPrompt(capture, { ocrText: text }));
-      toast.success("AI prompt with the extracted subtitle copied. Attach the screenshot only if you want it verified.");
+      const merged = mergeOcrContext(form.getValues("contextText"), text);
+      if (merged.action !== "unchanged") {
+        form.setValue("contextText", merged.value, { shouldDirty: true, shouldValidate: true });
+        openCurationForm();
+      }
+      toast.success(merged.action === "fill"
+        ? "AI prompt copied. Subtitle added to Context — review it, then save."
+        : merged.action === "append"
+          ? "AI prompt copied. Subtitle appended to Context — review it, then save."
+          : "AI prompt copied. Context already has this subtitle.");
       return true;
     } catch {
       toast.error("Could not copy the prompt. The extracted text is still here — try again.");

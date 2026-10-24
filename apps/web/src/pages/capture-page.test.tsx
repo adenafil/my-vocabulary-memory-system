@@ -328,7 +328,21 @@ describe("capture page session navigation", () => {
     });
   });
 
-  test("copies an AI prompt with the OCR subtitle text", async () => {
+  async function copyOcrPromptFromDialog(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("button", { name: /copy ai prompt \+ ocr/i }));
+    await user.click(await screen.findByRole("button", { name: /^extract text$/i }));
+    expect(await screen.findByLabelText("Extracted subtitle text")).toHaveValue("Isn't that swell?");
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: /^copy ai prompt$/i }));
+  }
+
+  function stubClipboard() {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(navigator.clipboard, "writeText").mockImplementation(writeText);
+    return writeText;
+  }
+
+  test("copies an AI prompt with the OCR subtitle text and appends it to Context", async () => {
     setupMocks();
     mockedGet.mockResolvedValue({
       capture: {
@@ -336,17 +350,11 @@ describe("capture page session navigation", () => {
         contextText: "Towel and robe upstairs. Go.",
       },
     } as never);
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    vi.spyOn(navigator.clipboard, "writeText").mockImplementation(writeText);
+    const writeText = stubClipboard();
     renderCapture("/captures/cap-inbox-2");
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("button", { name: /copy ai prompt \+ ocr/i }));
-    await user.click(await screen.findByRole("button", { name: /^extract text$/i }));
-    expect(await screen.findByLabelText("Extracted subtitle text")).toHaveValue("Isn't that swell?");
-
-    const dialog = screen.getByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: /^copy ai prompt$/i }));
+    await copyOcrPromptFromDialog(user);
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const copied = writeText.mock.calls[0]?.[0] as string;
@@ -354,7 +362,84 @@ describe("capture page session navigation", () => {
     expect(copied).toContain("Isn't that swell?");
     expect(copied).toContain("screenshot itself is optional");
     expect(copied).toContain("Towel and robe upstairs. Go.");
-    expect(vi.mocked(toast.success)).toHaveBeenCalledWith("AI prompt with the extracted subtitle copied. Attach the screenshot only if you want it verified.");
+
+    const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
+    await waitFor(() => expect(context).toHaveValue("Towel and robe upstairs. Go.\nIsn't that swell?"));
+    await waitFor(() => {
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("AI prompt copied. Subtitle appended to Context — review it, then save.");
+    });
+    expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
+  });
+
+  test("fills an empty Context when copying an OCR prompt", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({ capture: { ...inbox2, contextText: null } } as never);
+    stubClipboard();
+    renderCapture("/captures/cap-inbox-2");
+    const user = userEvent.setup();
+
+    await copyOcrPromptFromDialog(user);
+
+    const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
+    await waitFor(() => expect(context).toHaveValue("Isn't that swell?"));
+    await waitFor(() => {
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("AI prompt copied. Subtitle added to Context — review it, then save.");
+    });
+  });
+
+  test("does not duplicate an OCR extraction already in Context", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({ capture: { ...inbox2, contextText: "Isn't that swell?" } } as never);
+    stubClipboard();
+    renderCapture("/captures/cap-inbox-2");
+    const user = userEvent.setup();
+
+    await copyOcrPromptFromDialog(user);
+
+    const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
+    await waitFor(() => expect(context).toHaveValue("Isn't that swell?"));
+    await waitFor(() => {
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("AI prompt copied. Context already has this subtitle.");
+    });
+  });
+
+  test("keeps Context unchanged when copying the OCR prompt fails", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({ capture: { ...inbox2, contextText: "Existing context." } } as never);
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("Clipboard denied"));
+    renderCapture("/captures/cap-inbox-2");
+    const user = userEvent.setup();
+
+    await copyOcrPromptFromDialog(user);
+
+    const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
+    expect(context).toHaveValue("Existing context.");
+    await waitFor(() => {
+      expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Could not copy the prompt. The extracted text is still here — try again.");
+    });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  test("opens Curation details when copying an OCR prompt into a hidden form", async () => {
+    window.localStorage.setItem("capture-form-open", "0");
+    try {
+      setupMocks();
+      mockedGet.mockResolvedValue({ capture: { ...inbox2, contextText: null } } as never);
+      stubClipboard();
+      renderCapture("/captures/cap-inbox-2");
+      const user = userEvent.setup();
+
+      await screen.findByText("What happened here?");
+      expect(screen.getByRole("button", { name: /^show$/i })).toBeInTheDocument();
+
+      await copyOcrPromptFromDialog(user);
+
+      expect(await screen.findByRole("button", { name: /^hide$/i })).toBeInTheDocument();
+      const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
+      await waitFor(() => expect(context).toHaveValue("Isn't that swell?"));
+    } finally {
+      window.localStorage.removeItem("capture-form-open");
+    }
   });
 });
 
