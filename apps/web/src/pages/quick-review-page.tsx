@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
 import { createReview } from "@/features/reviews/review-api";
+import { PronounceButton } from "@/features/speech/pronounce-button";
+import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { getTermDetail } from "@/features/terms/term-api";
 import type { Recognition } from "@/types/api";
 
@@ -95,7 +97,10 @@ export function QuickReviewPage() {
     <article className="mt-4 overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-hard">
       <div className="border-b-2 border-ink p-5">
         <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">What does this mean here?</p>
-        <h1 className="mt-2 break-words text-[clamp(2rem,8vw,3rem)] font-black leading-[0.95] tracking-[-0.04em]">{termQuery.data.term.canonicalForm}</h1>
+        <div className="mt-2 flex min-w-0 flex-wrap items-center gap-3">
+          <h1 className="min-w-0 break-words text-[clamp(2rem,8vw,3rem)] font-black leading-[0.95] tracking-[-0.04em]">{termQuery.data.term.canonicalForm}</h1>
+          <PronounceButton text={termQuery.data.term.canonicalForm} />
+        </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Badge variant={termQuery.data.term.partOfSpeech ? "secondary" : "outline"}>{termQuery.data.term.partOfSpeech || "Unspecified"}</Badge>
           {encounter.recognition && <Badge variant="outline">Last: {encounter.recognition}</Badge>}
@@ -104,12 +109,15 @@ export function QuickReviewPage() {
       </div>
 
       {capture.kind === "text"
-        ? <div className="border-b-2 border-ink bg-sticker-ivory p-5 text-sticker-ink"><blockquote className="max-h-64 overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed md:text-base">{capture.textContent}</blockquote></div>
+        ? <div className="border-b-2 border-ink bg-sticker-ivory text-sticker-ink">
+          <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-0"><Sticker tone="cyan">Text capture</Sticker><ReadAloudButton text={capture.textContent ?? ""} /></div>
+          <blockquote className="max-h-64 overflow-y-auto whitespace-pre-wrap p-5 pt-3 text-sm leading-relaxed md:text-base">{capture.textContent}</blockquote>
+        </div>
         : image ? <div className="border-b-2 border-ink bg-muted"><img src={image} alt="" className="max-h-72 w-full object-contain" /></div> : null}
 
       <div className="space-y-4 p-5">
-        {encounter.surfaceForm && <p className="text-lg font-black">“{encounter.surfaceForm}”</p>}
-        {capture.contextText && <p className="border-l-2 border-ink pl-3 text-sm italic text-muted-foreground">{capture.contextText}</p>}
+        {encounter.surfaceForm && <div className="flex min-w-0 flex-wrap items-center gap-2"><p className="text-lg font-black">“{encounter.surfaceForm}”</p><PronounceButton text={encounter.surfaceForm} label={`Play pronunciation of the form shown “${encounter.surfaceForm}”`} /></div>}
+        {capture.contextText && <div className="flex min-w-0 items-start gap-2"><p className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground">{capture.contextText}</p><PronounceButton text={capture.contextText} label="Play context sentence" className="shrink-0" /></div>}
 
         {!revealed
           ? <Button variant="secondary" className="w-full" onClick={() => setRevealed(true)}><Eye weight="bold" /> Reveal meaning</Button>

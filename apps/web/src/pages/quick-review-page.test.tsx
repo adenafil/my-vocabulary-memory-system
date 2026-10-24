@@ -62,7 +62,41 @@ const detail: TermDetail = {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
+
+function stubSpeech() {
+  const speak = vi.fn();
+  vi.stubGlobal("SpeechSynthesisUtterance", class {
+    lang = "";
+    rate = 0;
+    pitch = 0;
+    voice = null;
+    onstart = null;
+    onend = null;
+    onerror = null;
+    constructor(public text: string) {}
+  });
+  vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn(), speaking: false, pending: false, getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() });
+  return speak;
+}
+
+const textDetail: TermDetail = {
+  ...detail,
+  encounters: [
+    {
+      ...detail.encounters[0]!,
+      capture: {
+        ...detail.encounters[0]!.capture,
+        kind: "text",
+        textContent: "I ran into an old friend.",
+        contextText: null,
+        thumbnailUrl: null,
+        imageUrl: null,
+      },
+    },
+  ],
+};
 
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -84,6 +118,53 @@ describe("quick review page", () => {
     expect(document.querySelector("article img")).toHaveAttribute("src", "https://cdn.example/image.webp");
     expect(screen.queryByText("bertemu tanpa sengaja")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "known" })).not.toBeInTheDocument();
+  });
+
+  test("offers US English pronunciation for the term and the form shown", async () => {
+    mockedDetail.mockResolvedValue(detail);
+    const speak = stubSpeech();
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Play pronunciation of “run into”" }));
+    await user.click(screen.getByRole("button", { name: "Play pronunciation of the form shown “ran into”" }));
+
+    expect(speak).toHaveBeenCalledTimes(2);
+    expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "run into", lang: "en-US" });
+    expect(speak.mock.calls[1]?.[0]).toMatchObject({ text: "ran into", lang: "en-US" });
+  });
+
+  test("reads the context sentence aloud", async () => {
+    mockedDetail.mockResolvedValue(detail);
+    const speak = stubSpeech();
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Play context sentence" }));
+
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "I ran into an old friend.", lang: "en-US" });
+  });
+
+  test("offers read aloud for a text capture", async () => {
+    mockedDetail.mockResolvedValue(textDetail);
+    const speak = stubSpeech();
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Read aloud" }));
+
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "I ran into an old friend.", lang: "en-US", rate: 1 });
+  });
+
+  test("does not offer read aloud for an image capture", async () => {
+    mockedDetail.mockResolvedValue(detail);
+    stubSpeech();
+    renderPage();
+
+    await screen.findByText("run into");
+    expect(screen.queryByRole("button", { name: "Read aloud" })).not.toBeInTheDocument();
   });
 
   test("reveals the meaning and offers all four ratings", async () => {
