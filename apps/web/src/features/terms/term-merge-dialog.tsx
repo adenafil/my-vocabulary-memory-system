@@ -96,7 +96,8 @@ export function TermMergeDialog({ term, encounterCount }: { term: Term; encounte
     <DialogTrigger asChild><Button variant="secondary" size="sm"><ArrowsMerge /> Merge term</Button></DialogTrigger>
     <DialogContent className="flex max-h-[90dvh] flex-col">
       <DialogHeader className="shrink-0"><DialogTitle>Merge “{term.canonicalForm}”</DialogTitle><DialogDescription>Move every encounter and review onto another term, then delete this one. Use this to clean up duplicates — to fix a single capture, edit that encounter instead.</DialogDescription></DialogHeader>
-      <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto pr-1 [&>*]:min-w-0">
+      {/* Keep the focus ring visible on both sides of this scroll container. */}
+      <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto px-1 [&>*]:min-w-0">
         <div className="space-y-2">
           <HelpLabel htmlFor="merge-target" label="merge into" help="Search your archive for the term that should keep the history.">Merge into</HelpLabel>
           <div className="relative"><MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="merge-target" className="pl-10" autoComplete="off" placeholder="Search terms" value={query} onChange={event => setQuery(event.target.value)} /></div>
