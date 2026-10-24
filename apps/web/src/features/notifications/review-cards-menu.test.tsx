@@ -1,15 +1,21 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { NotificationState } from "@/types/api";
 import {
   getNotificationState,
   sendTestNotification,
   updateNotificationSettings,
 } from "./notification-api";
-import { currentPushSubscription, repairRotatedSubscription, subscribeCurrentDevice } from "./push-client";
-import { ReviewCardsPanel } from "./review-cards-panel";
+import {
+  currentPushSubscription,
+  getPushAvailability,
+  repairRotatedSubscription,
+  subscribeCurrentDevice,
+  unsubscribeCurrentDevice,
+} from "./push-client";
+import { ReviewCardsMenu } from "./review-cards-menu";
 
 vi.mock("./notification-api", () => ({
   getNotificationState: vi.fn(),
@@ -22,8 +28,18 @@ vi.mock("./push-client", () => ({
   getPushAvailability: vi.fn(() => "supported"),
   repairRotatedSubscription: vi.fn(async () => false),
   subscribeCurrentDevice: vi.fn(async () => ({ endpoint: "https://push.example/one", permission: "granted" })),
+  unsubscribeCurrentDevice: vi.fn(async () => undefined),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+/** Radix measures its popper content with ResizeObserver, which jsdom lacks. */
+class MockResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+const deviceSubscription = { endpoint: "https://push.example/one" } as PushSubscription;
 
 const disabled: NotificationState = {
   supported: true,
@@ -65,55 +81,82 @@ const enabled: NotificationState = {
   status: { ...disabled.status, state: "active", nextSendAt: "2026-10-20T03:05:00.000Z" },
 };
 
+const deviceOff: NotificationState = {
+  ...enabled,
+  subscriptions: [],
+  status: { ...enabled.status, state: "no_device", nextSendAt: null },
+};
+
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  vi.mocked(currentPushSubscription).mockResolvedValue(deviceSubscription);
+  vi.mocked(getPushAvailability).mockReturnValue("supported");
+  vi.mocked(repairRotatedSubscription).mockResolvedValue(false);
+  vi.mocked(subscribeCurrentDevice).mockResolvedValue({ endpoint: "https://push.example/one", permission: "granted" });
+  vi.mocked(unsubscribeCurrentDevice).mockResolvedValue(undefined);
+});
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
-function renderPanel(state: NotificationState) {
+function renderMenu(state: NotificationState) {
   vi.mocked(getNotificationState).mockResolvedValue(state);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  render(<QueryClientProvider client={queryClient}><ReviewCardsPanel /></QueryClientProvider>);
+  render(<QueryClientProvider client={queryClient}><ReviewCardsMenu /></QueryClientProvider>);
   return queryClient;
 }
 
-describe("review cards panel", () => {
-  test("subscribes the browser before enabling the master switch", async () => {
+async function openMenu(user: ReturnType<typeof userEvent.setup>, state: NotificationState) {
+  renderMenu(state);
+  const trigger = await screen.findByRole("button", { name: /Review cards:/ });
+  await user.click(trigger);
+  return trigger;
+}
+
+describe("review cards menu", () => {
+  test("subscribes the browser before enabling review cards", async () => {
     vi.mocked(updateNotificationSettings).mockResolvedValue(enabled);
     const user = userEvent.setup();
-    renderPanel(disabled);
+    await openMenu(user, disabled);
 
-    await user.click(await screen.findByRole("button", { name: /Enable on this device/ }));
+    const deviceSwitch = await screen.findByRole("switch", { name: "This device" });
+    await waitFor(() => expect(deviceSwitch).toBeEnabled());
+    await user.click(deviceSwitch);
 
     await waitFor(() => expect(subscribeCurrentDevice).toHaveBeenCalledWith("vapid-public-key"));
     await waitFor(() => expect(updateNotificationSettings).toHaveBeenCalledWith({ enabled: true }));
-    expect(await screen.findByRole("button", { name: /Turn off/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Review cards: On" })).toBeInTheDocument();
   });
 
   test("shows the active schedule and sends a test card", async () => {
     const user = userEvent.setup();
-    renderPanel(enabled);
+    await openMenu(user, enabled);
 
     expect(await screen.findByText(/The next card is due around/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Send test card/ }));
     await waitFor(() => expect(sendTestNotification).toHaveBeenCalled());
   });
 
-  test("disables cards without unregistering the device", async () => {
-    vi.mocked(updateNotificationSettings).mockResolvedValue(disabled);
+  test("turns off only this device without changing the account switch", async () => {
     const user = userEvent.setup();
-    renderPanel(enabled);
+    await openMenu(user, enabled);
 
-    await user.click(await screen.findByRole("button", { name: /Turn off/ }));
+    const deviceSwitch = await screen.findByRole("switch", { name: "This device" });
+    await waitFor(() => expect(deviceSwitch).toBeChecked());
+    vi.mocked(getNotificationState).mockResolvedValue(deviceOff);
+    await user.click(deviceSwitch);
 
-    await waitFor(() => expect(updateNotificationSettings).toHaveBeenCalledWith({ enabled: false }));
-    expect(await screen.findByRole("button", { name: /Enable on this device/ })).toBeInTheDocument();
-    expect(currentPushSubscription).toHaveBeenCalled();
+    await waitFor(() => expect(unsubscribeCurrentDevice).toHaveBeenCalled());
+    expect(updateNotificationSettings).not.toHaveBeenCalled();
+    expect(await screen.findByRole("button", { name: "Review cards: This device off" })).toBeInTheDocument();
   });
 
   test("repairs a device subscription after a VAPID key change", async () => {
     vi.mocked(repairRotatedSubscription).mockResolvedValue(true);
-    renderPanel(enabled);
+    renderMenu(enabled);
 
     await waitFor(() => expect(repairRotatedSubscription).toHaveBeenCalledWith("vapid-public-key"));
   });
@@ -121,9 +164,9 @@ describe("review cards panel", () => {
   test("saves custom quiet hours in WIB minutes", async () => {
     vi.mocked(updateNotificationSettings).mockResolvedValue(enabled);
     const user = userEvent.setup();
-    renderPanel(enabled);
+    await openMenu(user, enabled);
 
-    await user.click(await screen.findByText("Timing and privacy"));
+    await user.click(await screen.findByRole("button", { name: /Setup/ }));
     const start = await screen.findByLabelText("From");
     const end = screen.getByLabelText("Until");
     await user.clear(start);
@@ -135,5 +178,23 @@ describe("review cards panel", () => {
     await waitFor(() => expect(updateNotificationSettings).toHaveBeenCalledWith({
       quietHours: { start: 22 * 60 + 30, end: 5 * 60 + 45 },
     }));
+  });
+
+  test("can turn every device off from setup", async () => {
+    vi.mocked(updateNotificationSettings).mockResolvedValue(disabled);
+    const user = userEvent.setup();
+    await openMenu(user, enabled);
+
+    await user.click(await screen.findByRole("button", { name: /Setup/ }));
+    await user.click(await screen.findByRole("button", { name: /Turn off everywhere/ }));
+
+    await waitFor(() => expect(updateNotificationSettings).toHaveBeenCalledWith({ enabled: false }));
+  });
+
+  test("stays hidden when the server cannot send push cards", async () => {
+    renderMenu({ ...disabled, supported: false });
+
+    await waitFor(() => expect(getNotificationState).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: /Review cards:/ })).not.toBeInTheDocument();
   });
 });
