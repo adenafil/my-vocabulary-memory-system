@@ -18,8 +18,8 @@ type OcrCropDialogProps = {
   onCopyPrompt?: (text: string) => Promise<boolean>;
 };
 
-/** Generous subtitle band: most film subtitles sit inside the bottom quarter. */
-const DEFAULT_REGION: OcrRegion = { x: 0.15, y: 0.84, width: 0.7, height: 0.13 };
+/** Generous subtitle band: most film subtitles sit inside the bottom fifth. */
+const DEFAULT_REGION: OcrRegion = { x: 0.12, y: 0.79, width: 0.76, height: 0.19 };
 const MIN_REGION_WIDTH = 0.03;
 const MIN_REGION_HEIGHT = 0.02;
 const LOW_CONFIDENCE = 60;
@@ -202,7 +202,7 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "",
           <DialogTitle>{step === "crop" ? "Extract subtitle text" : "Check the extracted text"}</DialogTitle>
           <DialogDescription>
             {step === "crop"
-              ? "Drag the box around the subtitle, resize the corners if needed, then extract. A tight crop reads better."
+              ? "Drag the box around the whole subtitle, including a little space above and below the letters. A box that clips the letters reads worse."
               : isPrompt
                 ? "Fix any misread words first. The text goes into the AI prompt and is saved to Context when you copy it."
                 : "Fix any misread words first. Nothing is saved until you save the capture."}

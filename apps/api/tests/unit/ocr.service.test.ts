@@ -5,6 +5,7 @@ import { FakeCaptureRepository } from "../helpers/fake-capture-repository";
 import { FakeObjectStorage } from "../helpers/fake-object-storage";
 import {
   OcrService,
+  padPixelCrop,
   preprocessOcrCrop,
   regionToPixelCrop,
   type TesseractRunner,
@@ -57,6 +58,16 @@ describe("OCR region mapping", () => {
     expect(regionToPixelCrop({ x: 0.9, y: 0.9, width: 0.2, height: 0.2 }, 200, 100))
       .toEqual({ left: 180, top: 90, width: 20, height: 10 });
   });
+
+  test("pads a tight crop so ascenders and descenders survive", () => {
+    expect(padPixelCrop({ left: 100, top: 50, width: 200, height: 100 }, 1_280, 616))
+      .toEqual({ left: 94, top: 41, width: 212, height: 118 });
+  });
+
+  test("clamps padding to the image bounds", () => {
+    expect(padPixelCrop({ left: 2, top: 1, width: 5, height: 5 }, 100, 50))
+      .toEqual({ left: 0, top: 0, width: 11, height: 10 });
+  });
 });
 
 describe("OCR preprocessing", () => {
@@ -77,19 +88,56 @@ describe("OCR preprocessing", () => {
     expect(stats.channels).toHaveLength(3);
     expect(stats.channels[0]?.max).toBe(255);
   });
+
+  test("keeps an off-white background out of the text mask", async () => {
+    const block = await sharp({
+      create: { width: 20, height: 10, channels: 3, background: "#ffffff" },
+    }).png().toBuffer();
+    const image = await sharp({
+      create: { width: 80, height: 40, channels: 3, background: "#dcdcdc" },
+    }).composite([{ input: block, left: 30, top: 15 }]).png().toBuffer();
+
+    const prepared = await preprocessOcrCrop(image, { left: 0, top: 0, width: 80, height: 40 });
+    const { data, info } = await sharp(prepared).grayscale().raw().toBuffer({ resolveWithObject: true });
+    const sample = (x: number, y: number) => data[y * info.width + x];
+
+    // The off-white scene behind the subtitle must stay background (white after
+    // the invert), while the pure-white glyph fill becomes the text (black).
+    expect(sample(20, 20)).toBe(255);
+    expect(sample(30 * 3 + 20 + 30, 15 * 3 + 20 + 5)).toBe(0);
+  });
 });
 
 describe("OcrService", () => {
-  test("keeps the more confident reading across psm 7 and psm 6", async () => {
+  test("returns the block reading for a two-line crop without a single-line pass", async () => {
     const seen: number[] = [];
     const runner: TesseractRunner = async (_image, { psm }) => {
       seen.push(psm);
-      return psm === 7 ? { text: "OWel ANOQ Go.", confidence: 42 } : { text: "Towel and robe upstairs.\nGo.", confidence: 91 };
+      return psm === 7 ? { text: "me lip.", confidence: 95 } : { text: "Coffee-shop boy is giving me lip.\nHang on.", confidence: 72 };
     };
     const captureId = await seedCapture();
     const result = await makeService(runner).extract(captureId, { x: 0.1, y: 0.8, width: 0.8, height: 0.15 }, "eng");
-    expect(result).toEqual({ text: "Towel and robe upstairs.\nGo.", psm: 6, confidence: 91 });
-    expect(seen).toEqual([7, 6]);
+    expect(result).toEqual({ text: "Coffee-shop boy is giving me lip.\nHang on.", psm: 6, confidence: 72 });
+    expect(seen).toEqual([6]);
+  });
+
+  test("ignores a confident fragment when the block has two lines", async () => {
+    const runner: TesseractRunner = async (_image, { psm }) => (
+      psm === 7 ? { text: "me lip.", confidence: 96 } : { text: "Towel and robe upstairs.\nGo.", confidence: 55 }
+    );
+    const captureId = await seedCapture();
+    const result = await makeService(runner).extract(captureId, { x: 0.1, y: 0.8, width: 0.8, height: 0.15 }, "eng");
+    expect(result.text).toBe("Towel and robe upstairs.\nGo.");
+    expect(result.psm).toBe(6);
+  });
+
+  test("keeps the block when a single-line pass drops most of the words", async () => {
+    const runner: TesseractRunner = async (_image, { psm }) => (
+      psm === 7 ? { text: "me lip.", confidence: 95 } : { text: "Coffee-shop boy is giving me lip. Hang on.", confidence: 70 }
+    );
+    const captureId = await seedCapture();
+    const result = await makeService(runner).extract(captureId, { x: 0.1, y: 0.8, width: 0.8, height: 0.15 }, "eng");
+    expect(result).toEqual({ text: "Coffee-shop boy is giving me lip. Hang on.", psm: 6, confidence: 70 });
   });
 
   test("prefers psm 7 for a confident single line", async () => {
@@ -162,5 +210,21 @@ describe.skipIf(!tesseractAvailable)("OCR pipeline with the real Tesseract binar
     expect(result.text).toBe("Isn't that swell?");
     expect(result.psm).toBe(7);
     expect(result.confidence).toBeGreaterThan(50);
+  });
+
+  test("reads both lines of a real subtitle capture with the default crop", async () => {
+    const image = new Uint8Array(await Bun.file(new URL("../fixtures/contoh.jpeg", import.meta.url)).arrayBuffer());
+    const captureId = await seedCapture("image", 1204, 540);
+    storage.objects.set("display.webp", { bytes: image, metadata: { contentType: "image/jpeg" } });
+
+    const result = await new OcrService({ repository: captures, storage }).extract(
+      captureId,
+      { x: 0.15, y: 0.84, width: 0.7, height: 0.13 },
+      "eng",
+    );
+    expect(result.text).toContain("shelled out for the");
+    expect(result.text).toContain("pay-per-view here.");
+    expect(result.psm).toBe(6);
+    expect(result.confidence).toBeGreaterThan(60);
   });
 });

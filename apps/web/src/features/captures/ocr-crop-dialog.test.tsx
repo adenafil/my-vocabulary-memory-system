@@ -44,10 +44,10 @@ describe("OCR crop dialog", () => {
 
     await extract(user);
     await waitFor(() => expect(mockedExtract).toHaveBeenCalledWith("capture-1", {
-      x: 0.15,
-      y: 0.84,
-      width: 0.7,
-      height: 0.13,
+      x: 0.12,
+      y: 0.79,
+      width: 0.76,
+      height: 0.19,
     }));
 
     expect(await screen.findByLabelText("Extracted subtitle text")).toHaveValue("Isn't that swell?");

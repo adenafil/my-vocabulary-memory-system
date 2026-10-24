@@ -46,7 +46,14 @@ type OcrServiceOptions = {
 const CROP_SCALE = 3;
 const MAX_SCALED_WIDTH = 3_000;
 const CROP_BORDER_PIXELS = 20;
-const CROP_THRESHOLD = 200;
+// Subtitle glyphs are pure white, while bright scene elements behind them
+// (shirts, windows) are usually off-white. A lower threshold pulls those
+// elements into the mask and can swallow the glyph fill next to them.
+const CROP_THRESHOLD = 235;
+const CROP_PAD_X_RATIO = 0.005;
+const CROP_PAD_Y_RATIO = 0.015;
+const MIN_CROP_PAD = 4;
+const MAX_CROP_PAD = 24;
 const MIN_CROP_PIXELS = 6;
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_MAX_CONCURRENT = 1;
@@ -63,6 +70,21 @@ export function regionToPixelCrop(region: OcrRegion, width: number, height: numb
   const top = clamp(Math.round(region.y * height), 0, height - 1);
   const right = clamp(Math.round((region.x + region.width) * width), left + 1, width);
   const bottom = clamp(Math.round((region.y + region.height) * height), top + 1, height);
+  return { left, top, width: right - left, height: bottom - top };
+}
+
+/**
+ * Grows a tight crop by a few pixels so ascenders, descenders, and the black
+ * outline around white subtitles survive. A selection that hugs the glyphs is
+ * the most common reason a line reads as a fragment.
+ */
+export function padPixelCrop(crop: PixelCrop, width: number, height: number): PixelCrop {
+  const padX = clamp(Math.round(width * CROP_PAD_X_RATIO), MIN_CROP_PAD, MAX_CROP_PAD);
+  const padY = clamp(Math.round(height * CROP_PAD_Y_RATIO), MIN_CROP_PAD, MAX_CROP_PAD);
+  const left = clamp(crop.left - padX, 0, width - 1);
+  const top = clamp(crop.top - padY, 0, height - 1);
+  const right = clamp(crop.left + crop.width + padX, left + 1, width);
+  const bottom = clamp(crop.top + crop.height + padY, top + 1, height);
   return { left, top, width: right - left, height: bottom - top };
 }
 
@@ -245,9 +267,10 @@ export class OcrService {
         throw new AppError("OCR_REGION_TOO_SMALL", "The crop is too small to read. Select a larger area.", 400);
       }
 
+      const paddedCrop = padPixelCrop(crop, metadata.width, metadata.height);
       let image: Buffer;
       try {
-        image = await preprocessOcrCrop(stored.bytes, crop);
+        image = await preprocessOcrCrop(stored.bytes, paddedCrop);
       } catch {
         throw new AppError("INVALID_IMAGE", "The screenshot could not be processed.", 400);
       }
@@ -261,20 +284,26 @@ export class OcrService {
         const reading = await this.runner(image, { psm, lang, timeoutMs: remaining });
         return { ...reading, text: normalizeText(reading.text), psm };
       };
+      const finish = (reading: { text: string; psm: number; confidence: number }): OcrExtraction => ({
+        text: reading.text,
+        psm: reading.psm,
+        confidence: Math.round(Math.min(100, Math.max(0, reading.confidence))),
+      });
 
-      // A single-line subtitle reads best with psm 7, while a two-line subtitle
-      // falls apart there and needs psm 6. Run both and keep the more confident
-      // reading instead of guessing from the crop shape.
-      const singleLine = await read(7);
+      // A two-line subtitle is a block: psm 6 keeps the line break and reads
+      // both rows. psm 7 assumes a single line and locks onto the tail of the
+      // lower row, so only ask for it when the block holds one line (or none).
       const block = await read(6);
-      const readings = [singleLine, block].filter((reading) => reading.text.length > 0);
-      const best = readings.sort((left, right) => right.confidence - left.confidence)[0];
-      if (!best) return { text: "", psm: 6, confidence: 0 };
-      return {
-        text: best.text,
-        psm: best.psm,
-        confidence: Math.round(Math.min(100, Math.max(0, best.confidence))),
-      };
+      const blockLines = block.text.length > 0 ? block.text.split("\n").length : 0;
+      if (blockLines >= 2) return finish(block);
+
+      const singleLine = await read(7);
+      const comparable = singleLine.text.length >= block.text.length * 0.6;
+      if (!block.text) {
+        return singleLine.text.length > 0 ? finish(singleLine) : { text: "", psm: 6, confidence: 0 };
+      }
+      if (comparable && singleLine.confidence >= block.confidence) return finish(singleLine);
+      return finish(block);
     });
   }
 
