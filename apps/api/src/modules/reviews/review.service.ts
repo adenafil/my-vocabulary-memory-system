@@ -12,7 +12,7 @@ type Recognition = (typeof recognitionValues)[number];
 export const REVIEW_COOLDOWN_HOURS = 72;
 export const REVIEW_COOLDOWN_MS = REVIEW_COOLDOWN_HOURS * 60 * 60 * 1_000;
 
-type ReviewUnavailableReason = "no_rated_encounters" | "no_matches" | "all_seen" | "all_recent";
+export type ReviewUnavailableReason = "no_rated_encounters" | "no_matches" | "all_seen" | "all_recent";
 
 export type ReviewProgress = {
   today: number;

@@ -1,6 +1,11 @@
 import { z } from "zod";
 
-const placeholderValues = new Set(["replace-me", "changeme"]);
+const placeholderValues = new Set([
+  "replace-me",
+  "changeme",
+  "replace-with-public-key",
+  "replace-with-private-key",
+]);
 
 const secret = z.string().min(1).refine((value) => !placeholderValues.has(value), {
   message: "Must not use a placeholder value.",
@@ -33,6 +38,10 @@ export const envSchema = z
     S3_SECRET_ACCESS_KEY: secret,
     S3_BUCKET_NAME: secret,
     S3_PRESIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(1).max(604_800).default(900),
+    /** Web Push is optional; leave both keys unset to run without review cards. */
+    VAPID_PUBLIC_KEY: secret.optional(),
+    VAPID_PRIVATE_KEY: secret.optional(),
+    VAPID_SUBJECT: z.string().min(1).default("mailto:owner@example.com"),
   })
   .superRefine((environment, context) => {
     if (environment.NODE_ENV === "production" && !environment.APP_ORIGIN.startsWith("https://")) {
@@ -47,6 +56,22 @@ export const envSchema = z
         code: "custom",
         message: "API_PROXY_SECRET is required in production.",
         path: ["API_PROXY_SECRET"],
+      });
+    }
+    const hasPublicKey = environment.VAPID_PUBLIC_KEY !== undefined;
+    const hasPrivateKey = environment.VAPID_PRIVATE_KEY !== undefined;
+    if (hasPublicKey !== hasPrivateKey) {
+      context.addIssue({
+        code: "custom",
+        message: "VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY must be set together.",
+        path: [hasPublicKey ? "VAPID_PRIVATE_KEY" : "VAPID_PUBLIC_KEY"],
+      });
+    }
+    if (!environment.VAPID_SUBJECT.startsWith("mailto:") && !environment.VAPID_SUBJECT.startsWith("https://")) {
+      context.addIssue({
+        code: "custom",
+        message: "VAPID_SUBJECT must be a mailto: or https:// URL.",
+        path: ["VAPID_SUBJECT"],
       });
     }
   });

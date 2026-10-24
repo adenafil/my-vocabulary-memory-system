@@ -24,6 +24,10 @@ import { DrizzleExportRepository } from "./modules/export/export.repository";
 import { ExportService } from "./modules/export/export.service";
 import { DrizzleReviewRepository } from "./modules/reviews/review.repository";
 import { ReviewService } from "./modules/reviews/review.service";
+import { DrizzleNotificationRepository } from "./modules/notifications/notification.repository";
+import { NotificationService } from "./modules/notifications/notification.service";
+import { WebPushSender } from "./modules/notifications/push-sender";
+import { startNotificationScheduler } from "./modules/notifications/notification.scheduler";
 
 const config = getConfig();
 const database = createDatabase(config);
@@ -63,6 +67,22 @@ const reviewService = new ReviewService(
   objectStorage,
   config.S3_PRESIGNED_URL_TTL_SECONDS,
 );
+const preferenceRepository = new PreferenceRepository(database.db);
+const vapid =
+  config.VAPID_PUBLIC_KEY && config.VAPID_PRIVATE_KEY
+    ? {
+        publicKey: config.VAPID_PUBLIC_KEY,
+        privateKey: config.VAPID_PRIVATE_KEY,
+        subject: config.VAPID_SUBJECT,
+      }
+    : null;
+const notificationService = new NotificationService({
+  repository: new DrizzleNotificationRepository(database.db),
+  reviewService,
+  preferences: preferenceRepository,
+  pushSender: vapid ? new WebPushSender(vapid) : null,
+  vapidPublicKey: vapid?.publicKey ?? null,
+});
 const app = createApp({
   config,
   authService,
@@ -71,11 +91,12 @@ const app = createApp({
   termService,
   encounterService,
   captureSessionService,
-  preferenceRepository: new PreferenceRepository(database.db),
+  preferenceRepository,
   searchService,
   statsService,
   exportService,
   reviewService,
+  notificationService,
   readiness: new PostgresReadinessCheck(database.client),
 });
 
@@ -87,12 +108,17 @@ const server = Bun.serve({
 });
 
 console.log(`API listening on http://${server.hostname}:${server.port}`);
+if (!vapid) {
+  console.log("Web Push is not configured; review card delivery is off. Set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY to enable it.");
+}
+const notificationScheduler = startNotificationScheduler(notificationService);
 
 let shuttingDown = false;
 async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`Received ${signal}; shutting down.`);
+  notificationScheduler.stop();
   await server.stop();
   await database.client.close();
   process.exit(0);

@@ -53,4 +53,29 @@ describe("parseEnvironment", () => {
       APP_ORIGIN: "https://wordkeep.example",
     })).toThrow("API_PROXY_SECRET");
   });
+
+  test("requires VAPID keys to be set together", () => {
+    expect(() => parseEnvironment({ ...validEnvironment, VAPID_PUBLIC_KEY: "public-only" })).toThrow("VAPID_PRIVATE_KEY");
+    expect(() => parseEnvironment({ ...validEnvironment, VAPID_PRIVATE_KEY: "private-only" })).toThrow("VAPID_PUBLIC_KEY");
+  });
+
+  test("rejects placeholder VAPID keys", () => {
+    expect(() => parseEnvironment({
+      ...validEnvironment,
+      VAPID_PUBLIC_KEY: "replace-with-public-key",
+      VAPID_PRIVATE_KEY: "replace-with-private-key",
+    })).toThrow(EnvironmentValidationError);
+  });
+
+  test("accepts a paired VAPID configuration and validates the subject", () => {
+    const config = parseEnvironment({
+      ...validEnvironment,
+      VAPID_PUBLIC_KEY: "public-key",
+      VAPID_PRIVATE_KEY: "private-key",
+      VAPID_SUBJECT: "mailto:owner@example.com",
+    });
+    expect(config.VAPID_PUBLIC_KEY).toBe("public-key");
+    expect(config.VAPID_SUBJECT).toBe("mailto:owner@example.com");
+    expect(() => parseEnvironment({ ...validEnvironment, VAPID_SUBJECT: "owner@example.com" })).toThrow("VAPID_SUBJECT");
+  });
 });

@@ -18,4 +18,7 @@ export const testConfig: AppConfig = {
   S3_SECRET_ACCESS_KEY: "test-secret-key",
   S3_BUCKET_NAME: "test-bucket",
   S3_PRESIGNED_URL_TTL_SECONDS: 60,
+  VAPID_PUBLIC_KEY: "test-vapid-public-key",
+  VAPID_PRIVATE_KEY: "test-vapid-private-key",
+  VAPID_SUBJECT: "mailto:test@example.com",
 };

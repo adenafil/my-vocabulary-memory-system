@@ -26,6 +26,8 @@ import { createExportRoutes } from "./modules/export/export.routes";
 import type { ExportService } from "./modules/export/export.service";
 import { createReviewRoutes } from "./modules/reviews/review.routes";
 import type { ReviewService } from "./modules/reviews/review.service";
+import { createNotificationRoutes } from "./modules/notifications/notification.routes";
+import type { NotificationService } from "./modules/notifications/notification.service";
 import { createSearchRoutes } from "./modules/search/search.routes";
 import type { SearchService } from "./modules/search/search.service";
 
@@ -41,6 +43,7 @@ export type AppDependencies = {
   statsService?: StatsService;
   exportService?: ExportService;
   reviewService?: ReviewService;
+  notificationService?: NotificationService;
   searchService?: SearchService;
   readiness: ReadinessCheck;
   writeLog?: (entry: string) => void;
@@ -67,6 +70,7 @@ export function createApp(dependencies: AppDependencies) {
   if (dependencies.statsService) app.route("/api/v1/stats", createStatsRoutes(dependencies.statsService, dependencies.preferenceRepository));
   if (dependencies.exportService) app.route("/api/v1/export", createExportRoutes(dependencies.exportService));
   if (dependencies.reviewService) app.route("/api/v1", createReviewRoutes(dependencies.reviewService, dependencies.preferenceRepository));
+  if (dependencies.notificationService) app.route("/api/v1/me/notifications", createNotificationRoutes(dependencies.notificationService));
   if (dependencies.searchService) app.route("/api/v1/search", createSearchRoutes(dependencies.searchService));
   if (dependencies.termService) app.route("/api/v1/terms", createTermRoutes(dependencies.termService));
   if (dependencies.encounterService) {

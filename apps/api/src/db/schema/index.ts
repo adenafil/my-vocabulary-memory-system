@@ -2,6 +2,7 @@ export * from "./captures";
 export * from "./capture-sessions";
 export * from "./encounters";
 export * from "./enums";
+export * from "./notifications";
 export * from "./sessions";
 export * from "./term-list-state";
 export * from "./terms";

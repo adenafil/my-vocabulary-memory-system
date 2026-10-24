@@ -10,6 +10,7 @@ import { ShortcutHelpDialog } from "@/features/shortcuts/shortcut-help-dialog";
 import { useGlobalShortcuts } from "@/features/shortcuts/use-global-shortcuts";
 import { VoicePicker } from "@/features/speech/voice-picker";
 import { logout } from "@/features/auth/auth";
+import { unsubscribeCurrentDevice } from "@/features/notifications/push-client";
 import { useTheme } from "@/features/theme/theme-provider";
 import { api } from "@/lib/api-client";
 
@@ -37,7 +38,12 @@ export function AppShell() {
   useGlobalShortcuts({ helpOpen, onOpenHelp: openHelp, onCloseHelp: closeHelp });
   const preferenceMutation = useMutation({ mutationFn: (defaultWorkspace: "sessions" | "inbox") => api<{ defaultWorkspace: "sessions" | "inbox" }>("/api/v1/me/preferences", { method: "PATCH", body: JSON.stringify({ defaultWorkspace }) }), onSuccess: data => queryClient.setQueryData(["preferences"], data) });
   const logoutMutation = useMutation({
-    mutationFn: logout,
+    mutationFn: async () => {
+      // Do this while the cookie still exists: review cards must not keep
+      // arriving on a device that has signed out.
+      await unsubscribeCurrentDevice().catch(() => undefined);
+      return logout();
+    },
     onSuccess: async () => {
       queryClient.clear();
       await navigate("/login", { replace: true });

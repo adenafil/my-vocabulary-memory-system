@@ -250,7 +250,10 @@ async function stashSharedFiles(formData) {
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) => cache.addAll(["/", "/index.html", "/manifest.webmanifest"])).then(() => self.skipWaiting()),
+    caches.open(SHELL_CACHE)
+      .then((cache) => cache.addAll(["/", "/index.html", "/manifest.webmanifest"]))
+      .catch(() => undefined)
+      .then(() => self.skipWaiting()),
   );
 });
 
@@ -306,4 +309,225 @@ self.addEventListener("fetch", (event) => {
         .catch(() => caches.match("/index.html")),
     );
   }
+});
+
+/* ---- Review cards (Web Push) -------------------------------------------- */
+
+const REVIEW_TAG = "wordkeep-review";
+const NOTIFICATION_ICON = "/icons/icon-192.png";
+
+function actionLimit() {
+  try {
+    return typeof Notification !== "undefined" && typeof Notification.maxActions === "number"
+      ? Notification.maxActions
+      : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function readPushData(event) {
+  if (!event.data) return null;
+  try {
+    const data = event.data.json();
+    return data && typeof data === "object" ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+function reviewActions(phase) {
+  const limit = actionLimit();
+  if (limit <= 0) return undefined;
+  if (phase === "hidden") return [{ action: "reveal", title: "Reveal meaning" }];
+  const actions = [
+    { action: "known", title: "Known" },
+    { action: "still_learning", title: "Still learning" },
+  ];
+  // Chrome Android allows two. If a browser allows fewer, keep the revealable
+  // pair the user explicitly asked for.
+  return actions.slice(0, limit);
+}
+
+function baseNotificationOptions(data) {
+  return {
+    tag: data.tag || REVIEW_TAG,
+    icon: NOTIFICATION_ICON,
+    badge: NOTIFICATION_ICON,
+    data,
+    timestamp: Date.now(),
+  };
+}
+
+async function showPushCard(data) {
+  const isCard = data.type === "review-card";
+  const options = {
+    ...baseNotificationOptions(data),
+    body: data.body || "From your archive",
+    renotify: true,
+    requireInteraction: isCard,
+  };
+  if (data.image) options.image = data.image;
+  // Vague cards deliberately keep the lock screen content-free, so reveal and
+  // rating happen after the app opens.
+  const actions = isCard && !data.vague ? reviewActions("hidden") : undefined;
+  if (actions) options.actions = actions;
+  await self.registration.showNotification(data.title || "Wordkeep", options);
+}
+
+async function revealCard(data) {
+  const options = {
+    ...baseNotificationOptions(data),
+    body: data.meaning || "No contextual meaning was recorded.",
+    renotify: false,
+    silent: true,
+    requireInteraction: true,
+  };
+  if (data.image) options.image = data.image;
+  const actions = reviewActions("revealed");
+  if (actions) options.actions = actions;
+  await self.registration.showNotification(data.title || "Wordkeep", options);
+}
+
+async function notifyOpenClients(message) {
+  try {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const client of windows) client.postMessage(message);
+  } catch {
+    // A missing client is normal; the next page load refetches everything.
+  }
+}
+
+async function showResult(title, body, extra = {}) {
+  await self.registration.showNotification(title, {
+    body,
+    tag: REVIEW_TAG,
+    icon: NOTIFICATION_ICON,
+    badge: NOTIFICATION_ICON,
+    renotify: true,
+    requireInteraction: false,
+    ...extra,
+  });
+}
+
+async function rateFromNotification(data, recognition) {
+  if (!data.termId || !data.encounterId) {
+    await showResult("Couldn't save this review", "Open Wordkeep and try again.");
+    return;
+  }
+  try {
+    const response = await fetch(`/api/v1/terms/${encodeURIComponent(data.termId)}/reviews`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ encounterId: data.encounterId, recognition, note: null }),
+    });
+    if (response.ok) {
+      await notifyOpenClients({ type: "wordkeep:review-saved", termId: data.termId, recognition });
+      const name = data.vague ? "This word" : (data.title || "This word");
+      await showResult("Saved", `${name} will rest for now.`);
+      return;
+    }
+    if (response.status === 401) {
+      await showResult("Open Wordkeep to sign in", "Your session expired, so this card was not saved.", { tag: "wordkeep-review-auth" });
+      return;
+    }
+    await showResult("Couldn't save this review", "Open Wordkeep and try again.");
+  } catch {
+    await showResult("Couldn't save this review", "Check your connection, then open Wordkeep to try again.");
+  }
+}
+
+async function openQuickSheet(rawUrl) {
+  let target;
+  try {
+    target = new URL(rawUrl || "/review", self.location.origin).href;
+  } catch {
+    target = new URL("/review", self.location.origin).href;
+  }
+  const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  for (const client of windows) {
+    let sameOrigin = false;
+    try {
+      sameOrigin = new URL(client.url).origin === self.location.origin;
+    } catch {
+      sameOrigin = false;
+    }
+    if (!sameOrigin) continue;
+    try {
+      await client.focus();
+    } catch {
+      // Focus can be denied when another window owns the session.
+    }
+    if (typeof client.navigate === "function") {
+      try {
+        await client.navigate(target);
+        return;
+      } catch {
+        // Fall back to a new window below.
+      }
+    }
+    return;
+  }
+  await self.clients.openWindow(target);
+}
+
+self.addEventListener("push", (event) => {
+  const data = readPushData(event);
+  if (!data) return;
+  event.waitUntil(showPushCard(data));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  const data = event.notification.data || {};
+  const action = event.action;
+  event.notification.close();
+
+  if (action === "reveal") {
+    event.waitUntil(data.vague ? openQuickSheet(data.url) : revealCard(data));
+    return;
+  }
+  if (action === "known") {
+    event.waitUntil(rateFromNotification(data, "known"));
+    return;
+  }
+  if (action === "still_learning") {
+    // The two-button lock screen can only carry the common path. "Still
+    // learning" maps to the uncertain rating; the full scale lives in the
+    // quick sheet behind a normal tap.
+    event.waitUntil(rateFromNotification(data, "uncertain"));
+    return;
+  }
+  event.waitUntil(openQuickSheet(data.url));
+});
+
+// Chrome may rotate a subscription. Re-register with the same VAPID key and
+// hand the new endpoint to the API while the owner is still signed in.
+self.addEventListener("pushsubscriptionchange", (event) => {
+  const key = event.oldSubscription && event.oldSubscription.options
+    ? event.oldSubscription.options.applicationServerKey
+    : null;
+  if (!key) return;
+  event.waitUntil((async () => {
+    try {
+      const subscription = await self.registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: key,
+      });
+      const json = subscription.toJSON();
+      if (!json.endpoint || !json.keys || !json.keys.p256dh || !json.keys.auth) return;
+      await fetch("/api/v1/me/notifications/subscriptions", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          endpoint: json.endpoint,
+          keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+          label: "Renewed subscription",
+        }),
+      });
+    } catch {
+      // The app repairs the subscription the next time it opens.
+    }
+  })());
 });

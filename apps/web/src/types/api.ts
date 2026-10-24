@@ -102,6 +102,61 @@ export type ReviewNextResponse = {
   reason: ReviewUnavailableReason | null;
 };
 
+export type NotificationRunState =
+  | "unsupported"
+  | "disabled"
+  | "no_device"
+  | "paused"
+  | "quiet"
+  | "active"
+  | "caught_up_today"
+  | "resting"
+  | "nothing_to_review";
+
+export type NotificationSubscription = {
+  id: string;
+  endpoint: string;
+  label: string | null;
+  userAgent: string | null;
+  enabled: boolean;
+  createdAt: string;
+  lastSuccessAt: string | null;
+  failureCount: number;
+};
+
+export type NotificationState = {
+  supported: boolean;
+  vapidPublicKey: string | null;
+  settings: {
+    enabled: boolean;
+    intervalMinutes: number;
+    quietHours: { start: number; end: number } | null;
+    showImage: boolean;
+    vagueNotifications: boolean;
+    pausedUntil: string | null;
+    lastSentAt: string | null;
+  };
+  subscriptions: NotificationSubscription[];
+  status: {
+    state: NotificationRunState;
+    reason: ReviewUnavailableReason | null;
+    nextSendAt: string | null;
+    eligible: number;
+    servedToday: number;
+    todayReviews: number;
+    neverReviewed: number;
+  };
+};
+
+export type NotificationSettingsInput = {
+  enabled?: boolean;
+  intervalMinutes?: number;
+  quietHours?: { start: number; end: number } | null;
+  showImage?: boolean;
+  vagueNotifications?: boolean;
+  pausedUntil?: string | null;
+};
+
 export type TermStat = {
   termId: string;
   canonicalForm: string;

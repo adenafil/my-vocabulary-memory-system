@@ -44,6 +44,19 @@ Set up a local development environment with these steps:
    Workspace scripts load this root `.env` explicitly, even though Bun runs the
    API package from `apps/api`.
 
+   Review cards are optional. To enable Web Push, generate a VAPID key pair and
+   put all three values in the root `.env`:
+
+   ```sh
+   bunx web-push generate-vapid-keys
+   ```
+
+   Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and a contact
+   `VAPID_SUBJECT` (for example `mailto:owner@example.com`). Without the key
+   pair the API still runs; the review-card panel stays hidden. Changing the
+   key pair invalidates every existing device subscription, so each device must
+   opt in again.
+
 3. Create a dedicated PostgreSQL database and login role through your approved
    administrative connection. Grant the role only the privileges needed to
    connect to its database and create or modify objects in the application

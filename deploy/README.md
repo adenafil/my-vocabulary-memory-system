@@ -135,7 +135,26 @@ S3_ACCESS_KEY_ID=replace-with-scoped-access-key
 S3_SECRET_ACCESS_KEY=replace-with-scoped-secret
 S3_BUCKET_NAME=vocabulary-memory
 S3_PRESIGNED_URL_TTL_SECONDS=900
+VAPID_PUBLIC_KEY=replace-with-public-key
+VAPID_PRIVATE_KEY=replace-with-private-key
+VAPID_SUBJECT=mailto:owner@example.com
 ```
+
+### Web Push review cards
+
+Review cards are optional. Generate a VAPID key pair once and keep both keys in
+`/etc/wordkeep/api.env`; the API exposes only the public key to the browser.
+
+```sh
+bunx web-push generate-vapid-keys
+```
+
+Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and a contact `VAPID_SUBJECT`
+(`mailto:` or `https://`). Restart `wordkeep-api.service` after changing them.
+Leave both keys unset to run without review cards. The scheduler runs inside the
+API process and checks once a minute; each owner opts in from **Review → Review
+cards** on the device that should receive them. Changing the key pair
+invalidates existing subscriptions, so every device must opt in again.
 
 ### Public S3 hostname
 

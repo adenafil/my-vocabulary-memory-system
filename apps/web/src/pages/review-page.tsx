@@ -14,6 +14,7 @@ import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { createReview, createReviewSeed, getReviewProgress, nextReviewCandidate } from "@/features/reviews/review-api";
+import { ReviewCardsPanel } from "@/features/notifications/review-cards-panel";
 import { emptyToNull, formatDate } from "@/lib/utils";
 import type { Recognition, ReviewNextResponse, ReviewRecognitionFilter, ReviewUnavailableReason } from "@/types/api";
 
@@ -207,5 +208,7 @@ export function ReviewPage() {
               </div>
             </article>}
     </section>
+
+    <ReviewCardsPanel />
   </main>;
 }
