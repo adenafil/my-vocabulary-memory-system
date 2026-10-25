@@ -79,6 +79,7 @@
 
   /* Shape + type tokens shared by both registers */
   --type-heading: "IBM Plex Mono", "Cascadia Mono", monospace;
+  --type-display: var(--type-heading);
   --line-width: 1px;
   --radius-control: 2px;
   --radius-frame: 3px;
@@ -301,6 +302,111 @@
   --rainbow: linear-gradient(90deg, #7fd0f5 0%, #b6efd3 38%, #ffe09a 68%, #ffab9e 100%);
 }
 
+[data-skin="editorial"] {
+  color-scheme: light;
+
+  /* Editorial — light register. Warm paper, ink text, one blue accent. */
+  --background: #f5f2ea;
+  --foreground: #222222;
+  --card: #fbfaf6;
+  --card-foreground: var(--foreground);
+  --popover: #fbfaf6;
+  --popover-foreground: var(--foreground);
+  --primary: #4263eb;
+  --primary-foreground: #ffffff;
+  --signal: #3550c7;
+  --secondary: #ece7db;
+  --muted: #e7e1d4;
+  --muted-foreground: #6f6a5f;
+  --destructive: #b3261e;
+  --destructive-foreground: #fff7f5;
+  --border: #ded7c7;
+  --input: #fbfaf6;
+  --ring: #4263eb;
+  --ink: #222222;
+  --stage: #1f1d19;
+  --overlay: #1f1d19;
+  --hard-shadow: #d9d2c2;
+  --sticker-ink: #222222;
+  --sticker-ivory: #fbfaf6;
+  --sticker-yellow: #e3d5b5;
+  --sticker-pink: #e3c9c1;
+  --sticker-lime: #cfdbc7;
+  --sticker-purple: #d4d9ec;
+  --sticker-cyan: #cfdddf;
+
+  /* Marks are the darker cousins of the tone fills; they draw the quiet edge
+   * rules on paper cards where a full tone fill would be too loud. */
+  --mark-yellow: #a8874b;
+  --mark-pink: #b77e6f;
+  --mark-lime: #7f996c;
+  --mark-purple: #7f88b8;
+  --mark-cyan: #7d999f;
+
+  --type-heading: "Space Grotesk", "Aptos", "Segoe UI", sans-serif;
+  --type-display: "Newsreader Variable", "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --line-width: 1px;
+  --radius-control: 10px;
+  --radius-frame: 16px;
+  --radius-chip: 999px;
+  --plate-shadow-sm: 0 1px 2px rgb(34 34 34 / 0.06);
+  --plate-shadow: 0 2px 10px rgb(34 34 34 / 0.05);
+  --plate-shadow-lg: 0 12px 32px rgb(34 34 34 / 0.08);
+  --plate-shadow-xl: 0 24px 64px rgb(34 34 34 / 0.12);
+  --grid-line: transparent;
+  --progress-track: #e7e1d4;
+  --progress-fill: #4263eb;
+  --rainbow: #4263eb;
+}
+
+[data-skin="editorial"].dark {
+  color-scheme: dark;
+
+  /* Editorial — dark register. Warm charcoal; the accent lifts to periwinkle. */
+  --background: #191816;
+  --foreground: #ece8df;
+  --card: #22201c;
+  --card-foreground: var(--foreground);
+  --popover: #29261f;
+  --popover-foreground: var(--foreground);
+  --primary: #8ea1ff;
+  --primary-foreground: #141725;
+  --signal: #b9c4ff;
+  --secondary: #2a2721;
+  --muted: #26231e;
+  --muted-foreground: #a39b8c;
+  --destructive: #f27a70;
+  --destructive-foreground: #2a0b06;
+  --border: #3a352d;
+  --input: #22201c;
+  --ring: #8ea1ff;
+  --ink: #1f1d19;
+  --stage: #0f0e0c;
+  --overlay: #0f0e0c;
+  --hard-shadow: #000000;
+  --sticker-ink: #f1ece2;
+  --sticker-ivory: #2a2721;
+  --sticker-yellow: #3a3328;
+  --sticker-pink: #3e302b;
+  --sticker-lime: #30382c;
+  --sticker-purple: #30344a;
+  --sticker-cyan: #2c3639;
+  --mark-yellow: #d6b97a;
+  --mark-pink: #d89a88;
+  --mark-lime: #a1bd8b;
+  --mark-purple: #a5aede;
+  --mark-cyan: #9bbac0;
+  /* Warm-black plates keep paper surfaces legible on the charcoal ground. */
+  --plate-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.38);
+  --plate-shadow: 0 2px 12px rgb(0 0 0 / 0.42);
+  --plate-shadow-lg: 0 14px 36px rgb(0 0 0 / 0.5);
+  --plate-shadow-xl: 0 26px 68px rgb(0 0 0 / 0.58);
+  --grid-line: transparent;
+  --progress-track: #2a2721;
+  --progress-fill: #8ea1ff;
+  --rainbow: #8ea1ff;
+}
+
 * { border-color: var(--border); }
 html { background: var(--background); color: var(--foreground); font-family: var(--font-sans); caret-color: var(--ring); scroll-padding-bottom: calc(128px + env(safe-area-inset-bottom)); scroll-padding-top: 74px; }
 @media (min-width: 768px) {
@@ -341,6 +447,22 @@ button:disabled { cursor: not-allowed; }
 .rounded-control { border-radius: var(--radius-control); }
 .rounded-frame { border-radius: var(--radius-frame); }
 .rounded-chip { border-radius: var(--radius-chip); }
+.rainbow-strip { background: var(--rainbow); }
+
+/*
+ * Session cards carry a paper register in Editorial, so the decorative capture
+ * sticker and the editorial index swap places by skin. Both are hidden by
+ * default; Editorial turns its pair on below.
+ */
+.session-index,
+.session-capture-count { display: none; }
+
+/*
+ * Keep a count and its label together when a session footer wraps. The bullet
+ * belongs to the following segment so a line never ends on a lone separator.
+ */
+.session-stat { white-space: nowrap; }
+.session-stat + .session-stat::before { content: "· "; }
 
 /*
  * Terminal structural overrides. The app predates skins, so a number of
@@ -501,6 +623,252 @@ button:disabled { cursor: not-allowed; }
 [data-skin="garden"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--sticker-lime) 22%, var(--card)); }
 [data-skin="garden"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--sticker-cyan) 55%, var(--card)); }
 [data-skin="garden"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--sticker-yellow) 75%, var(--card)); }
+
+/*
+ * Editorial structural overrides. Editorial is a printed journal: one hairline
+ * weight, paper surfaces, a single ink-blue accent, and large serif display.
+ * Everything is scoped so Album, Terminal, and Garden keep their own manners.
+ */
+[data-skin="editorial"] .border-2,
+[data-skin="editorial"] .border-\[3px\] { border-width: 1px; }
+[data-skin="editorial"] .border-t-2 { border-top-width: 1px; }
+[data-skin="editorial"] .border-b-2 { border-bottom-width: 1px; }
+[data-skin="editorial"] .border-l-2 { border-left-width: 1px; }
+[data-skin="editorial"] .border-r-2 { border-right-width: 1px; }
+[data-skin="editorial"] .border-x-2 { border-left-width: 1px; border-right-width: 1px; }
+[data-skin="editorial"] .border-y-2 { border-top-width: 1px; border-bottom-width: 1px; }
+[data-skin="editorial"] .divide-y-2 > :not([hidden]) ~ :not([hidden]) { border-top-width: 1px; }
+[data-skin="editorial"] .border-ink { border-color: var(--border); }
+[data-skin="editorial"] .divide-ink > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
+[data-skin="editorial"] .border-ink\/15 { border-color: color-mix(in oklab, var(--border) 35%, transparent); }
+[data-skin="editorial"] .border-ink\/20 { border-color: color-mix(in oklab, var(--border) 40%, transparent); }
+[data-skin="editorial"] .border-ink\/25 { border-color: color-mix(in oklab, var(--border) 50%, transparent); }
+[data-skin="editorial"] .border-ink\/30 { border-color: color-mix(in oklab, var(--border) 55%, transparent); }
+[data-skin="editorial"] .border-ink\/40 { border-color: color-mix(in oklab, var(--border) 70%, transparent); }
+[data-skin="editorial"] .border-ink\/60 { border-color: color-mix(in oklab, var(--border) 85%, transparent); }
+[data-skin="editorial"] .border-sticker-ink { border-color: color-mix(in oklab, var(--foreground) 22%, transparent); }
+[data-skin="editorial"] .rounded-sm,
+[data-skin="editorial"] .rounded-\[4px\] { border-radius: 6px; }
+[data-skin="editorial"] .rounded-t-sm { border-top-left-radius: 6px; border-top-right-radius: 6px; }
+[data-skin="editorial"] .rounded-b-sm { border-bottom-left-radius: 6px; border-bottom-right-radius: 6px; }
+[data-skin="editorial"] .rounded-md { border-radius: 8px; }
+[data-skin="editorial"] .rounded-lg { border-radius: 10px; }
+[data-skin="editorial"] .rounded-xl { border-radius: 12px; }
+[data-skin="editorial"] .rounded-2xl,
+[data-skin="editorial"] .rounded-\[22px\] { border-radius: 16px; }
+[data-skin="editorial"] .rounded-3xl { border-radius: 20px; }
+[data-skin="editorial"] .rounded-full { border-radius: 999px; }
+
+/* Display type: serif voices the page; controls and labels stay sans/mono. */
+[data-skin="editorial"] .font-black { font-family: var(--type-heading); font-weight: 600; }
+[data-skin="editorial"] :is(h1, h2, h3, h4, h5, h6),
+[data-skin="editorial"] :is(h1, h2, h3, h4, h5, h6).font-black {
+  font-family: var(--type-display);
+  font-optical-sizing: auto;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+[data-skin="editorial"] .wordmark {
+  font-family: var(--type-display);
+  font-optical-sizing: auto;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+[data-skin="editorial"] .app-header .wordmark { font-size: 1.3rem; }
+@media (min-width: 768px) {
+  [data-skin="editorial"] .app-header .wordmark { font-size: 1.5rem; }
+}
+
+/* Soft plates instead of the brutalist offset shadows. */
+[data-skin="editorial"] .shadow-hard-sm { box-shadow: var(--plate-shadow-sm); }
+[data-skin="editorial"] .shadow-hard { box-shadow: var(--plate-shadow); }
+[data-skin="editorial"] .shadow-hard-lg { box-shadow: var(--plate-shadow-lg); }
+[data-skin="editorial"] .shadow-hard-xl { box-shadow: var(--plate-shadow-xl); }
+[data-skin="editorial"] [class*="hover:-translate"]:hover { translate: none; transform: none; }
+[data-skin="editorial"] [class*="active:translate"]:active { translate: none; transform: none; }
+
+/* Nav and shell: a paper bar with a hairline and one washed active slot. */
+[data-skin="editorial"] .app-header {
+  border-bottom: 1px solid var(--border);
+  background-color: var(--background);
+}
+[data-skin="editorial"] .app-mark { border-radius: 12px; border-color: var(--border); box-shadow: none; }
+[data-skin="editorial"] .section-chip {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted-foreground);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+}
+[data-skin="editorial"] .section-chip [aria-hidden] { background-color: var(--primary); }
+[data-skin="editorial"] .app-nav {
+  border-color: var(--border);
+  background-color: var(--card);
+  box-shadow: none;
+}
+[data-skin="editorial"] .app-nav a {
+  border-color: transparent;
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+[data-skin="editorial"] .app-nav a:hover { background-color: color-mix(in oklab, var(--foreground) 5%, transparent); }
+[data-skin="editorial"] .app-nav a[aria-current="page"] {
+  border-color: transparent;
+  background-color: color-mix(in oklab, var(--primary) 11%, transparent);
+  color: var(--signal);
+  box-shadow: none;
+}
+[data-skin="editorial"] .app-action {
+  border-radius: 999px;
+  border-color: var(--border);
+  background-color: var(--card);
+  color: var(--foreground);
+  box-shadow: none;
+}
+[data-skin="editorial"] .app-action:hover { background-color: var(--secondary); }
+[data-skin="editorial"] .app-action-danger { color: var(--destructive); }
+[data-skin="editorial"] .app-bottom-nav {
+  border-color: var(--border);
+  border-radius: 18px;
+  background-color: var(--card);
+  box-shadow: var(--plate-shadow-lg);
+}
+[data-skin="editorial"] .app-bottom-nav a { border-color: transparent; border-radius: 12px; }
+[data-skin="editorial"] .app-bottom-nav a[aria-current="page"] {
+  border-color: transparent;
+  background-color: color-mix(in oklab, var(--primary) 11%, transparent);
+  color: var(--signal);
+  box-shadow: none;
+}
+[data-skin="editorial"] .app-bottom-nav a span { font-weight: 600; letter-spacing: 0.08em; }
+[data-skin="editorial"] .bg-primary.border-sticker-ink { border-color: transparent; }
+[data-skin="editorial"] .bg-primary.text-sticker-ink { color: var(--primary-foreground); }
+[data-skin="editorial"] .text-primary { color: var(--signal); }
+[data-skin="editorial"] [role="tab"][data-state="active"] {
+  border-color: transparent;
+  background-color: color-mix(in oklab, var(--primary) 12%, transparent);
+  color: var(--signal);
+  box-shadow: none;
+}
+
+/* Session cards: one paper surface, a 3px tone rule, and a serif title. */
+[data-skin="editorial"] .session-card {
+  --tone-mark: var(--mark-yellow);
+  background-color: var(--card);
+  border-color: var(--border);
+  box-shadow: inset 3px 0 0 var(--tone-mark), var(--plate-shadow-sm);
+}
+[data-skin="editorial"] .session-card[data-tone="pink"] { --tone-mark: var(--mark-pink); }
+[data-skin="editorial"] .session-card[data-tone="lime"] { --tone-mark: var(--mark-lime); }
+[data-skin="editorial"] .session-card[data-tone="cyan"] { --tone-mark: var(--mark-cyan); }
+[data-skin="editorial"] .session-card[data-tone="purple"] { --tone-mark: var(--mark-purple); }
+[data-skin="editorial"] .session-card:hover { box-shadow: inset 3px 0 0 var(--tone-mark), var(--plate-shadow); }
+[data-skin="editorial"] .session-capture-sticker { display: none; }
+[data-skin="editorial"] .session-index {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: var(--muted-foreground);
+}
+[data-skin="editorial"] .session-capture-count {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+[data-skin="editorial"] .session-icon {
+  border-radius: 999px;
+  border-color: var(--border);
+  background-color: transparent;
+  color: var(--muted-foreground);
+  box-shadow: none;
+}
+[data-skin="editorial"] .session-card h2 {
+  font-size: clamp(1.9rem, 2.6vw, 2.5rem);
+  font-weight: 500;
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+}
+[data-skin="editorial"] .session-card p { opacity: 1; color: var(--muted-foreground); font-size: 10px; letter-spacing: 0.12em; }
+[data-skin="editorial"] .session-card .border-t-2 { border-color: var(--border); }
+[data-skin="editorial"] .session-stats {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.8;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+@media (max-width: 639px) {
+  [data-skin="editorial"] .session-stats {
+    display: grid;
+    grid-template-columns: 4.75rem auto;
+    justify-content: start;
+    column-gap: 1rem;
+    row-gap: 2px;
+    line-height: 1.55;
+  }
+  [data-skin="editorial"] .session-stat + .session-stat::before { content: none; }
+}
+
+/* Stat tiles: paper with a tone rule along the top edge. */
+[data-skin="editorial"] .activity-total {
+  --tone-mark: var(--mark-yellow);
+  background-color: var(--card);
+  border-color: var(--border);
+  box-shadow: inset 0 3px 0 var(--tone-mark), var(--plate-shadow-sm);
+}
+[data-skin="editorial"] .activity-total.bg-sticker-lime { --tone-mark: var(--mark-lime); }
+[data-skin="editorial"] .activity-total.bg-sticker-purple { --tone-mark: var(--mark-purple); }
+[data-skin="editorial"] .activity-total.bg-sticker-cyan { --tone-mark: var(--mark-cyan); }
+[data-skin="editorial"] .activity-total.bg-sticker-pink { --tone-mark: var(--mark-pink); }
+[data-skin="editorial"] .activity-total dd {
+  font-family: var(--type-display);
+  font-optical-sizing: auto;
+  font-size: 2.5rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+[data-skin="editorial"] :is(.activity-heatmap-cell, .activity-heatmap-swatch) { border-color: color-mix(in oklab, var(--border) 45%, transparent); }
+[data-skin="editorial"] .activity-heatmap-cell { border-radius: 3px; }
+[data-skin="editorial"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 22%, var(--card)); }
+[data-skin="editorial"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 48%, var(--card)); }
+[data-skin="editorial"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 74%, var(--card)); }
+[data-skin="editorial"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow { background-color: var(--primary); }
+
+/* Quiet details: flat ground, indigo rail, ink selection, still loader. */
+[data-skin="editorial"] .paper-grid { background-image: none; }
+[data-skin="editorial"] .scroll-progress { height: 2px; border-width: 0; }
+[data-skin="editorial"] .rainbow-strip { height: 3px; border-bottom-width: 0; background: var(--primary); }
+[data-skin="editorial"] .sticker-bob { animation: none; }
+[data-skin="editorial"] .sticker-loader-disc {
+  border-width: 1px;
+  border-color: var(--border);
+  background-color: var(--card);
+  box-shadow: var(--plate-shadow-lg);
+}
+[data-skin="editorial"] .sticker-loader-label {
+  border-width: 1px;
+  border-color: color-mix(in oklab, var(--primary) 24%, var(--border));
+  background-color: color-mix(in oklab, var(--primary) 9%, var(--card));
+  color: var(--signal);
+  letter-spacing: 0.14em;
+  box-shadow: none;
+}
+[data-skin="editorial"] ::selection { background: color-mix(in oklab, var(--primary) 20%, var(--card)); color: var(--foreground); }
 
 @keyframes garden-sway {
   0%, 100% { transform: translateY(0) rotate(-1.5deg); }

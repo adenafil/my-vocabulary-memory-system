@@ -33,7 +33,7 @@ export function SessionsPage() {
   return <main className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16">
     <header className="flex flex-col gap-7 border-b-2 border-ink pb-9 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0">
-        <h1 className="mt-4 max-w-full text-[clamp(3rem,8vw,7rem)] font-black leading-[0.84] tracking-[-0.055em]">SESSIONS</h1>
+        <h1 className="mt-4 max-w-full text-[clamp(3rem,8vw,7rem)] font-black leading-[0.84] tracking-[-0.055em]">Sessions</h1>
         <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground">Keep one episode, chapter, or reading session together. Your Inbox remains the cross-session curation queue.</p>
       </div>
       <div className="grid w-full grid-cols-1 gap-3 sm:flex sm:w-auto sm:flex-wrap"><UploadQueue label="Quick upload" /><SessionForm /></div>
@@ -47,17 +47,31 @@ export function SessionsPage() {
               {sessions.map((session, index) => {
                 const tone = CARD_TONES[index % CARD_TONES.length];
                 const stickerTone = CARD_TONES[(index + 1) % CARD_TONES.length];
-                return <article key={session.id} className={`group relative flex min-h-64 min-w-0 flex-col justify-between rounded-2xl border-2 border-ink p-6 text-sticker-ink shadow-hard transition-transform hover:-translate-y-1 ${TONE_BG[tone]}`}>
-                  <Sticker tone={stickerTone} className="absolute -top-3.5 right-5">{session.captureCount ?? 0} captures</Sticker>
+                return <article key={session.id} data-tone={tone} className={`session-card group relative flex min-h-64 min-w-0 flex-col justify-between rounded-2xl border-2 border-ink p-6 text-sticker-ink shadow-hard transition-transform hover:-translate-y-1 ${TONE_BG[tone]}`}>
+                  <Sticker tone={stickerTone} className="session-capture-sticker absolute -top-3.5 right-5">{session.captureCount ?? 0} captures</Sticker>
                   <div className="min-w-0">
-                    <div className="flex items-center justify-between gap-2"><IconSticker tone="ivory" size="sm"><Stack size={20} weight="bold" /></IconSticker><SessionEditDialog session={session} /></div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span aria-hidden className="session-index">{String(index + 1).padStart(2, "0")}</span>
+                        <IconSticker tone="ivory" size="sm" className="session-icon"><Stack size={20} weight="bold" /></IconSticker>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="session-capture-count">{session.captureCount ?? 0} captures</span>
+                        <SessionEditDialog session={session} />
+                      </div>
+                    </div>
                     <Link to={`/sessions/${session.id}`} className="mt-10 block">
                       <h2 className="break-words text-3xl font-black leading-none tracking-[-0.04em] [overflow-wrap:anywhere]">{session.name || session.sourceTitle || `Untitled · ${formatDate(session.createdAt, { dateStyle: "medium" })}`}</h2>
                       <p className="mt-3 break-words font-mono text-xs uppercase tracking-wider opacity-80 [overflow-wrap:anywhere]">{[session.sourceType, session.sourceDetail].filter(Boolean).join(" · ") || "No source details"}</p>
                     </Link>
                   </div>
                   <div className="mt-8 flex items-end justify-between gap-3 border-t-2 border-current pt-4">
-                    <span className="min-w-0 text-sm font-bold leading-relaxed">{session.inboxCount ?? 0} inbox · {session.inProgressCount ?? 0} in progress · {session.curatedCount ?? 0} curated · {session.archivedCount ?? 0} archived</span>
+                    <span className="session-stats min-w-0 text-sm font-bold leading-relaxed">
+                      <span className="session-stat">{session.inboxCount ?? 0} inbox</span>{" "}
+                      <span className="session-stat">{session.inProgressCount ?? 0} in progress</span>{" "}
+                      <span className="session-stat">{session.curatedCount ?? 0} curated</span>{" "}
+                      <span className="session-stat">{session.archivedCount ?? 0} archived</span>
+                    </span>
                     <Link to={`/sessions/${session.id}`} aria-label={`Open ${session.name || session.sourceTitle || "session"}`}><ArrowRight size={24} weight="bold" className="shrink-0 transition-transform group-hover:translate-x-1" /></Link>
                   </div>
                 </article>;

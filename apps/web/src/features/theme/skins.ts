@@ -1,4 +1,4 @@
-export type SkinId = "terminal" | "album" | "garden";
+export type SkinId = "terminal" | "album" | "garden" | "editorial";
 export type ThemeMode = "light" | "dark";
 
 export type SkinPalette = {
@@ -20,13 +20,25 @@ export type SkinPalette = {
   signal: string;
 };
 
+export type SkinPreview = {
+  /** Preview-only: the face used for the sample UI. */
+  fontFamily: string;
+  /** Preview-only: outer corner radius. */
+  radius: number;
+  /** Preview-only: how the sample card sits on its ground. */
+  shadow: "none" | "hard" | "soft";
+  /** Preview-only: the tiny label in the sample chrome. */
+  label: string;
+  /** Preview-only: chip geometry. */
+  chipRadius: number;
+};
+
 export type SkinDefinition = {
   id: SkinId;
   name: string;
   tagline: string;
   description: string;
-  /** Preview-only hint: draw the sample UI in mono. */
-  mono: boolean;
+  preview: SkinPreview;
   palette: Record<ThemeMode, SkinPalette>;
 };
 
@@ -40,7 +52,13 @@ export const SKINS: readonly SkinDefinition[] = [
     name: "Terminal",
     tagline: "Signal over stickers",
     description: "Hairline grid, mono labels, and lime-on-charcoal signal accents.",
-    mono: true,
+    preview: {
+      fontFamily: "var(--font-mono)",
+      radius: 3,
+      shadow: "none",
+      label: "~/wordkeep",
+      chipRadius: 1,
+    },
     palette: {
       light: {
         bg: "#f4f7f2",
@@ -69,7 +87,13 @@ export const SKINS: readonly SkinDefinition[] = [
     name: "Album",
     tagline: "Ink, paper, stickers",
     description: "The original sticker album: thick ink outlines, hard shadows, bright paper.",
-    mono: false,
+    preview: {
+      fontFamily: "var(--font-sans)",
+      radius: 10,
+      shadow: "hard",
+      label: "album",
+      chipRadius: 6,
+    },
     palette: {
       light: {
         bg: "#fbf4e4",
@@ -98,7 +122,13 @@ export const SKINS: readonly SkinDefinition[] = [
     name: "Garden",
     tagline: "A playful language garden",
     description: "Soft sky, coral, butter, and mint. Rounded surfaces and gentle shadows for daily growth.",
-    mono: false,
+    preview: {
+      fontFamily: '"Nunito Variable", var(--font-sans)',
+      radius: 14,
+      shadow: "soft",
+      label: "garden",
+      chipRadius: 999,
+    },
     palette: {
       light: {
         bg: "#eef8fc",
@@ -119,6 +149,41 @@ export const SKINS: readonly SkinDefinition[] = [
         accent: "#7fd0f5",
         accentInk: "#06222e",
         signal: "#ff9a86",
+      },
+    },
+  },
+  {
+    id: "editorial",
+    name: "Editorial",
+    tagline: "Paper, serif, one blue ink",
+    description: "A quiet journal: warm paper, large serif titles, hairline rules, and a single ink-blue accent.",
+    preview: {
+      fontFamily: '"Newsreader Variable", "Iowan Old Style", Georgia, serif',
+      radius: 12,
+      shadow: "soft",
+      label: "editorial",
+      chipRadius: 999,
+    },
+    palette: {
+      light: {
+        bg: "#f5f2ea",
+        surface: "#fbfaf6",
+        line: "#ded7c7",
+        text: "#222222",
+        muted: "#6f6a5f",
+        accent: "#4263eb",
+        accentInk: "#ffffff",
+        signal: "#3550c7",
+      },
+      dark: {
+        bg: "#191816",
+        surface: "#22201c",
+        line: "#3a352d",
+        text: "#ece8df",
+        muted: "#a39b8c",
+        accent: "#8ea1ff",
+        accentInk: "#141725",
+        signal: "#b9c4ff",
       },
     },
   },

@@ -9,6 +9,7 @@ function Probe() {
     <output data-testid="state">{skin}:{mode}</output>
     <button type="button" onClick={() => setSkin("album")}>album</button>
     <button type="button" onClick={() => setSkin("garden")}>garden</button>
+    <button type="button" onClick={() => setSkin("editorial")}>editorial</button>
     <button type="button" onClick={() => setMode("dark")}>dark</button>
     <button type="button" onClick={() => setMode("light")}>light</button>
   </div>;
@@ -87,6 +88,17 @@ describe("ThemeProvider", () => {
     expect(window.localStorage.getItem("wordkeep-skin")).toBe("garden");
   });
 
+  test("applies and persists the Editorial skin", async () => {
+    const user = userEvent.setup();
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+
+    await user.click(screen.getByRole("button", { name: "editorial" }));
+
+    expect(screen.getByTestId("state")).toHaveTextContent("editorial:light");
+    expect(document.documentElement.dataset.skin).toBe("editorial");
+    expect(window.localStorage.getItem("wordkeep-skin")).toBe("editorial");
+  });
+
   test("migrates the legacy wordkeep-theme preference", () => {
     window.localStorage.setItem("wordkeep-theme", "dark");
 
@@ -126,7 +138,10 @@ describe("ThemeProvider", () => {
     await user.click(screen.getByRole("button", { name: "garden" }));
     expect(meta.content).toBe("#0b1a22");
 
+    await user.click(screen.getByRole("button", { name: "editorial" }));
+    expect(meta.content).toBe("#191816");
+
     await user.click(screen.getByRole("button", { name: "light" }));
-    expect(meta.content).toBe("#eef8fc");
+    expect(meta.content).toBe("#f5f2ea");
   });
 });

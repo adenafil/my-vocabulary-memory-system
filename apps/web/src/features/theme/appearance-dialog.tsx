@@ -1,16 +1,16 @@
-import { Check, Flower, Moon, Sticker, Sun, TerminalWindow } from "@phosphor-icons/react";
+import { Check, Flower, Moon, Sticker, Sun, TerminalWindow, TextAa } from "@phosphor-icons/react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { SKINS, type SkinDefinition, type ThemeMode } from "./skins";
 import { useTheme } from "./theme-provider";
 
-const SKIN_ICONS = { terminal: TerminalWindow, album: Sticker, garden: Flower } as const;
+const SKIN_ICONS = { terminal: TerminalWindow, album: Sticker, garden: Flower, editorial: TextAa } as const;
 
 function SkinPreview({ skin, mode }: { skin: SkinDefinition; mode: ThemeMode }) {
   const palette = skin.palette[mode];
-  const isAlbum = skin.id === "album";
-  const isGarden = skin.id === "garden";
-  const radius = isAlbum ? 6 : isGarden ? 7 : 1;
+  const { fontFamily, radius, shadow, label, chipRadius } = skin.preview;
+  const barRadius = Math.max(2, Math.round(radius / 2));
+  const boxShadow = shadow === "hard" ? `3px 3px 0 ${palette.line}` : shadow === "soft" ? `0 6px 16px ${palette.line}33` : "none";
   return (
     <div
       aria-hidden
@@ -19,25 +19,25 @@ function SkinPreview({ skin, mode }: { skin: SkinDefinition; mode: ThemeMode }) 
         background: palette.bg,
         borderColor: palette.line,
         color: palette.text,
-        fontFamily: skin.mono ? "var(--font-mono)" : isGarden ? '"Nunito Variable", var(--font-sans)' : "var(--font-sans)",
-        boxShadow: isAlbum ? `3px 3px 0 ${palette.line}` : isGarden ? `0 6px 16px ${palette.line}33` : "none",
-        borderRadius: isAlbum ? 10 : isGarden ? 14 : 3,
+        fontFamily,
+        boxShadow,
+        borderRadius: radius,
       }}
     >
       <div className="flex items-center gap-1 border-b px-2 py-1.5" style={{ borderColor: palette.line }}>
         <span className="size-1.5 rounded-full" style={{ background: palette.signal }} />
         <span className="size-1.5 rounded-full" style={{ background: palette.line, opacity: 0.6 }} />
         <span className="ml-auto text-[8px] font-bold uppercase tracking-[0.14em]" style={{ color: palette.muted }}>
-          {isAlbum ? "album" : isGarden ? "garden" : "~/wordkeep"}
+          {label}
         </span>
       </div>
       <div className="space-y-1.5 p-2.5">
-        <div className="h-2 w-2/3" style={{ background: palette.text, opacity: 0.9, borderRadius: radius }} />
-        <div className="h-1 w-full" style={{ background: palette.muted, opacity: 0.45, borderRadius: radius }} />
-        <div className="h-1 w-4/5" style={{ background: palette.muted, opacity: 0.3, borderRadius: radius }} />
+        <div className="h-2 w-2/3" style={{ background: palette.text, opacity: 0.9, borderRadius: barRadius }} />
+        <div className="h-1 w-full" style={{ background: palette.muted, opacity: 0.45, borderRadius: barRadius }} />
+        <div className="h-1 w-4/5" style={{ background: palette.muted, opacity: 0.3, borderRadius: barRadius }} />
         <div className="flex gap-1 pt-1.5">
-          <span className="px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide" style={{ background: palette.accent, color: palette.accentInk, borderRadius: isAlbum ? 6 : isGarden ? 999 : 1 }}>Save</span>
-          <span className="border px-1.5 py-0.5 text-[8px] uppercase tracking-wide" style={{ borderColor: palette.line, color: palette.text, borderRadius: isAlbum || isGarden ? 999 : 1 }}>Tag</span>
+          <span className="px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide" style={{ background: palette.accent, color: palette.accentInk, borderRadius: chipRadius }}>Save</span>
+          <span className="border px-1.5 py-0.5 text-[8px] uppercase tracking-wide" style={{ borderColor: palette.line, color: palette.text, borderRadius: chipRadius }}>Tag</span>
         </div>
       </div>
     </div>
@@ -53,7 +53,7 @@ export function AppearanceDialog({ open, onOpenChange }: { open: boolean; onOpen
           <DialogTitle>Appearance</DialogTitle>
           <DialogDescription>Choose a skin and a register. Saved on this device.</DialogDescription>
         </DialogHeader>
-        <div role="group" aria-label="Theme skin" className="grid gap-3 sm:grid-cols-3">
+        <div role="group" aria-label="Theme skin" className="grid gap-3 sm:grid-cols-2">
           {SKINS.map(definition => {
             const Icon = SKIN_ICONS[definition.id];
             const active = skin === definition.id;

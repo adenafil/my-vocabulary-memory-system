@@ -21,7 +21,7 @@
       (function () {
         try {
           var skin = localStorage.getItem("wordkeep-skin");
-          if (skin !== "terminal" && skin !== "album" && skin !== "garden") skin = "terminal";
+          if (skin !== "terminal" && skin !== "album" && skin !== "garden" && skin !== "editorial") skin = "terminal";
 
           var mode = localStorage.getItem("wordkeep-mode");
           if (mode !== "light" && mode !== "dark") mode = localStorage.getItem("wordkeep-theme");
@@ -37,7 +37,8 @@
           var colors = {
             terminal: { light: "#f4f7f2", dark: "#080d0a" },
             album: { light: "#fbf4e4", dark: "#211c16" },
-            garden: { light: "#eef8fc", dark: "#0b1a22" }
+            garden: { light: "#eef8fc", dark: "#0b1a22" },
+            editorial: { light: "#f5f2ea", dark: "#191816" }
           };
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute("content", colors[skin][mode]);

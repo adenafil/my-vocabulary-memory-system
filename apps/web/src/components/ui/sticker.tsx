@@ -15,9 +15,9 @@ export function IconSticker({ tone = "yellow", size = "md", className, children 
 /** Route-level pending state: the mark on a yellow disc, wearing a loading sticker. */
 export function StickerLoader({ label = "Loading…" }: { label?: string }) {
   return <div role="status" aria-live="polite" className="grid place-items-center gap-6">
-    <span className="sticker-bob grid size-24 place-items-center rounded-full border-[3px] border-sticker-ink bg-sticker-yellow shadow-hard-lg">
+    <span className="sticker-loader-disc sticker-bob grid size-24 place-items-center rounded-full border-[3px] border-sticker-ink bg-sticker-yellow shadow-hard-lg">
       <img src="/icons/wordkeep-mark.svg" alt="" className="size-12" />
     </span>
-    <span className="inline-flex items-center rounded-full border-2 border-sticker-ink bg-sticker-pink px-4 py-1.5 font-mono text-xs font-bold uppercase tracking-[0.16em] text-sticker-ink shadow-hard-sm">{label}</span>
+    <span className="sticker-loader-label inline-flex items-center rounded-full border-2 border-sticker-ink bg-sticker-pink px-4 py-1.5 font-mono text-xs font-bold uppercase tracking-[0.16em] text-sticker-ink shadow-hard-sm">{label}</span>
   </div>;
 }

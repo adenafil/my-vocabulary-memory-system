@@ -60,30 +60,30 @@ export function AppShell() {
     { to: "/stats", label: "Stats", Icon: ChartBar },
   ] as const;
   const isMomentRoute = pathname === "/moments" || pathname === "/explore";
-  const bottomNav = <div className="grid grid-cols-5 gap-1 rounded-[22px] border-2 border-ink bg-card p-1.5 shadow-hard-lg">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} aria-label={destination.label} title={destination.label} className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-0.5 py-1 transition-transform ${isActive ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-transparent text-muted-foreground hover:bg-secondary"}`}>{({ isActive }) => <><destination.Icon size={22} weight={isActive ? "fill" : "bold"} aria-hidden /><span className="text-[9px] font-black uppercase leading-none tracking-wider">{destination.label}</span></>}</NavLink>)}</div>;
+  const bottomNav = <div className="app-bottom-nav grid grid-cols-5 gap-1 rounded-[22px] border-2 border-ink bg-card p-1.5 shadow-hard-lg">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} aria-label={destination.label} title={destination.label} className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-0.5 py-1 transition-transform ${isActive ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-transparent text-muted-foreground hover:bg-secondary"}`}>{({ isActive }) => <><destination.Icon size={22} weight={isActive ? "fill" : "bold"} aria-hidden /><span className="text-[9px] font-black uppercase leading-none tracking-wider">{destination.label}</span></>}</NavLink>)}</div>;
   return <div className={`paper-grid w-full min-w-0 overflow-x-clip ${isMomentRoute ? "flex h-dvh flex-col overflow-hidden" : "min-h-dvh"}`}>
-    <header className={`sticky top-0 z-30 w-full bg-background ${isMomentRoute ? "hidden md:block" : ""}`}>
+    <header className={`app-header sticky top-0 z-30 w-full bg-background ${isMomentRoute ? "hidden md:block" : ""}`}>
       <div className="relative flex h-16 items-center justify-between gap-2 px-3 sm:px-4 md:h-[70px] md:px-8">
         <Link to="/" className="group flex min-w-0 items-center gap-2.5" aria-label="Wordkeep home">
-          <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-ink bg-ink shadow-hard-sm transition-transform group-active:scale-95">
+          <span className="app-mark grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-ink bg-ink shadow-hard-sm transition-transform group-active:scale-95">
             <img src="/icons/wordkeep-mark.svg" alt="" className="size-full" />
           </span>
           <span className="hidden min-w-0 flex-col leading-none min-[360px]:flex">
-            <span className="truncate text-base font-black tracking-[-0.03em] md:text-lg">Wordkeep</span>
-            <span className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-full border-2 border-sticker-ink bg-sticker-lime px-2 py-px font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-sticker-ink shadow-hard-sm">
+            <span className="wordmark truncate text-base font-black tracking-[-0.03em] md:text-lg">Wordkeep</span>
+            <span className="section-chip mt-1 inline-flex w-fit items-center gap-1.5 rounded-full border-2 border-sticker-ink bg-sticker-lime px-2 py-px font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-sticker-ink shadow-hard-sm">
               <span aria-hidden className="size-1.5 rounded-full bg-sticker-ink" />
               {sectionLabel(pathname)}
             </span>
           </span>
         </Link>
-        <nav aria-label="Workspace" className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 rounded-full border-2 border-ink bg-card p-1 shadow-hard-sm md:flex">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} className={({ isActive }) => `flex min-h-9 items-center rounded-full border-2 px-3 py-1.5 text-xs font-black uppercase tracking-wider ${isActive ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-transparent hover:bg-secondary"}`}>{destination.label}</NavLink>)}</nav>
+        <nav aria-label="Workspace" className="app-nav absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 rounded-full border-2 border-ink bg-card p-1 shadow-hard-sm md:flex">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} className={({ isActive }) => `flex min-h-9 items-center rounded-full border-2 px-3 py-1.5 text-xs font-black uppercase tracking-wider ${isActive ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-transparent hover:bg-secondary"}`}>{destination.label}</NavLink>)}</nav>
         <div className="flex items-center gap-1 sm:gap-2">
           <button type="button" className="mr-1 hidden font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground lg:inline" onClick={() => preferenceMutation.mutate(preferences.data?.defaultWorkspace === "inbox" ? "sessions" : "inbox")} title="Change the page opened after login">Default: {preferences.data?.defaultWorkspace ?? "sessions"}</button>
           <VoicePicker />
-          <Button variant="secondary" size="icon" onClick={openHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Question weight="bold" /></Button>
+          <Button variant="secondary" size="icon" className="app-action" onClick={openHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Question weight="bold" /></Button>
           <InstallButton />
-          <Button variant="secondary" size="icon" onClick={() => setAppearanceOpen(true)} aria-label="Appearance" title="Appearance"><Palette weight="bold" /></Button>
-          <Button variant="pink" size="icon" onClick={() => logoutMutation.mutate()} disabled={logoutMutation.isPending} aria-label="Log out" title="Log out"><SignOut weight="bold" /></Button>
+          <Button variant="secondary" size="icon" className="app-action" onClick={() => setAppearanceOpen(true)} aria-label="Appearance" title="Appearance"><Palette weight="bold" /></Button>
+          <Button variant="pink" size="icon" className="app-action app-action-danger" onClick={() => logoutMutation.mutate()} disabled={logoutMutation.isPending} aria-label="Log out" title="Log out"><SignOut weight="bold" /></Button>
         </div>
       </div>
       <ScrollProgress />
