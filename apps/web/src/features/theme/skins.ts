@@ -1,4 +1,4 @@
-export type SkinId = "terminal" | "album" | "garden" | "editorial" | "studio";
+export type SkinId = "terminal" | "album" | "garden" | "editorial" | "studio" | "cinema";
 export type ThemeMode = "light" | "dark";
 
 export type SkinPalette = {
@@ -224,6 +224,41 @@ export const SKINS: readonly SkinDefinition[] = [
         accent: "#8ea1ff",
         accentInk: "#141725",
         signal: "#b9c4ff",
+      },
+    },
+  },
+  {
+    id: "cinema",
+    name: "Cinema",
+    tagline: "Keep the scene, keep the words",
+    description: "A private screening room: warm black, amber projector light, cream subtitles, and a velvet-red signal.",
+    preview: {
+      fontFamily: '"Bebas Neue", "Arial Narrow", var(--font-sans)',
+      radius: 12,
+      shadow: "soft",
+      label: "cinema",
+      chipRadius: 999,
+    },
+    palette: {
+      light: {
+        bg: "#f2e7d5",
+        surface: "#fbf4e7",
+        line: "#d7c4a7",
+        text: "#271c13",
+        muted: "#6f5b47",
+        accent: "#9a511c",
+        accentInk: "#fff7ea",
+        signal: "#a83a2d",
+      },
+      dark: {
+        bg: "#0d0907",
+        surface: "#17110d",
+        line: "#3a2d22",
+        text: "#f4e6d1",
+        muted: "#b9a68f",
+        accent: "#e9b366",
+        accentInk: "#1b1108",
+        signal: "#d75b48",
       },
     },
   },

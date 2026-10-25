@@ -53,6 +53,10 @@ describe("AppearanceDialog", () => {
     expect(screen.getByRole("button", { name: /Editorial/ })).toHaveAttribute("aria-pressed", "true");
     expect(document.documentElement.dataset.skin).toBe("editorial");
 
+    await user.click(screen.getByRole("button", { name: /Cinema/ }));
+    expect(screen.getByRole("button", { name: /Cinema/ })).toHaveAttribute("aria-pressed", "true");
+    expect(document.documentElement.dataset.skin).toBe("cinema");
+
     await user.click(screen.getByRole("button", { name: /Terminal/ }));
     expect(screen.getByRole("button", { name: /Terminal/ })).toHaveAttribute("aria-pressed", "true");
     expect(document.documentElement.dataset.skin).toBe("terminal");

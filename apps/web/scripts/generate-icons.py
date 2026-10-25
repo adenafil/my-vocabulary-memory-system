@@ -66,9 +66,13 @@ PALETTES: dict[str, dict[str, tuple[tuple[int, ...], tuple[int, ...]]]] = {
         "light": ((0x22, 0x22, 0x22, 255), (0x42, 0x63, 0xEB, 255)),
         "dark": ((0x1F, 0x1D, 0x19, 255), (0x8E, 0xA1, 0xFF, 255)),
     },
+    "cinema": {
+        "light": ((0x2B, 0x1B, 0x11, 255), (0xE0, 0xA6, 0x4F, 255)),
+        "dark": ((0x09, 0x06, 0x04, 255), (0xF0, 0xBD, 0x6E, 255)),
+    },
 }
 DEFAULT_SKIN = "studio"
-SKIN_ORDER = ("studio", "terminal", "album", "garden", "editorial")
+SKIN_ORDER = ("studio", "terminal", "album", "garden", "editorial", "cinema")
 MODE_ORDER = ("light", "dark")
 CSS_SELECTORS = {
     ("terminal", "light"): ":root",
@@ -81,6 +85,8 @@ CSS_SELECTORS = {
     ("editorial", "dark"): '[data-skin="editorial"].dark',
     ("studio", "light"): '[data-skin="studio"]',
     ("studio", "dark"): '[data-skin="studio"].dark',
+    ("cinema", "light"): '[data-skin="cinema"]',
+    ("cinema", "dark"): '[data-skin="cinema"].dark',
 }
 
 

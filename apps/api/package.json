@@ -20,19 +20,19 @@
     "media:optimize": "bun --env-file=../../.env scripts/media-optimize.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.888.0",
-    "@aws-sdk/s3-request-presigner": "^3.888.0",
-    "@hono/zod-validator": "^0.7.2",
-    "drizzle-orm": "^0.44.5",
-    "hono": "^4.9.7",
-    "sharp": "^0.35.4",
+    "@aws-sdk/client-s3": "^3.1156.0",
+    "@aws-sdk/s3-request-presigner": "^3.1156.0",
+    "@hono/zod-validator": "^0.7.6",
+    "drizzle-orm": "^0.44.7",
+    "hono": "^4.13.14",
+    "sharp": "^0.35.5",
     "web-push": "^3.6.7",
-    "zod": "^4.1.8"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/bun": "^1.2.21",
+    "@types/bun": "^1.4.4",
     "@types/web-push": "^3.6.4",
-    "drizzle-kit": "^0.31.4",
-    "typescript": "^5.9.2"
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^5.9.3"
   }
 }

@@ -21,7 +21,7 @@
       (function () {
         try {
           var skin = localStorage.getItem("wordkeep-skin");
-          if (skin !== "terminal" && skin !== "album" && skin !== "garden" && skin !== "editorial" && skin !== "studio") skin = "studio";
+          if (skin !== "terminal" && skin !== "album" && skin !== "garden" && skin !== "editorial" && skin !== "studio" && skin !== "cinema") skin = "studio";
 
           var mode = localStorage.getItem("wordkeep-mode");
           if (mode !== "light" && mode !== "dark") mode = localStorage.getItem("wordkeep-theme");
@@ -39,7 +39,8 @@
             album: { light: "#fbf4e4", dark: "#211c16" },
             garden: { light: "#eef8fc", dark: "#0b1a22" },
             editorial: { light: "#f5f2ea", dark: "#191816" },
-            studio: { light: "#f7f6f0", dark: "#151a15" }
+            studio: { light: "#f7f6f0", dark: "#151a15" },
+            cinema: { light: "#f2e7d5", dark: "#0d0907" }
           };
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute("content", colors[skin][mode]);

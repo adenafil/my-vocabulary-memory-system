@@ -1,10 +1,10 @@
-import { Check, Flower, Moon, PaintBrush, Sticker, Sun, TerminalWindow, TextAa } from "@phosphor-icons/react";
+import { Check, FilmStrip, Flower, Moon, PaintBrush, Sticker, Sun, TerminalWindow, TextAa } from "@phosphor-icons/react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { SKINS, type SkinDefinition, type ThemeMode } from "./skins";
 import { useTheme } from "./theme-provider";
 
-const SKIN_ICONS = { terminal: TerminalWindow, album: Sticker, garden: Flower, editorial: TextAa, studio: PaintBrush } as const;
+const SKIN_ICONS = { terminal: TerminalWindow, album: Sticker, garden: Flower, editorial: TextAa, studio: PaintBrush, cinema: FilmStrip } as const;
 
 function SkinPreview({ skin, mode }: { skin: SkinDefinition; mode: ThemeMode }) {
   const palette = skin.palette[mode];

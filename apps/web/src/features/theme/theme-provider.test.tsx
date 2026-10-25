@@ -12,6 +12,7 @@ function Probe() {
     <button type="button" onClick={() => setSkin("album")}>album</button>
     <button type="button" onClick={() => setSkin("garden")}>garden</button>
     <button type="button" onClick={() => setSkin("editorial")}>editorial</button>
+    <button type="button" onClick={() => setSkin("cinema")}>cinema</button>
     <button type="button" onClick={() => setMode("dark")}>dark</button>
     <button type="button" onClick={() => setMode("light")}>light</button>
   </div>;
@@ -114,6 +115,17 @@ describe("ThemeProvider", () => {
     expect(window.localStorage.getItem("wordkeep-skin")).toBe("editorial");
   });
 
+  test("applies and persists the Cinema skin", async () => {
+    const user = userEvent.setup();
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+
+    await user.click(screen.getByRole("button", { name: "cinema" }));
+
+    expect(screen.getByTestId("state")).toHaveTextContent("cinema:light");
+    expect(document.documentElement.dataset.skin).toBe("cinema");
+    expect(window.localStorage.getItem("wordkeep-skin")).toBe("cinema");
+  });
+
   test("migrates the legacy wordkeep-theme preference", () => {
     window.localStorage.setItem("wordkeep-theme", "dark");
 
@@ -156,6 +168,9 @@ describe("ThemeProvider", () => {
     await user.click(screen.getByRole("button", { name: "editorial" }));
     expect(meta.content).toBe("#191816");
 
+    await user.click(screen.getByRole("button", { name: "cinema" }));
+    expect(meta.content).toBe("#0d0907");
+
     await user.click(screen.getByRole("button", { name: "studio" }));
     expect(meta.content).toBe("#151a15");
 
@@ -183,5 +198,9 @@ describe("ThemeProvider", () => {
     await user.click(screen.getByRole("button", { name: "dark" }));
     expect(spark.getAttribute("href")).toBe("/icons/favicon-terminal-dark.svg");
     expect(alt.getAttribute("href")).toBe("/icons/favicon-terminal-dark.png");
+
+    await user.click(screen.getByRole("button", { name: "cinema" }));
+    expect(spark.getAttribute("href")).toBe("/icons/favicon-cinema-dark.svg");
+    expect(alt.getAttribute("href")).toBe("/icons/favicon-cinema-dark.png");
   });
 });

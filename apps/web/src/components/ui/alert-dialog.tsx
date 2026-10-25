@@ -12,5 +12,7 @@ export function AlertDialogHeader(props: React.HTMLAttributes<HTMLDivElement>) {
 export function AlertDialogFooter(props: React.HTMLAttributes<HTMLDivElement>) { return <div className="mt-6 flex justify-end gap-3" {...props} />; }
 export function AlertDialogTitle(props: React.ComponentProps<typeof AlertDialogPrimitive.Title>) { return <AlertDialogPrimitive.Title className="text-xl font-black tracking-tight" {...props} />; }
 export function AlertDialogDescription(props: React.ComponentProps<typeof AlertDialogPrimitive.Description>) { return <AlertDialogPrimitive.Description className="text-sm leading-relaxed text-muted-foreground" {...props} />; }
-export function AlertDialogCancel(props: React.ComponentProps<typeof AlertDialogPrimitive.Cancel>) { return <AlertDialogPrimitive.Cancel asChild><Button variant="secondary" {...props} /></AlertDialogPrimitive.Cancel>; }
-export function AlertDialogAction(props: React.ComponentProps<typeof AlertDialogPrimitive.Action>) { return <AlertDialogPrimitive.Action asChild><Button variant="destructive" {...props} /></AlertDialogPrimitive.Action>; }
+// Radix's asChild belongs to the primitive that already wraps the Button, so it
+// must not be forwarded to ButtonProps (which has its own optional asChild).
+export function AlertDialogCancel({ asChild: _asChild, ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Cancel>) { return <AlertDialogPrimitive.Cancel asChild><Button variant="secondary" {...props} /></AlertDialogPrimitive.Cancel>; }
+export function AlertDialogAction({ asChild: _asChild, ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Action>) { return <AlertDialogPrimitive.Action asChild><Button variant="destructive" {...props} /></AlertDialogPrimitive.Action>; }

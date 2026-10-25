@@ -41,7 +41,7 @@
 
 /*
  * Skins are orthogonal to the light/dark register:
- *   data-skin="studio" | "terminal" | "album" | "garden" | "editorial"  ×  .dark (absent = light)
+ *   data-skin="studio" | "terminal" | "album" | "garden" | "editorial" | "cinema"  ×  .dark (absent = light)
  * The base block is Terminal in light mode; Studio is the app default and
  * supplies its own light/dark token blocks plus scoped structural overrides.
  * Skin blocks follow the dark block so their values win when both attributes
@@ -521,6 +521,122 @@
   --progress-track: #2a3028;
   --progress-fill: var(--signal);
   --rainbow: var(--signal);
+}
+
+[data-skin="cinema"] {
+  color-scheme: light;
+
+  /* Cinema — light register. A sun-faded matinee print: aged cream paper,
+   * burnt-amber actions, and brick-red signals. */
+  --background: #f2e7d5;
+  --foreground: #271c13;
+  --card: #fbf4e7;
+  --card-foreground: var(--foreground);
+  --popover: #fff9ee;
+  --popover-foreground: var(--foreground);
+  --primary: #9a511c;
+  --primary-foreground: #fff7ea;
+  --signal: #a83a2d;
+  --secondary: #eaddc6;
+  --muted: #e8dac2;
+  --muted-foreground: #6f5b47;
+  --destructive: #a53a2c;
+  --destructive-foreground: #fff7ea;
+  --border: #d7c4a7;
+  --input: #fbf4e7;
+  --input-border: #8a745b;
+  --ring: #9a511c;
+  --ink: #2b1b11;
+  --stage: #1a120c;
+  --overlay: #2b1b11;
+  --hard-shadow: #d7c4a7;
+  --spark-bloom: #e0a64f;
+  --sticker-ink: #2b1b11;
+  --sticker-ivory: #fff8ec;
+  --sticker-yellow: #e7c17a;
+  --sticker-pink: #dfa08c;
+  --sticker-lime: #b6bd82;
+  --sticker-purple: #c0b0cc;
+  --sticker-cyan: #9dc4bf;
+
+  --mark-yellow: #8a6a1f;
+  --mark-pink: #a45a4a;
+  --mark-lime: #5f7a43;
+  --mark-purple: #6c6390;
+  --mark-cyan: #4f7672;
+
+  --soft-accent: #f0ddbd;
+  --soft-accent-ink: #5a3516;
+
+  --type-heading: "Space Grotesk", "Aptos", "Segoe UI", sans-serif;
+  --type-display: "Bebas Neue", "Oswald", "Arial Narrow", sans-serif;
+  --line-width: 1px;
+  --radius-control: 10px;
+  --radius-frame: 14px;
+  --radius-chip: 999px;
+  --plate-shadow-sm: 0 1px 2px rgb(39 28 19 / 0.06);
+  --plate-shadow: 0 6px 18px rgb(39 28 19 / 0.08);
+  --plate-shadow-lg: 0 16px 40px rgb(39 28 19 / 0.1);
+  --plate-shadow-xl: 0 28px 64px rgb(39 28 19 / 0.14);
+  --grid-line: transparent;
+  --progress-track: #e3d3b8;
+  --progress-fill: linear-gradient(90deg, #9a511c 0%, #a83a2d 100%);
+  --rainbow: linear-gradient(90deg, #9a511c 0%, #a83a2d 100%);
+}
+
+[data-skin="cinema"].dark {
+  color-scheme: dark;
+
+  /* Cinema — dark register. A warm projection room: near-black walls,
+   * amber projector light, cream titles, and velvet-red cues. */
+  --background: #0d0907;
+  --foreground: #f4e6d1;
+  --card: #17110d;
+  --card-foreground: var(--foreground);
+  --popover: #1d1610;
+  --popover-foreground: var(--foreground);
+  --primary: #e9b366;
+  --primary-foreground: #1b1108;
+  --signal: #d75b48;
+  --secondary: #201812;
+  --muted: #1b140f;
+  --muted-foreground: #b9a68f;
+  --destructive: #ff8172;
+  --destructive-foreground: #2a0b06;
+  --border: #3a2d22;
+  --input: #120d09;
+  --input-border: #7a6a58;
+  --ring: #e9b366;
+  --ink: #090604;
+  --stage: #070403;
+  --overlay: #050302;
+  --hard-shadow: #000000;
+  --spark-bloom: #f0bd6e;
+  --sticker-ink: #f4e6d1;
+  --sticker-ivory: #211912;
+  --sticker-yellow: #d5a85f;
+  --sticker-pink: #cf8270;
+  --sticker-lime: #a7b074;
+  --sticker-purple: #a89abe;
+  --sticker-cyan: #83b0aa;
+
+  --mark-yellow: #d5a85f;
+  --mark-pink: #cf8270;
+  --mark-lime: #a7b074;
+  --mark-purple: #a89abe;
+  --mark-cyan: #83b0aa;
+
+  --soft-accent: #2f2419;
+  --soft-accent-ink: #f0c987;
+
+  --plate-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --plate-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+  --plate-shadow-lg: 0 18px 48px rgb(0 0 0 / 0.5);
+  --plate-shadow-xl: 0 30px 80px rgb(0 0 0 / 0.6);
+  --grid-line: transparent;
+  --progress-track: #241a12;
+  --progress-fill: linear-gradient(90deg, #e9b366 0%, #d75b48 100%);
+  --rainbow: linear-gradient(90deg, #e9b366 0%, #d75b48 100%);
 }
 
 * { border-color: var(--border); }
@@ -1193,6 +1309,322 @@ button:disabled { cursor: not-allowed; }
 [data-skin="studio"] ::selection { background: color-mix(in oklab, var(--primary) 20%, var(--card)); color: var(--foreground); }
 
 /*
+ * Cinema structural overrides. Cinema is a private projection room: one brass
+ * hairline, soft warm plates, condensed poster display, reels for sessions,
+ * and subtitle slates for text captures. Everything is scoped so the other
+ * skins keep their own manners.
+ */
+[data-skin="cinema"] .border-2,
+[data-skin="cinema"] .border-\[3px\] { border-width: 1px; }
+[data-skin="cinema"] .border-t-2 { border-top-width: 1px; }
+[data-skin="cinema"] .border-b-2 { border-bottom-width: 1px; }
+[data-skin="cinema"] .border-l-2 { border-left-width: 1px; }
+[data-skin="cinema"] .border-r-2 { border-right-width: 1px; }
+[data-skin="cinema"] .border-x-2 { border-left-width: 1px; border-right-width: 1px; }
+[data-skin="cinema"] .border-y-2 { border-top-width: 1px; border-bottom-width: 1px; }
+[data-skin="cinema"] .divide-y-2 > :not([hidden]) ~ :not([hidden]) { border-top-width: 1px; }
+[data-skin="cinema"] .border-ink { border-color: var(--border); }
+[data-skin="cinema"] .bg-input { border-color: var(--input-border); }
+[data-skin="cinema"] .divide-ink > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
+[data-skin="cinema"] .border-ink\/15 { border-color: color-mix(in oklab, var(--border) 35%, transparent); }
+[data-skin="cinema"] .border-ink\/20 { border-color: color-mix(in oklab, var(--border) 40%, transparent); }
+[data-skin="cinema"] .border-ink\/25 { border-color: color-mix(in oklab, var(--border) 50%, transparent); }
+[data-skin="cinema"] .border-ink\/30 { border-color: color-mix(in oklab, var(--border) 55%, transparent); }
+[data-skin="cinema"] .border-ink\/40 { border-color: color-mix(in oklab, var(--border) 70%, transparent); }
+[data-skin="cinema"] .border-ink\/60 { border-color: color-mix(in oklab, var(--border) 85%, transparent); }
+[data-skin="cinema"] .border-sticker-ink\/15 { border-color: color-mix(in oklab, var(--foreground) 15%, transparent); }
+[data-skin="cinema"] .border-sticker-ink\/20 { border-color: color-mix(in oklab, var(--foreground) 20%, transparent); }
+[data-skin="cinema"] .border-sticker-ink\/25 { border-color: color-mix(in oklab, var(--foreground) 25%, transparent); }
+[data-skin="cinema"] .border-sticker-ink\/30 { border-color: color-mix(in oklab, var(--foreground) 30%, transparent); }
+[data-skin="cinema"] .border-sticker-ink\/40 { border-color: color-mix(in oklab, var(--foreground) 40%, transparent); }
+[data-skin="cinema"] .border-sticker-ink\/60 { border-color: color-mix(in oklab, var(--foreground) 60%, transparent); }
+
+[data-skin="cinema"] .rounded-sm,
+[data-skin="cinema"] .rounded-\[4px\] { border-radius: 6px; }
+[data-skin="cinema"] .rounded-t-sm { border-top-left-radius: 6px; border-top-right-radius: 6px; }
+[data-skin="cinema"] .rounded-b-sm { border-bottom-left-radius: 6px; border-bottom-right-radius: 6px; }
+[data-skin="cinema"] .rounded-md { border-radius: 8px; }
+[data-skin="cinema"] .rounded-lg { border-radius: 10px; }
+[data-skin="cinema"] .rounded-xl { border-radius: 12px; }
+[data-skin="cinema"] .rounded-2xl,
+[data-skin="cinema"] .rounded-\[22px\] { border-radius: 14px; }
+[data-skin="cinema"] .rounded-3xl { border-radius: 16px; }
+[data-skin="cinema"] .rounded-full { border-radius: 999px; }
+
+/* Poster display: Bebas speaks for the title card; controls stay readable. */
+[data-skin="cinema"] .font-black:where(:not(.font-mono)) {
+  font-family: var(--type-heading);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+[data-skin="cinema"] :is(h1, h2, h3, h4, h5, h6),
+[data-skin="cinema"] :is(h1, h2, h3, h4, h5, h6).font-black {
+  font-family: var(--type-display);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+[data-skin="cinema"] h1 { line-height: 0.9; }
+[data-skin="cinema"] .wordmark {
+  font-family: var(--type-display);
+  font-weight: 400;
+  font-size: 1.45rem;
+  line-height: 1;
+  letter-spacing: 0.08em;
+}
+@media (min-width: 768px) {
+  [data-skin="cinema"] .app-header .wordmark { font-size: 1.65rem; }
+}
+
+/* Soft warm plates instead of hard offsets; no hover lift or press translate. */
+[data-skin="cinema"] .shadow-hard-sm { box-shadow: var(--plate-shadow-sm); }
+[data-skin="cinema"] .shadow-hard { box-shadow: var(--plate-shadow); }
+[data-skin="cinema"] .shadow-hard-lg { box-shadow: var(--plate-shadow-lg); }
+[data-skin="cinema"] .shadow-hard-xl { box-shadow: var(--plate-shadow-xl); }
+[data-skin="cinema"] [class*="hover:-translate"]:hover { translate: none; transform: none; }
+[data-skin="cinema"] [class*="active:translate"]:active { translate: none; transform: none; }
+
+/* Shell: a warm black bar, an ink mark tile, and amber-lit navigation. */
+[data-skin="cinema"] .app-header {
+  border-bottom: 1px solid var(--border);
+  background-color: color-mix(in oklab, var(--background) 92%, transparent);
+  background-image: linear-gradient(to bottom, color-mix(in oklab, var(--primary) 5%, transparent), transparent 70%);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+[data-skin="cinema"].dark .app-header { background-color: color-mix(in oklab, var(--background) 86%, transparent); }
+[data-skin="cinema"] .app-mark {
+  border-radius: 10px;
+  border-color: color-mix(in oklab, var(--primary) 30%, transparent);
+  background-color: var(--ink);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--primary) 14%, transparent), var(--plate-shadow-sm);
+}
+[data-skin="cinema"] .app-nav a { color: var(--muted-foreground); }
+[data-skin="cinema"] .app-nav a:hover {
+  background-color: color-mix(in oklab, var(--primary) 8%, transparent);
+  color: var(--foreground);
+}
+[data-skin="cinema"] .app-nav a[aria-current="page"] {
+  background-color: color-mix(in oklab, var(--primary) 14%, transparent);
+  color: var(--foreground);
+  box-shadow: inset 0 -2px 0 var(--signal);
+}
+[data-skin="cinema"] .app-bottom-nav {
+  border-color: var(--border);
+  background-color: color-mix(in oklab, var(--card) 96%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--plate-shadow-lg);
+}
+[data-skin="cinema"] .app-bottom-nav a { border-color: transparent; border-radius: 12px; }
+[data-skin="cinema"] .app-bottom-nav a[aria-current="page"] {
+  border-color: transparent;
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: inset 0 2px 0 var(--signal), var(--plate-shadow-sm);
+}
+[data-skin="cinema"] .app-bottom-nav a span { font-weight: 600; letter-spacing: 0.04em; }
+[data-skin="cinema"] .bg-primary.border-sticker-ink { border-color: transparent; }
+[data-skin="cinema"] .bg-primary.text-sticker-ink,
+[data-skin="cinema"] .bg-primary .text-sticker-ink { color: var(--primary-foreground); }
+[data-skin="cinema"] [role="tab"][data-state="active"] {
+  border-color: transparent;
+  background-color: color-mix(in oklab, var(--primary) 14%, transparent);
+  color: var(--foreground);
+  box-shadow: inset 0 -2px 0 var(--signal);
+}
+
+/* Session cards are reels: a perforated tone strip, a reel index, a title card. */
+[data-skin="cinema"] .session-card {
+  --tone-mark: var(--mark-yellow);
+  background-color: var(--card);
+  background-image:
+    radial-gradient(circle at 4px 3px, var(--card) 1.5px, transparent 1.6px),
+    linear-gradient(var(--tone-mark), var(--tone-mark));
+  background-size: 12px 6px, 100% 6px;
+  background-position: 0 0, 0 0;
+  background-repeat: repeat-x, no-repeat;
+  border-color: var(--border);
+  box-shadow: var(--plate-shadow-sm);
+  color: var(--foreground);
+}
+[data-skin="cinema"] .session-card[data-tone="pink"] { --tone-mark: var(--mark-pink); }
+[data-skin="cinema"] .session-card[data-tone="lime"] { --tone-mark: var(--mark-lime); }
+[data-skin="cinema"] .session-card[data-tone="cyan"] { --tone-mark: var(--mark-cyan); }
+[data-skin="cinema"] .session-card[data-tone="purple"] { --tone-mark: var(--mark-purple); }
+[data-skin="cinema"] .session-card:hover { box-shadow: var(--plate-shadow); }
+[data-skin="cinema"] .session-capture-sticker { display: none; }
+[data-skin="cinema"] .session-index {
+  display: inline-block;
+  font-family: var(--type-display);
+  font-size: 1.2rem;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  color: var(--tone-mark);
+}
+[data-skin="cinema"] .session-capture-count {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+[data-skin="cinema"] .session-icon {
+  border-color: color-mix(in oklab, var(--tone-mark) 30%, var(--border));
+  border-radius: 8px;
+  background-color: color-mix(in oklab, var(--tone-mark) 14%, var(--card));
+  color: var(--tone-mark);
+  box-shadow: none;
+}
+[data-skin="cinema"] .session-card h2 {
+  font-size: clamp(2rem, 2.8vw, 2.7rem);
+  font-weight: 400;
+  line-height: 0.95;
+  letter-spacing: 0.01em;
+}
+[data-skin="cinema"] .session-card p { opacity: 1; color: var(--muted-foreground); }
+[data-skin="cinema"] .session-card .border-t-2 { border-color: var(--border); }
+[data-skin="cinema"] .session-stats {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.8;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+/* Stat tiles: a paper plate with a tone rule and a poster numeral. */
+[data-skin="cinema"] .activity-total {
+  --tone-mark: var(--mark-yellow);
+  background-color: var(--card);
+  border-color: var(--border);
+  box-shadow: inset 0 3px 0 var(--tone-mark), var(--plate-shadow-sm);
+  color: var(--foreground);
+}
+[data-skin="cinema"] .activity-total.bg-sticker-lime { --tone-mark: var(--mark-lime); }
+[data-skin="cinema"] .activity-total.bg-sticker-purple { --tone-mark: var(--mark-purple); }
+[data-skin="cinema"] .activity-total.bg-sticker-cyan { --tone-mark: var(--mark-cyan); }
+[data-skin="cinema"] .activity-total.bg-sticker-pink { --tone-mark: var(--mark-pink); }
+[data-skin="cinema"] .activity-total dt { color: var(--muted-foreground); }
+[data-skin="cinema"] .activity-total dd {
+  font-family: var(--type-display);
+  font-size: 2.75rem;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+/* Activity reads as an amber projector ramp; the busiest day is brightest. */
+[data-skin="cinema"] :is(.activity-heatmap-cell, .activity-heatmap-swatch) {
+  border-color: color-mix(in oklab, var(--border) 60%, transparent);
+}
+[data-skin="cinema"] .activity-heatmap-cell { border-radius: 4px; }
+[data-skin="cinema"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 12%, var(--card)); }
+[data-skin="cinema"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 36%, var(--card)); }
+[data-skin="cinema"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 62%, var(--card)); }
+[data-skin="cinema"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow { background-color: var(--primary); }
+[data-skin="cinema"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 16%, var(--card)); }
+[data-skin="cinema"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 40%, var(--card)); }
+[data-skin="cinema"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 66%, var(--card)); }
+
+/* Text captures are subtitle slates; the screenshot stage is the screen. */
+[data-skin="cinema"] blockquote {
+  border-left: 2px solid var(--primary);
+  padding-left: 1rem;
+}
+[data-skin="cinema"] .bg-stage {
+  background-image: radial-gradient(ellipse 70% 55% at 50% 28%, color-mix(in oklab, var(--primary) 12%, transparent), transparent 70%);
+}
+[data-skin="cinema"] .bg-stage img {
+  box-shadow: none;
+  filter: drop-shadow(0 18px 38px rgb(0 0 0 / 0.45));
+}
+
+/* Loader: a quiet lit marquee, moving at projection speed. */
+[data-skin="cinema"] .sticker-loader-disc {
+  border-width: 1px;
+  border-color: var(--border);
+  background-color: var(--card);
+  box-shadow: var(--plate-shadow-lg);
+}
+[data-skin="cinema"] .sticker-loader-label {
+  border-width: 1px;
+  border-color: color-mix(in oklab, var(--primary) 24%, var(--border));
+  background-color: color-mix(in oklab, var(--primary) 12%, var(--card));
+  color: var(--primary);
+  letter-spacing: 0.14em;
+  box-shadow: none;
+}
+[data-skin="cinema"] .sticker-bob { animation: cinema-drift 5.5s ease-in-out infinite; }
+
+/* Night register: tone labels become smoked-glass chips, not pastel blocks. */
+[data-skin="cinema"].dark .bg-sticker-yellow.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) {
+  background-color: color-mix(in oklab, var(--sticker-yellow) 16%, var(--card));
+  border-color: color-mix(in oklab, var(--sticker-yellow) 42%, transparent);
+  color: var(--sticker-yellow);
+}
+[data-skin="cinema"].dark .bg-sticker-pink.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) {
+  background-color: color-mix(in oklab, var(--sticker-pink) 16%, var(--card));
+  border-color: color-mix(in oklab, var(--sticker-pink) 42%, transparent);
+  color: var(--sticker-pink);
+}
+[data-skin="cinema"].dark .bg-sticker-lime.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) {
+  background-color: color-mix(in oklab, var(--sticker-lime) 16%, var(--card));
+  border-color: color-mix(in oklab, var(--sticker-lime) 42%, transparent);
+  color: var(--sticker-lime);
+}
+[data-skin="cinema"].dark .bg-sticker-purple.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) {
+  background-color: color-mix(in oklab, var(--sticker-purple) 16%, var(--card));
+  border-color: color-mix(in oklab, var(--sticker-purple) 42%, transparent);
+  color: var(--sticker-purple);
+}
+[data-skin="cinema"].dark .bg-sticker-cyan.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) {
+  background-color: color-mix(in oklab, var(--sticker-cyan) 16%, var(--card));
+  border-color: color-mix(in oklab, var(--sticker-cyan) 42%, transparent);
+  color: var(--sticker-cyan);
+}
+[data-skin="cinema"].dark .bg-sticker-yellow\/50 { background-color: color-mix(in oklab, var(--sticker-yellow) 22%, var(--card)); }
+[data-skin="cinema"].dark .text-sticker-ink:where(:not(.bg-primary):not(.bg-sticker-ivory):not(.app-action):not(.session-card):not(.activity-total):not(.sticker-loader-label)) { color: var(--foreground); }
+[data-skin="cinema"].dark .border-sticker-ink:where(:not(.bg-primary):not(.bg-sticker-ivory):not(.app-action):not(.session-card):not(.activity-total):not(.sticker-loader-label)) { border-color: color-mix(in oklab, var(--foreground) 25%, transparent); }
+[data-skin="cinema"].dark .bg-sticker-ink { background-color: var(--foreground); }
+
+/* Quiet details: projector glow, grain, a perforated rail, and an amber ramp. */
+[data-skin="cinema"] .paper-grid {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(ellipse 80% 55% at 50% -10%, color-mix(in oklab, var(--primary) 9%, transparent), transparent 66%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.045'/%3E%3C/svg%3E");
+  background-size: 100% 100%, 160px 160px;
+  background-repeat: no-repeat, repeat;
+}
+[data-skin="cinema"].dark .paper-grid {
+  background-image:
+    radial-gradient(ellipse 70% 50% at 50% -8%, color-mix(in oklab, var(--primary) 16%, transparent), transparent 65%),
+    radial-gradient(ellipse 50% 35% at 50% 108%, color-mix(in oklab, var(--signal) 8%, transparent), transparent 70%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.045'/%3E%3C/svg%3E");
+  background-size: 100% 100%, 100% 100%, 160px 160px;
+  background-repeat: no-repeat, no-repeat, repeat;
+}
+[data-skin="cinema"] .scroll-progress {
+  height: 4px;
+  border-width: 0;
+  background-color: var(--progress-track);
+  background-image: repeating-linear-gradient(90deg, transparent 0 7px, color-mix(in oklab, var(--foreground) 14%, transparent) 7px 9px);
+}
+[data-skin="cinema"] .rainbow-strip {
+  height: 3px;
+  border-bottom-width: 0;
+  background: var(--rainbow);
+}
+[data-skin="cinema"] ::selection {
+  background: color-mix(in oklab, var(--primary) 28%, var(--card));
+  color: var(--foreground);
+}
+
+/*
  * Zero-width seams. The skin blocks above remap border widths after the
  * generated utilities, so a `last:border-b-0` or a breakpoint `border-*-0`
  * would otherwise be re-inflated to 1px and double up with its neighbour.
@@ -1211,6 +1643,11 @@ button:disabled { cursor: not-allowed; }
 @keyframes studio-float {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-4px); }
+}
+
+@keyframes cinema-drift {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
 }
 
 @keyframes garden-sway {
