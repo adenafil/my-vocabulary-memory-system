@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-skin="studio">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#f4f7f2" />
+    <meta name="theme-color" content="#f7f6f0" />
     <meta name="description" content="Wordkeep — your personal language archive. Save screenshots now, curate them later." />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Wordkeep" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="alternate icon" href="/favicon.ico" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" data-spark-favicon />
+    <link rel="alternate icon" type="image/png" href="/icons/favicon-studio-light.png" data-spark-favicon-alt />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Wordkeep — your personal language archive</title>
@@ -21,7 +21,7 @@
       (function () {
         try {
           var skin = localStorage.getItem("wordkeep-skin");
-          if (skin !== "terminal" && skin !== "album" && skin !== "garden" && skin !== "editorial") skin = "terminal";
+          if (skin !== "terminal" && skin !== "album" && skin !== "garden" && skin !== "editorial" && skin !== "studio") skin = "studio";
 
           var mode = localStorage.getItem("wordkeep-mode");
           if (mode !== "light" && mode !== "dark") mode = localStorage.getItem("wordkeep-theme");
@@ -38,10 +38,17 @@
             terminal: { light: "#f4f7f2", dark: "#080d0a" },
             album: { light: "#fbf4e4", dark: "#211c16" },
             garden: { light: "#eef8fc", dark: "#0b1a22" },
-            editorial: { light: "#f5f2ea", dark: "#191816" }
+            editorial: { light: "#f5f2ea", dark: "#191816" },
+            studio: { light: "#f7f6f0", dark: "#151a15" }
           };
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute("content", colors[skin][mode]);
+
+          // Keep the spark favicon riding the same skin before first paint.
+          var spark = document.querySelector('link[data-spark-favicon]');
+          if (spark) spark.setAttribute("href", "/icons/favicon-" + skin + "-" + mode + ".svg");
+          var sparkAlt = document.querySelector('link[data-spark-favicon-alt]');
+          if (sparkAlt) sparkAlt.setAttribute("href", "/icons/favicon-" + skin + "-" + mode + ".png");
         } catch (error) {}
       })();
     </script>

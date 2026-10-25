@@ -41,9 +41,11 @@
 
 /*
  * Skins are orthogonal to the light/dark register:
- *   data-skin="terminal" | "album"  ×  .dark (absent = light)
- * The base block is the default skin (Terminal) in light mode. Album blocks
- * follow the dark block so its own values win when both attributes are present.
+ *   data-skin="studio" | "terminal" | "album" | "garden" | "editorial"  ×  .dark (absent = light)
+ * The base block is Terminal in light mode; Studio is the app default and
+ * supplies its own light/dark token blocks plus scoped structural overrides.
+ * Skin blocks follow the dark block so their values win when both attributes
+ * are present.
  */
 :root {
   color-scheme: light;
@@ -407,6 +409,120 @@
   --rainbow: #8ea1ff;
 }
 
+[data-skin="studio"] {
+  color-scheme: light;
+
+  /* Studio — light register. Warm paper, white cards, sage actions, clay signal. */
+  --background: #f7f6f0;
+  --foreground: #253028;
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+  --primary: #486b52;
+  --primary-foreground: #ffffff;
+  /* The app-icon bloom sits on the ink tile, where deep sage is only 2:1. */
+  --spark-bloom: #b4d0ae;
+  --signal: #9a5b3d;
+  --secondary: #eef0e7;
+  --muted: #e9e8df;
+  --muted-foreground: #66705f;
+  --destructive: #a33e32;
+  --destructive-foreground: #fff8f5;
+  --border: #e1ded2;
+  --input: #ffffff;
+  /* Form-field edges need a 3:1 boundary; decorative hairlines are too faint. */
+  --input-border: #878472;
+  --ring: #486b52;
+  --ink: #2b3a30;
+  --stage: #1a211b;
+  --overlay: #1a211b;
+  --hard-shadow: #d7d4c6;
+  --sticker-ink: #2b352c;
+  --sticker-ivory: #fbf9f2;
+  --sticker-yellow: #efe2b8;
+  --sticker-pink: #f1d6cf;
+  --sticker-lime: #ddeccb;
+  --sticker-purple: #e2ddea;
+  --sticker-cyan: #d7e7e3;
+
+  /* Muted cousins for the status dots and icon chips on white cards. */
+  --mark-yellow: #8a6a1f;
+  --mark-pink: #a45a4a;
+  --mark-lime: #4f724b;
+  --mark-purple: #6c6390;
+  --mark-cyan: #4f7672;
+
+  /* Soft selected fills stay quieter than the primary action. */
+  --soft-accent: #ddeccb;
+  --soft-accent-ink: #2f4a38;
+
+  --type-heading: "Space Grotesk", "Aptos", "Segoe UI", sans-serif;
+  --type-display: "Newsreader Variable", "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --line-width: 1px;
+  --radius-control: 14px;
+  --radius-frame: 24px;
+  --radius-chip: 999px;
+  --plate-shadow-sm: 0 1px 2px rgb(37 48 40 / 0.05);
+  --plate-shadow: 0 6px 20px rgb(37 48 40 / 0.06);
+  --plate-shadow-lg: 0 16px 40px rgb(37 48 40 / 0.08);
+  --plate-shadow-xl: 0 28px 64px rgb(37 48 40 / 0.1);
+  --grid-line: transparent;
+  --progress-track: #e9e6db;
+  --progress-fill: var(--signal);
+  --rainbow: var(--signal);
+}
+
+[data-skin="studio"].dark {
+  color-scheme: dark;
+
+  /* Studio — dark register. A warm forest-ink study, not a grey dashboard. */
+  --background: #151a15;
+  --foreground: #e8eae1;
+  --card: #1d231c;
+  --card-foreground: var(--foreground);
+  --popover: #232a22;
+  --popover-foreground: var(--foreground);
+  --primary: #b4d0ae;
+  --primary-foreground: #162014;
+  --signal: #d9a27c;
+  --secondary: #252c24;
+  --muted: #212720;
+  --muted-foreground: #a3ab9d;
+  --destructive: #e28074;
+  --destructive-foreground: #2a0b06;
+  --border: #343b32;
+  --input: #1b211a;
+  --input-border: #737b72;
+  --ring: #b4d0ae;
+  --ink: #0f130e;
+  --stage: #0b0f0b;
+  --overlay: #0b0f0b;
+  --hard-shadow: #000000;
+  --sticker-ink: #e9ece2;
+  --sticker-ivory: #262c25;
+  --sticker-yellow: #d9c58b;
+  --sticker-pink: #d8aca2;
+  --sticker-lime: #b8d4aa;
+  --sticker-purple: #c4bede;
+  --sticker-cyan: #a9cdca;
+  --mark-yellow: #d9c58b;
+  --mark-pink: #d8aca2;
+  --mark-lime: #b8d4aa;
+  --mark-purple: #c4bede;
+  --mark-cyan: #a9cdca;
+  --soft-accent: #2a3a2d;
+  --soft-accent-ink: #d8e7d2;
+  --plate-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.24);
+  --plate-shadow: 0 8px 22px rgb(0 0 0 / 0.28);
+  --plate-shadow-lg: 0 18px 44px rgb(0 0 0 / 0.34);
+  --plate-shadow-xl: 0 30px 70px rgb(0 0 0 / 0.42);
+  --grid-line: transparent;
+  --progress-track: #2a3028;
+  --progress-fill: var(--signal);
+  --rainbow: var(--signal);
+}
+
 * { border-color: var(--border); }
 html { background: var(--background); color: var(--foreground); font-family: var(--font-sans); caret-color: var(--ring); scroll-padding-bottom: calc(128px + env(safe-area-inset-bottom)); scroll-padding-top: 74px; }
 @media (min-width: 768px) {
@@ -532,6 +648,8 @@ button:disabled { cursor: not-allowed; }
 }
 [data-skin="terminal"] .scroll-progress { height: 2px; border-width: 0; }
 [data-skin="terminal"] .sticker-bob { animation: terminal-pulse 1.3s steps(2, end) infinite; }
+/* The mark holds still inside Terminal's stepped pulse. */
+[data-skin="terminal"] .wordspark-breathe { animation: none; }
 
 /*
  * Terminal activity ramp. Terminal reads activity as a rising signal: a quiet
@@ -854,6 +972,7 @@ button:disabled { cursor: not-allowed; }
 [data-skin="editorial"] .scroll-progress { height: 2px; border-width: 0; }
 [data-skin="editorial"] .rainbow-strip { height: 3px; border-bottom-width: 0; background: var(--primary); }
 [data-skin="editorial"] .sticker-bob { animation: none; }
+[data-skin="editorial"] .wordspark-breathe { animation: none; }
 [data-skin="editorial"] .sticker-loader-disc {
   border-width: 1px;
   border-color: var(--border);
@@ -870,6 +989,264 @@ button:disabled { cursor: not-allowed; }
 }
 [data-skin="editorial"] ::selection { background: color-mix(in oklab, var(--primary) 20%, var(--card)); color: var(--foreground); }
 
+/*
+ * Studio structural overrides. Studio is a warm study room: one hairline,
+ * white cards, pill navigation, soft ambient depth, and colour reserved for
+ * status. Everything is scoped so the other skins keep their own manners.
+ */
+[data-skin="studio"] .border-2,
+[data-skin="studio"] .border-\[3px\] { border-width: 1px; }
+[data-skin="studio"] .border-t-2 { border-top-width: 1px; }
+[data-skin="studio"] .border-b-2 { border-bottom-width: 1px; }
+[data-skin="studio"] .border-l-2 { border-left-width: 1px; }
+[data-skin="studio"] .border-r-2 { border-right-width: 1px; }
+[data-skin="studio"] .border-x-2 { border-left-width: 1px; border-right-width: 1px; }
+[data-skin="studio"] .border-y-2 { border-top-width: 1px; border-bottom-width: 1px; }
+[data-skin="studio"] .divide-y-2 > :not([hidden]) ~ :not([hidden]) { border-top-width: 1px; }
+[data-skin="studio"] .border-ink { border-color: var(--border); }
+/* Field edges carry more weight than decorative hairlines so the control
+   boundary still clears 3:1 against the paper it sits on. */
+[data-skin="studio"] .bg-input { border-color: var(--input-border); }
+[data-skin="studio"] .divide-ink > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
+[data-skin="studio"] .border-ink\/15 { border-color: color-mix(in oklab, var(--border) 35%, transparent); }
+[data-skin="studio"] .border-ink\/20 { border-color: color-mix(in oklab, var(--border) 40%, transparent); }
+[data-skin="studio"] .border-ink\/25 { border-color: color-mix(in oklab, var(--border) 50%, transparent); }
+[data-skin="studio"] .border-ink\/30 { border-color: color-mix(in oklab, var(--border) 55%, transparent); }
+[data-skin="studio"] .border-ink\/40 { border-color: color-mix(in oklab, var(--border) 70%, transparent); }
+[data-skin="studio"] .border-ink\/60 { border-color: color-mix(in oklab, var(--border) 85%, transparent); }
+[data-skin="studio"] .border-sticker-ink { border-color: var(--border); }
+[data-skin="studio"] .border-sticker-ink\/15 { border-color: color-mix(in oklab, var(--border) 35%, transparent); }
+[data-skin="studio"] .border-sticker-ink\/20 { border-color: color-mix(in oklab, var(--border) 45%, transparent); }
+[data-skin="studio"] :is(.bg-primary, .bg-sticker-yellow, .bg-sticker-pink, .bg-sticker-lime, .bg-sticker-purple, .bg-sticker-cyan).border-sticker-ink { border-color: transparent; }
+
+[data-skin="studio"] .rounded-sm,
+[data-skin="studio"] .rounded-\[4px\] { border-radius: 8px; }
+[data-skin="studio"] .rounded-t-sm { border-top-left-radius: 8px; border-top-right-radius: 8px; }
+[data-skin="studio"] .rounded-b-sm { border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; }
+[data-skin="studio"] .rounded-md { border-radius: 10px; }
+[data-skin="studio"] .rounded-lg { border-radius: 12px; }
+[data-skin="studio"] .rounded-xl { border-radius: 14px; }
+[data-skin="studio"] .rounded-2xl { border-radius: 24px; }
+[data-skin="studio"] .rounded-3xl { border-radius: 28px; }
+[data-skin="studio"] .rounded-\[22px\] { border-radius: 24px; }
+[data-skin="studio"] .rounded-full { border-radius: 999px; }
+
+/* Quieter display: medium weight and open tracking instead of poster-black. */
+[data-skin="studio"] .font-black:where(:not(.font-mono)) { font-family: var(--type-heading); font-weight: 600; letter-spacing: -0.02em; }
+[data-skin="studio"] :is(h1, h2, h3, h4, h5, h6) { font-family: var(--type-heading); font-weight: 600; letter-spacing: -0.025em; }
+[data-skin="studio"] .wordmark { font-weight: 600; letter-spacing: -0.03em; }
+
+/* Soft plates instead of hard offsets; no hover lift or press translate. */
+[data-skin="studio"] .shadow-hard-sm { box-shadow: var(--plate-shadow-sm); }
+[data-skin="studio"] .shadow-hard { box-shadow: var(--plate-shadow); }
+[data-skin="studio"] .shadow-hard-lg { box-shadow: var(--plate-shadow-lg); }
+[data-skin="studio"] .shadow-hard-xl { box-shadow: var(--plate-shadow-xl); }
+[data-skin="studio"] [class*="hover:-translate"]:hover { translate: none; transform: none; }
+[data-skin="studio"] [class*="active:translate"]:active { translate: none; transform: none; }
+
+/* Shell: a paper bar, white control pills, and one sage active capsule. */
+[data-skin="studio"] .app-header { border-bottom: 1px solid var(--border); background-color: var(--background); }
+[data-skin="studio"] .app-mark { border-radius: 14px; border-color: var(--border); background-color: var(--card); box-shadow: none; }
+[data-skin="studio"] .section-chip {
+  border-color: transparent;
+  background-color: var(--soft-accent);
+  color: var(--soft-accent-ink);
+  letter-spacing: 0.12em;
+  box-shadow: none;
+}
+[data-skin="studio"] .section-chip [aria-hidden] { background-color: var(--primary); }
+[data-skin="studio"] .app-nav {
+  border-color: var(--border);
+  background-color: var(--card);
+  box-shadow: var(--plate-shadow-sm);
+}
+[data-skin="studio"] .app-nav a {
+  border-color: transparent;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+[data-skin="studio"] .app-nav a:hover { background-color: var(--secondary); color: var(--foreground); }
+[data-skin="studio"] .app-nav a[aria-current="page"] {
+  border-color: transparent;
+  background-color: var(--soft-accent);
+  color: var(--soft-accent-ink);
+  box-shadow: none;
+}
+[data-skin="studio"] .app-action {
+  border-color: var(--border);
+  background-color: var(--card);
+  color: var(--foreground);
+  box-shadow: none;
+}
+[data-skin="studio"] .app-action:hover { background-color: var(--secondary); }
+[data-skin="studio"] .app-action-danger { border-color: var(--border); background-color: var(--card); color: var(--destructive); }
+[data-skin="studio"] .app-bottom-nav {
+  border-color: var(--border);
+  background-color: var(--card);
+  box-shadow: var(--plate-shadow-lg);
+}
+[data-skin="studio"] .app-bottom-nav a { border-color: transparent; border-radius: 16px; }
+[data-skin="studio"] .app-bottom-nav a[aria-current="page"] {
+  border-color: transparent;
+  background-color: var(--soft-accent);
+  color: var(--soft-accent-ink);
+  box-shadow: none;
+}
+[data-skin="studio"] .app-bottom-nav a span { font-weight: 600; letter-spacing: 0.02em; text-transform: none; }
+[data-skin="studio"] .bg-primary.border-sticker-ink { border-color: transparent; }
+[data-skin="studio"] .bg-primary.text-sticker-ink,
+[data-skin="studio"] .bg-primary .text-sticker-ink { color: var(--primary-foreground); }
+[data-skin="studio"] [role="tab"][data-state="active"] {
+  border-color: transparent;
+  background-color: var(--soft-accent);
+  color: var(--soft-accent-ink);
+  box-shadow: none;
+}
+
+/* Session cards: white paper, a tone chip, and status colour only. */
+[data-skin="studio"] .session-card {
+  --tone-mark: var(--mark-yellow);
+  --tone-fill: var(--sticker-yellow);
+  background-color: var(--card);
+  border-color: var(--border);
+  box-shadow: var(--plate-shadow-sm);
+  color: var(--foreground);
+}
+[data-skin="studio"] .session-card[data-tone="pink"] { --tone-mark: var(--mark-pink); --tone-fill: var(--sticker-pink); }
+[data-skin="studio"] .session-card[data-tone="lime"] { --tone-mark: var(--mark-lime); --tone-fill: var(--sticker-lime); }
+[data-skin="studio"] .session-card[data-tone="cyan"] { --tone-mark: var(--mark-cyan); --tone-fill: var(--sticker-cyan); }
+[data-skin="studio"] .session-card[data-tone="purple"] { --tone-mark: var(--mark-purple); --tone-fill: var(--sticker-purple); }
+[data-skin="studio"] .session-card:hover { box-shadow: var(--plate-shadow); }
+[data-skin="studio"] .session-capture-sticker { display: none; }
+[data-skin="studio"] .session-capture-count {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+[data-skin="studio"] .session-icon {
+  border-color: transparent;
+  border-radius: 10px;
+  background-color: color-mix(in oklab, var(--tone-fill) 70%, var(--card));
+  color: var(--foreground);
+  box-shadow: none;
+}
+/* The 70% chip is a pale tint in light mode; dark mode needs a dark tint so
+   the light glyph keeps its contrast. */
+[data-skin="studio"].dark .session-icon {
+  background-color: color-mix(in oklab, var(--tone-fill) 22%, var(--card));
+}
+[data-skin="studio"] .session-card h2 { font-weight: 600; line-height: 1.08; letter-spacing: -0.025em; }
+[data-skin="studio"] .session-card p { opacity: 1; color: var(--muted-foreground); }
+[data-skin="studio"] .session-card .border-t-2 { border-color: var(--border); }
+[data-skin="studio"] .session-stats {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.8;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+/* Stat tiles: white paper with a small tone dot, not a saturated block. */
+[data-skin="studio"] .activity-total {
+  --tone-mark: var(--mark-yellow);
+  background-color: var(--card);
+  border-color: var(--border);
+  box-shadow: var(--plate-shadow-sm);
+  color: var(--foreground);
+}
+[data-skin="studio"] .activity-total.bg-sticker-lime { --tone-mark: var(--mark-lime); }
+[data-skin="studio"] .activity-total.bg-sticker-purple { --tone-mark: var(--mark-purple); }
+[data-skin="studio"] .activity-total.bg-sticker-cyan { --tone-mark: var(--mark-cyan); }
+[data-skin="studio"] .activity-total.bg-sticker-pink { --tone-mark: var(--mark-pink); }
+[data-skin="studio"] .activity-total dt { color: var(--muted-foreground); }
+[data-skin="studio"] .activity-total dt::before {
+  content: "";
+  display: inline-block;
+  inline-size: 6px;
+  block-size: 6px;
+  margin-right: 6px;
+  border-radius: 999px;
+  background-color: var(--tone-mark);
+  vertical-align: 1px;
+}
+[data-skin="studio"] .activity-total dd { font-weight: 600; letter-spacing: -0.03em; }
+
+/* Activity reads as one green ramp: a quiet page warming into action. */
+[data-skin="studio"] :is(.activity-heatmap-cell, .activity-heatmap-swatch) { border-color: color-mix(in oklab, var(--border) 70%, transparent); }
+[data-skin="studio"] .activity-heatmap-cell { border-radius: 5px; }
+[data-skin="studio"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 15%, var(--card)); }
+[data-skin="studio"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 35%, var(--card)); }
+[data-skin="studio"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 61%, var(--card)); }
+[data-skin="studio"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow { background-color: var(--primary); }
+[data-skin="studio"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 22%, var(--card)); }
+[data-skin="studio"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 46%, var(--card)); }
+[data-skin="studio"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 72%, var(--card)); }
+
+/* Night register: status panels become tinted paper, never neon blocks.
+   Components with their own Studio treatment (session cards, stat tiles, the
+   section chip, the loader label, app actions) are exempt from the tint and
+   from the ink remap below. */
+[data-skin="studio"].dark .bg-sticker-yellow.text-sticker-ink:not(.session-card):not(.activity-total):not(.section-chip):not(.sticker-loader-label):not(.app-action) { background-color: color-mix(in oklab, var(--sticker-yellow) 18%, var(--card)); }
+[data-skin="studio"].dark .bg-sticker-pink.text-sticker-ink:not(.session-card):not(.activity-total):not(.section-chip):not(.sticker-loader-label):not(.app-action) { background-color: color-mix(in oklab, var(--sticker-pink) 18%, var(--card)); }
+[data-skin="studio"].dark .bg-sticker-lime.text-sticker-ink:not(.session-card):not(.activity-total):not(.section-chip):not(.sticker-loader-label):not(.app-action) { background-color: color-mix(in oklab, var(--sticker-lime) 18%, var(--card)); }
+[data-skin="studio"].dark .bg-sticker-purple.text-sticker-ink:not(.session-card):not(.activity-total):not(.section-chip):not(.sticker-loader-label):not(.app-action) { background-color: color-mix(in oklab, var(--sticker-purple) 18%, var(--card)); }
+[data-skin="studio"].dark .bg-sticker-cyan.text-sticker-ink:not(.session-card):not(.activity-total):not(.section-chip):not(.sticker-loader-label):not(.app-action) { background-color: color-mix(in oklab, var(--sticker-cyan) 18%, var(--card)); }
+[data-skin="studio"].dark .bg-sticker-yellow\/50 { background-color: color-mix(in oklab, var(--sticker-yellow) 24%, var(--card)); }
+[data-skin="studio"].dark .text-sticker-ink:not(.bg-primary):not(.bg-sticker-ivory):not(.app-action):not(.session-card):not(.activity-total):not(.section-chip):not(.sticker-loader-label) { color: var(--foreground); }
+[data-skin="studio"].dark .border-sticker-ink:not(.bg-primary):not(.bg-sticker-ivory):not(.app-action):not(.session-card):not(.activity-total):not(.section-chip):not(.sticker-loader-label) { border-color: color-mix(in oklab, var(--foreground) 25%, transparent); }
+[data-skin="studio"].dark .bg-sticker-ink { background-color: var(--foreground); }
+
+/* Quiet details: flat ground, clay rail, sage selection, a breathing loader. */
+[data-skin="studio"] .paper-grid { background-image: none; }
+[data-skin="studio"] .scroll-progress { height: 3px; border-width: 0; }
+[data-skin="studio"] .rainbow-strip { height: 3px; border-bottom-width: 0; background: var(--signal); }
+[data-skin="studio"] .sticker-bob { animation: studio-float 4.5s ease-in-out infinite; }
+[data-skin="studio"] .sticker-loader-disc {
+  border-width: 1px;
+  border-color: var(--border);
+  background-color: var(--card);
+  box-shadow: var(--plate-shadow-lg);
+}
+[data-skin="studio"] .sticker-loader-label {
+  border-width: 1px;
+  border-color: transparent;
+  background-color: var(--soft-accent);
+  color: var(--soft-accent-ink);
+  letter-spacing: 0.14em;
+  box-shadow: none;
+}
+[data-skin="studio"] ::selection { background: color-mix(in oklab, var(--primary) 20%, var(--card)); color: var(--foreground); }
+
+/*
+ * Zero-width seams. The skin blocks above remap border widths after the
+ * generated utilities, so a `last:border-b-0` or a breakpoint `border-*-0`
+ * would otherwise be re-inflated to 1px and double up with its neighbour.
+ * Re-assert the intent at skin specificity so every skin keeps its seams.
+ */
+[data-skin] .last\:border-b-0:last-child { border-bottom-width: 0; }
+[data-skin] .last\:border-r-0:last-child { border-right-width: 0; }
+@media (min-width: 64rem) {
+  [data-skin] .lg\:border-t-0 { border-top-width: 0; }
+  [data-skin] .lg\:border-b-0 { border-bottom-width: 0; }
+}
+@media (min-width: 80rem) {
+  [data-skin] .xl\:border-t-0 { border-top-width: 0; }
+}
+
+@keyframes studio-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
 @keyframes garden-sway {
   0%, 100% { transform: translateY(0) rotate(-1.5deg); }
   50% { transform: translateY(-4px) rotate(1.5deg); }
@@ -881,6 +1258,14 @@ button:disabled { cursor: not-allowed; }
 }
 
 .sticker-bob { animation: sticker-bob 1.1s ease-in-out infinite alternate; }
+
+/* The Wordspark mark sways between petals while waiting on the loader disc. */
+@keyframes wordspark-breathe {
+  0%, 100% { transform: rotate(-8deg) scale(0.985); }
+  50% { transform: rotate(7deg) scale(1.02); }
+}
+
+.wordspark-breathe { animation: wordspark-breathe 3.4s ease-in-out infinite; transform-origin: center; }
 
 @keyframes terminal-pulse {
   0%, 100% { opacity: 1; }

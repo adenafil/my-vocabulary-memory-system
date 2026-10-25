@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
+import { WordsparkTile } from "@/components/brand/wordspark";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,7 +39,7 @@ export function LoginPage() {
       <div aria-hidden className="rainbow-strip fixed inset-x-0 top-0 h-1.5 border-b-2 border-ink" />
       <form className="relative w-full max-w-sm rounded-2xl border-2 border-ink bg-card p-6 shadow-hard-lg sm:p-8" onSubmit={form.handleSubmit(values => mutation.mutate(values))}>
         <Sticker tone="pink" className="absolute -top-3.5 right-6">Private archive</Sticker>
-        <div className="wordmark flex items-center justify-center gap-2 text-lg font-bold tracking-[-0.03em]"><img src="/icons/wordkeep-mark.svg" alt="" className="size-9" />Wordkeep</div>
+        <div className="wordmark flex items-center justify-center gap-2 text-lg font-bold tracking-[-0.03em]"><WordsparkTile className="size-9" />Wordkeep</div>
         <h1 className="mt-6 text-center text-3xl font-black tracking-[-0.04em]">Welcome back.</h1><p className="mt-2 text-center leading-relaxed text-muted-foreground">Good to see you again. Sign in to pick up where you left off.</p>
         <div className="mt-8 space-y-5">
           <div className="space-y-2"><Label htmlFor="username">Username</Label><Input id="username" autoComplete="username" autoFocus {...form.register("username")} />{form.formState.errors.username && <p className="text-sm font-semibold text-destructive">{form.formState.errors.username.message}</p>}</div>

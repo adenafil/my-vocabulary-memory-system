@@ -7,6 +7,8 @@ function Probe() {
   const { skin, mode, setSkin, setMode } = useTheme();
   return <div>
     <output data-testid="state">{skin}:{mode}</output>
+    <button type="button" onClick={() => setSkin("studio")}>studio</button>
+    <button type="button" onClick={() => setSkin("terminal")}>terminal</button>
     <button type="button" onClick={() => setSkin("album")}>album</button>
     <button type="button" onClick={() => setSkin("garden")}>garden</button>
     <button type="button" onClick={() => setSkin("editorial")}>editorial</button>
@@ -43,14 +45,15 @@ afterEach(() => {
   cleanup();
   delete (window as unknown as { matchMedia?: unknown }).matchMedia;
   document.querySelectorAll('meta[name="theme-color"]').forEach(node => node.remove());
+  document.querySelectorAll('link[data-spark-favicon], link[data-spark-favicon-alt]').forEach(node => node.remove());
 });
 
 describe("ThemeProvider", () => {
-  test("defaults to the Terminal skin and follows the light system register", () => {
+  test("defaults to the Studio skin and follows the light system register", () => {
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    expect(screen.getByTestId("state")).toHaveTextContent("terminal:light");
-    expect(document.documentElement.dataset.skin).toBe("terminal");
+    expect(screen.getByTestId("state")).toHaveTextContent("studio:light");
+    expect(document.documentElement.dataset.skin).toBe("studio");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 
@@ -59,7 +62,7 @@ describe("ThemeProvider", () => {
 
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    expect(screen.getByTestId("state")).toHaveTextContent("terminal:dark");
+    expect(screen.getByTestId("state")).toHaveTextContent("studio:dark");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
@@ -75,6 +78,18 @@ describe("ThemeProvider", () => {
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(window.localStorage.getItem("wordkeep-skin")).toBe("album");
     expect(window.localStorage.getItem("wordkeep-mode")).toBe("dark");
+  });
+
+  test("applies and persists the Studio skin", async () => {
+    const user = userEvent.setup();
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+
+    await user.click(screen.getByRole("button", { name: "terminal" }));
+    await user.click(screen.getByRole("button", { name: "studio" }));
+
+    expect(screen.getByTestId("state")).toHaveTextContent("studio:light");
+    expect(document.documentElement.dataset.skin).toBe("studio");
+    expect(window.localStorage.getItem("wordkeep-skin")).toBe("studio");
   });
 
   test("applies and persists the Garden skin", async () => {
@@ -104,7 +119,7 @@ describe("ThemeProvider", () => {
 
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    expect(screen.getByTestId("state")).toHaveTextContent("terminal:dark");
+    expect(screen.getByTestId("state")).toHaveTextContent("studio:dark");
     expect(window.localStorage.getItem("wordkeep-mode")).toBe("dark");
     expect(window.localStorage.getItem("wordkeep-theme")).toBeNull();
   });
@@ -127,7 +142,7 @@ describe("ThemeProvider", () => {
     const user = userEvent.setup();
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    expect(meta.content).toBe("#f4f7f2");
+    expect(meta.content).toBe("#f7f6f0");
 
     await user.click(screen.getByRole("button", { name: "album" }));
     expect(meta.content).toBe("#fbf4e4");
@@ -141,7 +156,32 @@ describe("ThemeProvider", () => {
     await user.click(screen.getByRole("button", { name: "editorial" }));
     expect(meta.content).toBe("#191816");
 
+    await user.click(screen.getByRole("button", { name: "studio" }));
+    expect(meta.content).toBe("#151a15");
+
     await user.click(screen.getByRole("button", { name: "light" }));
-    expect(meta.content).toBe("#f5f2ea");
+    expect(meta.content).toBe("#f7f6f0");
+  });
+
+  test("keeps the spark favicon riding the active skin", async () => {
+    const spark = document.createElement("link");
+    spark.rel = "icon";
+    spark.dataset.sparkFavicon = "";
+    const alt = document.createElement("link");
+    alt.rel = "alternate icon";
+    alt.dataset.sparkFaviconAlt = "";
+    document.head.append(spark, alt);
+    const user = userEvent.setup();
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+
+    expect(spark.getAttribute("href")).toBe("/icons/favicon-studio-light.svg");
+    expect(alt.getAttribute("href")).toBe("/icons/favicon-studio-light.png");
+
+    await user.click(screen.getByRole("button", { name: "terminal" }));
+    expect(spark.getAttribute("href")).toBe("/icons/favicon-terminal-light.svg");
+
+    await user.click(screen.getByRole("button", { name: "dark" }));
+    expect(spark.getAttribute("href")).toBe("/icons/favicon-terminal-dark.svg");
+    expect(alt.getAttribute("href")).toBe("/icons/favicon-terminal-dark.png");
   });
 });

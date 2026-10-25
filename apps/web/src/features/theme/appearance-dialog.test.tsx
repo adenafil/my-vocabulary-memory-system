@@ -39,7 +39,7 @@ describe("AppearanceDialog", () => {
     render(<ThemeProvider><AppearanceDialog open onOpenChange={() => undefined} /></ThemeProvider>);
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Terminal/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /Studio/ })).toHaveAttribute("aria-pressed", "true");
 
     await user.click(screen.getByRole("button", { name: /Album/ }));
     expect(screen.getByRole("button", { name: /Album/ })).toHaveAttribute("aria-pressed", "true");
@@ -52,6 +52,14 @@ describe("AppearanceDialog", () => {
     await user.click(screen.getByRole("button", { name: /Editorial/ }));
     expect(screen.getByRole("button", { name: /Editorial/ })).toHaveAttribute("aria-pressed", "true");
     expect(document.documentElement.dataset.skin).toBe("editorial");
+
+    await user.click(screen.getByRole("button", { name: /Terminal/ }));
+    expect(screen.getByRole("button", { name: /Terminal/ })).toHaveAttribute("aria-pressed", "true");
+    expect(document.documentElement.dataset.skin).toBe("terminal");
+
+    await user.click(screen.getByRole("button", { name: /Studio/ }));
+    expect(screen.getByRole("button", { name: /Studio/ })).toHaveAttribute("aria-pressed", "true");
+    expect(document.documentElement.dataset.skin).toBe("studio");
 
     await user.click(screen.getByRole("button", { name: /^dark$/i }));
     expect(screen.getByRole("button", { name: /^dark$/i })).toHaveAttribute("aria-pressed", "true");

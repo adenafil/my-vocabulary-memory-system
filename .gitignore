@@ -12,5 +12,9 @@ coverage/
 *.pem
 *.key
 
+# Python bytecode from local scripts such as the icon generator.
+__pycache__/
+*.pyc
+
 # Local infrastructure notes may contain hosts or administrative commands.
 my-notes.md

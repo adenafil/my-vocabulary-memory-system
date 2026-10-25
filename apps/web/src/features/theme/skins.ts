@@ -1,4 +1,4 @@
-export type SkinId = "terminal" | "album" | "garden" | "editorial";
+export type SkinId = "terminal" | "album" | "garden" | "editorial" | "studio";
 export type ThemeMode = "light" | "dark";
 
 export type SkinPalette = {
@@ -43,10 +43,50 @@ export type SkinDefinition = {
 };
 
 /**
- * The registry the Appearance dialog renders from. Adding a skin means adding a
- * token block in globals.css and one entry here — no dialog changes.
+ * The registry the Appearance dialog renders from. Adding a skin means:
+ *   1. a light + dark token block in globals.css,
+ *   2. one entry here,
+ *   3. a matching SKIN_ICONS entry in appearance-dialog.tsx,
+ *   4. the id in index.html's inline allowlist and theme-color map,
+ *   5. PALETTES, CSS_SELECTORS, and SKIN_ORDER in scripts/generate-icons.py,
+ *      then rerunning it to emit icons/favicon-{skin}-{mode}.{svg,png}.
  */
 export const SKINS: readonly SkinDefinition[] = [
+  {
+    id: "studio",
+    name: "Studio",
+    tagline: "Warm, quiet study",
+    description: "Warm paper, white cards, sage actions, and color only where it means something.",
+    preview: {
+      fontFamily: "var(--font-sans)",
+      radius: 24,
+      shadow: "soft",
+      label: "studio",
+      chipRadius: 999,
+    },
+    palette: {
+      light: {
+        bg: "#f7f6f0",
+        surface: "#ffffff",
+        line: "#e1ded2",
+        text: "#253028",
+        muted: "#66705f",
+        accent: "#486b52",
+        accentInk: "#ffffff",
+        signal: "#9a5b3d",
+      },
+      dark: {
+        bg: "#151a15",
+        surface: "#1d231c",
+        line: "#343b32",
+        text: "#e8eae1",
+        muted: "#a3ab9d",
+        accent: "#b4d0ae",
+        accentInk: "#162014",
+        signal: "#d9a27c",
+      },
+    },
+  },
   {
     id: "terminal",
     name: "Terminal",
@@ -189,7 +229,7 @@ export const SKINS: readonly SkinDefinition[] = [
   },
 ] as const;
 
-export const DEFAULT_SKIN: SkinId = "terminal";
+export const DEFAULT_SKIN: SkinId = "studio";
 
 export function isSkinId(value: string | null): value is SkinId {
   return SKINS.some(skin => skin.id === value);

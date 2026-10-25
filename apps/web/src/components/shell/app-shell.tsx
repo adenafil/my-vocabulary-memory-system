@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { WordsparkMark } from "@/components/brand/wordspark";
 import { InstallButton } from "@/features/pwa/install-button";
 import { OfflineBanner } from "@/features/pwa/offline-banner";
 import { ShortcutHelpDialog } from "@/features/shortcuts/shortcut-help-dialog";
@@ -66,7 +67,7 @@ export function AppShell() {
       <div className="relative flex h-16 items-center justify-between gap-2 px-3 sm:px-4 md:h-[70px] md:px-8">
         <Link to="/" className="group flex min-w-0 items-center gap-2.5" aria-label="Wordkeep home">
           <span className="app-mark grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-ink bg-ink shadow-hard-sm transition-transform group-active:scale-95">
-            <img src="/icons/wordkeep-mark.svg" alt="" className="size-full" />
+            <WordsparkMark className="size-full text-primary" />
           </span>
           <span className="hidden min-w-0 flex-col leading-none min-[360px]:flex">
             <span className="wordmark truncate text-base font-black tracking-[-0.03em] md:text-lg">Wordkeep</span>

@@ -88,10 +88,11 @@ through a Pages Function proxy.
 
 ## Brand Commitments
 
-- Name: **Wordkeep** — "your personal language archive". The mark is a rounded
-  tile with a bookmark ribbon and a W line (`apps/web/public/icons/wordkeep-mark.svg`),
-  regenerated to PNG with `apps/web/scripts/generate-icons.py`; it may be
-  recolored with the theme but its geometry stays.
+- Name: **Wordkeep** — "your personal language archive". The mark is the
+  Wordspark bloom: ten seeded, tapered petals around a center, with the north
+  petal pulled slightly longer as a bookmark echo. Every asset comes from
+  `apps/web/scripts/generate-icons.py`; the mark may be recolored with the
+  theme but its geometry is generated, never hand-edited.
 - Voice: quiet, human, unhurried, a little wry ("Words arrive with baggage.",
   "Progress, not pressure.", "Meet an old friend."). No hype, no streaks, no
   gamified pressure; empty states are normal states.

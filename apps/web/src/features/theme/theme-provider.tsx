@@ -51,7 +51,17 @@ function syncThemeColor(skin: SkinId, mode: ThemeMode) {
   if (!meta) return;
   const background = getComputedStyle(document.documentElement).getPropertyValue("--background").trim();
   const palette = SKINS.find(item => item.id === skin)?.palette[mode];
-  meta.content = background || palette?.bg || "#f4f7f2";
+  meta.content = background || palette?.bg || "#f7f6f0";
+}
+
+function syncFavicon(skin: SkinId, mode: ThemeMode) {
+  const spark = document.querySelector<HTMLLinkElement>("link[data-spark-favicon]");
+  if (spark) spark.href = `/icons/favicon-${skin}-${mode}.svg`;
+  const alt = document.querySelector<HTMLLinkElement>("link[data-spark-favicon-alt]");
+  if (alt) {
+    alt.type = "image/png";
+    alt.href = `/icons/favicon-${skin}-${mode}.png`;
+  }
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -73,6 +83,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       // Ignore storage cleanup failures.
     }
     syncThemeColor(skin, mode);
+    syncFavicon(skin, mode);
   }, [skin, mode]);
 
   const value = useMemo<ThemeContextValue>(() => ({

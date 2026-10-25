@@ -357,12 +357,14 @@ only in `/etc/wordkeep/api.env` on the VPS, never in GitHub Actions.
 
 ## Web workflow
 
-The React interface uses Tailwind CSS and shadcn/ui components. It ships three
-visual skins — **Terminal** (the default: hairline grid, mono headings, lime and
-teal signal accents), **Album** (the original neobrutalist sticker album), and
+The React interface uses Tailwind CSS and shadcn/ui components. It ships five
+visual skins — **Studio** (the default: warm paper, white cards, sage actions,
+and colour reserved for status), **Terminal** (hairline grid, mono headings, lime
+and teal signal accents), **Album** (the original neobrutalist sticker album),
 **Garden** (soft sky, coral, butter, and mint with rounded surfaces and gentle
-depth) — each in light and dark. The **Appearance** control in the header opens
-a dialog to switch skin and register; the choice is saved on the device. It
+depth), and **Editorial** (warm paper, serif display, one ink-blue accent) — each
+in light and dark. The **Appearance** control in the header opens a dialog to
+switch skin and register; the choice is saved on the device. It
 supports login, optional Capture Sessions, concurrent multi-file upload, capture
 filtering and selection, permanent deletion, draft curation, explicit status
 changes, term search and creation, encounter creation or removal, chronological
@@ -387,9 +389,11 @@ Wordkeep icons, standalone display, and a Web Share Target at `/share`, while
 `public/sw.js` stashes shared screenshots in IndexedDB and caches only the
 static app shell (never API responses or capture media). Sharing from another
 Android app lands on `/share`, which uploads each file to the inbox through
-the normal authenticated upload flow. Brand icons live under
-`public/icons/`; regenerate the PNGs with
-`python3 apps/web/scripts/generate-icons.py` after editing the SVG master.
+the normal authenticated upload flow. Brand assets are generated from one
+generator, `apps/web/scripts/generate-icons.py` (ten petals for the mark, six
+for small favicons); run `python3 apps/web/scripts/generate-icons.py` to
+rewrite the SVG masters, the per-skin favicons, the PWA icons, and the React
+path/tile module.
 
 ## Deploy the frontend to Cloudflare Pages
 
