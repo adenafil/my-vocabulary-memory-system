@@ -20,7 +20,11 @@ You need the following software and services before you run the API:
 - PostgreSQL with a dedicated application database and non-superuser role.
 - A private S3-compatible bucket with bucket-scoped credentials.
 - Tesseract OCR with English language data (`tesseract-ocr` and
-  `tesseract-ocr-eng` on Debian/Ubuntu) for the manual subtitle reader.
+  `tesseract-ocr-eng` on Debian/Ubuntu) for the manual subtitle reader. Add
+  `tesseract-ocr-ind` for Indonesian subtitle captures. English reads run on
+  the best-quality LSTM data vendored at `apps/api/assets/tessdata/`; the
+  distro package still provides the `tesseract` binary, the optional
+  Indonesian data, and the fallback when the vendored directory is absent.
 
 Do not use PostgreSQL's `postgres` superuser as `DATABASE_URL`. Do not enable public bucket access.
 
@@ -207,19 +211,30 @@ job to retry any object-storage deletion that failed after its database transact
 `POST /api/v1/captures/:captureId/ocr` reads text from an image capture's crop.
 The JSON body is `{ "region": { "x", "y", "width", "height" } }` with
 normalized coordinates, plus an optional `lang` of `eng`, `ind`, or `eng+ind`.
-It responds with `{ "text", "psm", "confidence" }`. Every request binarizes the
+It responds with `{ "text", "psm", "confidence", "weakWords" }`: `confidence`
+is the mean word confidence of the returned reading, and `weakWords` counts the
+returned reading's words that scored under 70 individually — one mangled word
+next to confident neighbours barely moves the mean, so the interface warns
+against the count too. English runs read the best-quality LSTM data vendored at
+`apps/api/assets/tessdata/` (the repo ships `eng.traineddata` plus the `tsv`
+config it needs) instead of the distro's fast model, which misread real
+subtitle frames; Indonesian and `eng+ind` runs keep using the distro data.
+Every request binarizes the
 crop twice — a strict pass that only admits near-white glyph pixels, and a
 loose pass at a lower threshold that can still read compression-eroded strokes —
 then keeps the reading with the fuller text or, when both cover the same
 ground, the higher mean word confidence. This is a manual assist: it
 never runs during upload or in the background, and the web UI shows an editable
-preview before filling Context. Image captures also offer **Copy AI prompt +
-OCR**, which puts the same editable extraction into the copied AI prompt and
+preview before filling Context, flagging a low mean confidence or weak words.
+Image captures also offer **Copy AI prompt + OCR**, which puts the same editable
+extraction into the copied AI prompt and
 fills or appends it to Context and saves it there; the screenshot is optional
 in that flow. The API requires the `tesseract` CLI with the matching language
 data, runs at most one OCR process at a time with `OMP_THREAD_LIMIT=1` (a
 request may chain up to four sequential Tesseract runs), and enforces a
-15-second deadline; a busy server returns 503.
+15-second deadline; a busy server returns 503. The vendored best model trades
+some runtime over the fast one before the same deadline, and the pipeline sheds
+its optional follow-up passes first.
 
 To exercise the complete image pipeline against the isolated test database and
 private S3-compatible storage, run the opt-in integration test:

@@ -43,6 +43,20 @@ const CORNERS: ReadonlyArray<{ mode: DragCorner; left: string; top: string; curs
 
 const percent = (value: number) => `${value * 100}%`;
 
+/**
+ * The mean word confidence cannot see isolated misreads: one junk word next
+ * to a half line of confident words still lands the mean near 90%, so the
+ * warnings must be able to name weak words on their own.
+ */
+function lowConfidenceLabel(confidence: number, weakWords: number): string {
+  const weak = weakWords > 0 ? `, ${weakWords} ${weakWords === 1 ? "word" : "words"} read poorly` : "";
+  return `Low confidence (${confidence}%${weak}). Check the words, or adjust the crop and try again.`;
+}
+
+function weakWordLabel(weakWords: number): string {
+  return `${weakWords} ${weakWords === 1 ? "word" : "words"} read poorly. Check them before applying the text.`;
+}
+
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
 }
@@ -52,6 +66,7 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "",
   const [region, setRegion] = useState<OcrRegion>(DEFAULT_REGION);
   const [text, setText] = useState("");
   const [confidence, setConfidence] = useState<number | null>(null);
+  const [weakWords, setWeakWords] = useState(0);
   const [pending, setPending] = useState(false);
   const [copying, setCopying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,6 +81,7 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "",
     setRegion(DEFAULT_REGION);
     setText("");
     setConfidence(null);
+    setWeakWords(0);
     setPending(false);
     setCopying(false);
     setError(null);
@@ -156,6 +172,7 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "",
       const result = await extractCaptureText(captureId, region);
       setText(result.text);
       setConfidence(result.confidence);
+      setWeakWords(result.weakWords);
       setStep("result");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Text extraction failed.");
@@ -277,9 +294,10 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "",
                   value={text}
                   onChange={event => setText(event.target.value)}
                 />
-                {confidence !== null && confidence < LOW_CONFIDENCE && (
+                {confidence !== null && (confidence < LOW_CONFIDENCE || weakWords > 0) && (
                   <p className="rounded-lg border-2 border-sticker-ink bg-sticker-yellow/50 p-3 text-sm font-medium">
-                    Low confidence ({confidence}%). Check the words, or adjust the crop and try again.
+                    {confidence < LOW_CONFIDENCE && lowConfidenceLabel(confidence, weakWords)}
+                    {confidence >= LOW_CONFIDENCE && weakWordLabel(weakWords)}
                   </p>
                 )}
               </>

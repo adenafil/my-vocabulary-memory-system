@@ -146,11 +146,11 @@ describe("OcrService", () => {
     const seen: Array<{ psm: number; variant?: OcrVariant }> = [];
     const runner: TesseractRunner = async (_image, { psm, variant }) => {
       seen.push({ psm, variant });
-      return psm === 7 ? { text: "me lip.", confidence: 95 } : { text: "Coffee-shop boy is giving me lip.\nHang on.", confidence: 72 };
+      return psm === 7 ? { text: "me lip.", confidence: 95, weakWords: 0 } : { text: "Coffee-shop boy is giving me lip.\nHang on.", confidence: 72, weakWords: 0 };
     };
     const captureId = await seedCapture();
     const result = await makeService(runner).extract(captureId, { x: 0.1, y: 0.8, width: 0.8, height: 0.15 }, "eng");
-    expect(result).toEqual({ text: "Coffee-shop boy is giving me lip.\nHang on.", psm: 6, confidence: 72 });
+    expect(result).toEqual({ text: "Coffee-shop boy is giving me lip.\nHang on.", psm: 6, confidence: 72, weakWords: 0 });
     expect(seen).toEqual([
       { psm: 6, variant: "strict" },
       { psm: 6, variant: "loose" },
@@ -160,8 +160,8 @@ describe("OcrService", () => {
   test("keeps the full block when the loose reading lost words", async () => {
     const runner: TesseractRunner = async (_image, { variant }) => (
       variant === "loose"
-        ? { text: "until you marry the doctor,\nhave your own Irish brood.", confidence: 96 }
-        : { text: "Wait until you marry the doctor,\nyou'll have your own Irish brood.", confidence: 95 }
+        ? { text: "until you marry the doctor,\nhave your own Irish brood.", confidence: 96, weakWords: 0 }
+        : { text: "Wait until you marry the doctor,\nyou'll have your own Irish brood.", confidence: 95, weakWords: 0 }
     );
     const captureId = await seedCapture();
     const result = await makeService(runner).extract(captureId, { x: 0.1, y: 0.8, width: 0.8, height: 0.15 }, "eng");
@@ -172,8 +172,8 @@ describe("OcrService", () => {
   test("trusts confidence when both variants read the same block", async () => {
     const runner: TesseractRunner = async (_image, { variant }) => (
       variant === "loose"
-        ? { text: "shelled out for the, uh,\npay-per-view here.", confidence: 88.6 }
-        : { text: "shelled out for the, uh,\npay-per-view here.", confidence: 72.3 }
+        ? { text: "shelled out for the, uh,\npay-per-view here.", confidence: 88.6, weakWords: 0 }
+        : { text: "shelled out for the, uh,\npay-per-view here.", confidence: 72.3, weakWords: 0 }
     );
     const captureId = await seedCapture();
     const result = await makeService(runner).extract(captureId, { x: 0.1, y: 0.8, width: 0.8, height: 0.15 }, "eng");
@@ -186,14 +186,14 @@ describe("OcrService", () => {
     const runner: TesseractRunner = async (_image, { psm, variant }) => {
       seen.push({ psm, variant });
       return psm === 7
-        ? { text: "Isn't that swell?", confidence: 97 }
+        ? { text: "Isn't that swell?", confidence: 97, weakWords: 0 }
         : variant === "loose"
-          ? { text: "", confidence: 0 }
-          : { text: "Isn't that swell?", confidence: 96 };
+          ? { text: "", confidence: 0, weakWords: 0 }
+          : { text: "Isn't that swell?", confidence: 96, weakWords: 0 };
     };
     const captureId = await seedCapture();
     const result = await makeService(runner).extract(captureId, { x: 0.2, y: 0.86, width: 0.6, height: 0.1 }, "eng");
-    expect(result).toEqual({ text: "Isn't that swell?", psm: 7, confidence: 97 });
+    expect(result).toEqual({ text: "Isn't that swell?", psm: 7, confidence: 97, weakWords: 0 });
     expect(seen).toEqual([
       { psm: 6, variant: "strict" },
       { psm: 6, variant: "loose" },
@@ -208,13 +208,13 @@ describe("OcrService", () => {
     const seen: Array<{ psm: number; variant?: OcrVariant }> = [];
     const runner: TesseractRunner = async (_image, { psm, variant }) => {
       seen.push({ psm, variant });
-      if (psm === 7 && variant === "strict") return { text: "Isn't that swell?", confidence: 93 };
-      if (psm === 6 && variant === "loose") return { text: "|", confidence: 49 };
-      return { text: "", confidence: 0 };
+      if (psm === 7 && variant === "strict") return { text: "Isn't that swell?", confidence: 93, weakWords: 0 };
+      if (psm === 6 && variant === "loose") return { text: "|", confidence: 49, weakWords: 1 };
+      return { text: "", confidence: 0, weakWords: 0 };
     };
     const captureId = await seedCapture();
     const result = await makeService(runner).extract(captureId, { x: 0.2, y: 0.86, width: 0.6, height: 0.1 }, "eng");
-    expect(result).toEqual({ text: "Isn't that swell?", psm: 7, confidence: 93 });
+    expect(result).toEqual({ text: "Isn't that swell?", psm: 7, confidence: 93, weakWords: 0 });
     expect(seen).toEqual([
       { psm: 6, variant: "strict" },
       { psm: 6, variant: "loose" },
@@ -228,23 +228,23 @@ describe("OcrService", () => {
         throw new AppError("OCR_TIMEOUT", "Text extraction took too long. Try a smaller crop.", 503);
       }
       return variant === "loose" && psm === 6
-        ? { text: "Isn't that swell?", confidence: 91 }
-        : { text: "", confidence: 0 };
+        ? { text: "Isn't that swell?", confidence: 91, weakWords: 0 }
+        : { text: "", confidence: 0, weakWords: 0 };
     };
     const captureId = await seedCapture();
     const result = await makeService(runner).extract(captureId, { x: 0.2, y: 0.86, width: 0.6, height: 0.1 }, "eng");
-    expect(result).toEqual({ text: "Isn't that swell?", psm: 6, confidence: 91 });
+    expect(result).toEqual({ text: "Isn't that swell?", psm: 6, confidence: 91, weakWords: 0 });
   });
 
   test("prefers a fuller loose line over a strict single-line fragment", async () => {
     const runner: TesseractRunner = async (_image, { psm, variant }) => {
-      if (variant === "loose" && psm === 6) return { text: "Isn't that swell?", confidence: 90 };
-      if (variant === "strict" && psm === 7) return { text: "swell?", confidence: 96 };
-      return { text: "", confidence: 0 };
+      if (variant === "loose" && psm === 6) return { text: "Isn't that swell?", confidence: 90, weakWords: 0 };
+      if (variant === "strict" && psm === 7) return { text: "swell?", confidence: 96, weakWords: 0 };
+      return { text: "", confidence: 0, weakWords: 0 };
     };
     const captureId = await seedCapture();
     const result = await makeService(runner).extract(captureId, { x: 0.2, y: 0.86, width: 0.6, height: 0.1 }, "eng");
-    expect(result).toEqual({ text: "Isn't that swell?", psm: 6, confidence: 90 });
+    expect(result).toEqual({ text: "Isn't that swell?", psm: 6, confidence: 90, weakWords: 0 });
   });
 
   test("trusts a two-line loose block without a strict single-line pass", async () => {
@@ -252,12 +252,12 @@ describe("OcrService", () => {
     const runner: TesseractRunner = async (_image, { psm, variant }) => {
       seen.push({ psm, variant });
       return variant === "loose" && psm === 6
-        ? { text: "Towel and robe upstairs.\nGo.", confidence: 88 }
-        : { text: "", confidence: 0 };
+        ? { text: "Towel and robe upstairs.\nGo.", confidence: 88, weakWords: 0 }
+        : { text: "", confidence: 0, weakWords: 0 };
     };
     const captureId = await seedCapture();
     const result = await makeService(runner).extract(captureId, { x: 0.1, y: 0.8, width: 0.8, height: 0.15 }, "eng");
-    expect(result).toEqual({ text: "Towel and robe upstairs.\nGo.", psm: 6, confidence: 88 });
+    expect(result).toEqual({ text: "Towel and robe upstairs.\nGo.", psm: 6, confidence: 88, weakWords: 0 });
     expect(seen).toEqual([
       { psm: 6, variant: "strict" },
       { psm: 6, variant: "loose" },
@@ -269,11 +269,11 @@ describe("OcrService", () => {
       if (variant === "loose") {
         throw new AppError("OCR_TIMEOUT", "Text extraction took too long. Try a smaller crop.", 503);
       }
-      return { text: "Towel and robe upstairs.\nGo.", confidence: 90 };
+      return { text: "Towel and robe upstairs.\nGo.", confidence: 90, weakWords: 0 };
     };
     const captureId = await seedCapture();
     const result = await makeService(runner).extract(captureId, { x: 0.1, y: 0.8, width: 0.8, height: 0.15 }, "eng");
-    expect(result).toEqual({ text: "Towel and robe upstairs.\nGo.", psm: 6, confidence: 90 });
+    expect(result).toEqual({ text: "Towel and robe upstairs.\nGo.", psm: 6, confidence: 90, weakWords: 0 });
   });
 
   test("keeps the block when the single-line follow-up runs out of time", async () => {
@@ -281,11 +281,11 @@ describe("OcrService", () => {
       if (psm === 7) {
         throw new AppError("OCR_TIMEOUT", "Text extraction took too long. Try a smaller crop.", 503);
       }
-      return { text: "Isn't that swell?", confidence: 84 };
+      return { text: "Isn't that swell?", confidence: 84, weakWords: 0 };
     };
     const captureId = await seedCapture();
     const result = await makeService(runner).extract(captureId, { x: 0.2, y: 0.86, width: 0.6, height: 0.1 }, "eng");
-    expect(result).toEqual({ text: "Isn't that swell?", psm: 6, confidence: 84 });
+    expect(result).toEqual({ text: "Isn't that swell?", psm: 6, confidence: 84, weakWords: 0 });
   });
 
   test("shares the read budget between the variant passes", async () => {
@@ -293,7 +293,7 @@ describe("OcrService", () => {
     const runner: TesseractRunner = async (_image, { timeoutMs }) => {
       budgets.push(timeoutMs);
       await Bun.sleep(40);
-      return { text: "Towel and robe upstairs.\nGo.", confidence: 90 };
+      return { text: "Towel and robe upstairs.\nGo.", confidence: 90, weakWords: 0 };
     };
     const captureId = await seedCapture();
     const result = await makeService(runner, { timeoutMs: 200 }).extract(
@@ -317,7 +317,7 @@ describe("OcrService", () => {
     const runner: TesseractRunner = async () => {
       calls += 1;
       await Bun.sleep(80);
-      return { text: "   ", confidence: 0 };
+      return { text: "   ", confidence: 0, weakWords: 0 };
     };
     const captureId = await seedCapture();
     const failure = makeService(runner, { timeoutMs: 60 }).extract(
@@ -331,7 +331,7 @@ describe("OcrService", () => {
 
   test("ignores a confident fragment when the block has two lines", async () => {
     const runner: TesseractRunner = async (_image, { psm }) => (
-      psm === 7 ? { text: "me lip.", confidence: 96 } : { text: "Towel and robe upstairs.\nGo.", confidence: 55 }
+      psm === 7 ? { text: "me lip.", confidence: 96, weakWords: 0 } : { text: "Towel and robe upstairs.\nGo.", confidence: 55, weakWords: 0 }
     );
     const captureId = await seedCapture();
     const result = await makeService(runner).extract(captureId, { x: 0.1, y: 0.8, width: 0.8, height: 0.15 }, "eng");
@@ -341,27 +341,47 @@ describe("OcrService", () => {
 
   test("keeps the block when a single-line pass drops most of the words", async () => {
     const runner: TesseractRunner = async (_image, { psm }) => (
-      psm === 7 ? { text: "me lip.", confidence: 95 } : { text: "Coffee-shop boy is giving me lip. Hang on.", confidence: 70 }
+      psm === 7 ? { text: "me lip.", confidence: 95, weakWords: 0 } : { text: "Coffee-shop boy is giving me lip. Hang on.", confidence: 70, weakWords: 0 }
     );
     const captureId = await seedCapture();
     const result = await makeService(runner).extract(captureId, { x: 0.1, y: 0.8, width: 0.8, height: 0.15 }, "eng");
-    expect(result).toEqual({ text: "Coffee-shop boy is giving me lip. Hang on.", psm: 6, confidence: 70 });
+    expect(result).toEqual({ text: "Coffee-shop boy is giving me lip. Hang on.", psm: 6, confidence: 70, weakWords: 0 });
   });
 
   test("prefers psm 7 for a confident single line", async () => {
     const runner: TesseractRunner = async (_image, { psm }) => (
-      psm === 7 ? { text: "Isn't that swell?", confidence: 96 } : { text: "Isn t that swell", confidence: 70 }
+      psm === 7 ? { text: "Isn't that swell?", confidence: 96, weakWords: 0 } : { text: "Isn t that swell", confidence: 70, weakWords: 0 }
     );
     const captureId = await seedCapture();
     const result = await makeService(runner).extract(captureId, { x: 0.2, y: 0.86, width: 0.6, height: 0.1 }, "eng");
-    expect(result).toEqual({ text: "Isn't that swell?", psm: 7, confidence: 96 });
+    expect(result).toEqual({ text: "Isn't that swell?", psm: 7, confidence: 96, weakWords: 0 });
   });
 
   test("returns an empty reading when both modes see nothing", async () => {
-    const runner: TesseractRunner = async () => ({ text: "   ", confidence: 0 });
+    const runner: TesseractRunner = async () => ({ text: "   ", confidence: 0, weakWords: 0 });
     const captureId = await seedCapture();
     expect(await makeService(runner).extract(captureId, { x: 0.2, y: 0.8, width: 0.6, height: 0.1 }, "eng"))
-      .toEqual({ text: "", psm: 6, confidence: 0 });
+      .toEqual({ text: "", psm: 6, confidence: 0, weakWords: 0 });
+  });
+
+  test("reports the weak-word count of the chosen reading", async () => {
+    // A reading can hold a high mean confidence while individual words score
+    // in the 40s; the interface needs that count, not the mean, to warn.
+    const runner: TesseractRunner = async (_image, { psm, variant }) => {
+      if (psm === 6 && variant === "strict") return { text: "", confidence: 0, weakWords: 0 };
+      if (psm === 7) return { text: "", confidence: 0, weakWords: 0 };
+      return { text: "..] wanna thank you for putting yourself", confidence: 87, weakWords: 2 };
+    };
+    const captureId = await seedCapture();
+    const result = await makeService(runner).extract(captureId, { x: 0.2, y: 0.86, width: 0.6, height: 0.1 }, "eng");
+    expect(result).toEqual({ text: "..] wanna thank you for putting yourself", psm: 6, confidence: 87, weakWords: 2 });
+  });
+
+  test("counts no weak words when the runner reports none", async () => {
+    const runner: TesseractRunner = async () => ({ text: "in the crosshairs of this issue.", confidence: 93, weakWords: 0 });
+    const captureId = await seedCapture();
+    const result = await makeService(runner).extract(captureId, { x: 0.2, y: 0.86, width: 0.6, height: 0.1 }, "eng");
+    expect(result.weakWords).toBe(0);
   });
 
   test("retries a single line on the loose mask when both blocks are empty", async () => {
@@ -369,12 +389,12 @@ describe("OcrService", () => {
     const runner: TesseractRunner = async (_image, { psm, variant }) => {
       seen.push({ psm, variant });
       return psm === 7 && variant === "loose"
-        ? { text: "Isn't that swell?", confidence: 88 }
-        : { text: "", confidence: 0 };
+        ? { text: "Isn't that swell?", confidence: 88, weakWords: 0 }
+        : { text: "", confidence: 0, weakWords: 0 };
     };
     const captureId = await seedCapture();
     const result = await makeService(runner).extract(captureId, { x: 0.2, y: 0.86, width: 0.6, height: 0.1 }, "eng");
-    expect(result).toEqual({ text: "Isn't that swell?", psm: 7, confidence: 88 });
+    expect(result).toEqual({ text: "Isn't that swell?", psm: 7, confidence: 88, weakWords: 0 });
     expect(seen).toEqual([
       { psm: 6, variant: "strict" },
       { psm: 6, variant: "loose" },
@@ -396,7 +416,7 @@ describe("OcrService", () => {
     const masks: Partial<Record<OcrVariant, Buffer>> = {};
     const runner: TesseractRunner = async (prepared, { psm, variant }) => {
       if (psm === 6) masks[variant] = Buffer.from(prepared);
-      return { text: "Towel and robe upstairs.\nGo.", confidence: 90 };
+      return { text: "Towel and robe upstairs.\nGo.", confidence: 90, weakWords: 0 };
     };
     await makeService(runner).extract(captureId, { x: 0, y: 0, width: 1, height: 1 }, "eng");
 
@@ -413,14 +433,14 @@ describe("OcrService", () => {
 
   test("rejects text captures", async () => {
     const captureId = await seedCapture("text");
-    const runner: TesseractRunner = async () => ({ text: "unused", confidence: 90 });
+    const runner: TesseractRunner = async () => ({ text: "unused", confidence: 90, weakWords: 0 });
     const failure = makeService(runner).extract(captureId, { x: 0.2, y: 0.8, width: 0.6, height: 0.1 }, "eng");
     await expect(failure).rejects.toMatchObject({ code: "CAPTURE_IMAGE_NOT_FOUND", status: 404 });
   });
 
   test("rejects a crop smaller than the readable minimum", async () => {
     const captureId = await seedCapture();
-    const runner: TesseractRunner = async () => ({ text: "unused", confidence: 90 });
+    const runner: TesseractRunner = async () => ({ text: "unused", confidence: 90, weakWords: 0 });
     const failure = makeService(runner).extract(captureId, { x: 0.2, y: 0.8, width: 0.001, height: 0.02 }, "eng");
     await expect(failure).rejects.toBeInstanceOf(AppError);
     await expect(failure).rejects.toMatchObject({ code: "OCR_REGION_TOO_SMALL", status: 400 });
@@ -434,7 +454,7 @@ describe("OcrService", () => {
     const runner: TesseractRunner = async () => {
       notifyStarted();
       await gate;
-      return { text: "text", confidence: 90 };
+      return { text: "text", confidence: 90, weakWords: 0 };
     };
     const captureId = await seedCapture();
     const service = makeService(runner, { maxConcurrent: 1 });
@@ -451,6 +471,7 @@ describe("chooseBlockReading", () => {
   const reading = (text: string, confidence: number, variant: OcrVariant): OcrReading => ({
     text,
     confidence,
+    weakWords: 0,
     psm: 6,
     variant,
   });
@@ -555,5 +576,29 @@ describe.skipIf(!tesseractAvailable)("OCR pipeline with the real Tesseract binar
     );
     expect(result.text.toLowerCase()).toContain("you'll have your own irish brood");
     expect(result.text.toLowerCase()).not.toContain("nave");
+  });
+
+  test("reads the vendored-model fixture frame where the distro data once failed", async () => {
+    // A real 1280x574 video capture whose subtitle reads "...I wanna thank
+    // you for putting yourself / in the crosshairs of this issue." The
+    // distro's fast data previously returned "[J wanna" and "crossnairs";
+    // the vendored best model reads the frame correctly apart from the
+    // leading ellipsis cluster, which is why weakWords must stay reported.
+    const image = new Uint8Array(await Bun.file(new URL("../fixtures/crosshairs.webp", import.meta.url)).arrayBuffer());
+    const captureId = await seedCapture("image", 1280, 574);
+    storage.objects.set("display.webp", { bytes: image, metadata: { contentType: "image/webp" } });
+
+    const result = await new OcrService({ repository: captures, storage }).extract(
+      captureId,
+      { x: 0.12, y: 0.79, width: 0.76, height: 0.19 },
+      "eng",
+    );
+    expect(result.text).toContain("wanna");
+    expect(result.text).toContain("thank you for putting yourself");
+    expect(result.text.toLowerCase()).toContain("the crosshairs of this issue");
+    expect(result.text).not.toContain("crossnairs");
+    expect(result.psm).toBe(6);
+    expect(result.confidence).toBeGreaterThan(60);
+    expect(result.weakWords).toBeGreaterThan(0);
   });
 });

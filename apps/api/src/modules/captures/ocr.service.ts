@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import sharp from "sharp";
 import { AppError } from "../../http/errors";
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
@@ -20,7 +22,21 @@ export type OcrExtraction = {
   psm: number;
   /** Mean word confidence reported by Tesseract, 0–100. */
   confidence: number;
+  /** Words in the returned reading that scored under `weakWordConfidence`. */
+  weakWords: number;
 };
+
+/**
+ * Mean confidence hides isolated misreads: an LSTM confident about the words
+ * around a mangled one still posts a high mean, so the interface needs the
+ * count of individually untrustworthy words to warn about them.
+ *
+ * The ceilings come from observed readings: real misreads (a bracketed "[J"
+ * for "...I", a "crossnairs") score in the 40s while correctly read words of
+ * the same frame score 85+. 70 separates them with room for JPEG noise.
+ */
+export const weakWordConfidence = 70;
+
 
 /**
  * Every crop is read twice with different thresholds and the better reading
@@ -31,6 +47,7 @@ export type OcrVariant = "strict" | "loose";
 export type TesseractReading = {
   text: string;
   confidence: number;
+  weakWords: number;
 };
 
 export type TesseractRunner = (
@@ -168,6 +185,31 @@ export function chooseBlockReading(strict: OcrReading, loose: OcrReading): OcrRe
   return loose.confidence > strict.confidence ? loose : strict;
 }
 
+/*
+ * The repo ships the best-quality English LSTM data next to the API. The
+ * distro package installs tessdata_fast models instead — they trade accuracy
+ * for speed, and on real video clips they mangle words the best models read
+ * cleanly ("crossnairs" for "crosshairs"). English is the only language the
+ * extraction is proven on, so only eng data is vendored; `ind` and `eng+ind`
+ * runs keep using the distro data and do not get the prefix. The `configs`
+ * folder is vendored alongside because a custom TESSDATA_PREFIX also becomes
+ * the home of the `tsv` config file the runner requests.
+ */
+const VENDORED_TESSDATA_DIR = path.resolve(import.meta.dir, "../../../assets/tessdata");
+
+/**
+ * Environment for the Tesseract process of one run. When the vendored best
+ * English data is present, English runs read from it; everything else falls
+ * back to whatever the system data provides, matching the behaviour the
+ * pipeline had before the best models were vendored.
+ */
+export function tessdataEnv(lang: OcrLanguage): Record<string, string | undefined> {
+  if (lang !== "eng" || !existsSync(path.join(VENDORED_TESSDATA_DIR, "eng.traineddata"))) {
+    return process.env;
+  }
+  return { ...process.env, TESSDATA_PREFIX: VENDORED_TESSDATA_DIR };
+}
+
 function spawnFailure(error: unknown): AppError {
   if (error instanceof AppError) return error;
   const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
@@ -188,6 +230,7 @@ function parseTesseractTsv(tsv: string): TesseractReading {
   let currentWords: string[] = [];
   let confidenceTotal = 0;
   let confidenceCount = 0;
+  let weakWords = 0;
 
   const flush = () => {
     if (currentWords.length > 0) lines.push(currentWords.join(" "));
@@ -206,6 +249,9 @@ function parseTesseractTsv(tsv: string): TesseractReading {
     }
     currentWords.push(text);
     const confidence = Number(columns[10]);
+    if (Number.isFinite(confidence) && confidence < weakWordConfidence) {
+      weakWords += 1;
+    }
     if (Number.isFinite(confidence) && confidence >= 0) {
       confidenceTotal += confidence;
       confidenceCount += 1;
@@ -216,6 +262,7 @@ function parseTesseractTsv(tsv: string): TesseractReading {
   return {
     text: lines.join("\n").trim(),
     confidence: confidenceCount > 0 ? confidenceTotal / confidenceCount : 0,
+    weakWords,
   };
 }
 
@@ -251,7 +298,7 @@ export async function runTesseract(
         stdout: "pipe",
         stderr: "pipe",
         // One OCR process must not fan out across every core of a small VPS.
-        env: { ...process.env, OMP_THREAD_LIMIT: "1" },
+        env: { ...tessdataEnv(options.lang), OMP_THREAD_LIMIT: "1" },
       },
     );
   } catch (error) {
@@ -364,6 +411,7 @@ export class OcrService {
         text: reading.text,
         psm: reading.psm,
         confidence: Math.round(Math.min(100, Math.max(0, reading.confidence))),
+        weakWords: reading.weakWords,
       });
       // The loose pass and the single-line follow-up only refine a reading the
       // request already has. If one of them runs into the deadline, the text in
@@ -405,7 +453,7 @@ export class OcrService {
         const singleLine = await read("strict", 7);
         if (singleLine.text) return finish(singleLine);
         const looseSingleLine = await readOptional("loose", 7);
-        return looseSingleLine?.text ? finish(looseSingleLine) : { text: "", psm: 6, confidence: 0 };
+        return looseSingleLine?.text ? finish(looseSingleLine) : { text: "", psm: 6, confidence: 0, weakWords: 0 };
       }
 
       const block = looseBlock ? chooseBlockReading(strictBlock, looseBlock) : strictBlock;

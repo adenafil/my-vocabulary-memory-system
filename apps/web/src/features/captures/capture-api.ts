@@ -79,6 +79,8 @@ export type OcrExtraction = {
   text: string;
   psm: number;
   confidence: number;
+  /** Words the extraction itself scored below its trust threshold. */
+  weakWords: number;
 };
 
 export function extractCaptureText(id: string, region: OcrRegion) {

@@ -77,7 +77,7 @@ function setupMocks() {
   mockedNavigateHook.mockReturnValue(mockNavigate as never);
   mockedSessions.mockResolvedValue({ sessions: [] } as never);
   mockedInboxList.mockResolvedValue({ captures: [], nextCursor: null } as never);
-  mockedExtract.mockResolvedValue({ text: "Isn't that swell?", psm: 7, confidence: 96 });
+  mockedExtract.mockResolvedValue({ text: "Isn't that swell?", psm: 7, confidence: 96, weakWords: 0 });
   mockedGet.mockImplementation(async (id: string) => {
     const found = [inbox1, inbox2, inbox3].find(item => item.id === id) ?? inbox2;
     return { capture: found } as never;

@@ -24,14 +24,27 @@ ports 80 and 443.
 Install Bun 1.4.4 at `/usr/local/bin/bun`. Do not point systemd at a Bun binary
 inside `/home`, because the unit uses `ProtectHome=true`.
 
-Install the OCR engine used by the manual subtitle reader. The English model is
-required; install the Indonesian model too if Indonesian subtitles are used:
+Install the OCR engine used by the manual subtitle reader. The engine and the
+packaged language data are required for Indonesian; English reads run on the
+best-quality LSTM data already vendored in the repo
+(`apps/api/assets/tessdata/eng.traineddata`), so the distro English model only
+serves as the fallback when the vendored directory is missing:
 
 ```sh
 sudo apt-get update
 sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-ind
 tesseract --version
 ```
+
+The vendored English data is preferred automatically: English OCR runs set
+`TESSDATA_PREFIX` to the vendored directory. Keep the vendored files on the
+host when deploying (the repository must not be sparse-checked-out without
+`apps/api/assets`), because without them English OCR falls back to the distro
+fast model that misreads real subtitle frames. The best model also costs about
+1.5x the runtime of the fast one; the OCR request budget sheds its
+optional follow-up passes before it fails an English read. Provenance and the
+update procedure for the vendored data live in
+`apps/api/assets/tessdata/README.md`.
 
 The API runs OCR only on demand, with at most one process at a time (a request
 may chain up to four sequential Tesseract runs behind a 15-second deadline),

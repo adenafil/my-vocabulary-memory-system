@@ -21,8 +21,8 @@ const runnerCalls: Array<{ psm: number; lang: string }> = [];
 const runner: TesseractRunner = async (_image, options) => {
   runnerCalls.push({ psm: options.psm, lang: options.lang });
   return options.psm === 7
-    ? { text: "Isn't that swell?", confidence: 96 }
-    : { text: "Isn't that swell?", confidence: 80 };
+    ? { text: "Isn't that swell?", confidence: 96, weakWords: 2 }
+    : { text: "Isn't that swell?", confidence: 80, weakWords: 0 };
 };
 const ocrService = new OcrService({ repository: captures, storage }, { runner });
 const app = createApp({
@@ -109,7 +109,7 @@ describe("OCR API", () => {
   test("extracts text from a cropped image capture", async () => {
     const response = await postOcr(imageCaptureId, { region });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ text: "Isn't that swell?", psm: 7, confidence: 96 });
+    expect(await response.json()).toEqual({ text: "Isn't that swell?", psm: 7, confidence: 96, weakWords: 2 });
     expect(runnerCalls.map(call => call.psm)).toEqual([6, 6, 7]);
     expect(runnerCalls[0]?.lang).toBe("eng");
   });

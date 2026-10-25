@@ -39,7 +39,7 @@ describe("OCR crop dialog", () => {
   test("extracts the preset subtitle crop and fills an empty context", async () => {
     const user = userEvent.setup();
     const onApply = vi.fn();
-    mockedExtract.mockResolvedValue({ text: "Isn't that swell?", psm: 7, confidence: 96 });
+    mockedExtract.mockResolvedValue({ text: "Isn't that swell?", psm: 7, confidence: 96, weakWords: 0 });
     renderDialog({ onApply });
 
     await extract(user);
@@ -58,7 +58,7 @@ describe("OCR crop dialog", () => {
   test("offers replace and append when the field already has context", async () => {
     const user = userEvent.setup();
     const onApply = vi.fn();
-    mockedExtract.mockResolvedValue({ text: "Go.", psm: 6, confidence: 92 });
+    mockedExtract.mockResolvedValue({ text: "Go.", psm: 6, confidence: 92, weakWords: 0 });
     renderDialog({ existingContext: "Towel and robe upstairs.", onApply });
 
     await extract(user);
@@ -70,7 +70,7 @@ describe("OCR crop dialog", () => {
   test("lets the extracted text be corrected before applying", async () => {
     const user = userEvent.setup();
     const onApply = vi.fn();
-    mockedExtract.mockResolvedValue({ text: "lsn't that swell?", psm: 7, confidence: 71 });
+    mockedExtract.mockResolvedValue({ text: "lsn't that swell?", psm: 7, confidence: 71, weakWords: 0 });
     renderDialog({ onApply });
 
     await extract(user);
@@ -84,16 +84,34 @@ describe("OCR crop dialog", () => {
 
   test("warns when the OCR confidence is low", async () => {
     const user = userEvent.setup();
-    mockedExtract.mockResolvedValue({ text: "some words", psm: 6, confidence: 42 });
+    mockedExtract.mockResolvedValue({ text: "some words", psm: 6, confidence: 42, weakWords: 2 });
     renderDialog();
 
     await extract(user);
-    expect(await screen.findByText(/low confidence \(42%\)/i)).toBeInTheDocument();
+    expect(await screen.findByText(/low confidence \(42%, 2 words read poorly\)/i)).toBeInTheDocument();
+  });
+
+  test("flags weak words even when the mean confidence is high", async () => {
+    const user = userEvent.setup();
+    mockedExtract.mockResolvedValue({ text: "..] wanna thank you for putting yourself", psm: 6, confidence: 87, weakWords: 3 });
+    renderDialog();
+
+    await extract(user);
+    expect(await screen.findByText(/3 words read poorly\. check them before applying/i)).toBeInTheDocument();
+  });
+
+  test("names a single weak word in the singular", async () => {
+    const user = userEvent.setup();
+    mockedExtract.mockResolvedValue({ text: "in the crosshairs of this issue.", psm: 6, confidence: 91, weakWords: 1 });
+    renderDialog();
+
+    await extract(user);
+    expect(await screen.findByText(/1 word read poorly\. check them before applying/i)).toBeInTheDocument();
   });
 
   test("explains an empty reading instead of offering to fill", async () => {
     const user = userEvent.setup();
-    mockedExtract.mockResolvedValue({ text: "", psm: 6, confidence: 0 });
+    mockedExtract.mockResolvedValue({ text: "", psm: 6, confidence: 0, weakWords: 0 });
     renderDialog();
 
     await extract(user);
@@ -115,7 +133,7 @@ describe("OCR crop dialog", () => {
     const user = userEvent.setup();
     const onCopyPrompt = vi.fn().mockResolvedValue(true);
     const onOpenChange = vi.fn();
-    mockedExtract.mockResolvedValue({ text: "Isn't that swell?", psm: 7, confidence: 96 });
+    mockedExtract.mockResolvedValue({ text: "Isn't that swell?", psm: 7, confidence: 96, weakWords: 0 });
     renderDialog({ mode: "prompt", onCopyPrompt, onOpenChange });
 
     await extract(user);
@@ -132,7 +150,7 @@ describe("OCR crop dialog", () => {
     const user = userEvent.setup();
     const onCopyPrompt = vi.fn().mockResolvedValue(false);
     const onOpenChange = vi.fn();
-    mockedExtract.mockResolvedValue({ text: "Go.", psm: 6, confidence: 92 });
+    mockedExtract.mockResolvedValue({ text: "Go.", psm: 6, confidence: 92, weakWords: 0 });
     renderDialog({ mode: "prompt", onCopyPrompt, onOpenChange });
 
     await extract(user);
