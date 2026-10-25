@@ -73,4 +73,18 @@ describe("AppearanceDialog", () => {
     expect(screen.getByRole("button", { name: /^dark$/i })).toHaveAttribute("aria-pressed", "true");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
+
+  test("keeps the heading, close control, and register outside the scrolling area", () => {
+    render(<ThemeProvider><AppearanceDialog open onOpenChange={() => undefined} /></ThemeProvider>);
+
+    const dialog = screen.getByRole("dialog");
+    const scrollArea = screen.getByTestId("appearance-scroll");
+    expect(dialog).toHaveClass("overflow-hidden", "flex-col");
+    expect(dialog).toContainElement(scrollArea);
+    expect(scrollArea).toHaveClass("overflow-y-auto", "min-h-0");
+    expect(scrollArea).not.toContainElement(screen.getByRole("heading", { name: "Appearance" }));
+    expect(scrollArea).not.toContainElement(screen.getByRole("button", { name: "Close" }));
+    expect(scrollArea).not.toContainElement(screen.getByRole("button", { name: /^dark$/i }));
+    expect(scrollArea).not.toContainElement(screen.getByText(/Stored on this device/i));
+  });
 });
