@@ -1,5 +1,6 @@
+import { transferableAbortController } from "node:util";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -99,12 +100,14 @@ const textDetail: TermDetail = {
 };
 
 function renderPage() {
+  vi.stubGlobal("AbortController", transferableAbortController().constructor);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const router = createMemoryRouter([
     { path: "/review/quick/:termId/:encounterId", Component: QuickReviewPage },
     { path: "/review", element: <p>Review home</p> },
   ], { initialEntries: ["/review/quick/term-1/encounter-1"] });
   render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+  return router;
 }
 
 describe("quick review page", () => {
@@ -118,6 +121,54 @@ describe("quick review page", () => {
     expect(document.querySelector("article img")).toHaveAttribute("src", "https://cdn.example/image.webp");
     expect(screen.queryByText("bertemu tanpa sengaja")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "known" })).not.toBeInTheDocument();
+  });
+
+  test("opens the image capture in the zoom viewer", async () => {
+    mockedDetail.mockResolvedValue(detail);
+    const user = userEvent.setup();
+    renderPage();
+
+    const trigger = await screen.findByRole("button", { name: "Open image viewer" });
+    await user.click(trigger);
+
+    const dialog = screen.getByRole("dialog", { name: "Image detail viewer" });
+    expect(within(dialog).getByRole("img", { name: "I ran into an old friend." })).toHaveAttribute("src", "https://cdn.example/image.webp");
+    expect(within(dialog).getByText("100%")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(within(dialog).getByText("150%")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(within(dialog).getByText("200%")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Zoom out" }));
+    expect(within(dialog).getByText("150%")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Reset zoom" }));
+    expect(within(dialog).getByText("100%")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Image detail viewer" })).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  test("closes the image viewer when the quick card changes", async () => {
+    const firstEncounter = detail.encounters[0]!;
+    mockedDetail.mockResolvedValue({
+      ...detail,
+      encounterCount: 2,
+      encounters: [firstEncounter, { ...firstEncounter, id: "encounter-2" }],
+    });
+    const user = userEvent.setup();
+    const router = renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Open image viewer" }));
+    expect(screen.getByRole("dialog", { name: "Image detail viewer" })).toBeInTheDocument();
+
+    await router.navigate("/review/quick/term-1/encounter-2");
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Image detail viewer" })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Open image viewer" })).toBeInTheDocument();
   });
 
   test("offers US English pronunciation for the term and the form shown", async () => {
@@ -165,6 +216,14 @@ describe("quick review page", () => {
 
     await screen.findByText("run into");
     expect(screen.queryByRole("button", { name: "Read aloud" })).not.toBeInTheDocument();
+  });
+
+  test("does not offer the image viewer for a text capture", async () => {
+    mockedDetail.mockResolvedValue(textDetail);
+    renderPage();
+
+    await screen.findByText("run into");
+    expect(screen.queryByRole("button", { name: "Open image viewer" })).not.toBeInTheDocument();
   });
 
   test("reveals the meaning and offers all four ratings", async () => {

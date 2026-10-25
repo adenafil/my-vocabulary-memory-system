@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Eye, EyeSlash, Sparkle } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, Eye, EyeSlash, MagnifyingGlassPlus, Sparkle } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
+import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
 import { createReview } from "@/features/reviews/review-api";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
@@ -31,6 +32,7 @@ export function QuickReviewPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [revealed, setRevealed] = useState(false);
+  const [viewerOpen, setViewerOpen] = useState(false);
 
   const termQuery = useQuery({
     queryKey: ["term-detail", termId],
@@ -41,7 +43,10 @@ export function QuickReviewPage() {
   const encounter = termQuery.data?.encounters.find((item) => item.id === encounterId) ?? null;
 
   useEffect(() => {
-    if (encounter) setRevealed(false);
+    if (encounter) {
+      setRevealed(false);
+      setViewerOpen(false);
+    }
   }, [encounter?.id]);
 
   const save = useMutation({
@@ -87,6 +92,7 @@ export function QuickReviewPage() {
   const capture = encounter.capture;
   const source = sourceLine(capture);
   const image = capture.imageUrl ?? capture.thumbnailUrl;
+  const imageAlt = capture.contextText || "Saved screenshot";
 
   return <main className="mx-auto w-full max-w-[640px] px-4 py-8 md:px-8">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -113,7 +119,12 @@ export function QuickReviewPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-0"><Sticker tone="cyan">Text capture</Sticker><ReadAloudButton text={capture.textContent ?? ""} /></div>
           <blockquote className="max-h-64 overflow-y-auto whitespace-pre-wrap p-5 pt-3 text-sm leading-relaxed md:text-base">{capture.textContent}</blockquote>
         </div>
-        : image ? <div className="border-b-2 border-ink bg-muted"><img src={image} alt="" className="max-h-72 w-full object-contain" /></div> : null}
+        : image ? <div className="border-b-2 border-ink bg-muted">
+          <button type="button" aria-label="Open image viewer" className="group relative grid w-full cursor-zoom-in place-items-center overflow-hidden bg-muted" onClick={() => setViewerOpen(true)}>
+            <img src={image} alt={imageAlt} className="max-h-72 w-full object-contain" />
+            <Sticker tone="yellow" className="pointer-events-none absolute bottom-3 right-3 transition-opacity opacity-0 max-sm:opacity-100 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100"><MagnifyingGlassPlus size={14} weight="bold" /> Tap to zoom</Sticker>
+          </button>
+        </div> : null}
 
       <div className="space-y-4 p-5">
         {encounter.surfaceForm && <div className="flex min-w-0 flex-wrap items-center gap-2"><p className="text-lg font-black">“{encounter.surfaceForm}”</p><PronounceButton text={encounter.surfaceForm} label={`Play pronunciation of the form shown “${encounter.surfaceForm}”`} /></div>}
@@ -149,5 +160,6 @@ export function QuickReviewPage() {
         </div>
       </div>
     </article>
+    {viewerOpen && image && <ImageZoomViewer src={image} alt={imageAlt} onClose={() => setViewerOpen(false)} />}
   </main>;
 }
