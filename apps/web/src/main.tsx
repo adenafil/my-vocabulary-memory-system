@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Providers } from "@/app/providers";
 import { router } from "@/app/router";
 import "@fontsource-variable/space-grotesk/wght.css";
+import "@fontsource-variable/nunito/wght.css";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-600.css";
 import "@fontsource/ibm-plex-mono/latin-700.css";

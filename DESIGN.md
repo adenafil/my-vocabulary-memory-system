@@ -1,8 +1,8 @@
 ---
 name: Wordkeep
-description: Your personal language archive in two skins — Terminal's dark-tech signal surface (default) and the original sticker-album system — each in light and dark.
-# The tokens below describe the Album skin. Terminal's palette lives in
-# apps/web/src/features/theme/skins.ts and its CSS block in globals.css.
+description: Your personal language archive in three skins — Terminal's dark-tech signal surface (default), the original sticker album, and the playful Garden — each in light and dark.
+# The tokens below describe the Album skin. Terminal's and Garden's palettes live in
+# apps/web/src/features/theme/skins.ts and their CSS blocks in globals.css.
 colors:
   # Surfaces (light)
   cream-paper: "#fbf4e4"
@@ -201,7 +201,7 @@ components:
 
 ## Overview
 
-Wordkeep ships two skins over the same component tree, each in a light and a dark register: **Terminal** (the default) and **Album**. Terminal is a dark-tech signal surface — hairline grid, near-square corners, mono headings, lime actions, teal focus. Album is the original physical sticker album documented in detail below; the front-matter tokens and the remaining sections describe Album unless they say otherwise.
+Wordkeep ships three skins over the same component tree, each in a light and a dark register: **Terminal** (the default), **Album**, and **Garden**. Terminal is a dark-tech signal surface — hairline grid, near-square corners, mono headings, lime actions, teal focus. Album is the original physical sticker album documented in detail below; the front-matter tokens and the remaining sections describe Album unless they say otherwise. Garden is a playful language garden — a pale sky ground with soft butter and mint washes, white rounded cards, pastel hairlines, ambient shadows, Nunito display, and sky/coral/butter/mint accents. It is the one skin allowed a gradient ground and soft depth; both stay scoped behind its selector.
 
 **Creative North Star (Album): "The Sticker Album"**
 
@@ -222,22 +222,25 @@ Album's dark register is the same album under a warm lamp, not a different langu
 
 ## Skins
 
-A skin changes manner, not meaning. Both skins use the same component tree, routes, and semantic color jobs; they differ in surface, outline weight, corner radius, shadow, and display type.
+A skin changes manner, not meaning. All three skins use the same component tree, routes, and semantic color jobs; they differ in surface, outline weight, corner radius, shadow, and display type.
 
-- **Selection:** `data-skin="terminal" | "album"` on `<html>` picks the skin; the `.dark` class picks the dark register. The Appearance control in the header opens a dialog with skin previews and a light/dark segmented control. The choice is stored per device in `localStorage` (`wordkeep-skin`, `wordkeep-mode`) and applied before first paint by an inline script in `index.html`.
-- **Terminal (default):** a dark-tech signal surface. Hairline 1px rules, 2–3px corner radii, no offset shadows, a 32px line grid, IBM Plex Mono headings/labels/buttons, Space Grotesk prose, lime primary, and a teal focus signal. Tone fills read as tinted paper in light; in dark they become dark signal panels with light text and a 3px tone bar on large panels. Hover lifts and press translations are suppressed. The header progress rail is a 2px lime fill on a hairline track.
+- **Selection:** `data-skin="terminal" | "album" | "garden"` on `<html>` picks the skin; the `.dark` class picks the dark register. The Appearance control in the header opens a dialog with skin previews and a light/dark segmented control. The choice is stored per device in `localStorage` (`wordkeep-skin`, `wordkeep-mode`) and applied before first paint by an inline script in `index.html`.
+- **Terminal (default):** a dark-tech signal surface. Hairline 1px rules, 2–3px corner radii, no offset shadows, a 32px line grid, IBM Plex Mono headings/labels/buttons, Space Grotesk prose, lime primary, and a teal focus signal. Tone fills read as tinted paper in light; in dark they become dark signal panels with light text and a 3px tone bar on large panels. Hover lifts and press translations are suppressed. The header progress rail is a 2px lime fill on a hairline track. The activity heatmap uses a lime signal ramp — 30/52/74/100% primary mixed into the card — instead of the sticker-yellow scale.
 - **Album:** the original sticker album documented here. Cream paper with a 22px dot grid, 2px ink outlines, hard zero-blur shadows, 16px/12px/pill geometry, Space Grotesk black display, and constant sticker fills in both registers. Its header progress rail keeps the 6px ink-framed strip and reveals the rainbow fill as the page scrolls.
-- **Progress rail:** both skins read the same continuous scroll position (0% at the top, 100% at the bottom, every value between). The fill is clipped from the left, so 1% shows a sliver and 99% leaves a sliver of track. Normal pages track the document; Moments and Explore track their inner feed through `[data-scroll-root]`.
-- **Tokens:** both skins are CSS custom properties in `apps/web/src/styles/globals.css`. Album's blocks are scoped to `[data-skin="album"]` and Terminal's structural overrides to `[data-skin="terminal"]`, so Album keeps its original tokens while Terminal remaps the brutalist utilities; the shared progress rail is the one intentional cross-skin change. The progress rail uses `--progress-track` and `--progress-fill`; the dialog renders from the registry in `apps/web/src/features/theme/skins.ts`; adding a skin means adding a token block and one registry entry.
+- **Garden:** a playful language garden. Pale sky paper (#eef8fc) with soft butter, mint, and sky radial washes over a 24px dot grid; white cards with 20px corners, 14px controls, pill labels, 1px blue-grey hairlines (#6792a1), and soft ambient shadows instead of hard offsets. Nunito Variable carries display, headings, and buttons while Space Grotesk keeps the prose and IBM Plex Mono keeps the metadata. Semantic values are sky action (#5db8e6), coral attention (#d95443), butter milestone/growth (#ffe08a), mint positive (#a9e8c9), lavender knowledge (#bdb7f4), pale-sky media (#9fdff5), and deep red destruction (#cf3f2f). The dark register is a night garden: #0b1a22 ground, #122833 cards, #eaf7f8 text, coral focus (#ff9a86), with text-bearing pastel panels tinted 22% into the card. The header progress rail is a 4px borderless strip with a sky→mint→butter→coral fill. The activity heatmap uses a Garden ramp — pale mint, sky, butter, and coral from quiet to busy days — with muted mint, sky, and gold equivalents in the dark register instead of Album's yellow scale.
+- **Progress rail:** all skins read the same continuous scroll position (0% at the top, 100% at the bottom, every value between). The fill is clipped from the left, so 1% shows a sliver and 99% leaves a sliver of track. Normal pages track the document; Moments and Explore track their inner feed through `[data-scroll-root]`.
+- **Tokens:** all skins are CSS custom properties in `apps/web/src/styles/globals.css`. Album's blocks are scoped to `[data-skin="album"]`, Terminal's structural overrides to `[data-skin="terminal"]`, and Garden's soft geometry to `[data-skin="garden"]`, so each skin keeps its own tokens while remapping the shared brutalist utilities. The progress rail uses `--progress-track` and `--progress-fill`; the dialog renders from the registry in `apps/web/src/features/theme/skins.ts`; adding a skin means adding a token block, one registry entry, and any skin-scoped structural overrides.
 
 ### Named Rules
-**The Skin Owns Its Mannerisms Rule.** Outline weight, radius, shadow, and display type are skin decisions, not global constants. Album's 2px ink outlines and constant stickers apply inside Album; Terminal's hairlines and register-mapped tone fills apply inside Terminal. Semantic jobs (action, attention, positive, knowledge, media, destruction) stay stable across both.
+**The Skin Owns Its Mannerisms Rule.** Outline weight, radius, shadow, and display type are skin decisions, not global constants. Album's 2px ink outlines and constant stickers apply inside Album; Terminal's hairlines and register-mapped tone fills apply inside Terminal; Garden's soft hairlines, pill geometry, and ambient shadows apply inside Garden. Semantic jobs (action, attention, positive, knowledge, media, destruction) stay stable across all three.
 
-**The One Contract Rule.** A new skin must consume the existing tokens and component classes rather than fork pages. If a skin needs a structural exception, scope it under that skin's selector so the other skin is untouched.
+**The One Contract Rule.** A new skin must consume the existing tokens and component classes rather than fork pages. If a skin needs a structural exception, scope it under that skin's selector so the other skins are untouched.
+
+**The Scoped Softness Rule.** Garden's radial ground washes and blurred ambient shadows are skin-local, not a loosening of Album or Terminal. Gradient and soft-depth rules that are forbidden in the other skins remain forbidden outside `[data-skin="garden"]`.
 
 ## Colors
 
-The palette below is the Album skin. Terminal reuses the same semantic jobs with its own values (lime primary, teal signal, green-tinted neutrals); see Skins.
+The palette below is the Album skin. Terminal reuses the same semantic jobs with its own values (lime primary, teal signal, green-tinted neutrals); Garden maps the jobs to sky (#5db8e6 action), coral (#d95443 attention), butter (#ffe08a milestone/growth), mint (#a9e8c9 positive), lavender (#bdb7f4 knowledge), pale sky (#9fdff5 media), and deep red (#cf3f2f destruction) on a pale sky ground with white cards and deep-ocean ink (#17313d). See Skins.
 
 A warm paper-and-ink base interrupted by five loud, saturated stickers and one reserved red — high contrast, high chroma, zero gray-tool neutrality.
 
@@ -267,15 +270,15 @@ A warm paper-and-ink base interrupted by five loud, saturated stickers and one r
 
 **The Words-Never-Off Rule.** Color never carries meaning alone. Every colored surface shows its word (or icon plus word) — a sticker, a label, a count, a tile title — so the system survives grayscale and color-blindness. A color with no word is a bug.
 
-**The Constant Sticker Rule (Album).** Within the Album skin, the five sticker fills plus `sticker-ink` and `sticker-ivory` are theme-invariant constants: in dark mode they keep their light values and their ink text. Only surfaces, neutrals, and the destructive register re-map. A "dark pink" sticker doesn't exist. Terminal deliberately breaks this rule: its tones are tinted by register (see Skins).
+**The Constant Sticker Rule (Album).** Within the Album skin, the five sticker fills plus `sticker-ink` and `sticker-ivory` are theme-invariant constants: in dark mode they keep their light values and their ink text. Only surfaces, neutrals, and the destructive register re-map. A "dark pink" sticker doesn't exist. Terminal and Garden deliberately break this rule: their tones are tinted by register (see Skins).
 
 ## Typography
 
-**Display Font:** Space Grotesk, self-hosted variable (`@fontsource-variable/space-grotesk`), with Aptos / Segoe UI / sans-serif fallbacks (Album; Terminal uses IBM Plex Mono for headings and buttons)
+**Display Font:** Space Grotesk, self-hosted variable (`@fontsource-variable/space-grotesk`), with Aptos / Segoe UI / sans-serif fallbacks (Album; Terminal uses IBM Plex Mono for headings and buttons; Garden uses Nunito Variable for display, headings, and buttons)
 **Body Font:** Space Grotesk (same family and stack)
 **Label/Mono Font:** IBM Plex Mono, self-hosted (`@fontsource/ibm-plex-mono`, 400 + 600), with Cascadia Mono / monospace fallbacks
 
-**Character:** One geometric grotesk carries the whole voice, from 0.625rem labels to 6rem statements, with mono reserved for metadata. Display sizes are set near-solid (0.9 line-height, −0.04 to −0.055em tracking) so statements read as nailed-on headlines; quiet descriptions relax to 1.625 leading at 14/16px. The pairing reads as label-maker tape next to a marker-pen headline.
+**Character:** One geometric grotesk carries the whole voice, from 0.625rem labels to 6rem statements, with mono reserved for metadata. Display sizes are set near-solid (0.9 line-height, −0.04 to −0.055em tracking) so statements read as nailed-on headlines; quiet descriptions relax to 1.625 leading at 14/16px. The pairing reads as label-maker tape next to a marker-pen headline. Garden swaps the display voice for Nunito's rounded forms while keeping the same hierarchy and mono metadata.
 
 *Recorded drift: the shipped webfont registers itself as "Space Grotesk Variable" while the stack requests "Space Grotesk", so the fallback chain currently paints instead of the self-hosted face. The family list above is the declared source of truth; the registration mismatch is left unrepaired.*
 
@@ -308,23 +311,24 @@ The shell is a sticky header with a scroll-progress underrule and a floating bot
 
 ## Elevation & Depth
 
-Depth is physical and printed, never atmospheric: hard offset shadows with zero blur, all in the ink color, so surfaces look stacked or glued rather than lit. There is no ambient shadow vocabulary — a shadow exists to state the object's rank (control → card → floating chrome → modal) and to respond to the pointer. Dark theme darkens the shadow to a near-black umber so the same stack reads on dark paper. The one soft shadow in the system is a 6px-blur drop under photographs floating on the dark stage, where a hard edge would fight the image.
+In Album and Terminal, depth is physical and printed, never atmospheric: hard offset shadows with zero blur, all in the ink color, so surfaces look stacked or glued rather than lit. There is no ambient shadow vocabulary there — a shadow exists to state the object's rank (control → card → floating chrome → modal) and to respond to the pointer. Dark theme darkens the shadow to a near-black umber so the same stack reads on dark paper. The one soft shadow in those skins is a 6px-blur drop under photographs floating on the dark stage, where a hard edge would fight the image. Garden is the sanctioned exception: it replaces the hard stack with low-opacity, blurred ambient shadows so its surfaces feel lit rather than glued.
 
 ### Shadow Vocabulary
 - **Hard small** (`box-shadow: 2px 2px 0 var(--hard-shadow)`): stickers, icon chips, small controls, badges, nav pills, queue position chips.
 - **Hard** (`box-shadow: 4px 4px 0 var(--hard-shadow)`): cards, sections, media wells, capture tiles, stat cards at rest.
 - **Hard large** (`6px 6px 0 var(--hard-shadow)`): the hover lift of 4px surfaces, the bottom nav pill, the login card, text-capture figures.
 - **Hard XL** (`8px 8px 0 color-mix(in oklab, var(--hard-shadow) 92%, transparent)`): dialogs and full-screen state cards only.
-- **Photo separation** (`0 1px 6px rgb(0 0 0 / 0.25)`): the single exception — photographs on the stage/ink wells only.
+- **Photo separation** (`0 1px 6px rgb(0 0 0 / 0.25)`): the single exception in Album and Terminal — photographs on the stage/ink wells only.
+- **Garden soft** (`0 6px 16px rgb(23 49 61 / 0.10)` at rest, `0 12px 28px` for hover, `0 20px 48px` for dialogs): Garden's ambient replacement for the hard stack. The dark register raises the black opacity so the same soft rank survives on the night ground.
 
 ### Named Rules
-**The Zero-Blur Rule.** Hard shadows have no blur radius and no opacity games in light theme. A soft, diffuse, or multi-layer shadow means the element has left the album; the only sanctioned blur is the 6px photo separation on the dark stage.
+**The Zero-Blur Rule.** In Album and Terminal, hard shadows have no blur radius and no opacity games in light theme. A soft, diffuse, or multi-layer shadow means the element has left the album; the only sanctioned blur is the 6px photo separation on the dark stage. Garden is exempt by design: its soft shadows belong to its lit-garden manner and stay scoped to `[data-skin="garden"]`.
 
-**The Lift-Then-Press Rule.** Interactive surfaces move physically: hover lifts the element −2px on both axes and steps the shadow up one size (4px→6px or 2px→4px); pressing translates +2px (small) or +4px (primary) and drops the shadow entirely, as if pressed into the paper. All of it collapses under `prefers-reduced-motion`.
+**The Lift-Then-Press Rule.** Interactive surfaces move physically: hover lifts the element −2px on both axes and steps the shadow up one size (4px→6px or 2px→4px); pressing translates +2px (small) or +4px (primary) and drops the shadow entirely, as if pressed into the paper. Garden keeps the motion but softens the shadow response. All of it collapses under `prefers-reduced-motion`.
 
 ## Shapes
 
-The form language is cut paper: generous 16px card corners, 12px control corners, 8px for small controls and mini chips, 6px for the tiniest cells (position numbers, heatmap squares), and full pills for anything that reads as a label, tab strip, or nav. Every surface carries a 2px ink outline — cards, buttons, inputs, stickers, chips, nav pills, dialogs, even the progress rail's edges. Dashed 2px ink borders mark provisional wells: empty states, drop zones, quiet notices sit on `bg-muted/40` with a dashed outline and centered icon chip.
+The form language is cut paper: generous 16px card corners, 12px control corners, 8px for small controls and mini chips, 6px for the tiniest cells (position numbers, heatmap squares), and full pills for anything that reads as a label, tab strip, or nav. Every surface carries a 2px ink outline — cards, buttons, inputs, stickers, chips, nav pills, dialogs, even the progress rail's edges. Dashed 2px ink borders mark provisional wells: empty states, drop zones, quiet notices sit on `bg-muted/40` with a dashed outline and centered icon chip. Garden softens the cut paper to 20px cards, 14px controls, 4–8px data cells, pill labels, and 1px blue-grey hairlines; its dashed wells keep the dashed rhythm in pastel.
 
 Ruled seams, not boxes, separate things: page statements and sections close with 2px ink `border-b`/`border-t` rules, lists divide on 2px ink (`divide-y-2`), and capture tiles sit on a 2px ink top rule with a rounded hover field beneath (a ruled seam on a rounded field — intentional, adjudicated benign). Term timelines hang off a 2px ink vertical rule with numbered yellow chips as markers. Selection is drawn as a ring (4px pink at 60% on cards, 2px on cells) plus a tint wash (pink 15% for selected, yellow 25% for a restored position); focus is a 4px ring at 50% on controls. The dark stage and ink wells frame photographs in white-on-black chrome at 35–70% white strokes and text.
 
@@ -366,25 +370,26 @@ Ruled seams, not boxes, separate things: page statements and sections close with
 - **Toasts:** top-center on mobile (76px offset under the header), bottom-right on desktop; ivory card, 2px ink, 12px radius, hard 4px shadow, bold title, muted description.
 - **Alerts & banners:** destructive notices are a 12px-radius box with a 2px red border and a 10% red wash; the offline banner is a full-width yellow mono strip under the header.
 - **Loading:** skeletons are pulsing muted-fill blocks; route-level suspense shows the signature **StickerLoader** — the mark on a bobbing yellow disc with a pink "Loading…" sticker. Empty states are dashed wells with a tone icon chip, a black heading, and a quiet sentence.
-- **Activity heatmap:** 4px cells hairline-ringed at 40% ink on an empty muted fill, five presence levels in the yellow ramp (30/55/80/100%); 24px minimum targets on coarse pointers, pink focus rings, and a mono "Less → More" legend. Recognition history renders as a trail of status stickers joined by mono arrows.
+- **Activity heatmap:** 4px cells hairline-ringed at 40% ink on an empty muted fill, five presence levels in the skin's ramp (Album sticker yellow at 30/55/80/100%; Terminal primary lime at 30/52/74/100%; Garden mint → sky → butter → coral); 24px minimum targets on coarse pointers, themed focus rings, and a mono "Less → More" legend. Recognition history renders as a trail of status stickers joined by mono arrows.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** ground every page on the cream paper with the 22px dot grid, and give content the standard padding rhythm (`px-4 py-8` → `md:px-8 md:py-16`, 1500px max).
-- **Do** outline every surface with a 2px ink border and rank it with a hard, zero-blur shadow (2px chips, 4px cards, 6px hover/nav, 8px dialogs).
-- **Do** keep the five accents on their fixed jobs (yellow action/active, pink attention/selection, lime positive, purple knowledge, cyan media) and pair every one with its word.
-- **Do** keep sticker fills constant across themes with ink text on top — the dark theme changes surfaces and neutrals, never the stickers.
-- **Do** open each route with exactly one display statement, a ≤58ch quiet description, actions, and a 2px ink closing rule.
+- **Do** ground Album on cream paper with the 22px dot grid, Terminal on its green-tinted paper with a 32px line grid, and Garden on pale sky with soft butter/mint washes over a 24px dot grid; give every route the standard padding rhythm (`px-4 py-8` → `md:px-8 md:py-16`, 1500px max).
+- **Do** give Album 2px ink outlines and hard zero-blur shadows, Terminal 1px hairlines and flat surfaces, and Garden 1px pastel hairlines with soft ambient shadows.
+- **Do** keep the five accents on their fixed jobs (action/active, attention/selection, positive, knowledge, media) and pair every one with its word; the hue values differ by skin but the jobs never do.
+- **Do** keep sticker fills constant across themes with ink text on top inside Album — its dark theme changes surfaces and neutrals, never the stickers.
+- **Do** open each route with exactly one display statement, a ≤58ch quiet description, actions, and a closing rule in the skin's line weight.
 - **Do** label metadata in IBM Plex Mono uppercase (10px/0.1em, 11px/0.16em for section counters) and PIN object labels as capsule stickers to card edges at −14px.
-- **Do** keep the scroll-progress rail as Album's header bottom edge in both themes — 6px with 2px ink borders, its rainbow fill revealing with scroll.
-- **Do** move interactive surfaces with the lift-then-press grammar and honor `prefers-reduced-motion` (Album; Terminal suppresses the translations).
-- **Do** keep both skins on the same semantic color jobs and component structure — switch skins through the Appearance dialog, never by forking a page.
+- **Do** keep Album's scroll-progress rail as a 6px ink-framed strip with a rainbow fill, Terminal's as a 2px lime line, and Garden's as a 4px borderless sky→mint→butter→coral strip.
+- **Do** move interactive surfaces with the lift-then-press grammar and honor `prefers-reduced-motion` (Album and Garden; Terminal suppresses the translations).
+- **Do** keep all three skins on the same semantic color jobs and component structure — switch skins through the Appearance dialog, never by forking a page.
+- **Do** keep Garden's radial ground washes and blurred shadows under `[data-skin="garden"]` so Album and Terminal never inherit its softness.
 
 ### Don't:
 - **Don't** place an eyebrow, kicker, or category pill above a page heading — pills label objects (card edges, sections), the display heading opens the page.
 - **Don't** add new accent hues or reassign an existing one's job; destruction is the only place deep red appears, and cyan/purple never mean "warning" or "error".
-- **Don't** soften the world with blurred/ambient shadows, glassy translucency, or gradients — the rainbow progress fill is the only gradient in the system.
-- **Don't** mute, tint, or re-map sticker fills in dark mode within Album; a washed-out sticker is a failed sticker. Terminal's register-tinted tones are the sanctioned exception.
+- **Don't** soften Album or Terminal with blurred/ambient shadows, glassy translucency, or gradients — the rainbow progress fill is the only gradient in those skins. Garden's pastel washes and soft shadows are the scoped exception.
+- **Don't** mute, tint, or re-map sticker fills in dark mode within Album; a washed-out sticker is a failed sticker. Terminal's and Garden's register-tinted tones are the sanctioned exceptions.
 - **Don't** run body text in mono, or stack more than one display-size statement on a screen; cards cap at headline scale (1.5rem) with 4xl only for statistic numerals.
 - **Don't** let a colored surface stand without its word, and never color-code recognition or status without the label riding along.

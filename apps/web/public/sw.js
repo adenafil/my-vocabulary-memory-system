@@ -8,9 +8,10 @@
 
 // Bumped from v1 after the skins migration: the old cached shell pointed at a
 // bundle whose header still used toggleTheme, so installed/PWA clients served
-// a stale "toggleTheme is not defined" app. Activation above deletes every
-// cache whose key is not this version's.
-const SHELL_CACHE = "wordkeep-shell-v2";
+// a stale "toggleTheme is not defined" app. Bumped to v3 with the Garden skin
+// so a cached shell cannot keep rejecting the new skin id before React paints.
+// Activation above deletes every cache whose key is not this version's.
+const SHELL_CACHE = "wordkeep-shell-v3";
 const SHARE_DB = "wordkeep-share";
 const SHARE_STORE = "pending";
 const SHARE_TEXT_DB = "wordkeep-share-text";

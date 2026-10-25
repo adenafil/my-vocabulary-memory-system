@@ -1,4 +1,4 @@
-export type SkinId = "terminal" | "album";
+export type SkinId = "terminal" | "album" | "garden";
 export type ThemeMode = "light" | "dark";
 
 export type SkinPalette = {
@@ -90,6 +90,35 @@ export const SKINS: readonly SkinDefinition[] = [
         accent: "#ffd43b",
         accentInk: "#1b1713",
         signal: "#ff8cb8",
+      },
+    },
+  },
+  {
+    id: "garden",
+    name: "Garden",
+    tagline: "A playful language garden",
+    description: "Soft sky, coral, butter, and mint. Rounded surfaces and gentle shadows for daily growth.",
+    mono: false,
+    palette: {
+      light: {
+        bg: "#eef8fc",
+        surface: "#ffffff",
+        line: "#6792a1",
+        text: "#17313d",
+        muted: "#5c7480",
+        accent: "#5db8e6",
+        accentInk: "#0d2a35",
+        signal: "#d95443",
+      },
+      dark: {
+        bg: "#0b1a22",
+        surface: "#122833",
+        line: "#527d8c",
+        text: "#eaf7f8",
+        muted: "#a9c6d0",
+        accent: "#7fd0f5",
+        accentInk: "#06222e",
+        signal: "#ff9a86",
       },
     },
   },

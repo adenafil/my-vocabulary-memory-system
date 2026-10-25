@@ -210,7 +210,7 @@ export function ActivityHeatmap({ buckets, days, rangeKey }: { buckets: StatsAct
       : <MonthYearGrid buckets={buckets} max={max} interaction={interaction} />}
     <div className="mt-3 flex items-center justify-end gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
       <span>Less</span>
-      {LEVEL_STYLES.map((style, level) => <span key={level} aria-hidden="true" className={`size-3 rounded-[4px] border border-ink/40 ${style}`} />)}
+      {LEVEL_STYLES.map((style, level) => <span key={level} aria-hidden="true" className={`activity-heatmap-swatch size-3 rounded-[4px] border border-ink/40 ${style}`} />)}
       <span>More</span>
     </div>
   </div>;
