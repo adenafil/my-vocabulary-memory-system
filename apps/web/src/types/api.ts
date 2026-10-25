@@ -348,8 +348,9 @@ export type ReviewProgress = {
   progressPercent: number;
   goalMet: boolean;
 };
+export type DefaultWorkspace = "sessions" | "inbox" | "terms" | "review" | "stats";
 export type UserPreferences = {
-  defaultWorkspace: "sessions" | "inbox";
+  defaultWorkspace: DefaultWorkspace;
   reviewDailyGoal: number;
 };
 

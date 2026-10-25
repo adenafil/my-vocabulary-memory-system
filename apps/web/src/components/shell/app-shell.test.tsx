@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { ThemeProvider } from "@/features/theme/theme-provider";
 import { api } from "@/lib/api-client";
+import type { DefaultWorkspace } from "@/types/api";
 import { AppShell } from "./app-shell";
 
 vi.mock("@/features/pwa/install-button", () => ({ InstallButton: () => null }));
@@ -27,8 +28,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderShell(path = "/inbox") {
-  vi.mocked(api).mockResolvedValue({ defaultWorkspace: "sessions" });
+function renderShell(path = "/inbox", defaultWorkspace: DefaultWorkspace = "sessions") {
+  vi.mocked(api).mockImplementation(async (_path, init) => {
+    const request = init?.body ? JSON.parse(String(init.body)) as { defaultWorkspace?: DefaultWorkspace } : undefined;
+    return { defaultWorkspace: request?.defaultWorkspace ?? defaultWorkspace, reviewDailyGoal: 60 } as never;
+  });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter([{
     Component: AppShell,
@@ -60,14 +64,24 @@ test("orders primary navigation and keeps the default-page toggle out of the bar
   expect(within(header).getByText("Your words, your pace.")).toBeInTheDocument();
 });
 
-test("keeps start-page and sign-out actions in the account menu", async () => {
+test("offers every workspace as a start page and saves the chosen one", async () => {
   vi.stubGlobal("ResizeObserver", MockResizeObserver);
   const header = renderShell("/inbox");
   const user = userEvent.setup();
 
   await user.click(within(header).getByRole("button", { name: "Account and preferences" }));
 
-  expect(await screen.findByRole("group", { name: "Start page" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Sessions" })).toHaveAttribute("aria-pressed", "true");
+  const group = await screen.findByRole("group", { name: "Start page" });
+  expect(within(group).getAllByRole("button").map(button => button.textContent)).toEqual(["Sessions", "Inbox", "Terms", "Review", "Stats"]);
+  expect(within(group).getByRole("button", { name: "Sessions" })).toHaveAttribute("aria-pressed", "true");
+
+  await user.click(within(group).getByRole("button", { name: "Stats" }));
+
+  await waitFor(() => expect(vi.mocked(api)).toHaveBeenCalledWith("/api/v1/me/preferences", {
+    method: "PATCH",
+    body: JSON.stringify({ defaultWorkspace: "stats" }),
+  }));
+  expect(within(group).getByRole("button", { name: "Stats" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(group).getByRole("button", { name: "Sessions" })).toHaveAttribute("aria-pressed", "false");
   expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
 });

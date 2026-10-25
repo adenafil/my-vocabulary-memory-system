@@ -16,19 +16,20 @@ import { ReviewCardsMenu } from "@/features/notifications/review-cards-menu";
 import { unsubscribeCurrentDevice } from "@/features/notifications/push-client";
 import { AppearanceDialog } from "@/features/theme/appearance-dialog";
 import { api } from "@/lib/api-client";
+import type { DefaultWorkspace, UserPreferences } from "@/types/api";
 import { ScrollProgress } from "./scroll-progress";
 
 export function AppShell() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const preferences = useQuery({ queryKey: ["preferences"], queryFn: () => api<{ defaultWorkspace: "sessions" | "inbox" }>("/api/v1/me/preferences") });
+  const preferences = useQuery({ queryKey: ["preferences"], queryFn: () => api<UserPreferences>("/api/v1/me/preferences") });
   const [helpOpen, setHelpOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const openHelp = useCallback(() => setHelpOpen(true), []);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
   useGlobalShortcuts({ helpOpen, onOpenHelp: openHelp, onCloseHelp: closeHelp });
-  const preferenceMutation = useMutation({ mutationFn: (defaultWorkspace: "sessions" | "inbox") => api<{ defaultWorkspace: "sessions" | "inbox" }>("/api/v1/me/preferences", { method: "PATCH", body: JSON.stringify({ defaultWorkspace }) }), onSuccess: data => queryClient.setQueryData(["preferences"], data) });
+  const preferenceMutation = useMutation({ mutationFn: (defaultWorkspace: DefaultWorkspace) => api<UserPreferences>("/api/v1/me/preferences", { method: "PATCH", body: JSON.stringify({ defaultWorkspace }) }), onSuccess: data => queryClient.setQueryData(["preferences"], data), onError: () => toast.error("Could not change the start page.") });
   const logoutMutation = useMutation({
     mutationFn: async () => {
       // Do this while the cookie still exists: review cards must not keep
@@ -44,11 +45,11 @@ export function AppShell() {
   });
 
   const destinations = [
-    { to: "/sessions", label: "Sessions", Icon: Stack },
-    { to: "/inbox", label: "Inbox", Icon: Tray },
-    { to: "/terms", label: "Terms", Icon: BookOpenText },
-    { to: "/review", label: "Review", Icon: Eye },
-    { to: "/stats", label: "Stats", Icon: ChartBar },
+    { workspace: "sessions", to: "/sessions", label: "Sessions", Icon: Stack },
+    { workspace: "inbox", to: "/inbox", label: "Inbox", Icon: Tray },
+    { workspace: "terms", to: "/terms", label: "Terms", Icon: BookOpenText },
+    { workspace: "review", to: "/review", label: "Review", Icon: Eye },
+    { workspace: "stats", to: "/stats", label: "Stats", Icon: ChartBar },
   ] as const;
   const isMomentRoute = pathname === "/moments" || pathname === "/explore";
   const defaultWorkspace = preferences.data?.defaultWorkspace ?? "sessions";
@@ -80,9 +81,9 @@ export function AppShell() {
               <div className="px-2 pb-2 pt-1">
                 <p className="text-xs font-semibold text-muted-foreground">Start page</p>
                 <div role="group" aria-label="Start page" className="mt-2 grid grid-cols-2 gap-1.5">
-                  {(["sessions", "inbox"] as const).map(option => {
-                    const active = defaultWorkspace === option;
-                    return <button key={option} type="button" aria-pressed={active} disabled={preferenceMutation.isPending} onClick={() => { if (!active) preferenceMutation.mutate(option); }} className={`flex min-h-9 items-center justify-center rounded-lg border px-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-60 ${active ? "border-transparent bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:bg-secondary"}`}>{option === "sessions" ? "Sessions" : "Inbox"}</button>;
+                  {destinations.map(destination => {
+                    const active = defaultWorkspace === destination.workspace;
+                    return <button key={destination.workspace} type="button" aria-pressed={active} disabled={preferenceMutation.isPending} onClick={() => { if (!active) preferenceMutation.mutate(destination.workspace); }} className={`flex min-h-9 items-center justify-center rounded-lg border px-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-60 ${active ? "border-transparent bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:bg-secondary"}`}>{destination.label}</button>;
                   })}
                 </div>
                 <p className="mt-2 text-xs leading-snug text-muted-foreground">The page opened when you visit Wordkeep.</p>

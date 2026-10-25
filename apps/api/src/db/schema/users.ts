@@ -1,6 +1,6 @@
 import { integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
-export const defaultWorkspaceValues = ["sessions", "inbox"] as const;
+export const defaultWorkspaceValues = ["sessions", "inbox", "terms", "review", "stats"] as const;
 export const defaultWorkspaceEnum = pgEnum("default_workspace", defaultWorkspaceValues);
 
 /** The standing daily review target. Starts at the pace that outruns a fresh collection's inflow. */
