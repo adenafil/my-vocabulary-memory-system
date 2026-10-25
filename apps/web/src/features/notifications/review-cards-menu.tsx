@@ -4,7 +4,6 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { TONE_BG, TONE_INK } from "@/lib/tones";
 import type { PushAvailability } from "./push-client";
 import { ReviewCardsSetupDialog } from "./review-cards-setup-dialog";
 import { SwitchRow } from "./review-cards-switch";
@@ -36,15 +35,15 @@ export function ReviewCardsMenu() {
   return <>
     <Popover open={menuOpen} onOpenChange={setMenuOpen}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon"
           aria-label={`Review cards: ${status.label}`}
           title={`Review cards — ${status.label}`}
-          className={`inline-flex min-h-7 items-center gap-1.5 rounded-full border-2 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] shadow-hard-sm transition-transform hover:-translate-y-0.5 active:translate-y-0 active:shadow-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 ${TONE_BG[status.tone]} ${TONE_INK[status.tone]}`}
+          className="app-action"
         >
-          <Bell weight="bold" className="size-3.5" aria-hidden />
-          Review cards · {status.label}
-        </button>
+          <Bell weight="bold" aria-hidden />
+        </Button>
       </PopoverTrigger>
       <PopoverContent align="end" collisionPadding={16} className="w-[min(340px,calc(100vw-2rem))]">
         <div className="flex items-start justify-between gap-3">

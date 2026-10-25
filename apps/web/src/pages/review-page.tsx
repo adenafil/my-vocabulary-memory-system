@@ -14,7 +14,6 @@ import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { createReview, createReviewSeed, getReviewProgress, nextReviewCandidate } from "@/features/reviews/review-api";
-import { ReviewCardsMenu } from "@/features/notifications/review-cards-menu";
 import { emptyToNull, formatDate } from "@/lib/utils";
 import type { Recognition, ReviewNextResponse, ReviewRecognitionFilter, ReviewUnavailableReason } from "@/types/api";
 
@@ -161,16 +160,13 @@ export function ReviewPage() {
     <section className="border-b-2 border-ink pb-8">
       <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em]">Meet an old friend.</h1>
       <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Guess the meaning before revealing the answer. Each term appears once per review session, and a saved review rests it for 72 hours.</p>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex flex-wrap items-center gap-2" aria-label="Review progress">
-          {progress.data && <>
-            <Sticker tone={progress.data.goalMet ? "lime" : "yellow"}>{progress.data.today.toLocaleString()} / {progress.data.goal.toLocaleString()} today</Sticker>
-            <Sticker tone="cyan">{progress.data.eligible.toLocaleString()} waiting</Sticker>
-            <Sticker tone="purple">{progress.data.neverReviewed.toLocaleString()} never reviewed</Sticker>
-            <Link to="/stats" className="self-center font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground underline decoration-2 underline-offset-4 hover:text-foreground">Review health</Link>
-          </>}
-        </div>
-        <ReviewCardsMenu />
+      <div className="mt-4 flex flex-wrap items-center gap-2" aria-label="Review progress">
+        {progress.data && <>
+          <Sticker tone={progress.data.goalMet ? "lime" : "yellow"}>{progress.data.today.toLocaleString()} / {progress.data.goal.toLocaleString()} today</Sticker>
+          <Sticker tone="cyan">{progress.data.eligible.toLocaleString()} waiting</Sticker>
+          <Sticker tone="purple">{progress.data.neverReviewed.toLocaleString()} never reviewed</Sticker>
+          <Link to="/stats" className="self-center font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground underline decoration-2 underline-offset-4 hover:text-foreground">Review health</Link>
+        </>}
       </div>
       <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Filter by latest recognition">
         {filterOptions.map(value => <Button key={value} variant={!selected.includes(value) ? "secondary" : value === "unknown" ? "destructive" : value === "familiar" ? "cyan" : value === "known" ? "lime" : "default"} size="sm" onClick={() => toggle(value)} aria-pressed={selected.includes(value)}>{value}</Button>)}

@@ -1,9 +1,10 @@
-import { BookOpenText, ChartBar, Eye, Palette, Question, SignOut, Stack, Tray } from "@phosphor-icons/react";
+import { BookOpenText, ChartBar, Eye, Palette, Question, SignOut, Stack, Tray, UserCircle } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { WordsparkMark } from "@/components/brand/wordspark";
 import { InstallButton } from "@/features/pwa/install-button";
 import { OfflineBanner } from "@/features/pwa/offline-banner";
@@ -11,22 +12,11 @@ import { ShortcutHelpDialog } from "@/features/shortcuts/shortcut-help-dialog";
 import { useGlobalShortcuts } from "@/features/shortcuts/use-global-shortcuts";
 import { VoicePicker } from "@/features/speech/voice-picker";
 import { logout } from "@/features/auth/auth";
+import { ReviewCardsMenu } from "@/features/notifications/review-cards-menu";
 import { unsubscribeCurrentDevice } from "@/features/notifications/push-client";
 import { AppearanceDialog } from "@/features/theme/appearance-dialog";
 import { api } from "@/lib/api-client";
 import { ScrollProgress } from "./scroll-progress";
-
-function sectionLabel(pathname: string) {
-  if (pathname.startsWith("/sessions")) return "Sessions";
-  if (pathname.startsWith("/inbox")) return "Inbox";
-  if (pathname.startsWith("/moments") || pathname.startsWith("/explore")) return "Moments";
-  if (pathname.startsWith("/terms")) return "Terms";
-  if (pathname.startsWith("/stats")) return "Stats";
-  if (pathname.startsWith("/review")) return "Review";
-  if (pathname.startsWith("/captures")) return "Capture";
-  if (pathname.startsWith("/share")) return "Share";
-  return "Archive";
-}
 
 export function AppShell() {
   const { pathname } = useLocation();
@@ -61,30 +51,47 @@ export function AppShell() {
     { to: "/stats", label: "Stats", Icon: ChartBar },
   ] as const;
   const isMomentRoute = pathname === "/moments" || pathname === "/explore";
+  const defaultWorkspace = preferences.data?.defaultWorkspace ?? "sessions";
   const bottomNav = <div className="app-bottom-nav grid grid-cols-5 gap-1 rounded-[22px] border-2 border-ink bg-card p-1.5 shadow-hard-lg">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} aria-label={destination.label} title={destination.label} className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-0.5 py-1 transition-transform ${isActive ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-transparent text-muted-foreground hover:bg-secondary"}`}>{({ isActive }) => <><destination.Icon size={22} weight={isActive ? "fill" : "bold"} aria-hidden /><span className="text-[9px] font-black uppercase leading-none tracking-wider">{destination.label}</span></>}</NavLink>)}</div>;
   return <div className={`paper-grid w-full min-w-0 overflow-x-clip ${isMomentRoute ? "flex h-dvh flex-col overflow-hidden" : "min-h-dvh"}`}>
-    <header className={`app-header sticky top-0 z-30 w-full bg-background ${isMomentRoute ? "hidden md:block" : ""}`}>
-      <div className="relative flex h-16 items-center justify-between gap-2 px-3 sm:px-4 md:h-[70px] md:px-8">
-        <Link to="/" className="group flex min-w-0 items-center gap-2.5" aria-label="Wordkeep home">
-          <span className="app-mark grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-ink bg-ink shadow-hard-sm transition-transform group-active:scale-95">
-            <WordsparkMark className="size-full text-primary" />
+    <header className={`app-header sticky top-0 z-30 w-full border-b border-border bg-background ${isMomentRoute ? "hidden md:block" : ""}`}>
+      <div className="mx-auto flex h-14 w-full max-w-[1500px] items-center gap-2 px-4 sm:px-6 md:h-16 md:gap-3 md:px-8">
+        <Link to="/" className="group flex min-w-0 shrink-0 items-center gap-2.5" aria-label="Wordkeep home">
+          <span className="app-mark grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl border border-ink bg-ink transition-transform group-active:scale-95 md:size-10">
+            <WordsparkMark className="size-full" />
           </span>
-          <span className="hidden min-w-0 flex-col leading-none min-[360px]:flex">
-            <span className="wordmark truncate text-base font-black tracking-[-0.03em] md:text-lg">Wordkeep</span>
-            <span className="section-chip mt-1 inline-flex w-fit items-center gap-1.5 rounded-full border-2 border-sticker-ink bg-sticker-lime px-2 py-px font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-sticker-ink shadow-hard-sm">
-              <span aria-hidden className="size-1.5 rounded-full bg-sticker-ink" />
-              {sectionLabel(pathname)}
-            </span>
+          <span className="hidden min-w-0 flex-col leading-none min-[380px]:flex">
+            <span className="wordmark truncate text-[17px] font-black tracking-[-0.03em] md:text-lg">Wordkeep</span>
+            <span className="mt-1 hidden truncate text-[11px] font-medium leading-none text-muted-foreground lg:block">Your words, your pace.</span>
           </span>
         </Link>
-        <nav aria-label="Workspace" className="app-nav absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 rounded-full border-2 border-ink bg-card p-1 shadow-hard-sm md:flex">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} className={({ isActive }) => `flex min-h-9 items-center rounded-full border-2 px-3 py-1.5 text-xs font-black uppercase tracking-wider ${isActive ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-transparent hover:bg-secondary"}`}>{destination.label}</NavLink>)}</nav>
-        <div className="flex items-center gap-1 sm:gap-2">
-          <button type="button" className="mr-1 hidden font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground lg:inline" onClick={() => preferenceMutation.mutate(preferences.data?.defaultWorkspace === "inbox" ? "sessions" : "inbox")} title="Change the page opened after login">Default: {preferences.data?.defaultWorkspace ?? "sessions"}</button>
+        <nav aria-label="Workspace" className="app-nav ml-auto hidden items-center gap-0.5 md:flex">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} className={({ isActive }) => `flex h-9 items-center rounded-lg px-2 font-heading text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 lg:px-3 lg:text-sm ${isActive ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground"}`}>{destination.label}</NavLink>)}</nav>
+        <div className="ml-auto flex items-center gap-0.5 sm:gap-1 md:ml-0">
           <VoicePicker />
-          <Button variant="secondary" size="icon" className="app-action" onClick={openHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Question weight="bold" /></Button>
+          <Button variant="ghost" size="icon" className="app-action hidden md:inline-flex" onClick={openHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Question weight="bold" /></Button>
+          <Button variant="ghost" size="icon" className="app-action" onClick={() => setAppearanceOpen(true)} aria-label="Appearance" title="Appearance"><Palette weight="bold" /></Button>
           <InstallButton />
-          <Button variant="secondary" size="icon" className="app-action" onClick={() => setAppearanceOpen(true)} aria-label="Appearance" title="Appearance"><Palette weight="bold" /></Button>
-          <Button variant="pink" size="icon" className="app-action app-action-danger" onClick={() => logoutMutation.mutate()} disabled={logoutMutation.isPending} aria-label="Log out" title="Log out"><SignOut weight="bold" /></Button>
+          <ReviewCardsMenu />
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="ghost" size="icon" className="app-action" aria-label="Account and preferences" title="Account and preferences"><UserCircle weight="bold" /></Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-[min(17rem,calc(100vw-2rem))] p-2">
+              <div className="px-2 pb-2 pt-1">
+                <p className="text-xs font-semibold text-muted-foreground">Start page</p>
+                <div role="group" aria-label="Start page" className="mt-2 grid grid-cols-2 gap-1.5">
+                  {(["sessions", "inbox"] as const).map(option => {
+                    const active = defaultWorkspace === option;
+                    return <button key={option} type="button" aria-pressed={active} disabled={preferenceMutation.isPending} onClick={() => { if (!active) preferenceMutation.mutate(option); }} className={`flex min-h-9 items-center justify-center rounded-lg border px-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-60 ${active ? "border-transparent bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:bg-secondary"}`}>{option === "sessions" ? "Sessions" : "Inbox"}</button>;
+                  })}
+                </div>
+                <p className="mt-2 text-xs leading-snug text-muted-foreground">The page opened when you visit Wordkeep.</p>
+              </div>
+              <div className="border-t border-border pt-1">
+                <button type="button" onClick={() => logoutMutation.mutate()} disabled={logoutMutation.isPending} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-60"><SignOut weight="bold" aria-hidden className="size-4 shrink-0" />{logoutMutation.isPending ? "Signing out…" : "Log out"}</button>
+              </div>
+            </PopoverContent>
+          </Popover>
         </div>
       </div>
       <ScrollProgress />

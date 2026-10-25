@@ -49,7 +49,7 @@ export function VoicePicker() {
 
   return <Popover>
     <PopoverTrigger asChild>
-      <Button variant="secondary" size="icon" className="app-action" aria-label="Pronunciation voice" title="Pronunciation voice"><SpeakerHigh weight="bold" /></Button>
+      <Button variant="ghost" size="icon" className="app-action" aria-label="Pronunciation voice" title="Pronunciation voice"><SpeakerHigh weight="bold" /></Button>
     </PopoverTrigger>
     <PopoverContent align="end" className="flex max-h-[min(var(--radix-popover-content-available-height,70dvh),70dvh)] flex-col overflow-hidden p-0">
       <div className="shrink-0 px-4 pb-3 pt-4">

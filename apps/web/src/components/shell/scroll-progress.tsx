@@ -132,7 +132,7 @@ export function ScrollProgress() {
   }, [pathname]);
 
   return (
-    <div ref={bar} aria-hidden="true" data-scroll-progress="true" className="scroll-progress h-1.5 w-full border-y-2 border-ink">
+    <div ref={bar} aria-hidden="true" data-scroll-progress="true" className="scroll-progress h-0.5 w-full">
       <span className="scroll-progress-fill" />
     </div>
   );

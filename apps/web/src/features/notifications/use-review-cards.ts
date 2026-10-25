@@ -161,7 +161,7 @@ export function useReviewCards() {
   const repairedKey = useRef<string | null>(null);
 
   // A server key rotation invalidates this device's endpoint. Repair it once per
-  // key, silently, while the owner is already looking at review.
+  // key, silently, the first time the header menu checks in.
   useEffect(() => {
     if (!state?.supported || !state.settings.enabled || !state.vapidPublicKey) return;
     if (repairedKey.current === state.vapidPublicKey) return;

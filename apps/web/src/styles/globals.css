@@ -524,9 +524,9 @@
 }
 
 * { border-color: var(--border); }
-html { background: var(--background); color: var(--foreground); font-family: var(--font-sans); caret-color: var(--ring); scroll-padding-bottom: calc(128px + env(safe-area-inset-bottom)); scroll-padding-top: 74px; }
+html { background: var(--background); color: var(--foreground); font-family: var(--font-sans); caret-color: var(--ring); scroll-padding-bottom: calc(128px + env(safe-area-inset-bottom)); scroll-padding-top: calc(68px + env(safe-area-inset-top)); }
 @media (min-width: 768px) {
-  html { scroll-padding-bottom: 0; scroll-padding-top: 80px; }
+  html { scroll-padding-bottom: 0; scroll-padding-top: calc(76px + env(safe-area-inset-top)); }
 }
 body { margin: 0; min-width: 320px; min-height: 100dvh; background: var(--background); }
 button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
@@ -564,6 +564,36 @@ button:disabled { cursor: not-allowed; }
 .rounded-frame { border-radius: var(--radius-frame); }
 .rounded-chip { border-radius: var(--radius-chip); }
 .rainbow-strip { background: var(--rainbow); }
+
+/*
+ * Header chrome. The mark carries the app-icon bloom on the ink tile, while
+ * utility actions stay quiet until hover so the navigation keeps the weight.
+ */
+.app-header { padding-top: env(safe-area-inset-top); }
+.app-mark { color: var(--spark-bloom, var(--primary)); }
+.app-action {
+  width: 2.75rem;
+  height: 2.75rem;
+  min-height: 2.75rem;
+  border-color: transparent;
+  border-radius: 10px;
+  background-color: transparent;
+  color: var(--foreground);
+  box-shadow: none;
+}
+.app-action:hover {
+  border-color: transparent;
+  background-color: var(--secondary);
+  color: var(--foreground);
+}
+.app-action:disabled { opacity: 0.45; }
+.app-action svg { width: 1.125rem; height: 1.125rem; }
+.app-action-danger { color: var(--destructive); }
+.app-action-danger:hover { background-color: color-mix(in oklab, var(--destructive) 10%, transparent); color: var(--destructive); }
+@media (min-width: 768px) {
+  .app-action { width: 2.25rem; height: 2.25rem; min-height: 2.25rem; }
+}
+[data-skin="terminal"] .app-action { border-radius: 2px; }
 
 /*
  * Session cards carry a paper register in Editorial, so the decorative capture
@@ -811,46 +841,12 @@ button:disabled { cursor: not-allowed; }
   background-color: var(--background);
 }
 [data-skin="editorial"] .app-mark { border-radius: 12px; border-color: var(--border); box-shadow: none; }
-[data-skin="editorial"] .section-chip {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  color: var(--muted-foreground);
-  font-size: 9px;
-  letter-spacing: 0.16em;
-}
-[data-skin="editorial"] .section-chip [aria-hidden] { background-color: var(--primary); }
-[data-skin="editorial"] .app-nav {
-  border-color: var(--border);
-  background-color: var(--card);
-  box-shadow: none;
-}
-[data-skin="editorial"] .app-nav a {
-  border-color: transparent;
-  border-radius: 999px;
-  color: var(--muted-foreground);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-}
-[data-skin="editorial"] .app-nav a:hover { background-color: color-mix(in oklab, var(--foreground) 5%, transparent); }
+[data-skin="editorial"] .app-nav a { color: var(--muted-foreground); }
+[data-skin="editorial"] .app-nav a:hover { background-color: color-mix(in oklab, var(--foreground) 5%, transparent); color: var(--foreground); }
 [data-skin="editorial"] .app-nav a[aria-current="page"] {
-  border-color: transparent;
   background-color: color-mix(in oklab, var(--primary) 11%, transparent);
   color: var(--signal);
-  box-shadow: none;
 }
-[data-skin="editorial"] .app-action {
-  border-radius: 999px;
-  border-color: var(--border);
-  background-color: var(--card);
-  color: var(--foreground);
-  box-shadow: none;
-}
-[data-skin="editorial"] .app-action:hover { background-color: var(--secondary); }
-[data-skin="editorial"] .app-action-danger { color: var(--destructive); }
 [data-skin="editorial"] .app-bottom-nav {
   border-color: var(--border);
   border-radius: 18px;
@@ -1044,45 +1040,15 @@ button:disabled { cursor: not-allowed; }
 [data-skin="studio"] [class*="hover:-translate"]:hover { translate: none; transform: none; }
 [data-skin="studio"] [class*="active:translate"]:active { translate: none; transform: none; }
 
-/* Shell: a paper bar, white control pills, and one sage active capsule. */
+/* Shell: a paper bar, a dark brand tile, and one sage active slot. */
 [data-skin="studio"] .app-header { border-bottom: 1px solid var(--border); background-color: var(--background); }
-[data-skin="studio"] .app-mark { border-radius: 14px; border-color: var(--border); background-color: var(--card); box-shadow: none; }
-[data-skin="studio"] .section-chip {
-  border-color: transparent;
-  background-color: var(--soft-accent);
-  color: var(--soft-accent-ink);
-  letter-spacing: 0.12em;
-  box-shadow: none;
-}
-[data-skin="studio"] .section-chip [aria-hidden] { background-color: var(--primary); }
-[data-skin="studio"] .app-nav {
-  border-color: var(--border);
-  background-color: var(--card);
-  box-shadow: var(--plate-shadow-sm);
-}
-[data-skin="studio"] .app-nav a {
-  border-color: transparent;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  text-transform: none;
-}
+[data-skin="studio"] .app-mark { border-radius: 12px; border-color: transparent; background-color: var(--ink); box-shadow: none; }
+[data-skin="studio"] .app-nav a { color: var(--muted-foreground); }
 [data-skin="studio"] .app-nav a:hover { background-color: var(--secondary); color: var(--foreground); }
 [data-skin="studio"] .app-nav a[aria-current="page"] {
-  border-color: transparent;
   background-color: var(--soft-accent);
   color: var(--soft-accent-ink);
-  box-shadow: none;
 }
-[data-skin="studio"] .app-action {
-  border-color: var(--border);
-  background-color: var(--card);
-  color: var(--foreground);
-  box-shadow: none;
-}
-[data-skin="studio"] .app-action:hover { background-color: var(--secondary); }
-[data-skin="studio"] .app-action-danger { border-color: var(--border); background-color: var(--card); color: var(--destructive); }
 [data-skin="studio"] .app-bottom-nav {
   border-color: var(--border);
   background-color: var(--card);
@@ -1193,16 +1159,16 @@ button:disabled { cursor: not-allowed; }
 
 /* Night register: status panels become tinted paper, never neon blocks.
    Components with their own Studio treatment (session cards, stat tiles, the
-   section chip, the loader label, app actions) are exempt from the tint and
-   from the ink remap below. */
-[data-skin="studio"].dark .bg-sticker-yellow.text-sticker-ink:not(.session-card):not(.activity-total):not(.section-chip):not(.sticker-loader-label):not(.app-action) { background-color: color-mix(in oklab, var(--sticker-yellow) 18%, var(--card)); }
-[data-skin="studio"].dark .bg-sticker-pink.text-sticker-ink:not(.session-card):not(.activity-total):not(.section-chip):not(.sticker-loader-label):not(.app-action) { background-color: color-mix(in oklab, var(--sticker-pink) 18%, var(--card)); }
-[data-skin="studio"].dark .bg-sticker-lime.text-sticker-ink:not(.session-card):not(.activity-total):not(.section-chip):not(.sticker-loader-label):not(.app-action) { background-color: color-mix(in oklab, var(--sticker-lime) 18%, var(--card)); }
-[data-skin="studio"].dark .bg-sticker-purple.text-sticker-ink:not(.session-card):not(.activity-total):not(.section-chip):not(.sticker-loader-label):not(.app-action) { background-color: color-mix(in oklab, var(--sticker-purple) 18%, var(--card)); }
-[data-skin="studio"].dark .bg-sticker-cyan.text-sticker-ink:not(.session-card):not(.activity-total):not(.section-chip):not(.sticker-loader-label):not(.app-action) { background-color: color-mix(in oklab, var(--sticker-cyan) 18%, var(--card)); }
+   loader label, app actions) are exempt from the tint and from the ink remap
+   below. */
+[data-skin="studio"].dark .bg-sticker-yellow.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) { background-color: color-mix(in oklab, var(--sticker-yellow) 18%, var(--card)); }
+[data-skin="studio"].dark .bg-sticker-pink.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) { background-color: color-mix(in oklab, var(--sticker-pink) 18%, var(--card)); }
+[data-skin="studio"].dark .bg-sticker-lime.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) { background-color: color-mix(in oklab, var(--sticker-lime) 18%, var(--card)); }
+[data-skin="studio"].dark .bg-sticker-purple.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) { background-color: color-mix(in oklab, var(--sticker-purple) 18%, var(--card)); }
+[data-skin="studio"].dark .bg-sticker-cyan.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) { background-color: color-mix(in oklab, var(--sticker-cyan) 18%, var(--card)); }
 [data-skin="studio"].dark .bg-sticker-yellow\/50 { background-color: color-mix(in oklab, var(--sticker-yellow) 24%, var(--card)); }
-[data-skin="studio"].dark .text-sticker-ink:not(.bg-primary):not(.bg-sticker-ivory):not(.app-action):not(.session-card):not(.activity-total):not(.section-chip):not(.sticker-loader-label) { color: var(--foreground); }
-[data-skin="studio"].dark .border-sticker-ink:not(.bg-primary):not(.bg-sticker-ivory):not(.app-action):not(.session-card):not(.activity-total):not(.section-chip):not(.sticker-loader-label) { border-color: color-mix(in oklab, var(--foreground) 25%, transparent); }
+[data-skin="studio"].dark .text-sticker-ink:not(.bg-primary):not(.bg-sticker-ivory):not(.app-action):not(.session-card):not(.activity-total):not(.sticker-loader-label) { color: var(--foreground); }
+[data-skin="studio"].dark .border-sticker-ink:not(.bg-primary):not(.bg-sticker-ivory):not(.app-action):not(.session-card):not(.activity-total):not(.sticker-loader-label) { border-color: color-mix(in oklab, var(--foreground) 25%, transparent); }
 [data-skin="studio"].dark .bg-sticker-ink { background-color: var(--foreground); }
 
 /* Quiet details: flat ground, clay rail, sage selection, a breathing loader. */
