@@ -796,8 +796,26 @@ button:disabled { cursor: not-allowed; }
 /*
  * Header chrome. The mark carries the app-icon bloom on the ink tile, while
  * utility actions stay quiet until hover so the navigation keeps the weight.
+ * The header also slides out of the way while reading downwards; the transform
+ * (never opacity) is what makes it feel scrolled away rather than faded.
  */
-.app-header { padding-top: env(safe-area-inset-top); }
+.app-header {
+  padding-top: env(safe-area-inset-top);
+  transition: transform 200ms ease-out;
+}
+.app-header[data-hidden="true"] { transform: translateY(-100%); }
+.app-header:focus-within,
+.app-header:has([data-state="open"]) { transform: translateY(0); }
+
+/*
+ * The mobile workspace pill leaves in the opposite direction, so the reading
+ * area opens from both edges as the page is scrolled down.
+ */
+.app-bottom-bar { transition: transform 200ms ease-out; }
+.app-bottom-bar[data-hidden="true"] {
+  transform: translateY(calc(100% + 24px + env(safe-area-inset-bottom)));
+}
+.app-bottom-bar:focus-within { transform: translateY(0); }
 .app-mark { color: var(--spark-bloom, var(--primary)); }
 .app-action {
   width: 2.75rem;

@@ -197,12 +197,12 @@ export function ReviewPage() {
                 : imageUrl ? <div className="border-b-2 border-ink bg-muted">
                   <button type="button" aria-label="Open image viewer" className="group relative grid w-full cursor-zoom-in place-items-center overflow-hidden bg-muted" onClick={() => setViewerOpen(true)}>
                     <img src={imageUrl} alt={imageAlt} className="max-h-[70vh] w-full object-contain" />
-                    <Sticker tone="yellow" className="pointer-events-none absolute bottom-3 right-3 transition-opacity max-sm:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100"><MagnifyingGlassPlus size={14} weight="bold" /> Tap to zoom</Sticker>
+                    <Sticker tone="yellow" className="pointer-events-none absolute bottom-3 right-3 transition-opacity opacity-0 max-sm:opacity-100 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100"><MagnifyingGlassPlus size={14} weight="bold" /> Tap to zoom</Sticker>
                   </button>
                 </div> : <div className="grid aspect-[16/10] place-items-center bg-muted text-muted-foreground">No image</div>}
               <div className="space-y-4 p-5">
                 {item.encounter.surfaceForm && <div className="flex min-w-0 flex-wrap items-center gap-2"><p className="min-w-0 break-words text-lg font-black">“{item.encounter.surfaceForm}”</p><PronounceButton text={item.encounter.surfaceForm} /></div>}
-                {item.encounter.capture.contextText && <p className="border-l-2 border-ink pl-3 text-sm italic text-muted-foreground">{item.encounter.capture.contextText}</p>}
+                {item.encounter.capture.contextText && <div className="flex min-w-0 items-start gap-2"><p className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground">{item.encounter.capture.contextText}</p><PronounceButton text={item.encounter.capture.contextText} label="Play context sentence" className="shrink-0" /></div>}
                 {revealed
                   ? <div className="space-y-3 rounded-xl border-2 border-ink bg-sticker-ivory p-4 text-sticker-ink"><div><Sticker tone="purple">Meaning in this context</Sticker><p className="mt-3 text-sm leading-relaxed">{item.encounter.meaningInContext || "No contextual meaning was recorded."}</p></div>{item.encounter.note?.trim() && <div className="border-t-2 border-sticker-ink/20 pt-3"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-current/70">Encounter note</p><p className="mt-1 text-sm leading-relaxed text-current/80">{item.encounter.note}</p></div>}<p className="font-mono text-[10px] uppercase tracking-wider text-current/60">First encountered {formatDate(item.encounter.createdAt, { dateStyle: "medium" })}</p></div>
                   : <Button variant="secondary" className="w-full sm:w-auto" onClick={() => setRevealed(true)}><Eye /> Reveal answer</Button>}

@@ -18,9 +18,12 @@ import { AppearanceDialog } from "@/features/theme/appearance-dialog";
 import { api } from "@/lib/api-client";
 import type { DefaultWorkspace, UserPreferences } from "@/types/api";
 import { ScrollProgress } from "./scroll-progress";
+import { useAutoHideChrome } from "./use-auto-hide-chrome";
 
 export function AppShell() {
   const { pathname } = useLocation();
+  const isMomentRoute = pathname === "/moments" || pathname === "/explore";
+  const chromeHidden = useAutoHideChrome(!isMomentRoute);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const preferences = useQuery({ queryKey: ["preferences"], queryFn: () => api<UserPreferences>("/api/v1/me/preferences") });
@@ -51,11 +54,10 @@ export function AppShell() {
     { workspace: "review", to: "/review", label: "Review", Icon: Eye },
     { workspace: "stats", to: "/stats", label: "Stats", Icon: ChartBar },
   ] as const;
-  const isMomentRoute = pathname === "/moments" || pathname === "/explore";
   const defaultWorkspace = preferences.data?.defaultWorkspace ?? "sessions";
   const bottomNav = <div className="app-bottom-nav grid grid-cols-5 gap-1 rounded-[22px] border-2 border-ink bg-card p-1.5 shadow-hard-lg">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} aria-label={destination.label} title={destination.label} className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-0.5 py-1 transition-transform ${isActive ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-transparent text-muted-foreground hover:bg-secondary"}`}>{({ isActive }) => <><destination.Icon size={22} weight={isActive ? "fill" : "bold"} aria-hidden /><span className="text-[9px] font-black uppercase leading-none tracking-wider">{destination.label}</span></>}</NavLink>)}</div>;
   return <div className={`paper-grid w-full min-w-0 overflow-x-clip ${isMomentRoute ? "flex h-dvh flex-col overflow-hidden" : "min-h-dvh"}`}>
-    <header className={`app-header sticky top-0 z-30 w-full border-b border-border bg-background ${isMomentRoute ? "hidden md:block" : ""}`}>
+    <header data-hidden={chromeHidden} className={`app-header sticky top-0 z-30 w-full border-b border-border bg-background ${isMomentRoute ? "hidden md:block" : ""}`}>
       <div className="mx-auto flex h-14 w-full max-w-[1500px] items-center gap-2 px-4 sm:px-6 md:h-16 md:gap-3 md:px-8">
         <Link to="/" className="group flex min-w-0 shrink-0 items-center gap-2.5" aria-label="Wordkeep home">
           <span className="app-mark grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl border border-ink bg-ink transition-transform group-active:scale-95 md:size-10">
@@ -101,7 +103,7 @@ export function AppShell() {
     <div className={isMomentRoute ? "min-h-0 min-w-0 flex-1 overflow-hidden" : "pb-[calc(120px_+_env(safe-area-inset-bottom))] md:pb-0"}>
       <Outlet />
     </div>
-    <nav aria-label="Workspace" className={`${isMomentRoute ? "relative shrink-0 px-3 pt-2 pb-[calc(12px_+_env(safe-area-inset-bottom))]" : "fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-30"} md:hidden`}>{bottomNav}</nav>
+    <nav aria-label="Workspace" data-hidden={chromeHidden} className={`${isMomentRoute ? "relative shrink-0 px-3 pt-2 pb-[calc(12px_+_env(safe-area-inset-bottom))]" : "app-bottom-bar fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-30"} md:hidden`}>{bottomNav}</nav>
     <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
     <AppearanceDialog open={appearanceOpen} onOpenChange={setAppearanceOpen} />
   </div>;

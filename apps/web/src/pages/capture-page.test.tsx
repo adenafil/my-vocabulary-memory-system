@@ -732,6 +732,17 @@ describe("capture page share text", () => {
 });
 
 describe("capture page save bar", () => {
+  test("stays hidden until the capture has unsaved details", async () => {
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByText("What happened here?");
+    expect(screen.queryByRole("button", { name: "Save details" })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText("The sentence or surrounding dialogue"), { target: { value: "A new context" } });
+    expect(await screen.findByRole("button", { name: "Save details" })).toBeInTheDocument();
+  });
+
   test("preserves the original encounter instant when another field changes", async () => {
     setupMocks();
     const encounteredAt = "2026-11-01T06:30:45.789Z";
@@ -748,7 +759,7 @@ describe("capture page save bar", () => {
 
     const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
     fireEvent.change(context, { target: { value: "A new context" } });
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save details" }));
 
     await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith(
       "cap-inbox-2",
@@ -765,7 +776,7 @@ describe("capture page save bar", () => {
 
     await screen.findByText("What happened here?");
     fireEvent.change(screen.getByPlaceholderText("The sentence or surrounding dialogue"), { target: { value: "A new context" } });
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save details" }));
 
     expect(await screen.findByText("Saving…")).toBeInTheDocument();
 
@@ -781,9 +792,25 @@ describe("capture page save bar", () => {
 
     await screen.findByText("What happened here?");
     fireEvent.change(screen.getByPlaceholderText("The sentence or surrounding dialogue"), { target: { value: "A new context" } });
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save details" }));
 
     expect(await screen.findByText("Save failed — try again")).toBeInTheDocument();
+  });
+
+  test("keeps a curated failure out of the details save bar", async () => {
+    setupMocks();
+    mockedUpdate.mockRejectedValueOnce(new Error("Network error"));
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+
+    await screen.findByText("What happened here?");
+    fireEvent.change(screen.getByPlaceholderText("The sentence or surrounding dialogue"), { target: { value: "A new context" } });
+    await user.click(screen.getByRole("button", { name: "Mark curated" }));
+
+    expect(await screen.findByText("Network error")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Draft has unsaved changes");
+    expect(screen.getByRole("button", { name: "Save details" })).toBeEnabled();
+    expect(screen.queryByText("Save failed — try again")).not.toBeInTheDocument();
   });
 
   test("hides a save failure after navigating to another capture", async () => {
@@ -795,16 +822,15 @@ describe("capture page save bar", () => {
 
     await screen.findByText("What happened here?");
     await user.click(screen.getByRole("button", { name: "Mark curated" }));
-    expect(await screen.findByText("Save failed — try again")).toBeInTheDocument();
+    expect(await screen.findByText("Network error")).toBeInTheDocument();
+    expect(screen.queryByText("Save failed — try again")).not.toBeInTheDocument();
 
     await router.navigate("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
     await waitFor(() => expect(router.state.location.pathname).toBe("/captures/cap-inbox-2"));
-    await waitFor(() => expect(screen.queryByText("Save failed — try again")).not.toBeInTheDocument());
-    expect(screen.queryByText("Network error")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Network error")).not.toBeInTheDocument());
 
     await router.navigate("/captures/cap-inbox-1?from=session&sessionId=session-1&status=inbox");
     await waitFor(() => expect(router.state.location.pathname).toBe("/captures/cap-inbox-1"));
-    expect(screen.queryByText("Save failed — try again")).not.toBeInTheDocument();
     expect(screen.queryByText("Network error")).not.toBeInTheDocument();
   });
 
@@ -818,16 +844,19 @@ describe("capture page save bar", () => {
 
     await screen.findByText("What happened here?");
     await user.click(screen.getByRole("button", { name: "Mark curated" }));
-    expect(await screen.findByText("Saving…")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Mark curated" })).toBeDisabled());
 
     await router.navigate("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
     await waitFor(() => expect(router.state.location.pathname).toBe("/captures/cap-inbox-2"));
     const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
     fireEvent.change(context, { target: { value: "Unsaved context on capture two" } });
 
+    expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
+
     resolveSave({ capture: { ...inbox1, status: "curated" } });
 
-    expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save details" })).toBeEnabled());
+    expect(screen.getByRole("status")).toHaveTextContent("Draft has unsaved changes");
     expect(context).toHaveValue("Unsaved context on capture two");
   });
 });
@@ -920,7 +949,8 @@ describe("capture page mark curated action", () => {
 
     mockedUpdate.mockRejectedValueOnce(new Error("Network error"));
     await user.click(screen.getByRole("button", { name: "Mark curated" }));
-    expect(await screen.findByText("Save failed — try again")).toBeInTheDocument();
+    expect(await screen.findByText("Network error")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save details" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mark curated" })).not.toBeDisabled();
   });
 

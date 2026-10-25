@@ -26,7 +26,7 @@ import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { listAllSessions } from "@/features/sessions/session-api";
 import { EncounterList } from "@/features/terms/encounter-list";
 import { TermDialog } from "@/features/terms/term-dialog";
-import { emptyToNull, formatDate, formatSavedAt, formatSavedAtTitle, fromDateTimeLocalValue, toDateTimeLocalValue } from "@/lib/utils";
+import { emptyToNull, formatDate, fromDateTimeLocalValue, toDateTimeLocalValue } from "@/lib/utils";
 import type { Capture, CaptureStatus } from "@/types/api";
 
 const formSchema = z.object({ textContent: z.string().max(10_000), contextText: z.string().max(10_000), translation: z.string().max(10_000), personalNote: z.string().max(10_000), sourceType: z.string().max(100), sourceTitle: z.string().max(500), sourceDetail: z.string().max(1_000), sourceUrl: z.union([z.literal(""), z.url("Enter a valid URL.")]), encounteredAt: z.string() });
@@ -152,11 +152,6 @@ export function CapturePage() {
     });
   };
   const [viewerOpen, setViewerOpen] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
   const viewerRef = useRef<HTMLDivElement>(null);
   const viewerTriggerRef = useRef<HTMLElement | null>(null);
   const openViewer = (event: React.MouseEvent<HTMLElement>) => { viewerTriggerRef.current = event.currentTarget; setViewerOpen(true); };
@@ -296,6 +291,11 @@ export function CapturePage() {
   const mutationCaptureId = mutation.variables?.captureId;
   useEffect(() => { if (mutationCaptureId && mutationCaptureId !== captureId && !mutation.isPending) mutation.reset(); }, [captureId, mutationCaptureId, mutation.isPending]);
   const saveErrorMessage = mutation.isError && mutation.variables?.captureId === captureId ? mutation.error.message : null;
+  // Mark curated shares this mutation, but the floating bar can only retry a
+  // details save. Its failures stay next to the action that caused them.
+  const detailsSavePending = mutation.isPending && !mutation.variables?.status;
+  const detailsSaveError = mutation.variables && !mutation.variables.status ? saveErrorMessage : null;
+  const showSaveBar = form.formState.isDirty || detailsSavePending || detailsSaveError !== null;
   const handleSave = form.handleSubmit(values => mutation.mutate({ values, captureId }), () => { openCurationForm(); });
   const handleMarkCurated = form.handleSubmit(values => mutation.mutate({ values, status: "curated", captureId }), () => { openCurationForm(); });
   const statusMutation = useMutation({
@@ -503,7 +503,7 @@ export function CapturePage() {
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/25 px-4 py-4 font-mono text-[10px] uppercase tracking-[0.12em] text-white/70 lg:px-0 lg:pt-4"><span>{formatDate(capture.uploadedAt, { dateStyle: "medium", timeStyle: "short" })}</span><span>{form.formState.isDirty ? "Unsaved changes" : "All changes saved"}</span></div>
     </section>
-    <section className="min-w-0 p-5 pb-44 md:p-9 md:pb-36 xl:p-14">
+    <section className={`min-w-0 px-5 pt-5 md:px-9 md:pt-9 xl:px-14 xl:pt-14 ${showSaveBar ? "pb-44 md:pb-36" : "pb-5 md:pb-9 xl:pb-14"}`}>
       <header className="flex min-w-0 flex-col gap-6 border-b-2 border-ink pb-8 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><h1 className="mt-4 text-[clamp(2.5rem,5vw,4.6rem)] font-black leading-[0.92] tracking-[-0.04em]">What happened here?</h1></div><div className="min-w-40"><HelpLabel label="capture status" help="Where this capture sits in your workflow: inbox, in progress, curated, or archived. Editing an inbox capture — fields, Session, or linked terms — moves it to in progress automatically.">Status</HelpLabel><Select value={capture.status} onValueChange={value => statusMutation.mutate(value as CaptureStatus)} disabled={statusMutation.isPending}><SelectTrigger className="mt-2"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="inbox">Inbox</SelectItem><SelectItem value="in_progress">In progress</SelectItem><SelectItem value="curated">Curated</SelectItem><SelectItem value="archived">Archived</SelectItem></SelectContent></Select>{capture.status !== "curated" && <Button type="button" className="mt-3 w-full" disabled={mutation.isPending} onClick={handleMarkCurated}><CheckCircle weight="bold" /> Mark curated</Button>}{saveErrorMessage !== null && capture.status !== "curated" && !formOpen && <p className="mt-2 text-sm font-semibold text-destructive">{saveErrorMessage}</p>}</div></header>
       <div className="mt-8 flex items-center justify-between gap-3 border-b-2 border-ink pb-4"><div><h2 className="text-xl font-black tracking-[-0.03em]">Curation details</h2><p className="mt-1 text-sm text-muted-foreground">Optional context, source, and notes for this capture.</p></div><Button type="button" variant="secondary" size="sm" onClick={toggleForm} aria-expanded={formOpen}>{formOpen ? "Hide" : "Show"} <CaretDown weight="bold" className={formOpen ? "rotate-180 transition-transform" : "transition-transform"} /></Button></div>
       <div className={formOpen ? "min-w-0" : "hidden"}><div className="mt-8 min-w-0 space-y-2"><HelpLabel label="session" help="Group this capture with one activity or source. Moving adopts that Session's source info; detaching keeps the current values on this capture.">Session</HelpLabel><Select value={capture.captureSessionId ?? "none"} onValueChange={value => sessionMutation.mutate(value === "none" ? null : value)} disabled={sessionMutation.isPending}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">No Session</SelectItem>{sessionsQuery.data?.sessions.map(session => <SelectItem key={session.id} value={session.id}>{session.name || session.sourceTitle || "Untitled Session"}</SelectItem>)}</SelectContent></Select><p className="min-w-0 break-words text-xs text-muted-foreground">Moving adopts the destination Session metadata. Detaching preserves the current effective source fields.</p></div>
@@ -533,7 +533,7 @@ export function CapturePage() {
       </form></div>
       <section className="border-t-2 border-ink pt-9"><div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-end"><div><Sticker tone="purple"><NotePencil weight="bold" /> Terms in this moment</Sticker><h2 className="mt-4 text-3xl font-black tracking-[-0.035em]">Language worth keeping.</h2><p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">Link this moment to a canonical term while preserving the exact form and meaning you encountered.</p></div><TermDialog captureId={captureId} /></div><div className="mt-7"><EncounterList captureId={captureId} encounters={capture.encounters ?? []} /></div></section>
       <section className="mt-10 border-t-2 border-destructive pt-6"><AlertDialog><AlertDialogTrigger asChild><Button variant="destructive"><Trash /> Delete capture</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete this capture permanently?</AlertDialogTitle><AlertDialogDescription>This removes the {capture.kind === "text" ? "text" : "image, thumbnail"}, notes, source overrides, and {capture.encounters?.length ?? 0} linked encounters. Canonical terms remain available.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={deleteMutation.isPending} onClick={() => deleteMutation.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></section>
-      <div className="fixed inset-x-0 bottom-[calc(84px_+_env(safe-area-inset-bottom))] z-20 flex items-center justify-between border-t-2 border-ink bg-background px-4 py-3 md:bottom-0 lg:left-[50.75%] lg:px-8"><span className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{mutation.isPending ? "Saving…" : saveErrorMessage !== null ? "Save failed — try again" : form.formState.isDirty ? "Draft has unsaved changes" : <time dateTime={capture.updatedAt} title={formatSavedAtTitle(capture.updatedAt)}>{formatSavedAt(capture.updatedAt, now)}</time>}</span><Button size="sm" disabled={!form.formState.isDirty || mutation.isPending} onClick={handleSave}><FloppyDisk /> Save</Button></div>
+      {showSaveBar && <div className="fixed left-3 right-3 bottom-[calc(92px_+_env(safe-area-inset-bottom))] z-20 flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-card px-3 py-2 shadow-hard-lg md:bottom-[calc(16px_+_env(safe-area-inset-bottom))] lg:bottom-5 lg:left-[calc(50.75%+2.25rem)] lg:right-9 xl:left-[calc(50.75%+3.5rem)] xl:right-14"><span role="status" className="min-w-0 truncate font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{detailsSavePending ? "Saving…" : detailsSaveError !== null ? "Save failed — try again" : "Draft has unsaved changes"}</span><Button size="sm" className="shrink-0" disabled={mutation.isPending} onClick={handleSave}><FloppyDisk /> Save details</Button></div>}
     </section>
     <AlertDialog open={blocker.state === "blocked"}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Leave with unsaved changes?</AlertDialogTitle><AlertDialogDescription>Your edits to this capture have not been saved. Leaving now will discard them.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel onClick={() => blocker.reset?.()}>Keep editing</AlertDialogCancel><AlertDialogAction onClick={() => blocker.proceed?.()}>Discard and leave</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     {viewerOpen && capture.kind === "image" && capture.imageUrl && <div ref={viewerRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Screenshot viewer" className="fixed inset-0 z-[60] flex flex-col bg-ink/95 p-3 focus:outline-none" onClick={() => setViewerOpen(false)} onKeyDown={trapViewerTab}>

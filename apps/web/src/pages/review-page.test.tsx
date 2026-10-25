@@ -587,6 +587,18 @@ describe("review page", () => {
     expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "shelled out", lang: "en-US" });
   });
 
+  test("offers US English pronunciation for the context sentence", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    const speak = stubSpeech();
+    const user = userEvent.setup();
+    renderReview();
+
+    await user.click(await screen.findByRole("button", { name: "Play context sentence" }));
+
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "shelled out for pay-per-view", lang: "en-US" });
+  });
+
   test("reads a text capture aloud on the review card", async () => {
     mockedNext.mockResolvedValue(textCandidate);
     const speak = stubSpeech();
