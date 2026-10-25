@@ -229,7 +229,10 @@ preview before filling Context, flagging a low mean confidence or weak words.
 Image captures also offer **Copy AI prompt + OCR**, which puts the same editable
 extraction into the copied AI prompt and
 fills or appends it to Context and saves it there; the screenshot is optional
-in that flow. The API requires the `tesseract` CLI with the matching language
+in that flow. The regular **Copy AI prompt** action and the **Share text**
+action on text captures use the same three-section format, so screenshots, OCR
+text, and saved passages produce comparable notes. The API requires the
+`tesseract` CLI with the matching language
 data, runs at most one OCR process at a time with `OMP_THREAD_LIMIT=1` (a
 request may chain up to four sequential Tesseract runs), and enforces a
 15-second deadline; a busy server returns 503. The vendored best model trades

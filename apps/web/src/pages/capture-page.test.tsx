@@ -320,6 +320,10 @@ describe("capture page session navigation", () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const copied = writeText.mock.calls[0]?.[0] as string;
     expect(copied).toContain("Explain the result in Indonesian");
+    expect(copied).toContain("Return only the following three sections");
+    expect(copied).toContain("1. Terjemahan Bahasa Indonesia");
+    expect(copied).toContain("2. Bedah Kosakata dan Frasa Penting");
+    expect(copied).toContain("3. Tingkat Keyakinan dan Verifikasi Kamus");
     expect(copied).toContain("Towel and robe upstairs. Go.");
     expect(copied).toContain("Shameless");
     expect(await screen.findByRole("button", { name: /copied/i })).toBeInTheDocument();
@@ -666,7 +670,12 @@ describe("capture page share text", () => {
       expect(payload.text).toContain("I had to shell out for a new laptop.");
       expect(payload.text).toContain("Talking about a surprise bill.");
       expect(payload.text).toContain("Explain the result in Indonesian");
+      expect(payload.text).toContain("Return only the following three sections");
+      expect(payload.text).toContain("1. Terjemahan Bahasa Indonesia");
+      expect(payload.text).toContain("2. Bedah Kosakata dan Frasa Penting");
+      expect(payload.text).toContain("3. Tingkat Keyakinan dan Verifikasi Kamus");
       expect(payload.text).not.toContain("screenshot");
+      expect(payload.text).not.toContain("OCR");
       expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Text shared. Send it in your AI chat.");
     } finally {
       delete (navigator as unknown as Record<string, unknown>).share;

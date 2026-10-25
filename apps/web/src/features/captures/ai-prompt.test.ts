@@ -39,14 +39,16 @@ function makeCapture(overrides: Partial<Capture> = {}): Capture {
 }
 
 describe("buildAiAnalysisPrompt", () => {
-  test("asks for transcription-first analysis in Indonesian with hallucination guards", () => {
+  test("asks for screenshot-grounded analysis in Indonesian with hallucination guards", () => {
     const prompt = buildAiAnalysisPrompt(makeCapture());
-    expect(prompt).toContain("Transcribe the exact visible English text first");
+    expect(prompt).toContain("Read the visible English text in the screenshot carefully first");
     expect(prompt).toContain("Explain the result in Indonesian");
-    expect(prompt).toContain("what is explicitly visible in the screenshot");
-    expect(prompt).toContain("what is a reasonable contextual inference");
     expect(prompt).toContain("Do not invent plot details");
-    expect(prompt).toContain("verified in a");
+    expect(prompt).toContain("Return only the following three sections");
+    expect(prompt).toContain("1. Terjemahan Bahasa Indonesia");
+    expect(prompt).toContain("2. Bedah Kosakata dan Frasa Penting");
+    expect(prompt).toContain("3. Tingkat Keyakinan dan Verifikasi Kamus");
+    expect(prompt).toContain("Hal yang Perlu Diverifikasi");
   });
 
   test("embeds available source metadata and context", () => {
@@ -97,7 +99,7 @@ describe("buildAiAnalysisPrompt", () => {
 
   test("uses the normal image prompt when the OCR text is blank", () => {
     const prompt = buildAiAnalysisPrompt(makeCapture(), { ocrText: "   " });
-    expect(prompt).toContain("Transcribe the exact visible English text first");
+    expect(prompt).toContain("Read the visible English text in the screenshot carefully first");
     expect(prompt).not.toContain("Extracted subtitle text (OCR):");
   });
 
@@ -109,7 +111,22 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).toContain("I had to shell out for a new laptop.");
   });
 
-  test("asks for a text-first analysis without screenshot wording for text captures", () => {
+  test("keeps the same three-section output across image, OCR, and text prompts", () => {
+    const imagePrompt = buildAiAnalysisPrompt(makeCapture());
+    const ocrPrompt = buildAiAnalysisPrompt(makeCapture(), { ocrText: "Isn't that swell?" });
+    const textPrompt = buildAiAnalysisPrompt(makeCapture({
+      kind: "text",
+      textContent: "I had to shell out for a new laptop.",
+    } as Partial<Capture>));
+    const start = "Return only the following three sections";
+    const end = "Keep the explanation concise but detailed enough for a personal\nvocabulary archive.";
+    const sharedSection = (prompt: string) => prompt.slice(prompt.indexOf(start), prompt.indexOf(end) + end.length);
+
+    expect(sharedSection(imagePrompt)).toBe(sharedSection(ocrPrompt));
+    expect(sharedSection(textPrompt)).toBe(sharedSection(ocrPrompt));
+  });
+
+  test("asks for the same three archive sections without screenshot wording for text captures", () => {
     const prompt = buildAiAnalysisPrompt(makeCapture({
       kind: "text",
       textContent: "I had to shell out for a new laptop.",
@@ -117,11 +134,20 @@ describe("buildAiAnalysisPrompt", () => {
       sourceTitle: "Friends",
     } as Partial<Capture>));
     expect(prompt).toContain("Analyze the saved English text below.");
+    expect(prompt).toContain("Treat the saved text as the exact source");
     expect(prompt).toContain("I had to shell out for a new laptop.");
     expect(prompt).toContain("Talking about a surprise bill.");
     expect(prompt).toContain("Explain the result in Indonesian");
     expect(prompt).toContain("Friends");
+    expect(prompt).toContain("Return only the following three sections");
+    expect(prompt).toContain("1. Terjemahan Bahasa Indonesia");
+    expect(prompt).toContain("2. Bedah Kosakata dan Frasa Penting");
+    expect(prompt).toContain("3. Tingkat Keyakinan dan Verifikasi Kamus");
+    expect(prompt).toContain("\"my loaf of bread = roti saya; loaf = ...; bread = ...\"");
+    expect(prompt).toContain("clearly separated \"Per-word");
+    expect(prompt).toContain("treat phrasal verbs as a single lexical unit");
     expect(prompt).not.toContain("screenshot");
+    expect(prompt).not.toContain("OCR");
     expect(prompt).not.toContain("Transcribe");
   });
 });
