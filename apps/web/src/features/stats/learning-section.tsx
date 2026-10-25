@@ -12,7 +12,7 @@ export function LearningSection() {
 
   if (learning.isPending) return <section aria-label="Learning insights" className="mt-10 space-y-6">
     <Skeleton className="h-80 rounded-2xl" />
-    <div className="grid gap-6 lg:grid-cols-2"><Skeleton className="h-64 rounded-2xl" /><Skeleton className="h-64 rounded-2xl" /></div>
+    <div className="grid gap-6 lg:grid-cols-2"><Skeleton className="h-96 rounded-2xl" /><Skeleton className="h-96 rounded-2xl" /></div>
   </section>;
 
   if (learning.isError) return <section aria-label="Learning insights" className="mt-10"><Alert>{learning.error.message}</Alert></section>;
@@ -20,7 +20,7 @@ export function LearningSection() {
   const data = learning.data;
   return <section aria-label="Learning insights" className="mt-10 space-y-6">
     <WeeklyRecap current={data.recap.current} previous={data.recap.previous} streak={data.streak} />
-    <div className="grid items-start gap-6 lg:grid-cols-2">
+    <div className="grid gap-6 lg:grid-cols-2">
       <DueForecastPanel forecast={data.forecast} />
       <ReviewHoursPanel hours={data.hours} />
     </div>

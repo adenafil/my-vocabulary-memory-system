@@ -17,7 +17,7 @@ export function ReviewHoursPanel({ hours }: { hours: Array<{ hour: number; revie
   const peak = max > 0 ? hours.reduce((best, entry) => entry.reviews > best.reviews ? entry : best, hours[0]!) : null;
   const total = hours.reduce((sum, entry) => sum + entry.reviews, 0);
 
-  return <section aria-labelledby="review-hours-title" className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
+  return <section aria-labelledby="review-hours-title" className="flex h-full flex-col rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Last 30 days, WIB</p>
@@ -26,9 +26,9 @@ export function ReviewHoursPanel({ hours }: { hours: Array<{ hour: number; revie
       <Sticker tone="purple"><Clock weight="bold" aria-hidden className="size-3.5" />{total.toLocaleString()} reviews</Sticker>
     </div>
 
-    {total === 0 ? <p className="mt-5 rounded-xl border-2 border-dashed border-ink bg-muted/40 p-6 text-center text-sm text-muted-foreground">No reviews in the last 30 days yet.</p>
+    {total === 0 ? <div className="mt-5 flex flex-1 items-center"><p className="w-full rounded-xl border-2 border-dashed border-ink bg-muted/40 p-6 text-center text-sm text-muted-foreground">No reviews in the last 30 days yet.</p></div>
       : <>
-        <ol className="mt-5 flex h-24 items-end gap-1" aria-label="Reviews by hour of day over the last 30 days">
+        <ol className="mt-5 flex min-h-24 flex-1 items-end gap-1" aria-label="Reviews by hour of day over the last 30 days">
           {hours.map((entry) => <li key={entry.hour} aria-label={`${padHour(entry.hour)}:00: ${entry.reviews} reviews`} className="flex h-full min-w-0 flex-1 items-end">
             <span
               aria-hidden

@@ -16,7 +16,7 @@ export function DueForecastPanel({ forecast }: { forecast: StatsDueForecast }) {
   const max = Math.max(1, ...forecast.days.map((day) => day.due));
   const horizonTotal = forecast.days.reduce((sum, day) => sum + day.due, 0);
 
-  return <section aria-labelledby="due-forecast-title" className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
+  return <section aria-labelledby="due-forecast-title" className="flex h-full flex-col rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Scheduled by the 72-hour cooldown</p>
@@ -59,7 +59,7 @@ export function DueForecastPanel({ forecast }: { forecast: StatsDueForecast }) {
       ))}
     </ol>
 
-    <p className="mt-4 flex items-start gap-1.5 text-[11px] leading-snug text-muted-foreground">
+    <p className="mt-auto flex items-start gap-1.5 pt-4 text-[11px] leading-snug text-muted-foreground">
       <Hourglass weight="bold" aria-hidden className="mt-0.5 size-3.5 shrink-0" />
       A saved review rests for 72 hours. Bars show how many terms leave that rest each day, so you can plan the load before it arrives.
     </p>
