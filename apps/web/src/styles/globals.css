@@ -639,6 +639,118 @@
   --rainbow: linear-gradient(90deg, #e9b366 0%, #d75b48 100%);
 }
 
+[data-skin="midnight"] {
+  color-scheme: light;
+
+  /* Midnight — light register ("first light"). Cool stone paper, white cards,
+   * charcoal ink, and one lime action that always carries dark ink. */
+  --background: #eef1ee;
+  --foreground: #121916;
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+  --primary: #b8e63a;
+  --primary-foreground: #0d1507;
+  --spark-bloom: #b8e63a;
+  /* Moonlight is the quiet secondary: focus rings and small marks, never the
+   * action. It separates Midnight from Terminal's teal and Cinema's amber. */
+  --signal: #4a6288;
+  --secondary: #e6ebe6;
+  --muted: #e3e8e3;
+  --muted-foreground: #5f6b64;
+  --destructive: #b3453a;
+  --destructive-foreground: #fff7f5;
+  --border: #d7ded8;
+  --input: #ffffff;
+  --input-border: #aab6ae;
+  --ring: var(--signal);
+  --ink: #0d1412;
+  --stage: #141a18;
+  --overlay: #0d1412;
+  --hard-shadow: #d7ded8;
+  --sticker-ink: #121a17;
+  --sticker-ivory: #f4f7f3;
+  --sticker-yellow: #efe2b2;
+  --sticker-pink: #f1d5d8;
+  --sticker-lime: #e0efc4;
+  --sticker-purple: #e1def3;
+  --sticker-cyan: #d6e7e9;
+
+  --mark-yellow: #6d7a2e;
+  --mark-pink: #9a5a63;
+  --mark-lime: #5f7a3f;
+  --mark-purple: #6b6390;
+  --mark-cyan: #4f6f75;
+
+  --type-heading: "Space Grotesk", "Aptos", "Segoe UI", sans-serif;
+  --type-display: "Space Grotesk", "Aptos", "Segoe UI", sans-serif;
+  --line-width: 1px;
+  --radius-control: 12px;
+  --radius-frame: 18px;
+  --radius-chip: 999px;
+  --plate-shadow-sm: 0 1px 2px rgb(18 25 22 / 0.06);
+  --plate-shadow: 0 8px 24px rgb(18 25 22 / 0.08);
+  --plate-shadow-lg: 0 18px 44px rgb(18 25 22 / 0.1);
+  --plate-shadow-xl: 0 30px 70px rgb(18 25 22 / 0.14);
+  --grid-line: transparent;
+  --progress-track: #dbe2dc;
+  --progress-fill: var(--primary);
+  --rainbow: linear-gradient(90deg, var(--primary) 0%, var(--signal) 100%);
+}
+
+[data-skin="midnight"].dark {
+  color-scheme: dark;
+
+  /* Midnight — dark register, the signature: soft charcoal walls, one lime
+   * action with a small halo, moonlight focus, and quiet smoky tone chips. */
+  --background: #0f1110;
+  --foreground: #e9ece8;
+  --card: #191c1a;
+  --card-foreground: var(--foreground);
+  --popover: #1e2220;
+  --popover-foreground: var(--foreground);
+  --primary: #c8f31e;
+  --primary-foreground: #0b1406;
+  --spark-bloom: #c8f31e;
+  --signal: #9db8e8;
+  --secondary: #202422;
+  --muted: #171a18;
+  --muted-foreground: #9aa39d;
+  --destructive: #ef7f70;
+  --destructive-foreground: #1b0705;
+  --border: #2b302d;
+  --input: #121513;
+  --input-border: #4a5550;
+  --ring: var(--signal);
+  --ink: #070909;
+  --stage: #070908;
+  --overlay: #050606;
+  --hard-shadow: #000000;
+  --sticker-ink: #e9ece8;
+  --sticker-ivory: #1e2220;
+  --sticker-yellow: #d9c78c;
+  --sticker-pink: #d9a7ae;
+  --sticker-lime: #c4e58f;
+  --sticker-purple: #b8b1de;
+  --sticker-cyan: #a5c8cc;
+
+  --mark-yellow: #d9c78c;
+  --mark-pink: #d9a7ae;
+  --mark-lime: #c4e58f;
+  --mark-purple: #b8b1de;
+  --mark-cyan: #a5c8cc;
+
+  --plate-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+  --plate-shadow: 0 10px 30px rgb(0 0 0 / 0.38);
+  --plate-shadow-lg: 0 22px 54px rgb(0 0 0 / 0.46);
+  --plate-shadow-xl: 0 34px 84px rgb(0 0 0 / 0.56);
+  --grid-line: transparent;
+  --progress-track: #232826;
+  --progress-fill: var(--primary);
+  --rainbow: linear-gradient(90deg, var(--primary) 0%, var(--signal) 100%);
+}
+
 * { border-color: var(--border); }
 html { background: var(--background); color: var(--foreground); font-family: var(--font-sans); caret-color: var(--ring); scroll-padding-bottom: calc(128px + env(safe-area-inset-bottom)); scroll-padding-top: calc(68px + env(safe-area-inset-top)); }
 @media (min-width: 768px) {
@@ -1625,6 +1737,301 @@ button:disabled { cursor: not-allowed; }
 }
 
 /*
+ * Midnight structural overrides. Midnight is a quiet room after hours: one
+ * neutral charcoal ground, one lime action, a moonlight focus, generous
+ * rounded frames, and soft ambient depth. No grid, no grain, and no command
+ * line. Everything is scoped so the other skins keep their own manners.
+ */
+[data-skin="midnight"] .border-2,
+[data-skin="midnight"] .border-\[3px\] { border-width: 1px; }
+[data-skin="midnight"] .border-t-2 { border-top-width: 1px; }
+[data-skin="midnight"] .border-b-2 { border-bottom-width: 1px; }
+[data-skin="midnight"] .border-l-2 { border-left-width: 1px; }
+[data-skin="midnight"] .border-r-2 { border-right-width: 1px; }
+[data-skin="midnight"] .border-x-2 { border-left-width: 1px; border-right-width: 1px; }
+[data-skin="midnight"] .border-y-2 { border-top-width: 1px; border-bottom-width: 1px; }
+[data-skin="midnight"] .divide-y-2 > :not([hidden]) ~ :not([hidden]) { border-top-width: 1px; }
+[data-skin="midnight"] .border-ink { border-color: var(--border); }
+[data-skin="midnight"] .bg-input { border-color: var(--input-border); }
+[data-skin="midnight"] .divide-ink > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
+[data-skin="midnight"] .border-ink\/15 { border-color: color-mix(in oklab, var(--border) 35%, transparent); }
+[data-skin="midnight"] .border-ink\/20 { border-color: color-mix(in oklab, var(--border) 40%, transparent); }
+[data-skin="midnight"] .border-ink\/25 { border-color: color-mix(in oklab, var(--border) 50%, transparent); }
+[data-skin="midnight"] .border-ink\/30 { border-color: color-mix(in oklab, var(--border) 55%, transparent); }
+[data-skin="midnight"] .border-ink\/40 { border-color: color-mix(in oklab, var(--border) 70%, transparent); }
+[data-skin="midnight"] .border-ink\/60 { border-color: color-mix(in oklab, var(--border) 85%, transparent); }
+[data-skin="midnight"] .border-sticker-ink\/15 { border-color: color-mix(in oklab, var(--foreground) 15%, transparent); }
+[data-skin="midnight"] .border-sticker-ink\/20 { border-color: color-mix(in oklab, var(--foreground) 20%, transparent); }
+[data-skin="midnight"] .border-sticker-ink\/25 { border-color: color-mix(in oklab, var(--foreground) 25%, transparent); }
+[data-skin="midnight"] .border-sticker-ink\/30 { border-color: color-mix(in oklab, var(--foreground) 30%, transparent); }
+[data-skin="midnight"] .border-sticker-ink\/40 { border-color: color-mix(in oklab, var(--foreground) 40%, transparent); }
+[data-skin="midnight"] .border-sticker-ink\/60 { border-color: color-mix(in oklab, var(--foreground) 60%, transparent); }
+
+[data-skin="midnight"] .rounded-sm,
+[data-skin="midnight"] .rounded-\[4px\] { border-radius: 8px; }
+[data-skin="midnight"] .rounded-t-sm { border-top-left-radius: 8px; border-top-right-radius: 8px; }
+[data-skin="midnight"] .rounded-b-sm { border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; }
+[data-skin="midnight"] .rounded-md { border-radius: 10px; }
+[data-skin="midnight"] .rounded-lg { border-radius: 12px; }
+[data-skin="midnight"] .rounded-xl { border-radius: 14px; }
+[data-skin="midnight"] .rounded-2xl,
+[data-skin="midnight"] .rounded-\[22px\] { border-radius: 18px; }
+[data-skin="midnight"] .rounded-3xl { border-radius: 22px; }
+[data-skin="midnight"] .rounded-full { border-radius: 999px; }
+
+/* Quiet display: Space Grotesk speaks at 600, sentence case, tight tracking. */
+[data-skin="midnight"] .font-black:where(:not(.font-mono)) {
+  font-family: var(--type-heading);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+[data-skin="midnight"] :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--type-heading);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+[data-skin="midnight"] h1 { line-height: 1.05; }
+[data-skin="midnight"] .wordmark {
+  font-family: var(--type-heading);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+/* Soft cool plates instead of hard offsets; no hover lift or press translate. */
+[data-skin="midnight"] .shadow-hard-sm { box-shadow: var(--plate-shadow-sm); }
+[data-skin="midnight"] .shadow-hard { box-shadow: var(--plate-shadow); }
+[data-skin="midnight"] .shadow-hard-lg { box-shadow: var(--plate-shadow-lg); }
+[data-skin="midnight"] .shadow-hard-xl { box-shadow: var(--plate-shadow-xl); }
+[data-skin="midnight"] [class*="hover:-translate"]:hover { translate: none; transform: none; }
+[data-skin="midnight"] [class*="active:translate"]:active { translate: none; transform: none; }
+
+/* Shell: a smoky bar, a lime-lit mark, and one luminous active slot. */
+[data-skin="midnight"] .app-action { border-radius: 12px; }
+[data-skin="midnight"] .app-header {
+  border-bottom: 1px solid var(--border);
+  background-color: color-mix(in oklab, var(--background) 88%, transparent);
+  background-image: linear-gradient(to bottom, color-mix(in oklab, var(--primary) 3%, transparent), transparent 70%);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+[data-skin="midnight"].dark .app-header { background-color: color-mix(in oklab, var(--background) 82%, transparent); }
+[data-skin="midnight"] .app-mark {
+  border-radius: 12px;
+  border-color: color-mix(in oklab, var(--primary) 26%, transparent);
+  background-color: var(--ink);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--primary) 18%, transparent), 0 0 20px color-mix(in oklab, var(--primary) 16%, transparent);
+}
+[data-skin="midnight"] .app-nav a { color: var(--muted-foreground); }
+[data-skin="midnight"] .app-nav a:hover {
+  background-color: color-mix(in oklab, var(--primary) 8%, transparent);
+  color: var(--foreground);
+}
+[data-skin="midnight"] .app-nav a[aria-current="page"] {
+  background-color: color-mix(in oklab, var(--primary) 12%, transparent);
+  color: var(--foreground);
+  box-shadow: inset 0 -2px 0 var(--primary);
+}
+[data-skin="midnight"] .app-bottom-nav {
+  border-color: var(--border);
+  background-color: color-mix(in oklab, var(--card) 94%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--plate-shadow-lg);
+}
+[data-skin="midnight"] .app-bottom-nav a { border-color: transparent; border-radius: 14px; }
+[data-skin="midnight"] .app-bottom-nav a[aria-current="page"] {
+  border-color: transparent;
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 0 22px color-mix(in oklab, var(--primary) 26%, transparent), var(--plate-shadow-sm);
+}
+[data-skin="midnight"] .bg-primary.border-sticker-ink { border-color: transparent; }
+[data-skin="midnight"] .bg-primary.text-sticker-ink,
+[data-skin="midnight"] .bg-primary .text-sticker-ink { color: var(--primary-foreground); }
+[data-skin="midnight"] [role="tab"][data-state="active"] {
+  border-color: transparent;
+  background-color: color-mix(in oklab, var(--primary) 12%, transparent);
+  color: var(--foreground);
+  box-shadow: inset 0 -2px 0 var(--primary);
+}
+
+/* Session cards are quiet shelves: one surface, a tone chip, no loud block. */
+[data-skin="midnight"] .session-card {
+  --tone-mark: var(--mark-yellow);
+  background-color: var(--card);
+  background-image: linear-gradient(135deg, color-mix(in oklab, var(--tone-mark) 6%, transparent), transparent 44%);
+  border-color: var(--border);
+  box-shadow: var(--plate-shadow-sm);
+  color: var(--foreground);
+}
+[data-skin="midnight"] .session-card[data-tone="pink"] { --tone-mark: var(--mark-pink); }
+[data-skin="midnight"] .session-card[data-tone="lime"] { --tone-mark: var(--mark-lime); }
+[data-skin="midnight"] .session-card[data-tone="cyan"] { --tone-mark: var(--mark-cyan); }
+[data-skin="midnight"] .session-card[data-tone="purple"] { --tone-mark: var(--mark-purple); }
+[data-skin="midnight"] .session-card:hover { box-shadow: var(--plate-shadow); }
+[data-skin="midnight"] .session-capture-sticker { display: none; }
+[data-skin="midnight"] .session-index,
+[data-skin="midnight"] .session-capture-count {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+[data-skin="midnight"] .session-icon {
+  border-color: color-mix(in oklab, var(--tone-mark) 28%, var(--border));
+  border-radius: 12px;
+  background-color: color-mix(in oklab, var(--tone-mark) 12%, var(--card));
+  color: var(--tone-mark);
+  box-shadow: none;
+}
+[data-skin="midnight"] .session-card h2 {
+  font-family: var(--type-heading);
+  font-size: clamp(1.5rem, 2.2vw, 2rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+[data-skin="midnight"] .session-card p { color: var(--muted-foreground); }
+[data-skin="midnight"] .session-card .border-t-2 { border-color: var(--border); }
+[data-skin="midnight"] .session-stats {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.8;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+/* Stat tiles: a smoky plate with a tone tint, not a saturated block. */
+[data-skin="midnight"] .activity-total {
+  --tone-mark: var(--mark-yellow);
+  background-color: color-mix(in oklab, var(--tone-mark) 8%, var(--card));
+  border-color: color-mix(in oklab, var(--tone-mark) 22%, var(--border));
+  box-shadow: var(--plate-shadow-sm);
+  color: var(--foreground);
+}
+[data-skin="midnight"] .activity-total.bg-sticker-lime { --tone-mark: var(--mark-lime); }
+[data-skin="midnight"] .activity-total.bg-sticker-purple { --tone-mark: var(--mark-purple); }
+[data-skin="midnight"] .activity-total.bg-sticker-cyan { --tone-mark: var(--mark-cyan); }
+[data-skin="midnight"] .activity-total.bg-sticker-pink { --tone-mark: var(--mark-pink); }
+[data-skin="midnight"] .activity-total dt { color: var(--muted-foreground); }
+[data-skin="midnight"] .activity-total dd {
+  font-family: var(--type-heading);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+/* Activity reads as a lime signal ramp; the busiest day is brightest. */
+[data-skin="midnight"] :is(.activity-heatmap-cell, .activity-heatmap-swatch) {
+  border-color: color-mix(in oklab, var(--border) 70%, transparent);
+}
+[data-skin="midnight"] .activity-heatmap-cell { border-radius: 5px; }
+[data-skin="midnight"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 14%, var(--card)); }
+[data-skin="midnight"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 38%, var(--card)); }
+[data-skin="midnight"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 64%, var(--card)); }
+[data-skin="midnight"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow { background-color: var(--primary); }
+[data-skin="midnight"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 16%, var(--card)); }
+[data-skin="midnight"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 42%, var(--card)); }
+[data-skin="midnight"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 68%, var(--card)); }
+
+/* Text captures are quiet notes; the screenshot stage is a moonlit wall. */
+[data-skin="midnight"] blockquote {
+  border-left: 2px solid var(--primary);
+  padding-left: 1rem;
+}
+[data-skin="midnight"] .bg-stage {
+  background-image:
+    radial-gradient(ellipse 70% 55% at 50% 20%, color-mix(in oklab, var(--signal) 11%, transparent), transparent 68%),
+    radial-gradient(ellipse 60% 45% at 50% 100%, color-mix(in oklab, var(--primary) 5%, transparent), transparent 72%);
+}
+[data-skin="midnight"] .bg-stage img {
+  box-shadow: none;
+  filter: drop-shadow(0 18px 40px rgb(0 0 0 / 0.5));
+}
+
+/* Loader: a quiet lit disc, breathing at night rather than pulsing. */
+[data-skin="midnight"] .sticker-loader-disc {
+  border-width: 1px;
+  border-color: color-mix(in oklab, var(--primary) 22%, var(--border));
+  background-color: var(--card);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--primary) 10%, transparent), 0 0 44px color-mix(in oklab, var(--primary) 14%, transparent), var(--plate-shadow-lg);
+}
+[data-skin="midnight"] .sticker-loader-label {
+  border-width: 1px;
+  border-color: color-mix(in oklab, var(--primary) 28%, var(--border));
+  background-color: color-mix(in oklab, var(--primary) 10%, var(--card));
+  color: var(--primary);
+  letter-spacing: 0.12em;
+  box-shadow: none;
+}
+[data-skin="midnight"] .sticker-bob { animation: midnight-drift 6s ease-in-out infinite; }
+
+/* Night register: text-bearing tone fills become smoky chips, not pastel blocks. */
+[data-skin="midnight"].dark .bg-sticker-yellow.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) {
+  background-color: color-mix(in oklab, var(--sticker-yellow) 14%, var(--card));
+  border-color: color-mix(in oklab, var(--sticker-yellow) 38%, transparent);
+  color: var(--sticker-yellow);
+}
+[data-skin="midnight"].dark .bg-sticker-pink.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) {
+  background-color: color-mix(in oklab, var(--sticker-pink) 14%, var(--card));
+  border-color: color-mix(in oklab, var(--sticker-pink) 38%, transparent);
+  color: var(--sticker-pink);
+}
+[data-skin="midnight"].dark .bg-sticker-lime.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) {
+  background-color: color-mix(in oklab, var(--sticker-lime) 14%, var(--card));
+  border-color: color-mix(in oklab, var(--sticker-lime) 38%, transparent);
+  color: var(--sticker-lime);
+}
+[data-skin="midnight"].dark .bg-sticker-purple.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) {
+  background-color: color-mix(in oklab, var(--sticker-purple) 14%, var(--card));
+  border-color: color-mix(in oklab, var(--sticker-purple) 38%, transparent);
+  color: var(--sticker-purple);
+}
+[data-skin="midnight"].dark .bg-sticker-cyan.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) {
+  background-color: color-mix(in oklab, var(--sticker-cyan) 14%, var(--card));
+  border-color: color-mix(in oklab, var(--sticker-cyan) 38%, transparent);
+  color: var(--sticker-cyan);
+}
+[data-skin="midnight"].dark .bg-sticker-yellow\/50 { background-color: color-mix(in oklab, var(--sticker-yellow) 20%, var(--card)); }
+[data-skin="midnight"].dark .text-sticker-ink:where(:not(.bg-primary):not(.bg-sticker-ivory):not(.app-action):not(.session-card):not(.activity-total):not(.sticker-loader-label)) { color: var(--foreground); }
+[data-skin="midnight"].dark .border-sticker-ink:where(:not(.bg-primary):not(.bg-sticker-ivory):not(.app-action):not(.session-card):not(.activity-total):not(.sticker-loader-label)) { border-color: color-mix(in oklab, var(--foreground) 22%, transparent); }
+[data-skin="midnight"].dark .bg-sticker-ink { background-color: var(--foreground); }
+
+/* Ground: a moonlight wash on soft charcoal, no grid and no grain. */
+[data-skin="midnight"] .paper-grid {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(ellipse 90% 55% at 50% -12%, color-mix(in oklab, var(--signal) 10%, transparent), transparent 70%),
+    radial-gradient(ellipse 60% 40% at 50% 110%, color-mix(in oklab, var(--primary) 4%, transparent), transparent 75%);
+  background-size: 100% 100%, 100% 100%;
+  background-repeat: no-repeat, no-repeat;
+}
+[data-skin="midnight"].dark .paper-grid {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, color-mix(in oklab, var(--signal) 13%, transparent), transparent 68%),
+    radial-gradient(ellipse 50% 36% at 50% 108%, color-mix(in oklab, var(--primary) 5%, transparent), transparent 72%);
+}
+[data-skin="midnight"] .scroll-progress {
+  height: 2px;
+  border-width: 0;
+  background-color: var(--progress-track);
+}
+[data-skin="midnight"] .scroll-progress-fill { box-shadow: 0 0 10px color-mix(in oklab, var(--primary) 65%, transparent); }
+[data-skin="midnight"] .rainbow-strip {
+  height: 3px;
+  border-bottom-width: 0;
+  background: var(--rainbow);
+}
+[data-skin="midnight"] ::selection {
+  background: color-mix(in oklab, var(--primary) 32%, var(--card));
+  color: var(--foreground);
+}
+
+/*
  * Zero-width seams. The skin blocks above remap border widths after the
  * generated utilities, so a `last:border-b-0` or a breakpoint `border-*-0`
  * would otherwise be re-inflated to 1px and double up with its neighbour.
@@ -1646,6 +2053,11 @@ button:disabled { cursor: not-allowed; }
 }
 
 @keyframes cinema-drift {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes midnight-drift {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-3px); }
 }

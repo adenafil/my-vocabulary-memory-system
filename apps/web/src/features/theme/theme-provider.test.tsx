@@ -13,6 +13,7 @@ function Probe() {
     <button type="button" onClick={() => setSkin("garden")}>garden</button>
     <button type="button" onClick={() => setSkin("editorial")}>editorial</button>
     <button type="button" onClick={() => setSkin("cinema")}>cinema</button>
+    <button type="button" onClick={() => setSkin("midnight")}>midnight</button>
     <button type="button" onClick={() => setMode("dark")}>dark</button>
     <button type="button" onClick={() => setMode("light")}>light</button>
   </div>;
@@ -126,6 +127,17 @@ describe("ThemeProvider", () => {
     expect(window.localStorage.getItem("wordkeep-skin")).toBe("cinema");
   });
 
+  test("applies and persists the Midnight skin", async () => {
+    const user = userEvent.setup();
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+
+    await user.click(screen.getByRole("button", { name: "midnight" }));
+
+    expect(screen.getByTestId("state")).toHaveTextContent("midnight:light");
+    expect(document.documentElement.dataset.skin).toBe("midnight");
+    expect(window.localStorage.getItem("wordkeep-skin")).toBe("midnight");
+  });
+
   test("migrates the legacy wordkeep-theme preference", () => {
     window.localStorage.setItem("wordkeep-theme", "dark");
 
@@ -171,6 +183,9 @@ describe("ThemeProvider", () => {
     await user.click(screen.getByRole("button", { name: "cinema" }));
     expect(meta.content).toBe("#0d0907");
 
+    await user.click(screen.getByRole("button", { name: "midnight" }));
+    expect(meta.content).toBe("#0f1110");
+
     await user.click(screen.getByRole("button", { name: "studio" }));
     expect(meta.content).toBe("#151a15");
 
@@ -202,5 +217,9 @@ describe("ThemeProvider", () => {
     await user.click(screen.getByRole("button", { name: "cinema" }));
     expect(spark.getAttribute("href")).toBe("/icons/favicon-cinema-dark.svg");
     expect(alt.getAttribute("href")).toBe("/icons/favicon-cinema-dark.png");
+
+    await user.click(screen.getByRole("button", { name: "midnight" }));
+    expect(spark.getAttribute("href")).toBe("/icons/favicon-midnight-dark.svg");
+    expect(alt.getAttribute("href")).toBe("/icons/favicon-midnight-dark.png");
   });
 });

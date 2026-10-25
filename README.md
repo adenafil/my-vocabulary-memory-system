@@ -360,14 +360,16 @@ only in `/etc/wordkeep/api.env` on the VPS, never in GitHub Actions.
 
 ## Web workflow
 
-The React interface uses Tailwind CSS and shadcn/ui components. It ships six
+The React interface uses Tailwind CSS and shadcn/ui components. It ships seven
 visual skins — **Studio** (the default: warm paper, white cards, sage actions,
 and colour reserved for status), **Terminal** (hairline grid, mono headings, lime
 and teal signal accents), **Album** (the original neobrutalist sticker album),
 **Garden** (soft sky, coral, butter, and mint with rounded surfaces and gentle
-depth), **Editorial** (warm paper, serif display, one ink-blue accent), and
+depth), **Editorial** (warm paper, serif display, one ink-blue accent),
 **Cinema** (a projection room of warm black, amber light, cream subtitles, and a
-velvet-red signal, with a sun-faded matinee print for its light register) — each
+velvet-red signal, with a sun-faded matinee print for its light register), and
+**Midnight** (soft charcoal, generous rounded surfaces, one lime action with a
+moonlight focus, and a cool first-light register) — each
 in light and dark. The **Appearance** control in the header opens a dialog to
 switch skin and register; the choice is saved on the device. It
 supports login, optional Capture Sessions, concurrent multi-file upload, capture

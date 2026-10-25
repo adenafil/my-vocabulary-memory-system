@@ -1,4 +1,4 @@
-export type SkinId = "terminal" | "album" | "garden" | "editorial" | "studio" | "cinema";
+export type SkinId = "terminal" | "album" | "garden" | "editorial" | "studio" | "cinema" | "midnight";
 export type ThemeMode = "light" | "dark";
 
 export type SkinPalette = {
@@ -259,6 +259,41 @@ export const SKINS: readonly SkinDefinition[] = [
         accent: "#e9b366",
         accentInk: "#1b1108",
         signal: "#d75b48",
+      },
+    },
+  },
+  {
+    id: "midnight",
+    name: "Midnight",
+    tagline: "Quiet hours, clear thoughts",
+    description: "A calm room after hours: soft charcoal, generous rounded surfaces, one lime action, and a moonlight focus.",
+    preview: {
+      fontFamily: "var(--font-sans)",
+      radius: 18,
+      shadow: "soft",
+      label: "midnight",
+      chipRadius: 999,
+    },
+    palette: {
+      light: {
+        bg: "#eef1ee",
+        surface: "#ffffff",
+        line: "#d7ded8",
+        text: "#121916",
+        muted: "#5f6b64",
+        accent: "#b8e63a",
+        accentInk: "#0d1507",
+        signal: "#4a6288",
+      },
+      dark: {
+        bg: "#0f1110",
+        surface: "#191c1a",
+        line: "#2b302d",
+        text: "#e9ece8",
+        muted: "#9aa39d",
+        accent: "#c8f31e",
+        accentInk: "#0b1406",
+        signal: "#9db8e8",
       },
     },
   },

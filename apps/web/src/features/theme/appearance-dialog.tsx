@@ -1,10 +1,10 @@
-import { Check, FilmStrip, Flower, Moon, PaintBrush, Sticker, Sun, TerminalWindow, TextAa } from "@phosphor-icons/react";
+import { Check, FilmStrip, Flower, Moon, MoonStars, PaintBrush, Sticker, Sun, TerminalWindow, TextAa } from "@phosphor-icons/react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { SKINS, type SkinDefinition, type ThemeMode } from "./skins";
 import { useTheme } from "./theme-provider";
 
-const SKIN_ICONS = { terminal: TerminalWindow, album: Sticker, garden: Flower, editorial: TextAa, studio: PaintBrush, cinema: FilmStrip } as const;
+const SKIN_ICONS = { terminal: TerminalWindow, album: Sticker, garden: Flower, editorial: TextAa, studio: PaintBrush, cinema: FilmStrip, midnight: MoonStars } as const;
 
 function SkinPreview({ skin, mode }: { skin: SkinDefinition; mode: ThemeMode }) {
   const palette = skin.palette[mode];
@@ -48,12 +48,12 @@ export function AppearanceDialog({ open, onOpenChange }: { open: boolean; onOpen
   const { skin, mode, setSkin, setMode } = useTheme();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[min(900px,calc(100%-2rem))]">
+      <DialogContent className="w-[min(1040px,calc(100%-2rem))]">
         <DialogHeader>
           <DialogTitle>Appearance</DialogTitle>
           <DialogDescription>Choose a skin and a register. Saved on this device.</DialogDescription>
         </DialogHeader>
-        <div role="group" aria-label="Theme skin" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div role="group" aria-label="Theme skin" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {SKINS.map(definition => {
             const Icon = SKIN_ICONS[definition.id];
             const active = skin === definition.id;

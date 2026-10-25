@@ -3,7 +3,7 @@ import { DEFAULT_SKIN, isSkinId, SKINS } from "./skins";
 
 describe("skin registry", () => {
   test("registers every skin with a complete palette in both registers", () => {
-    expect(SKINS.map(skin => skin.id)).toEqual(["studio", "terminal", "album", "garden", "editorial", "cinema"]);
+    expect(SKINS.map(skin => skin.id)).toEqual(["studio", "terminal", "album", "garden", "editorial", "cinema", "midnight"]);
 
     for (const skin of SKINS) {
       expect(skin.name).not.toBe("");
@@ -23,12 +23,17 @@ describe("skin registry", () => {
     expect(SKINS.find(skin => skin.id === "cinema")?.tagline).toBe("Keep the scene, keep the words");
   });
 
+  test("keeps the Midnight tagline exact", () => {
+    expect(SKINS.find(skin => skin.id === "midnight")?.tagline).toBe("Quiet hours, clear thoughts");
+  });
+
   test("keeps Studio as the default and recognizes every registered skin", () => {
     expect(DEFAULT_SKIN).toBe("studio");
     expect(isSkinId("studio")).toBe(true);
     expect(isSkinId("garden")).toBe(true);
     expect(isSkinId("editorial")).toBe(true);
     expect(isSkinId("cinema")).toBe(true);
+    expect(isSkinId("midnight")).toBe(true);
     expect(isSkinId("unknown")).toBe(false);
     expect(isSkinId(null)).toBe(false);
   });
