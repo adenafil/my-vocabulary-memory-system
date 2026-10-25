@@ -1,6 +1,7 @@
 import { Clock, Repeat } from "@phosphor-icons/react";
 import { Link } from "react-router";
 import { Sticker } from "@/components/ui/sticker";
+import { StatsHint } from "@/features/stats/stats-hint";
 import { recognitionLabel, recognitionTone } from "@/lib/tones";
 import type { StatsTroubleTerm } from "@/types/api";
 
@@ -20,7 +21,7 @@ export function ReviewHoursPanel({ hours }: { hours: Array<{ hour: number; revie
   return <section aria-labelledby="review-hours-title" className="flex h-full flex-col rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Last 30 days, WIB</p>
+        <p className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Last 30 days, WIB <StatsHint term="wib" /></p>
         <h2 id="review-hours-title" className="mt-1 text-2xl font-black">When you review</h2>
       </div>
       <Sticker tone="purple"><Clock weight="bold" aria-hidden className="size-3.5" />{total.toLocaleString()} reviews</Sticker>
@@ -38,7 +39,7 @@ export function ReviewHoursPanel({ hours }: { hours: Array<{ hour: number; revie
           </li>)}
         </ol>
         <div aria-hidden className="mt-1 flex gap-1">
-          {hours.map((entry) => <span key={entry.hour} className="min-w-0 flex-1 text-center font-mono text-[8px] uppercase text-muted-foreground sm:text-[9px]">{entry.hour % 3 === 0 ? padHour(entry.hour) : ""}</span>)}
+          {hours.map((entry) => <span key={entry.hour} className="min-w-0 flex-1 text-center font-mono text-[9px] uppercase text-muted-foreground sm:text-[10px]">{entry.hour % 3 === 0 ? padHour(entry.hour) : ""}</span>)}
         </div>
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
           {peak ? <>You review most between <strong className="font-bold text-foreground">{padHour(peak.hour)}:00–{padHour((peak.hour + 1) % 24)}:00</strong> ({peak.reviews.toLocaleString()} reviews). A reminder near that hour lands when you already sit down to work.</> : "Review times appear here once you rate a card."}
@@ -52,7 +53,7 @@ export function TroubleTermsPanel({ trouble }: { trouble: StatsTroubleTerm[] }) 
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Five reviews or more, still not known</p>
-        <h2 id="trouble-terms-title" className="mt-1 text-2xl font-black">Stubborn terms</h2>
+        <h2 id="trouble-terms-title" className="mt-1 flex items-center gap-2 text-2xl font-black">Stubborn terms <StatsHint term="stubborn" /></h2>
       </div>
       <Sticker tone={trouble.length > 0 ? "pink" : "lime"}><Repeat weight="bold" aria-hidden className="size-3.5" />{trouble.length} stuck</Sticker>
     </div>

@@ -1,6 +1,7 @@
 import { ArrowDownRight, ArrowUpRight, Fire } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
 import { Sticker } from "@/components/ui/sticker";
+import { StatTile } from "@/features/stats/stat-tile";
+import { StatsHint, StatsLabel } from "@/features/stats/stats-hint";
 import { formatCalendarDate } from "@/lib/utils";
 import type { StatsLearningStreak, StatsRecapDay, StatsRecapWeek } from "@/types/api";
 
@@ -47,14 +48,6 @@ function summarizeDays(days: StatsRecapDay[]) {
   }), { reviews: 0, newTerms: 0, sessions: 0, up: 0, down: 0 });
 }
 
-function Metric({ label, value, hint, accent = false }: { label: string; value: string; hint: ReactNode; accent?: boolean }) {
-  return <div className={`rounded-xl border-2 border-ink p-3 ${accent ? "bg-sticker-yellow text-sticker-ink" : "bg-muted/20"}`}>
-    <dt className={`font-mono text-[10px] font-bold uppercase tracking-[0.12em] ${accent ? "text-current/70" : "text-muted-foreground"}`}>{label}</dt>
-    <dd className="mt-1 text-2xl font-black leading-none tracking-[-0.02em]">{value}</dd>
-    <div className={`mt-2 ${accent ? "text-current/80" : ""}`}>{hint}</div>
-  </div>;
-}
-
 function ReviewBars({ current, previous }: { current: StatsRecapWeek; previous: StatsRecapWeek }) {
   const max = Math.max(1, ...current.days.map((day) => day.reviews), ...previous.days.map((day) => day.reviews));
   return <div className="min-w-0">
@@ -96,21 +89,24 @@ export function WeeklyRecap({ current, previous, streak }: { current: StatsRecap
         <h2 id="weekly-recap-title" className="mt-1 text-2xl font-black">This week</h2>
       </div>
       <div className="flex flex-col items-end gap-1">
-        <Sticker tone={streak.current > 0 ? "lime" : "paper"}>
-          <Fire weight="bold" aria-hidden className="size-3.5" />
-          {streak.current > 0 ? `${streak.current}-day streak` : "No streak yet"}
-        </Sticker>
+        <div className="flex items-center gap-1.5">
+          <Sticker tone={streak.current > 0 ? "lime" : "paper"}>
+            <Fire weight="bold" aria-hidden className="size-3.5" />
+            {streak.current > 0 ? `${streak.current}-day streak` : "No streak yet"}
+          </Sticker>
+          <StatsHint term="streak" />
+        </div>
         <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">Best {streak.longest} {streak.longest === 1 ? "day" : "days"}</span>
       </div>
     </div>
 
     <dl className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
-      <Metric label="Reviews" value={totals.reviews.toLocaleString()} accent hint={<Delta current={totals.reviews} previous={before.reviews} suffix={comparisonLabel} />} />
-      <Metric label="New terms" value={totals.newTerms.toLocaleString()} hint={<Delta current={totals.newTerms} previous={before.newTerms} suffix={comparisonLabel} />} />
-      <Metric label="Active days" value={`${totals.activeDays}/${elapsed}`} hint={<span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">days with a review</span>} />
-      <Metric label="Sessions" value={totals.sessions.toLocaleString()} hint={<Delta current={totals.sessions} previous={before.sessions} suffix={comparisonLabel} />} />
-      <Metric label="Moved up" value={totals.up.toLocaleString()} hint={<Delta current={totals.up} previous={before.up} suffix={comparisonLabel} />} />
-      <Metric label="Moved down" value={totals.down.toLocaleString()} hint={<Delta current={totals.down} previous={before.down} suffix={comparisonLabel} goodDirection="down" />} />
+      <StatTile label="Reviews" value={totals.reviews.toLocaleString()} term="review" tone="accent" hint={<Delta current={totals.reviews} previous={before.reviews} suffix={comparisonLabel} />} />
+      <StatTile label="New terms" value={totals.newTerms.toLocaleString()} term="newTerm" hint={<Delta current={totals.newTerms} previous={before.newTerms} suffix={comparisonLabel} />} />
+      <StatTile label="Active days" value={`${totals.activeDays}/${elapsed}`} term="activeDay" hint={<span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">days with a review</span>} />
+      <StatTile label="Sessions" value={totals.sessions.toLocaleString()} term="session" hint={<Delta current={totals.sessions} previous={before.sessions} suffix={comparisonLabel} />} />
+      <StatTile label="Moved up" value={totals.up.toLocaleString()} hint={<Delta current={totals.up} previous={before.up} suffix={comparisonLabel} />} />
+      <StatTile label="Moved down" value={totals.down.toLocaleString()} hint={<Delta current={totals.down} previous={before.down} suffix={comparisonLabel} goodDirection="down" />} />
     </dl>
 
     <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -119,11 +115,11 @@ export function WeeklyRecap({ current, previous, streak }: { current: StatsRecap
         <h3 className="text-sm font-black uppercase tracking-[0.06em]">Where the week went</h3>
         <dl className="mt-3 space-y-2.5 text-sm">
           <div className="flex items-baseline justify-between gap-3">
-            <dt className="text-muted-foreground">Captures</dt>
+            <dt className="text-muted-foreground"><StatsLabel term="capture">Captures</StatsLabel></dt>
             <dd className="font-mono font-bold">{totals.captures.toLocaleString()} <span className="text-[10px] font-normal text-muted-foreground">/ {totals.curated.toLocaleString()} curated</span></dd>
           </div>
           <div className="flex items-baseline justify-between gap-3">
-            <dt className="text-muted-foreground">Encounters</dt>
+            <dt className="text-muted-foreground"><StatsLabel term="encounter">Encounters</StatsLabel></dt>
             <dd className="font-mono font-bold">{totals.encounters.toLocaleString()}</dd>
           </div>
           <div className="flex items-baseline justify-between gap-3">
@@ -131,15 +127,15 @@ export function WeeklyRecap({ current, previous, streak }: { current: StatsRecap
             <dd className="font-mono font-bold">{totals.known.toLocaleString()}</dd>
           </div>
           <div className="flex items-baseline justify-between gap-3">
-            <dt className="text-muted-foreground">Reached known</dt>
+            <dt className="text-muted-foreground"><StatsLabel term="reachedKnown">Reached known</StatsLabel></dt>
             <dd className="font-mono font-bold">+{totals.gainedKnown.toLocaleString()} <span className="text-[10px] font-normal text-muted-foreground">−{totals.lostKnown.toLocaleString()} slipped</span></dd>
           </div>
           <div className="flex items-baseline justify-between gap-3 border-t-2 border-border pt-2.5">
-            <dt className="text-muted-foreground">Net movement</dt>
+            <dt className="text-muted-foreground"><StatsLabel term="netMovement">Net movement</StatsLabel></dt>
             <dd className={`font-mono font-black ${totals.up - totals.down < 0 ? "text-destructive" : ""}`}>{totals.up - totals.down > 0 ? "+" : ""}{(totals.up - totals.down).toLocaleString()}</dd>
           </div>
         </dl>
-        <p className="mt-3 text-[11px] leading-snug text-muted-foreground">Ratings run on the ladder Unknown → Familiar → Uncertain → Known. Net movement is up moves minus down moves for reviews saved this week.</p>
+        <p className="mt-3 text-[11px] leading-snug text-muted-foreground">Net movement counts only reviews saved this week: up moves minus down moves.</p>
       </div>
     </div>
   </section>;

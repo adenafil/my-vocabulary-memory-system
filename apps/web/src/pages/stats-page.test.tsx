@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "@/lib/api-client";
@@ -147,7 +148,15 @@ vi.mock("@/features/terms/term-api", () => ({
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
+
+/** Radix measures its popper content with ResizeObserver, which jsdom lacks. */
+class MockResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
 
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -196,6 +205,16 @@ describe("stats page", () => {
     expect(within(movement).getByText("Moved up")).toBeInTheDocument();
     expect(within(movement).getByText("Reached known")).toBeInTheDocument();
     expect(within(movement).getByText("Last 8 weeks")).toBeInTheDocument();
+  });
+
+  test("explains a jargon label when its hint is tapped", async () => {
+    vi.stubGlobal("ResizeObserver", MockResizeObserver);
+    renderPage();
+    await screen.findByRole("region", { name: "How ratings move" });
+
+    await userEvent.click(screen.getByRole("button", { name: "What is Transition matrix?" }));
+
+    expect(await screen.findByText(/Each cell counts one move from a previous rating/)).toBeInTheDocument();
   });
 
   test("shows the queue split and the eligible recognition mix", async () => {

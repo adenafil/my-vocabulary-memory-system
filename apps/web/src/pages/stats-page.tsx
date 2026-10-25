@@ -11,6 +11,7 @@ import { getStatsOverview } from "@/features/terms/term-api";
 import { ActivitySection } from "@/features/stats/activity-section";
 import { LearningSection } from "@/features/stats/learning-section";
 import { ReviewHealthSection } from "@/features/stats/review-health-section";
+import { StatsHint } from "@/features/stats/stats-hint";
 import { ApiError } from "@/lib/api-client";
 
 export function StatsPage() {
@@ -57,12 +58,12 @@ export function StatsPage() {
             : <div className="space-y-8"><Skeleton className="h-28 rounded-2xl" /><Skeleton className="h-28 rounded-2xl" /></div>
           : <>
             <div>
-              <h2 className="flex items-center gap-2 text-2xl font-black"><Brain weight="bold" /> Learned <span className="font-mono text-xs font-bold uppercase text-muted-foreground">unknown → known</span></h2>
+              <h2 className="flex flex-wrap items-center gap-2 text-2xl font-black"><Brain weight="bold" /> Learned <span className="font-mono text-xs font-bold uppercase text-muted-foreground">unknown → known</span> <StatsHint term="learned" /></h2>
               {journeys.learned.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Nothing has travelled from unknown to known yet. That is normal.</p>
                 : <div className="mt-4 flex flex-wrap gap-2">{journeys.learned.map(item => <Link key={item.term.id} to={`/terms/${item.term.id}`}><Badge variant="secondary" className="px-3 py-1.5">{item.term.canonicalForm}</Badge></Link>)}</div>}
             </div>
             <div>
-              <h2 className="flex items-center gap-2 text-2xl font-black"><Warning weight="bold" /> Slipping <span className="font-mono text-xs font-bold uppercase text-muted-foreground">knew it, now unsure</span></h2>
+              <h2 className="flex flex-wrap items-center gap-2 text-2xl font-black"><Warning weight="bold" /> Slipping <span className="font-mono text-xs font-bold uppercase text-muted-foreground">knew it, now unsure</span> <StatsHint term="slipping" /></h2>
               {journeys.forgotten.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No slipping terms. Revisit any term to keep its contexts fresh.</p>
                 : <><div className="mt-4 flex flex-wrap gap-2">{journeys.forgotten.map(item => <Link key={item.term.id} to={`/terms/${item.term.id}`}><Badge variant="outline" className="px-3 py-1.5">{item.term.canonicalForm}</Badge></Link>)}</div><Button asChild variant="secondary" size="sm" className="mt-4"><Link to="/review?recognition=familiar,uncertain,unknown">Review shaky terms</Link></Button></>}
             </div>
