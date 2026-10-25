@@ -804,7 +804,12 @@ button:disabled { cursor: not-allowed; }
   transition: transform 200ms ease-out;
 }
 .app-header[data-hidden="true"] { transform: translateY(-100%); }
-.app-header:focus-within,
+/*
+ * Only keyboard focus brings the chrome back. Pointer focus lingers on a
+ * clicked nav link after an in-app navigation, and pinning the chrome for it
+ * would keep the header and pill from ever tucking away while reading.
+ */
+.app-header:has(:focus-visible),
 .app-header:has([data-state="open"]) { transform: translateY(0); }
 
 /*
@@ -815,7 +820,7 @@ button:disabled { cursor: not-allowed; }
 .app-bottom-bar[data-hidden="true"] {
   transform: translateY(calc(100% + 24px + env(safe-area-inset-bottom)));
 }
-.app-bottom-bar:focus-within { transform: translateY(0); }
+.app-bottom-bar:has(:focus-visible) { transform: translateY(0); }
 .app-mark { color: var(--spark-bloom, var(--primary)); }
 .app-action {
   width: 2.75rem;
