@@ -1,4 +1,4 @@
-import { ArrowRight, Eye, EyeSlash, Shuffle } from "@phosphor-icons/react";
+import { ArrowRight, Eye, EyeSlash, MagnifyingGlassPlus, Shuffle } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { IconSticker, Sticker } from "@/components/ui/sticker";
+import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
@@ -46,6 +47,7 @@ export function ReviewPage() {
   const [includeRecent, setIncludeRecent] = useState(false);
   const [requestVersion, setRequestVersion] = useState(0);
   const [revealed, setRevealed] = useState(false);
+  const [viewerOpen, setViewerOpen] = useState(false);
   const [note, setNote] = useState("");
   const [failedTermId, setFailedTermId] = useState<string | null>(null);
   // A fresh id per mount keeps a remount from reusing another session's cached
@@ -106,6 +108,7 @@ export function ReviewPage() {
     if (termId !== currentTermId.current) {
       setRevealed(false);
       setNote("");
+      setViewerOpen(false);
     }
     currentTermId.current = termId;
   }, [item?.term.id]);
@@ -116,6 +119,7 @@ export function ReviewPage() {
   const resetCard = () => {
     setRevealed(false);
     setNote("");
+    setViewerOpen(false);
   };
   const advanceReview = (termId = item?.term.id) => {
     markTermSeen(termId);
@@ -146,6 +150,8 @@ export function ReviewPage() {
   });
 
   const isSavingCurrent = save.isPending && save.variables?.termId === item?.term.id;
+  const imageUrl = item?.encounter.capture.imageUrl ?? null;
+  const imageAlt = item?.encounter.capture.contextText || "Saved screenshot";
 
   const changeFilters = (next: ReviewRecognitionFilter[]) => {
     advanceReview(item?.term.id);
@@ -188,7 +194,12 @@ export function ReviewPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-0"><Sticker tone="cyan">Text capture</Sticker><ReadAloudButton text={item.encounter.capture.textContent ?? ""} /></div>
                   <div className="max-h-[70vh] overflow-y-auto p-5 pt-3"><blockquote className="whitespace-pre-wrap text-base leading-relaxed md:text-lg">{item.encounter.capture.textContent}</blockquote></div>
                 </div>
-                : item.encounter.capture.imageUrl ? <div className="border-b-2 border-ink bg-muted"><img src={item.encounter.capture.imageUrl} alt="" className="max-h-[70vh] w-full object-contain" /></div> : <div className="grid aspect-[16/10] place-items-center bg-muted text-muted-foreground">No image</div>}
+                : imageUrl ? <div className="border-b-2 border-ink bg-muted">
+                  <button type="button" aria-label="Open image viewer" className="group relative grid w-full cursor-zoom-in place-items-center overflow-hidden bg-muted" onClick={() => setViewerOpen(true)}>
+                    <img src={imageUrl} alt={imageAlt} className="max-h-[70vh] w-full object-contain" />
+                    <Sticker tone="yellow" className="pointer-events-none absolute bottom-3 right-3 transition-opacity max-sm:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100"><MagnifyingGlassPlus size={14} weight="bold" /> Tap to zoom</Sticker>
+                  </button>
+                </div> : <div className="grid aspect-[16/10] place-items-center bg-muted text-muted-foreground">No image</div>}
               <div className="space-y-4 p-5">
                 {item.encounter.surfaceForm && <div className="flex min-w-0 flex-wrap items-center gap-2"><p className="min-w-0 break-words text-lg font-black">“{item.encounter.surfaceForm}”</p><PronounceButton text={item.encounter.surfaceForm} /></div>}
                 {item.encounter.capture.contextText && <p className="border-l-2 border-ink pl-3 text-sm italic text-muted-foreground">{item.encounter.capture.contextText}</p>}
@@ -209,5 +220,6 @@ export function ReviewPage() {
               </div>
             </article>}
     </section>
+    {viewerOpen && imageUrl && <ImageZoomViewer src={imageUrl} alt={imageAlt} onClose={() => setViewerOpen(false)} />}
   </main>;
 }

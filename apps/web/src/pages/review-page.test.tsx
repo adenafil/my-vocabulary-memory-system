@@ -106,12 +106,43 @@ describe("review page", () => {
     renderReview();
 
     await screen.findByText("shell out");
+    expect(screen.getByRole("button", { name: "Open image viewer" })).toBeInTheDocument();
     const image = document.querySelector("article img");
     expect(image).not.toBeNull();
     expect(image!).toHaveAttribute("src", "https://cdn.example/display.webp");
     expect(image!.getAttribute("src")).not.toContain("thumb");
     expect(image!.className).toContain("object-contain");
     expect(image!.className).not.toContain("object-cover");
+  });
+
+  test("opens an image capture in the zoom viewer", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("shell out");
+    const trigger = screen.getByRole("button", { name: "Open image viewer" });
+    await user.click(trigger);
+
+    const dialog = screen.getByRole("dialog", { name: "Image detail viewer" });
+    expect(within(dialog).getByRole("img", { name: "shelled out for pay-per-view" })).toHaveAttribute("src", "https://cdn.example/display.webp");
+    expect(within(dialog).getByText("100%")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(within(dialog).getByText("150%")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(within(dialog).getByText("200%")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Zoom out" }));
+    expect(within(dialog).getByText("150%")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Reset zoom" }));
+    expect(within(dialog).getByText("100%")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Image detail viewer" })).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger);
   });
 
   test("shows the term's part of speech alongside its name before reveal", async () => {
@@ -317,6 +348,7 @@ describe("review page", () => {
 
     expect(await screen.findByText(/Brobbey hat-trick proves fruitless/)).toBeInTheDocument();
     expect(document.querySelector("article img")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open image viewer" })).not.toBeInTheDocument();
   });
 
   test("reveals meaning and encounter note together as the answer", async () => {
