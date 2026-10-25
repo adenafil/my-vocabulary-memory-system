@@ -191,6 +191,22 @@ describe("review cards menu", () => {
     await waitFor(() => expect(updateNotificationSettings).toHaveBeenCalledWith({ enabled: false }));
   });
 
+  test("keeps the setup heading and close control pinned above the scrolling body", async () => {
+    const user = userEvent.setup();
+    await openMenu(user, enabled);
+
+    await user.click(await screen.findByRole("button", { name: /Setup/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Review card setup" });
+    const scrollArea = screen.getByTestId("review-cards-setup-scroll");
+
+    expect(dialog).toHaveClass("flex-col", "overflow-hidden");
+    expect(dialog).toContainElement(scrollArea);
+    expect(scrollArea).toHaveClass("overflow-y-auto", "min-h-0");
+    expect(scrollArea).toContainElement(screen.getByText("Minutes between cards"));
+    expect(scrollArea).not.toContainElement(screen.getByRole("heading", { name: "Review card setup" }));
+    expect(scrollArea).not.toContainElement(screen.getByRole("button", { name: "Close" }));
+  });
+
   test("stays hidden when the server cannot send push cards", async () => {
     renderMenu({ ...disabled, supported: false });
 

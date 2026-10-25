@@ -48,19 +48,21 @@ export function ReviewCardsSetupDialog(props: {
   };
 
   return <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-    <DialogContent className="w-[min(620px,calc(100%-2rem))]">
-      <DialogHeader>
-        <div className="flex flex-wrap items-center gap-2">
-          <Sticker tone="purple"><Bell weight="bold" className="mr-1 inline" /> Review cards</Sticker>
-          <Badge variant={state.settings.enabled ? "default" : "outline"}>{status.label}</Badge>
-        </div>
-        <DialogTitle>Review card setup</DialogTitle>
-        <DialogDescription>
-          One term every {state.settings.intervalMinutes} minutes during your awake hours. A rated term rests for 72 hours.
-        </DialogDescription>
-      </DialogHeader>
+    <DialogContent className="flex max-h-[90dvh] w-[min(620px,calc(100%-2rem))] flex-col overflow-hidden p-0 max-sm:inset-x-2 max-sm:top-[max(0.5rem,env(safe-area-inset-top))] max-sm:bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-sm:max-h-none max-sm:w-auto max-sm:translate-x-0 max-sm:translate-y-0">
+      <div className="shrink-0 border-b-2 border-ink bg-card px-5 pb-4 pt-5 sm:px-6 sm:pt-6">
+        <DialogHeader className="mb-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Sticker tone="purple"><Bell weight="bold" className="mr-1 inline" /> Review cards</Sticker>
+            <Badge variant={state.settings.enabled ? "default" : "outline"}>{status.label}</Badge>
+          </div>
+          <DialogTitle>Review card setup</DialogTitle>
+          <DialogDescription>
+            One term every {state.settings.intervalMinutes} minutes during your awake hours. A rated term rests for 72 hours.
+          </DialogDescription>
+        </DialogHeader>
+      </div>
 
-      <div className="space-y-4">
+      <div data-testid="review-cards-setup-scroll" className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-5 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden sm:px-6">
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <Label htmlFor="notification-interval">Minutes between cards</Label>
