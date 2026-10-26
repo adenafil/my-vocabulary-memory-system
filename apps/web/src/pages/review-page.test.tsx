@@ -113,6 +113,9 @@ describe("review page", () => {
     expect(image!.getAttribute("src")).not.toContain("thumb");
     expect(image!.className).toContain("object-contain");
     expect(image!.className).not.toContain("object-cover");
+    const zoomHint = screen.getByText("Tap to zoom");
+    expect(zoomHint.className).toContain("top-3");
+    expect(zoomHint.className).not.toContain("bottom-3");
   });
 
   test("opens an image capture in the zoom viewer", async () => {

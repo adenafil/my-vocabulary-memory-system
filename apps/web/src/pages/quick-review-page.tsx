@@ -122,7 +122,7 @@ export function QuickReviewPage() {
         : image ? <div className="border-b-2 border-ink bg-muted">
           <button type="button" aria-label="Open image viewer" className="group relative grid w-full cursor-zoom-in place-items-center overflow-hidden bg-muted" onClick={() => setViewerOpen(true)}>
             <img src={image} alt={imageAlt} className="max-h-72 w-full object-contain" />
-            <Sticker tone="yellow" className="pointer-events-none absolute bottom-3 right-3 transition-opacity opacity-0 max-sm:opacity-100 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100"><MagnifyingGlassPlus size={14} weight="bold" /> Tap to zoom</Sticker>
+            <Sticker tone="yellow" className="pointer-events-none absolute right-3 top-3 transition-opacity opacity-0 max-sm:opacity-100 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100"><MagnifyingGlassPlus size={14} weight="bold" /> Tap to zoom</Sticker>
           </button>
         </div> : null}
 

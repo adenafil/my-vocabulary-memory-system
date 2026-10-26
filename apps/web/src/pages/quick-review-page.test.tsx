@@ -119,6 +119,9 @@ describe("quick review page", () => {
     expect(screen.getByText("Norwegian Wood · Chapter 2")).toBeInTheDocument();
     expect(screen.getByText("I ran into an old friend.")).toBeInTheDocument();
     expect(document.querySelector("article img")).toHaveAttribute("src", "https://cdn.example/image.webp");
+    const zoomHint = screen.getByText("Tap to zoom");
+    expect(zoomHint.className).toContain("top-3");
+    expect(zoomHint.className).not.toContain("bottom-3");
     expect(screen.queryByText("bertemu tanpa sengaja")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "known" })).not.toBeInTheDocument();
   });
