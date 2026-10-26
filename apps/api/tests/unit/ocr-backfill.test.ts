@@ -104,6 +104,8 @@ describe("OCR text gates", () => {
     expect(isAutoFillEligible({ ...confidentReading, confidence: 59 })).toBe(false);
     expect(isAutoFillEligible({ ...confidentReading, weakWords: 1 })).toBe(false);
     expect(isAutoFillEligible({ ...confidentReading, noiseWords: 1 })).toBe(false);
+    expect(isAutoFillEligible({ ...confidentReading, text: "Q" })).toBe(false);
+    expect(isAutoFillEligible({ ...confidentReading, text: "I" })).toBe(false);
     expect(isAutoFillEligible({ ...confidentReading, text: "x".repeat(301) })).toBe(false);
     expect(isAutoFillEligible({ ...confidentReading, text: "one\ntwo\nthree\nfour\nfive" })).toBe(false);
     expect(isAutoFillEligible({ ...confidentReading, text: "[MUSIC PLAYING]" })).toBe(false);
@@ -135,12 +137,40 @@ describe("OcrBackfill", () => {
     const report = await backfill(ocr).run({ limit: 10, apply: true, lang: "eng" });
 
     expect(report).toMatchObject({ applied: 0, suggested: 1 });
-    expect(ocr.calls).toHaveLength(4);
+    expect(ocr.calls).toHaveLength(1);
     const capture = repository.captures.get(id)!;
     expect(capture.contextText).toBeNull();
     expect(capture.contextSource).toBeNull();
     expect(capture.ocrStatus).toBe("suggested");
     expect(capture.ocrText).toBe("I need a new plan.");
+  });
+
+  test("keeps a readable narrow band instead of shopping wider ones for a cleaner gate", async () => {
+    const id = await seedCapture();
+    const ocr = stubOcr({
+      subtitle: { ...confidentReading, noiseWords: 1 },
+      wide: { ...confidentReading, text: "Q\nI need a new plan." },
+    });
+    const report = await backfill(ocr).run({ limit: 10, apply: true, lang: "eng" });
+
+    expect(report).toMatchObject({ applied: 0, suggested: 1 });
+    expect(ocr.calls).toHaveLength(1);
+    const capture = repository.captures.get(id)!;
+    expect(capture.contextText).toBeNull();
+    expect(capture.ocrStatus).toBe("suggested");
+    expect(capture.ocrText).toBe("I need a new plan.");
+  });
+
+  test("skips a one-letter band as noise and looks wider", async () => {
+    const id = await seedCapture();
+    const ocr = stubOcr({
+      subtitle: { ...confidentReading, text: "Q" },
+      wide: { ...confidentReading, text: "I need a new plan." },
+    });
+    const report = await backfill(ocr).run({ limit: 10, apply: true, lang: "eng" });
+
+    expect(report.applied).toBe(1);
+    expect(repository.captures.get(id)!.contextText).toBe("I need a new plan.");
   });
 
   test("keeps cleaned text as a suggestion when cleanup dropped letter noise", async () => {

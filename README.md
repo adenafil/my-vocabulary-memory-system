@@ -268,18 +268,20 @@ image captures from the display image (`captures.object_key`). It never reads a
 thumbnail, never touches text captures, and never selects a capture that already
 has Context. Run it on the API host so the private S3 endpoint is reachable.
 
-The batch starts with the same bottom subtitle band the manual reader offers by
-default, then tries a taller subtitle band, a wider bottom band, and the full
-image last. The taller bands reach subtitles some players place higher but also
-admit more bright scene elements, so they are fallbacks rather than the first
-choice. The scheduled job uses English Tesseract data. A reading is written into
-Context only when all of these hold: mean word confidence is at least 60, no
-word scored under 70, cleanup removed no letter-bearing fragment (`noiseWords`
-is 0), the normalized text has 1–4 lines and at most 300 characters, it
-contains a letter, and it is not only a sound cue such as `[MUSIC PLAYING]` or
-`(laughs)`. Anything weaker is stored in `ocr_text` as a suggestion and shown
-on the capture page; Context stays empty until the owner uses the suggestion or
-writes their own.
+The batch uses the narrowest band that yields readable text: the same bottom
+subtitle band the manual reader offers by default, then a taller subtitle band,
+a wider bottom band, and the full image last. A wider band is only a fallback
+for a band with no usable words; it never replaces a readable narrow reading
+just because the wider pass scores better, because the taller bands also admit
+bright scene elements above the subtitle. The wider bands reach subtitles some
+players place higher, at the cost of more noise. The scheduled job uses English
+Tesseract data. A reading is written into Context only when all of these hold:
+mean word confidence is at least 60, no word scored under 70, cleanup removed
+no letter-bearing fragment (`noiseWords` is 0), the normalized text has 1–4
+lines and at most 300 characters, it contains a letter, and it is not only a
+sound cue such as `[MUSIC PLAYING]` or `(laughs)`. Anything weaker is stored in
+`ocr_text` as a suggestion and shown on the capture page; Context stays empty
+until the owner uses the suggestion or writes their own.
 
 Defaults are a dry run of 10 captures:
 

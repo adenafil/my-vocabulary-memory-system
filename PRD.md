@@ -367,10 +367,13 @@ teks yang terlihat pada subtitle.
   capture yang sudah memiliki Context tidak pernah dipilih.
 - Sumber pembacaan adalah gambar display beresolusi penuh, bukan thumbnail.
 - Pass latar belakang menggunakan bahasa Inggris.
-- Pembacaan dimulai dari area subtitle bawah yang sama dengan pembaca manual,
-  lalu area subtitle yang lebih tinggi, area bawah yang lebih lebar, dan gambar
-  penuh sebagai upaya terakhir. Area yang lebih tinggi hanya cadangan karena
-  lebih mudah menangkap elemen terang dari adegan.
+- Pembacaan memakai band tersempit yang menghasilkan teks layak: area subtitle
+  bawah yang sama dengan pembaca manual, lalu area subtitle yang lebih tinggi,
+  area bawah yang lebih lebar, dan gambar penuh sebagai upaya terakhir. Band
+  yang lebih lebar hanya cadangan saat band sempit tidak punya kata yang layak;
+  band lebar tidak boleh menggantikan bacaan sempit yang sudah terbaca hanya
+  karena skornya lebih tinggi, sebab area yang lebih tinggi lebih mudah
+  menangkap elemen terang dari adegan.
 - Token lemah yang jelas bukan kata (tanpa huruf, atau satu–dua huruf yang
   bukan kata pendek umum) dibuang sebagai noise specular atau letterbox, dan
   penanda dialog di awal baris (`- `, `– `, `— `) dihapus. Jumlah fragmen

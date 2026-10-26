@@ -149,7 +149,10 @@ export function isSoundCueOnly(text: string): boolean {
 }
 
 export function isMeaningfulOcrText(text: string): boolean {
-  return /\p{L}/u.test(text) && !isSoundCueOnly(text);
+  // A single letter is far more likely to be a logo or specular fragment than
+  // a subtitle, and it is not useful Context. Require at least two letters.
+  const letters = text.match(/\p{L}/gu) ?? [];
+  return letters.length >= 2 && !isSoundCueOnly(text);
 }
 
 /**
@@ -287,20 +290,15 @@ export class OcrBackfill {
       throw new Error("The display image object is empty.");
     }
 
-    let fallback: RegionReading | null = null;
+    // Use the narrowest band that yields readable text. A wider band can add
+    // bright scene elements above the subtitle (`Q`, `Hm`), so it must not
+    // replace a usable narrow reading merely because it passes the auto-fill
+    // gate. Wider bands are only fallbacks for an empty or unusable band.
     for (const { name, region } of OCR_BACKFILL_REGIONS) {
-      let extraction: OcrExtraction;
-      try {
-        extraction = await this.dependencies.ocr.extractFromImage(stored.bytes, region, lang);
-      } catch (error) {
-        // Keep a lower-confidence reading from an earlier band instead of
-        // turning the whole capture into a failure when a wider pass times out.
-        if (fallback) break;
-        throw error;
-      }
+      const extraction = await this.dependencies.ocr.extractFromImage(stored.bytes, region, lang);
       const text = normalizeOcrText(extraction.text);
       if (!text || !isMeaningfulOcrText(text)) continue;
-      const reading: RegionReading = {
+      return {
         text,
         confidence: extraction.confidence,
         weakWords: extraction.weakWords,
@@ -308,12 +306,8 @@ export class OcrBackfill {
         region: name,
         autoFill: isAutoFillEligible({ ...extraction, text }, acceptance),
       };
-      if (reading.autoFill) return reading;
-      // Keep the first meaningful band when several are merely suggestions.
-      // The narrow subtitle band is the most likely to be the actual line.
-      if (!fallback) fallback = reading;
     }
-    return fallback;
+    return null;
   }
 
   private async record(candidate: OcrCandidate, event: OcrBackfillEvent, allowSuggested: boolean): Promise<boolean> {
