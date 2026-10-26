@@ -221,9 +221,11 @@ reading's words that scored under 70 individually — one mangled word next to
 confident neighbours barely moves the mean, so the interface warns against the
 count too. Tokens scoring under 70 that cannot be words (no letters, or one or
 two letters outside a short list of common words) are removed as specular or
-letterbox noise, and leading subtitle dialogue markers (`- `, `– `, `— `) are
-stripped; `noiseWords` reports how many letter-bearing fragments cleanup
-removed so a reading with a possible hole is never trusted silently. English
+letterbox noise, leading subtitle dialogue markers (`- `, `– `, `— `) are
+stripped, and a capital I misread as a bare pipe or bracket (`| was`, `[t's`,
+`[ don't`) is repaired while bracketed sound cues are left alone; `noiseWords`
+reports how many letter-bearing fragments cleanup removed so a reading with a
+possible hole is never trusted silently. English
 runs read the best-quality LSTM data vendored at
 `apps/api/assets/tessdata/` (the repo ships `eng.traineddata` plus the `tsv`
 config it needs) instead of the distro's fast model, which misread real

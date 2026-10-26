@@ -12,6 +12,7 @@ import {
   parseTesseractTsv,
   preprocessOcrCrop,
   regionToPixelCrop,
+  repairMisreadCapitalI,
   STRICT_THRESHOLD,
   stripDialogueMarkers,
   type OcrReading,
@@ -210,6 +211,30 @@ describe("Tesseract TSV cleanup", () => {
     expect(stripDialogueMarkers("— What?")).toBe("What?");
     expect(stripDialogueMarkers("-word")).toBe("-word");
     expect(stripDialogueMarkers("-1 degree")).toBe("-1 degree");
+  });
+
+  test("repairs a capital I misread as a pipe or bracket", () => {
+    const tsv = [
+      header,
+      row(1, 1, 0, 95, "|"),
+      row(1, 2, 100, 95, "was"),
+      row(1, 3, 200, 95, "late."),
+      row(2, 1, 0, 95, "["),
+      row(2, 2, 100, 95, "don't"),
+      row(2, 3, 200, 95, "know."),
+      row(3, 1, 0, 95, "[t's"),
+      row(3, 2, 100, 95, "not"),
+      row(3, 3, 200, 95, "me."),
+      row(4, 1, 0, 95, "['m"),
+      row(4, 2, 100, 95, "trying."),
+      row(5, 1, 0, 95, "[MUSIC"),
+      row(5, 2, 100, 95, "PLAYING]"),
+    ].join("\n");
+
+    expect(parseTesseractTsv(tsv).text).toBe("I was late.\nI don't know.\nIt's not me.\nI'm trying.\n[MUSIC PLAYING]");
+    expect(repairMisreadCapitalI(["[", "laughs]"])).toEqual(["[", "laughs]"]);
+    expect(repairMisreadCapitalI(["[MUSIC", "PLAYING]"])).toEqual(["[MUSIC", "PLAYING]"]);
+    expect(repairMisreadCapitalI(["[", "MUSIC", "|", "PLAYING]"])).toEqual(["[", "MUSIC", "|", "PLAYING]"]);
   });
 });
 

@@ -80,6 +80,26 @@ export function stripDialogueMarkers(line: string): string {
   return line.replace(/^(?:\s*[-–—]\s+)+/, "").trim();
 }
 
+/**
+ * Subtitle fonts draw a capital I as a bare stem, which Tesseract often reads
+ * as `|` or `[` with high confidence (`| was`, `[t's`, `[ don't`). Repair the
+ * shapes that map unambiguously to I, but leave bracketed sound cues such as
+ * `[MUSIC PLAYING]` and `[laughs]` untouched.
+ */
+export function repairMisreadCapitalI(words: string[]): string[] {
+  const hasClosingBracket = words.some((word) => word.includes("]"));
+  return words.map((word, index) => {
+    if (hasClosingBracket) return word;
+    if (word === "|") return "I";
+    if (word === "[") {
+      const next = words[index + 1] ?? "";
+      return /^['’]?[a-z]/u.test(next) ? "I" : word;
+    }
+    if (/^\[(?:['’][a-z]+|t['’][a-z]+)$/u.test(word)) return `I${word.slice(1)}`;
+    return word;
+  });
+}
+
 
 /**
  * Every crop is read twice with different thresholds and the better reading
@@ -322,7 +342,7 @@ export function parseTesseractTsv(tsv: string): TesseractReading {
     }
     if (kept.length === 0) continue;
 
-    const text = stripDialogueMarkers(kept.map((word) => word.text).join(" "));
+    const text = stripDialogueMarkers(repairMisreadCapitalI(kept.map((word) => word.text)).join(" "));
     if (!text) continue;
     textLines.push(text);
 

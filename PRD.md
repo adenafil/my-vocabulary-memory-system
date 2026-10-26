@@ -375,9 +375,11 @@ teks yang terlihat pada subtitle.
   karena skornya lebih tinggi, sebab area yang lebih tinggi lebih mudah
   menangkap elemen terang dari adegan.
 - Token lemah yang jelas bukan kata (tanpa huruf, atau satu–dua huruf yang
-  bukan kata pendek umum) dibuang sebagai noise specular atau letterbox, dan
-  penanda dialog di awal baris (`- `, `– `, `— `) dihapus. Jumlah fragmen
-  berhuruf yang dibuang dilaporkan sebagai `noiseWords`.
+  bukan kata pendek umum) dibuang sebagai noise specular atau letterbox,
+  penanda dialog di awal baris (`- `, `– `, `— `) dihapus, dan huruf I kapital
+  yang terbaca sebagai pipa atau kurung (`| was`, `[t's`, `[ don't`) diperbaiki
+  tanpa mengubah sound cue dalam kurung. Jumlah fragmen berhuruf yang dibuang
+  dilaporkan sebagai `noiseWords`.
 - Hasil hanya mengisi Context secara otomatis jika rata-rata confidence minimal
   60, tidak ada weak word, `noiseWords` nol, panjang 1–4 baris, maksimal 300
   karakter, mengandung huruf, dan bukan hanya efek suara seperti
