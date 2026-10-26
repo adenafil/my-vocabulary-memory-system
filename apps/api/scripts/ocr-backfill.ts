@@ -10,7 +10,7 @@ function usage(): never {
                              [--min-confidence N] [--max-weak-words N] [--max-runtime SECONDS]
                              [--retry-failed] [--retry-suggested]
 
-Reads the display image (never the thumbnail) of pending image captures and
+Reads the display image of pending image captures and
 fills an empty Context when the reading is trustworthy. Weaker readings are
 kept as suggestions in ocr_text and never overwrite Context. Defaults to a dry
 run that changes nothing.

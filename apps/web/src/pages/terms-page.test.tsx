@@ -19,7 +19,7 @@ vi.mock("@/features/terms/term-api", () => ({
         note: null,
         createdAt: "2026-09-19T12:00:00.000Z",
         term: { id: "term-1", canonicalForm: "run", normalizedForm: "run", partOfSpeech: "verb" },
-        capture: { id: "capture-1", status: "curated" as const, thumbnailUrl: null, contextText: "running late", translation: null, personalNote: null, sourceTitle: null, encounteredAt: null, uploadedAt: "2026-09-19T12:00:00.000Z" },
+        capture: { id: "capture-1", status: "curated" as const, contextText: "running late", translation: null, personalNote: null, sourceTitle: null, encounteredAt: null, uploadedAt: "2026-09-19T12:00:00.000Z" },
       },
       {
         id: "hit-2",
@@ -29,7 +29,7 @@ vi.mock("@/features/terms/term-api", () => ({
         note: null,
         createdAt: "2026-09-19T12:00:00.000Z",
         term: { id: "term-2", canonicalForm: "retar", normalizedForm: "retar", partOfSpeech: "" },
-        capture: { id: "capture-2", status: "curated" as const, thumbnailUrl: null, contextText: null, translation: null, personalNote: null, sourceTitle: null, encounteredAt: null, uploadedAt: "2026-09-19T12:00:00.000Z" },
+        capture: { id: "capture-2", status: "curated" as const, contextText: null, translation: null, personalNote: null, sourceTitle: null, encounteredAt: null, uploadedAt: "2026-09-19T12:00:00.000Z" },
       },
     ],
   })),

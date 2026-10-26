@@ -67,11 +67,9 @@ function addCapture(overrides: Partial<CaptureRecord> = {}): CaptureRecord {
     textContent: null,
     status: "inbox",
     objectKey: `captures/2026/09/${id}/display.webp`,
-    thumbnailObjectKey: `captures/2026/09/${id}/thumbnail.webp`,
     originalFilename: "example.jpeg",
     mimeType: "image/webp",
     byteSize: 10_000,
-    thumbnailByteSize: null,
     width: 1204,
     height: 540,
     mediaVersion: 1,
@@ -105,10 +103,6 @@ function addCapture(overrides: Partial<CaptureRecord> = {}): CaptureRecord {
     sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
   });
   storage.objects.set(capture.objectKey!, {
-    bytes: new Uint8Array(),
-    metadata: { contentType: "image/webp" },
-  });
-  storage.objects.set(capture.thumbnailObjectKey!, {
     bytes: new Uint8Array(),
     metadata: { contentType: "image/webp" },
   });
@@ -207,7 +201,7 @@ describe("capture read API", () => {
     expect(response.status).toBe(200);
   });
 
-  test("lists newest inbox captures with temporary thumbnail URLs", async () => {
+  test("lists newest inbox captures with temporary display URLs", async () => {
     addCapture({ id: "00000000-0000-4000-8000-000000000001", uploadedAt: new Date("2026-09-18T00:00:00Z") });
     const newest = addCapture({ id: "00000000-0000-4000-8000-000000000002", uploadedAt: new Date("2026-09-19T00:00:00Z") });
     addCapture({ id: "00000000-0000-4000-8000-000000000003", status: "archived", uploadedAt: new Date("2026-09-20T00:00:00Z") });
@@ -215,14 +209,13 @@ describe("capture read API", () => {
     const response = await app.request("/api/v1/captures?status=inbox&limit=1", { headers: { cookie } });
     expect(response.status).toBe(200);
     const body = await response.json() as {
-      captures: Array<Record<string, unknown> & { id: string; thumbnailUrl: string }>;
+      captures: Array<Record<string, unknown> & { id: string; imageUrl: string }>;
       nextCursor: string | null;
     };
     expect(body.captures).toHaveLength(1);
     expect(body.captures[0]).toMatchObject({ id: newest.id, status: "inbox" });
-    expect(body.captures[0]?.thumbnailUrl).toContain("ttl=60");
+    expect(body.captures[0]?.imageUrl).toContain("ttl=60");
     expect(body.captures[0]?.objectKey).toBeUndefined();
-    expect(body.captures[0]?.thumbnailObjectKey).toBeUndefined();
     expect(body.captures[0]?.contentHash).toBeUndefined();
     expect(body.nextCursor).toBeTruthy();
 
@@ -303,21 +296,20 @@ describe("capture read API", () => {
     });
     expect(body.capture.imageUrl).toContain("ttl=60");
     expect(body.capture.objectKey).toBeUndefined();
-    expect(body.capture.thumbnailObjectKey).toBeUndefined();
     expect(body.capture.contentHash).toBeUndefined();
   });
 
-  test("lists a partial capture without a thumbnail as a null thumbnail URL", async () => {
+  test("lists a partial capture without a display image as a null image URL", async () => {
     const capture = addCapture();
     captureRepository.captures.set(capture.id, {
       ...captureRepository.captures.get(capture.id)!,
-      thumbnailObjectKey: null,
+      objectKey: null,
       contentHash: null,
     });
     const response = await app.request("/api/v1/captures", { headers: { cookie } });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
-      captures: [{ id: capture.id, thumbnailUrl: null }],
+      captures: [{ id: capture.id, imageUrl: null }],
     });
   });
 
@@ -369,7 +361,6 @@ describe("capture image download API", () => {
       kind: "text",
       textContent: "Saved passage.",
       objectKey: null,
-      thumbnailObjectKey: null,
       mimeType: null,
       byteSize: null,
       contentHash: null,

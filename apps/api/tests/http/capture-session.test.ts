@@ -48,8 +48,8 @@ describe("Capture Session API", () => {
   test("reverses session capture order for newest sort", async () => {
     const created = await app.request("/api/v1/capture-sessions", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: "{}" });
     const { session } = await created.json() as { session: { id: string } };
-    const older = await captures.create({ id: crypto.randomUUID(), kind: "text", textContent: "older", objectKey: null, thumbnailObjectKey: null, originalFilename: null, mimeType: null, byteSize: null, width: null, height: null, contentHash: null, captureSessionId: session.id });
-    const newer = await captures.create({ id: crypto.randomUUID(), kind: "text", textContent: "newer", objectKey: null, thumbnailObjectKey: null, originalFilename: null, mimeType: null, byteSize: null, width: null, height: null, contentHash: null, captureSessionId: session.id });
+    const older = await captures.create({ id: crypto.randomUUID(), kind: "text", textContent: "older", objectKey: null, originalFilename: null, mimeType: null, byteSize: null, width: null, height: null, contentHash: null, captureSessionId: session.id });
+    const newer = await captures.create({ id: crypto.randomUUID(), kind: "text", textContent: "newer", objectKey: null, originalFilename: null, mimeType: null, byteSize: null, width: null, height: null, contentHash: null, captureSessionId: session.id });
     captures.captures.set(older.id, { ...captures.captures.get(older.id)!, uploadedAt: new Date("2026-09-18T00:00:00Z"), updatedAt: new Date("2026-09-18T00:00:00Z") });
     captures.captures.set(newer.id, { ...captures.captures.get(newer.id)!, uploadedAt: new Date("2026-09-19T00:00:00Z"), updatedAt: new Date("2026-09-19T00:00:00Z") });
 

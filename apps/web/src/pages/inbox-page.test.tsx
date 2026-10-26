@@ -39,7 +39,7 @@ function makeCapture(id: string) {
     uploadedAt: "2026-09-19T12:00:00.000Z",
     curatedAt: null,
     updatedAt: "2026-09-19T12:00:00.000Z",
-    thumbnailUrl: null,
+    imageUrl: null,
     captureSessionId: null,
     sessionName: null,
     sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },

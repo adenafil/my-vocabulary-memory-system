@@ -39,7 +39,6 @@ export type TimelineEncounterCapture = {
   encounteredAt: string | null;
   uploadedAt: string;
   curatedAt: string | null;
-  thumbnailUrl: string | null;
   imageUrl: string | null;
 };
 
@@ -99,7 +98,6 @@ export type ReviewCandidate = {
       sourceTitle: string | null;
       sourceDetail: string | null;
       uploadedAt: string;
-      thumbnailUrl: string | null;
       imageUrl: string | null;
     };
   };
@@ -377,7 +375,6 @@ export type SearchHit = {
     status: CaptureStatus;
     kind: CaptureKind;
     textContent: string | null;
-    thumbnailUrl: string | null;
     contextText: string | null;
     translation: string | null;
     personalNote: string | null;
@@ -421,7 +418,6 @@ type CaptureBase = {
   uploadedAt: string;
   curatedAt: string | null;
   updatedAt: string;
-  thumbnailUrl?: string | null;
   encounters?: Encounter[];
   captureSessionId: string | null;
   sessionName: string | null;
@@ -441,7 +437,7 @@ export type ImageCapture = CaptureBase & {
   byteSize: number | null;
   width: number | null;
   height: number | null;
-  imageUrl?: string;
+  imageUrl: string | null;
 };
 
 export type TextCapture = CaptureBase & {
@@ -451,13 +447,12 @@ export type TextCapture = CaptureBase & {
   byteSize: null;
   width: null;
   height: null;
-  imageUrl?: never;
+  imageUrl: null;
 };
 
 export type Capture = ImageCapture | TextCapture;
 
 export type ExploreCapture = Capture & {
-  imageUrl?: string | null;
   encounters: Array<Encounter & { term: Term }>;
 };
 

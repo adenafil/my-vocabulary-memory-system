@@ -17,7 +17,7 @@ an installable Vite/React PWA with a Web Share Target.
 You need the following software and services before you run the API:
 
 - Bun 1.4.4 or later.
-- PostgreSQL with a dedicated application database and non-superuser role.
+- PostgreSQL 13 or newer with a dedicated application database and non-superuser role.
 - A private S3-compatible bucket with bucket-scoped credentials.
 - Tesseract OCR with English language data (`tesseract-ocr` and
   `tesseract-ocr-eng` on Debian/Ubuntu) for the manual subtitle reader and the
@@ -202,7 +202,7 @@ Context backfill is a scheduled CLI batch described below.
 
 The capture upload endpoint accepts JPEG, PNG, or WebP input up to 20 MiB. It
 validates the file signature, limits decoded pixels, removes metadata, creates
-bounded WebP display and thumbnail objects, stores them privately in S3-compatible storage, and
+bounded WebP display objects, stores them privately in S3-compatible storage, and
 creates an `inbox` row. If object upload or the database insert fails, it
 removes objects already uploaded during that request.
 
@@ -266,9 +266,9 @@ and object-storage objects in a `finally` block.
 ### Background OCR backfill
 
 `bun run ocr:backfill` is a resumable CLI batch that fills empty Context on
-image captures from the display image (`captures.object_key`). It never reads a
-thumbnail, never touches text captures, and never selects a capture that already
-has Context. Run it on the API host so the private S3 endpoint is reachable.
+image captures from the display image (`captures.object_key`). It never touches
+text captures, and never selects a capture that already has Context. Run it on
+the API host so the private S3 endpoint is reachable.
 
 The batch uses the narrowest band that yields readable text: the same bottom
 subtitle band the manual reader offers by default, then a taller subtitle band,
@@ -326,9 +326,9 @@ installing the 5-minute cron from `deploy/cron/wordkeep-ocr`; see
 
 The capture list defaults to `status=inbox` and `limit=20`, orders results from
 newest to oldest, and returns a `nextCursor` when another page exists. Each list
-item contains a short-lived `thumbnailUrl`. Capture detail contains a
-short-lived `imageUrl`. Neither response exposes private object keys or content
-hashes.
+item and capture detail response contains a short-lived `imageUrl` backed by the
+same bounded display image. Neither response exposes private object keys or
+content hashes.
 
 ## Migration workflow
 
@@ -343,6 +343,12 @@ bun run db:migrate
 
 Commit generated SQL and metadata under `apps/api/drizzle/`. Never use
 `drizzle-kit push` against production.
+
+Migration `0018_daily_gladiator` queues existing thumbnail objects in
+`media_deletion_jobs` before dropping the thumbnail columns. After applying it,
+run `bun run media:cleanup` (or let the scheduled cleanup run) to delete those
+objects. Each invocation handles up to 1,000 jobs, so rerun it when a larger
+library was queued.
 
 ## Backup and recovery
 

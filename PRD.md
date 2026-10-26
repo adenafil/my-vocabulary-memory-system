@@ -89,7 +89,7 @@ pengguna.
 
 Hal-hal berikut tidak termasuk dalam cakupan awal:
 
-- Menjalankan OCR latar belakang pada capture teks, thumbnail, atau bahasa
+- Menjalankan OCR latar belakang pada capture teks atau bahasa
   selain Inggris.
 - Menggunakan hasil OCR untuk menebak arti, menerjemahkan, mengekstrak term,
   atau memberi tag secara otomatis.
@@ -365,7 +365,7 @@ teks yang terlihat pada subtitle.
 
 - Hanya capture gambar dengan Context kosong yang diproses. Capture teks dan
   capture yang sudah memiliki Context tidak pernah dipilih.
-- Sumber pembacaan adalah gambar display beresolusi penuh, bukan thumbnail.
+- Sumber pembacaan adalah gambar display yang tersimpan.
 - Pass latar belakang menggunakan bahasa Inggris.
 - Pembacaan memakai band tersempit yang menghasilkan teks layak: area subtitle
   bawah yang sama dengan pembaca manual, lalu area subtitle yang lebih tinggi,
@@ -744,7 +744,7 @@ metadata dan object key, bukan binary image atau temporary access URL.
 - Image validation dan compression merupakan bagian dari upload. OCR latar
   belakang adalah pass terjadwal terpisah yang membaca gambar display yang
   tersimpan, bukan bagian dari upload atau AI processing.
-- Produk dapat membuat thumbnail untuk inbox dan timeline.
+- Inbox, timeline, dan review memakai gambar display yang sama.
 - Original image dapat dihapus setelah turunan tervalidasi jika kebijakan
   penyimpanan memilih untuk tidak mempertahankannya.
 - Backup database disimpan terpisah dari media operasional jika object storage yang sama juga dipakai
@@ -807,7 +807,7 @@ MVP mencakup:
 
 MVP tidak mencakup:
 
-- OCR latar belakang untuk capture teks, thumbnail, atau bahasa selain Inggris.
+- OCR latar belakang untuk capture teks atau bahasa selain Inggris.
 - Automatic transcription.
 - Automatic translation.
 - Automatic term extraction.

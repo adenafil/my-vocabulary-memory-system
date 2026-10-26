@@ -127,6 +127,13 @@
       "when": 1792997719982,
       "tag": "0017_goofy_whiplash",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793014621646,
+      "tag": "0018_daily_gladiator",
+      "breakpoints": true
     }
   ]
 }

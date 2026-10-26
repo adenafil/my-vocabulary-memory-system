@@ -34,7 +34,7 @@ class FakeSearchRepository implements SearchRepository {
         hits.push({
           encounter,
           term: { id: term.id, canonicalForm: term.canonicalForm, normalizedForm: term.normalizedForm, partOfSpeech: term.partOfSpeech },
-          capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, thumbnailObjectKey: capture.thumbnailObjectKey, contextText: capture.contextText, translation: capture.translation, personalNote: capture.personalNote, sourceTitle: capture.sourceTitle, encounteredAt: capture.encounteredAt, uploadedAt: capture.uploadedAt },
+          capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, contextText: capture.contextText, translation: capture.translation, personalNote: capture.personalNote, sourceTitle: capture.sourceTitle, encounteredAt: capture.encounteredAt, uploadedAt: capture.uploadedAt },
         });
       }
     }
@@ -271,7 +271,7 @@ const authService = new AuthService(authRepository, 3600);
 const captureService = new CaptureService(captures, storage, new FakeImageProcessor(), 60, encounters);
 const termService = new TermService(terms, { encounters, captures, storage, temporaryUrlTtlSeconds: 60 });
 const encounterService = new EncounterService(encounters, captures, terms);
-const searchService = new SearchService(new FakeSearchRepository(terms, encounters, captures), storage, 60);
+const searchService = new SearchService(new FakeSearchRepository(terms, encounters, captures));
 const statsRepository = new FakeStatsRepository(terms, encounters, captures);
 const statsService = new StatsService(statsRepository);
 const app = createApp({ config: testConfig, authService, captureService, termService, encounterService, searchService, statsService, readiness: new StaticReadinessCheck(), writeLog: () => {} });
@@ -284,12 +284,11 @@ beforeAll(async () => {
 });
 
 async function seedCapture(status: CaptureStatus = "inbox", extra: Record<string, unknown> = {}) {
-  const created = await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: `display-${crypto.randomUUID()}.webp`, thumbnailObjectKey: `thumb-${crypto.randomUUID()}.webp`, originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: `hash-${crypto.randomUUID()}` });
+  const created = await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: `display-${crypto.randomUUID()}.webp`, originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: `hash-${crypto.randomUUID()}` });
   const current = captures.captures.get(created.id)!;
   captures.captures.set(created.id, { ...current, status, ...extra } as typeof current);
   const updated = captures.captures.get(created.id)!;
   if (updated.objectKey) storage.objects.set(updated.objectKey, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
-  if (updated.thumbnailObjectKey) storage.objects.set(updated.thumbnailObjectKey, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
   return updated;
 }
 
@@ -384,7 +383,7 @@ describe("timeline, search, and stats API", () => {
 
     const response = await app.request(`/api/v1/terms/${term.id}`, { headers: { cookie } });
     expect(response.status).toBe(200);
-    const body = await response.json() as { term: TermRecord; encounterCount: number; firstSeen: string | null; lastSeen: string | null; recognitionSequence: string[]; encounters: Array<{ surfaceForm: string | null; capture: { contextText: string | null; imageUrl: string; thumbnailUrl: string | null } }> };
+    const body = await response.json() as { term: TermRecord; encounterCount: number; firstSeen: string | null; lastSeen: string | null; recognitionSequence: string[]; encounters: Array<{ surfaceForm: string | null; capture: { contextText: string | null; imageUrl: string } }> };
     expect(body.term.id).toBe(term.id);
     expect(body.encounterCount).toBe(2);
     expect(body.recognitionSequence).toEqual(["unknown", "known"]);
@@ -393,7 +392,6 @@ describe("timeline, search, and stats API", () => {
     expect(body.encounters).toHaveLength(2);
     expect(body.encounters[0]).toMatchObject({ surfaceForm: "shelled out", capture: { contextText: "shelled out for pay-per-view" } });
     expect(body.encounters[0]?.capture.imageUrl).toContain("ttl=60");
-    expect(body.encounters[0]?.capture.thumbnailUrl).toContain("ttl=60");
 
     const reversed = await app.request(`/api/v1/terms/${term.id}?order=desc`, { headers: { cookie } });
     const reversedBody = await reversed.json() as { encounters: Array<{ surfaceForm: string | null }> };

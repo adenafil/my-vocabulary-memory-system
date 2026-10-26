@@ -67,13 +67,13 @@ integrationTest("paginates sessions without duplicates or skips across milliseco
     await db.insert(schema.captures).values([
       {
         id: captureIds[0]!, status: "inbox" as const,
-        objectKey: `captures/test/${captureIds[0]}/display.webp`, thumbnailObjectKey: `captures/test/${captureIds[0]}/thumbnail.webp`,
+        objectKey: `captures/test/${captureIds[0]}/display.webp`,
         originalFilename: `${captureIds[0]}.jpeg`, mimeType: "image/webp", byteSize: 100, width: 100, height: 50,
         contentHash: `hash-${captureIds[0]}`, captureSessionId: ids[0],
       },
       {
         id: captureIds[1]!, status: "curated" as const,
-        objectKey: `captures/test/${captureIds[1]}/display.webp`, thumbnailObjectKey: `captures/test/${captureIds[1]}/thumbnail.webp`,
+        objectKey: `captures/test/${captureIds[1]}/display.webp`,
         originalFilename: `${captureIds[1]}.jpeg`, mimeType: "image/webp", byteSize: 100, width: 100, height: 50,
         contentHash: `hash-${captureIds[1]}`, captureSessionId: ids[0],
       },

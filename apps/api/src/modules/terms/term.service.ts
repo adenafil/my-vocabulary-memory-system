@@ -101,12 +101,6 @@ export class TermService {
         encounteredAt: encounter.capture.encounteredAt,
         uploadedAt: encounter.capture.uploadedAt,
         curatedAt: encounter.capture.curatedAt,
-        thumbnailUrl: encounter.capture.thumbnailObjectKey
-          ? await this.detail!.storage.createTemporaryReadUrl(
-            encounter.capture.thumbnailObjectKey,
-            this.detail!.temporaryUrlTtlSeconds,
-          )
-          : null,
         imageUrl: encounter.capture.objectKey
           ? await this.detail!.storage.createTemporaryReadUrl(
             encounter.capture.objectKey,

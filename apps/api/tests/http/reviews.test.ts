@@ -44,7 +44,7 @@ class FakeReviewRepository implements ReviewRepository {
       : matches[0]!;
     const term = this.terms.terms.get(encounter.termId)!;
     const capture = this.captures.captures.get(encounter.captureId)!;
-    return { encounter, term: { id: term.id, canonicalForm: term.canonicalForm, partOfSpeech: term.partOfSpeech }, capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, objectKey: capture.objectKey, thumbnailObjectKey: capture.thumbnailObjectKey, contextText: capture.contextText, sourceType: capture.sourceType, sourceTitle: capture.sourceTitle, sourceDetail: capture.sourceDetail, uploadedAt: capture.uploadedAt } };
+    return { encounter, term: { id: term.id, canonicalForm: term.canonicalForm, partOfSpeech: term.partOfSpeech }, capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, objectKey: capture.objectKey, contextText: capture.contextText, sourceType: capture.sourceType, sourceTitle: capture.sourceTitle, sourceDetail: capture.sourceDetail, uploadedAt: capture.uploadedAt } };
   }
   async progressCounts(input: { dayStart: Date; dayEnd: Date; cutoff: Date }): Promise<{ today: number; eligible: number; neverReviewed: number }> {
     const reviewable = new Set([...this.encounters.encounters.values()].map(encounter => encounter.termId));
@@ -97,10 +97,9 @@ beforeEach(() => {
 
 async function seedEncounter(recognition: "unknown" | "familiar" | "uncertain" | "known" = "uncertain", canonicalForm = "run into") {
   const term = await terms.create({ id: crypto.randomUUID(), canonicalForm, normalizedForm: canonicalForm.toLocaleLowerCase("en-US"), partOfSpeech: "", generalNote: null });
-  const capture = await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: `display-${crypto.randomUUID()}.webp`, thumbnailObjectKey: `thumb-${crypto.randomUUID()}.webp`, originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: `hash-${crypto.randomUUID()}` });
+  const capture = await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: `display-${crypto.randomUUID()}.webp`, originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: `hash-${crypto.randomUUID()}` });
   const stored = captures.captures.get(capture.id)!;
   if (stored.objectKey) storage.objects.set(stored.objectKey, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
-  if (stored.thumbnailObjectKey) storage.objects.set(stored.thumbnailObjectKey, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
   const encounter = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: term.id, surfaceForm: "ran into", meaningInContext: "bertemu", recognition, note: null });
   return { term, encounter };
 }
@@ -133,9 +132,9 @@ describe("review API", () => {
     const { encounter } = await seedEncounter("uncertain");
     const response = await app.request("/api/v1/reviews/next?recognition=uncertain,familiar", { headers: { cookie } });
     expect(response.status).toBe(200);
-    const body = await response.json() as { candidate: { term: { canonicalForm: string }; encounter: { id: string; capture: { thumbnailUrl: string | null } } } | null };
+    const body = await response.json() as { candidate: { term: { canonicalForm: string }; encounter: { id: string; capture: { imageUrl: string | null } } } | null };
     expect(body.candidate?.term.canonicalForm).toBe("run into");
-    expect(body.candidate?.encounter.capture.thumbnailUrl).toContain("ttl=60");
+    expect(body.candidate?.encounter.capture.imageUrl).toContain("ttl=60");
     expect(encounters.encounters.get(encounter.id)?.recognition).toBe("uncertain");
   });
 
@@ -209,7 +208,7 @@ describe("review API", () => {
 
   test("picks the same encounter for a term when the seed repeats", async () => {
     const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: "seeded encounters", normalizedForm: "seeded encounters", partOfSpeech: "", generalNote: null });
-    const capture = await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: `display-${crypto.randomUUID()}.webp`, thumbnailObjectKey: null, originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: `hash-${crypto.randomUUID()}` });
+    const capture = await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: `display-${crypto.randomUUID()}.webp`, originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: `hash-${crypto.randomUUID()}` });
     const stored = captures.captures.get(capture.id)!;
     if (stored.objectKey) storage.objects.set(stored.objectKey, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
     const first = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: term.id, surfaceForm: "one", meaningInContext: "satu", recognition: "uncertain", note: null });
@@ -362,7 +361,7 @@ describe("review API", () => {
     };
     const seedTerm = async (canonicalForm: string) => {
       const term = await terms.create({ id: crypto.randomUUID(), canonicalForm, normalizedForm: canonicalForm, partOfSpeech: "", generalNote: null });
-      const capture = await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: `display-${crypto.randomUUID()}.webp`, thumbnailObjectKey: null, originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: `hash-${crypto.randomUUID()}` });
+      const capture = await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: `display-${crypto.randomUUID()}.webp`, originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: `hash-${crypto.randomUUID()}` });
       registerStorage(capture.id);
       return { term, capture };
     };

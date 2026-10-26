@@ -142,9 +142,6 @@ export class ReviewService {
             sourceTitle: candidate.capture.sourceTitle,
             sourceDetail: candidate.capture.sourceDetail,
             uploadedAt: candidate.capture.uploadedAt,
-            thumbnailUrl: candidate.capture.thumbnailObjectKey
-              ? await this.storage.createTemporaryReadUrl(candidate.capture.thumbnailObjectKey, this.temporaryUrlTtlSeconds)
-              : null,
             imageUrl: candidate.capture.objectKey
               ? await this.storage.createTemporaryReadUrl(candidate.capture.objectKey, this.temporaryUrlTtlSeconds)
               : null,

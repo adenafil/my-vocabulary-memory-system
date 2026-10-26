@@ -50,7 +50,6 @@ integrationTest("processes the screenshot fixture through test PostgreSQL and pr
   );
   let captureId: string | undefined;
   let objectKey: string | undefined;
-  let thumbnailObjectKey: string | undefined;
 
   try {
     await migrate(db, {
@@ -63,9 +62,8 @@ integrationTest("processes the screenshot fixture through test PostgreSQL and pr
       originalFilename: "contoh.jpeg",
     });
     captureId = capture.id;
-    const [stored] = await db.select({ objectKey: schema.captures.objectKey, thumbnailObjectKey: schema.captures.thumbnailObjectKey }).from(schema.captures).where(eq(schema.captures.id, capture.id)).limit(1);
+    const [stored] = await db.select({ objectKey: schema.captures.objectKey }).from(schema.captures).where(eq(schema.captures.id, capture.id)).limit(1);
     objectKey = stored?.objectKey ?? undefined;
-    thumbnailObjectKey = stored?.thumbnailObjectKey ?? undefined;
 
     expect(capture).toMatchObject({
       status: "inbox",
@@ -74,14 +72,13 @@ integrationTest("processes the screenshot fixture through test PostgreSQL and pr
       height: 540,
     });
     expect(await storage.exists(objectKey!)).toBeTrue();
-    expect(await storage.exists(thumbnailObjectKey!)).toBeTrue();
 
     const list = await service.list({ status: "inbox", limit: 50 });
     const listedCapture = list.captures.find((item) => item.id === capture.id);
-    expect(listedCapture?.thumbnailUrl).toBeString();
-    const thumbnailResponse = await fetch(listedCapture!.thumbnailUrl!);
-    expect(thumbnailResponse.status).toBe(200);
-    expect(thumbnailResponse.headers.get("content-type")).toBe("image/webp");
+    expect(listedCapture?.imageUrl).toBeString();
+    const imageResponse = await fetch(listedCapture!.imageUrl!);
+    expect(imageResponse.status).toBe(200);
+    expect(imageResponse.headers.get("content-type")).toBe("image/webp");
 
     const detail = await service.getById(capture.id);
     const displayResponse = await fetch(detail.imageUrl!);
@@ -90,7 +87,6 @@ integrationTest("processes the screenshot fixture through test PostgreSQL and pr
   } finally {
     if (captureId) await db.delete(schema.captures).where(eq(schema.captures.id, captureId));
     if (objectKey) await storage.delete(objectKey);
-    if (thumbnailObjectKey) await storage.delete(thumbnailObjectKey);
     await client.close();
   }
 });

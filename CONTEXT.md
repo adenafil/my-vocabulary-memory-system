@@ -43,10 +43,10 @@ lines, at most 300 characters, contains letters, and is not a bare sound cue.
 Weaker readings are kept as OCR suggestions and never become Context until the
 owner accepts them.
 
-OCR never reads thumbnails or text captures, never overwrites manual Context,
-and never produces meanings, translations, tags, terms, or recognition. Each
-image Capture carries an `ocr_status`: `pending`, `applied`, `suggested`,
-`empty`, `failed`, `skipped`, `dismissed`, or `not_applicable`.
+OCR reads only stored display images and never text captures, never overwrites
+manual Context, and never produces meanings, translations, tags, terms, or
+recognition. Each image Capture carries an `ocr_status`: `pending`, `applied`,
+`suggested`, `empty`, `failed`, `skipped`, `dismissed`, or `not_applicable`.
 
 ## Term
 

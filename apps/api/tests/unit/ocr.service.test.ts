@@ -32,7 +32,6 @@ async function seedCapture(kind: "image" | "text" = "image", width = 200, height
     kind,
     textContent: kind === "text" ? "A saved passage" : null,
     objectKey: kind === "image" ? "display.webp" : null,
-    thumbnailObjectKey: null,
     originalFilename: null,
     mimeType: kind === "image" ? "image/webp" : null,
     byteSize: kind === "image" ? imageBytes.byteLength : null,

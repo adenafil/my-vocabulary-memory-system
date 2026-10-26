@@ -122,8 +122,8 @@ export class DrizzleCaptureSessionRepository implements CaptureSessionRepository
         await tx.delete(captureSessions).where(eq(captureSessions.id, id));
         return [];
       }
-      const rows = await tx.select({ id: captures.id, objectKey: captures.objectKey, thumbnailObjectKey: captures.thumbnailObjectKey }).from(captures).where(eq(captures.captureSessionId, id));
-      const jobs = rows.flatMap((row) => [row.objectKey, row.thumbnailObjectKey].filter((key): key is string => Boolean(key)).map((objectKey) => ({ id: crypto.randomUUID(), objectKey })));
+      const rows = await tx.select({ id: captures.id, objectKey: captures.objectKey }).from(captures).where(eq(captures.captureSessionId, id));
+      const jobs = rows.flatMap((row) => [row.objectKey].filter((key): key is string => Boolean(key)).map((objectKey) => ({ id: crypto.randomUUID(), objectKey })));
       if (jobs.length > 0) await tx.insert(mediaDeletionJobs).values(jobs);
       if (rows.length > 0) await tx.delete(captures).where(inArray(captures.id, rows.map((row) => row.id)));
       await tx.delete(captureSessions).where(eq(captureSessions.id, id));

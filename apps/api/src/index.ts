@@ -57,7 +57,7 @@ const captureService = new CaptureService(
 );
 const captureSessionService = new CaptureSessionService(captureSessionRepository, captureRepository, objectStorage);
 const ocrService = new OcrService({ repository: captureRepository, storage: objectStorage });
-const searchService = new SearchService(new DrizzleSearchRepository(database.db), objectStorage, config.S3_PRESIGNED_URL_TTL_SECONDS);
+const searchService = new SearchService(new DrizzleSearchRepository(database.db));
 const statsService = new StatsService(new DrizzleStatsRepository(database.db));
 const exportService = new ExportService(new DrizzleExportRepository(database.db));
 const reviewService = new ReviewService(

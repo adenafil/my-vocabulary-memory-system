@@ -8,10 +8,10 @@ import { MediaOptimizer } from "../src/modules/captures/media-optimizer";
 function usage(): never {
   console.log(`Usage: bun run media:optimize [--apply] [--limit N] [--concurrency N] [--capture-id UUID] [--max-failures N] [--target-version N]
 
-Rebuilds display/thumbnail variants for captures stored before the current
-media version. Defaults to a dry run that changes nothing.
+Rebuilds display images for captures stored before the current media version.
+Defaults to a dry run that changes nothing.
 Old objects are queued for deletion and removed by \`bun run media:cleanup\`
-only after the rebuilt variants have been verified.`);
+only after the rebuilt display image has been verified.`);
   process.exit(2);
 }
 

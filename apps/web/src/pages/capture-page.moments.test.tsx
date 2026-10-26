@@ -14,6 +14,7 @@ vi.mock("@/features/captures/capture-api", async (importOriginal) => {
     contextText: null, contextSource: null, ocrStatus: "not_applicable", ocrText: null, ocrConfidence: null, ocrWeakWords: null, translation: null, personalNote: null, sourceType: null,
     sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null,
     uploadedAt: "2026-09-19T12:00:00.000Z", curatedAt: null, updatedAt: "2026-09-19T12:00:00.000Z",
+    imageUrl: null,
     encounters: [], captureSessionId: null, sessionName: null,
     sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
   } as Capture })), listCaptures: vi.fn(async () => ({ captures: [], nextCursor: null })) };

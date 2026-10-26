@@ -42,7 +42,6 @@ function candidate(overrides: Partial<Candidate> = {}): Candidate {
         sourceTitle: "Norwegian Wood",
         sourceDetail: "Chapter 2",
         uploadedAt: new Date("2026-10-01T03:00:00.000Z"),
-        thumbnailUrl: "https://cdn.example/thumb.webp?signature=abc",
         imageUrl: "https://cdn.example/image.webp?signature=def",
       },
     },

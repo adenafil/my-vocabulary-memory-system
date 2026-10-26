@@ -32,7 +32,7 @@ class FakeSearchRepository implements SearchRepository {
         hits.push({
           encounter,
           term: { id: term.id, canonicalForm: term.canonicalForm, normalizedForm: term.normalizedForm, partOfSpeech: term.partOfSpeech },
-          capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, thumbnailObjectKey: capture.thumbnailObjectKey, contextText: capture.contextText, translation: capture.translation, personalNote: capture.personalNote, sourceTitle: capture.sourceTitle, encounteredAt: capture.encounteredAt, uploadedAt: capture.uploadedAt },
+          capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, contextText: capture.contextText, translation: capture.translation, personalNote: capture.personalNote, sourceTitle: capture.sourceTitle, encounteredAt: capture.encounteredAt, uploadedAt: capture.uploadedAt },
         });
       }
     }
@@ -56,7 +56,7 @@ const authService = new AuthService(authRepository, 3600);
 const captureService = new CaptureService(captures, storage, new FakeImageProcessor(), 60, encounters, sessionsStub);
 const termService = new TermService(terms, { encounters, captures, storage, temporaryUrlTtlSeconds: 60 });
 const encounterService = new EncounterService(encounters, captures, terms);
-const searchService = new SearchService(new FakeSearchRepository(terms, encounters, captures), storage, 60);
+const searchService = new SearchService(new FakeSearchRepository(terms, encounters, captures));
 const app = createApp({ config: testConfig, authService, captureService, termService, encounterService, searchService, readiness: new StaticReadinessCheck(), writeLog: () => {} });
 let cookie = "";
 
@@ -92,7 +92,7 @@ describe("text capture API", () => {
       sourceType: "article",
       sourceTitle: "Football news",
       sourceUrl: "https://example.com/match",
-      thumbnailUrl: null,
+      imageUrl: null,
       mimeType: null,
     });
     expect(body.capture).not.toHaveProperty("objectKey");
@@ -132,17 +132,16 @@ describe("text capture API", () => {
   });
 
   test("lists image and text captures together with their kinds", async () => {
-    await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: "display.webp", thumbnailObjectKey: "thumb.webp", originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: "hash" });
+    await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: "display.webp", originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: "hash" });
     storage.objects.set("display.webp", { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
-    storage.objects.set("thumb.webp", { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
     await createText({ textContent: headline });
     const response = await app.request("/api/v1/captures?status=inbox&limit=20", { headers: { cookie } });
     expect(response.status).toBe(200);
-    const body = await response.json() as { captures: Array<{ kind: string; textContent: string | null; thumbnailUrl: string | null }> };
+    const body = await response.json() as { captures: Array<{ kind: string; textContent: string | null; imageUrl: string | null }> };
     expect(body.captures).toHaveLength(2);
     const text = body.captures.find(capture => capture.kind === "text")!;
     expect(text.textContent).toBe(headline);
-    expect(text.thumbnailUrl).toBeNull();
+    expect(text.imageUrl).toBeNull();
     expect(body.captures.find(capture => capture.kind === "image")?.textContent).toBeNull();
   });
 
@@ -163,7 +162,7 @@ describe("text capture API", () => {
     expect(await edited.json()).toMatchObject({ capture: { textContent: "Updated headline", status: "in_progress" } });
     expect((await app.request(`/api/v1/captures/${capture.id}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ textContent: null }) })).status).toBe(400);
 
-    const image = await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: "display.webp", thumbnailObjectKey: "thumb.webp", originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: "hash" });
+    const image = await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: "display.webp", originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: "hash" });
     expect((await app.request(`/api/v1/captures/${image.id}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ textContent: headline }) })).status).toBe(400);
   });
 
@@ -184,9 +183,9 @@ describe("text capture API", () => {
 
     const timeline = await app.request(`/api/v1/terms/${term.id}`, { headers: { cookie } });
     expect(timeline.status).toBe(200);
-    const body = await timeline.json() as { encounters: Array<{ capture: { kind: string; textContent: string; imageUrl: string | null; thumbnailUrl: string | null } }> };
+    const body = await timeline.json() as { encounters: Array<{ capture: { kind: string; textContent: string; imageUrl: string | null } }> };
     expect(body.encounters).toHaveLength(1);
-    expect(body.encounters[0]?.capture).toMatchObject({ kind: "text", textContent: headline, imageUrl: null, thumbnailUrl: null });
+    expect(body.encounters[0]?.capture).toMatchObject({ kind: "text", textContent: headline, imageUrl: null });
   });
 
   test("finds encounters through their text content", async () => {

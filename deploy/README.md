@@ -317,9 +317,8 @@ initial 2,060-object migration. Monitor it on the 2 GB host; keep at least
 
 OCR is local Tesseract on the API host; no screenshot leaves the VPS for OCR.
 The manual subtitle reader serves on-demand requests. A separate scheduled batch
-fills empty Context on image captures from the display image, never the
-thumbnail, and never touches text captures or captures that already have
-Context.
+fills empty Context on image captures from the stored display image and never
+touches text captures or captures that already have Context.
 
 Both paths use the vendored English data and one OCR slot per process. The batch
 should run with `VIPS_CONCURRENCY=1`, `nice -n 19`, `flock`, a small `--limit`,

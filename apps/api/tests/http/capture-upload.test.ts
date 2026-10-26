@@ -79,12 +79,10 @@ describe("POST /api/v1/captures", () => {
     };
     expect(body.capture).toMatchObject({ status: "inbox", width: 1204, height: 540 });
     expect(body.capture.objectKey).toBeUndefined();
-    expect(body.capture.thumbnailObjectKey).toBeUndefined();
     expect(body.capture.originalFilename).toBeUndefined();
     expect(captureRepository.captures.get(body.capture.id)?.originalFilename).toBe("Movie Title.jpg");
     expect([...storage.objects.keys()]).toEqual([
       expect.stringMatching(/^captures\/\d{4}\/\d{2}\/[0-9a-f-]+\/display\.webp$/),
-      expect.stringMatching(/^captures\/\d{4}\/\d{2}\/[0-9a-f-]+\/thumbnail\.webp$/),
     ]);
     expect([...storage.objects.keys()].join(" ")).not.toContain("Movie Title");
   });
@@ -118,7 +116,7 @@ describe("POST /api/v1/captures", () => {
     expect([firstBody.duplicate, secondBody.duplicate].sort()).toEqual([false, true]);
     expect(firstBody.capture.id).toBe(secondBody.capture.id);
     expect(captureRepository.captures.size).toBe(1);
-    expect(storage.objects.size).toBe(2);
+    expect(storage.objects.size).toBe(1);
   });
 
   test("queues failed concurrent-duplicate cleanup for retry", async () => {
@@ -160,15 +158,15 @@ describe("POST /api/v1/captures", () => {
     expect(await response.json()).toMatchObject({ error: { code: "INVALID_IMAGE_SIGNATURE" } });
   });
 
-  test("removes the display object when thumbnail upload fails", async () => {
-    storage.failPutAt = 2;
+  test("returns 500 without storing an object when the display upload fails", async () => {
+    storage.failPutAt = 1;
     const response = await uploadRequest(new File([jpegSignature], "capture.jpg", { type: "image/jpeg" }));
     expect(response.status).toBe(500);
     expect(storage.objects.size).toBe(0);
     expect(captureRepository.captures.size).toBe(0);
   });
 
-  test("removes both stored objects when the database insert fails", async () => {
+  test("removes the stored display object when the database insert fails", async () => {
     captureRepository.failOnCreate = true;
     const response = await uploadRequest(new File([jpegSignature], "capture.jpg", { type: "image/jpeg" }));
     expect(response.status).toBe(500);

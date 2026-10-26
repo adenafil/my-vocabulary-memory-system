@@ -35,27 +35,20 @@ export class SharpImageProcessor implements ImageProcessor {
         throw new AppError("INVALID_IMAGE", "The uploaded file is not a valid image.", 400);
       }
 
-      const makeVariant = async (maximumDimension: number, quality: number) =>
-        source
-          .clone()
-          .autoOrient()
-          .resize({
-            width: maximumDimension,
-            height: maximumDimension,
-            fit: "inside",
-            withoutEnlargement: true,
-          })
-          .webp({ quality, effort: 4 })
-          .toBuffer({ resolveWithObject: true });
-
-      const [display, thumbnail] = await Promise.all([
-        makeVariant(imagePolicy.display.maximumDimension, imagePolicy.display.quality),
-        makeVariant(imagePolicy.thumbnail.maximumDimension, imagePolicy.thumbnail.quality),
-      ]);
+      const display = await source
+        .clone()
+        .autoOrient()
+        .resize({
+          width: imagePolicy.display.maximumDimension,
+          height: imagePolicy.display.maximumDimension,
+          fit: "inside",
+          withoutEnlargement: true,
+        })
+        .webp({ quality: imagePolicy.display.quality, effort: 4 })
+        .toBuffer({ resolveWithObject: true });
 
       return {
         display: toProcessedImage(display),
-        thumbnail: toProcessedImage(thumbnail),
       };
     } catch (error) {
       if (error instanceof AppError) throw error;

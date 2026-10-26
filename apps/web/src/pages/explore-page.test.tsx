@@ -58,7 +58,7 @@ describe("explore page", () => {
       contextText: "A sentence from an article", translation: "Mereka membayar untuk itu.", personalNote: "Interesting phrase",
        sourceType: "Article", sourceTitle: "A story", sourceDetail: "Chapter 2", sourceUrl: null, encounteredAt: null,
       uploadedAt: "2026-09-19T12:00:00.000Z", curatedAt: null, updatedAt: "2026-09-19T12:00:00.000Z",
-      thumbnailUrl: null, imageUrl: null, captureSessionId: null, sessionName: null,
+      imageUrl: null, captureSessionId: null, sessionName: null,
       sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
       encounters: [{ id: "enc-1", captureId: "capture-1", termId: "term-1", surfaceForm: "shelled out", meaningInContext: "Pay reluctantly", recognition: "unknown", note: "Remember the nuance", createdAt: "2026-09-19T12:00:00.000Z", updatedAt: "2026-09-19T12:00:00.000Z", term: { id: "term-1", canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: "verb phrase", generalNote: "Usually implies reluctance" } }],
     }] } as never);
@@ -99,7 +99,7 @@ describe("explore page", () => {
       contextText: null, translation: null, personalNote: null, sourceType: null,
       sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null,
       uploadedAt: "2026-09-19T12:00:00.000Z", curatedAt: null, updatedAt: "2026-09-19T12:00:00.000Z",
-      thumbnailUrl: null, imageUrl: null, captureSessionId: null, sessionName: null,
+      imageUrl: null, captureSessionId: null, sessionName: null,
       sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
       encounters: [{
         id: "enc-1", captureId: "capture-1", termId: "term-1", surfaceForm: "bear witness",
@@ -350,7 +350,7 @@ describe("explore page", () => {
       originalFilename: null, mimeType: null, byteSize: null, width: null, height: null,
       contextText: null, translation: null, personalNote: null, sourceType: null, sourceTitle: null,
       sourceDetail: null, sourceUrl: null, encounteredAt: null, uploadedAt: "2026-09-19T12:00:00.000Z",
-      curatedAt: null, updatedAt: "2026-09-19T12:00:00.000Z", thumbnailUrl: null, imageUrl: null,
+      curatedAt: null, updatedAt: "2026-09-19T12:00:00.000Z", imageUrl: null,
       captureSessionId: null, sessionName: null,
       sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
       encounters: [encounter("term-1", "First"), encounter("term-2", "Second"), encounter("term-3", "Third"), encounter("term-4", "Fourth")],

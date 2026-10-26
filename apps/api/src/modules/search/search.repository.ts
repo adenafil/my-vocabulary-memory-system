@@ -8,7 +8,7 @@ export type SearchHit = {
   term: Pick<typeof terms.$inferSelect, "id" | "canonicalForm" | "normalizedForm" | "partOfSpeech">;
   capture: Pick<
     typeof captures.$inferSelect,
-    | "id" | "status" | "kind" | "textContent" | "thumbnailObjectKey" | "contextText" | "translation"
+    | "id" | "status" | "kind" | "textContent" | "contextText" | "translation"
     | "personalNote" | "sourceTitle" | "encounteredAt" | "uploadedAt"
   >;
 };
@@ -38,7 +38,6 @@ export class DrizzleSearchRepository implements SearchRepository {
           status: captures.status,
           kind: captures.kind,
           textContent: captures.textContent,
-          thumbnailObjectKey: captures.thumbnailObjectKey,
           contextText: captures.contextText,
           translation: captures.translation,
           personalNote: captures.personalNote,

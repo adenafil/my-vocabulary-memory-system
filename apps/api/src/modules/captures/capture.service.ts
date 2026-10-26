@@ -3,7 +3,7 @@ import type { ImageProcessor } from "../../infrastructure/image/image-processor"
 import { imagePolicy } from "../../infrastructure/image/image-policy";
 import { detectImageMimeType } from "../../infrastructure/image/image-signature";
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
-import { captureObjectKeys } from "../../infrastructure/storage/storage-keys";
+import { captureObjectKey } from "../../infrastructure/storage/storage-keys";
 import { decodeCaptureCursor, encodeCaptureCursor, INBOX_DEFAULT_CURSOR_VERSION } from "./capture-cursor";
 import type {
   CaptureRepository,
@@ -79,29 +79,23 @@ export class CaptureService {
       membership = { captureSessionId: batch.captureSessionId, uploadBatchId: batch.id, batchPosition: input.batchPosition };
     }
     const id = crypto.randomUUID();
-    const keys = captureObjectKeys(id);
+    const objectKey = captureObjectKey(id);
     const attemptedKeys: string[] = [];
 
     try {
-      attemptedKeys.push(keys.display);
-      await this.storage.put(keys.display, processed.display.bytes, {
+      attemptedKeys.push(objectKey);
+      await this.storage.put(objectKey, processed.display.bytes, {
         contentType: processed.display.mimeType,
-      });
-      attemptedKeys.push(keys.thumbnail);
-      await this.storage.put(keys.thumbnail, processed.thumbnail.bytes, {
-        contentType: processed.thumbnail.mimeType,
       });
 
       const created = await this.repository.createImageIfAbsent({
         id,
         kind: "image",
         textContent: null,
-        objectKey: keys.display,
-        thumbnailObjectKey: keys.thumbnail,
+        objectKey,
         originalFilename: input.originalFilename,
         mimeType: processed.display.mimeType,
         byteSize: processed.display.bytes.byteLength,
-        thumbnailByteSize: processed.thumbnail.bytes.byteLength,
         width: processed.display.width,
         height: processed.display.height,
         mediaVersion: imagePolicy.mediaVersion,
@@ -165,11 +159,9 @@ export class CaptureService {
         kind: "text",
         textContent,
         objectKey: null,
-        thumbnailObjectKey: null,
         originalFilename: null,
         mimeType: null,
         byteSize: null,
-        thumbnailByteSize: null,
         width: null,
         height: null,
         mediaVersion: 1,
@@ -227,17 +219,7 @@ export class CaptureService {
     });
     const hasNextPage = records.length > input.limit;
     const page = records.slice(0, input.limit);
-    const captures = await Promise.all(
-      page.map(async (capture) => ({
-        ...toPublicCapture(capture),
-        thumbnailUrl: capture.thumbnailObjectKey
-          ? await this.storage.createTemporaryReadUrl(
-              capture.thumbnailObjectKey,
-              this.temporaryUrlTtlSeconds,
-            )
-          : null,
-      })),
-    );
+    const captures = await Promise.all(page.map((capture) => this.withImageUrl(capture)));
     const lastCapture = page.at(-1);
     const isInboxDefault = sort === "default" && !input.captureSessionId;
     return {
@@ -279,9 +261,7 @@ export class CaptureService {
     const byCapture = new Map<string, typeof linked>();
     for (const encounter of linked) byCapture.set(encounter.captureId, [...(byCapture.get(encounter.captureId) ?? []), encounter]);
     const captures = await Promise.all(page.map(async capture => ({
-      ...toPublicCapture(capture),
-      thumbnailUrl: capture.thumbnailObjectKey ? await this.storage.createTemporaryReadUrl(capture.thumbnailObjectKey, this.temporaryUrlTtlSeconds) : null,
-      imageUrl: capture.objectKey ? await this.storage.createTemporaryReadUrl(capture.objectKey, this.temporaryUrlTtlSeconds) : null,
+      ...(await this.withImageUrl(capture)),
       encounters: (byCapture.get(capture.id) ?? []).map(({ captureId: _captureId, ...encounter }) => encounter),
     })));
     const last = page.at(-1);
@@ -293,14 +273,18 @@ export class CaptureService {
     if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
     const encounters = this.encounters ? await this.encounters.listByCapture(id) : [];
     return {
+      ...(await this.withImageUrl(capture)),
+      encounters,
+    };
+  }
+
+  /** Every image capture response carries a short-lived URL for its display object. */
+  private async withImageUrl(capture: CaptureWithCuration) {
+    return {
       ...toPublicCapture(capture),
       imageUrl: capture.objectKey
-        ? await this.storage.createTemporaryReadUrl(
-          capture.objectKey,
-          this.temporaryUrlTtlSeconds,
-        )
+        ? await this.storage.createTemporaryReadUrl(capture.objectKey, this.temporaryUrlTtlSeconds)
         : null,
-      encounters,
     };
   }
 
@@ -360,7 +344,7 @@ export class CaptureService {
     }
     const capture = await this.repository.update(id, effective);
     if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
-    return toPublicCapture(capture);
+    return this.withImageUrl(capture);
   }
 
   async setSession(ids: string[], captureSessionId: string | null, sourceStrategy: "adopt_destination" | "preserve_current") {
@@ -416,7 +400,7 @@ type PublicCaptureBase = {
 export type PublicImageCapture = PublicCaptureBase & {
   kind: "image";
   textContent: null;
-  thumbnailUrl: string | null;
+  imageUrl: string | null;
   mimeType: string | null;
   byteSize: number | null;
   width: number | null;
@@ -426,7 +410,7 @@ export type PublicImageCapture = PublicCaptureBase & {
 export type PublicTextCapture = PublicCaptureBase & {
   kind: "text";
   textContent: string;
-  thumbnailUrl: null;
+  imageUrl: null;
   mimeType: null;
   byteSize: null;
   width: null;
@@ -473,7 +457,7 @@ function toPublicCapture(capture: CaptureWithCuration): PublicCapture {
       ...base,
       kind: "text",
       textContent: capture.textContent ?? "",
-      thumbnailUrl: null,
+      imageUrl: null,
       mimeType: null,
       byteSize: null,
       width: null,
@@ -484,7 +468,7 @@ function toPublicCapture(capture: CaptureWithCuration): PublicCapture {
     ...base,
     kind: capture.kind,
     textContent: null,
-    thumbnailUrl: capture.thumbnailObjectKey,
+    imageUrl: null,
     mimeType: capture.mimeType,
     byteSize: capture.byteSize,
     width: capture.width,

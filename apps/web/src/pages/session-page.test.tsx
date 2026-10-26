@@ -50,7 +50,7 @@ function makeCapture(id: string): Capture {
     uploadedAt: "2026-09-19T12:00:00.000Z",
     curatedAt: null,
     updatedAt: "2026-09-19T12:00:00.000Z",
-    thumbnailUrl: `https://cdn.example/${id}-thumb.webp`,
+    imageUrl: `https://cdn.example/${id}-display.webp`,
     captureSessionId: "session-1",
     sessionName: null,
     sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },

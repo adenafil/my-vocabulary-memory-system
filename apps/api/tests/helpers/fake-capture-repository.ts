@@ -43,7 +43,6 @@ export class FakeCaptureRepository implements CaptureRepository {
       kind: input.kind ?? "image",
       textContent: input.textContent ?? null,
       mediaVersion: input.mediaVersion ?? 1,
-      thumbnailByteSize: input.thumbnailByteSize ?? null,
       status: "inbox",
       uploadedAt: new Date("2026-09-19T00:00:00Z"),
       updatedAt: new Date("2026-09-19T00:00:00Z"),
@@ -141,9 +140,9 @@ export class FakeCaptureRepository implements CaptureRepository {
       .filter(capture => !input.afterId || capture.id > input.afterId!)
       .sort((first, second) => first.id.localeCompare(second.id))
       .slice(0, input.limit)
-      .flatMap(({ id, objectKey, thumbnailObjectKey, byteSize, mediaVersion }) => objectKey === null || byteSize === null
+      .flatMap(({ id, objectKey, byteSize, mediaVersion }) => objectKey === null || byteSize === null
         ? []
-        : [{ id, objectKey, thumbnailObjectKey, byteSize, mediaVersion }]);
+        : [{ id, objectKey, byteSize, mediaVersion }]);
   }
 
   async replaceMedia(id: string, input: ReplaceMediaInput): Promise<ReplacedMedia | null> {
@@ -152,9 +151,7 @@ export class FakeCaptureRepository implements CaptureRepository {
     const updated: CaptureWithCuration = {
       ...current,
       objectKey: input.objectKey,
-      thumbnailObjectKey: input.thumbnailObjectKey,
       byteSize: input.byteSize,
-      thumbnailByteSize: input.thumbnailByteSize,
       width: input.width,
       height: input.height,
       mediaVersion: input.mediaVersion,
@@ -164,9 +161,7 @@ export class FakeCaptureRepository implements CaptureRepository {
     return {
       id,
       objectKey: input.objectKey,
-      thumbnailObjectKey: input.thumbnailObjectKey,
       byteSize: input.byteSize,
-      thumbnailByteSize: input.thumbnailByteSize,
       width: input.width,
       height: input.height,
       mediaVersion: input.mediaVersion,
@@ -227,7 +222,6 @@ export class FakeCaptureRepository implements CaptureRepository {
       const current = this.captures.get(id);
       if (!current) continue;
       if (current.objectKey) jobs.push({ jobId: `${id}-display`, objectKey: current.objectKey });
-      if (current.thumbnailObjectKey) jobs.push({ jobId: `${id}-thumbnail`, objectKey: current.thumbnailObjectKey });
       this.captures.delete(id);
     }
     return jobs;

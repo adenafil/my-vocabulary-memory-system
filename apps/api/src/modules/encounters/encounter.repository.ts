@@ -14,7 +14,7 @@ export type EncounterWithTerm = EncounterRecord & {
 export type EncounterWithCapture = EncounterRecord & {
   capture: Pick<
     typeof captures.$inferSelect,
-    | "id" | "status" | "kind" | "textContent" | "objectKey" | "thumbnailObjectKey" | "contextText" | "translation"
+    | "id" | "status" | "kind" | "textContent" | "objectKey" | "contextText" | "translation"
     | "personalNote" | "sourceType" | "sourceTitle" | "sourceDetail" | "sourceUrl"
     | "encounteredAt" | "uploadedAt" | "curatedAt"
   >;
@@ -91,7 +91,6 @@ export class DrizzleEncounterRepository implements EncounterRepository {
       kind: captures.kind,
       textContent: captures.textContent,
       objectKey: captures.objectKey,
-      thumbnailObjectKey: captures.thumbnailObjectKey,
       contextText: captures.contextText,
       translation: captures.translation,
       personalNote: captures.personalNote,

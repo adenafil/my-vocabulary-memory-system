@@ -64,7 +64,6 @@ integrationTest("aggregates the weekly recap, forecast, movement, hours, and tro
       kind: "image",
       textContent: null,
       objectKey: `captures/test/${ids.capture}/display.webp`,
-      thumbnailObjectKey: `captures/test/${ids.capture}/thumbnail.webp`,
       mimeType: "image/webp",
       byteSize: 100,
       width: 100,

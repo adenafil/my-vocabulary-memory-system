@@ -37,11 +37,9 @@ export type NewCapture = {
   kind: CaptureKind;
   textContent: string | null;
   objectKey: string | null;
-  thumbnailObjectKey: string | null;
   originalFilename: string | null;
   mimeType: string | null;
   byteSize: number | null;
-  thumbnailByteSize?: number | null;
   width: number | null;
   height: number | null;
   mediaVersion?: number | null;
@@ -57,7 +55,6 @@ export type NewCapture = {
 export type CaptureRecord = NewCapture & {
   kind: CaptureKind;
   textContent: string | null;
-  thumbnailByteSize: number | null;
   mediaVersion: number;
   status: CaptureStatus;
   uploadedAt: Date;
@@ -66,8 +63,7 @@ export type CaptureRecord = NewCapture & {
 
 export type DuplicateCapture = Pick<CaptureRecord, "id" | "status" | "mimeType" | "byteSize" | "width" | "height" | "uploadedAt">;
 
-export type CaptureWithCuration = Omit<CaptureRecord, "thumbnailObjectKey" | "contentHash"> & {
-  thumbnailObjectKey: string | null;
+export type CaptureWithCuration = Omit<CaptureRecord, "contentHash"> & {
   contentHash: string | null;
   kind: CaptureKind;
   textContent: string | null;
@@ -103,7 +99,6 @@ export type CaptureWithCuration = Omit<CaptureRecord, "thumbnailObjectKey" | "co
 export type MediaBatchRow = {
   id: string;
   objectKey: string;
-  thumbnailObjectKey: string | null;
   byteSize: number;
   mediaVersion: number;
 };
@@ -111,9 +106,7 @@ export type MediaBatchRow = {
 export type ReplaceMediaInput = {
   expectedMediaVersion: number;
   objectKey: string;
-  thumbnailObjectKey: string;
   byteSize: number;
-  thumbnailByteSize: number;
   width: number;
   height: number;
   mediaVersion: number;
@@ -121,13 +114,13 @@ export type ReplaceMediaInput = {
 
 export type ReplacedMedia = Pick<
   CaptureRecord,
-  "id" | "objectKey" | "thumbnailObjectKey" | "byteSize" | "thumbnailByteSize" | "width" | "height" | "mediaVersion"
+  "id" | "objectKey" | "byteSize" | "width" | "height" | "mediaVersion"
 >;
 
 /** An image capture that background OCR may still read. */
 export type OcrCandidate = {
   id: string;
-  /** Display image key. Background OCR never reads the thumbnail. */
+  /** Display image key. */
   objectKey: string;
   width: number | null;
   height: number | null;
@@ -205,11 +198,9 @@ const captureSelection = {
   textContent: captures.textContent,
   status: captures.status,
   objectKey: captures.objectKey,
-  thumbnailObjectKey: captures.thumbnailObjectKey,
   originalFilename: captures.originalFilename,
   mimeType: captures.mimeType,
   byteSize: captures.byteSize,
-  thumbnailByteSize: captures.thumbnailByteSize,
   width: captures.width,
   height: captures.height,
   mediaVersion: captures.mediaVersion,
@@ -250,21 +241,19 @@ export class DrizzleCaptureRepository implements CaptureRepository {
   constructor(private readonly db: Database) {}
 
   async create(input: NewCapture): Promise<CaptureRecord> {
-    const { mediaVersion, thumbnailByteSize, kind, textContent, ...rest } = input;
+    const { mediaVersion, kind, textContent, ...rest } = input;
     const [capture] = await this.db
       .insert(captures)
-      .values({ ...rest, kind: kind ?? "image", textContent: textContent ?? null, mediaVersion: mediaVersion ?? 1, thumbnailByteSize: thumbnailByteSize ?? null, ocrStatus: kind === "text" ? "not_applicable" : "pending" })
+      .values({ ...rest, kind: kind ?? "image", textContent: textContent ?? null, mediaVersion: mediaVersion ?? 1, ocrStatus: kind === "text" ? "not_applicable" : "pending" })
       .returning({
         id: captures.id,
         kind: captures.kind,
         textContent: captures.textContent,
         status: captures.status,
         objectKey: captures.objectKey,
-        thumbnailObjectKey: captures.thumbnailObjectKey,
         originalFilename: captures.originalFilename,
         mimeType: captures.mimeType,
         byteSize: captures.byteSize,
-        thumbnailByteSize: captures.thumbnailByteSize,
         width: captures.width,
         height: captures.height,
         mediaVersion: captures.mediaVersion,
@@ -276,17 +265,17 @@ export class DrizzleCaptureRepository implements CaptureRepository {
     if (!capture) {
       throw new Error("Capture insert did not return the created record.");
     }
-    if (capture.kind === "image" && (!capture.objectKey || !capture.thumbnailObjectKey || !capture.contentHash)) {
+    if (capture.kind === "image" && (!capture.objectKey || !capture.contentHash)) {
       throw new Error("Capture insert did not return the created record.");
     }
     return { ...capture, kind: capture.kind, textContent: capture.textContent };
   }
 
   async createImageIfAbsent(input: NewCapture & { contentHash: string }): Promise<CaptureRecord | null> {
-    const { mediaVersion, thumbnailByteSize, kind, textContent, ...rest } = input;
+    const { mediaVersion, kind, textContent, ...rest } = input;
     const [capture] = await this.db
       .insert(captures)
-      .values({ ...rest, kind: kind ?? "image", textContent: textContent ?? null, mediaVersion: mediaVersion ?? 1, thumbnailByteSize: thumbnailByteSize ?? null, ocrStatus: kind === "text" ? "not_applicable" : "pending" })
+      .values({ ...rest, kind: kind ?? "image", textContent: textContent ?? null, mediaVersion: mediaVersion ?? 1, ocrStatus: kind === "text" ? "not_applicable" : "pending" })
       .onConflictDoNothing({ target: captures.contentHash })
       .returning({
         id: captures.id,
@@ -294,11 +283,9 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         textContent: captures.textContent,
         status: captures.status,
         objectKey: captures.objectKey,
-        thumbnailObjectKey: captures.thumbnailObjectKey,
         originalFilename: captures.originalFilename,
         mimeType: captures.mimeType,
         byteSize: captures.byteSize,
-        thumbnailByteSize: captures.thumbnailByteSize,
         width: captures.width,
         height: captures.height,
         mediaVersion: captures.mediaVersion,
@@ -307,7 +294,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         updatedAt: captures.updatedAt,
       });
     if (!capture) return null;
-    if (capture.kind !== "image" || !capture.objectKey || !capture.thumbnailObjectKey || !capture.contentHash) {
+    if (capture.kind !== "image" || !capture.objectKey || !capture.contentHash) {
       throw new Error("Capture insert did not return the created image record.");
     }
     return { ...capture, kind: capture.kind, textContent: capture.textContent };
@@ -544,7 +531,6 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       .select({
         id: captures.id,
         objectKey: captures.objectKey,
-        thumbnailObjectKey: captures.thumbnailObjectKey,
         byteSize: captures.byteSize,
         mediaVersion: captures.mediaVersion,
       })
@@ -558,13 +544,13 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       .limit(input.limit);
     return rows.flatMap((row) => row.objectKey === null || row.byteSize === null
       ? []
-      : [{ id: row.id, objectKey: row.objectKey, thumbnailObjectKey: row.thumbnailObjectKey, byteSize: row.byteSize, mediaVersion: row.mediaVersion }]);
+      : [{ id: row.id, objectKey: row.objectKey, byteSize: row.byteSize, mediaVersion: row.mediaVersion }]);
   }
 
   async replaceMedia(id: string, input: ReplaceMediaInput): Promise<ReplacedMedia | null> {
     return this.db.transaction(async (tx) => {
       const [current] = await tx
-        .select({ id: captures.id, kind: captures.kind, objectKey: captures.objectKey, thumbnailObjectKey: captures.thumbnailObjectKey, mediaVersion: captures.mediaVersion })
+        .select({ id: captures.id, kind: captures.kind, objectKey: captures.objectKey, mediaVersion: captures.mediaVersion })
         .from(captures)
         .where(eq(captures.id, id))
         .limit(1);
@@ -573,9 +559,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         .update(captures)
         .set({
           objectKey: input.objectKey,
-          thumbnailObjectKey: input.thumbnailObjectKey,
           byteSize: input.byteSize,
-          thumbnailByteSize: input.thumbnailByteSize,
           width: input.width,
           height: input.height,
           mediaVersion: input.mediaVersion,
@@ -585,21 +569,19 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         .returning({
           id: captures.id,
           objectKey: captures.objectKey,
-          thumbnailObjectKey: captures.thumbnailObjectKey,
           byteSize: captures.byteSize,
-          thumbnailByteSize: captures.thumbnailByteSize,
           width: captures.width,
           height: captures.height,
           mediaVersion: captures.mediaVersion,
         });
-      if (!updated || !updated.thumbnailObjectKey || updated.thumbnailByteSize === null) return null;
-      const oldKeys = [current.objectKey, current.thumbnailObjectKey].filter(
-        (key): key is string => Boolean(key) && key !== updated.objectKey && key !== updated.thumbnailObjectKey,
+      if (!updated || !updated.objectKey || updated.byteSize === null) return null;
+      const oldKeys = [current.objectKey].filter(
+        (key): key is string => Boolean(key) && key !== updated.objectKey,
       );
       if (oldKeys.length > 0) {
         await tx.insert(mediaDeletionJobs).values(oldKeys.map((objectKey) => ({ id: crypto.randomUUID(), objectKey })));
       }
-      return { ...updated, thumbnailObjectKey: updated.thumbnailObjectKey, thumbnailByteSize: updated.thumbnailByteSize };
+      return updated;
     });
   }
 
@@ -679,8 +661,8 @@ export class DrizzleCaptureRepository implements CaptureRepository {
   async deleteMany(ids: string[]): Promise<Array<{ jobId: string; objectKey: string }>> {
     if (ids.length === 0) return [];
     return this.db.transaction(async (tx) => {
-      const rows = await tx.select({ objectKey: captures.objectKey, thumbnailObjectKey: captures.thumbnailObjectKey }).from(captures).where(inArray(captures.id, ids));
-      const jobs = rows.flatMap((row) => [row.objectKey, row.thumbnailObjectKey].filter((key): key is string => Boolean(key)).map((objectKey) => ({ id: crypto.randomUUID(), objectKey })));
+      const rows = await tx.select({ objectKey: captures.objectKey }).from(captures).where(inArray(captures.id, ids));
+      const jobs = rows.flatMap((row) => [row.objectKey].filter((key): key is string => Boolean(key)).map((objectKey) => ({ id: crypto.randomUUID(), objectKey })));
       if (jobs.length > 0) await tx.insert(mediaDeletionJobs).values(jobs);
       await tx.delete(captures).where(inArray(captures.id, ids));
       return jobs.map(({ id: jobId, objectKey }) => ({ jobId, objectKey }));

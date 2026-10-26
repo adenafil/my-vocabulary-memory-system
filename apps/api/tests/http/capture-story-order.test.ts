@@ -57,11 +57,9 @@ function addStoryCapture(overrides: Partial<CaptureRecord> & { batchCreatedAt?: 
     textContent: null,
     status: "inbox",
     objectKey: `captures/2026/09/${id}/display.webp`,
-    thumbnailObjectKey: `captures/2026/09/${id}/thumbnail.webp`,
     originalFilename: "example.jpeg",
     mimeType: "image/webp",
     byteSize: 10_000,
-    thumbnailByteSize: null,
     width: 1204,
     height: 540,
     mediaVersion: 1,
@@ -95,7 +93,6 @@ function addStoryCapture(overrides: Partial<CaptureRecord> & { batchCreatedAt?: 
     sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
   });
   storage.objects.set(capture.objectKey!, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
-  storage.objects.set(capture.thumbnailObjectKey!, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
   return capture;
 }
 

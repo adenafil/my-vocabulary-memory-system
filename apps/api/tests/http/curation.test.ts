@@ -37,10 +37,9 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   captures.captures.clear(); terms.terms.clear(); encounters.encounters.clear(); storage.reset();
-  const created = await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: "display.webp", thumbnailObjectKey: "thumb.webp", originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: "hash" });
+  const created = await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: "display.webp", originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: "hash" });
   captureId = created.id;
   if (created.objectKey) storage.objects.set(created.objectKey, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
-  if (created.thumbnailObjectKey) storage.objects.set(created.thumbnailObjectKey, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
 });
 
 describe("curation API", () => {

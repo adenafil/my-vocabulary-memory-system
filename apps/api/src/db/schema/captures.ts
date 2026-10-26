@@ -24,11 +24,9 @@ export const captures = pgTable(
     kind: captureKindEnum("capture_kind").notNull().default("image"),
     textContent: text("text_content"),
     objectKey: text("object_key"),
-    thumbnailObjectKey: text("thumbnail_object_key"),
     originalFilename: text("original_filename"),
     mimeType: text("mime_type"),
     byteSize: bigint("byte_size", { mode: "number" }),
-    thumbnailByteSize: bigint("thumbnail_byte_size", { mode: "number" }),
     width: integer("width"),
     height: integer("height"),
     mediaVersion: integer("media_version").notNull().default(1),
@@ -53,9 +51,8 @@ export const captures = pgTable(
   },
   (table) => [
     // Image captures carry storage objects; text captures carry text content.
-    check("captures_kind_check", sql`(${table.kind} = 'image' AND ${table.objectKey} IS NOT NULL) OR (${table.kind} = 'text' AND ${table.textContent} IS NOT NULL AND ${table.objectKey} IS NULL AND ${table.thumbnailObjectKey} IS NULL)`),
+    check("captures_kind_check", sql`(${table.kind} = 'image' AND ${table.objectKey} IS NOT NULL) OR (${table.kind} = 'text' AND ${table.textContent} IS NOT NULL AND ${table.objectKey} IS NULL)`),
     uniqueIndex("captures_object_key_unique").on(table.objectKey),
-    uniqueIndex("captures_thumbnail_object_key_unique").on(table.thumbnailObjectKey),
     uniqueIndex("captures_content_hash_unique").on(table.contentHash),
     index("captures_status_idx").on(table.status),
     index("captures_uploaded_at_idx").on(table.uploadedAt),

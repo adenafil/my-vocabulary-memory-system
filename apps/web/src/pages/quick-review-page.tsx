@@ -91,7 +91,7 @@ export function QuickReviewPage() {
 
   const capture = encounter.capture;
   const source = sourceLine(capture);
-  const image = capture.imageUrl ?? capture.thumbnailUrl;
+  const image = capture.imageUrl;
   const imageAlt = capture.contextText || "Saved screenshot";
 
   return <main className="mx-auto w-full max-w-[640px] px-4 py-8 md:px-8">
