@@ -24,6 +24,12 @@ export type OcrExtraction = {
   confidence: number;
   /** Words in the returned reading that scored under `weakWordConfidence`. */
   weakWords: number;
+  /**
+   * Letter-bearing fragments dropped as noise. They are not in `text`, but
+   * their presence means the cleanup may have removed a real short word, so
+   * background auto-fill must stay conservative. Omitted when zero.
+   */
+  noiseWords?: number;
 };
 
 /**
@@ -37,6 +43,43 @@ export type OcrExtraction = {
  */
 export const weakWordConfidence = 70;
 
+/**
+ * Tesseract turns bright specular highlights and letterbox edges into
+ * one- and two-letter tokens (`Q`, `iC`, `d`, `L)`). A token that scores under
+ * the weak threshold is safe to drop only when it cannot plausibly be a word;
+ * these short words are common enough that a weak reading of one may still be
+ * the real word, so they stay in the text and raise the weak-word count.
+ */
+const commonShortWords = new Set([
+  "a", "ah", "am", "an", "as", "at", "ax", "be", "by", "do", "dr", "eh", "er",
+  "ex", "go", "he", "hi", "hm", "id", "if", "in", "is", "it", "ma", "me", "mm",
+  "mr", "ms", "my", "no", "of", "oh", "ok", "on", "or", "ox", "pa", "pc", "sh",
+  "so", "st", "to", "tv", "uh", "um", "up", "us", "we", "ya", "ye", "yo",
+]);
+
+/**
+ * A weak token is noise when it has no letters, or when it is only one or two
+ * letters and is not a common short word. Longer weak tokens are kept: they
+ * are the real misreads (`nave`, `crossnairs`) the weak-word warning exists
+ * for.
+ */
+export function isOcrNoiseWord(text: string, confidence: number): boolean {
+  if (confidence >= weakWordConfidence) return false;
+  const letters = text.match(/\p{L}/gu) ?? [];
+  if (letters.length === 0) return true;
+  if (letters.length > 2) return false;
+  return !commonShortWords.has(letters.join("").toLowerCase());
+}
+
+/**
+ * Removes the leading dialogue markers subtitle files put before each speaker,
+ * including a duplicated marker left by a noisy pass (`- - Our boy`). A dash
+ * attached to a word (`-word`, `-1`) is left alone.
+ */
+export function stripDialogueMarkers(line: string): string {
+  return line.replace(/^(?:\s*[-–—]\s+)+/, "").trim();
+}
+
 
 /**
  * Every crop is read twice with different thresholds and the better reading
@@ -48,6 +91,8 @@ export type TesseractReading = {
   text: string;
   confidence: number;
   weakWords: number;
+  /** Letter-bearing tokens removed as noise; omitted when zero. */
+  noiseWords?: number;
 };
 
 export type TesseractRunner = (
@@ -87,6 +132,13 @@ export const LOOSE_THRESHOLD = 210;
  * word confidence.
  */
 const VARIANT_TEXT_GUARD = 0.9;
+/*
+ * A variant that gains a junk token can edge out the cleaner reading by a
+ * fraction of a confidence point (`Q`-prefixed readings did this by 0.52).
+ * Each weak word costs two points so a few extra fragments cannot win on mean
+ * confidence alone.
+ */
+const WEAK_WORD_PENALTY = 2;
 const CROP_PAD_X_RATIO = 0.005;
 const CROP_PAD_Y_RATIO = 0.015;
 const MIN_CROP_PAD = 4;
@@ -182,7 +234,8 @@ export function chooseBlockReading(strict: OcrReading, loose: OcrReading): OcrRe
   if (shortest < longest * VARIANT_TEXT_GUARD) {
     return strictLength >= looseLength ? strict : loose;
   }
-  return loose.confidence > strict.confidence ? loose : strict;
+  const score = (reading: OcrReading) => reading.confidence - reading.weakWords * WEAK_WORD_PENALTY;
+  return score(loose) > score(strict) ? loose : strict;
 }
 
 /*
@@ -223,46 +276,71 @@ function spawnFailure(error: unknown): AppError {
   return new AppError("OCR_FAILED", "Text extraction failed.", 500);
 }
 
-function parseTesseractTsv(tsv: string): TesseractReading {
+type TsvWord = {
+  text: string;
+  confidence: number;
+  left: number;
+};
+
+export function parseTesseractTsv(tsv: string): TesseractReading {
   const rows = tsv.split("\n").slice(1);
-  const lines: string[] = [];
-  let currentKey = "";
-  let currentWords: string[] = [];
-  let confidenceTotal = 0;
-  let confidenceCount = 0;
-  let weakWords = 0;
-
-  const flush = () => {
-    if (currentWords.length > 0) lines.push(currentWords.join(" "));
-    currentWords = [];
-  };
-
+  const lines = new Map<string, TsvWord[]>();
   for (const row of rows) {
     const columns = row.split("\t");
     if (columns.length < 12 || Number(columns[0]) !== 5) continue;
     const text = (columns[11] ?? "").trim();
     if (!text) continue;
     const key = `${columns[1]}/${columns[2]}/${columns[3]}/${columns[4]}`;
-    if (key !== currentKey) {
-      flush();
-      currentKey = key;
-    }
-    currentWords.push(text);
     const confidence = Number(columns[10]);
-    if (Number.isFinite(confidence) && confidence < weakWordConfidence) {
-      weakWords += 1;
+    const word: TsvWord = {
+      text,
+      confidence: Number.isFinite(confidence) ? confidence : -1,
+      left: Number.isFinite(Number(columns[6])) ? Number(columns[6]) : 0,
+    };
+    const line = lines.get(key);
+    if (line) line.push(word);
+    else lines.set(key, [word]);
+  }
+
+  const textLines: string[] = [];
+  let confidenceTotal = 0;
+  let confidenceCount = 0;
+  let weakWords = 0;
+  let noiseWords = 0;
+
+  for (const words of lines.values()) {
+    // A line is read left-to-right, so sorting also keeps the text stable if
+    // Tesseract emits word rows out of order.
+    words.sort((first, second) => first.left - second.left);
+    const kept: TsvWord[] = [];
+    for (const word of words) {
+      if (isOcrNoiseWord(word.text, word.confidence)) {
+        if (/\p{L}/u.test(word.text)) noiseWords += 1;
+        continue;
+      }
+      kept.push(word);
     }
-    if (Number.isFinite(confidence) && confidence >= 0) {
-      confidenceTotal += confidence;
-      confidenceCount += 1;
+    if (kept.length === 0) continue;
+
+    const text = stripDialogueMarkers(kept.map((word) => word.text).join(" "));
+    if (!text) continue;
+    textLines.push(text);
+
+    for (const word of kept) {
+      if (!Number.isFinite(word.confidence)) continue;
+      if (word.confidence < weakWordConfidence) weakWords += 1;
+      if (word.confidence >= 0) {
+        confidenceTotal += word.confidence;
+        confidenceCount += 1;
+      }
     }
   }
-  flush();
 
   return {
-    text: lines.join("\n").trim(),
+    text: textLines.join("\n").trim(),
     confidence: confidenceCount > 0 ? confidenceTotal / confidenceCount : 0,
     weakWords,
+    noiseWords,
   };
 }
 
@@ -336,7 +414,14 @@ export async function runTesseract(
 }
 
 function normalizeText(text: string): string {
-  return text.replace(/\r\n/g, "\n").replace(/\f/g, "").trim();
+  return text
+    .replace(/\r\n/g, "\n")
+    .replace(/\f/g, "")
+    .split("\n")
+    .map((line) => stripDialogueMarkers(line))
+    .filter((line) => line.length > 0)
+    .join("\n")
+    .trim();
 }
 
 export class OcrService {
@@ -420,12 +505,17 @@ export class OcrService {
         const reading = await this.runner(variantImages[variant], { psm, lang, timeoutMs: remaining, variant });
         return { ...reading, text: normalizeText(reading.text), psm, variant };
       };
-      const finish = (reading: OcrReading): OcrExtraction => ({
-        text: reading.text,
-        psm: reading.psm,
-        confidence: Math.round(Math.min(100, Math.max(0, reading.confidence))),
-        weakWords: reading.weakWords,
-      });
+      const finish = (reading: OcrReading): OcrExtraction => {
+        const extraction: OcrExtraction = {
+          text: reading.text,
+          psm: reading.psm,
+          confidence: Math.round(Math.min(100, Math.max(0, reading.confidence))),
+          weakWords: reading.weakWords,
+        };
+        const noiseWords = reading.noiseWords ?? 0;
+        if (noiseWords > 0) extraction.noiseWords = noiseWords;
+        return extraction;
+      };
       // The loose pass and the single-line follow-up only refine a reading the
       // request already has. If one of them runs into the deadline, the text in
       // hand is still usable, so the timeout must not turn the request into a

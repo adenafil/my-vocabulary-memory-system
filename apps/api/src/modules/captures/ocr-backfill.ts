@@ -14,7 +14,11 @@ export const DEFAULT_MAX_LINES = 4;
  * because it also contains player chrome and scene text.
  */
 export const OCR_BACKFILL_REGIONS = [
-  { name: "subtitle", region: { x: 0.04, y: 0.70, width: 0.92, height: 0.28 } },
+  // Start with the same bottom band the manual reader offers by default. The
+  // taller bands below reach subtitles some players place higher, but they
+  // also admit bright scene elements that read as junk (`Q`, `iC d`).
+  { name: "subtitle", region: { x: 0.04, y: 0.79, width: 0.92, height: 0.19 } },
+  { name: "subtitle-tall", region: { x: 0.04, y: 0.70, width: 0.92, height: 0.28 } },
   { name: "wide", region: { x: 0.02, y: 0.57, width: 0.96, height: 0.42 } },
   { name: "full", region: { x: 0, y: 0, width: 1, height: 1 } },
 ] as const satisfies ReadonlyArray<{ name: string; region: OcrRegion }>;
@@ -36,6 +40,7 @@ export type OcrBackfillEvent = {
   text: string | null;
   confidence: number | null;
   weakWords: number | null;
+  noiseWords: number | null;
   region: OcrBackfillRegionName | null;
   error?: string;
   index: number;
@@ -61,6 +66,8 @@ export type OcrBackfillOptions = {
   /** Stop before starting another capture once this much time has passed. 0 means no limit. */
   maxRuntimeMs?: number;
   retryFailed?: boolean;
+  /** Reprocess captures that already hold a suggestion; Context is never overwritten. */
+  retrySuggested?: boolean;
   captureId?: string;
   now?: () => number;
   onProgress?: (event: OcrBackfillEvent) => void;
@@ -76,6 +83,7 @@ type RegionReading = {
   text: string;
   confidence: number;
   weakWords: number;
+  noiseWords: number;
   region: OcrBackfillRegionName;
   autoFill: boolean;
 };
@@ -158,6 +166,10 @@ export function isAutoFillEligible(reading: OcrExtraction, options: OcrAcceptanc
   if (!isMeaningfulOcrText(text)) return false;
   if (reading.confidence < (options.minConfidence ?? DEFAULT_MIN_CONFIDENCE)) return false;
   if (reading.weakWords > (options.maxWeakWords ?? DEFAULT_MAX_WEAK_WORDS)) return false;
+  // Cleanup may have dropped a short token that was a real word. Keep that
+  // reading as a suggestion instead of silently autofilling a sentence with a
+  // hole in it.
+  if ((reading.noiseWords ?? 0) > 0) return false;
   return true;
 }
 
@@ -173,6 +185,7 @@ export class OcrBackfill {
     const candidates = await this.dependencies.repository.listOcrCandidates({
       limit: options.limit,
       ...(options.retryFailed ? { retryFailed: true } : {}),
+      ...(options.retrySuggested ? { retrySuggested: true } : {}),
       ...(options.captureId ? { captureId: options.captureId } : {}),
     });
     const report: OcrBackfillReport = {
@@ -200,7 +213,7 @@ export class OcrBackfill {
       });
       if (options.apply) {
         try {
-          const recorded = await this.record(candidate, event);
+          const recorded = await this.record(candidate, event, options.retrySuggested === true);
           if (!recorded) event.decision = "skipped";
         } catch (error) {
           event.decision = "failed";
@@ -231,6 +244,7 @@ export class OcrBackfill {
           text: null,
           confidence: null,
           weakWords: null,
+          noiseWords: null,
           region: null,
           index: input.index,
           total: input.total,
@@ -242,6 +256,7 @@ export class OcrBackfill {
         text: reading.text,
         confidence: reading.confidence,
         weakWords: reading.weakWords,
+        noiseWords: reading.noiseWords,
         region: reading.region,
         index: input.index,
         total: input.total,
@@ -253,6 +268,7 @@ export class OcrBackfill {
         text: null,
         confidence: null,
         weakWords: null,
+        noiseWords: null,
         region: null,
         error: error instanceof Error ? error.message : String(error),
         index: input.index,
@@ -288,6 +304,7 @@ export class OcrBackfill {
         text,
         confidence: extraction.confidence,
         weakWords: extraction.weakWords,
+        noiseWords: extraction.noiseWords ?? 0,
         region: name,
         autoFill: isAutoFillEligible({ ...extraction, text }, acceptance),
       };
@@ -299,7 +316,7 @@ export class OcrBackfill {
     return fallback;
   }
 
-  private async record(candidate: OcrCandidate, event: OcrBackfillEvent): Promise<boolean> {
+  private async record(candidate: OcrCandidate, event: OcrBackfillEvent, allowSuggested: boolean): Promise<boolean> {
     const status: OcrResultStatus = event.decision === "applied"
       ? "applied"
       : event.decision === "suggested"
@@ -314,6 +331,7 @@ export class OcrBackfill {
       weakWords: event.weakWords,
       attemptedAt: new Date(),
       applyToContext: event.decision === "applied",
+      allowSuggested,
     });
     if (!recorded) return false;
     // The database decides whether Context was still empty; reflect the actual

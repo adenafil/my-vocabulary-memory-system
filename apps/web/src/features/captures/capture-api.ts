@@ -81,6 +81,8 @@ export type OcrExtraction = {
   confidence: number;
   /** Words the extraction itself scored below its trust threshold. */
   weakWords: number;
+  /** Letter-bearing noise fragments removed from the returned text, when any. */
+  noiseWords?: number;
 };
 
 export function extractCaptureText(id: string, region: OcrRegion) {

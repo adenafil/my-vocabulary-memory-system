@@ -6,11 +6,14 @@ import { FakeObjectStorage } from "../helpers/fake-object-storage";
 import {
   OcrService,
   chooseBlockReading,
+  isOcrNoiseWord,
   LOOSE_THRESHOLD,
   padPixelCrop,
+  parseTesseractTsv,
   preprocessOcrCrop,
   regionToPixelCrop,
   STRICT_THRESHOLD,
+  stripDialogueMarkers,
   type OcrReading,
   type OcrVariant,
   type TesseractRunner,
@@ -138,6 +141,75 @@ describe("OCR preprocessing", () => {
     // lands inside the 4x upscale plus the 20px quiet border.
     expect(strictSample(28 * 4 + 20, 16 * 4 + 20)).toBe(255);
     expect(looseSample(28 * 4 + 20, 16 * 4 + 20)).toBe(0);
+  });
+});
+
+describe("Tesseract TSV cleanup", () => {
+  const header = [
+    "level", "page_num", "block_num", "par_num", "line_num", "word_num",
+    "left", "top", "width", "height", "conf", "text",
+  ].join("\t");
+  const row = (line: number, word: number, left: number, confidence: number, text: string) =>
+    ["5", "1", "1", "1", String(line), String(word), String(left), "10", "20", "20", String(confidence), text].join("\t");
+
+  test("drops the specular junk from the production frame and strips dialogue dashes", () => {
+    const tsv = [
+      header,
+      row(1, 1, 0, 68, "Q"),
+      row(2, 1, 0, 57, "-"),
+      row(2, 2, 100, 92, "-"),
+      row(2, 3, 200, 96, "Our"),
+      row(2, 4, 300, 96, "boy"),
+      row(3, 1, 0, 33, "\""),
+      row(3, 2, 100, 44, "*o"),
+      row(3, 3, 200, 42, "iC"),
+      row(3, 4, 300, 0, "d"),
+      row(3, 5, 400, 74, "-"),
+      row(3, 6, 500, 87, "What?"),
+    ].join("\n");
+
+    expect(parseTesseractTsv(tsv)).toEqual({
+      text: "Our boy\nWhat?",
+      confidence: 89,
+      weakWords: 0,
+      noiseWords: 4,
+    });
+  });
+
+  test("keeps weak real words and common short words so the warning still works", () => {
+    const tsv = [
+      header,
+      row(1, 1, 0, 64, "here's"),
+      row(1, 2, 100, 50, "is"),
+      row(1, 3, 200, 30, "a"),
+      row(1, 4, 300, 45, "nave"),
+    ].join("\n");
+
+    const result = parseTesseractTsv(tsv);
+    expect(result.text).toBe("here's is a nave");
+    expect(result.weakWords).toBe(4);
+    expect(result.noiseWords).toBe(0);
+  });
+
+  test("knows which short weak tokens are plausible words", () => {
+    expect(isOcrNoiseWord("Q", 68)).toBe(true);
+    expect(isOcrNoiseWord("*o", 44)).toBe(true);
+    expect(isOcrNoiseWord("iC", 42)).toBe(true);
+    expect(isOcrNoiseWord("d", 0)).toBe(true);
+    expect(isOcrNoiseWord("\"", 33)).toBe(true);
+    expect(isOcrNoiseWord("-", 57)).toBe(true);
+    expect(isOcrNoiseWord("is", 50)).toBe(false);
+    expect(isOcrNoiseWord("a", 30)).toBe(false);
+    expect(isOcrNoiseWord("here's", 64)).toBe(false);
+    expect(isOcrNoiseWord("nave", 45)).toBe(false);
+  });
+
+  test("strips one or more dialogue markers but leaves attached dashes", () => {
+    expect(stripDialogueMarkers("- Our boy here's getting hitched.")).toBe("Our boy here's getting hitched.");
+    expect(stripDialogueMarkers("- - Our boy here's getting hitched.")).toBe("Our boy here's getting hitched.");
+    expect(stripDialogueMarkers("— What?")).toBe("What?");
+    expect(stripDialogueMarkers("-word")).toBe("-word");
+    expect(stripDialogueMarkers("-1 degree")).toBe("-1 degree");
   });
 });
 
@@ -507,6 +579,12 @@ describe("chooseBlockReading", () => {
   test("keeps the strict reading on an exact tie", () => {
     const strict = reading("Go.", 80, "strict");
     const loose = reading("Go.", 80, "loose");
+    expect(chooseBlockReading(strict, loose)).toBe(strict);
+  });
+
+  test("does not let junk tokens buy a variant a tiny confidence win", () => {
+    const strict = { ...reading("Our boy here's getting hitched.\nWhat?", 74.36, "strict"), weakWords: 3 };
+    const loose = { ...reading("Our boy here's getting hitched.\nWhat?", 74.88, "loose"), weakWords: 4 };
     expect(chooseBlockReading(strict, loose)).toBe(strict);
   });
 });

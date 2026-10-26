@@ -214,11 +214,17 @@ job to retry any object-storage deletion that failed after its database transact
 `POST /api/v1/captures/:captureId/ocr` reads text from an image capture's crop.
 The JSON body is `{ "region": { "x", "y", "width", "height" } }` with
 normalized coordinates, plus an optional `lang` of `eng`, `ind`, or `eng+ind`.
-It responds with `{ "text", "psm", "confidence", "weakWords" }`: `confidence`
-is the mean word confidence of the returned reading, and `weakWords` counts the
-returned reading's words that scored under 70 individually — one mangled word
-next to confident neighbours barely moves the mean, so the interface warns
-against the count too. English runs read the best-quality LSTM data vendored at
+It responds with `{ "text", "psm", "confidence", "weakWords" }` and, when
+cleanup dropped letter noise, `noiseWords`: `confidence` is the mean word
+confidence of the returned reading, and `weakWords` counts the returned
+reading's words that scored under 70 individually — one mangled word next to
+confident neighbours barely moves the mean, so the interface warns against the
+count too. Tokens scoring under 70 that cannot be words (no letters, or one or
+two letters outside a short list of common words) are removed as specular or
+letterbox noise, and leading subtitle dialogue markers (`- `, `– `, `— `) are
+stripped; `noiseWords` reports how many letter-bearing fragments cleanup
+removed so a reading with a possible hole is never trusted silently. English
+runs read the best-quality LSTM data vendored at
 `apps/api/assets/tessdata/` (the repo ships `eng.traineddata` plus the `tsv`
 config it needs) instead of the distro's fast model, which misread real
 subtitle frames; Indonesian and `eng+ind` runs keep using the distro data.
@@ -226,9 +232,10 @@ Every request binarizes the
 crop twice — a strict pass that only admits near-white glyph pixels, and a
 loose pass at a lower threshold that can still read compression-eroded strokes —
 then keeps the reading with the fuller text or, when both cover the same
-ground, the higher mean word confidence. This endpoint is a manual assist: it
-never runs during upload, and the web UI shows an editable preview before
-filling Context, flagging a low mean confidence or weak words. Background
+ground, the higher mean word confidence after a two-point penalty per weak
+word so a junk token cannot win by a fraction of a point. This endpoint is a
+manual assist: it never runs during upload, and the web UI shows an editable
+preview before filling Context, flagging a low mean confidence or weak words. Background
 filling of empty Context is a separate scheduled batch described below; it never
 runs inside an API request.
 Image captures also offer **Copy AI prompt + OCR**, which puts the same editable
@@ -261,14 +268,18 @@ image captures from the display image (`captures.object_key`). It never reads a
 thumbnail, never touches text captures, and never selects a capture that already
 has Context. Run it on the API host so the private S3 endpoint is reachable.
 
-The batch tries a bottom subtitle band first, a wider bottom band second, and
-the full image last. The scheduled job uses English Tesseract data. A reading is
-written into Context only when all of these hold: mean word confidence is at
-least 60, no word scored under 70, the normalized text has 1–4 lines and at most
-300 characters, it contains a letter, and it is not only a sound cue such as
-`[MUSIC PLAYING]` or `(laughs)`. Anything weaker is stored in `ocr_text` as a
-suggestion and shown on the capture page; Context stays empty until the owner
-uses the suggestion or writes their own.
+The batch starts with the same bottom subtitle band the manual reader offers by
+default, then tries a taller subtitle band, a wider bottom band, and the full
+image last. The taller bands reach subtitles some players place higher but also
+admit more bright scene elements, so they are fallbacks rather than the first
+choice. The scheduled job uses English Tesseract data. A reading is written into
+Context only when all of these hold: mean word confidence is at least 60, no
+word scored under 70, cleanup removed no letter-bearing fragment (`noiseWords`
+is 0), the normalized text has 1–4 lines and at most 300 characters, it
+contains a letter, and it is not only a sound cue such as `[MUSIC PLAYING]` or
+`(laughs)`. Anything weaker is stored in `ocr_text` as a suggestion and shown
+on the capture page; Context stays empty until the owner uses the suggestion or
+writes their own.
 
 Defaults are a dry run of 10 captures:
 
@@ -277,6 +288,7 @@ bun run ocr:backfill
 bun run ocr:backfill --apply
 bun run ocr:backfill --apply --limit 30 --max-runtime 240
 bun run ocr:backfill --apply --limit 30 --max-runtime 240 --retry-failed
+bun run ocr:backfill --apply --limit 30 --retry-suggested
 bun run ocr:backfill --capture-id <uuid> --apply
 ```
 
@@ -284,8 +296,11 @@ There is no `--dry-run` flag; omitting `--apply` is the dry run. Other options
 are `--lang eng|ind|eng+ind` (default `eng`), `--min-confidence`, and
 `--max-weak-words`. The batch stops before starting another capture once
 `--max-runtime` seconds have passed. `failed` and `empty` captures are not
-retried unless `--retry-failed` is set; `dismissed`, `skipped`, and `applied`
-captures are never picked up again. Each process holds at most one OCR slot.
+retried unless `--retry-failed` is set; an unaccepted suggestion is only
+re-read with `--retry-suggested`, which can replace `ocr_text` and promote it
+to Context when the new reading passes every gate but never overwrites Context.
+`dismissed`, `skipped`, and `applied` captures are never picked up again. Each
+process holds at most one OCR slot.
 
 Provenance is stored on the capture: `context_source` is `manual` or `ocr`, and
 `ocr_status` is one of `pending`, `applied`, `suggested`, `empty`, `failed`,

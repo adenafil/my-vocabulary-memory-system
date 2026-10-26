@@ -174,22 +174,33 @@ export class FakeCaptureRepository implements CaptureRepository {
   }
 
   async listOcrCandidates(input: ListOcrCandidatesInput): Promise<OcrCandidate[]> {
-    const statuses = input.retryFailed ? ["pending", "failed"] : ["pending"];
+    const statuses = ["pending"] as Array<"pending" | "failed" | "suggested">;
+    if (input.retryFailed) statuses.push("failed");
+    if (input.retrySuggested) statuses.push("suggested");
     return [...this.captures.values()]
       .filter((capture) => capture.kind === "image" && capture.objectKey !== null)
-      .filter((capture) => statuses.includes(capture.ocrStatus))
+      .filter((capture) => statuses.includes(capture.ocrStatus as "pending" | "failed" | "suggested"))
       .filter((capture) => !capture.contextText?.trim())
       .filter((capture) => !input.captureId || capture.id === input.captureId)
       .sort((first, second) => first.uploadedAt.getTime() - second.uploadedAt.getTime() || first.id.localeCompare(second.id))
       .slice(0, input.limit)
-      .flatMap((capture) => capture.objectKey === null || (capture.ocrStatus !== "pending" && capture.ocrStatus !== "failed")
+      .flatMap((capture) => capture.objectKey === null
         ? []
-        : [{ id: capture.id, objectKey: capture.objectKey, width: capture.width, height: capture.height, ocrStatus: capture.ocrStatus }]);
+        : [{
+            id: capture.id,
+            objectKey: capture.objectKey,
+            width: capture.width,
+            height: capture.height,
+            ocrStatus: capture.ocrStatus as "pending" | "failed" | "suggested",
+          }]);
   }
 
   async recordOcrResult(id: string, input: RecordOcrResultInput): Promise<RecordedOcrResult | null> {
     const current = this.captures.get(id);
-    if (!current || current.kind !== "image" || (current.ocrStatus !== "pending" && current.ocrStatus !== "failed")) return null;
+    const allowedStatuses = input.allowSuggested
+      ? ["pending", "failed", "suggested"]
+      : ["pending", "failed"];
+    if (!current || current.kind !== "image" || !allowedStatuses.includes(current.ocrStatus)) return null;
     const contextEmpty = !current.contextText?.trim();
     const contextApplied = input.applyToContext && input.text !== null && contextEmpty;
     const nextStatus = contextApplied

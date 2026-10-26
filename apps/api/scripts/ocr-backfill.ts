@@ -8,7 +8,7 @@ import { OcrService, ocrLanguages, type OcrLanguage } from "../src/modules/captu
 function usage(): never {
   console.log(`Usage: bun run ocr:backfill [--apply] [--limit N] [--capture-id UUID] [--lang eng|ind|eng+ind]
                              [--min-confidence N] [--max-weak-words N] [--max-runtime SECONDS]
-                             [--retry-failed]
+                             [--retry-failed] [--retry-suggested]
 
 Reads the display image (never the thumbnail) of pending image captures and
 fills an empty Context when the reading is trustworthy. Weaker readings are
@@ -16,7 +16,9 @@ kept as suggestions in ocr_text and never overwrite Context. Defaults to a dry
 run that changes nothing.
 
 Captures with an existing Context are skipped, as are text captures. A capture
-whose OCR already failed is only retried with --retry-failed.
+whose OCR already failed is only retried with --retry-failed; an unaccepted
+suggestion is only re-read with --retry-suggested. Both retry flags can be
+combined, and neither overwrites Context.
 
 Run this on the API host so the private S3 endpoint is reachable. The cron
 wrapper should also set VIPS_CONCURRENCY=1 and nice -n 19.`);
@@ -50,7 +52,7 @@ const VALUE_FLAGS = new Set([
   "--max-weak-words",
   "--max-runtime",
 ]);
-const BOOLEAN_FLAGS = new Set(["--apply", "--retry-failed"]);
+const BOOLEAN_FLAGS = new Set(["--apply", "--retry-failed", "--retry-suggested"]);
 
 const rawArgs = Bun.argv.slice(2);
 for (let index = 0; index < rawArgs.length; index += 1) {
@@ -71,6 +73,7 @@ for (let index = 0; index < rawArgs.length; index += 1) {
 
 const apply = Bun.argv.includes("--apply");
 const retryFailed = Bun.argv.includes("--retry-failed");
+const retrySuggested = Bun.argv.includes("--retry-suggested");
 const limit = integerFlag("--limit", 10);
 const minConfidence = integerFlag("--min-confidence", 60, 0);
 const maxWeakWords = integerFlag("--max-weak-words", 0, 0);
@@ -107,6 +110,7 @@ try {
     maxWeakWords,
     ...(maxRuntimeSeconds > 0 ? { maxRuntimeMs: maxRuntimeSeconds * 1_000 } : {}),
     ...(retryFailed ? { retryFailed: true } : {}),
+    ...(retrySuggested ? { retrySuggested: true } : {}),
     ...(captureId ? { captureId } : {}),
     onProgress: (event) => {
       const label = !apply && event.decision === "applied"
@@ -117,7 +121,8 @@ try {
       const region = event.region ?? "-";
       const confidence = event.confidence === null ? "-" : String(event.confidence);
       const weak = event.weakWords === null ? "-" : String(event.weakWords);
-      console.log(`[${event.index}/${event.total}] ${label} ${event.captureId} region=${region} confidence=${confidence} weak=${weak}`);
+      const noise = event.noiseWords === null ? "-" : String(event.noiseWords);
+      console.log(`[${event.index}/${event.total}] ${label} ${event.captureId} region=${region} confidence=${confidence} weak=${weak} noise=${noise}`);
       if (event.text !== null) {
         const shown = event.text.length > 600 ? `${event.text.slice(0, 600)}…` : event.text;
         console.log(`  text=${JSON.stringify(shown)}`);

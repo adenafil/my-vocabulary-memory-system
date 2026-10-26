@@ -51,13 +51,19 @@ async function seedCapture(overrides: {
   return id;
 }
 
-function stubOcr(readings: Partial<Record<"subtitle" | "wide" | "full", OcrExtraction | Error>>) {
+function stubOcr(readings: Partial<Record<"subtitle" | "subtitle-tall" | "wide" | "full", OcrExtraction | Error>>) {
   const calls: Array<{ region: OcrRegion; lang: OcrLanguage }> = [];
   return {
     calls,
     async extractFromImage(_image: Uint8Array, region: OcrRegion, lang: OcrLanguage): Promise<OcrExtraction> {
       calls.push({ region, lang });
-      const name = region.y === 0 ? "full" : region.y < 0.65 ? "wide" : "subtitle";
+      const name = region.y === 0
+        ? "full"
+        : region.y < 0.65
+          ? "wide"
+          : region.y < 0.75
+            ? "subtitle-tall"
+            : "subtitle";
       const reading = readings[name];
       if (reading instanceof Error) throw reading;
       return reading ?? { text: "", psm: 6, confidence: 0, weakWords: 0 };
@@ -97,6 +103,7 @@ describe("OCR text gates", () => {
   test("rejects low confidence, weak words, long text, and too many lines", () => {
     expect(isAutoFillEligible({ ...confidentReading, confidence: 59 })).toBe(false);
     expect(isAutoFillEligible({ ...confidentReading, weakWords: 1 })).toBe(false);
+    expect(isAutoFillEligible({ ...confidentReading, noiseWords: 1 })).toBe(false);
     expect(isAutoFillEligible({ ...confidentReading, text: "x".repeat(301) })).toBe(false);
     expect(isAutoFillEligible({ ...confidentReading, text: "one\ntwo\nthree\nfour\nfive" })).toBe(false);
     expect(isAutoFillEligible({ ...confidentReading, text: "[MUSIC PLAYING]" })).toBe(false);
@@ -111,6 +118,7 @@ describe("OcrBackfill", () => {
 
     expect(report).toMatchObject({ analyzed: 1, applied: 1, suggested: 0, empty: 0, failed: 0 });
     expect(ocr.calls).toHaveLength(1);
+    expect(ocr.calls[0]!.region).toEqual({ x: 0.04, y: 0.79, width: 0.92, height: 0.19 });
     const capture = repository.captures.get(id)!;
     expect(capture.contextText).toBe("I need a new plan.");
     expect(capture.contextSource).toBe("ocr");
@@ -127,12 +135,40 @@ describe("OcrBackfill", () => {
     const report = await backfill(ocr).run({ limit: 10, apply: true, lang: "eng" });
 
     expect(report).toMatchObject({ applied: 0, suggested: 1 });
-    expect(ocr.calls).toHaveLength(3);
+    expect(ocr.calls).toHaveLength(4);
     const capture = repository.captures.get(id)!;
     expect(capture.contextText).toBeNull();
     expect(capture.contextSource).toBeNull();
     expect(capture.ocrStatus).toBe("suggested");
     expect(capture.ocrText).toBe("I need a new plan.");
+  });
+
+  test("keeps cleaned text as a suggestion when cleanup dropped letter noise", async () => {
+    const id = await seedCapture();
+    const ocr = stubOcr({ subtitle: { ...confidentReading, text: "I need a new plan.", noiseWords: 1 } });
+    const report = await backfill(ocr).run({ limit: 10, apply: true, lang: "eng" });
+
+    expect(report).toMatchObject({ applied: 0, suggested: 1 });
+    const capture = repository.captures.get(id)!;
+    expect(capture.contextText).toBeNull();
+    expect(capture.ocrStatus).toBe("suggested");
+    expect(capture.ocrText).toBe("I need a new plan.");
+  });
+
+  test("re-reads suggestions only when retrySuggested is set", async () => {
+    const id = await seedCapture({ ocrStatus: "suggested" });
+    const ocr = stubOcr({ subtitle: { ...confidentReading, text: "Improved reading." } });
+
+    const skipped = await backfill(ocr).run({ limit: 10, apply: true, lang: "eng" });
+    expect(skipped.analyzed).toBe(0);
+    expect(ocr.calls).toHaveLength(0);
+
+    const retried = await backfill(ocr).run({ limit: 10, apply: true, lang: "eng", retrySuggested: true });
+    expect(retried).toMatchObject({ analyzed: 1, applied: 1 });
+    const capture = repository.captures.get(id)!;
+    expect(capture.contextText).toBe("Improved reading.");
+    expect(capture.contextSource).toBe("ocr");
+    expect(capture.ocrStatus).toBe("applied");
   });
 
   test("falls back to the wider band when the subtitle band is empty", async () => {
@@ -141,7 +177,7 @@ describe("OcrBackfill", () => {
     const report = await backfill(ocr).run({ limit: 10, apply: true, lang: "eng" });
 
     expect(report.applied).toBe(1);
-    expect(ocr.calls).toHaveLength(2);
+    expect(ocr.calls).toHaveLength(3);
     expect(repository.captures.get(id)!.contextText).toBe("A wider subtitle band.");
   });
 
@@ -154,7 +190,7 @@ describe("OcrBackfill", () => {
     expect(first).toMatchObject({ analyzed: 1, empty: 1 });
     expect(second.analyzed).toBe(0);
     expect(repository.captures.get(id)!.ocrStatus).toBe("empty");
-    expect(ocr.calls).toHaveLength(3);
+    expect(ocr.calls).toHaveLength(4);
   });
 
   test("records a failed read and retries only when asked", async () => {

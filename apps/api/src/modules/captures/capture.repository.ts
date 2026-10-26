@@ -131,13 +131,15 @@ export type OcrCandidate = {
   objectKey: string;
   width: number | null;
   height: number | null;
-  ocrStatus: Extract<OcrStatus, "pending" | "failed">;
+  ocrStatus: Extract<OcrStatus, "pending" | "failed" | "suggested">;
 };
 
 export type ListOcrCandidatesInput = {
   limit: number;
   /** Include captures whose previous OCR attempt failed. */
   retryFailed?: boolean;
+  /** Include captures that already hold an unaccepted suggestion. */
+  retrySuggested?: boolean;
   /** Restrict the batch to one capture (still only while it is eligible). */
   captureId?: string;
 };
@@ -152,6 +154,8 @@ export type RecordOcrResultInput = {
   attemptedAt: Date;
   /** Fill Context only when it is still empty. */
   applyToContext: boolean;
+  /** Allow replacing a row that is already a suggestion (retry runs only). */
+  allowSuggested?: boolean;
 };
 
 export type RecordedOcrResult = {
@@ -600,7 +604,9 @@ export class DrizzleCaptureRepository implements CaptureRepository {
   }
 
   async listOcrCandidates(input: ListOcrCandidatesInput): Promise<OcrCandidate[]> {
-    const statuses: OcrStatus[] = input.retryFailed ? ["pending", "failed"] : ["pending"];
+    const statuses: OcrStatus[] = ["pending"];
+    if (input.retryFailed) statuses.push("failed");
+    if (input.retrySuggested) statuses.push("suggested");
     const rows = await this.db
       .select({
         id: captures.id,
@@ -619,14 +625,22 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       ))
       .orderBy(asc(captures.uploadedAt), asc(captures.id))
       .limit(input.limit);
-    return rows.flatMap((row) => row.objectKey === null
-      || (row.ocrStatus !== "pending" && row.ocrStatus !== "failed")
+    return rows.flatMap((row) => row.objectKey === null || !statuses.includes(row.ocrStatus)
       ? []
-      : [{ id: row.id, objectKey: row.objectKey, width: row.width, height: row.height, ocrStatus: row.ocrStatus }]);
+      : [{
+          id: row.id,
+          objectKey: row.objectKey,
+          width: row.width,
+          height: row.height,
+          ocrStatus: row.ocrStatus as OcrCandidate["ocrStatus"],
+        }]);
   }
 
   async recordOcrResult(id: string, input: RecordOcrResultInput): Promise<RecordedOcrResult | null> {
     const applyToContext = input.applyToContext && input.text !== null;
+    const allowedStatuses: OcrStatus[] = input.allowSuggested
+      ? ["pending", "failed", "suggested"]
+      : ["pending", "failed"];
     const contextEmpty = sql`(${captures.contextText} is null or btrim(${captures.contextText}) = '')`;
     const applied = applyToContext ? contextEmpty : sql`false`;
     // When the owner filled Context after the candidate was read, the reading
@@ -647,7 +661,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       .where(and(
         eq(captures.id, id),
         eq(captures.kind, "image"),
-        inArray(captures.ocrStatus, ["pending", "failed"]),
+        inArray(captures.ocrStatus, allowedStatuses),
       ))
       .returning({
         id: captures.id,

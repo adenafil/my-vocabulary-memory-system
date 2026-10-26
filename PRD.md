@@ -367,11 +367,18 @@ teks yang terlihat pada subtitle.
   capture yang sudah memiliki Context tidak pernah dipilih.
 - Sumber pembacaan adalah gambar display beresolusi penuh, bukan thumbnail.
 - Pass latar belakang menggunakan bahasa Inggris.
-- Pembacaan dicoba pada area subtitle bawah, lalu area bawah yang lebih lebar,
-  dan gambar penuh sebagai upaya terakhir.
+- Pembacaan dimulai dari area subtitle bawah yang sama dengan pembaca manual,
+  lalu area subtitle yang lebih tinggi, area bawah yang lebih lebar, dan gambar
+  penuh sebagai upaya terakhir. Area yang lebih tinggi hanya cadangan karena
+  lebih mudah menangkap elemen terang dari adegan.
+- Token lemah yang jelas bukan kata (tanpa huruf, atau satu–dua huruf yang
+  bukan kata pendek umum) dibuang sebagai noise specular atau letterbox, dan
+  penanda dialog di awal baris (`- `, `– `, `— `) dihapus. Jumlah fragmen
+  berhuruf yang dibuang dilaporkan sebagai `noiseWords`.
 - Hasil hanya mengisi Context secara otomatis jika rata-rata confidence minimal
-  60, tidak ada weak word, panjang 1–4 baris, maksimal 300 karakter, mengandung
-  huruf, dan bukan hanya efek suara seperti `[MUSIC PLAYING]`.
+  60, tidak ada weak word, `noiseWords` nol, panjang 1–4 baris, maksimal 300
+  karakter, mengandung huruf, dan bukan hanya efek suara seperti
+  `[MUSIC PLAYING]`.
 - Hasil yang tidak memenuhi ambang tersebut disimpan sebagai saran OCR dan
   ditampilkan di halaman capture; Context tetap kosong sampai pengguna memilih
   **Use suggestion** atau menulis sendiri.
@@ -385,7 +392,9 @@ teks yang terlihat pada subtitle.
   `failed`, `skipped`, `dismissed`, dan `not_applicable`. Mengisi Context secara
   manual saat OCR masih `pending` menandai OCR sebagai `skipped`. `failed` dan
   `empty` tidak dicoba ulang otomatis; operator dapat memintanya ulang secara
-  eksplisit.
+  eksplisit. Saran OCR juga hanya dibaca ulang lewat permintaan operator
+  eksplisit, yang boleh mengganti `ocr_text` dan mengisi Context bila pembacaan
+  baru lolos semua ambang, tetapi tidak pernah menimpa Context yang sudah ada.
 - OCR latar belakang berjalan sebagai batch terjadwal di VPS, bukan di jalur
   upload atau permintaan kurasi. Batch dibatasi jumlah item, waktu jalan, dan
   satu proses OCR pada satu waktu agar tidak mengganggu API.
