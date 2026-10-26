@@ -371,8 +371,21 @@ export class OcrService {
       throw new AppError("CAPTURE_IMAGE_NOT_FOUND", "Image is not available for this capture.", 404);
     }
 
+    return this.extractFromImage(stored.bytes, region, lang);
+  }
+
+  /**
+   * Reads a crop from image bytes the caller already loaded. The background
+   * backfill uses this to download each display image once and try several
+   * subtitle bands without repeating the storage round-trip.
+   */
+  async extractFromImage(image: Uint8Array, region: OcrRegion, lang: OcrLanguage): Promise<OcrExtraction> {
+    if (image.byteLength === 0) {
+      throw new AppError("CAPTURE_IMAGE_NOT_FOUND", "Image is not available for this capture.", 404);
+    }
+
     return this.withSlot(async () => {
-      const metadata = await sharp(stored.bytes, { failOn: "warning", animated: false })
+      const metadata = await sharp(image, { failOn: "warning", animated: false })
         .metadata()
         .catch(() => null);
       if (!metadata?.width || !metadata.height) {
@@ -388,8 +401,8 @@ export class OcrService {
       let variantImages: Record<OcrVariant, Buffer>;
       try {
         const [strict, loose] = await Promise.all([
-          preprocessOcrCrop(stored.bytes, paddedCrop, STRICT_THRESHOLD),
-          preprocessOcrCrop(stored.bytes, paddedCrop, LOOSE_THRESHOLD),
+          preprocessOcrCrop(image, paddedCrop, STRICT_THRESHOLD),
+          preprocessOcrCrop(image, paddedCrop, LOOSE_THRESHOLD),
         ]);
         variantImages = { strict, loose };
       } catch {

@@ -341,7 +341,23 @@ export class CaptureService {
     const touchesContent = Object.keys(input).some((key) => key !== "status");
     const effective: UpdateCapture = existing.status === "inbox" && input.status === undefined && touchesContent
       ? { ...input, status: "in_progress" }
-      : input;
+      : { ...input };
+    // OCR provenance follows Context edits. An unchanged autofilled value stays
+    // `ocr`; editing it makes the text the owner's. Clearing any Context marks
+    // the capture dismissed so the background job never fills it again.
+    if (input.contextText !== undefined) {
+      const previous = existing.contextText?.trim() ? existing.contextText : null;
+      const next = input.contextText?.trim() ? input.contextText : null;
+      if (next === null) {
+        if (previous !== null) {
+          effective.contextSource = null;
+          if (existing.kind === "image") effective.ocrStatus = "dismissed";
+        }
+      } else if (next !== previous) {
+        effective.contextSource = "manual";
+        if (existing.kind === "image" && previous === null) effective.ocrStatus = "skipped";
+      }
+    }
     const capture = await this.repository.update(id, effective);
     if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
     return toPublicCapture(capture);
@@ -377,6 +393,11 @@ type PublicCaptureBase = {
   status: CaptureStatus;
   originalFilename: string | null;
   contextText: string | null;
+  contextSource: CaptureWithCuration["contextSource"];
+  ocrStatus: CaptureWithCuration["ocrStatus"];
+  ocrText: string | null;
+  ocrConfidence: number | null;
+  ocrWeakWords: number | null;
   translation: string | null;
   personalNote: string | null;
   sourceType: string | null;
@@ -428,6 +449,11 @@ function toPublicCapture(capture: CaptureWithCuration): PublicCapture {
     status: capture.status,
     originalFilename: capture.originalFilename,
     contextText: capture.contextText,
+    contextSource: capture.contextSource,
+    ocrStatus: capture.ocrStatus,
+    ocrText: capture.ocrText,
+    ocrConfidence: capture.ocrConfidence,
+    ocrWeakWords: capture.ocrWeakWords,
     translation: capture.translation,
     personalNote: capture.personalNote,
     sourceType: capture.sourceType,

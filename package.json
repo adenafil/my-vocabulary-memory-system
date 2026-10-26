@@ -22,6 +22,7 @@
     "user:create": "bun --env-file=.env apps/api/scripts/create-user.ts",
     "user:reset-password": "bun --env-file=.env apps/api/scripts/reset-password.ts",
     "connections:check": "bun --filter @vocabulary-memory/api connections:check",
-    "media:cleanup": "bun --filter @vocabulary-memory/api media:cleanup"
+    "media:cleanup": "bun --filter @vocabulary-memory/api media:cleanup",
+    "ocr:backfill": "bun --filter @vocabulary-memory/api ocr:backfill"
   }
 }

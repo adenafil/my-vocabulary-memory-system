@@ -271,6 +271,7 @@ export function CapturePage() {
   const captureQuery = useQuery({ queryKey: ["capture", captureId], queryFn: () => getCapture(captureId), enabled: Boolean(captureId) });
   const sessionsQuery = useQuery({ queryKey: ["sessions", "all"], queryFn: listAllSessions });
   const form = useForm<FormValues>({ resolver: zodResolver(formSchema), defaultValues: { textContent: "", contextText: "", translation: "", personalNote: "", sourceType: "", sourceTitle: "", sourceDetail: "", sourceUrl: "", encounteredAt: "" } });
+  const contextDraft = form.watch("contextText");
   const capture = captureQuery.data?.capture;
   const hydratedCaptureId = useRef<string | null>(null);
   useEffect(() => {
@@ -511,7 +512,14 @@ export function CapturePage() {
         {capture.kind === "text" && <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="textContent" label="text" help="The saved passage itself. It must not be empty.">Text</HelpLabel><Textarea id="textContent" rows={6} placeholder="The passage you saved" {...form.register("textContent")} /></div>}
         <div className="space-y-2 sm:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <HelpLabel htmlFor="contextText" label="context" help="The sentence or dialogue around the term in this capture. Write what you saw or heard, in the original language, or extract it from the screenshot.">Context</HelpLabel>
+            <div className="flex flex-wrap items-center gap-2">
+              <HelpLabel htmlFor="contextText" label="context" help="The sentence or dialogue around the term in this capture. Write what you saw or heard, in the original language, or extract it from the screenshot.">Context</HelpLabel>
+              {capture.contextSource === "ocr" && (
+                <Badge variant="secondary" className="font-mono text-[10px] uppercase tracking-[0.08em]" title="This Context was read from the screenshot by OCR. Edit it to make it yours.">
+                  Auto-extracted
+                </Badge>
+              )}
+            </div>
             {capture.kind === "image" && capture.imageUrl && (
               <Button type="button" variant="secondary" size="sm" onClick={openSubtitleExtraction}>
                 <MagicWand weight="bold" /> Extract from screenshot
@@ -519,6 +527,19 @@ export function CapturePage() {
             )}
           </div>
           <Textarea id="contextText" placeholder="The sentence or surrounding dialogue" {...form.register("contextText")} />
+          {capture.kind === "image" && capture.ocrStatus === "suggested" && capture.ocrText && !contextDraft?.trim() && (
+            <div className="rounded-xl border-2 border-dashed border-ink/40 bg-muted/40 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                  OCR suggestion{capture.ocrConfidence !== null ? ` · ${capture.ocrConfidence}% confidence` : ""}
+                </p>
+                <Button type="button" variant="secondary" size="sm" onClick={() => form.setValue("contextText", capture.ocrText ?? "", { shouldDirty: true, shouldValidate: true })}>
+                  Use suggestion
+                </Button>
+              </div>
+              <p className="mt-2 whitespace-pre-wrap break-words text-sm italic text-muted-foreground">{capture.ocrText}</p>
+            </div>
+          )}
         </div>
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="translation" label="translation" help="Your own translation of the context above. Keep it in your own words; nothing is filled in automatically.">Translation</HelpLabel><Textarea id="translation" placeholder="Your translation, in your own words" {...form.register("translation")} /></div>
         {capture.captureSessionId && <p className="min-w-0 break-words sm:col-span-2 rounded-xl border-2 border-ink bg-sticker-cyan/20 p-3 text-sm text-muted-foreground">These fields are capture-specific overrides. Blank fields inherit from <strong className="break-words">{capture.sessionName || "the Session"}</strong>.</p>}

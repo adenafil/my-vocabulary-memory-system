@@ -25,9 +25,11 @@ dan menampilkan riwayat personal pengguna, termasuk kapan kata tersebut pertama
 kali ditemukan, seberapa sering kata itu muncul, dalam konteks apa saja kata
 tersebut digunakan, dan bagaimana tingkat pengenalannya berubah.
 
-Produk ini bukan kamus, bukan alat OCR otomatis, dan bukan sistem pembelajaran
-yang mengkurasi materi secara otomatis. Nilai utamanya terletak pada arsip
-konteks personal, kurasi sadar oleh pengguna, dan statistik perjalanan belajar.
+Produk ini bukan kamus dan bukan sistem pembelajaran yang mengkurasi materi
+secara otomatis. OCR latar belakang yang terbatas hanya menyalin teks subtitle
+yang terlihat ke Context; arti, terjemahan, tag, term, dan recognition tetap
+ditentukan pengguna. Nilai utamanya terletak pada arsip konteks personal,
+kurasi sadar oleh pengguna, dan statistik perjalanan belajar.
 
 ## Latar belakang
 
@@ -87,9 +89,13 @@ pengguna.
 
 Hal-hal berikut tidak termasuk dalam cakupan awal:
 
-- Melakukan OCR otomatis atau di latar belakang terhadap screenshot.
-- Mengirim semua screenshot ke AI untuk diproses di latar belakang.
-- Menghasilkan arti, terjemahan, atau tag secara otomatis.
+- Menjalankan OCR latar belakang pada capture teks, thumbnail, atau bahasa
+  selain Inggris.
+- Menggunakan hasil OCR untuk menebak arti, menerjemahkan, mengekstrak term,
+  atau memberi tag secara otomatis.
+- Mengirim screenshot ke AI untuk diproses di latar belakang.
+- Menghasilkan arti, terjemahan, atau tag secara otomatis di luar pengisian
+  Context dari teks yang terlihat.
 - Menggantikan Google, AI assistant, atau kamus sebagai sumber definisi.
 - Menjadi kamus bahasa Inggris yang lengkap.
 - Menjadi platform pembelajaran untuk banyak pengguna.
@@ -127,8 +133,10 @@ Upload tidak boleh mewajibkan judul sumber, teks, arti, terjemahan, atau tag.
 
 ### Kurasi dilakukan oleh pengguna
 
-Pengguna menentukan sendiri kata target, arti, konteks, dan catatan yang ingin
-disimpan. Sistem tidak mengisi data tersebut secara otomatis.
+Pengguna menentukan sendiri term target, arti, catatan, dan recognition yang
+ingin disimpan. Sistem hanya dapat menyalin teks subtitle yang terlihat ke
+Context melalui OCR dengan batas keyakinan dan provenance yang jelas; sistem
+tidak menebak arti, membuat terjemahan, atau memberi tag.
 
 ### Data kosong adalah data yang valid
 
@@ -198,7 +206,9 @@ memuat lebih dari satu term.
 ### Context
 
 Context adalah kalimat, potongan percakapan, gambar, sumber, atau catatan yang
-menjelaskan penggunaan term pada encounter tertentu.
+menjelaskan penggunaan term pada encounter tertentu. Context dapat ditulis
+pengguna atau diisi dari OCR subtitle; provenance mencatat asalnya. Saran OCR
+yang belum diterima disimpan terpisah dan bukan bagian dari Context.
 
 ### Recognition
 
@@ -344,7 +354,45 @@ informasi.
 - Pengguna dapat mengubah atau menghapus term dari capture.
 - Pengguna dapat menentukan sendiri kapan capture dianggap selesai.
 - Produk tidak mengirim capture ke AI secara otomatis.
-- Produk tidak mengisi arti, terjemahan, atau tag secara otomatis.
+- Produk tidak mengisi arti, terjemahan, tag, term, atau recognition secara
+  otomatis.
+
+### OCR latar belakang untuk Context
+
+OCR latar belakang membantu mengisi Context pada capture gambar yang masih
+kosong. OCR ini adalah alat transkripsi, bukan alat pemahaman: hasilnya hanya
+teks yang terlihat pada subtitle.
+
+- Hanya capture gambar dengan Context kosong yang diproses. Capture teks dan
+  capture yang sudah memiliki Context tidak pernah dipilih.
+- Sumber pembacaan adalah gambar display beresolusi penuh, bukan thumbnail.
+- Pass latar belakang menggunakan bahasa Inggris.
+- Pembacaan dicoba pada area subtitle bawah, lalu area bawah yang lebih lebar,
+  dan gambar penuh sebagai upaya terakhir.
+- Hasil hanya mengisi Context secara otomatis jika rata-rata confidence minimal
+  60, tidak ada weak word, panjang 1–4 baris, maksimal 300 karakter, mengandung
+  huruf, dan bukan hanya efek suara seperti `[MUSIC PLAYING]`.
+- Hasil yang tidak memenuhi ambang tersebut disimpan sebagai saran OCR dan
+  ditampilkan di halaman capture; Context tetap kosong sampai pengguna memilih
+  **Use suggestion** atau menulis sendiri.
+- Context yang sudah ditulis pengguna tidak pernah ditimpa, termasuk jika
+  pengguna mengisinya saat OCR sedang berjalan.
+- Setiap Context menyimpan provenance: `manual` untuk tulisan pengguna dan
+  `ocr` untuk isi otomatis. Mengubah teks OCR menjadikan provenance `manual`;
+  membiarkannya tidak berubah tetap `ocr`; menghapus Context menandai OCR
+  sebagai `dismissed`.
+- Status OCR per capture membedakan `pending`, `applied`, `suggested`, `empty`,
+  `failed`, `skipped`, `dismissed`, dan `not_applicable`. Mengisi Context secara
+  manual saat OCR masih `pending` menandai OCR sebagai `skipped`. `failed` dan
+  `empty` tidak dicoba ulang otomatis; operator dapat memintanya ulang secara
+  eksplisit.
+- OCR latar belakang berjalan sebagai batch terjadwal di VPS, bukan di jalur
+  upload atau permintaan kurasi. Batch dibatasi jumlah item, waktu jalan, dan
+  satu proses OCR pada satu waktu agar tidak mengganggu API.
+- OCR tidak mengisi arti, terjemahan, tag, term, atau recognition, dan tidak
+  mengirim gambar ke layanan AI atau layanan OCR pihak ketiga.
+- Hasil otomatis harus dapat diidentifikasi dan dibatalkan tanpa menyentuh
+  Context yang ditulis manual.
 
 ### Term dan encounter
 
@@ -548,8 +596,11 @@ personal lainnya, privasi merupakan kebutuhan inti produk.
 - Akses media memerlukan autentikasi pemilik aplikasi.
 - Produk tidak menyediakan URL publik permanen untuk media.
 - Produk tidak menyediakan fitur berbagi dalam cakupan awal.
-- Produk tidak menggunakan capture untuk pelatihan atau pemrosesan AI.
-- Produk tidak mengirim media ke layanan analisis pihak ketiga secara otomatis.
+- Produk tidak menggunakan capture untuk pelatihan model atau pemrosesan AI.
+- Produk tidak mengirim media ke layanan analisis pihak ketiga.
+- OCR latar belakang berjalan lokal di VPS dengan Tesseract dan hanya membaca
+  gambar display yang sudah tersimpan; tidak ada gambar yang dikirim ke layanan
+  OCR eksternal.
 - Pengguna dapat menghapus capture dan data terkait.
 - Pengguna tetap bertanggung jawab atas bahan yang disimpan dan penggunaannya.
 
@@ -676,8 +727,9 @@ metadata dan object key, bukan binary image atau temporary access URL.
 - Produk menyimpan object key yang stabil di database.
 - Produk membuat temporary access URL ketika media perlu ditampilkan.
 - Temporary URL tidak disimpan sebagai data permanen.
-- Image validation dan compression merupakan bagian dari upload, bukan OCR
-  otomatis atau AI processing.
+- Image validation dan compression merupakan bagian dari upload. OCR latar
+  belakang adalah pass terjadwal terpisah yang membaca gambar display yang
+  tersimpan, bukan bagian dari upload atau AI processing.
 - Produk dapat membuat thumbnail untuk inbox dan timeline.
 - Original image dapat dihapus setelah turunan tervalidasi jika kebijakan
   penyimpanan memilih untuk tidak mempertahankannya.
@@ -703,6 +755,8 @@ tujuan utama aplikasi.
 - Menganggap capture tanpa teks sebagai data tidak lengkap yang invalid.
 - Mengirim seluruh inbox ke AI tanpa tindakan eksplisit pengguna.
 - Menghasilkan ratusan tag otomatis yang tidak pernah ditinjau pengguna.
+- Mengisi Context dari OCR berkualitas rendah tanpa penanda, atau menimpa
+  Context yang ditulis pengguna.
 - Mengubah inbox menjadi daftar tugas yang menimbulkan rasa bersalah.
 - Menghapus konteks lama ketika term yang sama ditemukan kembali.
 - Menyamakan belum dinilai dengan tidak tahu.
@@ -732,11 +786,14 @@ MVP mencakup:
 - Statistik dasar capture, term, encounter, dan recognition.
 - Pembacaan teks subtitle manual dari crop screenshot, dengan pratinjau yang
   dapat diedit sebelum mengisi Context.
+- Pengisian Context otomatis dari OCR latar belakang berbahasa Inggris untuk
+  capture gambar dengan Context kosong, dibatasi ambang keyakinan, disimpan
+  dengan provenance, dan menyisakan hasil lemah sebagai saran.
 - Pengarsipan dan penghapusan capture.
 
 MVP tidak mencakup:
 
-- OCR otomatis atau ekstraksi teks di latar belakang.
+- OCR latar belakang untuk capture teks, thumbnail, atau bahasa selain Inggris.
 - Automatic transcription.
 - Automatic translation.
 - Automatic term extraction.
@@ -828,7 +885,7 @@ berguna.
 - Pengelompokan upload berdasarkan sesi.
 - Ekspor dan impor data.
 
-Fase ini tidak memerlukan OCR otomatis atau pemrosesan AI otomatis.
+Fase ini tidak memerlukan pemrosesan AI otomatis.
 
 ## Pertanyaan terbuka
 
@@ -859,10 +916,17 @@ nyata menunjukkan kebutuhan untuk mengubahnya.
 - Field teks dan metadata boleh kosong untuk waktu yang tidak ditentukan.
 - Pengguna mencari arti melalui AI, Google, kamus, atau sumber pilihannya sendiri.
 - Produk menyediakan pembacaan teks subtitle manual dari crop screenshot sebagai
-  bantuan mengisi Context atau menyertakan teksnya dalam prompt AI yang disalin;
-  tidak ada OCR otomatis di latar belakang.
+  bantuan mengisi Context atau menyertakan teksnya dalam prompt AI yang disalin.
+- Produk menjalankan OCR latar belakang berbahasa Inggris secara batch dan
+  terjadwal hanya untuk capture gambar dengan Context kosong. Hasil dengan
+  confidence minimal 60, tanpa weak word, 1–4 baris, dan maksimal 300 karakter
+  boleh mengisi Context; hasil lain disimpan sebagai saran.
+- Context dari OCR memiliki provenance dan dapat diubah menjadi tulisan manual.
+  Produk tidak pernah menimpa Context manual dan menyediakan jalur rollback
+  untuk Context yang diisi OCR.
 - Produk tidak memproses screenshot melalui AI di latar belakang.
-- Produk tidak mengisi arti atau tag secara otomatis.
+- Produk tidak mengisi arti, terjemahan, tag, term, atau recognition secara
+  otomatis.
 - Satu term dapat memiliki banyak encounter.
 - Satu capture dapat memuat beberapa term.
 - Recognition disimpan sebagai riwayat per encounter.

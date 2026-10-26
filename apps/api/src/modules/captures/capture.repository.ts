@@ -1,9 +1,11 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { captures, captureSessions, captureUploadBatches, encounters, mediaDeletionJobs, captureKindValues, captureStatusValues } from "../../db/schema";
+import { captures, captureSessions, captureUploadBatches, encounters, mediaDeletionJobs, captureKindValues, captureStatusValues, contextSourceValues, ocrStatusValues } from "../../db/schema";
 
 export type CaptureStatus = (typeof captureStatusValues)[number];
 export type CaptureKind = (typeof captureKindValues)[number];
+export type ContextSource = (typeof contextSourceValues)[number];
+export type OcrStatus = (typeof ocrStatusValues)[number];
 
 export type CaptureSort = "default" | "oldest" | "newest" | "random";
 
@@ -70,6 +72,12 @@ export type CaptureWithCuration = Omit<CaptureRecord, "thumbnailObjectKey" | "co
   kind: CaptureKind;
   textContent: string | null;
   contextText: string | null;
+  contextSource: ContextSource | null;
+  ocrStatus: OcrStatus;
+  ocrText: string | null;
+  ocrConfidence: number | null;
+  ocrWeakWords: number | null;
+  ocrAttemptedAt: Date | null;
   translation: string | null;
   personalNote: string | null;
   sourceType: string | null;
@@ -116,6 +124,42 @@ export type ReplacedMedia = Pick<
   "id" | "objectKey" | "thumbnailObjectKey" | "byteSize" | "thumbnailByteSize" | "width" | "height" | "mediaVersion"
 >;
 
+/** An image capture that background OCR may still read. */
+export type OcrCandidate = {
+  id: string;
+  /** Display image key. Background OCR never reads the thumbnail. */
+  objectKey: string;
+  width: number | null;
+  height: number | null;
+  ocrStatus: Extract<OcrStatus, "pending" | "failed">;
+};
+
+export type ListOcrCandidatesInput = {
+  limit: number;
+  /** Include captures whose previous OCR attempt failed. */
+  retryFailed?: boolean;
+  /** Restrict the batch to one capture (still only while it is eligible). */
+  captureId?: string;
+};
+
+export type OcrResultStatus = Extract<OcrStatus, "applied" | "suggested" | "empty" | "failed">;
+
+export type RecordOcrResultInput = {
+  status: OcrResultStatus;
+  text: string | null;
+  confidence: number | null;
+  weakWords: number | null;
+  attemptedAt: Date;
+  /** Fill Context only when it is still empty. */
+  applyToContext: boolean;
+};
+
+export type RecordedOcrResult = {
+  id: string;
+  ocrStatus: OcrStatus;
+  contextApplied: boolean;
+};
+
 export interface CaptureRepository {
   create(input: NewCapture): Promise<CaptureRecord>;
   createImageIfAbsent(input: NewCapture & { contentHash: string }): Promise<CaptureRecord | null>;
@@ -127,6 +171,8 @@ export interface CaptureRepository {
   setSession(ids: string[], captureSessionId: string | null, preserveCurrent: boolean): Promise<number>;
   listMediaBatch(input: { maxMediaVersion: number; limit: number; afterId?: string }): Promise<MediaBatchRow[]>;
   replaceMedia(id: string, input: ReplaceMediaInput): Promise<ReplacedMedia | null>;
+  listOcrCandidates(input: ListOcrCandidatesInput): Promise<OcrCandidate[]>;
+  recordOcrResult(id: string, input: RecordOcrResultInput): Promise<RecordedOcrResult | null>;
   deleteMany(ids: string[]): Promise<Array<{ jobId: string; objectKey: string }>>;
   createDeletionJobs(objectKeys: string[]): Promise<void>;
   completeDeletionJobs(ids: string[]): Promise<void>;
@@ -145,6 +191,8 @@ export type UpdateCapture = Partial<{
   sourceUrl: string | null;
   encounteredAt: Date | null;
   captureSessionId: string | null;
+  contextSource: ContextSource | null;
+  ocrStatus: OcrStatus;
 }>;
 
 const captureSelection = {
@@ -163,6 +211,12 @@ const captureSelection = {
   mediaVersion: captures.mediaVersion,
   contentHash: captures.contentHash,
   contextText: captures.contextText,
+  contextSource: captures.contextSource,
+  ocrStatus: captures.ocrStatus,
+  ocrText: captures.ocrText,
+  ocrConfidence: captures.ocrConfidence,
+  ocrWeakWords: captures.ocrWeakWords,
+  ocrAttemptedAt: captures.ocrAttemptedAt,
   translation: captures.translation,
   personalNote: captures.personalNote,
   sourceType: sql<string | null>`coalesce(${captures.sourceType}, ${captureSessions.sourceType})`,
@@ -195,7 +249,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
     const { mediaVersion, thumbnailByteSize, kind, textContent, ...rest } = input;
     const [capture] = await this.db
       .insert(captures)
-      .values({ ...rest, kind: kind ?? "image", textContent: textContent ?? null, mediaVersion: mediaVersion ?? 1, thumbnailByteSize: thumbnailByteSize ?? null })
+      .values({ ...rest, kind: kind ?? "image", textContent: textContent ?? null, mediaVersion: mediaVersion ?? 1, thumbnailByteSize: thumbnailByteSize ?? null, ocrStatus: kind === "text" ? "not_applicable" : "pending" })
       .returning({
         id: captures.id,
         kind: captures.kind,
@@ -228,7 +282,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
     const { mediaVersion, thumbnailByteSize, kind, textContent, ...rest } = input;
     const [capture] = await this.db
       .insert(captures)
-      .values({ ...rest, kind: kind ?? "image", textContent: textContent ?? null, mediaVersion: mediaVersion ?? 1, thumbnailByteSize: thumbnailByteSize ?? null })
+      .values({ ...rest, kind: kind ?? "image", textContent: textContent ?? null, mediaVersion: mediaVersion ?? 1, thumbnailByteSize: thumbnailByteSize ?? null, ocrStatus: kind === "text" ? "not_applicable" : "pending" })
       .onConflictDoNothing({ target: captures.contentHash })
       .returning({
         id: captures.id,
@@ -543,6 +597,69 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       }
       return { ...updated, thumbnailObjectKey: updated.thumbnailObjectKey, thumbnailByteSize: updated.thumbnailByteSize };
     });
+  }
+
+  async listOcrCandidates(input: ListOcrCandidatesInput): Promise<OcrCandidate[]> {
+    const statuses: OcrStatus[] = input.retryFailed ? ["pending", "failed"] : ["pending"];
+    const rows = await this.db
+      .select({
+        id: captures.id,
+        objectKey: captures.objectKey,
+        width: captures.width,
+        height: captures.height,
+        ocrStatus: captures.ocrStatus,
+      })
+      .from(captures)
+      .where(and(
+        eq(captures.kind, "image"),
+        inArray(captures.ocrStatus, statuses),
+        isNotNull(captures.objectKey),
+        sql`(${captures.contextText} is null or btrim(${captures.contextText}) = '')`,
+        input.captureId ? eq(captures.id, input.captureId) : undefined,
+      ))
+      .orderBy(asc(captures.uploadedAt), asc(captures.id))
+      .limit(input.limit);
+    return rows.flatMap((row) => row.objectKey === null
+      || (row.ocrStatus !== "pending" && row.ocrStatus !== "failed")
+      ? []
+      : [{ id: row.id, objectKey: row.objectKey, width: row.width, height: row.height, ocrStatus: row.ocrStatus }]);
+  }
+
+  async recordOcrResult(id: string, input: RecordOcrResultInput): Promise<RecordedOcrResult | null> {
+    const applyToContext = input.applyToContext && input.text !== null;
+    const contextEmpty = sql`(${captures.contextText} is null or btrim(${captures.contextText}) = '')`;
+    const applied = applyToContext ? contextEmpty : sql`false`;
+    // When the owner filled Context after the candidate was read, the reading
+    // is kept as a suggestion instead of overwriting their text.
+    const nextStatus: OcrStatus = applyToContext ? "suggested" : input.status;
+    const [updated] = await this.db
+      .update(captures)
+      .set({
+        ocrStatus: sql<OcrStatus>`case when ${applied} then 'applied'::"capture_ocr_status" else ${nextStatus}::"capture_ocr_status" end`,
+        contextText: sql<string | null>`case when ${applied} then ${input.text} else ${captures.contextText} end`,
+        contextSource: sql<ContextSource | null>`case when ${applied} then 'ocr'::"capture_context_source" else ${captures.contextSource} end`,
+        ocrText: input.text,
+        ocrConfidence: input.confidence,
+        ocrWeakWords: input.weakWords,
+        ocrAttemptedAt: input.attemptedAt,
+        updatedAt: new Date(),
+      })
+      .where(and(
+        eq(captures.id, id),
+        eq(captures.kind, "image"),
+        inArray(captures.ocrStatus, ["pending", "failed"]),
+      ))
+      .returning({
+        id: captures.id,
+        ocrStatus: captures.ocrStatus,
+        contextSource: captures.contextSource,
+      });
+    if (!updated) return null;
+    return {
+      id: updated.id,
+      ocrStatus: updated.ocrStatus,
+      contextApplied: updated.ocrStatus === "applied" && updated.contextSource === "ocr",
+    };
   }
 
   async deleteMany(ids: string[]): Promise<Array<{ jobId: string; objectKey: string }>> {

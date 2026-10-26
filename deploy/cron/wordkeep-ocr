@@ -1,0 +1,4 @@
+SHELL=/bin/sh
+PATH=/usr/local/bin:/usr/bin:/bin
+MAILTO=""
+*/5 * * * * wordkeep cd /opt/wordkeep && flock -n /var/log/wordkeep/ocr.lock nice -n 19 env VIPS_CONCURRENCY=1 /usr/local/bin/bun --env-file=.env apps/api/scripts/ocr-backfill.ts --apply --limit 10 --max-runtime 240 >> /var/log/wordkeep/ocr.log 2>&1

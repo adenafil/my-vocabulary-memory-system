@@ -10,7 +10,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import { captureKindEnum, captureStatusEnum } from "./enums";
+import { captureKindEnum, captureStatusEnum, contextSourceEnum, ocrStatusEnum } from "./enums";
 import { captureSessions, captureUploadBatches } from "./capture-sessions";
 
 export const captures = pgTable(
@@ -34,6 +34,12 @@ export const captures = pgTable(
     mediaVersion: integer("media_version").notNull().default(1),
     contentHash: text("content_hash"),
     contextText: text("context_text"),
+    contextSource: contextSourceEnum("context_source"),
+    ocrStatus: ocrStatusEnum("ocr_status").notNull().default("pending"),
+    ocrText: text("ocr_text"),
+    ocrConfidence: integer("ocr_confidence"),
+    ocrWeakWords: integer("ocr_weak_words"),
+    ocrAttemptedAt: timestamp("ocr_attempted_at", { withTimezone: true }),
     translation: text("translation"),
     personalNote: text("personal_note"),
     sourceType: text("source_type"),
@@ -55,6 +61,7 @@ export const captures = pgTable(
     index("captures_uploaded_at_idx").on(table.uploadedAt),
     index("captures_encountered_at_idx").on(table.encounteredAt),
     index("captures_context_text_idx").on(table.contextText),
+    index("captures_ocr_status_idx").on(table.ocrStatus, table.uploadedAt, table.id),
     index("captures_text_content_idx").on(table.textContent),
     index("captures_session_id_idx").on(table.captureSessionId),
     index("captures_media_version_idx").on(table.mediaVersion),

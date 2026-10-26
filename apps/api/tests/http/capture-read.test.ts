@@ -83,6 +83,12 @@ function addCapture(overrides: Partial<CaptureRecord> = {}): CaptureRecord {
   captureRepository.captures.set(id, {
     ...capture,
     contextText: null,
+    contextSource: null,
+    ocrStatus: "pending",
+    ocrText: null,
+    ocrConfidence: null,
+    ocrWeakWords: null,
+    ocrAttemptedAt: null,
     translation: null,
     personalNote: null,
     sourceType: null,

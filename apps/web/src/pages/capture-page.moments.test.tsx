@@ -11,7 +11,7 @@ vi.mock("@/features/captures/capture-api", async (importOriginal) => {
   return { ...actual, getCapture: vi.fn(async () => ({ capture: {
     id: "capture-1", status: "curated", kind: "text", textContent: "Saved passage",
     originalFilename: null, mimeType: null, byteSize: null, width: null, height: null,
-    contextText: null, translation: null, personalNote: null, sourceType: null,
+    contextText: null, contextSource: null, ocrStatus: "not_applicable", ocrText: null, ocrConfidence: null, ocrWeakWords: null, translation: null, personalNote: null, sourceType: null,
     sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null,
     uploadedAt: "2026-09-19T12:00:00.000Z", curatedAt: null, updatedAt: "2026-09-19T12:00:00.000Z",
     encounters: [], captureSessionId: null, sessionName: null,

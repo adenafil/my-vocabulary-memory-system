@@ -120,6 +120,13 @@
       "when": 1792930800931,
       "tag": "0016_striped_vivisector",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1792997719982,
+      "tag": "0017_goofy_whiplash",
+      "breakpoints": true
     }
   ]
 }

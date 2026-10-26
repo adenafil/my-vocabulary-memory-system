@@ -7,10 +7,10 @@
 Wordkeep (*your personal language archive*) is a private, single-user
 vocabulary memory system. The current implementation provides a Bun workspace,
 a Hono API, PostgreSQL migrations, server-side session authentication, private
-private S3-compatible object storage, Capture Sessions, capture upload and curation, manual
-subtitle text extraction, terms and encounters, deliberate reviews, personal
-statistics, duplicate detection, data export, and an installable Vite/React PWA
-with a Web Share Target.
+S3-compatible object storage, Capture Sessions, capture upload and curation,
+manual and bounded background subtitle text extraction, terms and encounters,
+deliberate reviews, personal statistics, duplicate detection, data export, and
+an installable Vite/React PWA with a Web Share Target.
 
 ## Requirements
 
@@ -20,11 +20,12 @@ You need the following software and services before you run the API:
 - PostgreSQL with a dedicated application database and non-superuser role.
 - A private S3-compatible bucket with bucket-scoped credentials.
 - Tesseract OCR with English language data (`tesseract-ocr` and
-  `tesseract-ocr-eng` on Debian/Ubuntu) for the manual subtitle reader. Add
-  `tesseract-ocr-ind` for Indonesian subtitle captures. English reads run on
-  the best-quality LSTM data vendored at `apps/api/assets/tessdata/`; the
-  distro package still provides the `tesseract` binary, the optional
-  Indonesian data, and the fallback when the vendored directory is absent.
+  `tesseract-ocr-eng` on Debian/Ubuntu) for the manual subtitle reader and the
+  scheduled Context backfill. Add `tesseract-ocr-ind` for Indonesian subtitle
+  captures. English reads run on the best-quality LSTM data vendored at
+  `apps/api/assets/tessdata/`; the distro package still provides the `tesseract`
+  binary, the optional Indonesian data, and the fallback when the vendored
+  directory is absent.
 
 Do not use PostgreSQL's `postgres` superuser as `DATABASE_URL`. Do not enable public bucket access.
 
@@ -193,9 +194,11 @@ Skip only excludes it for the current session. If all matching terms are in the
 cooldown, the response explains that state and the UI can explicitly include
 recent reviews without repeating terms already seen in the session.
 
-There is no signup, OAuth, JWT, public password-reset, automatic OCR,
-translation, or AI processing endpoint. Password recovery is available only
-through the administrative `user:reset-password` CLI command.
+There is no signup, OAuth, JWT, public password-reset, automatic translation,
+automatic tagging or term extraction, or AI processing endpoint. Password
+recovery is available only through the administrative `user:reset-password` CLI
+command. OCR is local Tesseract: the manual reader is an HTTP endpoint, and the
+Context backfill is a scheduled CLI batch described below.
 
 The capture upload endpoint accepts JPEG, PNG, or WebP input up to 20 MiB. It
 validates the file signature, limits decoded pixels, removes metadata, creates
@@ -223,9 +226,11 @@ Every request binarizes the
 crop twice — a strict pass that only admits near-white glyph pixels, and a
 loose pass at a lower threshold that can still read compression-eroded strokes —
 then keeps the reading with the fuller text or, when both cover the same
-ground, the higher mean word confidence. This is a manual assist: it
-never runs during upload or in the background, and the web UI shows an editable
-preview before filling Context, flagging a low mean confidence or weak words.
+ground, the higher mean word confidence. This endpoint is a manual assist: it
+never runs during upload, and the web UI shows an editable preview before
+filling Context, flagging a low mean confidence or weak words. Background
+filling of empty Context is a separate scheduled batch described below; it never
+runs inside an API request.
 Image captures also offer **Copy AI prompt + OCR**, which puts the same editable
 extraction into the copied AI prompt and
 fills or appends it to Context and saves it there; the screenshot is optional
@@ -248,6 +253,57 @@ RUN_S3_INTEGRATION=1 bun run test:integration
 
 The test uses `apps/api/tests/fixtures/contoh.jpeg` and deletes its database row
 and object-storage objects in a `finally` block.
+
+### Background OCR backfill
+
+`bun run ocr:backfill` is a resumable CLI batch that fills empty Context on
+image captures from the display image (`captures.object_key`). It never reads a
+thumbnail, never touches text captures, and never selects a capture that already
+has Context. Run it on the API host so the private S3 endpoint is reachable.
+
+The batch tries a bottom subtitle band first, a wider bottom band second, and
+the full image last. The scheduled job uses English Tesseract data. A reading is
+written into Context only when all of these hold: mean word confidence is at
+least 60, no word scored under 70, the normalized text has 1–4 lines and at most
+300 characters, it contains a letter, and it is not only a sound cue such as
+`[MUSIC PLAYING]` or `(laughs)`. Anything weaker is stored in `ocr_text` as a
+suggestion and shown on the capture page; Context stays empty until the owner
+uses the suggestion or writes their own.
+
+Defaults are a dry run of 10 captures:
+
+```sh
+bun run ocr:backfill
+bun run ocr:backfill --apply
+bun run ocr:backfill --apply --limit 30 --max-runtime 240
+bun run ocr:backfill --apply --limit 30 --max-runtime 240 --retry-failed
+bun run ocr:backfill --capture-id <uuid> --apply
+```
+
+There is no `--dry-run` flag; omitting `--apply` is the dry run. Other options
+are `--lang eng|ind|eng+ind` (default `eng`), `--min-confidence`, and
+`--max-weak-words`. The batch stops before starting another capture once
+`--max-runtime` seconds have passed. `failed` and `empty` captures are not
+retried unless `--retry-failed` is set; `dismissed`, `skipped`, and `applied`
+captures are never picked up again. Each process holds at most one OCR slot.
+
+Provenance is stored on the capture: `context_source` is `manual` or `ocr`, and
+`ocr_status` is one of `pending`, `applied`, `suggested`, `empty`, `failed`,
+`skipped`, `dismissed`, or `not_applicable`. Saving an OCR-filled Context
+unchanged keeps `ocr`; editing it makes it `manual`; clearing Context marks the
+capture `dismissed`; writing Context while OCR is still pending marks it
+`skipped`. To roll back only autofilled values after a bad batch:
+
+```sql
+UPDATE captures
+SET context_text = NULL, context_source = NULL, ocr_status = 'dismissed'
+WHERE context_source = 'ocr';
+```
+
+That statement never touches Context with `context_source = 'manual'`. Review
+the dry-run output before applying, then inspect a small applied batch before
+installing the 5-minute cron from `deploy/cron/wordkeep-ocr`; see
+`deploy/README.md` for the cron, log, and resource limits.
 
 The capture list defaults to `status=inbox` and `limit=20`, orders results from
 newest to oldest, and returns a `nextCursor` when another page exists. Each list

@@ -3,7 +3,20 @@ import { pgEnum } from "drizzle-orm/pg-core";
 export const captureStatusValues = ["inbox", "in_progress", "curated", "archived"] as const;
 export const captureKindValues = ["image", "text"] as const;
 export const recognitionValues = ["unknown", "familiar", "uncertain", "known"] as const;
+export const contextSourceValues = ["manual", "ocr"] as const;
+export const ocrStatusValues = [
+  "pending",
+  "applied",
+  "suggested",
+  "empty",
+  "failed",
+  "skipped",
+  "dismissed",
+  "not_applicable",
+] as const;
 
 export const captureStatusEnum = pgEnum("capture_status", captureStatusValues);
 export const captureKindEnum = pgEnum("capture_kind", captureKindValues);
 export const recognitionEnum = pgEnum("recognition", recognitionValues);
+export const contextSourceEnum = pgEnum("capture_context_source", contextSourceValues);
+export const ocrStatusEnum = pgEnum("capture_ocr_status", ocrStatusValues);

@@ -52,6 +52,32 @@ describe("curation API", () => {
     expect(await second.json()).toMatchObject({ capture: { status: "in_progress", contextText: null } });
   });
 
+  test("marks manually written Context and stops pending OCR", async () => {
+    const response = await app.request(`/api/v1/captures/${captureId}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ contextText: "A useful sentence" }) });
+    expect(await response.json()).toMatchObject({ capture: { contextText: "A useful sentence", contextSource: "manual", ocrStatus: "skipped" } });
+  });
+
+  test("keeps OCR provenance when the autofilled text is saved unchanged", async () => {
+    const current = captures.captures.get(captureId)!;
+    captures.captures.set(captureId, { ...current, contextText: "Auto-extracted sentence", contextSource: "ocr", ocrStatus: "applied" });
+    const response = await app.request(`/api/v1/captures/${captureId}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ contextText: "Auto-extracted sentence" }) });
+    expect(await response.json()).toMatchObject({ capture: { contextSource: "ocr", ocrStatus: "applied" } });
+  });
+
+  test("turns edited OCR Context into manual provenance", async () => {
+    const current = captures.captures.get(captureId)!;
+    captures.captures.set(captureId, { ...current, contextText: "Auto-extracted sentence", contextSource: "ocr", ocrStatus: "applied" });
+    const response = await app.request(`/api/v1/captures/${captureId}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ contextText: "Edited by the owner" }) });
+    expect(await response.json()).toMatchObject({ capture: { contextText: "Edited by the owner", contextSource: "manual", ocrStatus: "applied" } });
+  });
+
+  test("clearing Context dismisses background OCR", async () => {
+    const current = captures.captures.get(captureId)!;
+    captures.captures.set(captureId, { ...current, contextText: "Auto-extracted sentence", contextSource: "ocr", ocrStatus: "applied" });
+    const response = await app.request(`/api/v1/captures/${captureId}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ contextText: null }) });
+    expect(await response.json()).toMatchObject({ capture: { contextText: null, contextSource: null, ocrStatus: "dismissed" } });
+  });
+
   test("moves an inbox capture to in progress on the first field edit", async () => {
     const response = await app.request(`/api/v1/captures/${captureId}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ contextText: "A useful sentence" }) });
     expect(response.status).toBe(200);

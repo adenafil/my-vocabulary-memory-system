@@ -32,14 +32,16 @@ contexts stay findable.
 
 ## Positioning
 
-Not a dictionary, not an automatic OCR pipeline, not an automatic AI tutor.
-Nothing is interpreted for the owner: they search their own sources and write
-their own understanding, and the product holds the archive of real contexts
-plus the honest history of recognition. The optional subtitle reader is a
-manual transcription aid for a crop the owner selects; it never runs in the
-background or writes anything without confirmation. A neighboring product could
-copy the features but not the personal context archive or the deliberate,
-human-paced ritual around it.
+Not a dictionary, not an automatic AI tutor. A bounded OCR backfill may
+transcribe subtitle pixels into an empty Context, but nothing is interpreted for
+the owner: they search their own sources and write their own understanding, and
+the product holds the archive of real contexts plus the honest history of
+recognition. The manual subtitle reader extracts a crop the owner selects, while
+the scheduled backfill only fills an empty Context from the display image and
+keeps weaker readings as suggestions. Neither path writes meanings,
+translations, tags, terms, or recognition. A neighboring product could copy the
+features but not the personal context archive or the deliberate, human-paced
+ritual around it.
 Deliberate Reviews stay separate from natural Encounters, and a skipped
 rating is stored plainly as `unknown` rather than a separate unrated state.
 
@@ -63,8 +65,18 @@ through a Pages Function proxy.
   `archived`.
 - Image captures offer a manual subtitle reader: crop the subtitle area, review
   and edit the extracted text, then place it in Context or include it in a
-  copied AI prompt. It never runs during upload, in the background, or without
-  confirmation, and it does not fill meanings, translations, or tags.
+  copied AI prompt. It never runs during upload and never applies a reading
+  without confirmation.
+- A separate background backfill may read the display image of image captures
+  whose Context is empty and fill it only when the reading is trustworthy:
+  English, mean confidence at least 60, no weak words, 1–4 lines, at most 300
+  characters, letters present, and not a bare sound cue such as `[MUSIC
+  PLAYING]`. Weaker readings stay as suggestions in the capture and never
+  overwrite Context. Context carries provenance (`manual` or `ocr`) and every
+  capture has an OCR status, so autofilled text can be identified, edited into
+  manual text, or rolled back. The backfill runs in bounded batches on the API
+  host, never in the upload or curation request path, and never fills meanings,
+  translations, tags, terms, or recognition.
 - A Term is a canonical form plus part of speech; Encounters link Terms to
   Captures; recognition values are `unknown`, `familiar`, `uncertain`,
   `known`. Every Encounter carries one, and a skipped rating is stored as
@@ -78,9 +90,10 @@ through a Pages Function proxy.
   reviews) where inactive days are normal, zero-filled values.
 - Search spans canonical forms, surface forms, meanings, notes, and capture
   context. Export is a dated JSON archive; import does not exist yet.
-- No signup, OAuth, automatic OCR, translation, AI processing, or public
-  password reset;
-  single owner; password recovery is an administrative CLI command.
+- No signup, OAuth, automatic translation, automatic tagging or term
+  extraction, AI processing, or public password reset; single owner; password
+  recovery is an administrative CLI command. OCR is local Tesseract and never
+  runs in the upload or curation request path.
 - Stack is fixed: Bun workspace with a Vite + React + TypeScript PWA
   (Tailwind CSS v4, Radix-based shadcn/ui-style components, TanStack Query,
   React Router, sonner). Existing behavior, copy, tests, keyboard shortcuts
@@ -107,7 +120,8 @@ through a Pages Function proxy.
 
 - `PRD.md` (product requirements, in Indonesian), `README.md` (operational and
   product notes), `CONTEXT.md` (domain glossary: Capture, Capture Session,
-  Inbox, Term, Encounter, Review, Recent activity).
+  Inbox, Term, Encounter, Review, Recent activity, Context provenance, OCR
+  suggestion).
 - No testimonials, customers, benchmarks, or press exist and none may be
   invented.
 
@@ -116,7 +130,9 @@ through a Pages Function proxy.
 1. **Save first.** Capturing must never be slower than the habit it replaces;
    fields are optional, bulk upload is the norm, and curation always waits.
 2. **The owner's own context is the material.** Nothing is interpreted
-   automatically; meanings, notes, and recognition are the archive's value.
+   automatically: OCR may transcribe subtitle pixels into Context, but meanings,
+   notes, terms, and recognition remain the owner's work and the archive's
+   value.
 3. **Quiet honesty.** No pressure mechanics; zero is shown as zero, a skipped
    rating is stored as `unknown`, history is never overwritten, and separation
    between natural encounters and deliberate reviews is preserved.

@@ -19,13 +19,14 @@ ports 80 and 443.
 | `/etc/sudoers.d/wordkeep-api` | Allows the deploy user to restart only the API |
 | `/etc/caddy/Caddyfile` | Active Caddy configuration |
 | `/etc/caddy/Caddyfile.proxied` | Cloudflare-proxied variant |
-| `/var/log/wordkeep/` | API, media-cleanup, r2-sync, and db-backup logs |
+| `/var/log/wordkeep/` | API, OCR backfill, media-cleanup, r2-sync, and db-backup logs |
 
 Install Bun 1.4.4 at `/usr/local/bin/bun`. Do not point systemd at a Bun binary
 inside `/home`, because the unit uses `ProtectHome=true`.
 
-Install the OCR engine used by the manual subtitle reader. The engine and the
-packaged language data are required for Indonesian; English reads run on the
+Install the OCR engine used by the manual subtitle reader and the scheduled
+Context backfill. The engine and the packaged language data are required for
+Indonesian; English reads run on the
 best-quality LSTM data already vendored in the repo
 (`apps/api/assets/tessdata/eng.traineddata`), so the distro English model only
 serves as the fallback when the vendored directory is missing:
@@ -46,9 +47,10 @@ optional follow-up passes before it fails an English read. Provenance and the
 update procedure for the vendored data live in
 `apps/api/assets/tessdata/README.md`.
 
-The API runs OCR only on demand, with at most one process at a time (a request
-may chain up to four sequential Tesseract runs behind a 15-second deadline),
-so it needs no extra worker service.
+The API serves the manual OCR endpoint on demand. A separate scheduled batch,
+described below, fills empty Context from the display image. Both paths share
+the same 15-second per-read deadline and single OCR slot per process, so neither
+needs a worker service or a second OCR concurrency budget.
 
 ## DNS and TLS modes
 
@@ -310,6 +312,60 @@ du -sh /data/rustfs
 RustFS used about 100 MB of RSS after installation and roughly 370 MB after the
 initial 2,060-object migration. Monitor it on the 2 GB host; keep at least
 500 MB available memory.
+
+## Background OCR backfill
+
+OCR is local Tesseract on the API host; no screenshot leaves the VPS for OCR.
+The manual subtitle reader serves on-demand requests. A separate scheduled batch
+fills empty Context on image captures from the display image, never the
+thumbnail, and never touches text captures or captures that already have
+Context.
+
+Both paths use the vendored English data and one OCR slot per process. The batch
+should run with `VIPS_CONCURRENCY=1`, `nice -n 19`, `flock`, a small `--limit`,
+and a `--max-runtime` shorter than the cron interval. The shipped cron runs every
+5 minutes as `wordkeep`, processes at most 10 captures, stops starting new work
+at 240 seconds, and logs to `/var/log/wordkeep/ocr.log`.
+
+Apply the database migration first, then dry-run a small batch:
+
+```sh
+cd /opt/wordkeep
+sudo -u wordkeep /usr/local/bin/bun --env-file=.env \
+  apps/api/scripts/ocr-backfill.ts --limit 30
+```
+
+Inspect the printed text, confidence, and weak-word counts. Apply a small batch
+and inspect the capture page suggestions and the `applied` rows:
+
+```sh
+sudo -u wordkeep /usr/local/bin/bun --env-file=.env \
+  apps/api/scripts/ocr-backfill.ts --apply --limit 30 --max-runtime 240
+```
+
+A 1,226-capture archive with 1,126 pending images runs at roughly 120 captures
+per hour on this host, so the initial backlog takes about 9–10 hours. The cron
+resumes until `pending` reaches zero. `empty` and `failed` rows are not retried
+unless `--retry-failed` is passed; `dismissed`, `skipped`, and `applied` rows are
+never reprocessed.
+
+Install the cron only after the dry run and small apply are satisfactory:
+
+```sh
+sudo install -o root -g root -m 644 deploy/cron/wordkeep-ocr /etc/cron.d/wordkeep-ocr
+sudo install -d -o wordkeep -g wordkeep -m 755 /var/log/wordkeep
+sudo touch /var/log/wordkeep/ocr.log
+sudo chown wordkeep:wordkeep /var/log/wordkeep/ocr.log
+sudo chmod 640 /var/log/wordkeep/ocr.log
+```
+
+Monitor `pending`/`applied`/`suggested`/`empty`/`failed` counts,
+`/var/log/wordkeep/ocr.log`, API latency, and available memory. Pause the job by
+moving `/etc/cron.d/wordkeep-ocr` out of `/etc/cron.d` if OCR competes with
+curation.
+
+To roll back autofilled Context, clear only rows with `context_source = 'ocr'`;
+manual Context is untouched. The exact statement is in the root `README.md`.
 
 ## Install host files
 

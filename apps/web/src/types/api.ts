@@ -13,6 +13,16 @@ export type Term = {
 };
 
 export type CaptureKind = "image" | "text";
+export type CaptureContextSource = "manual" | "ocr";
+export type CaptureOcrStatus =
+  | "pending"
+  | "applied"
+  | "suggested"
+  | "empty"
+  | "failed"
+  | "skipped"
+  | "dismissed"
+  | "not_applicable";
 
 export type TimelineEncounterCapture = {
   id: string;
@@ -396,6 +406,11 @@ type CaptureBase = {
   kind: CaptureKind;
   originalFilename: string | null;
   contextText: string | null;
+  contextSource: CaptureContextSource | null;
+  ocrStatus: CaptureOcrStatus;
+  ocrText: string | null;
+  ocrConfidence: number | null;
+  ocrWeakWords: number | null;
   translation: string | null;
   personalNote: string | null;
   sourceType: string | null;

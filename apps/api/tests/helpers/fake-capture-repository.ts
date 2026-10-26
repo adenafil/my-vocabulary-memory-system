@@ -6,8 +6,12 @@ import type {
   CaptureWithCuration,
   DuplicateCapture,
   ListCapturesInput,
+  ListOcrCandidatesInput,
   MediaBatchRow,
   NewCapture,
+  OcrCandidate,
+  RecordedOcrResult,
+  RecordOcrResultInput,
   ReplacedMedia,
   ReplaceMediaInput,
   UpdateCapture,
@@ -169,6 +173,44 @@ export class FakeCaptureRepository implements CaptureRepository {
     };
   }
 
+  async listOcrCandidates(input: ListOcrCandidatesInput): Promise<OcrCandidate[]> {
+    const statuses = input.retryFailed ? ["pending", "failed"] : ["pending"];
+    return [...this.captures.values()]
+      .filter((capture) => capture.kind === "image" && capture.objectKey !== null)
+      .filter((capture) => statuses.includes(capture.ocrStatus))
+      .filter((capture) => !capture.contextText?.trim())
+      .filter((capture) => !input.captureId || capture.id === input.captureId)
+      .sort((first, second) => first.uploadedAt.getTime() - second.uploadedAt.getTime() || first.id.localeCompare(second.id))
+      .slice(0, input.limit)
+      .flatMap((capture) => capture.objectKey === null || (capture.ocrStatus !== "pending" && capture.ocrStatus !== "failed")
+        ? []
+        : [{ id: capture.id, objectKey: capture.objectKey, width: capture.width, height: capture.height, ocrStatus: capture.ocrStatus }]);
+  }
+
+  async recordOcrResult(id: string, input: RecordOcrResultInput): Promise<RecordedOcrResult | null> {
+    const current = this.captures.get(id);
+    if (!current || current.kind !== "image" || (current.ocrStatus !== "pending" && current.ocrStatus !== "failed")) return null;
+    const contextEmpty = !current.contextText?.trim();
+    const contextApplied = input.applyToContext && input.text !== null && contextEmpty;
+    const nextStatus = contextApplied
+      ? "applied" as const
+      : input.applyToContext
+        ? "suggested" as const
+        : input.status;
+    const updated = {
+      ...current,
+      ocrStatus: nextStatus,
+      ocrText: input.text,
+      ocrConfidence: input.confidence,
+      ocrWeakWords: input.weakWords,
+      ocrAttemptedAt: input.attemptedAt,
+      contextText: contextApplied ? input.text : current.contextText,
+      contextSource: contextApplied ? "ocr" as const : current.contextSource,
+    };
+    this.captures.set(id, updated);
+    return { id, ocrStatus: nextStatus, contextApplied };
+  }
+
   async deleteMany(ids: string[]): Promise<Array<{ jobId: string; objectKey: string }>> {    const jobs: Array<{ jobId: string; objectKey: string }> = [];
     for (const id of ids) {
       const current = this.captures.get(id);
@@ -314,6 +356,12 @@ function withEmptyCuration(capture: CaptureRecord, input: NewCapture): CaptureWi
   return {
     ...capture,
     contextText: null,
+    contextSource: null,
+    ocrStatus: capture.kind === "text" ? "not_applicable" : "pending",
+    ocrText: null,
+    ocrConfidence: null,
+    ocrWeakWords: null,
+    ocrAttemptedAt: null,
     translation: null,
     personalNote: null,
     sourceType: input.sourceType ?? null,

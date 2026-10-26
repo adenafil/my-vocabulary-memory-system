@@ -24,6 +24,30 @@ its effective source metadata before removing the association.
 The Inbox is a cross-Session workflow view of Captures by curation status. It
 doesn't own or group Captures.
 
+## Context
+
+Context is the sentence, dialogue, source, or note that explains how a Term is
+used in a Capture. It may be written by the owner or filled from OCR of the
+capture's subtitle. `context_source` records `manual` or `ocr`; editing an
+OCR-filled value makes it manual, and clearing Context leaves the capture
+`dismissed` from further background OCR. An OCR suggestion that has not been
+accepted is stored separately and is not Context.
+
+## OCR
+
+OCR is local Tesseract transcription of the display image. The manual subtitle
+reader lets the owner crop an image and place the reading in Context. A scheduled
+backfill may fill an empty Context automatically only when the reading is
+English, confidently read (mean confidence at least 60 with no weak words), 1–4
+lines, at most 300 characters, contains letters, and is not a bare sound cue.
+Weaker readings are kept as OCR suggestions and never become Context until the
+owner accepts them.
+
+OCR never reads thumbnails or text captures, never overwrites manual Context,
+and never produces meanings, translations, tags, terms, or recognition. Each
+image Capture carries an `ocr_status`: `pending`, `applied`, `suggested`,
+`empty`, `failed`, `skipped`, `dismissed`, or `not_applicable`.
+
 ## Term
 
 A Term is the canonical form of a word or phrase plus its part of speech. The
