@@ -222,9 +222,9 @@ confident neighbours barely moves the mean, so the interface warns against the
 count too. Tokens scoring under 70 that cannot be words (no letters, or one or
 two letters outside a short list of common words) are removed as specular or
 letterbox noise, leading subtitle dialogue markers (`- `, `– `, `— `) are
-stripped, and a capital I misread as a bare pipe or bracket (`| was`, `[t's`,
-`[ don't`) is repaired while bracketed sound cues are left alone; `noiseWords`
-reports how many letter-bearing fragments cleanup removed so a reading with a
+stripped, a capital I misread as a bare pipe or bracket (`| was`, `[t's`,
+`[ don't`) is repaired while bracketed sound cues are left alone, and a stray
+trailing pipe is dropped; `noiseWords` reports how many letter-bearing fragments cleanup removed so a reading with a
 possible hole is never trusted silently. English
 runs read the best-quality LSTM data vendored at
 `apps/api/assets/tessdata/` (the repo ships `eng.traineddata` plus the `tsv`

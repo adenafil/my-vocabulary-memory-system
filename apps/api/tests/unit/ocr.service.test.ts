@@ -229,12 +229,16 @@ describe("Tesseract TSV cleanup", () => {
       row(4, 2, 100, 95, "trying."),
       row(5, 1, 0, 95, "[MUSIC"),
       row(5, 2, 100, 95, "PLAYING]"),
+      row(6, 1, 0, 95, "office."),
+      row(6, 2, 100, 95, "|"),
     ].join("\n");
 
-    expect(parseTesseractTsv(tsv).text).toBe("I was late.\nI don't know.\nIt's not me.\nI'm trying.\n[MUSIC PLAYING]");
+    expect(parseTesseractTsv(tsv).text).toBe("I was late.\nI don't know.\nIt's not me.\nI'm trying.\n[MUSIC PLAYING]\noffice.");
     expect(repairMisreadCapitalI(["[", "laughs]"])).toEqual(["[", "laughs]"]);
     expect(repairMisreadCapitalI(["[MUSIC", "PLAYING]"])).toEqual(["[MUSIC", "PLAYING]"]);
     expect(repairMisreadCapitalI(["[", "MUSIC", "|", "PLAYING]"])).toEqual(["[", "MUSIC", "|", "PLAYING]"]);
+    expect(repairMisreadCapitalI(["office.", "|"])).toEqual(["office."]);
+    expect(repairMisreadCapitalI(["|"])).toEqual([]);
   });
 });
 

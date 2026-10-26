@@ -88,15 +88,21 @@ export function stripDialogueMarkers(line: string): string {
  */
 export function repairMisreadCapitalI(words: string[]): string[] {
   const hasClosingBracket = words.some((word) => word.includes("]"));
-  return words.map((word, index) => {
-    if (hasClosingBracket) return word;
-    if (word === "|") return "I";
+  return words.flatMap((word, index) => {
+    if (hasClosingBracket) return [word];
+    if (word === "|") {
+      const next = words[index + 1] ?? "";
+      // A pipe followed by a lowercase continuation is the pronoun I
+      // (`| was`, `when | was`). A trailing pipe is a crop or cursor artifact
+      // (`the office. |`), so drop it instead of inventing a word.
+      return /^['’]?[a-z]/u.test(next) ? ["I"] : [];
+    }
     if (word === "[") {
       const next = words[index + 1] ?? "";
-      return /^['’]?[a-z]/u.test(next) ? "I" : word;
+      return /^['’]?[a-z]/u.test(next) ? ["I"] : [word];
     }
-    if (/^\[(?:['’][a-z]+|t['’][a-z]+)$/u.test(word)) return `I${word.slice(1)}`;
-    return word;
+    if (/^\[(?:['’][a-z]+|t['’][a-z]+)$/u.test(word)) return [`I${word.slice(1)}`];
+    return [word];
   });
 }
 
