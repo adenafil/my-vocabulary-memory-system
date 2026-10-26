@@ -55,6 +55,35 @@ describe("OCR crop dialog", () => {
     expect(onApply).toHaveBeenCalledWith("Isn't that swell?", "fill");
   });
 
+  test("extracts the full image without using the crop box", async () => {
+    const user = userEvent.setup();
+    let resolveExtract!: (value: Awaited<ReturnType<typeof extractCaptureText>>) => void;
+    mockedExtract.mockReturnValue(new Promise((resolve) => {
+      resolveExtract = resolve;
+    }));
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: /extract full image/i }));
+
+    await waitFor(() => expect(mockedExtract).toHaveBeenCalledWith("capture-1", {
+      x: 0,
+      y: 0,
+      width: 1,
+      height: 1,
+    }));
+    expect(screen.getByRole("group", { name: /subtitle crop selection/i })).toHaveStyle({
+      left: "0%",
+      top: "0%",
+      width: "100%",
+      height: "100%",
+    });
+    expect(screen.getByRole("button", { name: /reading full image/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^extract text$/i })).toBeDisabled();
+
+    resolveExtract({ text: "Text from the whole frame", psm: 6, confidence: 89, weakWords: 0 });
+    expect(await screen.findByLabelText("Extracted subtitle text")).toHaveValue("Text from the whole frame");
+  });
+
   test("offers replace and append when the field already has context", async () => {
     const user = userEvent.setup();
     const onApply = vi.fn();
@@ -115,7 +144,7 @@ describe("OCR crop dialog", () => {
     renderDialog();
 
     await extract(user);
-    expect(await screen.findByText(/no text found in that crop/i)).toBeInTheDocument();
+    expect(await screen.findByText(/no text found in that area/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /fill context/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: /adjust crop/i })).toBeInTheDocument();
   });

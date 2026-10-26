@@ -20,6 +20,7 @@ type OcrCropDialogProps = {
 
 /** Generous subtitle band: most film subtitles sit inside the bottom fifth. */
 const DEFAULT_REGION: OcrRegion = { x: 0.12, y: 0.79, width: 0.76, height: 0.19 };
+const FULL_REGION: OcrRegion = { x: 0, y: 0, width: 1, height: 1 };
 const MIN_REGION_WIDTH = 0.03;
 const MIN_REGION_HEIGHT = 0.02;
 const LOW_CONFIDENCE = 60;
@@ -67,13 +68,14 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "",
   const [text, setText] = useState("");
   const [confidence, setConfidence] = useState<number | null>(null);
   const [weakWords, setWeakWords] = useState(0);
-  const [pending, setPending] = useState(false);
+  const [pendingAction, setPendingAction] = useState<"crop" | "full" | null>(null);
   const [copying, setCopying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
   const regionRef = useRef(region);
   regionRef.current = region;
+  const pending = pendingAction !== null;
 
   useEffect(() => {
     if (!open) return;
@@ -82,7 +84,7 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "",
     setText("");
     setConfidence(null);
     setWeakWords(0);
-    setPending(false);
+    setPendingAction(null);
     setCopying(false);
     setError(null);
     dragRef.current = null;
@@ -164,12 +166,13 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "",
     }
   };
 
-  const extract = async () => {
+  const extract = async (target: OcrRegion, action: "crop" | "full") => {
     if (pending) return;
-    setPending(true);
+    setPendingAction(action);
     setError(null);
+    if (action === "full") setRegion(FULL_REGION);
     try {
-      const result = await extractCaptureText(captureId, region);
+      const result = await extractCaptureText(captureId, target);
       setText(result.text);
       setConfidence(result.confidence);
       setWeakWords(result.weakWords);
@@ -177,7 +180,7 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "",
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Text extraction failed.");
     } finally {
-      setPending(false);
+      setPendingAction(null);
     }
   };
 
@@ -271,16 +274,44 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "",
 
             {error !== null && <p role="alert" className="text-sm font-semibold text-destructive">{error}</p>}
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={() => setRegion(DEFAULT_REGION)} disabled={pending}>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="justify-self-start"
+                onClick={() => setRegion(DEFAULT_REGION)}
+                disabled={pending}
+              >
                 Reset box
               </Button>
-              <div className="flex flex-1 flex-col-reverse gap-2 sm:flex-none sm:flex-row">
-                <Button type="button" variant="ghost" onClick={() => handleOpenChange(false)} disabled={pending}>Cancel</Button>
-                <Button type="button" onClick={() => void extract()} disabled={pending}>
-                  {pending ? "Reading subtitle…" : "Extract text"}
-                </Button>
-              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="justify-self-end sm:ml-auto"
+                onClick={() => handleOpenChange(false)}
+                disabled={pending}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                className="col-span-2"
+                onClick={() => void extract(FULL_REGION, "full")}
+                disabled={pending}
+              >
+                {pendingAction === "full" ? "Reading full image…" : "Extract full image"}
+              </Button>
+              <Button
+                type="button"
+                className="col-span-2"
+                onClick={() => void extract(region, "crop")}
+                disabled={pending}
+              >
+                {pendingAction === "crop" ? "Reading subtitle…" : "Extract text"}
+              </Button>
             </div>
           </div>
         ) : (
@@ -303,7 +334,7 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "",
               </>
             ) : (
               <p className="rounded-lg border-2 border-dashed border-ink/40 p-4 text-sm text-muted-foreground">
-                No text found in that crop. Adjust the box so it hugs the subtitle, then extract again.
+                No text found in that area. Adjust the box or try the full image, then extract again.
               </p>
             )}
 
