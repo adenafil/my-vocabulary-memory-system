@@ -1,30 +1,38 @@
 #!/usr/bin/env python3
-"""Render the Wordkeep "Wordspark" brand mark from one procedural geometry.
+"""Render the Wordkeep brand marks and install identity from procedural geometry.
 
 Wordspark: a bloom of ten seeded, tapered petals radiating from the center —
 each petal a "word encounter", with the north petal slightly longer to echo
-the old bookmark. Geometry is computed once here and shared by every asset
-(PNG, SVG, favicon, and the TSX module). The palettes mirror the CSS tokens
-and are checked for minimum tile contrast.
+the old bookmark. Sakura: five notched petals around a center, the mark for the
+default Sakura skin and its install identity. Geometry is computed once here and
+shared by every asset (PNG, SVG, favicon, manifest, and the TSX modules). The
+palettes mirror the CSS tokens and are checked for minimum tile contrast.
 
 Run from the repository root:
 
     python3 apps/web/scripts/generate-icons.py
 
 Outputs (all under apps/web/public unless noted):
-  icons/wordkeep-mark.svg          — default tile mark (Studio light)
-  favicon.svg                      — default simplified-bloom favicon
+  icons/wordkeep-mark.svg          — default tile mark (Sakura light)
+  favicon.svg                      — default simplified-blossom favicon
   favicon.ico                      — 48/32/16, simplified at small sizes
-  icons/icon-192.png, icon-512.png — default skin PWA icons
-  icons/maskable-512.png           — full-bleed safe-zone icon
-  icons/apple-touch-icon.png       — 180 full-bleed Studio light
+  icons/pwa/wordkeep-{skin}-{mode}-{192,512}.png — per-theme install icons
+  icons/pwa/wordkeep-{skin}-{mode}-maskable-512.png
+  icons/pwa/apple-touch-{skin}-{mode}.png
+  icons/icon-192.png, icon-512.png — legacy default PWA icons (Sakura)
+  icons/maskable-512.png           — legacy full-bleed safe-zone icon
+  icons/apple-touch-icon.png       — legacy 180 full-bleed Sakura light
   icons/favicon-{skin}-{mode}.svg  — per-skin favicon for theme sync
   icons/favicon-{skin}-{mode}.png  — per-skin 32px alternate favicon
-  ../src/components/brand/wordspark-paths.ts — path and tile data for the React mark
+  manifests/{skin}-{mode}.webmanifest — per-theme install manifests
+  manifest.webmanifest             — default Sakura light manifest
+  ../src/components/brand/wordspark-paths.ts — Wordspark path and tile data
+  ../src/components/brand/sakura-paths.ts — Sakura path and center data
 """
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from pathlib import Path
@@ -33,17 +41,21 @@ from PIL import Image, ImageDraw
 
 OUT = Path(__file__).resolve().parents[1] / "public" / "icons"
 PUBLIC = OUT.parent
+PWA_ICONS = OUT / "pwa"
+MANIFESTS = PUBLIC / "manifests"
 TSX = Path(__file__).resolve().parents[1] / "src" / "components" / "brand" / "wordspark-paths.ts"
+SAKURA_TSX = Path(__file__).resolve().parents[1] / "src" / "components" / "brand" / "sakura-paths.ts"
 CSS = Path(__file__).resolve().parents[1] / "src" / "styles" / "globals.css"
 
 # Tile geometry in the 512 design space.
 TILE = (20, 20, 492, 492)
 TILE_RADIUS = 136
+SAKURA_CENTER_RADIUS = 16.0
 
 # Per-skin ink + spark bloom, mirrored from src/styles/globals.css. The bloom
 # is `--spark-bloom` where defined (dark blocks inherit the light block's value),
 # otherwise `--primary`. The default (icon set, favicon.svg, wordkeep-mark.svg)
-# is the Studio skin.
+# is the Sakura skin.
 # skin → {mode → (ink, bloom)}
 PALETTES: dict[str, dict[str, tuple[tuple[int, ...], tuple[int, ...]]]] = {
     "studio": {
@@ -74,9 +86,13 @@ PALETTES: dict[str, dict[str, tuple[tuple[int, ...], tuple[int, ...]]]] = {
         "light": ((0x0D, 0x14, 0x12, 255), (0xB8, 0xE6, 0x3A, 255)),
         "dark": ((0x07, 0x09, 0x09, 255), (0xC8, 0xF3, 0x1E, 255)),
     },
+    "sakura": {
+        "light": ((0x3A, 0x2F, 0x35, 255), (0xD9, 0x8F, 0xA3, 255)),
+        "dark": ((0x14, 0x0F, 0x1C, 255), (0xE9, 0xB3, 0xC1, 255)),
+    },
 }
-DEFAULT_SKIN = "studio"
-SKIN_ORDER = ("studio", "terminal", "album", "garden", "editorial", "cinema", "midnight")
+DEFAULT_SKIN = "sakura"
+SKIN_ORDER = ("sakura", "studio", "terminal", "album", "garden", "editorial", "cinema", "midnight")
 MODE_ORDER = ("light", "dark")
 CSS_SELECTORS = {
     ("terminal", "light"): ":root",
@@ -93,6 +109,8 @@ CSS_SELECTORS = {
     ("cinema", "dark"): '[data-skin="cinema"].dark',
     ("midnight", "light"): '[data-skin="midnight"]',
     ("midnight", "dark"): '[data-skin="midnight"].dark',
+    ("sakura", "light"): '[data-skin="sakura"]',
+    ("sakura", "dark"): '[data-skin="sakura"].dark',
 }
 
 
@@ -142,6 +160,42 @@ SIMPLE_PETALS = [(r0, w0, length, wtip) for r0, w0, length, wtip in zip(
     (34.0, 30.0, 33.0, 29.0, 32.0, 31.0),
 )]
 SIMPLE_ANGLES = [-90.0 + i * 60.0 + jitter for i, jitter in enumerate((0.0, -4.0, 3.0, -2.0, 4.0, -3.0))]
+
+
+def sakura_petal(length: float, r0: float, valley: float, notch_depth: float,
+                 notch_width: float) -> list[tuple[float, float]]:
+    """One five-petal sakura petal along +x, from the center to a notched rim.
+
+    The outer edge is a broad lobe that falls into a valley at ±36°, so five
+    petals meet without seams; the Gaussian dip at the middle of the lobe is
+    the sakura notch. A narrow base closes the petal around the center.
+    """
+    points: list[tuple[float, float]] = []
+    steps = 48
+    for index in range(steps + 1):
+        u = -1.0 + 2.0 * index / steps
+        angle = math.radians(u * 36.0)
+        outer = valley + (1.0 - valley) * math.cos(u * math.pi / 2.0) ** 0.7
+        dip = notch_depth * math.exp(-((u / notch_width) ** 2))
+        radius = length * outer - dip
+        points.append((radius * math.cos(angle), radius * math.sin(angle)))
+    for index in range(13):
+        angle = math.radians(36.0 - 72.0 * index / 12.0)
+        points.append((r0 * math.cos(angle), r0 * math.sin(angle)))
+    return points
+
+
+SAKURA_FULL_SPEC = (214.0, 14.0, 0.66, 10.0, 0.08)
+SAKURA_SIMPLE_SPEC = (210.0, 13.0, 0.64, 12.0, 0.09)
+SAKURA_ANGLES = [-90.0 + index * 72.0 for index in range(5)]
+
+
+def sakura_rays(spec: tuple[float, float, float, float, float]) -> list[list[tuple[float, float]]]:
+    return [rotate(sakura_petal(*spec), angle, (256.0, 256.0)) for angle in SAKURA_ANGLES]
+
+
+SAKURA_FULL_RAYS = sakura_rays(SAKURA_FULL_SPEC)
+SAKURA_SIMPLE_RAYS = sakura_rays(SAKURA_SIMPLE_SPEC)
 
 
 def petals_xy(petal_defs, angles) -> list[list[tuple[float, float]]]:
@@ -194,6 +248,16 @@ def check_palette_contrast() -> None:
                 raise SystemExit(f"{skin}/{mode}: tile contrast {ratio:.2f}:1 is below the 3:1 minimum")
 
 
+def check_center_contrast(blocks: dict[tuple[str, str], str]) -> None:
+    """The blossom heart must stay readable against the bloom (3:1 minimum)."""
+    for mode in MODE_ORDER:
+        bloom = PALETTES["sakura"][mode][1]
+        center = hex_to_rgba(center_color(blocks, "sakura", mode))
+        ratio = contrast_ratio(center, bloom)
+        if ratio < 3.0:
+            raise SystemExit(f"sakura/{mode}: heart contrast {ratio:.2f}:1 is below the 3:1 minimum")
+
+
 HEX_COLOR = re.compile(r"#[0-9a-fA-F]{3,8}")
 
 
@@ -230,10 +294,13 @@ def css_color(block: str, name: str) -> str | None:
     return match.group(1) if match else None
 
 
-def check_css_palette() -> None:
-    """Keep PALETTES and the skin token blocks from drifting apart."""
+def read_css_blocks() -> dict[tuple[str, str], str]:
     css = re.sub(r"/\*.*?\*/", "", CSS.read_text(encoding="utf-8"), flags=re.DOTALL)
-    blocks = {key: css_block(css, selector) for key, selector in CSS_SELECTORS.items()}
+    return {key: css_block(css, selector) for key, selector in CSS_SELECTORS.items()}
+
+
+def check_css_palette(blocks: dict[tuple[str, str], str]) -> None:
+    """Keep PALETTES and the skin token blocks from drifting apart."""
     mismatches = []
     for (skin, mode), selector in CSS_SELECTORS.items():
         block = blocks[(skin, mode)]
@@ -259,17 +326,39 @@ def check_css_palette() -> None:
         raise SystemExit("globals.css and PALETTES disagree:\n" + "\n".join(mismatches))
 
 
+def manifest_colors(blocks: dict[tuple[str, str], str], skin: str, mode: str) -> tuple[str, str]:
+    """Manifest theme/background colors, read from the same token block as the
+    app so an install never disagrees with the first painted frame."""
+    block = blocks[(skin, mode)]
+    background = css_color(block, "--background")
+    if background is None:
+        raise SystemExit(f"globals.css: {CSS_SELECTORS[(skin, mode)]} is missing --background")
+    return background, background
+
+
+def center_color(blocks: dict[tuple[str, str], str], skin: str, mode: str) -> str:
+    """Sakura's center uses the primary ink so the blossom keeps a readable
+    heart in both registers; the signal tones were too close to the bloom."""
+    center = css_color(blocks[(skin, mode)], "--primary-foreground")
+    if center is None:
+        raise SystemExit(f"globals.css: {CSS_SELECTORS[(skin, mode)]} is missing --primary-foreground")
+    return center
+
+
 def bloom_reach(rays: list[list[tuple[float, float]]]) -> float:
     """Longest petal reach from the bloom center in the 512 design space."""
     return max(math.hypot(x - 256.0, y - 256.0) for ray in rays for x, y in ray)
 
 
 def render_bloom(px: int, rays: list[list[tuple[float, float]]], accent: tuple[int, ...],
-                 ink: tuple[int, ...] | None = None, bleed: bool = False, inset: int = 0) -> Image.Image:
+                 ink: tuple[int, ...] | None = None, bleed: bool = False, inset: int = 0,
+                 center: tuple[int, ...] | None = None,
+                 center_radius: float = SAKURA_CENTER_RADIUS) -> Image.Image:
     """Render the mark at `px`. With `ink` a tile is drawn (rounded for the
     transparent tile icons, square-edge full-bleed for platform icons).
     Tile renders scale the 512 design one-to-one; full-bleed renders grow the
-    bloom to fill `inset`-padded inner box instead."""
+    bloom to fill `inset`-padded inner box instead. A `center` dot completes
+    the sakura blossom without changing the Wordspark mark."""
     supersample = 4 if px >= 64 else 8
     base = px * supersample
     img = Image.new("RGBA", (base, base), (0, 0, 0, 0))
@@ -283,12 +372,15 @@ def render_bloom(px: int, rays: list[list[tuple[float, float]]], accent: tuple[i
             x0, y0, x1, y1 = (value * s for value in TILE)
             draw.rounded_rectangle((x0, y0, x1, y1), radius=TILE_RADIUS * s, fill=ink)
 
-    center = base / 2.0
+    center_px = base / 2.0
     scale = ((base - 2 * inset * supersample) / 2 * 0.92 / bloom_reach(rays)
              if bleed else s)
     for ray in rays:
-        scaled = [(center + (x - 256) * scale, center + (y - 256) * scale) for x, y in ray]
+        scaled = [(center_px + (x - 256) * scale, center_px + (y - 256) * scale) for x, y in ray]
         draw.polygon(scaled, fill=accent)
+    if center is not None:
+        radius = center_radius * scale
+        draw.ellipse((center_px - radius, center_px - radius, center_px + radius, center_px + radius), fill=center)
     return img.resize((px, px), Image.LANCZOS)
 
 
@@ -299,13 +391,18 @@ def save(path: Path, image: Image.Image) -> None:
 
 
 def write_svg(path: Path, rays: list[list[tuple[float, float]]], ink_hex: str,
-              accent_hex: str, aria: str, bleed: bool) -> None:
+              accent_hex: str, aria: str, bleed: bool,
+              center_hex: str | None = None,
+              center_radius: float = SAKURA_CENTER_RADIUS) -> None:
     x0, y0, x1, y1 = TILE
     body = (f'<rect x="{x0}" y="{y0}" width="{x1 - x0}" height="{y1 - y0}" rx="{TILE_RADIUS}" fill="{ink_hex}"/>'
             if not bleed else f'<rect width="512" height="512" fill="{ink_hex}"/>')
+    center = (f'  <circle cx="256" cy="256" r="{center_radius:g}" fill="{center_hex}"/>\n'
+              if center_hex is not None else "")
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="{aria}">\n'
            f'  {body}\n'
            f'  <path d="{path_data(rays)}" fill="{accent_hex}"/>\n'
+           f'{center}'
            f'</svg>\n')
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(svg)
@@ -329,46 +426,161 @@ def write_tsx(full_path: str) -> None:
     print(f"wrote {TSX}")
 
 
+def write_sakura_tsx(full_path: str) -> None:
+    SAKURA_TSX.parent.mkdir(parents=True, exist_ok=True)
+    x0, y0, x1, y1 = TILE
+    tile = f'{{ x: {x0}, y: {y0}, width: {x1 - x0}, height: {y1 - y0}, rx: {TILE_RADIUS} }}'
+    lines = [
+        "// AUTO-GENERATED by apps/web/scripts/generate-icons.py — do not edit by hand.",
+        "// Sakura blossom geometry: five notched petals and a center. Shared by the",
+        "// React mark, favicons, and install icons. Coordinates live in a 512 design space.",
+        f'export const SAKURA_PATH_FULL = "{full_path}";',
+        "",
+        f"export const SAKURA_TILE = {tile} as const;",
+        f"export const SAKURA_CENTER_RADIUS = {SAKURA_CENTER_RADIUS:g};",
+        "",
+    ]
+    SAKURA_TSX.write_text("\n".join(lines), encoding="utf-8")
+    print(f"wrote {SAKURA_TSX}")
+
+
+def write_manifest(skin: str, mode: str, blocks: dict[tuple[str, str], str]) -> None:
+    """Write one install manifest per skin/register. `id`, `start_url`, and
+    `scope` never change, so switching themes updates the install identity
+    instead of creating a second app."""
+    background, theme = manifest_colors(blocks, skin, mode)
+    data = {
+        "name": "Wordkeep",
+        "short_name": "Wordkeep",
+        "description": "Your personal language archive. Save screenshots now, curate them later.",
+        "id": "/",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "orientation": "any",
+        "theme_color": theme,
+        "background_color": background,
+        "icons": [
+            {
+                "src": f"/icons/pwa/wordkeep-{skin}-{mode}-192.png",
+                "sizes": "192x192",
+                "type": "image/png",
+            },
+            {
+                "src": f"/icons/pwa/wordkeep-{skin}-{mode}-512.png",
+                "sizes": "512x512",
+                "type": "image/png",
+            },
+            {
+                "src": f"/icons/pwa/wordkeep-{skin}-{mode}-maskable-512.png",
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "maskable",
+            },
+        ],
+        "share_target": {
+            "action": "/share",
+            "method": "POST",
+            "enctype": "multipart/form-data",
+            "params": {
+                "title": "title",
+                "text": "text",
+                "url": "url",
+                "files": [
+                    {
+                        "name": "image",
+                        "accept": ["image/jpeg", "image/png", "image/webp"],
+                    }
+                ],
+            },
+        },
+    }
+    MANIFESTS.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    (MANIFESTS / f"{skin}-{mode}.webmanifest").write_text(payload, encoding="utf-8")
+    print(f"wrote {MANIFESTS / f'{skin}-{mode}.webmanifest'}")
+    if skin == DEFAULT_SKIN and mode == "light":
+        (PUBLIC / "manifest.webmanifest").write_text(payload, encoding="utf-8")
+        print(f"wrote {PUBLIC / 'manifest.webmanifest'}")
+
+
+def mark_for(skin: str, full: bool = True) -> tuple[list[list[tuple[float, float]]], bool]:
+    """Sakura owns the blossom mark; every other skin keeps Wordspark."""
+    if skin == "sakura":
+        return (SAKURA_FULL_RAYS if full else SAKURA_SIMPLE_RAYS), True
+    return (FULL_RAYS if full else SIMPLE_RAYS), False
+
+
 def main() -> None:
-    check_css_palette()
+    blocks = read_css_blocks()
+    check_css_palette(blocks)
     check_palette_contrast()
+    check_center_contrast(blocks)
     default_ink, default_accent = PALETTES[DEFAULT_SKIN]["light"]
+    default_rays, default_has_center = mark_for(DEFAULT_SKIN)
+    default_center_hex = center_color(blocks, DEFAULT_SKIN, "light") if default_has_center else None
+    default_center = hex_to_rgba(default_center_hex) if default_center_hex else None
     full_path = path_data(FULL_RAYS)
     write_tsx(full_path)
+    write_sakura_tsx(path_data(SAKURA_FULL_RAYS))
 
-    # Brand tile SVGs (default skin, full bloom).
-    write_svg(OUT / "wordkeep-mark.svg", FULL_RAYS, hex_color(default_ink),
-              hex_color(default_accent), "Wordkeep mark", bleed=False)
+    # Brand tile SVGs (default skin, full blossom).
+    write_svg(OUT / "wordkeep-mark.svg", default_rays, hex_color(default_ink),
+              hex_color(default_accent), "Wordkeep mark", bleed=False,
+              center_hex=default_center_hex)
 
-    # Favicon SVG prefers the simplified bloom for tab-size clarity.
-    write_svg(PUBLIC / "favicon.svg", SIMPLE_RAYS, hex_color(default_ink),
-              hex_color(default_accent), "Wordkeep favicon", bleed=False)
+    # Favicon SVG prefers the simplified blossom for tab-size clarity.
+    default_simple, default_simple_center = mark_for(DEFAULT_SKIN, full=False)
+    default_simple_center_hex = center_color(blocks, DEFAULT_SKIN, "light") if default_simple_center else None
+    write_svg(PUBLIC / "favicon.svg", default_simple, hex_color(default_ink),
+              hex_color(default_accent), "Wordkeep favicon", bleed=False,
+              center_hex=default_simple_center_hex)
     for skin in SKIN_ORDER:
         for mode in MODE_ORDER:
             ink, accent = PALETTES[skin][mode]
-            write_svg(OUT / f"favicon-{skin}-{mode}.svg", SIMPLE_RAYS,
-                      hex_color(ink), hex_color(accent), "Wordkeep favicon", bleed=False)
+            rays, has_center = mark_for(skin, full=False)
+            center_hex = center_color(blocks, skin, mode) if has_center else None
+            center = hex_to_rgba(center_hex) if center_hex else None
+            write_svg(OUT / f"favicon-{skin}-{mode}.svg", rays,
+                      hex_color(ink), hex_color(accent), "Wordkeep favicon", bleed=False,
+                      center_hex=center_hex)
             save(OUT / f"favicon-{skin}-{mode}.png",
-                 render_bloom(32, SIMPLE_RAYS, accent, ink))
+                 render_bloom(32, rays, accent, ink, center=center))
 
-    # Standard PWA icons keep transparency outside the tile (its margin is
-    # part of the 512 design); supersampling handles the anti-aliasing.
+    # Per-skin, per-register install icons. The manifest and the icon always
+    # agree, so installing while a skin is active captures that identity.
+    for skin in SKIN_ORDER:
+        for mode in MODE_ORDER:
+            ink, accent = PALETTES[skin][mode]
+            rays, has_center = mark_for(skin)
+            center_hex = center_color(blocks, skin, mode) if has_center else None
+            center = hex_to_rgba(center_hex) if center_hex else None
+            for px in (192, 512):
+                save(PWA_ICONS / f"wordkeep-{skin}-{mode}-{px}.png",
+                     render_bloom(px, rays, accent, ink, center=center))
+            save(PWA_ICONS / f"wordkeep-{skin}-{mode}-maskable-512.png",
+                 render_bloom(512, rays, accent, ink, bleed=True, inset=104, center=center))
+            save(PWA_ICONS / f"apple-touch-{skin}-{mode}.png",
+                 render_bloom(180, rays, accent, ink, bleed=True, inset=20, center=center))
+
+    # Legacy default paths stay valid for older manifests/notifications.
     for px in (192, 512):
         save(OUT / f"icon-{px}.png",
-             render_bloom(px, FULL_RAYS, default_accent, default_ink))
-
-    # Maskable icon: full-bleed background, bloom inside the ~80% safe zone.
+             render_bloom(px, default_rays, default_accent, default_ink, center=default_center))
     save(OUT / "maskable-512.png",
-         render_bloom(512, FULL_RAYS, default_accent, default_ink, bleed=True, inset=104))
-
-    # Apple touch icon: full-bleed background, no transparency.
+         render_bloom(512, default_rays, default_accent, default_ink, bleed=True, inset=104,
+                      center=default_center))
     save(OUT / "apple-touch-icon.png",
-         render_bloom(180, FULL_RAYS, default_accent, default_ink, bleed=True, inset=20))
+         render_bloom(180, default_rays, default_accent, default_ink, bleed=True, inset=20,
+                      center=default_center))
 
-    # Multi-size favicon: full bloom at 48, simplified at 16 and 32.
-    base = render_bloom(48, FULL_RAYS, default_accent, default_ink)
-    mid = render_bloom(32, SIMPLE_RAYS, default_accent, default_ink)
-    small = render_bloom(16, SIMPLE_RAYS, default_accent, default_ink)
+    # Multi-size favicon: full blossom at 48, simplified at 16 and 32.
+    base = render_bloom(48, default_rays, default_accent, default_ink, center=default_center)
+    simple_rays, simple_center = mark_for(DEFAULT_SKIN, full=False)
+    simple_center_hex = center_color(blocks, DEFAULT_SKIN, "light") if simple_center else None
+    simple_center_color = hex_to_rgba(simple_center_hex) if simple_center_hex else None
+    mid = render_bloom(32, simple_rays, default_accent, default_ink, center=simple_center_color)
+    small = render_bloom(16, simple_rays, default_accent, default_ink, center=simple_center_color)
     target = PUBLIC / "favicon.ico"
     try:
         base.save(target, format="ICO", append_images=[mid, small],
@@ -377,6 +589,10 @@ def main() -> None:
         print(f"append_images unsupported ({error}); scaling one source instead")
         base.save(target, sizes=[(48, 48), (32, 32), (16, 16)])
     print(f"wrote {target} (16/32/48)")
+
+    for skin in SKIN_ORDER:
+        for mode in MODE_ORDER:
+            write_manifest(skin, mode, blocks)
 
 
 if __name__ == "__main__":

@@ -1,9 +1,11 @@
-import { createContext, use, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, use, useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { appleTouchIconPath, manifestPath } from "./pwa-assets";
 import { DEFAULT_SKIN, isSkinId, isThemeMode, SKINS, type SkinId, type ThemeMode } from "./skins";
 
 const SKIN_KEY = "wordkeep-skin";
 const MODE_KEY = "wordkeep-mode";
 const LEGACY_MODE_KEY = "wordkeep-theme";
+const SAKURA_MIGRATION_KEY = "wordkeep-sakura-migrated";
 
 type ThemeContextValue = {
   skin: SkinId;
@@ -33,6 +35,11 @@ function writeStorage(key: string, value: string) {
 function initialSkin(): SkinId {
   if (typeof window === "undefined") return DEFAULT_SKIN;
   const saved = readStorage(SKIN_KEY);
+  const migrated = readStorage(SAKURA_MIGRATION_KEY) === "1";
+  // Studio was the old default. Return Sakura once so the first paint is
+  // already migrated; the flag and saved skin are written by the layout
+  // effect below so this initializer stays free of side effects.
+  if (saved === "studio" && !migrated) return DEFAULT_SKIN;
   return isSkinId(saved) ? saved : DEFAULT_SKIN;
 }
 
@@ -51,7 +58,7 @@ function syncThemeColor(skin: SkinId, mode: ThemeMode) {
   if (!meta) return;
   const background = getComputedStyle(document.documentElement).getPropertyValue("--background").trim();
   const palette = SKINS.find(item => item.id === skin)?.palette[mode];
-  meta.content = background || palette?.bg || "#f7f6f0";
+  meta.content = background || palette?.bg || "#fff7f5";
 }
 
 function syncFavicon(skin: SkinId, mode: ThemeMode) {
@@ -64,9 +71,23 @@ function syncFavicon(skin: SkinId, mode: ThemeMode) {
   }
 }
 
+function syncInstallIdentity(skin: SkinId, mode: ThemeMode) {
+  const manifest = document.querySelector<HTMLLinkElement>("link[data-spark-manifest]");
+  if (manifest) manifest.href = manifestPath(skin, mode);
+  const apple = document.querySelector<HTMLLinkElement>("link[data-spark-apple-touch]");
+  if (apple) apple.href = appleTouchIconPath(skin, mode);
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [skin, setSkin] = useState<SkinId>(initialSkin);
+  const [skin, setSkinState] = useState<SkinId>(initialSkin);
   const [mode, setMode] = useState<ThemeMode>(initialMode);
+
+  // Any explicit pick counts as consent, so the one-time Studio → Sakura
+  // migration never overrides a skin the owner chooses after this deploy.
+  const setSkin = useCallback((next: SkinId) => {
+    writeStorage(SAKURA_MIGRATION_KEY, "1");
+    setSkinState(next);
+  }, []);
 
   // useLayoutEffect keeps the attributes in sync before paint; index.html also
   // applies the saved skin and mode synchronously so there is never a flash.
@@ -77,6 +98,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     root.style.colorScheme = mode;
     writeStorage(SKIN_KEY, skin);
     writeStorage(MODE_KEY, mode);
+    writeStorage(SAKURA_MIGRATION_KEY, "1");
     try {
       window.localStorage.removeItem(LEGACY_MODE_KEY);
     } catch {
@@ -84,6 +106,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
     syncThemeColor(skin, mode);
     syncFavicon(skin, mode);
+    syncInstallIdentity(skin, mode);
   }, [skin, mode]);
 
   const value = useMemo<ThemeContextValue>(() => ({
@@ -91,7 +114,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     mode,
     setSkin,
     setMode,
-  }), [skin, mode]);
+  }), [skin, mode, setSkin]);
 
   return <ThemeContext value={value}>{children}</ThemeContext>;
 }

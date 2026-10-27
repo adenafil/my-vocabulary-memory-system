@@ -2,6 +2,7 @@ import { ArrowRight, FolderOpen, Stack } from "@phosphor-icons/react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { Link } from "react-router";
+import { SakuraEmptySprig } from "@/components/brand/sakura-atmosphere";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -41,7 +42,7 @@ export function SessionsPage() {
 
     {query.isPending ? <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">{[1, 2, 3].map(item => <Skeleton key={item} className="h-64 rounded-2xl border-2 border-ink/20" />)}</div>
       : query.isError && sessions.length === 0 ? <Alert className="mt-10">{query.error.message}</Alert>
-        : sessions.length === 0 ? <section className="mt-12 grid min-h-80 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="lime" size="lg" className="mx-auto"><FolderOpen size={30} weight="bold" /></IconSticker><h2 className="mt-5 text-3xl font-black">No Sessions yet.</h2><p className="mt-2 text-muted-foreground">Create one for your next film, book, or conversation—or use Quick upload.</p></div></section>
+        : sessions.length === 0 ? <section className="sakura-empty mt-12 grid min-h-80 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><SakuraEmptySprig /><div className="relative z-10"><IconSticker tone="lime" size="lg" className="mx-auto"><FolderOpen size={30} weight="bold" /></IconSticker><h2 className="mt-5 text-3xl font-black">No Sessions yet.</h2><p className="mt-2 text-muted-foreground">Create one for your next film, book, or conversation—or use Quick upload.</p></div></section>
           : <>
             <section className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
               {sessions.map((session, index) => {

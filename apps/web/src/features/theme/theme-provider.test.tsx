@@ -14,6 +14,7 @@ function Probe() {
     <button type="button" onClick={() => setSkin("editorial")}>editorial</button>
     <button type="button" onClick={() => setSkin("cinema")}>cinema</button>
     <button type="button" onClick={() => setSkin("midnight")}>midnight</button>
+    <button type="button" onClick={() => setSkin("sakura")}>sakura</button>
     <button type="button" onClick={() => setMode("dark")}>dark</button>
     <button type="button" onClick={() => setMode("light")}>light</button>
   </div>;
@@ -47,15 +48,15 @@ afterEach(() => {
   cleanup();
   delete (window as unknown as { matchMedia?: unknown }).matchMedia;
   document.querySelectorAll('meta[name="theme-color"]').forEach(node => node.remove());
-  document.querySelectorAll('link[data-spark-favicon], link[data-spark-favicon-alt]').forEach(node => node.remove());
+  document.querySelectorAll('link[data-spark-favicon], link[data-spark-favicon-alt], link[data-spark-manifest], link[data-spark-apple-touch]').forEach(node => node.remove());
 });
 
 describe("ThemeProvider", () => {
-  test("defaults to the Studio skin and follows the light system register", () => {
+  test("defaults to Sakura and follows the light system register", () => {
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    expect(screen.getByTestId("state")).toHaveTextContent("studio:light");
-    expect(document.documentElement.dataset.skin).toBe("studio");
+    expect(screen.getByTestId("state")).toHaveTextContent("sakura:light");
+    expect(document.documentElement.dataset.skin).toBe("sakura");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 
@@ -64,7 +65,7 @@ describe("ThemeProvider", () => {
 
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    expect(screen.getByTestId("state")).toHaveTextContent("studio:dark");
+    expect(screen.getByTestId("state")).toHaveTextContent("sakura:dark");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
@@ -138,14 +139,50 @@ describe("ThemeProvider", () => {
     expect(window.localStorage.getItem("wordkeep-skin")).toBe("midnight");
   });
 
+  test("applies and persists the Sakura skin", async () => {
+    const user = userEvent.setup();
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+
+    await user.click(screen.getByRole("button", { name: "sakura" }));
+
+    expect(screen.getByTestId("state")).toHaveTextContent("sakura:light");
+    expect(document.documentElement.dataset.skin).toBe("sakura");
+    expect(window.localStorage.getItem("wordkeep-skin")).toBe("sakura");
+  });
+
   test("migrates the legacy wordkeep-theme preference", () => {
     window.localStorage.setItem("wordkeep-theme", "dark");
 
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    expect(screen.getByTestId("state")).toHaveTextContent("studio:dark");
+    expect(screen.getByTestId("state")).toHaveTextContent("sakura:dark");
     expect(window.localStorage.getItem("wordkeep-mode")).toBe("dark");
     expect(window.localStorage.getItem("wordkeep-theme")).toBeNull();
+  });
+
+  test("moves the old Studio default to Sakura once, then honours an explicit Studio pick", async () => {
+    window.localStorage.setItem("wordkeep-skin", "studio");
+
+    const user = userEvent.setup();
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+
+    expect(screen.getByTestId("state")).toHaveTextContent("sakura:light");
+    expect(window.localStorage.getItem("wordkeep-skin")).toBe("sakura");
+    expect(window.localStorage.getItem("wordkeep-sakura-migrated")).toBe("1");
+
+    await user.click(screen.getByRole("button", { name: "studio" }));
+    expect(screen.getByTestId("state")).toHaveTextContent("studio:light");
+    expect(window.localStorage.getItem("wordkeep-skin")).toBe("studio");
+  });
+
+  test("keeps an explicit Studio pick after the migration flag exists", () => {
+    window.localStorage.setItem("wordkeep-skin", "studio");
+    window.localStorage.setItem("wordkeep-sakura-migrated", "1");
+
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+
+    expect(screen.getByTestId("state")).toHaveTextContent("studio:light");
+    expect(window.localStorage.getItem("wordkeep-skin")).toBe("studio");
   });
 
   test("restores saved skin and register values", () => {
@@ -166,7 +203,7 @@ describe("ThemeProvider", () => {
     const user = userEvent.setup();
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    expect(meta.content).toBe("#f7f6f0");
+    expect(meta.content).toBe("#fff7f5");
 
     await user.click(screen.getByRole("button", { name: "album" }));
     expect(meta.content).toBe("#fbf4e4");
@@ -189,7 +226,13 @@ describe("ThemeProvider", () => {
     await user.click(screen.getByRole("button", { name: "studio" }));
     expect(meta.content).toBe("#151a15");
 
+    await user.click(screen.getByRole("button", { name: "sakura" }));
+    expect(meta.content).toBe("#1b1726");
+
     await user.click(screen.getByRole("button", { name: "light" }));
+    expect(meta.content).toBe("#fff7f5");
+
+    await user.click(screen.getByRole("button", { name: "studio" }));
     expect(meta.content).toBe("#f7f6f0");
   });
 
@@ -204,8 +247,8 @@ describe("ThemeProvider", () => {
     const user = userEvent.setup();
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    expect(spark.getAttribute("href")).toBe("/icons/favicon-studio-light.svg");
-    expect(alt.getAttribute("href")).toBe("/icons/favicon-studio-light.png");
+    expect(spark.getAttribute("href")).toBe("/icons/favicon-sakura-light.svg");
+    expect(alt.getAttribute("href")).toBe("/icons/favicon-sakura-light.png");
 
     await user.click(screen.getByRole("button", { name: "terminal" }));
     expect(spark.getAttribute("href")).toBe("/icons/favicon-terminal-light.svg");
@@ -221,5 +264,41 @@ describe("ThemeProvider", () => {
     await user.click(screen.getByRole("button", { name: "midnight" }));
     expect(spark.getAttribute("href")).toBe("/icons/favicon-midnight-dark.svg");
     expect(alt.getAttribute("href")).toBe("/icons/favicon-midnight-dark.png");
+
+    await user.click(screen.getByRole("button", { name: "sakura" }));
+    expect(spark.getAttribute("href")).toBe("/icons/favicon-sakura-dark.svg");
+    expect(alt.getAttribute("href")).toBe("/icons/favicon-sakura-dark.png");
+
+    await user.click(screen.getByRole("button", { name: "light" }));
+    expect(spark.getAttribute("href")).toBe("/icons/favicon-sakura-light.svg");
+    expect(alt.getAttribute("href")).toBe("/icons/favicon-sakura-light.png");
+  });
+
+  test("points the install manifest and iOS icon at the active skin and register", async () => {
+    const manifest = document.createElement("link");
+    manifest.rel = "manifest";
+    manifest.dataset.sparkManifest = "";
+    const apple = document.createElement("link");
+    apple.rel = "apple-touch-icon";
+    apple.dataset.sparkAppleTouch = "";
+    document.head.append(manifest, apple);
+    const user = userEvent.setup();
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+
+    expect(manifest.getAttribute("href")).toBe("/manifests/sakura-light.webmanifest");
+    expect(apple.getAttribute("href")).toBe("/icons/pwa/apple-touch-sakura-light.png");
+
+    await user.click(screen.getByRole("button", { name: "dark" }));
+    expect(manifest.getAttribute("href")).toBe("/manifests/sakura-dark.webmanifest");
+    expect(apple.getAttribute("href")).toBe("/icons/pwa/apple-touch-sakura-dark.png");
+
+    await user.click(screen.getByRole("button", { name: "album" }));
+    expect(manifest.getAttribute("href")).toBe("/manifests/album-dark.webmanifest");
+    expect(apple.getAttribute("href")).toBe("/icons/pwa/apple-touch-album-dark.png");
+
+    await user.click(screen.getByRole("button", { name: "garden" }));
+    await user.click(screen.getByRole("button", { name: "light" }));
+    expect(manifest.getAttribute("href")).toBe("/manifests/garden-light.webmanifest");
+    expect(apple.getAttribute("href")).toBe("/icons/pwa/apple-touch-garden-light.png");
   });
 });

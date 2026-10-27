@@ -1,4 +1,4 @@
-export type SkinId = "terminal" | "album" | "garden" | "editorial" | "studio" | "cinema" | "midnight";
+export type SkinId = "terminal" | "album" | "garden" | "editorial" | "studio" | "cinema" | "midnight" | "sakura";
 export type ThemeMode = "light" | "dark";
 
 export type SkinPalette = {
@@ -52,6 +52,41 @@ export type SkinDefinition = {
  *      then rerunning it to emit icons/favicon-{skin}-{mode}.{svg,png}.
  */
 export const SKINS: readonly SkinDefinition[] = [
+  {
+    id: "sakura",
+    name: "Sakura",
+    tagline: "Petals by day, lanterns by night",
+    description: "A living Japanese study journal: branches bloom, petals drift on the wind, and paper lanterns light the plum night.",
+    preview: {
+      fontFamily: '"Lora Variable", "Iowan Old Style", Georgia, serif',
+      radius: 18,
+      shadow: "soft",
+      label: "sakura",
+      chipRadius: 999,
+    },
+    palette: {
+      light: {
+        bg: "#fff7f5",
+        surface: "#fffcfa",
+        line: "#e8cbd1",
+        text: "#40343b",
+        muted: "#7a5863",
+        accent: "#d98fa3",
+        accentInk: "#40343b",
+        signal: "#64745d",
+      },
+      dark: {
+        bg: "#1b1726",
+        surface: "#241e31",
+        line: "#453a54",
+        text: "#f4e8ec",
+        muted: "#b9a7b4",
+        accent: "#e3a3b5",
+        accentInk: "#2b1c24",
+        signal: "#e7b47c",
+      },
+    },
+  },
   {
     id: "studio",
     name: "Studio",
@@ -299,7 +334,7 @@ export const SKINS: readonly SkinDefinition[] = [
   },
 ] as const;
 
-export const DEFAULT_SKIN: SkinId = "studio";
+export const DEFAULT_SKIN: SkinId = "sakura";
 
 export function isSkinId(value: string | null): value is SkinId {
   return SKINS.some(skin => skin.id === value);

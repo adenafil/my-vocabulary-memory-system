@@ -3,7 +3,7 @@ import { WORDSPARK_PATH_FULL, WORDSPARK_TILE } from "./wordspark-paths";
 type WordsparkProps = {
   className?: string;
   /** Accessible name for standalone use; omit when the mark sits beside its own text. */
-  label?: string;
+  label?: string | undefined;
 };
 
 /**

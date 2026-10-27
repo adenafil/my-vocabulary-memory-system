@@ -441,18 +441,22 @@ only in `/etc/wordkeep/api.env` on the VPS, never in GitHub Actions.
 
 ## Web workflow
 
-The React interface uses Tailwind CSS and shadcn/ui components. It ships seven
-visual skins — **Studio** (the default: warm paper, white cards, sage actions,
-and colour reserved for status), **Terminal** (hairline grid, mono headings, lime
-and teal signal accents), **Album** (the original neobrutalist sticker album),
-**Garden** (soft sky, coral, butter, and mint with rounded surfaces and gentle
-depth), **Editorial** (warm paper, serif display, one ink-blue accent),
-**Cinema** (a projection room of warm black, amber light, cream subtitles, and a
-velvet-red signal, with a sun-faded matinee print for its light register), and
-**Midnight** (soft charcoal, generous rounded surfaces, one lime action with a
-moonlight focus, and a cool first-light register) — each
-in light and dark. The **Appearance** control in the header opens a dialog to
-switch skin and register; the choice is saved on the device. It
+The React interface uses Tailwind CSS and shadcn/ui components. It ships eight
+visual skins — **Sakura** (the default: a Japanese study journal of petal paper,
+rose ink, and a matcha signal by day; a plum-navy Yozakura night with dusty rose
+and lantern light; and a living layer of swaying branches, blossoms, and drifting
+petals), **Studio** (warm paper, white cards, sage actions, and colour reserved
+for status), **Terminal** (hairline grid, mono headings, lime and teal signal
+accents), **Album** (the original neobrutalist sticker album), **Garden** (soft
+sky, coral, butter, and mint with rounded surfaces and gentle depth), **Editorial**
+(warm paper, serif display, one ink-blue accent), **Cinema** (a projection room
+of warm black, amber light, cream subtitles, and a velvet-red signal, with a
+sun-faded matinee print for its light register), and **Midnight** (soft charcoal,
+generous rounded surfaces, one lime action with a moonlight focus, and a cool
+first-light register) — each in light and dark. The **Appearance** control in
+the header opens a dialog to switch skin and register; the choice is saved on
+the device. The first load after the Sakura release moves an old Studio default
+to Sakura once; an explicit pick afterwards is kept. It
 supports login, optional Capture Sessions, concurrent multi-file upload, capture
 filtering and selection, permanent deletion, draft curation, explicit status
 changes, term search and creation, encounter creation or removal, chronological
@@ -472,16 +476,22 @@ outside a text field to focus term search, `?` for the shortcut list, and `Esc`
 to close it; shortcuts never fire while typing and there are no
 capture-navigation keys in this release.
 
-The web app is an installable PWA: `public/manifest.webmanifest` declares the
-Wordkeep icons, standalone display, and a Web Share Target at `/share`, while
-`public/sw.js` stashes shared screenshots in IndexedDB and caches only the
-static app shell (never API responses or capture media). Sharing from another
-Android app lands on `/share`, which uploads each file to the inbox through
-the normal authenticated upload flow. Brand assets are generated from one
-generator, `apps/web/scripts/generate-icons.py` (ten petals for the mark, six
-for small favicons); run `python3 apps/web/scripts/generate-icons.py` to
-rewrite the SVG masters, the per-skin favicons, the PWA icons, and the React
-path/tile module.
+The web app is an installable PWA. `apps/web/scripts/generate-icons.py` writes a
+manifest for every skin and register under `public/manifests/`, with matching
+192/512, maskable, and apple-touch icons; the active skin swaps the manifest
+link before paint, and the default `public/manifest.webmanifest` is Sakura light.
+Wordspark remains the mark for every non-Sakura skin; Sakura uses a dedicated
+five-petal blossom with a deep ink center. The PWA declares standalone display
+and a Web Share Target at `/share`, while `public/sw.js` stashes shared
+screenshots in IndexedDB and caches only the static app shell and identity
+manifests (never API responses or capture media). Sharing from another Android
+app lands on `/share`, which uploads each file to the inbox through the normal
+authenticated upload flow. An installed app's icon belongs to the
+operating system: changing the skin updates the manifest used by the next
+install, but an icon already on the home screen does not change until the app is
+reinstalled or re-added. Android may refresh it on an update; iOS keeps the
+static apple-touch icon. Run `python3 apps/web/scripts/generate-icons.py` to
+rewrite the manifests, favicons, PWA icons, and React path modules.
 
 ## Deploy the frontend to Cloudflare Pages
 

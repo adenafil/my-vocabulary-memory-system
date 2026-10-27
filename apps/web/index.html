@@ -1,27 +1,34 @@
 <!doctype html>
-<html lang="en" data-skin="studio">
+<html lang="en" data-skin="sakura">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#f7f6f0" />
+    <meta name="theme-color" content="#fff7f5" />
     <meta name="description" content="Wordkeep — your personal language archive. Save screenshots now, curate them later." />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Wordkeep" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" data-spark-favicon />
-    <link rel="alternate icon" type="image/png" href="/icons/favicon-studio-light.png" data-spark-favicon-alt />
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/icons/favicon-sakura-light.svg" data-spark-favicon />
+    <link rel="alternate icon" type="image/png" href="/icons/favicon-sakura-light.png" data-spark-favicon-alt />
+    <link rel="apple-touch-icon" href="/icons/pwa/apple-touch-sakura-light.png" data-spark-apple-touch />
+    <link rel="manifest" href="/manifest.webmanifest" data-spark-manifest />
     <title>Wordkeep — your personal language archive</title>
     <script>
       // Apply the saved skin and register before first paint so nobody sees a
       // flash of the default skin, a light frame on a dark device, or a stale
-      // header raster. Keep the fallbacks in sync with theme-provider.tsx.
+      // header raster. Keep the fallbacks in sync with theme-provider.tsx,
+      // pwa-assets.ts, and generate-icons.py.
       (function () {
         try {
           var skin = localStorage.getItem("wordkeep-skin");
-          if (skin !== "terminal" && skin !== "album" && skin !== "garden" && skin !== "editorial" && skin !== "studio" && skin !== "cinema" && skin !== "midnight") skin = "studio";
+          // One-time move off the old Studio default. An explicit Studio pick
+          // after this flag exists is honoured like any other skin. Persisting
+          // the migration is left to ThemeProvider so a rejected storage write
+          // cannot abort the pre-paint theme and identity swap below.
+          var migrated = localStorage.getItem("wordkeep-sakura-migrated");
+          if (skin === "studio" && migrated !== "1") skin = "sakura";
+          if (skin !== "terminal" && skin !== "album" && skin !== "garden" && skin !== "editorial" && skin !== "studio" && skin !== "cinema" && skin !== "midnight" && skin !== "sakura") skin = "sakura";
 
           var mode = localStorage.getItem("wordkeep-mode");
           if (mode !== "light" && mode !== "dark") mode = localStorage.getItem("wordkeep-theme");
@@ -41,16 +48,22 @@
             editorial: { light: "#f5f2ea", dark: "#191816" },
             studio: { light: "#f7f6f0", dark: "#151a15" },
             cinema: { light: "#f2e7d5", dark: "#0d0907" },
-            midnight: { light: "#eef1ee", dark: "#0f1110" }
+            midnight: { light: "#eef1ee", dark: "#0f1110" },
+            sakura: { light: "#fff7f5", dark: "#1b1726" }
           };
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute("content", colors[skin][mode]);
 
-          // Keep the spark favicon riding the same skin before first paint.
+          // Keep the spark favicon, install icon, and manifest riding the same
+          // skin before first paint. Paths mirror apps/web/src/features/theme/pwa-assets.ts.
           var spark = document.querySelector('link[data-spark-favicon]');
           if (spark) spark.setAttribute("href", "/icons/favicon-" + skin + "-" + mode + ".svg");
           var sparkAlt = document.querySelector('link[data-spark-favicon-alt]');
           if (sparkAlt) sparkAlt.setAttribute("href", "/icons/favicon-" + skin + "-" + mode + ".png");
+          var manifest = document.querySelector('link[data-spark-manifest]');
+          if (manifest) manifest.setAttribute("href", "/manifests/" + skin + "-" + mode + ".webmanifest");
+          var apple = document.querySelector('link[data-spark-apple-touch]');
+          if (apple) apple.setAttribute("href", "/icons/pwa/apple-touch-" + skin + "-" + mode + ".png");
         } catch (error) {}
       })();
     </script>

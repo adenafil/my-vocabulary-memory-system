@@ -14,6 +14,9 @@
 /manifest.webmanifest
   Cache-Control: public, max-age=3600
 
+/manifests/*
+  Cache-Control: public, max-age=3600
+
 /icons/*
   Cache-Control: public, max-age=86400
 

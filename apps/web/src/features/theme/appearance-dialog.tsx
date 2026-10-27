@@ -1,10 +1,11 @@
-import { Check, FilmStrip, Flower, Moon, MoonStars, PaintBrush, Sticker, Sun, TerminalWindow, TextAa } from "@phosphor-icons/react";
+import { Check, FilmStrip, Flower, FlowerLotus, Moon, MoonStars, PaintBrush, Sticker, Sun, TerminalWindow, TextAa } from "@phosphor-icons/react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { SKINS, type SkinDefinition, type ThemeMode } from "./skins";
+import { pwaIconPath } from "./pwa-assets";
+import { DEFAULT_SKIN, SKINS, type SkinDefinition, type ThemeMode } from "./skins";
 import { useTheme } from "./theme-provider";
 
-const SKIN_ICONS = { terminal: TerminalWindow, album: Sticker, garden: Flower, editorial: TextAa, studio: PaintBrush, cinema: FilmStrip, midnight: MoonStars } as const;
+const SKIN_ICONS = { terminal: TerminalWindow, album: Sticker, garden: Flower, editorial: TextAa, studio: PaintBrush, cinema: FilmStrip, midnight: MoonStars, sakura: FlowerLotus } as const;
 
 function SkinPreview({ skin, mode }: { skin: SkinDefinition; mode: ThemeMode }) {
   const palette = skin.palette[mode];
@@ -75,6 +76,7 @@ export function AppearanceDialog({ open, onOpenChange }: { open: boolean; onOpen
                   <span className="mt-3 flex items-center gap-2">
                     <Icon size={16} weight="bold" aria-hidden />
                     <span className="text-sm font-black">{definition.name}</span>
+                    {definition.id === DEFAULT_SKIN && <span className="rounded-full border border-border px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Default</span>}
                     <span className={cn("ml-auto grid size-5 place-items-center rounded-full border", active ? "border-sticker-ink bg-primary text-sticker-ink" : "border-border text-transparent")}>
                       <Check size={12} weight="bold" aria-hidden />
                     </span>
@@ -110,6 +112,13 @@ export function AppearanceDialog({ open, onOpenChange }: { open: boolean; onOpen
             })}
           </div>
           <p className="mt-3 font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">Stored on this device · switch any time</p>
+          <div className="mt-3 flex items-center gap-3 border-t border-border pt-3">
+            <img src={pwaIconPath(skin, mode, 192)} alt="" width={40} height={40} className="size-10 shrink-0 rounded-xl border border-border" />
+            <div className="min-w-0">
+              <p className="font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Install icon</p>
+              <p className="mt-0.5 text-xs leading-snug text-muted-foreground">Follows this skin when you install. An app already on your home screen keeps its old icon until you reinstall or re-add it.</p>
+            </div>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

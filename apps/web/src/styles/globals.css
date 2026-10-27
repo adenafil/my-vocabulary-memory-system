@@ -41,8 +41,8 @@
 
 /*
  * Skins are orthogonal to the light/dark register:
- *   data-skin="studio" | "terminal" | "album" | "garden" | "editorial" | "cinema"  ×  .dark (absent = light)
- * The base block is Terminal in light mode; Studio is the app default and
+ *   data-skin="studio" | "terminal" | "album" | "garden" | "editorial" | "cinema" | "midnight" | "sakura"  ×  .dark (absent = light)
+ * The base block is Terminal in light mode; Sakura is the app default and
  * supplies its own light/dark token blocks plus scoped structural overrides.
  * Skin blocks follow the dark block so their values win when both attributes
  * are present.
@@ -749,6 +749,128 @@
   --progress-track: #232826;
   --progress-fill: var(--primary);
   --rainbow: linear-gradient(90deg, var(--primary) 0%, var(--signal) 100%);
+}
+
+[data-skin="sakura"] {
+  color-scheme: light;
+
+  /* Sakura — light register ("Hanami"). Petal paper, ivory cards, rose ink,
+   * matcha signal, and the manner of a quiet Japanese study journal. The
+   * blossom silhouette is shared by session cards and the empty state. */
+  --background: #fff7f5;
+  --foreground: #40343b;
+  --card: #fffcfa;
+  --card-foreground: var(--foreground);
+  --popover: #fffcfa;
+  --popover-foreground: var(--foreground);
+  --primary: #d98fa3;
+  --primary-foreground: #40343b;
+  --spark-bloom: #d98fa3;
+  --signal: #64745d;
+  --secondary: #fbebee;
+  --muted: #f6e4e7;
+  --muted-foreground: #7a5863;
+  --destructive: #b23a48;
+  --destructive-foreground: #fff7f5;
+  --border: #e8cbd1;
+  --input: #fffcfa;
+  --input-border: #a96e7f;
+  --ring: #b05a70;
+  --ink: #3a2f35;
+  --stage: #2a2026;
+  --overlay: #2a2026;
+  --hard-shadow: #e8cbd1;
+  --sticker-ink: #3a2f35;
+  --sticker-ivory: #fffcfa;
+  --sticker-yellow: #f3e3be;
+  --sticker-pink: #f4d6dc;
+  --sticker-lime: #dce8d2;
+  --sticker-purple: #e4dcec;
+  --sticker-cyan: #d8e8e6;
+
+  --mark-yellow: #8a7440;
+  --mark-pink: #a85e70;
+  --mark-lime: #64785e;
+  --mark-purple: #71617e;
+  --mark-cyan: #4f7470;
+
+  --sakura-bloom: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cg fill='%23d98fa3' fill-opacity='0.12' transform='translate(60 60)'%3E%3Cellipse cx='0' cy='-26' rx='12' ry='24'/%3E%3Cellipse cx='0' cy='-26' rx='12' ry='24' transform='rotate(72)'/%3E%3Cellipse cx='0' cy='-26' rx='12' ry='24' transform='rotate(144)'/%3E%3Cellipse cx='0' cy='-26' rx='12' ry='24' transform='rotate(216)'/%3E%3Cellipse cx='0' cy='-26' rx='12' ry='24' transform='rotate(288)'/%3E%3C/g%3E%3Ccircle cx='60' cy='60' r='4' fill='%23d98fa3' fill-opacity='0.18'/%3E%3C/svg%3E");
+
+  /* The living layer. Color-mix values stay unresolved until use, so they
+   * re-resolve against the night tokens without a second declaration. */
+  --sakura-wood: color-mix(in oklab, var(--primary) 52%, var(--foreground));
+  --sakura-wood-soft: color-mix(in oklab, var(--primary) 34%, var(--foreground));
+  --sakura-petal: color-mix(in oklab, var(--primary) 78%, var(--card));
+  --sakura-petal-pale: color-mix(in oklab, var(--primary) 48%, var(--card));
+  --sakura-petal-deep: color-mix(in oklab, var(--primary) 86%, var(--foreground));
+
+  --type-heading: "Space Grotesk", "Aptos", "Segoe UI", sans-serif;
+  --type-display: "Lora Variable", "Lora", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --line-width: 1px;
+  --radius-control: 10px;
+  --radius-frame: 18px;
+  --radius-chip: 999px;
+  --plate-shadow-sm: 0 1px 2px rgb(64 52 59 / 0.05);
+  --plate-shadow: 0 6px 18px rgb(64 52 59 / 0.07);
+  --plate-shadow-lg: 0 16px 40px rgb(64 52 59 / 0.1);
+  --plate-shadow-xl: 0 28px 64px rgb(64 52 59 / 0.14);
+  --grid-line: color-mix(in oklab, #d98fa3 12%, transparent);
+  --progress-track: #f4e2e5;
+  --progress-fill: linear-gradient(90deg, #d98fa3 0%, #82947b 100%);
+  --rainbow: linear-gradient(90deg, #d98fa3 0%, #82947b 100%);
+}
+
+[data-skin="sakura"].dark {
+  color-scheme: dark;
+
+  /* Yozakura — plum-navy night, dusty rose, lantern amber, ivory text. The
+   * night register is not an inversion of daylight; it is the same journal
+   * under a moon. */
+  --background: #1b1726;
+  --foreground: #f4e8ec;
+  --card: #241e31;
+  --card-foreground: var(--foreground);
+  --popover: #2a2338;
+  --popover-foreground: var(--foreground);
+  --primary: #e3a3b5;
+  --primary-foreground: #2b1c24;
+  --spark-bloom: #e9b3c1;
+  --signal: #e7b47c;
+  --secondary: #2f2639;
+  --muted: #211b2c;
+  --muted-foreground: #b9a7b4;
+  --destructive: #f08a8a;
+  --destructive-foreground: #2a0b06;
+  --border: #453a54;
+  --input: #211b2c;
+  --input-border: #8c7898;
+  --ring: #e3a3b5;
+  --ink: #140f1c;
+  --stage: #120d19;
+  --overlay: #0f0a15;
+  --hard-shadow: #000000;
+  --sticker-ink: #f4e8ec;
+  --sticker-ivory: #2a2338;
+  --sticker-yellow: #d9bd85;
+  --sticker-pink: #dda6b6;
+  --sticker-lime: #b9cba9;
+  --sticker-purple: #c4b5dc;
+  --sticker-cyan: #a9c9c8;
+
+  --mark-yellow: #d9bd85;
+  --mark-pink: #dda6b6;
+  --mark-lime: #b9cba9;
+  --mark-purple: #c4b5dc;
+  --mark-cyan: #a9c9c8;
+
+  --plate-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+  --plate-shadow: 0 10px 30px rgb(0 0 0 / 0.38);
+  --plate-shadow-lg: 0 22px 54px rgb(0 0 0 / 0.46);
+  --plate-shadow-xl: 0 34px 84px rgb(0 0 0 / 0.56);
+  --grid-line: transparent;
+  --progress-track: #332a40;
+  --progress-fill: linear-gradient(90deg, #e3a3b5 0%, #e7b47c 100%);
+  --rainbow: linear-gradient(90deg, #e3a3b5 0%, #e7b47c 100%);
 }
 
 * { border-color: var(--border); }
@@ -2052,6 +2174,696 @@ button:disabled { cursor: not-allowed; }
 [data-skin="midnight"] ::selection {
   background: color-mix(in oklab, var(--primary) 32%, var(--card));
   color: var(--foreground);
+}
+
+/*
+ * Sakura structural overrides. Sakura is a Japanese study journal: petal paper,
+ * ivory cards, 1px rose hairlines, soft plum depth, a serif display voice, and
+ * a Yozakura night of plum, dusty rose, and lantern light. Everything is scoped
+ * so the other skins keep their own manners.
+ */
+[data-skin="sakura"] .border-2,
+[data-skin="sakura"] .border-\[3px\] { border-width: 1px; }
+[data-skin="sakura"] .border-t-2 { border-top-width: 1px; }
+[data-skin="sakura"] .border-b-2 { border-bottom-width: 1px; }
+[data-skin="sakura"] .border-l-2 { border-left-width: 1px; }
+[data-skin="sakura"] .border-r-2 { border-right-width: 1px; }
+[data-skin="sakura"] .border-x-2 { border-left-width: 1px; border-right-width: 1px; }
+[data-skin="sakura"] .border-y-2 { border-top-width: 1px; border-bottom-width: 1px; }
+[data-skin="sakura"] .divide-y-2 > :not([hidden]) ~ :not([hidden]) { border-top-width: 1px; }
+[data-skin="sakura"] .border-ink { border-color: var(--border); }
+[data-skin="sakura"] .bg-input { border-color: var(--input-border); }
+[data-skin="sakura"] .divide-ink > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
+[data-skin="sakura"] .border-ink\/15 { border-color: color-mix(in oklab, var(--border) 35%, transparent); }
+[data-skin="sakura"] .border-ink\/20 { border-color: color-mix(in oklab, var(--border) 40%, transparent); }
+[data-skin="sakura"] .border-ink\/25 { border-color: color-mix(in oklab, var(--border) 50%, transparent); }
+[data-skin="sakura"] .border-ink\/30 { border-color: color-mix(in oklab, var(--border) 55%, transparent); }
+[data-skin="sakura"] .border-ink\/40 { border-color: color-mix(in oklab, var(--border) 70%, transparent); }
+[data-skin="sakura"] .border-ink\/60 { border-color: color-mix(in oklab, var(--border) 85%, transparent); }
+[data-skin="sakura"] .border-sticker-ink { border-color: color-mix(in oklab, var(--primary) 34%, var(--border)); }
+[data-skin="sakura"] .border-sticker-ink\/15 { border-color: color-mix(in oklab, var(--border) 30%, transparent); }
+[data-skin="sakura"] .border-sticker-ink\/20 { border-color: color-mix(in oklab, var(--border) 42%, transparent); }
+[data-skin="sakura"] .border-sticker-ink\/25 { border-color: color-mix(in oklab, var(--border) 52%, transparent); }
+[data-skin="sakura"] .border-sticker-ink\/30 { border-color: color-mix(in oklab, var(--border) 62%, transparent); }
+[data-skin="sakura"] .border-sticker-ink\/40 { border-color: color-mix(in oklab, var(--border) 75%, transparent); }
+[data-skin="sakura"] .border-sticker-ink\/60 { border-color: color-mix(in oklab, var(--border) 90%, transparent); }
+
+[data-skin="sakura"] .rounded-sm,
+[data-skin="sakura"] .rounded-\[4px\] { border-radius: 6px; }
+[data-skin="sakura"] .rounded-t-sm { border-top-left-radius: 6px; border-top-right-radius: 6px; }
+[data-skin="sakura"] .rounded-b-sm { border-bottom-left-radius: 6px; border-bottom-right-radius: 6px; }
+[data-skin="sakura"] .rounded-md { border-radius: 8px; }
+[data-skin="sakura"] .rounded-lg { border-radius: 10px; }
+[data-skin="sakura"] .rounded-xl { border-radius: 12px; }
+[data-skin="sakura"] .rounded-2xl,
+[data-skin="sakura"] .rounded-\[22px\] { border-radius: 18px; }
+[data-skin="sakura"] .rounded-3xl { border-radius: 22px; }
+[data-skin="sakura"] .rounded-full { border-radius: 999px; }
+
+/* A serif voice for the few places that carry the journal's name. */
+[data-skin="sakura"] h1 {
+  font-family: var(--type-display);
+  font-weight: 500;
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+}
+[data-skin="sakura"] .wordmark {
+  font-family: var(--type-display);
+  font-size: 1.22rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+[data-skin="sakura"] .session-card h2 {
+  font-family: var(--type-display);
+  font-size: clamp(1.75rem, 2.2vw, 2.15rem);
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+}
+[data-skin="sakura"] dd.font-black {
+  font-family: var(--type-display);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+/* Soft plum plates instead of hard offsets; no hover lift or press translate. */
+[data-skin="sakura"] .shadow-hard-sm { box-shadow: var(--plate-shadow-sm); }
+[data-skin="sakura"] .shadow-hard { box-shadow: var(--plate-shadow); }
+[data-skin="sakura"] .shadow-hard-lg { box-shadow: var(--plate-shadow-lg); }
+[data-skin="sakura"] .shadow-hard-xl { box-shadow: var(--plate-shadow-xl); }
+[data-skin="sakura"] [class*="hover:-translate"]:hover { translate: none; transform: none; }
+[data-skin="sakura"] [class*="active:translate"]:active { translate: none; transform: none; }
+
+/* Shell: a petal bar, an ink brand tile with a rose bloom, quiet nav. */
+[data-skin="sakura"] .app-header {
+  border-bottom: 1px solid var(--border);
+  background-color: color-mix(in oklab, var(--background) 88%, transparent);
+  background-image: linear-gradient(to bottom, color-mix(in oklab, var(--primary) 4%, transparent), transparent 72%);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+[data-skin="sakura"].dark .app-header { background-color: color-mix(in oklab, var(--background) 84%, transparent); }
+[data-skin="sakura"] .app-mark {
+  border-radius: 12px;
+  border-color: color-mix(in oklab, var(--primary) 32%, transparent);
+  background-color: var(--ink);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--primary) 12%, transparent), var(--plate-shadow-sm);
+}
+[data-skin="sakura"].dark .app-mark {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--primary) 22%, transparent), 0 0 18px color-mix(in oklab, var(--primary) 13%, transparent);
+}
+[data-skin="sakura"] .app-nav a { color: var(--muted-foreground); }
+[data-skin="sakura"] .app-nav a:hover { background-color: color-mix(in oklab, var(--primary) 8%, transparent); color: var(--foreground); }
+[data-skin="sakura"] .app-nav a[aria-current="page"] {
+  background-color: color-mix(in oklab, var(--primary) 12%, transparent);
+  color: var(--foreground);
+  box-shadow: inset 0 -1.5px 0 var(--primary);
+}
+[data-skin="sakura"] .app-bottom-nav {
+  border-color: var(--border);
+  background-color: color-mix(in oklab, var(--card) 94%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--plate-shadow-lg);
+}
+[data-skin="sakura"] .app-bottom-nav a { border-color: transparent; border-radius: 14px; }
+[data-skin="sakura"] .app-bottom-nav a[aria-current="page"] {
+  border-color: transparent;
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: var(--plate-shadow-sm);
+}
+[data-skin="sakura"] .app-bottom-nav a span { font-weight: 600; letter-spacing: 0.02em; }
+[data-skin="sakura"] .app-action { border-radius: 10px; }
+[data-skin="sakura"] .bg-primary.border-sticker-ink { border-color: transparent; }
+[data-skin="sakura"] .bg-destructive.border-sticker-ink { border-color: transparent; }
+[data-skin="sakura"] .bg-primary.text-sticker-ink,
+[data-skin="sakura"] .bg-primary .text-sticker-ink { color: var(--primary-foreground); }
+[data-skin="sakura"] [role="tab"][data-state="active"] {
+  border-color: transparent;
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: var(--plate-shadow-sm);
+}
+
+/* Session cards: ivory sheets with a tone edge, a mono index, and a blossom. */
+[data-skin="sakura"] .session-card {
+  --tone-mark: var(--mark-yellow);
+  --tone-fill: var(--sticker-yellow);
+  background-color: var(--card);
+  background-image: var(--sakura-bloom);
+  background-repeat: no-repeat;
+  background-position: right -1.5rem bottom -1.8rem;
+  background-size: 8.5rem 8.5rem;
+  border-color: var(--border);
+  box-shadow: inset 0 3px 0 var(--tone-mark), var(--plate-shadow-sm);
+  color: var(--foreground);
+}
+[data-skin="sakura"] .session-card[data-tone="pink"] { --tone-mark: var(--mark-pink); --tone-fill: var(--sticker-pink); }
+[data-skin="sakura"] .session-card[data-tone="lime"] { --tone-mark: var(--mark-lime); --tone-fill: var(--sticker-lime); }
+[data-skin="sakura"] .session-card[data-tone="cyan"] { --tone-mark: var(--mark-cyan); --tone-fill: var(--sticker-cyan); }
+[data-skin="sakura"] .session-card[data-tone="purple"] { --tone-mark: var(--mark-purple); --tone-fill: var(--sticker-purple); }
+[data-skin="sakura"] .session-card:hover { box-shadow: inset 0 3px 0 var(--tone-mark), var(--plate-shadow); }
+[data-skin="sakura"] .session-capture-sticker { display: none; }
+[data-skin="sakura"] .session-index,
+[data-skin="sakura"] .session-capture-count {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+[data-skin="sakura"] .session-icon {
+  border-color: color-mix(in oklab, var(--tone-mark) 30%, var(--border));
+  border-radius: 8px;
+  background-color: color-mix(in oklab, var(--tone-fill) 55%, var(--card));
+  color: var(--tone-mark);
+  box-shadow: none;
+}
+[data-skin="sakura"].dark .session-icon {
+  background-color: color-mix(in oklab, var(--tone-fill) 14%, var(--card));
+}
+[data-skin="sakura"] .session-card p { opacity: 1; color: var(--muted-foreground); }
+[data-skin="sakura"] .session-card .border-t-2 { border-color: var(--border); }
+[data-skin="sakura"] .session-stats {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.8;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+/* Stat tiles: paper with a 3px tone rule and a serif numeral. */
+[data-skin="sakura"] .activity-total {
+  --tone-mark: var(--mark-yellow);
+  background-color: var(--card);
+  border-color: var(--border);
+  box-shadow: inset 0 3px 0 var(--tone-mark), var(--plate-shadow-sm);
+  color: var(--foreground);
+}
+[data-skin="sakura"] .activity-total.bg-sticker-lime { --tone-mark: var(--mark-lime); }
+[data-skin="sakura"] .activity-total.bg-sticker-purple { --tone-mark: var(--mark-purple); }
+[data-skin="sakura"] .activity-total.bg-sticker-cyan { --tone-mark: var(--mark-cyan); }
+[data-skin="sakura"] .activity-total.bg-sticker-pink { --tone-mark: var(--mark-pink); }
+[data-skin="sakura"] .activity-total dt { color: var(--muted-foreground); }
+[data-skin="sakura"] .activity-total dt::before {
+  content: "";
+  display: inline-block;
+  inline-size: 6px;
+  block-size: 6px;
+  margin-right: 6px;
+  border-radius: 999px;
+  background-color: var(--tone-mark);
+  vertical-align: 1px;
+}
+
+/* Activity reads as a petal-to-matcha ramp: quiet days are pale washes. */
+[data-skin="sakura"] :is(.activity-heatmap-cell, .activity-heatmap-swatch) {
+  border-color: color-mix(in oklab, var(--border) 70%, transparent);
+}
+[data-skin="sakura"] .activity-heatmap-cell { border-radius: 5px; }
+[data-skin="sakura"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 14%, var(--card)); }
+[data-skin="sakura"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 38%, var(--card)); }
+[data-skin="sakura"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 64%, var(--card)); }
+[data-skin="sakura"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow { background-color: var(--primary); }
+[data-skin="sakura"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 16%, var(--card)); }
+[data-skin="sakura"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 42%, var(--card)); }
+[data-skin="sakura"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 68%, var(--card)); }
+
+/* Reading surfaces and stage: quiet paper, a petal wash, no projector glare. */
+[data-skin="sakura"] blockquote {
+  border-left: 2px solid var(--primary);
+  padding-left: 1rem;
+}
+[data-skin="sakura"] .bg-stage {
+  background-image:
+    radial-gradient(ellipse 70% 55% at 50% 18%, color-mix(in oklab, var(--primary) 8%, transparent), transparent 70%),
+    radial-gradient(ellipse 60% 45% at 50% 102%, color-mix(in oklab, var(--signal) 5%, transparent), transparent 74%);
+}
+[data-skin="sakura"] .bg-stage img { box-shadow: none; filter: drop-shadow(0 16px 36px rgb(27 23 38 / 0.35)); }
+
+/* Loader: an ink tile with a rose bloom, breathing slowly. */
+[data-skin="sakura"] .sticker-loader-disc {
+  border-width: 1px;
+  border-color: color-mix(in oklab, var(--primary) 36%, transparent);
+  background-color: var(--ink);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--primary) 12%, transparent), 0 0 42px color-mix(in oklab, var(--primary) 18%, transparent), var(--plate-shadow-lg);
+}
+[data-skin="sakura"] .sticker-loader-disc .wordspark-breathe { color: var(--sticker-pink); }
+[data-skin="sakura"] .sticker-loader-label {
+  border-width: 1px;
+  border-color: color-mix(in oklab, var(--primary) 30%, var(--border));
+  background-color: color-mix(in oklab, var(--primary) 14%, var(--card));
+  color: var(--foreground);
+  letter-spacing: 0.12em;
+  box-shadow: none;
+}
+[data-skin="sakura"] .sticker-bob { animation: sakura-breathe 5.4s ease-in-out infinite; }
+[data-skin="sakura"] .wordspark-breathe { animation-duration: 5.4s; }
+
+/* Night register: text-bearing tone fills become smoked-glass chips with a
+   tone hairline and tone text; cards, reading panels, and the loader keep
+   their own paper. */
+[data-skin="sakura"].dark .bg-sticker-yellow.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) {
+  background-color: color-mix(in oklab, var(--sticker-yellow) 16%, var(--card));
+  border-color: color-mix(in oklab, var(--sticker-yellow) 38%, transparent);
+  color: var(--sticker-yellow);
+}
+[data-skin="sakura"].dark .bg-sticker-pink.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) {
+  background-color: color-mix(in oklab, var(--sticker-pink) 16%, var(--card));
+  border-color: color-mix(in oklab, var(--sticker-pink) 38%, transparent);
+  color: var(--sticker-pink);
+}
+[data-skin="sakura"].dark .bg-sticker-lime.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) {
+  background-color: color-mix(in oklab, var(--sticker-lime) 16%, var(--card));
+  border-color: color-mix(in oklab, var(--sticker-lime) 38%, transparent);
+  color: var(--sticker-lime);
+}
+[data-skin="sakura"].dark .bg-sticker-purple.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) {
+  background-color: color-mix(in oklab, var(--sticker-purple) 16%, var(--card));
+  border-color: color-mix(in oklab, var(--sticker-purple) 38%, transparent);
+  color: var(--sticker-purple);
+}
+[data-skin="sakura"].dark .bg-sticker-cyan.text-sticker-ink:not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.app-action) {
+  background-color: color-mix(in oklab, var(--sticker-cyan) 16%, var(--card));
+  border-color: color-mix(in oklab, var(--sticker-cyan) 38%, transparent);
+  color: var(--sticker-cyan);
+}
+[data-skin="sakura"].dark .bg-sticker-yellow\/50 { background-color: color-mix(in oklab, var(--sticker-yellow) 20%, var(--card)); }
+[data-skin="sakura"].dark .text-sticker-ink:where(:not(.bg-primary):not(.bg-sticker-ivory):not(.app-action):not(.session-card):not(.activity-total):not(.sticker-loader-label):not(.wordspark-breathe)) { color: var(--foreground); }
+[data-skin="sakura"].dark .bg-primary .text-sticker-ink { color: var(--primary-foreground); }
+[data-skin="sakura"].dark .border-sticker-ink:where(:not(.bg-primary):not(.bg-sticker-ivory):not(.app-action):not(.session-card):not(.activity-total):not(.sticker-loader-label)) { border-color: color-mix(in oklab, var(--foreground) 22%, transparent); }
+[data-skin="sakura"].dark .bg-sticker-ink { background-color: var(--foreground); }
+
+/* Brand swap: CSS, not context, so shared pages render without a provider and
+   the pre-paint markup already has both marks in place. */
+.brand-mark-sakura,
+.brand-tile-sakura { display: none; }
+[data-skin="sakura"] .brand-mark-wordspark,
+[data-skin="sakura"] .brand-tile-wordspark { display: none; }
+[data-skin="sakura"] .brand-mark-sakura,
+[data-skin="sakura"] .brand-tile-sakura { display: block; }
+
+/* ---------------------------------------------------------------------------
+ * Living Sakura
+ *
+ * The app-wide atmosphere is a fixed, pointer-transparent layer behind the
+ * content. Login gets a larger arched scene; the Sessions empty state gets a
+ * single sprig. Branches draw themselves in, sway, bloom, and drop petals —
+ * all deterministic CSS on a fixed handful of elements, so no JS timers and no
+ * random numbers enter the render.
+ * ------------------------------------------------------------------------- */
+.sakura-atmosphere,
+.sakura-scene,
+.sakura-empty-scene { display: none; }
+
+[data-skin="sakura"] .sakura-atmosphere {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+}
+[data-skin="sakura"] .sakura-scene,
+[data-skin="sakura"] .sakura-empty-scene {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sakura-washi { position: absolute; inset: 0; pointer-events: none; }
+[data-skin="sakura"] .sakura-washi {
+  background-image:
+    radial-gradient(circle at 84% 10%, color-mix(in oklab, var(--primary) 7%, transparent), transparent 18rem),
+    radial-gradient(circle at 10% 90%, color-mix(in oklab, var(--signal) 4%, transparent), transparent 22rem);
+}
+[data-skin="sakura"].dark .sakura-washi {
+  background-image:
+    radial-gradient(circle at 84% 8%, color-mix(in oklab, var(--primary) 11%, transparent), transparent 20rem),
+    radial-gradient(circle at 8% 94%, color-mix(in oklab, var(--signal) 6%, transparent), transparent 24rem);
+}
+[data-skin="sakura"] .sakura-atmosphere .sakura-washi::before,
+[data-skin="sakura"] .sakura-login::before {
+  content: "";
+  position: absolute;
+  border-radius: 999px;
+  pointer-events: none;
+}
+[data-skin="sakura"] .sakura-atmosphere .sakura-washi::before {
+  top: 8%;
+  right: 6%;
+  width: min(34rem, 62vw);
+  aspect-ratio: 1;
+  background: radial-gradient(circle, color-mix(in oklab, var(--primary) 7%, transparent), transparent 68%);
+}
+[data-skin="sakura"].dark .sakura-atmosphere .sakura-washi::before {
+  background: radial-gradient(circle, color-mix(in oklab, var(--signal) 8%, transparent), transparent 68%);
+}
+
+/* Branches ---------------------------------------------------------------- */
+.sakura-branch {
+  position: absolute;
+  height: auto;
+  overflow: visible;
+  pointer-events: none;
+}
+[data-skin="sakura"] .sakura-branch {
+  color: var(--sakura-wood);
+  filter: drop-shadow(0 1px 0 color-mix(in oklab, var(--card) 60%, transparent));
+}
+[data-skin="sakura"].dark .sakura-branch {
+  filter: drop-shadow(0 0 7px color-mix(in oklab, var(--primary) 16%, transparent));
+}
+.sakura-branch-sway {
+  transform-box: fill-box;
+  transform-origin: 8% 94%;
+  animation: sakura-sway 11s ease-in-out infinite;
+}
+.sakura-branch-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: sakura-draw 2.8s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.sakura-branch-line:nth-of-type(n + 2) { stroke-width: 1.7; }
+.sakura-branch-line:nth-of-type(n + 4) { stroke-width: 1.35; }
+.sakura-branch-line:nth-of-type(2) { animation-delay: 0.18s; }
+.sakura-branch-line:nth-of-type(3) { animation-delay: 0.34s; }
+.sakura-branch-line:nth-of-type(4) { animation-delay: 0.5s; }
+.sakura-branch-line:nth-of-type(5) { animation-delay: 0.64s; }
+.sakura-branch-line:nth-of-type(6) { animation-delay: 0.78s; }
+
+.sakura-bud {
+  fill: color-mix(in oklab, var(--primary) 72%, var(--card));
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sakura-bud-in 1.1s cubic-bezier(0.18, 0.89, 0.32, 1.28) 1.4s both;
+}
+.sakura-bud:nth-of-type(2) { animation-delay: 1.62s; }
+.sakura-bud:nth-of-type(3) { animation-delay: 1.84s; }
+.sakura-bud:nth-of-type(4) { animation-delay: 2.06s; }
+
+.sakura-bloom {
+  color: var(--sakura-petal);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sakura-bloom-in 1.5s cubic-bezier(0.18, 0.89, 0.32, 1.28) both;
+  animation-delay: var(--bloom-delay, 0.4s);
+}
+.sakura-bloom-pale { color: var(--sakura-petal-pale); }
+.sakura-bloom-deep { color: var(--sakura-petal-deep); }
+[data-skin="sakura"].dark .sakura-bloom {
+  filter: drop-shadow(0 0 6px color-mix(in oklab, var(--primary) 34%, transparent));
+}
+
+[data-skin="sakura"] .sakura-branch-tr {
+  top: -4.5rem;
+  right: -6rem;
+  width: clamp(21rem, 34vw, 35rem);
+  opacity: 0.52;
+}
+[data-skin="sakura"].dark .sakura-branch-tr { opacity: 0.68; }
+[data-skin="sakura"] .sakura-branch-bl {
+  bottom: -6rem;
+  left: -7rem;
+  width: clamp(18rem, 30vw, 31rem);
+  opacity: 0.4;
+  transform: scaleX(-1);
+}
+[data-skin="sakura"].dark .sakura-branch-bl { opacity: 0.56; }
+
+/* Petals ------------------------------------------------------------------ */
+.sakura-petals {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sakura-petal {
+  --petal-fall: 108vh;
+  position: absolute;
+  top: -10%;
+  left: var(--petal-left);
+  width: var(--petal-size);
+  height: calc(var(--petal-size) * 1.4);
+  color: var(--sakura-petal, currentColor);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: sakura-petal-fall var(--petal-duration) linear var(--petal-delay) infinite;
+}
+.sakura-petal-pale { color: var(--sakura-petal-pale); }
+.sakura-petal-deep { color: var(--sakura-petal-deep); }
+[data-skin="sakura"] .sakura-empty-petals .sakura-petal { --petal-fall: 26rem; }
+.sakura-petal-shape {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 1px 1px color-mix(in oklab, var(--ink) 12%, transparent));
+}
+
+/* Lanterns: night only, so daylight stays paper and blossom. ---------------- */
+.sakura-lantern {
+  position: absolute;
+  display: none;
+  width: 3.25rem;
+  height: auto;
+  overflow: visible;
+  pointer-events: none;
+  transform-origin: 50% 0;
+  animation: sakura-lantern-sway 7.5s ease-in-out infinite;
+}
+[data-skin="sakura"].dark .sakura-lantern { display: block; }
+.sakura-lantern-cord {
+  fill: none;
+  stroke: color-mix(in oklab, var(--signal) 56%, transparent);
+  stroke-width: 1.3;
+  vector-effect: non-scaling-stroke;
+}
+.sakura-lantern-cap { fill: color-mix(in oklab, var(--signal) 50%, var(--ink)); }
+.sakura-lantern-body {
+  fill: color-mix(in oklab, var(--signal) 24%, var(--card));
+  stroke: color-mix(in oklab, var(--signal) 52%, transparent);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.sakura-lantern-rib {
+  fill: none;
+  stroke: color-mix(in oklab, var(--signal) 28%, transparent);
+  stroke-width: 0.8;
+  vector-effect: non-scaling-stroke;
+}
+.sakura-lantern-glow {
+  fill: color-mix(in oklab, var(--signal) 30%, transparent);
+  filter: blur(7px);
+  animation: sakura-lantern-glow 6.5s ease-in-out infinite;
+}
+[data-skin="sakura"] .sakura-lantern-a { top: 15%; right: 7%; }
+[data-skin="sakura"] .sakura-lantern-b { bottom: 13%; left: 5%; width: 2.55rem; animation-delay: -3.4s; }
+
+/* Login scene ------------------------------------------------------------- */
+[data-skin="sakura"] .sakura-login { background-image: radial-gradient(ellipse 90% 70% at 50% 0%, color-mix(in oklab, var(--primary) 7%, transparent), transparent 70%); }
+[data-skin="sakura"] .sakura-login::before {
+  top: 11%;
+  left: 50%;
+  width: min(27rem, 72vw);
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  background: radial-gradient(circle, color-mix(in oklab, var(--primary) 13%, transparent), transparent 68%);
+}
+[data-skin="sakura"].dark .sakura-login::before {
+  background: radial-gradient(circle, color-mix(in oklab, var(--signal) 11%, transparent), transparent 68%);
+}
+[data-skin="sakura"] .sakura-scene-branch {
+  top: -5rem;
+  left: 50%;
+  width: clamp(42rem, 92vw, 76rem);
+  transform: translateX(-50%);
+  opacity: 0.44;
+}
+[data-skin="sakura"].dark .sakura-scene-branch { opacity: 0.6; }
+[data-skin="sakura"] .sakura-scene-lantern-a { top: 17%; left: 8%; width: 3.4rem; }
+[data-skin="sakura"] .sakura-scene-lantern-b { right: 8%; bottom: 15%; width: 2.8rem; animation-delay: -2.6s; }
+[data-skin="sakura"] .sakura-seal {
+  position: absolute;
+  right: clamp(1.5rem, 6vw, 5rem);
+  bottom: clamp(1.5rem, 6vw, 4rem);
+  width: clamp(3.25rem, 6vw, 4.5rem);
+  aspect-ratio: 1;
+  padding: 0.55rem;
+  color: var(--primary);
+  border: 1px solid color-mix(in oklab, var(--primary) 46%, transparent);
+  border-radius: 12px;
+  background-color: color-mix(in oklab, var(--primary) 7%, transparent);
+  opacity: 0.62;
+  transform: rotate(-5deg);
+}
+[data-skin="sakura"] .sakura-login-card {
+  border-color: color-mix(in oklab, var(--primary) 38%, var(--border));
+  background-image: linear-gradient(to bottom, color-mix(in oklab, var(--primary) 4%, transparent), transparent 26%);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--primary) 10%, transparent), var(--plate-shadow-xl);
+}
+
+/* Empty state ------------------------------------------------------------- */
+[data-skin="sakura"] .sakura-empty-branch {
+  left: -2.5rem;
+  bottom: -3.5rem;
+  width: min(27rem, 70%);
+  opacity: 0.5;
+  transform: rotate(-2deg);
+}
+[data-skin="sakura"].dark .sakura-empty-branch { opacity: 0.62; }
+[data-skin="sakura"] .sakura-empty-petals { opacity: 0.85; }
+
+/* Ground: petal light and a matcha wash over washi dots by day; a moon halo
+   and a plum-rose wash by night, with no grid and no grain. */
+[data-skin="sakura"] .paper-grid {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(circle at 1px 1px, var(--grid-line) 1px, transparent 0),
+    radial-gradient(60rem 42rem at 88% -10%, color-mix(in oklab, var(--sticker-pink) 58%, transparent), transparent 65%),
+    radial-gradient(48rem 36rem at -6% 104%, color-mix(in oklab, var(--sticker-lime) 42%, transparent), transparent 62%);
+  background-size: 24px 24px, 100% 100%, 100% 100%;
+  background-repeat: repeat, no-repeat, no-repeat;
+}
+[data-skin="sakura"].dark .paper-grid {
+  background-image:
+    radial-gradient(circle at 82% 4%, color-mix(in oklab, var(--foreground) 9%, transparent) 0 4.75rem, transparent 9.5rem),
+    radial-gradient(70rem 48rem at 84% -12%, color-mix(in oklab, var(--primary) 10%, transparent), transparent 66%),
+    radial-gradient(52rem 38rem at -8% 106%, color-mix(in oklab, var(--signal) 6%, transparent), transparent 64%);
+  background-size: 100% 100%, 100% 100%, 100% 100%;
+  background-repeat: no-repeat, no-repeat, no-repeat;
+}
+
+/* The Sessions empty state: a sprig grows from the corner while petals drift
+   past the invitation. The scene itself is rendered on every skin but only
+   shown here, so the empty state stays a quiet vault elsewhere. */
+[data-skin="sakura"] .border-dashed { border-color: color-mix(in oklab, var(--primary) 38%, var(--border)); }
+[data-skin="sakura"] .sakura-empty {
+  position: relative;
+  overflow: hidden;
+  border-style: dashed;
+  border-width: 1px;
+  border-color: color-mix(in oklab, var(--primary) 42%, var(--border));
+  background-color: color-mix(in oklab, var(--primary) 5%, var(--card));
+  background-image: var(--sakura-bloom);
+  background-repeat: no-repeat;
+  background-position: calc(100% - 2rem) calc(100% - 1rem);
+  background-size: 11rem 11rem;
+}
+[data-skin="sakura"] .sakura-empty h2 {
+  font-family: var(--type-display);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+[data-skin="sakura"] .sakura-empty > div:last-child { position: relative; z-index: 1; }
+
+/* Quiet details: a 3px petal rail, rose selection, a lit appearance card. */
+[data-skin="sakura"] .scroll-progress {
+  height: 3px;
+  border-width: 0;
+  background-color: var(--progress-track);
+}
+[data-skin="sakura"] .scroll-progress-fill { box-shadow: 0 0 10px color-mix(in oklab, var(--primary) 40%, transparent); }
+[data-skin="sakura"] .rainbow-strip {
+  height: 3px;
+  border-bottom-width: 0;
+  background: var(--rainbow);
+}
+[data-skin="sakura"] ::selection {
+  background: color-mix(in oklab, var(--primary) 24%, var(--card));
+  color: var(--foreground);
+}
+[data-skin="sakura"] [role="group"][aria-label="Theme skin"] button[aria-pressed="true"] {
+  border-color: color-mix(in oklab, var(--primary) 55%, var(--border));
+  background-color: color-mix(in oklab, var(--primary) 10%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 24%, transparent), var(--plate-shadow-sm);
+}
+
+@keyframes sakura-breathe {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-4px) rotate(1deg); }
+}
+
+@keyframes sakura-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes sakura-sway {
+  0%, 100% { transform: rotate(-0.4deg) translate3d(0, 0, 0); }
+  50% { transform: rotate(0.55deg) translate3d(2px, -2px, 0); }
+}
+
+@keyframes sakura-bud-in {
+  from { opacity: 0; transform: scale(0.2); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes sakura-bloom-in {
+  0% { opacity: 0; transform: scale(0.25) rotate(-18deg); }
+  62% { opacity: 1; transform: scale(1.04) rotate(3deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+/* One path, deterministic drift: petals fall, the wind pushes them sideways,
+   then they gather speed and fade before reaching the bottom edge. */
+@keyframes sakura-petal-fall {
+  0% { opacity: 0; transform: translate3d(0, -8vh, 0) rotate(0deg); }
+  7% { opacity: var(--petal-opacity); }
+  32% { transform: translate3d(calc(var(--petal-drift) * 0.38), calc(var(--petal-fall) * 0.28), 0) rotate(calc(var(--petal-spin) * 150deg)); }
+  63% { transform: translate3d(calc(var(--petal-drift) * -0.16), calc(var(--petal-fall) * 0.58), 0) rotate(calc(var(--petal-spin) * 300deg)); }
+  90% { opacity: var(--petal-opacity); }
+  100% { opacity: 0; transform: translate3d(var(--petal-drift), var(--petal-fall), 0) rotate(calc(var(--petal-spin) * 430deg)); }
+}
+
+@keyframes sakura-lantern-sway {
+  0%, 100% { transform: rotate(-1.6deg); }
+  50% { transform: rotate(1.6deg); }
+}
+
+@keyframes sakura-lantern-glow {
+  0%, 100% { opacity: 0.55; }
+  45% { opacity: 0.9; }
+  70% { opacity: 0.68; }
+}
+
+/* Small screens keep the atmosphere but cut the animation budget: one corner
+   branch, fewer petals, no lanterns over a narrow reading column. */
+@media (max-width: 47.99rem) {
+  [data-skin="sakura"] .sakura-branch-tr { top: -2.5rem; right: -4rem; width: 18rem; opacity: 0.42; }
+  [data-skin="sakura"] .sakura-branch-bl { display: none; }
+  [data-skin="sakura"] .sakura-petal:nth-child(n + 11) { display: none; }
+  [data-skin="sakura"] .sakura-scene-branch { top: -2.5rem; width: 44rem; opacity: 0.34; }
+  [data-skin="sakura"].dark .sakura-scene-lantern-a,
+  [data-skin="sakura"].dark .sakura-scene-lantern-b,
+  [data-skin="sakura"].dark .sakura-lantern-a,
+  [data-skin="sakura"].dark .sakura-lantern-b,
+  [data-skin="sakura"] .sakura-seal { display: none; }
+  [data-skin="sakura"] .sakura-empty-branch { left: -4.25rem; bottom: -1.75rem; width: 13rem; opacity: 0.34; }
+  [data-skin="sakura"] .sakura-empty-petals .sakura-petal:nth-child(n + 6) { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-skin="sakura"] .sakura-branch-line { animation: none; stroke-dashoffset: 0; }
+  [data-skin="sakura"] .sakura-bud,
+  [data-skin="sakura"] .sakura-bloom { animation: none; opacity: 1; }
+  [data-skin="sakura"] .sakura-branch-sway,
+  [data-skin="sakura"] .sakura-lantern,
+  [data-skin="sakura"] .sakura-lantern-glow { animation: none; }
+  [data-skin="sakura"] .sakura-petal { display: none; }
 }
 
 /*

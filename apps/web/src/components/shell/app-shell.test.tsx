@@ -9,6 +9,7 @@ import type { DefaultWorkspace } from "@/types/api";
 import { AppShell } from "./app-shell";
 
 vi.mock("@/features/pwa/install-button", () => ({ InstallButton: () => null }));
+vi.mock("@/features/pwa/install-banner", () => ({ InstallBanner: () => null }));
 vi.mock("@/features/pwa/offline-banner", () => ({ OfflineBanner: () => <p role="status">You are offline</p> }));
 vi.mock("@/features/notifications/review-cards-menu", () => ({
   ReviewCardsMenu: () => <button type="button" aria-label="Review cards: On" />,

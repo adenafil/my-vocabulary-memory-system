@@ -8,11 +8,18 @@
 
 // Bumped from v1 after the skins migration: the old cached shell pointed at a
 // bundle whose header still used toggleTheme, so installed/PWA clients served
-// a stale "toggleTheme is not defined" app. Bumped to v3 with the Garden skin
-// and v4 with the Studio skin/default so a cached shell cannot keep rejecting
-// the new skin id before React paints. Activation above deletes every cache
-// whose key is not this version's.
-const SHELL_CACHE = "wordkeep-shell-v4";
+// a stale "toggleTheme is not defined" app. Bumped to v3 with the Garden skin,
+// v4 with the Studio skin/default, v5 with the Sakura skin, v6 with the
+// per-skin manifests and install icons so a cached shell cannot keep pointing
+// at the old Studio identity, and v7 to precache those manifests for offline
+// installs. Activation above deletes every cache whose key is not this
+// version's.
+const SHELL_CACHE = "wordkeep-shell-v7";
+// Keep this list in sync with SKINS in src/features/theme/skins.ts and the
+// manifest set written by scripts/generate-icons.py.
+const SKIN_MANIFESTS = [
+  "terminal", "album", "garden", "editorial", "studio", "cinema", "midnight", "sakura",
+].flatMap(skin => [`/manifests/${skin}-light.webmanifest`, `/manifests/${skin}-dark.webmanifest`]);
 const SHARE_DB = "wordkeep-share";
 const SHARE_STORE = "pending";
 const SHARE_TEXT_DB = "wordkeep-share-text";
@@ -257,7 +264,12 @@ async function stashSharedFiles(formData) {
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(SHELL_CACHE)
-      .then((cache) => cache.addAll(["/", "/index.html", "/manifest.webmanifest"]))
+      .then(async (cache) => {
+        await cache.addAll(["/", "/index.html", "/manifest.webmanifest"]);
+        // Tiny identity documents; keep every skin/register manifest available
+        // offline. A single miss must not fail the whole shell precache.
+        await Promise.allSettled(SKIN_MANIFESTS.map(path => cache.add(path)));
+      })
       .catch(() => undefined)
       .then(() => self.skipWaiting()),
   );
@@ -320,7 +332,9 @@ self.addEventListener("fetch", (event) => {
 /* ---- Review cards (Web Push) -------------------------------------------- */
 
 const REVIEW_TAG = "wordkeep-review";
-const NOTIFICATION_ICON = "/icons/icon-192.png";
+// Notifications are rendered by the OS and cannot follow a live theme switch;
+// use the default Sakura install identity.
+const NOTIFICATION_ICON = "/icons/pwa/wordkeep-sakura-light-192.png";
 
 function actionLimit() {
   try {

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { WordsparkMark } from "@/components/brand/wordspark";
+import { BrandMark } from "@/components/brand/sakura-mark";
 import { TONE_BG, TONE_INK, type Tone } from "@/lib/tones";
 import { cn } from "@/lib/utils";
 
@@ -17,7 +17,7 @@ export function IconSticker({ tone = "yellow", size = "md", className, children 
 export function StickerLoader({ label = "Loading…" }: { label?: string }) {
   return <div role="status" aria-live="polite" className="grid place-items-center gap-6">
     <span className="sticker-loader-disc sticker-bob grid size-24 place-items-center rounded-full border-[3px] border-sticker-ink bg-sticker-yellow shadow-hard-lg">
-      <WordsparkMark className="wordspark-breathe size-12 text-sticker-ink" />
+      <BrandMark className="wordspark-breathe size-12 text-sticker-ink" />
     </span>
     <span className="sticker-loader-label inline-flex items-center rounded-full border-2 border-sticker-ink bg-sticker-pink px-4 py-1.5 font-mono text-xs font-bold uppercase tracking-[0.16em] text-sticker-ink shadow-hard-sm">{label}</span>
   </div>;
