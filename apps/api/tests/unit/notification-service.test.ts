@@ -266,6 +266,34 @@ describe("review card payload", () => {
     expect(payload.vague).toBeFalse();
   });
 
+  test("renders meaning as plain text for the lock screen", () => {
+    const base = candidate();
+    const payload = buildReviewCardPayload({
+      candidate: candidate({ encounter: { ...base.encounter, meaningInContext: "**Makna:**\n1. Harfiah\n2. Kiasan" } }),
+      settings: { userId, ...DEFAULT_NOTIFICATION_SETTINGS, enabled: true },
+      deliveryId: "delivery-1",
+      sentOn: "2026-10-20",
+    });
+    expect(payload.meaning).toBe("Makna: Harfiah Kiasan");
+  });
+
+  test("renders markdown context as plain text in the body", () => {
+    const base = candidate();
+    const payload = buildReviewCardPayload({
+      candidate: candidate({
+        encounter: {
+          ...base.encounter,
+          capture: { ...base.encounter.capture, contextText: "**Note:**\n- first line\n- second line" },
+        },
+      }),
+      settings: { userId, ...DEFAULT_NOTIFICATION_SETTINGS, enabled: true },
+      deliveryId: "delivery-1",
+      sentOn: "2026-10-20",
+    });
+    expect(payload.body).toContain("Note: first line second line");
+    expect(payload.body).not.toContain("**");
+  });
+
   test("vague mode hides the term, context, and image", () => {
     const payload = buildReviewCardPayload({
       candidate: candidate(),

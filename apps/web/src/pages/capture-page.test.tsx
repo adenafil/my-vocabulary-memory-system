@@ -483,6 +483,52 @@ describe("capture page session navigation", () => {
     expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
   });
 
+  test("previews Markdown in Context, Translation, and Personal note", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: {
+        ...inbox2,
+        contextText: "**Note:**\nfirst line",
+        translation: "Terjemahan *halus*",
+        personalNote: "Ingat:\n- satu\n- dua",
+      },
+    } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const contextTabs = await screen.findByRole("tablist", { name: "Editing mode for contextText" });
+    await user.click(within(contextTabs).getByRole("tab", { name: "Preview" }));
+    const contextPreview = document.getElementById("contextText-preview-panel");
+    expect(contextPreview?.querySelector("strong")).toHaveTextContent("Note:");
+    expect(contextPreview?.querySelectorAll("br")).toHaveLength(1);
+    expect(contextPreview).toHaveTextContent("first line");
+
+    const translationTabs = screen.getByRole("tablist", { name: "Editing mode for translation" });
+    await user.click(within(translationTabs).getByRole("tab", { name: "Preview" }));
+    expect(document.getElementById("translation-preview-panel")?.querySelector("em")).toHaveTextContent("halus");
+
+    const noteTabs = screen.getByRole("tablist", { name: "Editing mode for personalNote" });
+    await user.click(within(noteTabs).getByRole("tab", { name: "Preview" }));
+    const notePreview = document.getElementById("personalNote-preview-panel");
+    expect(notePreview?.querySelectorAll("li")).toHaveLength(2);
+    expect(notePreview).toHaveTextContent("satu");
+  });
+
+  test("switching Markdown tabs with arrow keys does not navigate captures", async () => {
+    const mockNavigate = setupMocks();
+    mockedInboxList.mockResolvedValue({ captures: [inbox1, inbox2, inbox3], nextCursor: null } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+
+    await screen.findByLabelText("Next capture");
+    const contextTabs = screen.getByRole("tablist", { name: "Editing mode for contextText" });
+    within(contextTabs).getByRole("tab", { name: "Write" }).focus();
+    await user.keyboard("{ArrowRight}");
+
+    expect(within(contextTabs).getByRole("tab", { name: "Preview" })).toHaveAttribute("aria-selected", "true");
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
   test("opens Curation details when copying an OCR prompt into a hidden form", async () => {
     window.localStorage.setItem("capture-form-open", "0");
     try {

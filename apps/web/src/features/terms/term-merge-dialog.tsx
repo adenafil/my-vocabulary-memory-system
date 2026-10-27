@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from "@/components/ui/input";
 import { HelpLabel } from "@/components/ui/field-help";
 import { listTermReviews } from "@/features/reviews/review-api";
+import { markdownToPlainText } from "@/lib/markdown";
 import type { Term } from "@/types/api";
 import { getTermDetail, mergeTerms, searchTerms } from "./term-api";
 
@@ -122,10 +123,10 @@ export function TermMergeDialog({ term, encounterCount }: { term: Term; encounte
               <p className="mt-2 text-muted-foreground">“{term.canonicalForm}” will be deleted. Encounters keep their moments, meanings, ratings, and notes{target.partOfSpeech !== term.partOfSpeech ? ` — note the part of speech changes from “${term.partOfSpeech || "unspecified"}” to “${target.partOfSpeech || "unspecified"}”` : ""}.</p>
               {needsNoteChoice && <fieldset className="mt-3 space-y-2 border-t-2 border-border pt-3">
                 <legend className="font-bold">Both terms have a general note — keep one</legend>
-                <label className="flex cursor-pointer items-start gap-2"><input type="radio" name="merge-note" className="mt-1" checked={noteChoice === "target"} onChange={() => setNoteChoice("target")} /><span>Keep “{target.canonicalForm}”: {targetNote}</span></label>
-                <label className="flex cursor-pointer items-start gap-2"><input type="radio" name="merge-note" className="mt-1" checked={noteChoice === "source"} onChange={() => setNoteChoice("source")} /><span>Use “{term.canonicalForm}”: {sourceNote}</span></label>
+                <label className="flex cursor-pointer items-start gap-2"><input type="radio" name="merge-note" className="mt-1" checked={noteChoice === "target"} onChange={() => setNoteChoice("target")} /><span>Keep “{target.canonicalForm}”: {markdownToPlainText(targetNote ?? "")}</span></label>
+                <label className="flex cursor-pointer items-start gap-2"><input type="radio" name="merge-note" className="mt-1" checked={noteChoice === "source"} onChange={() => setNoteChoice("source")} /><span>Use “{term.canonicalForm}”: {markdownToPlainText(sourceNote ?? "")}</span></label>
               </fieldset>}
-              {!needsNoteChoice && (effectiveTargetNote ?? effectiveSourceNote) && <p className="mt-2 text-muted-foreground">General note after merge: {effectiveTargetNote ?? effectiveSourceNote}</p>}
+              {!needsNoteChoice && (effectiveTargetNote ?? effectiveSourceNote) && <p className="mt-2 text-muted-foreground">General note after merge: {markdownToPlainText(effectiveTargetNote ?? effectiveSourceNote ?? "")}</p>}
             </>}
         </div>}
 

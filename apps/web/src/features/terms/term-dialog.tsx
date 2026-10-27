@@ -9,9 +9,9 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
 import { HelpLabel } from "@/components/ui/field-help";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { emptyToNull } from "@/lib/utils";
 import type { Recognition, Term } from "@/types/api";
 import { createEncounter, createTerm, searchTerms } from "./term-api";
@@ -129,9 +129,9 @@ export function TermDialog({ captureId }: { captureId: string }) {
         </div>
         <div className="space-y-2"><HelpLabel htmlFor="surfaceForm" label="form shown" help="The exact form as it appeared in this capture — for example shelled out.">Form shown</HelpLabel><Input id="surfaceForm" placeholder="shelled out" {...form.register("surfaceForm")} /></div>
         <div className="space-y-2"><HelpLabel htmlFor="partOfSpeech" label="part of speech" help="Pick the grammar role of the canonical term. Changing it after picking an existing term creates a separate entry instead.">Part of speech</HelpLabel><Select value={form.watch("partOfSpeech") || "unspecified"} onValueChange={onPartOfSpeechChange}><SelectTrigger id="partOfSpeech"><SelectValue placeholder="Not specified" /></SelectTrigger><SelectContent><SelectItem value="unspecified">Not specified</SelectItem>{partOfSpeechOptions.map(option => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select></div>
-        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="meaningInContext" label="meaning in this context" help="What the term means right here, in this specific moment — not its general dictionary meaning.">Meaning in this context</HelpLabel><Textarea id="meaningInContext" {...form.register("meaningInContext")} /></div>
+        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="meaningInContext" label="meaning in this context" help="What the term means right here, in this specific moment — not its general dictionary meaning. Markdown is supported: **bold**, *italic*, lists, and links. Line breaks are kept.">Meaning in this context</HelpLabel><MarkdownTextarea id="meaningInContext" previewValue={form.watch("meaningInContext")} {...form.register("meaningInContext")} /></div>
         <div className="space-y-2"><HelpLabel label="recognition" help="How well you knew the term before looking it up. Unknown means you did not know it yet.">Recognition</HelpLabel><Select value={form.watch("recognition")} onValueChange={value => form.setValue("recognition", value as Values["recognition"])}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="unknown">Unknown</SelectItem><SelectItem value="familiar">Familiar</SelectItem><SelectItem value="uncertain">Uncertain</SelectItem><SelectItem value="known">Known</SelectItem></SelectContent></Select></div>
-        <div className="space-y-2"><HelpLabel htmlFor="termNote" label="encounter note" help="Anything worth remembering about this single encounter — tone, surprise, or confusion. Not the meaning itself.">Encounter note</HelpLabel><Textarea id="termNote" rows={4} {...form.register("note")} /></div>
+        <div className="space-y-2"><HelpLabel htmlFor="termNote" label="encounter note" help="Anything worth remembering about this single encounter — tone, surprise, or confusion. Not the meaning itself. Markdown is supported, and line breaks are kept.">Encounter note</HelpLabel><MarkdownTextarea id="termNote" rows={4} previewValue={form.watch("note")} {...form.register("note")} /></div>
         {mutation.isError && <Alert className="sm:col-span-2">{mutation.error.message}</Alert>}
         <div className="sticky bottom-0 flex flex-wrap justify-end gap-3 bg-background pb-1 pt-3 sm:col-span-2"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? "Linking…" : selectedTerm ? "Link existing term" : "Create and link term"}</Button></div>
       </form>

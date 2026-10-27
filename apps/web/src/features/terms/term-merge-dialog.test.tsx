@@ -76,10 +76,10 @@ describe("term merge dialog", () => {
   });
 
   test("asks which general note to keep when both terms have different notes", async () => {
-    const notedSource = { ...sourceTerm, generalNote: "Source note." };
+    const notedSource = { ...sourceTerm, generalNote: "**Source note.**" };
     mockedListTermReviews.mockResolvedValue({ reviews: [] } as never);
-    mockedSearchTerms.mockResolvedValue({ terms: [{ ...bailTerm, generalNote: "Target note." }] });
-    mockedGetTermDetail.mockResolvedValue({ term: { ...bailTerm, generalNote: "Target note." }, encounterCount: 1 } as never);
+    mockedSearchTerms.mockResolvedValue({ terms: [{ ...bailTerm, generalNote: "## Target note." }] });
+    mockedGetTermDetail.mockResolvedValue({ term: { ...bailTerm, generalNote: "## Target note." }, encounterCount: 1 } as never);
     mockedMergeTerms.mockResolvedValue({ term: bailTerm, movedEncounters: 1, movedReviews: 0 } as never);
     const user = userEvent.setup();
     renderDialog(notedSource);
@@ -88,9 +88,10 @@ describe("term merge dialog", () => {
     await user.type(screen.getByLabelText("Merge into"), "ba");
     await user.click(await screen.findByRole("option", { name: /bail/i }));
     expect(await screen.findByText(/both terms have a general note/i)).toBeInTheDocument();
+    expect(screen.getByText("Keep “bail”: Target note.")).toBeInTheDocument();
 
     await user.click(screen.getByLabelText(/use “baik”/i));
     await user.click(screen.getByRole("button", { name: /merge into “bail”/i }));
-    await waitFor(() => expect(mockedMergeTerms).toHaveBeenCalledWith("term-baik", { targetTermId: "term-bail", generalNote: "Source note." }));
+    await waitFor(() => expect(mockedMergeTerms).toHaveBeenCalledWith("term-baik", { targetTermId: "term-bail", generalNote: "**Source note.**" }));
   });
 });

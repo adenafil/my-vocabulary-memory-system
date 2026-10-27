@@ -1,6 +1,7 @@
 import { ImageSquare, TextAlignLeft } from "@phosphor-icons/react";
 import { Link } from "react-router";
 import { Sticker } from "@/components/ui/sticker";
+import { markdownToPlainText } from "@/lib/markdown";
 import { captureStatusLabel, captureStatusTone } from "@/lib/tones";
 import { formatDate } from "@/lib/utils";
 import type { Capture } from "@/types/api";
@@ -22,9 +23,10 @@ type CaptureTileProps = {
 };
 
 export function CaptureTile({ capture, selected, selecting, onToggle, showSession = true, search = "", highlighted = false, onOpen }: CaptureTileProps) {
+  const contextTitle = markdownToPlainText(capture.contextText ?? "");
   const title = capture.kind === "text"
-    ? capture.contextText || textExcerpt(capture.textContent) || "Uncurated encounter"
-    : capture.contextText || capture.originalFilename || "Uncurated encounter";
+    ? contextTitle || textExcerpt(capture.textContent) || "Uncurated encounter"
+    : contextTitle || capture.originalFilename || "Uncurated encounter";
   const sessionLabel = showSession ? `${capture.sessionName || "No Session"} · ` : "";
 
   const content = <>

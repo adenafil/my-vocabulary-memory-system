@@ -16,6 +16,7 @@ import { RecognitionTrail } from "@/features/terms/recognition-trail";
 import { listTermStats, searchEncounters, uniqueTermStats } from "@/features/terms/term-api";
 import { buildTermsSortParams, createShuffleSeed, parseTermsSort, type TermsSort } from "@/features/terms/term-sort";
 import { ApiError } from "@/lib/api-client";
+import { markdownToPlainText } from "@/lib/markdown";
 import { formatDate } from "@/lib/utils";
 
 const termsPageSize = 40;
@@ -127,7 +128,7 @@ export function TermsPage() {
       {search.isPending ? <Skeleton className="mt-4 h-32 rounded-2xl border-2 border-ink/20" /> : search.isError ? <Alert className="mt-4">{search.error.message}</Alert>
         : !search.data.encounters.length ? <p className="mt-4 text-sm text-muted-foreground">No encounters match yet.</p>
           : <div className="mt-4 divide-y-2 divide-ink border-y-2 border-ink">{search.data.encounters.map(hit => <div key={hit.id} className="flex items-center justify-between gap-4 py-4">
-            <div className="min-w-0"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><Link to={`/terms/${hit.term.id}`} className="min-w-0 break-words font-bold underline decoration-sticker-purple decoration-2 underline-offset-4 hover:bg-sticker-purple hover:text-sticker-ink">{hit.term.canonicalForm}</Link><Badge variant={hit.term.partOfSpeech ? "secondary" : "outline"}>{hit.term.partOfSpeech || "Unspecified"}</Badge></div><p className="mt-1 truncate text-sm text-muted-foreground">{hit.surfaceForm || hit.capture.contextText || hit.capture.textContent || "No context recorded"}</p></div>
+            <div className="min-w-0"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><Link to={`/terms/${hit.term.id}`} className="min-w-0 break-words font-bold underline decoration-sticker-purple decoration-2 underline-offset-4 hover:bg-sticker-purple hover:text-sticker-ink">{hit.term.canonicalForm}</Link><Badge variant={hit.term.partOfSpeech ? "secondary" : "outline"}>{hit.term.partOfSpeech || "Unspecified"}</Badge></div><p className="mt-1 truncate text-sm text-muted-foreground">{hit.surfaceForm || markdownToPlainText(hit.capture.contextText ?? "") || hit.capture.textContent || "No context recorded"}</p></div>
             <div className="flex shrink-0 items-center gap-2"><RecognitionBadge value={hit.recognition} /><Button asChild variant="ghost" size="sm"><Link to={`/captures/${hit.capture.id}`}>Capture</Link></Button></div>
           </div>)}</div>}
     </section>}
@@ -143,10 +144,10 @@ export function TermsPage() {
                 <p className="mt-2 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">First {term.firstSeen ? formatDate(term.firstSeen, { dateStyle: "medium" }) : "—"} · Last {term.lastSeen ? formatDate(term.lastSeen, { dateStyle: "medium" }) : "—"}</p>
                 <div className="mt-3 rounded-xl border-2 border-ink bg-sticker-purple/15 p-3">
                   <Sticker tone="purple">Meaning in this context</Sticker>
-                  <p className="mt-2 break-words line-clamp-3 text-sm leading-relaxed">{term.latestEncounter?.meaningInContext?.trim() || "No contextual meaning recorded."}</p>
+                  <p className="mt-2 break-words line-clamp-3 text-sm leading-relaxed">{markdownToPlainText(term.latestEncounter?.meaningInContext ?? "") || "No contextual meaning recorded."}</p>
                   {term.latestEncounter?.note?.trim() && <div className="mt-2 border-t-2 border-ink/20 pt-2">
                     <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Encounter note</p>
-                    <p className="mt-1 break-words line-clamp-2 text-sm leading-relaxed text-muted-foreground">{term.latestEncounter.note.trim()}</p>
+                    <p className="mt-1 break-words line-clamp-2 text-sm leading-relaxed text-muted-foreground">{markdownToPlainText(term.latestEncounter.note)}</p>
                   </div>}
                 </div>
                 <div className="mt-3"><RecognitionTrail sequence={term.recognitionSequence} /></div>

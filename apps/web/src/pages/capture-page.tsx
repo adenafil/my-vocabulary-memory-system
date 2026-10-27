@@ -11,6 +11,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
 import { HelpLabel } from "@/components/ui/field-help";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -259,9 +260,10 @@ export function CapturePage() {
   useEffect(() => {
     if (!navEnabled || viewerOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable || target.closest('[role="tablist"]'))) return;
       event.preventDefault();
       go(event.key === "ArrowRight" ? 1 : -1);
     };
@@ -526,7 +528,7 @@ export function CapturePage() {
               </Button>
             )}
           </div>
-          <Textarea id="contextText" placeholder="The sentence or surrounding dialogue" {...form.register("contextText")} />
+          <MarkdownTextarea id="contextText" placeholder="The sentence or surrounding dialogue" previewValue={contextDraft} {...form.register("contextText")} />
           {capture.kind === "image" && capture.ocrStatus === "suggested" && capture.ocrText && !contextDraft?.trim() && (
             <div className="rounded-xl border-2 border-dashed border-ink/40 bg-muted/40 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -541,14 +543,14 @@ export function CapturePage() {
             </div>
           )}
         </div>
-        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="translation" label="translation" help="Your own translation of the context above. Keep it in your own words; nothing is filled in automatically.">Translation</HelpLabel><Textarea id="translation" placeholder="Your translation, in your own words" {...form.register("translation")} /></div>
+        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="translation" label="translation" help="Your own translation of the context above. Keep it in your own words; nothing is filled in automatically.">Translation</HelpLabel><MarkdownTextarea id="translation" placeholder="Your translation, in your own words" previewValue={form.watch("translation")} {...form.register("translation")} /></div>
         {capture.captureSessionId && <p className="min-w-0 break-words sm:col-span-2 rounded-xl border-2 border-ink bg-sticker-cyan/20 p-3 text-sm text-muted-foreground">These fields are capture-specific overrides. Blank fields inherit from <strong className="break-words">{capture.sessionName || "the Session"}</strong>.</p>}
         <div className="space-y-2"><HelpLabel htmlFor="sourceType" label="source type" help="What kind of source this is — film, series, article, book, conversation, and so on. Blank inherits the Session value.">Source type</HelpLabel><Input id="sourceType" placeholder={capture.sourceType || "Film, article, conversation…"} {...form.register("sourceType")} /></div>
         <div className="space-y-2"><HelpLabel htmlFor="sourceTitle" label="source title" help="The title of the source, for example the series or book name. Blank inherits the Session value.">Source title</HelpLabel><Input id="sourceTitle" placeholder={capture.sourceTitle ?? undefined} {...form.register("sourceTitle")} /></div>
         <div className="space-y-2"><HelpLabel htmlFor="sourceDetail" label="source detail" help="Episode, chapter, timestamp, or any detail locating the moment. Blank inherits the Session value.">Source detail</HelpLabel><Input id="sourceDetail" placeholder="Episode, timestamp, chapter…" {...form.register("sourceDetail")} /></div>
         <div className="space-y-2"><HelpLabel htmlFor="encounteredAt" label="encountered at" help="When you encountered this moment, if you know it. Blank inherits the Session value.">Encountered at</HelpLabel><Input id="encounteredAt" type="datetime-local" {...form.register("encounteredAt")} /></div>
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="sourceUrl" label="source URL" help="Optional link to the source. Blank inherits the Session value.">Source URL</HelpLabel><div className="relative"><LinkSimple className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="sourceUrl" type="url" className="pl-10" placeholder="https://…" {...form.register("sourceUrl")} /></div>{form.formState.errors.sourceUrl && <p className="text-sm font-semibold text-destructive">{form.formState.errors.sourceUrl.message}</p>}</div>
-        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="personalNote" label="personal note" help="Anything you want to remember about this whole screenshot, as opposed to one specific term.">Personal note</HelpLabel><Textarea id="personalNote" {...form.register("personalNote")} /></div>
+        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="personalNote" label="personal note" help="Anything you want to remember about this whole screenshot, as opposed to one specific term.">Personal note</HelpLabel><MarkdownTextarea id="personalNote" previewValue={form.watch("personalNote")} {...form.register("personalNote")} /></div>
         {saveErrorMessage !== null && formOpen && <Alert className="sm:col-span-2">{saveErrorMessage}</Alert>}
         <div className="flex flex-col-reverse gap-3 sm:col-span-2 sm:flex-row sm:justify-end"><Button type="submit" variant="secondary" disabled={mutation.isPending}><FloppyDisk weight="bold" /> Save changes</Button></div>
       </form></div>

@@ -588,7 +588,16 @@ describe("review page", () => {
   });
 
   test("offers US English pronunciation for the context sentence", async () => {
-    mockedNext.mockResolvedValue(imageCandidate);
+    mockedNext.mockResolvedValue({
+      ...imageCandidate,
+      candidate: {
+        ...imageCandidate.candidate,
+        encounter: {
+          ...imageCandidate.candidate.encounter,
+          capture: { ...imageCandidate.candidate.encounter.capture, contextText: "**shelled out** for pay-per-view" },
+        },
+      },
+    } as never);
     const speak = stubSpeech();
     const user = userEvent.setup();
     renderReview();

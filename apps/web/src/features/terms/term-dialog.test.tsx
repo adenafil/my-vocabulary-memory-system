@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createEncounter, createTerm, searchTerms } from "./term-api";
@@ -81,5 +81,27 @@ describe("term dialog", () => {
     expect(screen.getByTestId("selected-canonical-term")).toHaveTextContent("bust balls (variasi ejaan: bust someone's balls)");
     expect(screen.getByRole("button", { name: /change/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /link existing term/i })).toBeInTheDocument();
+  });
+
+  test("previews Markdown and submits the untouched source", async () => {
+    mockedCreateTerm.mockResolvedValue({ term: { id: "term-1", canonicalForm: "carry away", partOfSpeech: "" } } as never);
+    mockedCreateEncounter.mockResolvedValue({ encounter: { id: "encounter-1" } } as never);
+    const user = userEvent.setup();
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: /add term/i }));
+    await user.type(screen.getByLabelText("Canonical term"), "carry away");
+    const meaning = screen.getByLabelText("Meaning in this context");
+    await user.type(meaning, "**Makna:**");
+    await user.keyboard("{Enter}1. Harfiah{Enter}2. Kiasan");
+    await user.click(within(screen.getByRole("tablist", { name: "Editing mode for meaningInContext" })).getByRole("tab", { name: "Preview" }));
+
+    const preview = () => screen.getByRole("tabpanel", { name: "Preview" });
+    expect(preview()).toHaveTextContent("Makna:");
+    expect(preview().querySelector("strong")).toHaveTextContent("Makna:");
+    expect(preview().querySelectorAll("li")).toHaveLength(2);
+
+    await user.click(screen.getByRole("button", { name: /create and link term/i }));
+    await waitFor(() => expect(mockedCreateEncounter).toHaveBeenCalledWith("cap-1", expect.objectContaining({ meaningInContext: "**Makna:**\n1. Harfiah\n2. Kiasan" })));
   });
 });

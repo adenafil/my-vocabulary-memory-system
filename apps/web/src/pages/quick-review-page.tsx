@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { MarkdownText } from "@/components/ui/markdown-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
 import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
@@ -13,6 +14,7 @@ import { createReview } from "@/features/reviews/review-api";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { getTermDetail } from "@/features/terms/term-api";
+import { markdownToPlainText } from "@/lib/markdown";
 import type { Recognition } from "@/types/api";
 
 const ratingOptions: Recognition[] = ["unknown", "familiar", "uncertain", "known"];
@@ -92,7 +94,7 @@ export function QuickReviewPage() {
   const capture = encounter.capture;
   const source = sourceLine(capture);
   const image = capture.imageUrl;
-  const imageAlt = capture.contextText || "Saved screenshot";
+  const imageAlt = markdownToPlainText(capture.contextText ?? "") || "Saved screenshot";
 
   return <main className="mx-auto w-full max-w-[640px] px-4 py-8 md:px-8">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -128,14 +130,14 @@ export function QuickReviewPage() {
 
       <div className="space-y-4 p-5">
         {encounter.surfaceForm && <div className="flex min-w-0 flex-wrap items-center gap-2"><p className="text-lg font-black">“{encounter.surfaceForm}”</p><PronounceButton text={encounter.surfaceForm} label={`Play pronunciation of the form shown “${encounter.surfaceForm}”`} /></div>}
-        {capture.contextText && <div className="flex min-w-0 items-start gap-2"><p className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground">{capture.contextText}</p><PronounceButton text={capture.contextText} label="Play context sentence" className="shrink-0" /></div>}
+        {capture.contextText && <div className="flex min-w-0 items-start gap-2"><MarkdownText value={capture.contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /><PronounceButton text={markdownToPlainText(capture.contextText)} label="Play context sentence" className="shrink-0" /></div>}
 
         {!revealed
           ? <Button variant="secondary" className="w-full" onClick={() => setRevealed(true)}><Eye weight="bold" /> Reveal meaning</Button>
           : <div className="rounded-xl border-2 border-ink bg-sticker-ivory p-4 text-sticker-ink">
             <div className="flex items-center gap-2"><Sparkle weight="fill" /><p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em]">Meaning in this context</p></div>
-            <p className="mt-3 text-sm leading-relaxed">{encounter.meaningInContext || "No contextual meaning was recorded."}</p>
-            {encounter.note?.trim() && <p className="mt-3 border-t-2 border-sticker-ink/20 pt-3 text-sm leading-relaxed text-current/80">{encounter.note}</p>}
+            <MarkdownText value={encounter.meaningInContext} fallback="No contextual meaning was recorded." className="mt-3 text-sm leading-relaxed" />
+            {encounter.note?.trim() && <MarkdownText value={encounter.note} className="mt-3 border-t-2 border-sticker-ink/20 pt-3 text-sm leading-relaxed text-current/80" />}
           </div>}
 
         {revealed

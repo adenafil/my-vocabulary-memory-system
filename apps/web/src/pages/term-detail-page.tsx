@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { MarkdownText } from "@/components/ui/markdown-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -41,7 +42,7 @@ export function TermDetailPage() {
         {value.term.partOfSpeech && <Badge variant="secondary">{value.term.partOfSpeech}</Badge>}
         <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">First {value.firstSeen ? formatDate(value.firstSeen, { dateStyle: "medium" }) : "—"} · Last {value.lastSeen ? formatDate(value.lastSeen, { dateStyle: "medium" }) : "—"}</span>
       </div>
-      {value.term.generalNote && <p className="mt-4 max-w-3xl leading-relaxed text-muted-foreground">{value.term.generalNote}</p>}
+      {value.term.generalNote && <MarkdownText value={value.term.generalNote} className="mt-4 max-w-3xl leading-relaxed text-muted-foreground" />}
       <div className="mt-5 rounded-xl border-2 border-ink bg-sticker-purple/15 p-3">
         {value.recognitionSequence.length ? <RecognitionTrail sequence={value.recognitionSequence} /> : <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">No encounters linked yet — this journey starts when the term meets a moment.</p>}
       </div>
@@ -78,10 +79,10 @@ export function TermDetailPage() {
                 <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{formatDate(encounter.createdAt, { dateStyle: "medium" })}</span>
               </div>
               {encounter.surfaceForm && <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2"><p className="min-w-0 break-words text-lg font-black">“{encounter.surfaceForm}”</p><PronounceButton text={encounter.surfaceForm} /></div>}
-              <p className="mt-2 text-sm leading-relaxed">{encounter.meaningInContext || "No contextual meaning added."}</p>
-              {encounter.capture.contextText && <p className="mt-3 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground">{encounter.capture.contextText}</p>}
+              <MarkdownText value={encounter.meaningInContext} fallback="No contextual meaning added." className="mt-2 text-sm leading-relaxed" />
+              {encounter.capture.contextText && <MarkdownText value={encounter.capture.contextText} className="mt-3 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" />}
               <p className="mt-3 truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{[encounter.capture.sourceType, encounter.capture.sourceTitle, encounter.capture.sourceDetail].filter(Boolean).join(" · ") || "No source recorded"}</p>
-              {encounter.note && <p className="mt-2 text-sm text-muted-foreground">Note: {encounter.note}</p>}
+              {encounter.note && <div className="mt-3"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Encounter note</p><MarkdownText value={encounter.note} className="mt-1 text-sm text-muted-foreground" /></div>}
               <Button asChild variant="secondary" size="sm" className="mt-4"><Link to={`/captures/${encounter.capture.id}`}>Open capture <ArrowRight weight="bold" /></Link></Button>
             </div>
           </article>
@@ -98,7 +99,7 @@ export function TermDetailPage() {
               <RecognitionBadge value={review.recognition} />
               <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{formatDate(review.createdAt, { dateStyle: "medium", timeStyle: "short" })}</span>
               {review.encounter && <span className="truncate text-sm text-muted-foreground">on “{review.encounter.surfaceForm || "this moment"}”</span>}
-              {review.note && <p className="w-full text-sm leading-relaxed">{review.note}</p>}
+              {review.note && <MarkdownText value={review.note} className="w-full text-sm leading-relaxed" />}
             </div>)}</div>}
     </section>
   </main>;

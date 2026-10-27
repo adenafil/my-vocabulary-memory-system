@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { MarkdownText } from "@/components/ui/markdown-text";
+import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { IconSticker, Sticker } from "@/components/ui/sticker";
@@ -15,6 +16,7 @@ import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { createReview, createReviewSeed, getReviewProgress, nextReviewCandidate } from "@/features/reviews/review-api";
+import { markdownToPlainText } from "@/lib/markdown";
 import { emptyToNull, formatDate } from "@/lib/utils";
 import type { Recognition, ReviewNextResponse, ReviewRecognitionFilter, ReviewUnavailableReason } from "@/types/api";
 
@@ -151,7 +153,7 @@ export function ReviewPage() {
 
   const isSavingCurrent = save.isPending && save.variables?.termId === item?.term.id;
   const imageUrl = item?.encounter.capture.imageUrl ?? null;
-  const imageAlt = item?.encounter.capture.contextText || "Saved screenshot";
+  const imageAlt = markdownToPlainText(item?.encounter.capture.contextText ?? "") || "Saved screenshot";
 
   const changeFilters = (next: ReviewRecognitionFilter[]) => {
     advanceReview(item?.term.id);
@@ -202,13 +204,13 @@ export function ReviewPage() {
                 </div> : <div className="grid aspect-[16/10] place-items-center bg-muted text-muted-foreground">No image</div>}
               <div className="space-y-4 p-5">
                 {item.encounter.surfaceForm && <div className="flex min-w-0 flex-wrap items-center gap-2"><p className="min-w-0 break-words text-lg font-black">“{item.encounter.surfaceForm}”</p><PronounceButton text={item.encounter.surfaceForm} /></div>}
-                {item.encounter.capture.contextText && <div className="flex min-w-0 items-start gap-2"><p className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground">{item.encounter.capture.contextText}</p><PronounceButton text={item.encounter.capture.contextText} label="Play context sentence" className="shrink-0" /></div>}
+                {item.encounter.capture.contextText && <div className="flex min-w-0 items-start gap-2"><MarkdownText value={item.encounter.capture.contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /><PronounceButton text={markdownToPlainText(item.encounter.capture.contextText)} label="Play context sentence" className="shrink-0" /></div>}
                 {revealed
-                  ? <div className="space-y-3 rounded-xl border-2 border-ink bg-sticker-ivory p-4 text-sticker-ink"><div><Sticker tone="purple">Meaning in this context</Sticker><p className="mt-3 text-sm leading-relaxed">{item.encounter.meaningInContext || "No contextual meaning was recorded."}</p></div>{item.encounter.note?.trim() && <div className="border-t-2 border-sticker-ink/20 pt-3"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-current/70">Encounter note</p><p className="mt-1 text-sm leading-relaxed text-current/80">{item.encounter.note}</p></div>}<p className="font-mono text-[10px] uppercase tracking-wider text-current/60">First encountered {formatDate(item.encounter.createdAt, { dateStyle: "medium" })}</p></div>
+                  ? <div className="space-y-3 rounded-xl border-2 border-ink bg-sticker-ivory p-4 text-sticker-ink"><div><Sticker tone="purple">Meaning in this context</Sticker><MarkdownText value={item.encounter.meaningInContext} fallback="No contextual meaning was recorded." className="mt-3 text-sm leading-relaxed" /></div>{item.encounter.note?.trim() && <div className="border-t-2 border-sticker-ink/20 pt-3"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-current/70">Encounter note</p><MarkdownText value={item.encounter.note} className="mt-1 text-sm leading-relaxed text-current/80" /></div>}<p className="font-mono text-[10px] uppercase tracking-wider text-current/60">First encountered {formatDate(item.encounter.createdAt, { dateStyle: "medium" })}</p></div>
                   : <Button variant="secondary" className="w-full sm:w-auto" onClick={() => setRevealed(true)}><Eye /> Reveal answer</Button>}
                 <div className="space-y-2">
                   <Label htmlFor="review-note">Your review note (optional)</Label>
-                  <Input id="review-note" placeholder="Still shaky, mix it up with…" value={note} onChange={event => setNote(event.target.value)} />
+                  <MarkdownTextarea id="review-note" rows={3} placeholder="Still shaky, mix it up with…" value={note} previewValue={note} onChange={event => setNote(event.target.value)} />
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{ratingOptions.map(value => <Button key={value} variant={value === "unknown" ? "destructive" : value === "familiar" ? "cyan" : value === "uncertain" ? "default" : "lime"} disabled={isSavingCurrent} onClick={() => save.mutate({ termId: item.term.id, encounterId: item.encounter.id, recognition: value })}>{value}</Button>)}</div>
                 {isSavingCurrent && <p role="status" className="text-sm text-muted-foreground">Saving review…</p>}

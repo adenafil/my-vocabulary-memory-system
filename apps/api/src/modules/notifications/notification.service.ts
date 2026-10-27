@@ -1,5 +1,6 @@
 import { AppError } from "../../http/errors";
 import { APP_UTC_OFFSET_MS, DAY_MS, startOfAppDay, toAppDateString } from "../../lib/app-day";
+import { markdownToPlainText } from "../../lib/markdown";
 import type { PreferenceRepository } from "../preferences/preference.repository";
 import type { ReviewUnavailableReason, ReviewService } from "../reviews/review.service";
 import type {
@@ -144,7 +145,7 @@ function sourceOf(candidate: ReviewCandidate): string | null {
 
 function contextOf(candidate: ReviewCandidate): string | null {
   const capture = candidate.encounter.capture;
-  const context = capture.contextText?.trim();
+  const context = markdownToPlainText(capture.contextText?.trim() || "");
   if (context) return context;
   return capture.kind === "text" ? capture.textContent?.trim() || null : null;
 }
@@ -183,7 +184,7 @@ export function buildReviewCardPayload(input: {
     BODY_MAX,
   );
   const meaning = truncate(
-    candidate.encounter.meaningInContext?.trim() || "No contextual meaning was recorded.",
+    markdownToPlainText(candidate.encounter.meaningInContext?.trim() || "") || "No contextual meaning was recorded.",
     MEANING_MAX,
   );
   return {

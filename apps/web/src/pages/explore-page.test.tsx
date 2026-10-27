@@ -55,20 +55,27 @@ describe("explore page", () => {
     mockedList.mockResolvedValue({ nextCursor: null, captures: [{
       id: "capture-1", status: "curated", kind: "text", textContent: "The article says they shelled out for it.",
       originalFilename: null, mimeType: null, byteSize: null, width: null, height: null,
-      contextText: "A sentence from an article", translation: "Mereka membayar untuk itu.", personalNote: "Interesting phrase",
+      contextText: "A **sentence** from an\narticle", translation: "Mereka *membayar* untuk itu.", personalNote: "Interesting **phrase**",
        sourceType: "Article", sourceTitle: "A story", sourceDetail: "Chapter 2", sourceUrl: null, encounteredAt: null,
       uploadedAt: "2026-09-19T12:00:00.000Z", curatedAt: null, updatedAt: "2026-09-19T12:00:00.000Z",
       imageUrl: null, captureSessionId: null, sessionName: null,
       sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
-      encounters: [{ id: "enc-1", captureId: "capture-1", termId: "term-1", surfaceForm: "shelled out", meaningInContext: "Pay reluctantly", recognition: "unknown", note: "Remember the nuance", createdAt: "2026-09-19T12:00:00.000Z", updatedAt: "2026-09-19T12:00:00.000Z", term: { id: "term-1", canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: "verb phrase", generalNote: "Usually implies reluctance" } }],
+      encounters: [{ id: "enc-1", captureId: "capture-1", termId: "term-1", surfaceForm: "shelled out", meaningInContext: "Pay **reluctantly**", recognition: "unknown", note: "Remember the\nnuance", createdAt: "2026-09-19T12:00:00.000Z", updatedAt: "2026-09-19T12:00:00.000Z", term: { id: "term-1", canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: "verb phrase", generalNote: "Usually implies *reluctance*" } }],
     }] } as never);
     renderExplore();
 
     expect(await screen.findByText("The article says they shelled out for it.")).toBeInTheDocument();
-    expect(screen.getByText("Pay reluctantly")).toBeInTheDocument();
-    expect(screen.getByText("Note: Remember the nuance")).toBeInTheDocument();
-    expect(screen.getByText("Term note: Usually implies reluctance")).toBeInTheDocument();
-    expect(screen.getByText("Interesting phrase")).toBeInTheDocument();
+    expect(screen.getByText("reluctantly").tagName).toBe("STRONG");
+    expect(screen.getByText("reluctantly").closest("p")).toHaveTextContent("Pay reluctantly");
+    const encounterNote = screen.getByText("Encounter note").nextElementSibling;
+    expect(encounterNote).toHaveTextContent("Remember the nuance");
+    expect(encounterNote?.querySelectorAll("br")).toHaveLength(1);
+    expect(screen.getByText("reluctance").tagName).toBe("EM");
+    expect(screen.getByText("reluctance").closest("p")).toHaveTextContent("Usually implies reluctance");
+    expect(screen.getByText("phrase").tagName).toBe("STRONG");
+    expect(screen.getByText("membayar").tagName).toBe("EM");
+    const markdownContext = screen.getByText("sentence").closest("div");
+    expect(markdownContext?.querySelectorAll("br")).toHaveLength(1);
     expect(screen.getByText(/Article · A story · Chapter 2/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "shell out" })).toHaveAttribute("href", expect.stringContaining("/terms/term-1?from=moments"));
     expect(screen.queryByRole("button", { name: /known|unknown|familiar/i })).not.toBeInTheDocument();
