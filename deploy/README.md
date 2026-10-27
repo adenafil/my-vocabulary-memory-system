@@ -366,6 +366,53 @@ curation.
 To roll back autofilled Context, clear only rows with `context_source = 'ocr'`;
 manual Context is untouched. The exact statement is in the root `README.md`.
 
+## Review OCR suggestions
+
+The background job leaves weak or noisy readings as `suggested` rows instead of
+writing them into Context. The review tool turns that queue into a local page,
+so you can check the screenshot, accept or edit the reading, and move to the
+next capture without opening each capture page.
+
+The tool reads the queue from Postgres and serves the display image through its
+own loopback server. It does not run OCR. Accepting a reading calls the same
+capture service as the capture page, so `context_source` becomes `manual` and
+`ocr_status` becomes `skipped`; dismissing sets `ocr_status` to `dismissed`.
+Every action can be undone for 60 seconds, and the page polls the queue every
+2.5 seconds so work done on another device disappears from the list.
+
+Start it in read-only mode first to check the queue, images, and links:
+
+```sh
+cd /opt/wordkeep
+sudo -u wordkeep /usr/local/bin/bun --env-file=.env \
+  apps/api/scripts/ocr-review.ts --read-only
+```
+
+Start the writable server in the background and keep the log:
+
+```sh
+cd /opt/wordkeep
+sudo -u wordkeep bash -c 'setsid nohup /usr/local/bin/bun --env-file=.env \
+  apps/api/scripts/ocr-review.ts >> /var/log/wordkeep/ocr-review.log 2>&1 &'
+sudo tail -n 3 /var/log/wordkeep/ocr-review.log
+```
+
+The server binds `127.0.0.1:4319` and prints a URL with a random access token.
+Open it through an SSH tunnel from your workstation:
+
+```sh
+ssh -N -L 4319:127.0.0.1:4319 ade
+```
+
+Then open the printed `http://localhost:4319/?t=...` URL. The token changes when
+the server restarts unless you pass `--token` or set `OCR_REVIEW_TOKEN`.
+
+Stop the server when the queue is empty:
+
+```sh
+sudo pkill -f 'apps/api/scripts/ocr-review.ts'
+```
+
 ## Install host files
 
 ```sh
