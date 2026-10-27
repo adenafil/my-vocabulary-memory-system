@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, ArrowRight, CaretDown, Check, CheckCircle, Copy, FloppyDisk, ImageBroken, LinkSimple, MagicWand, NotePencil, Scan, ShareNetwork, Trash, X } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, CaretDown, Check, CheckCircle, Copy, FloppyDisk, ImageBroken, LinkSimple, MagicWand, NotePencil, Scan, ShareNetwork, Trash } from "@phosphor-icons/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { deleteCapture, getCapture, listCaptures, listSessionCaptures, setCaptureSession, uniqueCaptures, updateCapture } from "@/features/captures/capture-api";
 import { buildAiAnalysisPrompt, copyTextToClipboard } from "@/features/captures/ai-prompt";
 import { mergeOcrContext } from "@/features/captures/context-text";
+import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
 import { OcrCropDialog, type OcrApplyMode, type OcrDialogMode } from "@/features/captures/ocr-crop-dialog";
 import { downloadImageFile, fetchCaptureImageFile, fileShareSupport, shareImageFile } from "@/features/captures/share-image";
 import { shareTextContent } from "@/features/captures/share-text";
@@ -36,96 +37,6 @@ type FormValues = z.infer<typeof formSchema>;
 const navStatuses: CaptureStatus[] = ["inbox", "in_progress", "curated", "archived"];
 const sessionNavStatuses = ["all", "inbox", "in_progress", "curated", "archived"] as const;
 type SessionNavStatus = (typeof sessionNavStatuses)[number];
-
-const minZoom = 1;
-const maxZoom = 4;
-
-function ZoomableImage({ src, alt }: { src: string; alt: string }) {
-  const [scale, setScale] = useState(minZoom);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const containerRef = useRef<HTMLDivElement>(null);
-  const imgRef = useRef<HTMLImageElement>(null);
-  const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const pinch = useRef<{ distance: number; scale: number } | null>(null);
-  const pan = useRef<{ x: number; y: number; offset: { x: number; y: number } } | null>(null);
-  const lastTap = useRef(0);
-
-  const clampOffset = (next: { x: number; y: number }, scaleValue: number) => {
-    const container = containerRef.current;
-    const img = imgRef.current;
-    if (!container || !img) return next;
-    const containerWidth = container.offsetWidth || 1;
-    const containerHeight = container.offsetHeight || 1;
-    const imgWidth = img.offsetWidth || containerWidth;
-    const imgHeight = img.offsetHeight || containerHeight;
-    const maxX = Math.max(0, ((imgWidth * scaleValue - containerWidth) / 2) + 24);
-    const maxY = Math.max(0, ((imgHeight * scaleValue - containerHeight) / 2) + 24);
-    return { x: Math.min(maxX, Math.max(-maxX, next.x)), y: Math.min(maxY, Math.max(-maxY, next.y)) };
-  };
-  const applyZoom = (next: number) => {
-    const clamped = Math.min(maxZoom, Math.max(minZoom, next));
-    setScale(clamped);
-    setOffset(current => (clamped === minZoom ? { x: 0, y: 0 } : clampOffset(current, clamped)));
-  };
-
-  const distance = (points: { x: number; y: number }[]) => Math.hypot(points[0]!.x - points[1]!.x, points[0]!.y - points[1]!.y);
-
-  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    event.currentTarget.setPointerCapture(event.pointerId);
-    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    const points = [...pointers.current.values()];
-    pinch.current = null;
-    pan.current = null;
-    if (points.length === 2) pinch.current = { distance: distance(points), scale };
-    else if (points.length === 1 && scale > minZoom) pan.current = { x: event.clientX, y: event.clientY, offset };
-  };
-  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!pointers.current.has(event.pointerId)) return;
-    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    const points = [...pointers.current.values()];
-    if (points.length >= 2 && pinch.current) {
-      const next = Math.min(maxZoom, Math.max(minZoom, pinch.current.scale * (distance(points) / pinch.current.distance)));
-      setScale(next);
-      setOffset(current => (next === minZoom ? { x: 0, y: 0 } : clampOffset(current, next)));
-    } else if (points.length === 1 && pan.current && scale > minZoom) {
-      setOffset(clampOffset({ x: pan.current.offset.x + event.clientX - pan.current.x, y: pan.current.offset.y + event.clientY - pan.current.y }, scale));
-    }
-  };
-  const onPointerEnd = (event: React.PointerEvent<HTMLDivElement>) => {
-    pointers.current.delete(event.pointerId);
-    pinch.current = null;
-    pan.current = null;
-    const points = [...pointers.current.values()];
-    if (points.length >= 2) pinch.current = { distance: distance(points), scale };
-    else if (points.length === 1) pan.current = { x: points[0]!.x, y: points[0]!.y, offset };
-  };
-  const onClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    event.stopPropagation();
-    const now = Date.now();
-    if (now - lastTap.current < 300) {
-      applyZoom(scale > minZoom ? minZoom : 2);
-      lastTap.current = 0;
-      return;
-    }
-    lastTap.current = now;
-  };
-  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "+" || event.key === "=") { event.preventDefault(); applyZoom(scale + 0.5); }
-    else if (event.key === "-" || event.key === "_") { event.preventDefault(); applyZoom(scale - 0.5); }
-    else if (event.key === "0") { event.preventDefault(); applyZoom(minZoom); }
-    else if (event.key.startsWith("Arrow") && scale > minZoom) {
-      event.preventDefault();
-      const step = 40;
-      const delta = event.key === "ArrowLeft" ? { x: step, y: 0 } : event.key === "ArrowRight" ? { x: -step, y: 0 } : event.key === "ArrowUp" ? { x: 0, y: step } : { x: 0, y: -step };
-      setOffset(current => clampOffset({ x: current.x + delta.x, y: current.y + delta.y }, scale));
-    }
-  };
-
-  return <div ref={containerRef} tabIndex={0} role="application" aria-label="Screenshot zoom area. Press plus to zoom in, minus to zoom out, arrow keys to pan, zero to reset." className="relative grid h-full w-full touch-none place-items-center overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onClick={onClick} onKeyDown={onKeyDown}>
-    <img ref={imgRef} src={src} alt={alt} draggable={false} className="max-h-full max-w-full object-contain transition-transform duration-150" style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }} />
-    {scale > minZoom && <button type="button" className="absolute bottom-3 left-1/2 -translate-x-1/2 border-2 border-white/50 bg-ink/80 px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-white hover:bg-ink" onClick={event => { event.stopPropagation(); applyZoom(minZoom); }}>Reset zoom</button>}
-  </div>;
-}
 
 export function CapturePage() {
   const { captureId = "" } = useParams();
@@ -153,29 +64,8 @@ export function CapturePage() {
     });
   };
   const [viewerOpen, setViewerOpen] = useState(false);
-  const viewerRef = useRef<HTMLDivElement>(null);
-  const viewerTriggerRef = useRef<HTMLElement | null>(null);
-  const openViewer = (event: React.MouseEvent<HTMLElement>) => { viewerTriggerRef.current = event.currentTarget; setViewerOpen(true); };
-  useEffect(() => {
-    if (!viewerOpen) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const trigger = viewerTriggerRef.current;
-    const frame = window.requestAnimationFrame(() => viewerRef.current?.focus());
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setViewerOpen(false); };
-    window.addEventListener("keydown", onKeyDown);
-    return () => { document.body.style.overflow = previous; window.removeEventListener("keydown", onKeyDown); window.cancelAnimationFrame(frame); trigger?.focus?.(); };
-  }, [viewerOpen]);
-  const trapViewerTab = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Tab") return;
-    const root = event.currentTarget;
-    const focusables = [...root.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])")].filter(element => !element.hasAttribute("disabled"));
-    if (focusables.length === 0) { event.preventDefault(); return; }
-    const first = focusables[0]!;
-    const last = focusables[focusables.length - 1]!;
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-  };
+  const viewerTrigger = useRef<HTMLElement | null>(null);
+  const openViewer = (trigger: HTMLElement) => { viewerTrigger.current = trigger; setViewerOpen(true); };
   const [promptCopied, setPromptCopied] = useState(false);
   const [ocrOpen, setOcrOpen] = useState(false);
   const [ocrMode, setOcrMode] = useState<OcrDialogMode>("context");
@@ -465,9 +355,9 @@ export function CapturePage() {
   if (captureQuery.isPending) return <main className="grid min-h-[calc(100dvh-80px)] lg:grid-cols-2"><Skeleton className="min-h-[55dvh]" /><div className="space-y-6 p-8"><Skeleton className="h-16 w-3/4" /><Skeleton className="h-32" /><Skeleton className="h-32" /></div></main>;
   if (captureQuery.isError || !capture) return <main className="mx-auto max-w-3xl p-8"><Alert>{captureQuery.error?.message ?? "Capture not found."}</Alert></main>;
 
-  return <main className="grid min-h-[calc(100dvh-80px)] w-full min-w-0 overflow-x-clip lg:grid-cols-[minmax(0,1.03fr)_minmax(0,0.97fr)]">
-    <section className="flex min-w-0 flex-col bg-stage text-white lg:sticky lg:top-[80px] lg:h-[calc(100dvh-80px)] lg:min-h-[55dvh] lg:p-8 xl:p-12">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 lg:px-0 lg:pt-0">
+  return <main className="block min-h-[calc(100dvh-80px)] w-full min-w-0 overflow-x-clip lg:grid lg:grid-cols-[minmax(0,1.03fr)_minmax(0,0.97fr)]">
+    <section className="sticky top-[var(--header-offset)] z-10 flex max-h-[clamp(240px,60dvh,560px)] min-w-0 flex-col bg-stage text-white transition-[top] duration-200 ease-out before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-stage before:content-[''] lg:sticky lg:top-[80px] lg:z-auto lg:h-[calc(100dvh-80px)] lg:max-h-none lg:min-h-[55dvh] lg:p-8 lg:before:hidden xl:p-12">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 pt-4 lg:px-0 lg:pt-0">
         <Button type="button" variant="ghost" className="w-fit border-white/35 text-white hover:bg-white/10" onClick={goBack}><ArrowLeft weight="bold" /> Back</Button>
         {navEnabled && navIndex >= 0 && <div className="flex items-center gap-2">
           <Button variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" disabled={navIndex <= 0} onClick={() => go(-1)} aria-label="Previous capture"><ArrowLeft weight="bold" /></Button>
@@ -476,7 +366,7 @@ export function CapturePage() {
         </div>}
       </div>
       {capture.kind === "text"
-        ? <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-4 py-4 lg:px-0 lg:py-6">
+        ? <div className="grid min-h-0 flex-auto place-items-center overflow-y-auto px-4 py-4 lg:px-0 lg:py-6">
           <figure className="flex max-h-full w-full flex-col overflow-hidden rounded-2xl border-2 border-sticker-ink bg-sticker-ivory p-6 text-sticker-ink shadow-hard-lg md:p-8">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
               <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-current/60">Text capture</p>
@@ -487,13 +377,15 @@ export function CapturePage() {
             </div>
           </figure>
         </div>
-        : <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 py-4 lg:py-6">
+        : <div className="grid min-h-0 flex-auto place-items-center px-4 py-4 lg:px-0 lg:py-6">
           {capture.imageUrl
-            ? <button type="button" className="grid w-full place-items-center cursor-zoom-in lg:w-auto" aria-label="Enlarge screenshot" onClick={openViewer}><img src={capture.imageUrl} alt="Screenshot being curated" className="max-h-[55dvh] w-full border-2 border-white/30 object-contain shadow-[10px_10px_0_rgba(255,255,255,0.08)] lg:max-h-full lg:w-auto lg:max-w-full" /></button>
+            ? <button type="button" className="flex max-h-full min-h-0 w-full cursor-zoom-in flex-col items-center justify-center gap-3" aria-label="Enlarge screenshot" onClick={event => openViewer(event.currentTarget)}>
+              <img src={capture.imageUrl} alt="Screenshot being curated" className="min-h-0 max-h-full max-w-full border-2 border-white/30 object-contain shadow-[6px_6px_0_rgba(255,255,255,0.08)] lg:shadow-[10px_10px_0_rgba(255,255,255,0.08)]" />
+              <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-white/60 lg:hidden">Tap image to enlarge</span>
+            </button>
             : <ImageBroken size={52} className="text-white/55" />}
-          {capture.imageUrl && <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60 lg:hidden">Tap image to enlarge</p>}
         </div>}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 lg:px-0">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 pb-4 lg:px-0">
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={() => void copyAiPrompt()} aria-live="polite">{promptCopied ? <><Check weight="bold" /> Copied</> : <><Copy weight="bold" /> Copy AI prompt</>}</Button>
           {capture.kind === "image" && capture.imageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={openOcrPrompt}><Scan weight="bold" /> Copy AI prompt + OCR</Button>}
@@ -504,7 +396,7 @@ export function CapturePage() {
           ? <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60">{capture.kind === "text" ? "Share the text to your AI chat — the prompt is included" : "Share the image for visual analysis, or use the OCR prompt without it"}</p>
           : null}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/25 px-4 py-4 font-mono text-[10px] uppercase tracking-[0.12em] text-white/70 lg:px-0 lg:pt-4"><span>{formatDate(capture.uploadedAt, { dateStyle: "medium", timeStyle: "short" })}</span><span>{form.formState.isDirty ? "Unsaved changes" : "All changes saved"}</span></div>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-white/25 px-4 py-4 font-mono text-[10px] uppercase tracking-[0.12em] text-white/70 lg:px-0 lg:pt-4"><span>{formatDate(capture.uploadedAt, { dateStyle: "medium", timeStyle: "short" })}</span><span>{form.formState.isDirty ? "Unsaved changes" : "All changes saved"}</span></div>
     </section>
     <section className={`min-w-0 px-5 pt-5 md:px-9 md:pt-9 xl:px-14 xl:pt-14 ${showSaveBar ? "pb-44 md:pb-36" : "pb-5 md:pb-9 xl:pb-14"}`}>
       <header className="flex min-w-0 flex-col gap-6 border-b-2 border-ink pb-8 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><h1 className="mt-4 text-[clamp(2.5rem,5vw,4.6rem)] font-black leading-[0.92] tracking-[-0.04em]">What happened here?</h1></div><div className="min-w-40"><HelpLabel label="capture status" help="Where this capture sits in your workflow: inbox, in progress, curated, or archived. Editing an inbox capture — fields, Session, or linked terms — moves it to in progress automatically.">Status</HelpLabel><Select value={capture.status} onValueChange={value => statusMutation.mutate(value as CaptureStatus)} disabled={statusMutation.isPending}><SelectTrigger className="mt-2"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="inbox">Inbox</SelectItem><SelectItem value="in_progress">In progress</SelectItem><SelectItem value="curated">Curated</SelectItem><SelectItem value="archived">Archived</SelectItem></SelectContent></Select>{capture.status !== "curated" && <Button type="button" className="mt-3 w-full" disabled={mutation.isPending} onClick={handleMarkCurated}><CheckCircle weight="bold" /> Mark curated</Button>}{saveErrorMessage !== null && capture.status !== "curated" && !formOpen && <p className="mt-2 text-sm font-semibold text-destructive">{saveErrorMessage}</p>}</div></header>
@@ -559,10 +451,7 @@ export function CapturePage() {
       {showSaveBar && <div className="fixed left-3 right-3 bottom-[calc(92px_+_env(safe-area-inset-bottom))] z-20 flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-card px-3 py-2 shadow-hard-lg md:bottom-[calc(16px_+_env(safe-area-inset-bottom))] lg:bottom-5 lg:left-[calc(50.75%+2.25rem)] lg:right-9 xl:left-[calc(50.75%+3.5rem)] xl:right-14"><span role="status" className="min-w-0 truncate font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{detailsSavePending ? "Saving…" : detailsSaveError !== null ? "Save failed — try again" : "Draft has unsaved changes"}</span><Button size="sm" className="shrink-0" disabled={mutation.isPending} onClick={handleSave}><FloppyDisk /> Save details</Button></div>}
     </section>
     <AlertDialog open={blocker.state === "blocked"}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Leave with unsaved changes?</AlertDialogTitle><AlertDialogDescription>Your edits to this capture have not been saved. Leaving now will discard them.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel onClick={() => blocker.reset?.()}>Keep editing</AlertDialogCancel><AlertDialogAction onClick={() => blocker.proceed?.()}>Discard and leave</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
-    {viewerOpen && capture.kind === "image" && capture.imageUrl && <div ref={viewerRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Screenshot viewer" className="fixed inset-0 z-[60] flex flex-col bg-ink/95 p-3 focus:outline-none" onClick={() => setViewerOpen(false)} onKeyDown={trapViewerTab}>
-      <div className="flex items-center justify-between gap-3 pb-2"><p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60">Pinch or + to zoom · arrows pan · 0 resets</p><Button type="button" variant="ghost" size="icon" aria-label="Close screenshot viewer" className="border-white/40 text-white hover:bg-white/10" onClick={() => setViewerOpen(false)}><X weight="bold" /></Button></div>
-      <div className="grid min-h-0 flex-1 place-items-center overflow-hidden"><ZoomableImage src={capture.imageUrl} alt="Screenshot enlarged" /></div>
-    </div>}
+    {viewerOpen && capture.kind === "image" && capture.imageUrl && <ImageZoomViewer src={capture.imageUrl} alt="Screenshot enlarged" returnFocus={viewerTrigger.current} onClose={() => setViewerOpen(false)} />}
     {capture.kind === "image" && capture.imageUrl && (
       <OcrCropDialog
         open={ocrOpen}

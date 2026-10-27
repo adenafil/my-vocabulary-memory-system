@@ -244,11 +244,12 @@ describe("capture page session navigation", () => {
     expect(screen.getByText("Tap image to enlarge")).toBeInTheDocument();
 
     await user.click(enlarge);
-    expect(screen.getByRole("dialog", { name: "Screenshot viewer" })).toBeInTheDocument();
+    const viewer = screen.getByRole("dialog", { name: "Image detail viewer" });
+    expect(viewer.parentElement).toBe(document.body);
     expect(screen.getByAltText("Screenshot enlarged")).toHaveAttribute("src", "https://cdn.example/cap-inbox-2-display.webp");
 
-    await user.click(screen.getByRole("button", { name: "Close screenshot viewer" }));
-    expect(screen.queryByRole("dialog", { name: "Screenshot viewer" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close image viewer" }));
+    expect(screen.queryByRole("dialog", { name: "Image detail viewer" })).not.toBeInTheDocument();
   });
 
   test("suspends arrow-key navigation while the viewer is open", async () => {
@@ -258,12 +259,12 @@ describe("capture page session navigation", () => {
 
     await screen.findByLabelText("Next capture");
     await user.click(await screen.findByRole("button", { name: "Enlarge screenshot" }));
-    expect(screen.getByRole("dialog", { name: "Screenshot viewer" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Image detail viewer" })).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: "ArrowRight" });
     expect(mockNavigate).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Close screenshot viewer" }));
+    await user.click(screen.getByRole("button", { name: "Close image viewer" }));
     fireEvent.keyDown(window, { key: "ArrowRight" });
     await waitFor(() => {
       expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox");
@@ -278,27 +279,76 @@ describe("capture page session navigation", () => {
     const enlarge = await screen.findByRole("button", { name: "Enlarge screenshot" });
     await user.click(enlarge);
 
-    const viewer = screen.getByRole("dialog", { name: "Screenshot viewer" });
-    await waitFor(() => expect(document.activeElement).toBe(viewer));
+    const closeButton = screen.getByRole("button", { name: "Close image viewer" });
+    await waitFor(() => expect(document.activeElement).toBe(closeButton));
 
-    await user.click(screen.getByRole("button", { name: "Close screenshot viewer" }));
+    await user.click(closeButton);
     await waitFor(() => expect(document.activeElement).toBe(enlarge));
   });
 
-  test("supports keyboard zoom with a visible reset", async () => {
+  test("zooms in and out with the visible controls and keyboard", async () => {
     setupMocks();
     const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2");
 
     await user.click(await screen.findByRole("button", { name: "Enlarge screenshot" }));
-    const zoomArea = screen.getByRole("application", { name: /screenshot zoom area/i });
-    expect(screen.queryByRole("button", { name: "Reset zoom" })).not.toBeInTheDocument();
+    expect(screen.getByText("100%")).toBeInTheDocument();
 
-    fireEvent.keyDown(zoomArea, { key: "+" });
-    expect(await screen.findByRole("button", { name: "Reset zoom" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(screen.getByText("150%")).toBeInTheDocument();
 
-    fireEvent.keyDown(zoomArea, { key: "0" });
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Reset zoom" })).not.toBeInTheDocument());
+    fireEvent.keyDown(window, { key: "+" });
+    expect(screen.getByText("200%")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Zoom out" }));
+    expect(screen.getByText("150%")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Reset zoom" }));
+    expect(screen.getByText("100%")).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Image detail viewer" })).not.toBeInTheDocument();
+  });
+
+  test("keeps the viewer open for image clicks and zooms on double click", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await user.click(await screen.findByRole("button", { name: "Enlarge screenshot" }));
+    const image = screen.getByAltText("Screenshot enlarged");
+
+    fireEvent.click(image);
+    expect(screen.getByRole("dialog", { name: "Image detail viewer" })).toBeInTheDocument();
+    expect(screen.getByText("100%")).toBeInTheDocument();
+
+    fireEvent.click(image);
+    expect(screen.getByText("200%")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Image detail viewer" })).toBeInTheDocument();
+  });
+
+  test("closes the viewer when the backdrop is clicked", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await user.click(await screen.findByRole("button", { name: "Enlarge screenshot" }));
+    fireEvent.click(screen.getByRole("application", { name: /image zoom area/i }));
+
+    expect(screen.queryByRole("dialog", { name: "Image detail viewer" })).not.toBeInTheDocument();
+  });
+
+  test("returns focus to the opener even when the tap did not focus it", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const enlarge = await screen.findByRole("button", { name: "Enlarge screenshot" });
+    fireEvent.click(enlarge);
+    expect(document.activeElement).not.toBe(enlarge);
+
+    await user.click(screen.getByRole("button", { name: "Close image viewer" }));
+    await waitFor(() => expect(document.activeElement).toBe(enlarge));
   });
 
   test("copies an AI analysis prompt with source and context", async () => {

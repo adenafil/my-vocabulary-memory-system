@@ -85,6 +85,7 @@ export function ExplorePage() {
   const restoringTarget = useRef<{ key: string; captureId: string } | null>(null);
   const [activeId, setActiveId] = useState("");
   const [viewerCapture, setViewerCapture] = useState<{ src: string; alt: string } | null>(null);
+  const viewerTrigger = useRef<HTMLButtonElement | null>(null);
   const stateKey = positionKey(sort, stableSeed || "ordered");
 
   useEffect(() => {
@@ -209,7 +210,7 @@ export function ExplorePage() {
         {captures.map((capture, index) => <article key={capture.id} id={`moment-${capture.id}`} data-capture-id={capture.id} aria-label={`Moment ${index + 1}`} className="relative flex h-full min-h-0 snap-start snap-always flex-col overflow-hidden bg-card [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:grid-cols-[minmax(0,1.1fr)_minmax(280px,0.9fr)] lg:grid-rows-1">
             <div className="grid min-h-0 place-items-center overflow-hidden border-b-2 border-ink bg-muted lg:border-b-0 lg:border-r-2">
-              {capture.kind === "text" ? <div data-moment-scroll-area tabIndex={0} aria-label="Capture text" className="max-h-full overflow-y-auto p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-8"><Sticker tone="cyan"><TextAlignLeft weight="bold" /> Text capture</Sticker><blockquote className="mt-4 max-w-prose whitespace-pre-wrap break-words text-lg font-medium leading-relaxed sm:text-2xl">{capture.textContent}</blockquote></div> : capture.imageUrl ? <button type="button" aria-label="Open image viewer" className="grid h-full min-h-0 w-full cursor-zoom-in place-items-center bg-muted p-0" onClick={() => setViewerCapture({ src: capture.imageUrl!, alt: markdownToPlainText(capture.contextText ?? "") || capture.originalFilename || "Saved screenshot" })}><img src={capture.imageUrl} alt={markdownToPlainText(capture.contextText ?? "") || capture.originalFilename || "Saved screenshot context"} loading={index < 2 ? "eager" : "lazy"} className="h-full w-full object-contain drop-shadow-[0_1px_6px_rgb(0_0_0/0.25)]" /></button> : <div className="flex items-center gap-2 text-sm text-muted-foreground"><ImageSquare size={32} /> Image unavailable</div>}
+              {capture.kind === "text" ? <div data-moment-scroll-area tabIndex={0} aria-label="Capture text" className="max-h-full overflow-y-auto p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-8"><Sticker tone="cyan"><TextAlignLeft weight="bold" /> Text capture</Sticker><blockquote className="mt-4 max-w-prose whitespace-pre-wrap break-words text-lg font-medium leading-relaxed sm:text-2xl">{capture.textContent}</blockquote></div> : capture.imageUrl ? <button type="button" aria-label="Open image viewer" className="grid h-full min-h-0 w-full cursor-zoom-in place-items-center bg-muted p-0" onClick={event => { viewerTrigger.current = event.currentTarget; setViewerCapture({ src: capture.imageUrl!, alt: markdownToPlainText(capture.contextText ?? "") || capture.originalFilename || "Saved screenshot" }); }}><img src={capture.imageUrl} alt={markdownToPlainText(capture.contextText ?? "") || capture.originalFilename || "Saved screenshot context"} loading={index < 2 ? "eager" : "lazy"} className="h-full w-full object-contain drop-shadow-[0_1px_6px_rgb(0_0_0/0.25)]" /></button> : <div className="flex items-center gap-2 text-sm text-muted-foreground"><ImageSquare size={32} /> Image unavailable</div>}
             </div>
             <div className="flex min-h-0 flex-col overflow-hidden">
               <div data-moment-scroll-area tabIndex={0} aria-label={`Capture details, ${capture.encounters.length} linked terms`} className="min-h-0 flex-1 overflow-y-auto p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -233,6 +234,6 @@ export function ExplorePage() {
     {feed.isFetchNextPageError && <div className="shrink-0 border-t-2 border-ink bg-background px-4 py-3"><Alert>{feed.error.message}<Button variant="secondary" size="sm" className="ml-3" onClick={() => void feed.fetchNextPage()}>Retry</Button></Alert></div>}
     {captures.length > 0 && feed.isRefetchError && !feed.isFetchNextPageError && <div className="shrink-0 border-t-2 border-ink bg-background px-4 py-3"><Alert>{feed.error.message}<Button variant="secondary" size="sm" className="ml-3" onClick={() => void feed.refetch()}>Retry</Button></Alert></div>}
     {feed.hasNextPage && feed.isFetchingNextPage && <p className="sr-only" role="status">Loading more captures…</p>}
-    {viewerCapture && <ImageZoomViewer src={viewerCapture.src} alt={viewerCapture.alt} onClose={() => setViewerCapture(null)} />}
+    {viewerCapture && <ImageZoomViewer src={viewerCapture.src} alt={viewerCapture.alt} returnFocus={viewerTrigger.current} onClose={() => setViewerCapture(null)} />}
   </main>;
 }

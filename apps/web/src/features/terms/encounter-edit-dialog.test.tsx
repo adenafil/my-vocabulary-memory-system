@@ -77,6 +77,35 @@ describe("encounter edit dialog", () => {
     await waitFor(() => expect(mockedUpdateEncounter).toHaveBeenCalledWith("encounter-1", expect.objectContaining({ termId: "term-bail" })));
   });
 
+  test("keeps the heading, close control, and save actions outside the scrolling body", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: /edit baik/i }));
+
+    const scrollArea = screen.getByTestId("encounter-edit-scroll");
+    expect(scrollArea).toHaveClass("overflow-y-auto", "min-h-0");
+    expect(scrollArea).toContainElement(screen.getByLabelText("Form shown"));
+    expect(scrollArea).toContainElement(screen.getByLabelText("Meaning in this context"));
+    expect(scrollArea).not.toContainElement(screen.getByRole("heading", { name: "Edit encounter" }));
+    expect(scrollArea).not.toContainElement(screen.getByRole("button", { name: "Close" }));
+    expect(scrollArea).not.toContainElement(screen.getByRole("button", { name: /save changes/i }));
+  });
+
+  test("keeps a save failure visible outside the scrolling body", async () => {
+    mockedUpdateEncounter.mockRejectedValue(new Error("Network error"));
+    const user = userEvent.setup();
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: /edit baik/i }));
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Network error");
+    expect(screen.getByTestId("encounter-edit-scroll")).not.toContainElement(alert);
+    expect(alert.parentElement).toContainElement(screen.getByRole("button", { name: /save changes/i }));
+  });
+
   test("keeps the full term name and move control for long selected terms", async () => {
     const longTerm = { id: "term-long", canonicalForm: "bust balls (variasi ejaan: bust someone's balls)", normalizedForm: "bust balls (variasi ejaan: bust someone's balls)", partOfSpeech: "noun", generalNote: null };
     mockedSearchTerms.mockResolvedValue({ terms: [longTerm] });

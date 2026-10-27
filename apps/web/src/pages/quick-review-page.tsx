@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, Eye, EyeSlash, MagnifyingGlassPlus, Sparkle } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
@@ -35,6 +35,7 @@ export function QuickReviewPage() {
   const queryClient = useQueryClient();
   const [revealed, setRevealed] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
+  const viewerTrigger = useRef<HTMLButtonElement | null>(null);
 
   const termQuery = useQuery({
     queryKey: ["term-detail", termId],
@@ -122,7 +123,7 @@ export function QuickReviewPage() {
           <blockquote className="max-h-64 overflow-y-auto whitespace-pre-wrap p-5 pt-3 text-sm leading-relaxed md:text-base">{capture.textContent}</blockquote>
         </div>
         : image ? <div className="border-b-2 border-ink bg-muted">
-          <button type="button" aria-label="Open image viewer" className="group relative grid w-full cursor-zoom-in place-items-center overflow-hidden bg-muted" onClick={() => setViewerOpen(true)}>
+          <button type="button" aria-label="Open image viewer" className="group relative grid w-full cursor-zoom-in place-items-center overflow-hidden bg-muted" onClick={event => { viewerTrigger.current = event.currentTarget; setViewerOpen(true); }}>
             <img src={image} alt={imageAlt} className="max-h-72 w-full object-contain" />
             <Sticker tone="yellow" className="pointer-events-none absolute right-3 top-3 transition-opacity opacity-0 max-sm:opacity-100 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100"><MagnifyingGlassPlus size={14} weight="bold" /> Tap to zoom</Sticker>
           </button>
@@ -162,6 +163,6 @@ export function QuickReviewPage() {
         </div>
       </div>
     </article>
-    {viewerOpen && image && <ImageZoomViewer src={image} alt={imageAlt} onClose={() => setViewerOpen(false)} />}
+    {viewerOpen && image && <ImageZoomViewer src={image} alt={imageAlt} returnFocus={viewerTrigger.current} onClose={() => setViewerOpen(false)} />}
   </main>;
 }

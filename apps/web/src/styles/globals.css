@@ -82,6 +82,8 @@
   /* Shape + type tokens shared by both registers */
   --type-heading: "IBM Plex Mono", "Cascadia Mono", monospace;
   --type-display: var(--type-heading);
+  /* Sticky capture stage clears the shell header while the chrome is visible. */
+  --header-offset: calc(57px + env(safe-area-inset-top));
   --line-width: 1px;
   --radius-control: 2px;
   --radius-frame: 3px;
@@ -94,6 +96,10 @@
   --progress-track: var(--border);
   --progress-fill: var(--primary);
   --rainbow: linear-gradient(90deg, var(--primary) 0 22%, var(--ring) 22% 44%, var(--border) 44% 100%);
+}
+
+@media (min-width: 768px) {
+  :root { --header-offset: calc(65px + env(safe-area-inset-top)); }
 }
 
 .dark {
@@ -933,6 +939,15 @@ button:disabled { cursor: not-allowed; }
  */
 .app-header:has(:focus-visible),
 .app-header:has([data-state="open"]) { transform: translateY(0); }
+
+/*
+ * The capture stage sticks below the header while the chrome is on screen.
+ * When the chrome tucks away it takes the safe-area inset instead, but keeps
+ * the full offset if focus or an open popover pins the header back.
+ */
+[data-chrome-hidden="true"]:not(:has(.app-header :focus-visible)):not(:has(.app-header [data-state="open"])) {
+  --header-offset: env(safe-area-inset-top);
+}
 
 /*
  * The mobile workspace pill leaves in the opposite direction, so the reading

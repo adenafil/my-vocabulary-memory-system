@@ -209,7 +209,7 @@ describe("explore page", () => {
     await userEvent.keyboard("{Enter}");
     const dialog = screen.getByRole("dialog", { name: "Image detail viewer" });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close image viewer" })));
-    const zoomArea = screen.getByLabelText("Image zoom area; use arrow keys to pan");
+    const zoomArea = screen.getByRole("application", { name: /image zoom area/i });
     zoomArea.focus();
     fireEvent.keyDown(zoomArea, { key: "Tab" });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Zoom out" }));
@@ -233,15 +233,15 @@ describe("explore page", () => {
     fireEvent.click(await screen.findByRole("button", { name: /open image viewer/i }));
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
-    const area = screen.getByLabelText("Image zoom area; use arrow keys to pan");
+    const area = screen.getByRole("application", { name: /image zoom area/i });
     area.setPointerCapture = vi.fn();
     const image = screen.getByRole("img", { name: "Saved screenshot" });
     fireEvent.pointerDown(area, { pointerId: 1, clientX: 10, clientY: 10 });
     fireEvent.pointerDown(area, { pointerId: 2, clientX: 100, clientY: 10 });
-    fireEvent.touchEnd(image, { touches: [{ identifier: 2 }], changedTouches: [{ identifier: 1 }] });
     fireEvent.pointerUp(area, { pointerId: 1 });
-    fireEvent.touchEnd(image, { touches: [], changedTouches: [{ identifier: 2 }] });
     fireEvent.pointerUp(area, { pointerId: 2 });
+    fireEvent.click(image);
+    fireEvent.click(image);
     expect(screen.getByText("200%")).toBeInTheDocument();
   });
 
@@ -252,9 +252,9 @@ describe("explore page", () => {
     const image = screen.getByRole("img", { name: "Saved screenshot" });
     let now = 1000;
     vi.spyOn(Date, "now").mockImplementation(() => now);
-    fireEvent.touchEnd(image, { touches: [], changedTouches: [{ identifier: 1 }] });
+    fireEvent.click(image);
     now = 1200;
-    fireEvent.touchEnd(image, { touches: [], changedTouches: [{ identifier: 1 }] });
+    fireEvent.click(image);
     expect(screen.getByText("200%")).toBeInTheDocument();
   });
 
@@ -262,7 +262,7 @@ describe("explore page", () => {
     mockedList.mockResolvedValue({ nextCursor: null, captures: [{ id: "capture-image", kind: "image", imageUrl: "https://cdn.example/image.webp", textContent: null, encounters: [], uploadedAt: "2026-09-19T12:00:00Z" }] } as never);
     renderExplore();
     fireEvent.click(await screen.findByRole("button", { name: /open image viewer/i }));
-    const area = screen.getByLabelText("Image zoom area; use arrow keys to pan");
+    const area = screen.getByRole("application", { name: /image zoom area/i });
     const image = screen.getByRole("img", { name: "Saved screenshot" });
     area.setPointerCapture = vi.fn();
     Object.defineProperty(area, "offsetWidth", { configurable: true, value: 200 });
@@ -283,7 +283,7 @@ describe("explore page", () => {
     mockedList.mockResolvedValue({ nextCursor: null, captures: [{ id: "capture-image", kind: "image", imageUrl: "https://cdn.example/image.webp", textContent: null, encounters: [], uploadedAt: "2026-09-19T12:00:00Z" }] } as never);
     renderExplore();
     fireEvent.click(await screen.findByRole("button", { name: /open image viewer/i }));
-    const area = screen.getByLabelText("Image zoom area; use arrow keys to pan");
+    const area = screen.getByRole("application", { name: /image zoom area/i });
     const image = screen.getByRole("img", { name: "Saved screenshot" });
     area.setPointerCapture = vi.fn();
     Object.defineProperty(area, "offsetWidth", { configurable: true, value: 200 });
@@ -307,7 +307,7 @@ describe("explore page", () => {
     fireEvent.click(await screen.findByRole("button", { name: /open image viewer/i }));
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
-    const area = screen.getByLabelText("Image zoom area; use arrow keys to pan");
+    const area = screen.getByRole("application", { name: /image zoom area/i });
     const image = screen.getByRole("img", { name: "Saved screenshot" });
     area.setPointerCapture = vi.fn();
     Object.defineProperty(area, "offsetWidth", { configurable: true, value: 200 });

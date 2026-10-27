@@ -50,6 +50,7 @@ export function ReviewPage() {
   const [requestVersion, setRequestVersion] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
+  const viewerTrigger = useRef<HTMLButtonElement | null>(null);
   const [note, setNote] = useState("");
   const [failedTermId, setFailedTermId] = useState<string | null>(null);
   // A fresh id per mount keeps a remount from reusing another session's cached
@@ -197,7 +198,7 @@ export function ReviewPage() {
                   <div className="max-h-[70vh] overflow-y-auto p-5 pt-3"><blockquote className="whitespace-pre-wrap text-base leading-relaxed md:text-lg">{item.encounter.capture.textContent}</blockquote></div>
                 </div>
                 : imageUrl ? <div className="border-b-2 border-ink bg-muted">
-                  <button type="button" aria-label="Open image viewer" className="group relative grid w-full cursor-zoom-in place-items-center overflow-hidden bg-muted" onClick={() => setViewerOpen(true)}>
+                  <button type="button" aria-label="Open image viewer" className="group relative grid w-full cursor-zoom-in place-items-center overflow-hidden bg-muted" onClick={event => { viewerTrigger.current = event.currentTarget; setViewerOpen(true); }}>
                     <img src={imageUrl} alt={imageAlt} className="max-h-[70vh] w-full object-contain" />
                     <Sticker tone="yellow" className="pointer-events-none absolute right-3 top-3 transition-opacity opacity-0 max-sm:opacity-100 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100"><MagnifyingGlassPlus size={14} weight="bold" /> Tap to zoom</Sticker>
                   </button>
@@ -222,6 +223,6 @@ export function ReviewPage() {
               </div>
             </article>}
     </section>
-    {viewerOpen && imageUrl && <ImageZoomViewer src={imageUrl} alt={imageAlt} onClose={() => setViewerOpen(false)} />}
+    {viewerOpen && imageUrl && <ImageZoomViewer src={imageUrl} alt={imageAlt} returnFocus={viewerTrigger.current} onClose={() => setViewerOpen(false)} />}
   </main>;
 }
