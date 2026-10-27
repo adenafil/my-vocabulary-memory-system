@@ -118,7 +118,7 @@ describe("parseOptions", () => {
     const options = parseOptions([], {});
     expect(options.host).toBe("127.0.0.1");
     expect(options.port).toBe(4319);
-    expect(options.queueLimit).toBe(20);
+    expect(options.queueLimit).toBe(500);
     expect(options.readOnly).toBe(false);
     expect(options.token).toHaveLength(64);
   });

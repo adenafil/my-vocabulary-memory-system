@@ -16,8 +16,8 @@ import {
 import { CaptureService } from "../src/modules/captures/capture.service";
 
 const DEFAULT_PORT = 4319;
-const DEFAULT_QUEUE_LIMIT = 20;
-const MAX_QUEUE_LIMIT = 50;
+const DEFAULT_QUEUE_LIMIT = 500;
+const MAX_QUEUE_LIMIT = 500;
 const MAX_TEXT_LENGTH = 10_000;
 const MAX_BODY_LENGTH = 20_000;
 const UNDO_WINDOW_MS = 60_000;
@@ -206,7 +206,7 @@ function securityHeaders(): HeadersInit {
   };
 }
 
-function renderPage(input: { token: string; appOrigin: string; readOnly: boolean }): string {
+function renderPage(input: { token: string; appOrigin: string; readOnly: boolean; queueLimit: number }): string {
   return `<!doctype html>
 <html lang="id">
 <head>
@@ -310,6 +310,7 @@ footer{border-top:2px solid var(--ink);padding:12px 20px;font:600 11px/1.6 ui-mo
   'use strict';
   var TOKEN = ${JSON.stringify(input.token)};
   var READ_ONLY = ${input.readOnly ? "true" : "false"};
+  var QUEUE_LIMIT = ${input.queueLimit};
   var els = {
     remaining: document.getElementById('remaining'),
     session: document.getElementById('session'),
@@ -335,7 +336,7 @@ footer{border-top:2px solid var(--ink);padding:12px 20px;font:600 11px/1.6 ui-mo
     openApp: document.getElementById('open-app'),
     toast: document.getElementById('toast')
   };
-  var state = { ids: [], items: [], current: null, processed: 0, busy: false, skipped: new Set(), canUndo: false, emptyKind: null };
+  var state = { ids: [], items: [], current: null, processed: 0, busy: false, skipped: new Set(), canUndo: false, emptyKind: null, pollFailures: 0 };
   var toastTimer = null;
   var polling = false;
 
@@ -443,7 +444,7 @@ footer{border-top:2px solid var(--ink);padding:12px 20px;font:600 11px/1.6 ui-mo
   }
 
   function fetchItems() {
-    return request('/api/items?limit=' + encodeURIComponent('20')).then(function (data) {
+    return request('/api/items?limit=' + encodeURIComponent(String(QUEUE_LIMIT))).then(function (data) {
       state.items = data.items.filter(function (item) { return !state.skipped.has(item.id); });
       return state.items;
     });
@@ -558,6 +559,8 @@ footer{border-top:2px solid var(--ink);padding:12px 20px;font:600 11px/1.6 ui-mo
     polling = true;
     request('/api/state')
       .then(function (data) {
+        if (state.pollFailures >= 3) toast('Tersambung lagi ke server');
+        state.pollFailures = 0;
         state.ids = data.ids;
         setRemaining(data.remaining);
         if (state.current && !data.ids.includes(state.current.id)) {
@@ -572,7 +575,10 @@ footer{border-top:2px solid var(--ink);padding:12px 20px;font:600 11px/1.6 ui-mo
           return fetchItems();
         }
       })
-      .catch(function () { /* polling is best effort */ })
+      .catch(function () {
+        state.pollFailures += 1;
+        if (state.pollFailures === 3) toast('Koneksi ke server terputus — cek tunnel SSH.');
+      })
       .finally(function () { polling = false; });
   }
 
@@ -590,7 +596,9 @@ footer{border-top:2px solid var(--ink);padding:12px 20px;font:600 11px/1.6 ui-mo
   els.zoom.addEventListener('click', function () { els.zoomLayer.hidden = false; });
   els.zoomLayer.addEventListener('click', function () { els.zoomLayer.hidden = true; });
   document.addEventListener('keydown', function (event) {
-    var typing = event.target && (event.target.tagName === 'TEXTAREA' || event.target.tagName === 'INPUT');
+    var tag = event.target && event.target.tagName;
+    var typing = tag === 'TEXTAREA' || tag === 'INPUT';
+    var activating = tag === 'BUTTON' || tag === 'A';
     if (event.key === 'Escape') {
       els.zoomLayer.hidden = true;
       if (typing) event.target.blur();
@@ -602,7 +610,11 @@ footer{border-top:2px solid var(--ink);padding:12px 20px;font:600 11px/1.6 ui-mo
       return;
     }
     if (typing) return;
-    if (event.key === 'Enter') { event.preventDefault(); save(); }
+    if (event.key === 'Enter') {
+      if (activating) return;
+      event.preventDefault();
+      save();
+    }
     else if (event.key === 'd' || event.key === 'D') { event.preventDefault(); dismiss(); }
     else if (event.key === 'n' || event.key === 'N') { event.preventDefault(); skip(); }
     else if (event.key === 'u' || event.key === 'U') { event.preventDefault(); undo(); }
@@ -833,7 +845,7 @@ The token is printed at startup. Keep the page behind SSH:
 
     try {
       if (request.method === "GET" && path === "/") {
-        return new Response(renderPage({ token: options.token, appOrigin, readOnly: options.readOnly }), {
+        return new Response(renderPage({ token: options.token, appOrigin, readOnly: options.readOnly, queueLimit: options.queueLimit }), {
           headers: {
             "content-type": "text/html; charset=utf-8",
             ...securityHeaders(),
