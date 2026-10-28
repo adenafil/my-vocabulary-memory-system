@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { transferableAbortController } from "node:util";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider, useNavigate } from "react-router";
 import { toast } from "sonner";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { extractCaptureText, getCapture, listCaptures, listSessionCaptures, updateCapture } from "@/features/captures/capture-api";
 import { listAllSessions } from "@/features/sessions/session-api";
 import { CapturePage } from "./capture-page";
@@ -603,6 +603,152 @@ describe("capture page session navigation", () => {
     } finally {
       window.localStorage.removeItem("capture-form-open");
     }
+  });
+});
+
+describe("capture page stage chrome", () => {
+  const MOBILE_STAGE_QUERY = "(max-width: 1023.98px)";
+
+  function stubViewport(mobile: boolean) {
+    let matches = mobile;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      get matches() { return query === MOBILE_STAGE_QUERY && matches; },
+      media: query,
+      onchange: null,
+      addEventListener: (_event: string, listener: () => void) => { listeners.add(listener); },
+      removeEventListener: (_event: string, listener: () => void) => { listeners.delete(listener); },
+      addListener: (listener: () => void) => { listeners.add(listener); },
+      removeListener: (listener: () => void) => { listeners.delete(listener); },
+      dispatchEvent: () => false,
+    }));
+    return {
+      setMobile(next: boolean) {
+        matches = next;
+        for (const listener of [...listeners]) listener();
+      },
+      listenerCount: () => listeners.size,
+    };
+  }
+
+  function scrollWindowTo(top: number) {
+    const scroller = document.scrollingElement ?? document.documentElement;
+    Object.defineProperty(window, "scrollY", { configurable: true, value: top });
+    Object.defineProperty(scroller, "scrollTop", { configurable: true, value: top });
+    window.dispatchEvent(new Event("scroll"));
+  }
+
+  beforeEach(() => {
+    stubViewport(true);
+    scrollWindowTo(0);
+  });
+
+  test("collapses the stage chrome while scrolling down and restores it on scroll up", async () => {
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByRole("button", { name: "Back" });
+    const chrome = Array.from(document.querySelectorAll<HTMLElement>(".capture-stage-chrome"));
+    expect(chrome).toHaveLength(3);
+    expect(chrome.every(node => node.dataset.hidden === "false")).toBe(true);
+    expect(chrome.every(node => !node.hasAttribute("inert"))).toBe(true);
+    // The wrapper's aspect ratio reserves the image box before the bytes
+    // arrive (scroll anchoring is off on mobile).
+    const shot = document.querySelector<HTMLElement>(".capture-stage-shot");
+    if (!shot) throw new Error("stage shot not found");
+    expect(shot.style.aspectRatio).toBe("100 / 50");
+    const hint = document.querySelector<HTMLElement>(".capture-stage-hint");
+    if (!hint) throw new Error("stage hint not found");
+    expect(hint.dataset.hidden).toBe("false");
+    expect(hint).not.toHaveAttribute("aria-hidden");
+
+    scrollWindowTo(300);
+    await waitFor(() => expect(chrome.every(node => node.dataset.hidden === "true")).toBe(true));
+    expect(chrome.every(node => node.hasAttribute("inert"))).toBe(true);
+    expect(hint.dataset.hidden).toBe("true");
+    expect(hint).toHaveAttribute("aria-hidden", "true");
+
+    scrollWindowTo(290);
+    await waitFor(() => expect(chrome.every(node => node.dataset.hidden === "false")).toBe(true));
+    expect(chrome.every(node => !node.hasAttribute("inert"))).toBe(true);
+    expect(hint.dataset.hidden).toBe("false");
+    expect(hint).not.toHaveAttribute("aria-hidden");
+    expect(screen.getByText("Tap image to enlarge")).toBeInTheDocument();
+
+    scrollWindowTo(0);
+  });
+
+  test("keeps the stage chrome visible on desktop", async () => {
+    stubViewport(false);
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByRole("button", { name: "Back" });
+    const chrome = Array.from(document.querySelectorAll<HTMLElement>(".capture-stage-chrome"));
+    expect(document.documentElement.style.overflowAnchor).toBe("");
+
+    scrollWindowTo(300);
+    await waitFor(() => expect(chrome.every(node => node.dataset.hidden === "false")).toBe(true));
+    expect(chrome.every(node => !node.hasAttribute("inert"))).toBe(true);
+    expect(screen.getByText("Tap image to enlarge")).toBeInTheDocument();
+  });
+
+  test("disables scroll anchoring on mobile so collapsing cannot bounce the chrome", async () => {
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByRole("button", { name: "Back" });
+    expect(document.documentElement.style.overflowAnchor).toBe("none");
+
+    scrollWindowTo(300);
+    await waitFor(() => expect(document.querySelector<HTMLElement>(".capture-stage-chrome")?.dataset.hidden).toBe("true"));
+    // The stage is allowed to shrink to the image; no frozen min-height keeps
+    // the empty part of the dark panel on screen.
+    const stage = document.querySelector<HTMLElement>("main > section");
+    expect(stage?.style.minHeight).toBe("");
+  });
+
+  test("returns to the desktop chrome and restores scroll anchoring when the viewport grows", async () => {
+    const viewport = stubViewport(true);
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByRole("button", { name: "Back" });
+    const chrome = Array.from(document.querySelectorAll<HTMLElement>(".capture-stage-chrome"));
+    scrollWindowTo(300);
+    await waitFor(() => expect(chrome.every(node => node.dataset.hidden === "true")).toBe(true));
+    expect(document.documentElement.style.overflowAnchor).toBe("none");
+
+    act(() => viewport.setMobile(false));
+    await waitFor(() => expect(chrome.every(node => node.dataset.hidden === "false")).toBe(true));
+    expect(chrome.every(node => !node.hasAttribute("inert"))).toBe(true);
+    expect(document.documentElement.style.overflowAnchor).toBe("");
+
+    cleanup();
+    expect(document.documentElement.style.overflowAnchor).toBe("");
+    expect(viewport.listenerCount()).toBe(0);
+    scrollWindowTo(0);
+  });
+
+  test("ignores small scroll jitter and stays visible near the top", async () => {
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByText("What happened here?");
+    const chrome = Array.from(document.querySelectorAll<HTMLElement>(".capture-stage-chrome"));
+
+    for (const top of [20, 40, 60, 50, 63, 8]) scrollWindowTo(top);
+    await waitFor(() => expect(chrome.every(node => node.dataset.hidden === "false")).toBe(true));
   });
 });
 

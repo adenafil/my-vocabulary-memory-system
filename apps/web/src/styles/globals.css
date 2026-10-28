@@ -950,6 +950,65 @@ button:disabled { cursor: not-allowed; }
 }
 
 /*
+ * Capture stage chrome (back/nav, prompt actions, save metadata) collapses
+ * with the reading state on mobile so the screenshot can own the stage. The
+ * grid row animates the real height, so the rows never need a measured
+ * max-height. `inert` on the wrapper keeps the collapsed controls out of the
+ * tab order. Desktop keeps the controls visible, hence the media guard.
+ */
+.capture-stage-chrome {
+  display: grid;
+  grid-template-rows: 1fr;
+  flex-shrink: 0;
+  transition: grid-template-rows 220ms ease-out, opacity 160ms ease-out;
+}
+.capture-stage-chrome > * {
+  min-height: 0;
+  overflow: hidden;
+  /* Keep the stage controls' 4px focus ring outside the collapse clip. Older
+     browsers ignore `overflow-clip-margin` and clip exactly as before. */
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+.capture-stage-image { transition: gap 220ms ease-out; }
+/*
+ * The shot wrapper owns the screenshot's aspect ratio, so the stage reserves
+ * the image box before the bytes arrive (scroll anchoring is off on mobile).
+ * The image keeps its natural height cap and is centered; the wrapper itself
+ * has no border or shadow, so a portrait shot is not letterboxed.
+ */
+.capture-stage-shot {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-height: 100%;
+  min-height: 0;
+}
+/*
+ * The "Tap image to enlarge" hint is inside the image button rather than a
+ * chrome row, so it animates its own grid row and the button's 12px gap. It
+ * stays mounted to avoid a 25px snap while the chrome rows collapse.
+ */
+@media (max-width: 1023.98px) {
+  .capture-stage-chrome[data-hidden="true"] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .capture-stage-image[data-chrome-hidden="true"] { gap: 0; }
+  .capture-stage-hint {
+    display: inline-grid;
+    grid-template-rows: 1fr;
+    transition: grid-template-rows 220ms ease-out, opacity 160ms ease-out;
+  }
+  .capture-stage-hint[data-hidden="true"] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  .capture-stage-hint > span { min-height: 0; overflow: hidden; }
+}
+
+/*
  * The mobile workspace pill leaves in the opposite direction, so the reading
  * area opens from both edges as the page is scrolled down.
  */

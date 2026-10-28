@@ -1,11 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft, ArrowRight, CaretDown, Check, CheckCircle, Copy, FloppyDisk, ImageBroken, LinkSimple, MagicWand, NotePencil, Scan, ShareNetwork, Trash } from "@phosphor-icons/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { z } from "zod";
+import { useAutoHideChrome } from "@/components/shell/use-auto-hide-chrome";
 import { Alert } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +29,7 @@ import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { listAllSessions } from "@/features/sessions/session-api";
 import { EncounterList } from "@/features/terms/encounter-list";
 import { TermDialog } from "@/features/terms/term-dialog";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { emptyToNull, formatDate, fromDateTimeLocalValue, toDateTimeLocalValue } from "@/lib/utils";
 import type { Capture, CaptureStatus } from "@/types/api";
 
@@ -38,6 +40,32 @@ const navStatuses: CaptureStatus[] = ["inbox", "in_progress", "curated", "archiv
 const sessionNavStatuses = ["all", "inbox", "in_progress", "curated", "archived"] as const;
 type SessionNavStatus = (typeof sessionNavStatuses)[number];
 
+/**
+ * One row of the capture stage chrome. On mobile the grid wrapper animates its
+ * own height down to zero, so the screenshot can take the stage while reading;
+ * `inert` keeps the collapsed controls out of the tab order and the
+ * accessibility tree.
+ */
+function StageChrome({ hidden, children }: { hidden: boolean; children: ReactNode }) {
+  return <div className="capture-stage-chrome" data-hidden={hidden} inert={hidden || undefined}><div className="min-h-0 overflow-hidden">{children}</div></div>;
+}
+
+/**
+ * Chrome corrected the scroll position while the stage collapsed, and the
+ * correction arrived as an upward scroll, which reopened the chrome in a loop.
+ * Opting this page out of scroll anchoring keeps the scroll position exactly
+ * where the reader put it; only real gestures move it now.
+ */
+function useDisableScrollAnchoring(enabled: boolean) {
+  useEffect(() => {
+    if (!enabled) return;
+    const root = document.documentElement;
+    const previous = root.style.overflowAnchor;
+    root.style.overflowAnchor = "none";
+    return () => { root.style.overflowAnchor = previous; };
+  }, [enabled]);
+}
+
 export function CapturePage() {
   const { captureId = "" } = useParams();
   const activeCaptureId = useRef(captureId);
@@ -45,6 +73,9 @@ export function CapturePage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  const isMobileStage = useMediaQuery("(max-width: 1023.98px)");
+  const stageChromeHidden = useAutoHideChrome(isMobileStage);
+  useDisableScrollAnchoring(isMobileStage);
   const [formOpen, setFormOpen] = useState(() => {
     try { return window.localStorage.getItem("capture-form-open") !== "0"; }
     catch { return true; }
@@ -357,14 +388,16 @@ export function CapturePage() {
 
   return <main className="block min-h-[calc(100dvh-80px)] w-full min-w-0 overflow-x-clip lg:grid lg:grid-cols-[minmax(0,1.03fr)_minmax(0,0.97fr)]">
     <section className="sticky top-[var(--header-offset)] z-10 flex max-h-[clamp(240px,60dvh,560px)] min-w-0 flex-col bg-stage text-white transition-[top] duration-200 ease-out before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-stage before:content-[''] lg:sticky lg:top-[80px] lg:z-auto lg:h-[calc(100dvh-80px)] lg:max-h-none lg:min-h-[55dvh] lg:p-8 lg:before:hidden xl:p-12">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 pt-4 lg:px-0 lg:pt-0">
-        <Button type="button" variant="ghost" className="w-fit border-white/35 text-white hover:bg-white/10" onClick={goBack}><ArrowLeft weight="bold" /> Back</Button>
-        {navEnabled && navIndex >= 0 && <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" disabled={navIndex <= 0} onClick={() => go(-1)} aria-label="Previous capture"><ArrowLeft weight="bold" /></Button>
-          <span className="min-w-16 text-center font-mono text-[10px] uppercase tracking-[0.12em] text-white/70">{navIndex + 1} / {navList.hasNextPage ? `${navItems.length}+` : navItems.length}</span>
-          <Button variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" disabled={navIndex >= navItems.length - 1 && !navList.hasNextPage} onClick={() => go(1)} aria-label="Next capture"><ArrowRight weight="bold" /></Button>
-        </div>}
-      </div>
+      <StageChrome hidden={stageChromeHidden}>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 lg:px-0 lg:pt-0">
+          <Button type="button" variant="ghost" className="w-fit border-white/35 text-white hover:bg-white/10" onClick={goBack}><ArrowLeft weight="bold" /> Back</Button>
+          {navEnabled && navIndex >= 0 && <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" disabled={navIndex <= 0} onClick={() => go(-1)} aria-label="Previous capture"><ArrowLeft weight="bold" /></Button>
+            <span className="min-w-16 text-center font-mono text-[10px] uppercase tracking-[0.12em] text-white/70">{navIndex + 1} / {navList.hasNextPage ? `${navItems.length}+` : navItems.length}</span>
+            <Button variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" disabled={navIndex >= navItems.length - 1 && !navList.hasNextPage} onClick={() => go(1)} aria-label="Next capture"><ArrowRight weight="bold" /></Button>
+          </div>}
+        </div>
+      </StageChrome>
       {capture.kind === "text"
         ? <div className="grid min-h-0 flex-auto place-items-center overflow-y-auto px-4 py-4 lg:px-0 lg:py-6">
           <figure className="flex max-h-full w-full flex-col overflow-hidden rounded-2xl border-2 border-sticker-ink bg-sticker-ivory p-6 text-sticker-ink shadow-hard-lg md:p-8">
@@ -379,24 +412,32 @@ export function CapturePage() {
         </div>
         : <div className="grid min-h-0 flex-auto place-items-center px-4 py-4 lg:px-0 lg:py-6">
           {capture.imageUrl
-            ? <button type="button" className="flex max-h-full min-h-0 w-full cursor-zoom-in flex-col items-center justify-center gap-3" aria-label="Enlarge screenshot" onClick={event => openViewer(event.currentTarget)}>
-              <img src={capture.imageUrl} alt="Screenshot being curated" className="min-h-0 max-h-full max-w-full border-2 border-white/30 object-contain shadow-[6px_6px_0_rgba(255,255,255,0.08)] lg:shadow-[10px_10px_0_rgba(255,255,255,0.08)]" />
-              <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-white/60 lg:hidden">Tap image to enlarge</span>
+            ? <button type="button" className="capture-stage-image flex max-h-full min-h-0 w-full cursor-zoom-in flex-col items-center justify-center gap-3" data-chrome-hidden={stageChromeHidden} aria-label="Enlarge screenshot" onClick={event => openViewer(event.currentTarget)}>
+              <span className="capture-stage-shot" style={{ aspectRatio: capture.width && capture.height ? `${capture.width} / ${capture.height}` : undefined }}>
+                <img src={capture.imageUrl} alt="Screenshot being curated" className="min-h-0 max-h-full max-w-full border-2 border-white/30 object-contain shadow-[6px_6px_0_rgba(255,255,255,0.08)] lg:shadow-[10px_10px_0_rgba(255,255,255,0.08)]" />
+              </span>
+              <span className="capture-stage-hint shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-white/60 lg:hidden" data-hidden={stageChromeHidden} aria-hidden={stageChromeHidden || undefined}>
+                <span className="min-h-0 overflow-hidden">Tap image to enlarge</span>
+              </span>
             </button>
             : <ImageBroken size={52} className="text-white/55" />}
         </div>}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 pb-4 lg:px-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={() => void copyAiPrompt()} aria-live="polite">{promptCopied ? <><Check weight="bold" /> Copied</> : <><Copy weight="bold" /> Copy AI prompt</>}</Button>
-          {capture.kind === "image" && capture.imageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={openOcrPrompt}><Scan weight="bold" /> Copy AI prompt + OCR</Button>}
-          {capture.kind === "image" && capture.imageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={() => void shareImage()} disabled={sharePhase === "preparing"} aria-live="polite">{sharePhase === "preparing" ? "Preparing image…" : sharePhase === "ready" ? "Tap to share" : <><ShareNetwork weight="bold" /> Share image</>}</Button>}
-          {capture.kind === "text" && capture.textContent && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={() => void shareText()} disabled={textSharePending} aria-live="polite"><ShareNetwork weight="bold" /> Share text</Button>}
+      <StageChrome hidden={stageChromeHidden}>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 lg:px-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={() => void copyAiPrompt()} aria-live="polite">{promptCopied ? <><Check weight="bold" /> Copied</> : <><Copy weight="bold" /> Copy AI prompt</>}</Button>
+            {capture.kind === "image" && capture.imageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={openOcrPrompt}><Scan weight="bold" /> Copy AI prompt + OCR</Button>}
+            {capture.kind === "image" && capture.imageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={() => void shareImage()} disabled={sharePhase === "preparing"} aria-live="polite">{sharePhase === "preparing" ? "Preparing image…" : sharePhase === "ready" ? "Tap to share" : <><ShareNetwork weight="bold" /> Share image</>}</Button>}
+            {capture.kind === "text" && capture.textContent && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={() => void shareText()} disabled={textSharePending} aria-live="polite"><ShareNetwork weight="bold" /> Share text</Button>}
+          </div>
+          {((capture.kind === "image" && capture.imageUrl) || (capture.kind === "text" && capture.textContent))
+            ? <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60">{capture.kind === "text" ? "Share the text to your AI chat — the prompt is included" : "Share the image for visual analysis, or use the OCR prompt without it"}</p>
+            : null}
         </div>
-        {((capture.kind === "image" && capture.imageUrl) || (capture.kind === "text" && capture.textContent))
-          ? <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60">{capture.kind === "text" ? "Share the text to your AI chat — the prompt is included" : "Share the image for visual analysis, or use the OCR prompt without it"}</p>
-          : null}
-      </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-white/25 px-4 py-4 font-mono text-[10px] uppercase tracking-[0.12em] text-white/70 lg:px-0 lg:pt-4"><span>{formatDate(capture.uploadedAt, { dateStyle: "medium", timeStyle: "short" })}</span><span>{form.formState.isDirty ? "Unsaved changes" : "All changes saved"}</span></div>
+      </StageChrome>
+      <StageChrome hidden={stageChromeHidden}>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/25 px-4 py-4 font-mono text-[10px] uppercase tracking-[0.12em] text-white/70 lg:px-0 lg:pt-4"><span>{formatDate(capture.uploadedAt, { dateStyle: "medium", timeStyle: "short" })}</span><span>{form.formState.isDirty ? "Unsaved changes" : "All changes saved"}</span></div>
+      </StageChrome>
     </section>
     <section className={`min-w-0 px-5 pt-5 md:px-9 md:pt-9 xl:px-14 xl:pt-14 ${showSaveBar ? "pb-44 md:pb-36" : "pb-5 md:pb-9 xl:pb-14"}`}>
       <header className="flex min-w-0 flex-col gap-6 border-b-2 border-ink pb-8 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><h1 className="mt-4 text-[clamp(2.5rem,5vw,4.6rem)] font-black leading-[0.92] tracking-[-0.04em]">What happened here?</h1></div><div className="min-w-40"><HelpLabel label="capture status" help="Where this capture sits in your workflow: inbox, in progress, curated, or archived. Editing an inbox capture — fields, Session, or linked terms — moves it to in progress automatically.">Status</HelpLabel><Select value={capture.status} onValueChange={value => statusMutation.mutate(value as CaptureStatus)} disabled={statusMutation.isPending}><SelectTrigger className="mt-2"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="inbox">Inbox</SelectItem><SelectItem value="in_progress">In progress</SelectItem><SelectItem value="curated">Curated</SelectItem><SelectItem value="archived">Archived</SelectItem></SelectContent></Select>{capture.status !== "curated" && <Button type="button" className="mt-3 w-full" disabled={mutation.isPending} onClick={handleMarkCurated}><CheckCircle weight="bold" /> Mark curated</Button>}{saveErrorMessage !== null && capture.status !== "curated" && !formOpen && <p className="mt-2 text-sm font-semibold text-destructive">{saveErrorMessage}</p>}</div></header>
