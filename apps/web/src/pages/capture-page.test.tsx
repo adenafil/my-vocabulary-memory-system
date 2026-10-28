@@ -631,10 +631,12 @@ describe("capture page stage chrome", () => {
     };
   }
 
-  function scrollWindowTo(top: number) {
+  function scrollWindowTo(top: number, { height = 2000, clientHeight = 844 }: { height?: number; clientHeight?: number } = {}) {
     const scroller = document.scrollingElement ?? document.documentElement;
     Object.defineProperty(window, "scrollY", { configurable: true, value: top });
     Object.defineProperty(scroller, "scrollTop", { configurable: true, value: top });
+    Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: height });
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, value: clientHeight });
     window.dispatchEvent(new Event("scroll"));
   }
 
@@ -712,6 +714,32 @@ describe("capture page stage chrome", () => {
     // the empty part of the dark panel on screen.
     const stage = document.querySelector<HTMLElement>("main > section");
     expect(stage?.style.minHeight).toBe("");
+  });
+
+  test("stays collapsed when the shrinking stage clamps the page at the bottom", async () => {
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByRole("button", { name: "Back" });
+    const chrome = Array.from(document.querySelectorAll<HTMLElement>(".capture-stage-chrome"));
+
+    // The expanded stage leaves the reader at the page's bottom (2244 - 844).
+    scrollWindowTo(1400, { height: 2244 });
+    await waitFor(() => expect(chrome.every(node => node.dataset.hidden === "true")).toBe(true));
+
+    // Collapsing the stage removes 273px from the document, so the browser
+    // clamps scrollTop to the new maximum instead of leaving it past the end.
+    // That clamp is layout, not an upward gesture; reopening here used to
+    // re-expand the page and bounce the reader up in a loop.
+    scrollWindowTo(1127, { height: 1971 });
+    await waitFor(() => expect(chrome.every(node => node.dataset.hidden === "true")).toBe(true));
+    expect(chrome.every(node => node.hasAttribute("inert"))).toBe(true);
+
+    // A real upward scroll below the new maximum still restores the chrome.
+    scrollWindowTo(1100, { height: 1971 });
+    await waitFor(() => expect(chrome.every(node => node.dataset.hidden === "false")).toBe(true));
   });
 
   test("returns to the desktop chrome and restores scroll anchoring when the viewport grows", async () => {

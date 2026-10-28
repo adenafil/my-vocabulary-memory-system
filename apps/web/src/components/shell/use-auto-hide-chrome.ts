@@ -21,11 +21,31 @@ export type ChromeScrollState = {
  * page is past the top guard, upward movement anywhere brings the chrome back.
  * Accumulating (rather than comparing single events) keeps slow scrolls and
  * trackpad jitter from fighting the chrome.
+ *
+ * `maxScroll` is the current `scrollHeight - clientHeight`. Pass it whenever
+ * the caller can read layout: it lets the tracker tell a real upward gesture
+ * apart from the browser clamping the scroll position after a block above the
+ * viewport (the capture stage chrome) collapsed. Omit it when layout is
+ * unknown, such as a test environment without real scroll metrics.
  */
-export function nextChromeScrollState(state: ChromeScrollState, scrollTop: number): ChromeScrollState {
+export function nextChromeScrollState(state: ChromeScrollState, scrollTop: number, maxScroll?: number): ChromeScrollState {
   if (!Number.isFinite(scrollTop)) return state;
   if (scrollTop <= CHROME_ALWAYS_VISIBLE_TOP) {
     return { hidden: false, lastY: scrollTop, up: 0, down: 0 };
+  }
+
+  // Shrinking the stage lowers the document's maximum scroll. If the reader
+  // was at (or past) the old bottom, the browser pulls `scrollTop` back to the
+  // new maximum and reports it as an upward scroll. That is layout, not a
+  // gesture: keeping the chrome as-is stops it from reopening and re-expanding
+  // the page in a loop at the bottom. A real upward scroll moves below the new
+  // maximum, so it still reveals the chrome normally.
+  const clampedByLayout = maxScroll !== undefined
+    && scrollTop < state.lastY
+    && state.lastY > maxScroll
+    && scrollTop >= maxScroll - 1;
+  if (clampedByLayout) {
+    return { hidden: state.hidden, lastY: scrollTop, up: 0, down: 0 };
   }
 
   const delta = scrollTop - state.lastY;
@@ -65,13 +85,16 @@ export function useAutoHideChrome(enabled = true): boolean {
     // The first snapshot only seeds the starting position. Opening a saved
     // scroll position must not count as a downward scroll.
     let primed = false;
-    return subscribeToActiveScroll(({ top }) => {
+    return subscribeToActiveScroll(({ top, height, clientHeight }) => {
       if (!primed) {
         primed = true;
         state.current = { hidden: false, lastY: top, up: 0, down: 0 };
         return;
       }
-      const next = nextChromeScrollState(state.current, top);
+      // jsdom and empty documents report no scroll range; skip the layout-clamp
+      // guard there instead of treating every position as the bottom.
+      const maxScroll = height > 0 && clientHeight > 0 ? Math.max(0, height - clientHeight) : undefined;
+      const next = nextChromeScrollState(state.current, top, maxScroll);
       state.current = next;
       setHidden(next.hidden);
     });

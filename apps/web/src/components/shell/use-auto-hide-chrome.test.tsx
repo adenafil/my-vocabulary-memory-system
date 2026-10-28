@@ -77,6 +77,29 @@ describe("nextChromeScrollState", () => {
     expect(state.hidden).toBe(true);
   });
 
+  test("keeps the chrome state when shrinking content clamps the page to a new maximum", () => {
+    const hidden: ChromeScrollState = { hidden: true, lastY: 900, up: 0, down: 0 };
+
+    // The capture stage collapses and the document loses 200px. The browser
+    // pulls the scroll position from 900 to the new maximum at 700.
+    const clamped = nextChromeScrollState(hidden, 700, 700);
+    expect(clamped).toEqual({ hidden: true, lastY: 700, up: 0, down: 0 });
+
+    // The next frame shrinks again and clamps further. Still layout, not a
+    // reader gesture, so the chrome must not reopen.
+    expect(nextChromeScrollState(clamped, 640, 640)).toEqual({ hidden: true, lastY: 640, up: 0, down: 0 });
+  });
+
+  test("still reveals on a real upward scroll below the new maximum", () => {
+    const hidden: ChromeScrollState = { hidden: true, lastY: 900, up: 0, down: 0 };
+    expect(nextChromeScrollState(hidden, 690, 700).hidden).toBe(false);
+  });
+
+  test("still reveals near the top when the page is clamped there", () => {
+    const hidden: ChromeScrollState = { hidden: true, lastY: 900, up: 0, down: 0 };
+    expect(nextChromeScrollState(hidden, 8, 8).hidden).toBe(false);
+  });
+
   test("reveals once upward movement accumulates past the threshold", () => {
     let state = nextChromeScrollState(initial, 500);
     expect(state.hidden).toBe(true);
@@ -136,6 +159,25 @@ describe("useAutoHideChrome", () => {
 
     for (const top of [503, 500, 503, 500]) scrollDocumentTo(top);
     expect(header).toHaveAttribute("data-hidden", "true");
+  });
+
+  test("stays hidden when shrinking content clamps the page at the bottom", async () => {
+    const header = renderHarness();
+
+    scrollDocumentTo(900);
+    await waitFor(() => expect(header).toHaveAttribute("data-hidden", "true"));
+
+    // The stage collapses: the document loses 300px and the browser clamps the
+    // scroll position to the new maximum. This used to arrive as an upward
+    // scroll and reopen the chrome, which re-expanded the page in a loop.
+    setDocumentMetrics(700, 1700, 1000);
+    window.dispatchEvent(new Event("scroll"));
+    await waitFor(() => expect(header).toHaveAttribute("data-hidden", "true"));
+
+    // A real upward scroll below the new maximum still restores the chrome.
+    setDocumentMetrics(690, 1700, 1000);
+    window.dispatchEvent(new Event("scroll"));
+    await waitFor(() => expect(header).toHaveAttribute("data-hidden", "false"));
   });
 
   test("starts visible again when the route changes", async () => {
