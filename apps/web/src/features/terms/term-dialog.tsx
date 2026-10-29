@@ -69,6 +69,7 @@ export function TermDialog({ captureId }: { captureId: string }) {
     setSearchOpen(false);
     form.setValue("canonicalForm", term.canonicalForm, { shouldValidate: true });
     form.setValue("partOfSpeech", term.partOfSpeech);
+    form.setValue("surfaceForm", term.canonicalForm, { shouldValidate: true });
   };
   const changeTerm = () => {
     setSelectedTerm(null);
@@ -127,7 +128,7 @@ export function TermDialog({ captureId }: { captureId: string }) {
           </>}
           {form.formState.errors.canonicalForm && <p className="text-sm font-semibold text-destructive">{form.formState.errors.canonicalForm.message}</p>}
         </div>
-        <div className="space-y-2"><HelpLabel htmlFor="surfaceForm" label="form shown" help="The exact form as it appeared in this capture — for example shelled out.">Form shown</HelpLabel><Input id="surfaceForm" placeholder="shelled out" {...form.register("surfaceForm")} /></div>
+        <div className="space-y-2"><HelpLabel htmlFor="surfaceForm" label="form shown" help="Prefilled with the canonical form when you choose an existing term. Change it if this capture shows a different form — for example shelled out.">Form shown</HelpLabel><Input id="surfaceForm" placeholder="shelled out" {...form.register("surfaceForm")} /></div>
         <div className="space-y-2"><HelpLabel htmlFor="partOfSpeech" label="part of speech" help="Pick the grammar role of the canonical term. Changing it after picking an existing term creates a separate entry instead.">Part of speech</HelpLabel><Select value={form.watch("partOfSpeech") || "unspecified"} onValueChange={onPartOfSpeechChange}><SelectTrigger id="partOfSpeech"><SelectValue placeholder="Not specified" /></SelectTrigger><SelectContent><SelectItem value="unspecified">Not specified</SelectItem>{partOfSpeechOptions.map(option => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select></div>
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="meaningInContext" label="meaning in this context" help="What the term means right here, in this specific moment — not its general dictionary meaning. Markdown is supported: **bold**, *italic*, lists, and links. Line breaks are kept.">Meaning in this context</HelpLabel><MarkdownTextarea id="meaningInContext" previewValue={form.watch("meaningInContext")} {...form.register("meaningInContext")} /></div>
         <div className="space-y-2"><HelpLabel label="recognition" help="How well you knew the term before looking it up. Unknown means you did not know it yet.">Recognition</HelpLabel><Select value={form.watch("recognition")} onValueChange={value => form.setValue("recognition", value as Values["recognition"])}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="unknown">Unknown</SelectItem><SelectItem value="familiar">Familiar</SelectItem><SelectItem value="uncertain">Uncertain</SelectItem><SelectItem value="known">Known</SelectItem></SelectContent></Select></div>

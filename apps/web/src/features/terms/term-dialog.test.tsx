@@ -51,6 +51,52 @@ describe("term dialog", () => {
     expect(mockedCreateTerm).not.toHaveBeenCalled();
   });
 
+  test("prefills the form shown from the selected term and submits an edited value", async () => {
+    mockedSearchTerms.mockResolvedValue({ terms: [{ id: "term-1", canonicalForm: "cash", normalizedForm: "cash", partOfSpeech: "noun" }] });
+    mockedCreateEncounter.mockResolvedValue({ encounter: { id: "encounter-1" } } as never);
+    const user = userEvent.setup();
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: /add term/i }));
+    await user.type(screen.getByLabelText("Canonical term"), "cash");
+    await user.click(await screen.findByRole("option", { name: /cash/i }));
+
+    const formShown = screen.getByLabelText("Form shown");
+    expect(formShown).toHaveValue("cash");
+
+    await user.clear(formShown);
+    await user.type(formShown, "cashed");
+    await user.click(screen.getByRole("button", { name: /link existing term/i }));
+
+    await waitFor(() => expect(mockedCreateEncounter).toHaveBeenCalledWith("cap-1", expect.objectContaining({ termId: "term-1", surfaceForm: "cashed" })));
+  });
+
+  test("replaces the prefilled form shown when another existing term is chosen", async () => {
+    mockedSearchTerms.mockResolvedValue({ terms: [
+      { id: "term-1", canonicalForm: "cash", normalizedForm: "cash", partOfSpeech: "noun" },
+      { id: "term-2", canonicalForm: "cash out", normalizedForm: "cash out", partOfSpeech: "phrasal verb" },
+    ] });
+    const user = userEvent.setup();
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: /add term/i }));
+    await user.type(screen.getByLabelText("Canonical term"), "cash");
+    await user.click(await screen.findByText("cash", { selector: "strong" }));
+    expect(screen.getByLabelText("Form shown")).toHaveValue("cash");
+
+    await user.click(screen.getByRole("button", { name: /change/i }));
+    const formShown = screen.getByLabelText("Form shown");
+    await user.clear(formShown);
+    await user.type(formShown, "cashed");
+
+    const canonical = screen.getByLabelText("Canonical term");
+    await user.clear(canonical);
+    await user.type(canonical, "cash out");
+    await user.click(await screen.findByText("cash out", { selector: "strong" }));
+
+    expect(screen.getByLabelText("Form shown")).toHaveValue("cash out");
+  });
+
   test("refreshes recent activity after creating and linking a term", async () => {
     mockedCreateTerm.mockResolvedValue({ term: { id: "term-1", canonicalForm: "hat-trick", partOfSpeech: "noun" } } as never);
     mockedCreateEncounter.mockResolvedValue({ encounter: { id: "encounter-1" } } as never);
