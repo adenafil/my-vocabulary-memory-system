@@ -332,20 +332,12 @@ export type StatsMovement = {
   weeks: StatsMovementWeek[];
 };
 
-export type StatsTroubleTerm = {
-  term: { id: string; canonicalForm: string; partOfSpeech: string };
-  reviews: number;
-  latestRecognition: Recognition;
-  lastReviewedAt: string;
-};
-
 export type StatsLearning = {
   recap: { current: StatsRecapWeek; previous: StatsRecapWeek };
   streak: StatsLearningStreak;
   forecast: StatsDueForecast;
   movement: StatsMovement;
   hours: Array<{ hour: number; reviews: number }>;
-  trouble: StatsTroubleTerm[];
 };
 
 export type ReviewProgress = {

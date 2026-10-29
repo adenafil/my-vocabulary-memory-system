@@ -23,7 +23,6 @@ function createRepository(counts: ActivityCounts, years: number[] = []): StatsRe
     recognitionTransitions: async () => [],
     weeklyTransitions: async () => [],
     reviewHours: async () => [],
-    troubleTerms: async () => [],
   };
 }
 

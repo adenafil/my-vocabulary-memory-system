@@ -12,7 +12,6 @@ import type {
   ReviewSpacingStats,
   StatsRepository,
   StreakRun,
-  TroubleTermRow,
   WeeklyTransitionRow,
 } from "../../src/modules/stats/stats.repository";
 
@@ -25,7 +24,6 @@ function createService(overrides: {
   matrix?: RecognitionTransitionRow[];
   weekly?: WeeklyTransitionRow[];
   hours?: ReviewHourRow[];
-  trouble?: TroubleTermRow[];
 } = {}): StatsService {
   const queue: ReviewQueueSnapshot = {
     reviewable: 0,
@@ -93,7 +91,6 @@ function createService(overrides: {
     recognitionTransitions: async () => overrides.matrix ?? [],
     weeklyTransitions: async () => overrides.weekly ?? [],
     reviewHours: async () => overrides.hours ?? [],
-    troubleTerms: async () => overrides.trouble ?? [],
   };
   return new StatsService(repository);
 }
@@ -217,27 +214,13 @@ describe("learning recap", () => {
     expect(learning.movement.weeks[7]).toMatchObject({ startDate: "2026-10-19", up: 5, down: 1, net: 4, isCurrent: true });
   });
 
-  test("fills all 24 review hours and maps stubborn terms", async () => {
+  test("fills all 24 review hours", async () => {
     const learning = await createService({
       hours: [{ hour: 12, reviews: 5 }],
-      trouble: [{
-        termId: "term-1",
-        canonicalForm: "ephemeral",
-        partOfSpeech: "adjective",
-        reviews: 7,
-        latestRecognition: "familiar",
-        lastReviewedAt: new Date("2026-10-20T05:00:00.000Z"),
-      }],
     }).learning(NOW);
 
     expect(learning.hours).toHaveLength(24);
     expect(learning.hours[12]).toEqual({ hour: 12, reviews: 5 });
     expect(learning.hours[0]).toEqual({ hour: 0, reviews: 0 });
-    expect(learning.trouble).toEqual([{
-      term: { id: "term-1", canonicalForm: "ephemeral", partOfSpeech: "adjective" },
-      reviews: 7,
-      latestRecognition: "familiar",
-      lastReviewedAt: "2026-10-20T05:00:00.000Z",
-    }]);
   });
 });

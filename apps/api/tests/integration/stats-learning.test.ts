@@ -11,7 +11,7 @@ import { StatsService } from "../../src/modules/stats/stats.service";
 const testDatabaseUrl = Bun.env.TEST_DATABASE_URL;
 const integrationTest = testDatabaseUrl ? test : test.skip;
 
-integrationTest("aggregates the weekly recap, forecast, movement, hours, and trouble terms", async () => {
+integrationTest("aggregates the weekly recap, forecast, movement, and hours", async () => {
   if (!testDatabaseUrl) return;
 
   const databaseName = new URL(testDatabaseUrl).pathname.slice(1).toLocaleLowerCase("en-US");
@@ -34,24 +34,17 @@ integrationTest("aggregates the weekly recap, forecast, movement, hours, and tro
     termC: crypto.randomUUID(),
     termD: crypto.randomUUID(),
     termE: crypto.randomUUID(),
-    termF: crypto.randomUUID(),
     encA: crypto.randomUUID(),
     encB: crypto.randomUUID(),
     encC: crypto.randomUUID(),
     encD: crypto.randomUUID(),
     encE: crypto.randomUUID(),
-    encF: crypto.randomUUID(),
     a1: crypto.randomUUID(),
     a2: crypto.randomUUID(),
     b1: crypto.randomUUID(),
     b2: crypto.randomUUID(),
     c1: crypto.randomUUID(),
     d1: crypto.randomUUID(),
-    f1: crypto.randomUUID(),
-    f2: crypto.randomUUID(),
-    f3: crypto.randomUUID(),
-    f4: crypto.randomUUID(),
-    f5: crypto.randomUUID(),
   } as const;
 
   try {
@@ -78,7 +71,6 @@ integrationTest("aggregates the weekly recap, forecast, movement, hours, and tro
       { id: ids.termC, canonicalForm: "due tomorrow", normalizedForm: "due tomorrow", partOfSpeech: "" },
       { id: ids.termD, canonicalForm: "already overdue", normalizedForm: "already overdue", partOfSpeech: "" },
       { id: ids.termE, canonicalForm: "never reviewed", normalizedForm: "never reviewed", partOfSpeech: "" },
-      { id: ids.termF, canonicalForm: "stubborn", normalizedForm: "stubborn", partOfSpeech: "" },
     ]);
     await db.insert(schema.encounters).values([
       { id: ids.encA, captureId: ids.capture, termId: ids.termA, recognition: "familiar", createdAt: daysAgo(3, 9) },
@@ -86,7 +78,6 @@ integrationTest("aggregates the weekly recap, forecast, movement, hours, and tro
       { id: ids.encC, captureId: ids.capture, termId: ids.termC, recognition: "familiar", createdAt: daysAgo(3, 9) },
       { id: ids.encD, captureId: ids.capture, termId: ids.termD, recognition: "uncertain", createdAt: daysAgo(3, 9) },
       { id: ids.encE, captureId: ids.capture, termId: ids.termE, recognition: "unknown", createdAt: daysAgo(3, 9) },
-      { id: ids.encF, captureId: ids.capture, termId: ids.termF, recognition: "familiar", createdAt: daysAgo(3, 9) },
     ]);
     await db.insert(schema.termReviews).values([
       { id: ids.a1, termId: ids.termA, encounterId: ids.encA, recognition: "familiar", createdAt: hour(10) },
@@ -95,11 +86,6 @@ integrationTest("aggregates the weekly recap, forecast, movement, hours, and tro
       { id: ids.b2, termId: ids.termB, encounterId: ids.encB, recognition: "familiar", createdAt: daysAgo(1, 11) },
       { id: ids.c1, termId: ids.termC, encounterId: ids.encC, recognition: "familiar", createdAt: daysAgo(2, 10) },
       { id: ids.d1, termId: ids.termD, encounterId: ids.encD, recognition: "uncertain", createdAt: daysAgo(3, 10) },
-      { id: ids.f1, termId: ids.termF, encounterId: ids.encF, recognition: "familiar", createdAt: hour(9) },
-      { id: ids.f2, termId: ids.termF, encounterId: ids.encF, recognition: "familiar", createdAt: hour(9.1667) },
-      { id: ids.f3, termId: ids.termF, encounterId: ids.encF, recognition: "familiar", createdAt: hour(9.3333) },
-      { id: ids.f4, termId: ids.termF, encounterId: ids.encF, recognition: "familiar", createdAt: hour(9.5) },
-      { id: ids.f5, termId: ids.termF, encounterId: ids.encF, recognition: "familiar", createdAt: hour(9.6667) },
     ]);
 
     const after = await service.learning(now);
@@ -140,20 +126,14 @@ integrationTest("aggregates the weekly recap, forecast, movement, hours, and tro
     expect(after.movement.allTime.lostKnown - before.movement.allTime.lostKnown).toBe(1);
     expect(after.movement.weeks).toHaveLength(8);
 
-    // Hour-of-day buckets: four reviews at 10:00, two at 11:00, five around 09:00.
+    // Hour-of-day buckets: four reviews at 10:00, two at 11:00.
     const hourDelta = (value: number) => after.hours[value]!.reviews - before.hours[value]!.reviews;
     expect(hourDelta(10)).toBe(4);
     expect(hourDelta(11)).toBe(2);
-    expect(hourDelta(9)).toBe(5);
-
-    const stubborn = after.trouble.find((item) => item.term.id === ids.termF);
-    expect(stubborn).toBeDefined();
-    expect(stubborn?.reviews).toBe(5);
-    expect(stubborn?.latestRecognition).toBe("familiar");
   } finally {
-    await client`delete from term_reviews where term_id in (${ids.termA}, ${ids.termB}, ${ids.termC}, ${ids.termD}, ${ids.termF})`;
-    await client`delete from encounters where id in (${ids.encA}, ${ids.encB}, ${ids.encC}, ${ids.encD}, ${ids.encE}, ${ids.encF})`;
-    await client`delete from terms where id in (${ids.termA}, ${ids.termB}, ${ids.termC}, ${ids.termD}, ${ids.termE}, ${ids.termF})`;
+    await client`delete from term_reviews where term_id in (${ids.termA}, ${ids.termB}, ${ids.termC}, ${ids.termD})`;
+    await client`delete from encounters where id in (${ids.encA}, ${ids.encB}, ${ids.encC}, ${ids.encD}, ${ids.encE})`;
+    await client`delete from terms where id in (${ids.termA}, ${ids.termB}, ${ids.termC}, ${ids.termD}, ${ids.termE})`;
     await client`delete from captures where id = ${ids.capture}`;
     await client.close();
   }

@@ -138,16 +138,6 @@ export type ReviewHourRow = {
   reviews: number;
 };
 
-/** A term that keeps coming back without reaching `known`. */
-export type TroubleTermRow = {
-  termId: string;
-  canonicalForm: string;
-  partOfSpeech: string;
-  reviews: number;
-  latestRecognition: Recognition;
-  lastReviewedAt: Date;
-};
-
 export interface StatsRepository {
   countTerms(): Promise<number>;
   termAggregates(): Promise<TermAggregate[]>;
@@ -168,7 +158,6 @@ export interface StatsRepository {
   recognitionTransitions(): Promise<RecognitionTransitionRow[]>;
   weeklyTransitions(start: Date, endExclusive: Date): Promise<WeeklyTransitionRow[]>;
   reviewHours(start: Date): Promise<ReviewHourRow[]>;
-  troubleTerms(input: { minReviews: number; limit: number }): Promise<TroubleTermRow[]>;
 }
 
 export type TermPageSort = "frequent" | "recent" | "alpha" | "random";
@@ -804,49 +793,5 @@ export class DrizzleStatsRepository implements StatsRepository {
       group by 1
       order by 1
     `);
-  }
-
-  /** Terms reviewed at least `minReviews` times whose latest rating is still not `known`. */
-  async troubleTerms(input: { minReviews: number; limit: number }): Promise<TroubleTermRow[]> {
-    const rows = await this.rawRows<{
-      term_id: string;
-      canonical_form: string;
-      part_of_speech: string;
-      reviews: number;
-      latest_recognition: Recognition;
-      last_reviewed_at: Date | string;
-    }>(sql`
-      with per_term as (
-        select term_id, count(*)::int as reviews, max(created_at) as last_reviewed_at
-        from term_reviews
-        group by 1
-        having count(*) >= ${input.minReviews}
-      ), latest as (
-        select distinct on (term_id) term_id, recognition
-        from term_reviews
-        order by term_id, created_at desc, id desc
-      )
-      select
-        t.id as term_id,
-        t.canonical_form,
-        t.part_of_speech,
-        p.reviews,
-        l.recognition as latest_recognition,
-        p.last_reviewed_at
-      from per_term p
-      join terms t on t.id = p.term_id
-      join latest l on l.term_id = p.term_id
-      where l.recognition <> 'known'
-      order by p.reviews desc, p.last_reviewed_at desc
-      limit ${input.limit}
-    `);
-    return rows.map((row) => ({
-      termId: row.term_id,
-      canonicalForm: row.canonical_form,
-      partOfSpeech: row.part_of_speech,
-      reviews: row.reviews,
-      latestRecognition: row.latest_recognition,
-      lastReviewedAt: row.last_reviewed_at instanceof Date ? row.last_reviewed_at : new Date(row.last_reviewed_at),
-    }));
   }
 }

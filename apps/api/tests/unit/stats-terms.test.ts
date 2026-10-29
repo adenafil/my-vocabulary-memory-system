@@ -119,7 +119,6 @@ function createService(rows: TermAggregate[], options: { revisionReader?: () => 
     recognitionTransitions: async () => [],
     weeklyTransitions: async () => [],
     reviewHours: async () => [],
-    troubleTerms: async () => [],
   };
   return new StatsService(repository);
 }

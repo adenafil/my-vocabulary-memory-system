@@ -70,7 +70,6 @@ function createService(stub: Stub = {}): StatsService {
     recognitionTransitions: async () => [],
     weeklyTransitions: async () => [],
     reviewHours: async () => [],
-    troubleTerms: async () => [],
   };
   return new StatsService(repository);
 }

@@ -47,9 +47,6 @@ const GOAL_INFLOW_MULTIPLIER = 1.3;
 /** Planning cost per card. Deliberately slower than the observed firehose pace. */
 export const PLANNING_SECONDS_PER_REVIEW = 40;
 const SCENARIO_RATES = [60, 90, 120] as const;
-/** A term reviewed this many times without reaching `known` earns a different approach, not another pass. */
-export const TROUBLE_MIN_REVIEWS = 5;
-const TROUBLE_LIMIT = 12;
 const MOVEMENT_TREND_WEEKS = 8;
 const HABIT_WINDOW_DAYS = 30;
 const RECOGNITION_RANK: Record<Recognition, number> = { unknown: 0, familiar: 1, uncertain: 2, known: 3 };
@@ -186,20 +183,12 @@ export type Movement = {
   weeks: MovementWeek[];
 };
 
-export type TroubleTerm = {
-  term: { id: string; canonicalForm: string; partOfSpeech: string };
-  reviews: number;
-  latestRecognition: Recognition;
-  lastReviewedAt: string;
-};
-
 export type LearningStats = {
   recap: WeeklyRecap;
   streak: LearningStreak;
   forecast: DueForecast;
   movement: Movement;
   hours: Array<{ hour: number; reviews: number }>;
-  trouble: TroubleTerm[];
 };
 
 function clamp(value: number, minimum: number, maximum: number): number {
@@ -525,8 +514,8 @@ export class StatsService {
 
   /**
    * The learning dashboard: this week against last week, the review streak,
-   * when terms leave their cooldown, how ratings move on the ladder, when
-   * reviews actually happen, and which terms keep resisting.
+   * when terms leave their cooldown, how ratings move on the ladder, and when
+   * reviews actually happen.
    */
   async learning(now = new Date()): Promise<LearningStats> {
     const todayStart = startOfAppDay(now);
@@ -537,14 +526,13 @@ export class StatsService {
     const trendStart = new Date(weekStart.getTime() - (MOVEMENT_TREND_WEEKS - 1) * 7 * DAY_MS);
     const horizon = new Date(todayStart.getTime() + 7 * DAY_MS);
 
-    const [counts, runs, forecastCounts, matrixRows, weeklyRows, hourRows, troubleRows] = await Promise.all([
+    const [counts, runs, forecastCounts, matrixRows, weeklyRows, hourRows] = await Promise.all([
       this.repository.recapCounts(previousStart, weekEnd, SITTING_GAP_MINUTES),
       this.repository.streakRuns(),
       this.repository.dueForecast({ now, cooldownHours: REVIEW_COOLDOWN_HOURS, horizon }),
       this.repository.recognitionTransitions(),
       this.repository.weeklyTransitions(trendStart, weekEnd),
       this.repository.reviewHours(hoursStart),
-      this.repository.troubleTerms({ minReviews: TROUBLE_MIN_REVIEWS, limit: TROUBLE_LIMIT }),
     ]);
 
     const byDay = (rows: Array<{ day: string; count: number }>): Map<string, number> =>
@@ -711,12 +699,6 @@ export class StatsService {
         weeks,
       },
       hours: Array.from({ length: 24 }, (_, hour) => ({ hour, reviews: hoursByHour.get(hour) ?? 0 })),
-      trouble: troubleRows.map((row) => ({
-        term: { id: row.termId, canonicalForm: row.canonicalForm, partOfSpeech: row.partOfSpeech },
-        reviews: row.reviews,
-        latestRecognition: row.latestRecognition,
-        lastReviewedAt: row.lastReviewedAt.toISOString(),
-      })),
     };
   }
 }

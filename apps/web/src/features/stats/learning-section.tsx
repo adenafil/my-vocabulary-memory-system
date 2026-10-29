@@ -3,7 +3,7 @@ import { Alert } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DueForecastPanel } from "@/features/stats/due-forecast";
 import { MovementPanel } from "@/features/stats/movement-panel";
-import { ReviewHoursPanel, TroubleTermsPanel } from "@/features/stats/review-habits";
+import { ReviewHoursPanel } from "@/features/stats/review-habits";
 import { WeeklyRecap } from "@/features/stats/weekly-recap";
 import { getStatsLearning } from "@/features/terms/term-api";
 
@@ -25,6 +25,5 @@ export function LearningSection() {
       <ReviewHoursPanel hours={data.hours} />
     </div>
     <MovementPanel movement={data.movement} />
-    <TroubleTermsPanel trouble={data.trouble} />
   </section>;
 }

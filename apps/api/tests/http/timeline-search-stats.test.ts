@@ -10,7 +10,7 @@ import { StaticReadinessCheck } from "../../src/modules/health/health.service";
 import { SearchService } from "../../src/modules/search/search.service";
 import type { SearchHit, SearchRepository } from "../../src/modules/search/search.repository";
 import { StatsService } from "../../src/modules/stats/stats.service";
-import type { DueForecastCounts, RatedEncounter, RecognitionTransitionRow, RecapCounts, ReviewHourRow, ReviewLeakageStats, ReviewPaceCounts, ReviewQueueSnapshot, ReviewSpacingStats, StatsRepository, StreakRun, TermAggregate, TermEncounterExcerpt, TermPageRow, TroubleTermRow, WeeklyTransitionRow } from "../../src/modules/stats/stats.repository";
+import type { DueForecastCounts, RatedEncounter, RecognitionTransitionRow, RecapCounts, ReviewHourRow, ReviewLeakageStats, ReviewPaceCounts, ReviewQueueSnapshot, ReviewSpacingStats, StatsRepository, StreakRun, TermAggregate, TermEncounterExcerpt, TermPageRow, WeeklyTransitionRow } from "../../src/modules/stats/stats.repository";
 import type { TermRecord } from "../../src/modules/terms/term.repository";
 import { TermService } from "../../src/modules/terms/term.service";
 import { FakeAuthRepository } from "../helpers/fake-auth-repository";
@@ -256,9 +256,6 @@ class FakeStatsRepository implements StatsRepository {
   async reviewHours(): Promise<ReviewHourRow[]> {
     return [];
   }
-  async troubleTerms(): Promise<TroubleTermRow[]> {
-    return [];
-  }
 }
 
 const authRepository = new FakeAuthRepository();
@@ -318,7 +315,6 @@ describe("timeline, search, and stats API", () => {
       forecast: { readyNow: number; days: unknown[] };
       movement: { weeks: unknown[]; matrix: Record<string, Record<string, number>> };
       hours: unknown[];
-      trouble: unknown[];
     };
     expect(body.recap.current.days).toHaveLength(7);
     expect(body.recap.previous.days).toHaveLength(7);
@@ -329,7 +325,6 @@ describe("timeline, search, and stats API", () => {
     expect(body.movement.weeks).toHaveLength(8);
     expect(body.movement.matrix.unknown?.known).toBe(0);
     expect(body.hours).toHaveLength(24);
-    expect(body.trouble).toEqual([]);
   });
 
   test("describes the review queue, pace, spacing, leakage, and projection", async () => {

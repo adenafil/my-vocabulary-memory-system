@@ -109,9 +109,9 @@ const learning = {
   movement: {
     matrix: {
       unknown: { unknown: 3, familiar: 12, uncertain: 4, known: 7 },
-      familiar: { unknown: 2, familiar: 323, uncertain: 72, known: 123 },
-      uncertain: { unknown: 1, familiar: 66, uncertain: 47, known: 14 },
-      known: { unknown: 0, familiar: 92, uncertain: 27, known: 23 },
+      familiar: { unknown: 2, familiar: 323, uncertain: 110, known: 123 },
+      uncertain: { unknown: 1, familiar: 0, uncertain: 47, known: 14 },
+      known: { unknown: 0, familiar: 92, uncertain: 27, known: 20 },
     },
     allTime: { up: 270, flat: 393, down: 122, net: 148, gainedKnown: 144, lostKnown: 119 },
     weeks: [
@@ -126,9 +126,6 @@ const learning = {
     ],
   },
   hours: Array.from({ length: 24 }, (_, hour) => ({ hour, reviews: hour === 12 ? 202 : hour === 16 ? 166 : hour === 9 ? 95 : hour === 1 ? 87 : 0 })),
-  trouble: [
-    { term: { id: "term-ephemeral", canonicalForm: "ephemeral", partOfSpeech: "adjective" }, reviews: 7, latestRecognition: "familiar", lastReviewedAt: "2026-10-23T12:00:00.000Z" },
-  ],
 };
 
 vi.mock("@/features/terms/term-api", () => ({
@@ -188,23 +185,21 @@ describe("stats page", () => {
     expect(screen.getByText("6/6")).toBeInTheDocument();
   });
 
-  test("shows the due forecast and the terms that keep resisting", async () => {
+  test("shows the due forecast", async () => {
     renderPage();
     const forecast = await screen.findByRole("region", { name: "Coming due" });
     expect(within(forecast).getByText("893")).toBeInTheDocument();
     expect(within(forecast).getByText("501")).toBeInTheDocument();
-    const trouble = screen.getByRole("region", { name: "Stubborn terms" });
-    expect(within(trouble).getByText("ephemeral")).toBeInTheDocument();
-    expect(within(trouble).getByText(/7 reviews/)).toBeInTheDocument();
   });
 
-  test("shows the rating matrix and the weekly movement trend", async () => {
+  test("shows the rating movement spread and the weekly climb/slip trend", async () => {
     renderPage();
     const movement = await screen.findByRole("region", { name: "How ratings move" });
-    expect(within(movement).getByText("Transition matrix")).toBeInTheDocument();
-    expect(within(movement).getByText("Moved up")).toBeInTheDocument();
+    expect(within(movement).getByText("How far ratings moved")).toBeInTheDocument();
+    expect(within(movement).getByText("Climbs vs slips by week")).toBeInTheDocument();
+    expect(within(movement).getAllByText("Climbed").length).toBeGreaterThan(0);
+    expect(within(movement).getAllByText("Slipped").length).toBeGreaterThan(0);
     expect(within(movement).getByText("Reached known")).toBeInTheDocument();
-    expect(within(movement).getByText("Last 8 weeks")).toBeInTheDocument();
   });
 
   test("explains a jargon label when its hint is tapped", async () => {
@@ -212,9 +207,9 @@ describe("stats page", () => {
     renderPage();
     await screen.findByRole("region", { name: "How ratings move" });
 
-    await userEvent.click(screen.getByRole("button", { name: "What is Transition matrix?" }));
+    await userEvent.click(screen.getByRole("button", { name: "What is How far ratings moved?" }));
 
-    expect(await screen.findByText(/Each cell counts one move from a previous rating/)).toBeInTheDocument();
+    expect(await screen.findByText(/The bars group those comparisons by how far the rating moved/)).toBeInTheDocument();
   });
 
   test("shows the queue split and the eligible recognition mix", async () => {

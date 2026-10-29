@@ -54,19 +54,19 @@ export const GLOSSARY = {
   },
   netMovement: {
     title: "Net movement",
-    body: "Up moves minus down moves. A positive number means more terms climbed the ladder than slipped. It is not the number of known terms.",
+    body: "Up moves minus down moves. A positive number means more reviews climbed the ladder than slipped. It is not the number of known terms.",
   },
   reachedKnown: {
     title: "Reached known",
-    body: "Reviews that lifted a term to Known in the period. The small number beside it counts terms that slipped out of Known in the same period.",
+    body: "Reviews that lifted a term to Known. The smaller number counts reviews that dropped a term out of Known. The two counts are separate moves, not a subset of each other.",
   },
-  transitionMatrix: {
-    title: "Transition matrix",
-    body: "Each cell counts one move from a previous rating (row) to the next rating (column) for the same term. The diagonal means the rating did not change. Green cells climbed; red cells slipped.",
+  movementSpread: {
+    title: "How far ratings moved",
+    body: "Each repeat review is compared with the previous rating of the same term. The bars group those comparisons by how far the rating moved: one rung, two or more rungs, or not at all. A rung is one step on Unknown → Familiar → Uncertain → Known.",
   },
   lastEightWeeks: {
-    title: "Last 8 weeks",
-    body: "Rating moves grouped by the week of the later review. Each bar stacks up (green), flat (grey), and down (red). Bar height uses a square-root scale, so quieter weeks remain visible.",
+    title: "Climbs vs slips by week",
+    body: "Each row is one week, counted by the date of the later review. Green bars are reviews that climbed; red bars are reviews that slipped. Flat reviews are left out because the rating did not change. The current week is still in progress.",
   },
   learned: {
     title: "Learned",
@@ -139,10 +139,6 @@ export const GLOSSARY = {
   wib: {
     title: "WIB time",
     body: "Times use WIB (UTC+7), the app's calendar time zone. Reviews are grouped by WIB day and hour.",
-  },
-  stubborn: {
-    title: "Stubborn term",
-    body: "A term with five or more reviews that has still not reached Known. A fresh context or mnemonic usually helps more than another queue pass.",
   },
 } as const satisfies Record<string, { title: string; body: string }>;
 
