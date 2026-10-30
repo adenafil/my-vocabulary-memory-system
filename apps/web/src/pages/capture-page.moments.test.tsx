@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { ChromeVisibilityProvider } from "@/components/shell/chrome-visibility";
 import { CapturePage } from "./capture-page";
 import type { Capture } from "@/types/api";
 
@@ -36,11 +37,15 @@ beforeEach(() => {
   });
 });
 
+function CapturePageWithChrome() {
+  return <ChromeVisibilityProvider enabled><CapturePage /></ChromeVisibilityProvider>;
+}
+
 function renderFromMoments() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter([
     { path: "/moments", element: <p>Moments feed</p> },
-    { path: "/captures/:captureId", Component: CapturePage },
+    { path: "/captures/:captureId", Component: CapturePageWithChrome },
   ], { initialEntries: ["/moments?sort=random&seed=stable-feed", entry], initialIndex: 1 });
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
   return router;

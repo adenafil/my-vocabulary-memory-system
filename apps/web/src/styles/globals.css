@@ -84,6 +84,10 @@
   --type-display: var(--type-heading);
   /* Sticky capture stage clears the shell header while the chrome is visible. */
   --header-offset: calc(57px + env(safe-area-inset-top));
+  /* One motion contract for the shell and the route-level capture chrome. */
+  --chrome-motion-duration: 240ms;
+  --chrome-motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --chrome-motion-fade: 180ms;
   --line-width: 1px;
   --radius-control: 2px;
   --radius-frame: 3px;
@@ -929,7 +933,7 @@ button:disabled { cursor: not-allowed; }
  */
 .app-header {
   padding-top: env(safe-area-inset-top);
-  transition: transform 200ms ease-out;
+  transition: transform var(--chrome-motion-duration) var(--chrome-motion-ease);
 }
 .app-header[data-hidden="true"] { transform: translateY(-100%); }
 /*
@@ -949,6 +953,10 @@ button:disabled { cursor: not-allowed; }
   --header-offset: env(safe-area-inset-top);
 }
 
+.capture-stage {
+  transition: top var(--chrome-motion-duration) var(--chrome-motion-ease);
+}
+
 /*
  * Capture stage chrome (back/nav, prompt actions, save metadata) collapses
  * with the reading state on mobile so the screenshot can own the stage. The
@@ -960,7 +968,8 @@ button:disabled { cursor: not-allowed; }
   display: grid;
   grid-template-rows: 1fr;
   flex-shrink: 0;
-  transition: grid-template-rows 220ms ease-out, opacity 160ms ease-out;
+  contain: layout;
+  transition: grid-template-rows var(--chrome-motion-duration) var(--chrome-motion-ease), opacity var(--chrome-motion-fade) var(--chrome-motion-ease);
 }
 .capture-stage-chrome > * {
   min-height: 0;
@@ -970,7 +979,7 @@ button:disabled { cursor: not-allowed; }
   overflow: clip;
   overflow-clip-margin: 6px;
 }
-.capture-stage-image { transition: gap 220ms ease-out; }
+.capture-stage-image { transition: gap var(--chrome-motion-duration) var(--chrome-motion-ease); }
 /*
  * The shot wrapper owns the screenshot's aspect ratio, so the stage reserves
  * the image box before the bytes arrive (scroll anchoring is off on mobile).
@@ -999,7 +1008,7 @@ button:disabled { cursor: not-allowed; }
   .capture-stage-hint {
     display: inline-grid;
     grid-template-rows: 1fr;
-    transition: grid-template-rows 220ms ease-out, opacity 160ms ease-out;
+    transition: grid-template-rows var(--chrome-motion-duration) var(--chrome-motion-ease), opacity var(--chrome-motion-fade) var(--chrome-motion-ease);
   }
   .capture-stage-hint[data-hidden="true"] {
     grid-template-rows: 0fr;
@@ -1012,7 +1021,7 @@ button:disabled { cursor: not-allowed; }
  * The mobile workspace pill leaves in the opposite direction, so the reading
  * area opens from both edges as the page is scrolled down.
  */
-.app-bottom-bar { transition: transform 200ms ease-out; }
+.app-bottom-bar { transition: transform var(--chrome-motion-duration) var(--chrome-motion-ease); }
 .app-bottom-bar[data-hidden="true"] {
   transform: translateY(calc(100% + 24px + env(safe-area-inset-bottom)));
 }

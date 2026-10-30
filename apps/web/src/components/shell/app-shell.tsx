@@ -19,13 +19,22 @@ import { unsubscribeCurrentDevice } from "@/features/notifications/push-client";
 import { AppearanceDialog } from "@/features/theme/appearance-dialog";
 import { api } from "@/lib/api-client";
 import type { DefaultWorkspace, UserPreferences } from "@/types/api";
+import { ChromeVisibilityProvider, useChromeHidden } from "./chrome-visibility";
 import { ScrollProgress } from "./scroll-progress";
-import { useAutoHideChrome } from "./use-auto-hide-chrome";
 
+/**
+ * The provider owns the single chrome visibility subscription. The frame only
+ * reads it, so route-level chrome (the capture stage) can share the same state
+ * without attaching another scroll listener.
+ */
 export function AppShell() {
   const { pathname } = useLocation();
   const isMomentRoute = pathname === "/moments" || pathname === "/explore";
-  const chromeHidden = useAutoHideChrome(!isMomentRoute);
+  return <ChromeVisibilityProvider enabled={!isMomentRoute}><AppShellFrame isMomentRoute={isMomentRoute} /></ChromeVisibilityProvider>;
+}
+
+function AppShellFrame({ isMomentRoute }: { isMomentRoute: boolean }) {
+  const chromeHidden = useChromeHidden();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const preferences = useQuery({ queryKey: ["preferences"], queryFn: () => api<UserPreferences>("/api/v1/me/preferences") });

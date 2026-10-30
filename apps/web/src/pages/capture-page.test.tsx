@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { ChromeVisibilityProvider } from "@/components/shell/chrome-visibility";
 import { extractCaptureText, getCapture, listCaptures, listSessionCaptures, updateCapture } from "@/features/captures/capture-api";
 import { listAllSessions } from "@/features/sessions/session-api";
 import { CapturePage } from "./capture-page";
@@ -105,16 +106,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function CapturePageWithChrome() {
+  return <ChromeVisibilityProvider enabled><CapturePage /></ChromeVisibilityProvider>;
+}
+
 function renderCapture(initialEntry: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const router = createMemoryRouter([{ path: "/captures/:captureId", Component: CapturePage }], { initialEntries: [initialEntry] });
+  const router = createMemoryRouter([{ path: "/captures/:captureId", Component: CapturePageWithChrome }], { initialEntries: [initialEntry] });
   render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
   return router;
 }
 
 function renderCaptureWithClient(initialEntry: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const router = createMemoryRouter([{ path: "/captures/:captureId", Component: CapturePage }], { initialEntries: [initialEntry] });
+  const router = createMemoryRouter([{ path: "/captures/:captureId", Component: CapturePageWithChrome }], { initialEntries: [initialEntry] });
   render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
   return { router, queryClient };
 }
