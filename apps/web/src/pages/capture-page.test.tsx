@@ -271,7 +271,6 @@ describe("capture page session navigation", () => {
     renderCapture("/captures/cap-inbox-2");
 
     const enlarge = await screen.findByRole("button", { name: "Enlarge screenshot" });
-    expect(screen.getByText("Tap image to enlarge")).toBeInTheDocument();
 
     await user.click(enlarge);
     const viewer = screen.getByRole("dialog", { name: "Image detail viewer" });
@@ -688,8 +687,10 @@ describe("capture page stage visibility", () => {
     await screen.findByRole("button", { name: "Back" });
     expect(screen.getByRole("button", { name: "Enlarge screenshot" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy AI prompt" })).toBeInTheDocument();
-    expect(document.querySelector(".capture-stage-date")).not.toBeNull();
-    expect(screen.getByText("All changes saved")).toBeInTheDocument();
+    expect(screen.getByText(/^Added /)).toBeInTheDocument();
+    expect(screen.queryByText("All changes saved")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Share the image for visual analysis/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Tap image to enlarge")).not.toBeInTheDocument();
 
     const hide = screen.getByRole("button", { name: "Hide capture" });
     expect(hide).toHaveAttribute("aria-expanded", "true");
@@ -698,9 +699,7 @@ describe("capture page stage visibility", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "Enlarge screenshot" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Copy AI prompt" })).not.toBeInTheDocument();
-    expect(document.querySelector(".capture-stage-date")).toBeNull();
-    expect(screen.queryByText("All changes saved")).not.toBeInTheDocument();
-    expect(screen.queryByText("Tap image to enlarge")).not.toBeInTheDocument();
+    expect(screen.getByText(/^Added /)).toBeInTheDocument();
 
     const show = screen.getByRole("button", { name: "Show capture" });
     expect(show).toHaveAttribute("aria-expanded", "false");
@@ -709,7 +708,6 @@ describe("capture page stage visibility", () => {
     await user.click(show);
     await waitFor(() => expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Enlarge screenshot" })).toBeInTheDocument();
-    expect(document.querySelector(".capture-stage-date")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Hide capture" })).toHaveFocus();
   });
 
@@ -738,8 +736,9 @@ describe("capture page stage visibility", () => {
     expect(screen.queryByRole("button", { name: "Show capture" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Enlarge screenshot" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy AI prompt" })).toBeInTheDocument();
-    expect(document.querySelector(".capture-stage-date")).not.toBeNull();
-    expect(screen.getByText("All changes saved")).toBeInTheDocument();
+    expect(screen.getByText(/^Added /)).toBeInTheDocument();
+    expect(screen.getByText(/Share the image for visual analysis/)).toBeInTheDocument();
+    expect(screen.queryByText("All changes saved")).not.toBeInTheDocument();
   });
 
   test("shows the full stage when the viewport grows and restores the hidden stage on mobile", async () => {
@@ -756,7 +755,6 @@ describe("capture page stage visibility", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Enlarge screenshot" })).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "Hide capture" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Show capture" })).not.toBeInTheDocument();
-    expect(document.querySelector(".capture-stage-date")).not.toBeNull();
 
     act(() => viewport.setMobile(true));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Enlarge screenshot" })).not.toBeInTheDocument());
