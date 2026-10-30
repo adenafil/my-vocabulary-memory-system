@@ -52,8 +52,6 @@ function intensity(total: number, max: number): 0 | 1 | 2 | 3 | 4 {
   return Math.min(4, Math.ceil((total / max) * 4)) as 0 | 1 | 2 | 3 | 4;
 }
 
-const LEVEL_STYLES = ["bg-muted", "bg-sticker-yellow/30", "bg-sticker-yellow/55", "bg-sticker-yellow/80", "bg-sticker-yellow"] as const;
-
 function totalOf(bucket: StatsActivityDay): number {
   return bucket.captures + bucket.curated + bucket.terms + bucket.encounters + bucket.reviews;
 }
@@ -80,13 +78,15 @@ type CellInteraction = {
 
 function DayCell({ day, max, interaction }: { day: StatsActivityDay; max: number; interaction: CellInteraction }) {
   const selected = interaction.selectedDate === day.date;
+  const level = intensity(totalOf(day), max);
   return <button
     ref={(element) => interaction.setRef(day.date, element)}
     type="button"
     aria-label={describe(day)}
     aria-pressed={selected}
     tabIndex={interaction.focusDate === day.date ? 0 : -1}
-    className={`activity-heatmap-cell block h-full min-h-[18px] w-full touch-manipulation rounded-[4px] border border-ink/40 outline-none transition-[box-shadow,transform] hover:ring-2 hover:ring-ring/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background active:scale-90 sm:min-h-5 ${selected ? "ring-2 ring-ring ring-offset-1 ring-offset-background" : ""} ${LEVEL_STYLES[intensity(totalOf(day), max)]}`}
+    data-level={level}
+    className={`activity-heatmap-cell block h-full min-h-[18px] w-full touch-manipulation rounded-[4px] border border-ink/40 outline-none transition-[box-shadow,transform] hover:ring-2 hover:ring-ring/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background active:scale-90 sm:min-h-5 ${selected ? "ring-2 ring-ring ring-offset-1 ring-offset-background" : ""}`}
     onClick={() => interaction.select(day)}
     onMouseEnter={() => interaction.preview(day)}
     onMouseLeave={() => interaction.preview(null)}
@@ -210,7 +210,7 @@ export function ActivityHeatmap({ buckets, days, rangeKey }: { buckets: StatsAct
       : <MonthYearGrid buckets={buckets} max={max} interaction={interaction} />}
     <div className="mt-3 flex items-center justify-end gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
       <span>Less</span>
-      {LEVEL_STYLES.map((style, level) => <span key={level} aria-hidden="true" className={`activity-heatmap-swatch size-3 rounded-[4px] border border-ink/40 ${style}`} />)}
+      {[0, 1, 2, 3, 4].map((level) => <span key={level} data-level={level} aria-hidden="true" className="activity-heatmap-swatch size-3 rounded-[4px] border border-ink/40" />)}
       <span>More</span>
     </div>
   </div>;

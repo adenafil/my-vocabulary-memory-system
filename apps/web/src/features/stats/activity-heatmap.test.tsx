@@ -19,17 +19,25 @@ describe("activity heatmap", () => {
 
     const termsDay = screen.getByRole("button", { name: /Oct 12, 2026: 2 events/ });
     expect(termsDay.getAttribute("aria-label")).toContain("0 captures · 0 curated · 2 terms · 0 encounters · 0 reviews");
-    expect(termsDay.className).not.toContain("bg-muted");
+    expect(termsDay).toHaveAttribute("data-level", "3");
 
     const reviewsDay = screen.getByRole("button", { name: /Oct 13, 2026: 3 events/ });
     expect(reviewsDay.getAttribute("aria-label")).toContain("0 captures · 0 curated · 0 terms · 0 encounters · 3 reviews");
-    expect(reviewsDay.className).not.toContain("bg-muted");
+    expect(reviewsDay).toHaveAttribute("data-level", "4");
   });
 
   test("announces inactive days as having no activity", () => {
     render(<ActivityHeatmap buckets={buckets} days={7} />);
 
-    expect(screen.getByRole("button", { name: "No activity on Oct 14, 2026" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "No activity on Oct 14, 2026" })).toHaveAttribute("data-level", "0");
+  });
+
+  test("renders five legend swatches for the shared intensity levels", () => {
+    render(<ActivityHeatmap buckets={buckets} days={7} />);
+
+    const swatches = [...document.querySelectorAll(".activity-heatmap-swatch")];
+    expect(swatches).toHaveLength(5);
+    expect(swatches.map((swatch) => swatch.getAttribute("data-level"))).toEqual(["0", "1", "2", "3", "4"]);
   });
 
   test("shows and pins day details when a cell is tapped", async () => {

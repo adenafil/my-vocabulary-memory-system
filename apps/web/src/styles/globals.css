@@ -140,6 +140,24 @@
   --grid-line: color-mix(in oklab, var(--foreground) 7%, transparent);
   --progress-track: var(--border);
   --progress-fill: var(--primary);
+  --heat-end: var(--primary);
+}
+
+:root {
+  /* Keep light-register activity distinct from the neutral empty day. */
+  --heat-end: color-mix(in oklab, var(--primary) 55%, var(--foreground));
+  --heat-0: var(--muted);
+  --heat-1: color-mix(in oklab, var(--heat-end) 25%, var(--muted));
+  --heat-2: color-mix(in oklab, var(--heat-end) 50%, var(--muted));
+  --heat-3: color-mix(in oklab, var(--heat-end) 75%, var(--muted));
+  --heat-4: var(--heat-end);
+}
+
+.dark {
+  --heat-end: var(--primary);
+  --heat-1: color-mix(in oklab, var(--heat-end) 25%, var(--muted));
+  --heat-2: color-mix(in oklab, var(--heat-end) 50%, var(--muted));
+  --heat-3: color-mix(in oklab, var(--heat-end) 75%, var(--muted));
 }
 
 [data-skin="album"] {
@@ -1092,16 +1110,6 @@ button:disabled { cursor: not-allowed; }
 [data-skin="terminal"] .wordspark-breathe { animation: none; }
 
 /*
- * Terminal activity ramp. Terminal reads activity as a rising signal: a quiet
- * lime tint at level 1 climbing to the full action lime at level 4. It echoes
- * the progress rail instead of borrowing Album's sticker-yellow scale.
- */
-[data-skin="terminal"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 30%, var(--card)); }
-[data-skin="terminal"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 52%, var(--card)); }
-[data-skin="terminal"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 74%, var(--card)); }
-[data-skin="terminal"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow { background-color: var(--primary); }
-
-/*
  * Garden structural overrides. Everything here is scoped to the Garden skin so
  * Terminal and Album keep their own outlines, shadows, and geometry. Garden is
  * the one skin allowed soft ambient shadows and a pastel gradient ground.
@@ -1164,23 +1172,18 @@ button:disabled { cursor: not-allowed; }
 [data-skin="garden"] .scroll-progress { height: 4px; border-width: 0; }
 [data-skin="garden"] .sticker-bob { animation: garden-sway 3.2s ease-in-out infinite; }
 
-/*
- * Garden activity ramp. The heatmap's Tailwind tone classes stay in the
- * component, so Album keeps its sticker-yellow scale and Terminal uses its lime
- * signal ramp. Garden reads activity as a garden bed: pale mint for a quiet day,
- * sky for a steady one, butter for a blooming one, and coral for the busiest days.
- */
+/* Garden keeps its mint → sky → butter → coral activity progression. */
+[data-skin="garden"] { --heat-1: var(--sticker-lime); --heat-2: var(--sticker-cyan); --heat-3: var(--sticker-yellow); --heat-4: var(--ring); }
+[data-skin="garden"].dark {
+  --heat-1: color-mix(in oklab, var(--sticker-lime) 22%, var(--card));
+  --heat-2: color-mix(in oklab, var(--sticker-cyan) 55%, var(--card));
+  --heat-3: color-mix(in oklab, var(--sticker-yellow) 75%, var(--card));
+  --heat-4: var(--ring);
+}
 [data-skin="garden"] :is(.activity-heatmap-cell, .activity-heatmap-swatch) {
   border-color: color-mix(in oklab, var(--border) 40%, transparent);
 }
 [data-skin="garden"] .activity-heatmap-cell { border-radius: 6px; --tw-ring-color: var(--foreground); }
-[data-skin="garden"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--sticker-lime) 45%, var(--card)); }
-[data-skin="garden"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: var(--sticker-cyan); }
-[data-skin="garden"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: var(--sticker-yellow); }
-[data-skin="garden"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow { background-color: var(--ring); }
-[data-skin="garden"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--sticker-lime) 22%, var(--card)); }
-[data-skin="garden"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--sticker-cyan) 55%, var(--card)); }
-[data-skin="garden"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--sticker-yellow) 75%, var(--card)); }
 
 /*
  * Editorial structural overrides. Editorial is a printed journal: one hairline
@@ -1368,10 +1371,6 @@ button:disabled { cursor: not-allowed; }
 }
 [data-skin="editorial"] :is(.activity-heatmap-cell, .activity-heatmap-swatch) { border-color: color-mix(in oklab, var(--border) 45%, transparent); }
 [data-skin="editorial"] .activity-heatmap-cell { border-radius: 3px; }
-[data-skin="editorial"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 22%, var(--card)); }
-[data-skin="editorial"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 48%, var(--card)); }
-[data-skin="editorial"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 74%, var(--card)); }
-[data-skin="editorial"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow { background-color: var(--primary); }
 
 /* Quiet details: flat ground, indigo rail, ink selection, still loader. */
 [data-skin="editorial"] .paper-grid { background-image: none; }
@@ -1559,13 +1558,6 @@ button:disabled { cursor: not-allowed; }
 /* Activity reads as one green ramp: a quiet page warming into action. */
 [data-skin="studio"] :is(.activity-heatmap-cell, .activity-heatmap-swatch) { border-color: color-mix(in oklab, var(--border) 70%, transparent); }
 [data-skin="studio"] .activity-heatmap-cell { border-radius: 5px; }
-[data-skin="studio"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 15%, var(--card)); }
-[data-skin="studio"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 35%, var(--card)); }
-[data-skin="studio"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 61%, var(--card)); }
-[data-skin="studio"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow { background-color: var(--primary); }
-[data-skin="studio"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 22%, var(--card)); }
-[data-skin="studio"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 46%, var(--card)); }
-[data-skin="studio"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 72%, var(--card)); }
 
 /* Night register: status panels become tinted paper, never neon blocks.
    Components with their own Studio treatment (session cards, stat tiles, the
@@ -1816,13 +1808,6 @@ button:disabled { cursor: not-allowed; }
   border-color: color-mix(in oklab, var(--border) 60%, transparent);
 }
 [data-skin="cinema"] .activity-heatmap-cell { border-radius: 4px; }
-[data-skin="cinema"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 12%, var(--card)); }
-[data-skin="cinema"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 36%, var(--card)); }
-[data-skin="cinema"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 62%, var(--card)); }
-[data-skin="cinema"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow { background-color: var(--primary); }
-[data-skin="cinema"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 16%, var(--card)); }
-[data-skin="cinema"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 40%, var(--card)); }
-[data-skin="cinema"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 66%, var(--card)); }
 
 /* Text captures are subtitle slates; the screenshot stage is the screen. */
 [data-skin="cinema"] blockquote {
@@ -2112,13 +2097,6 @@ button:disabled { cursor: not-allowed; }
   border-color: color-mix(in oklab, var(--border) 70%, transparent);
 }
 [data-skin="midnight"] .activity-heatmap-cell { border-radius: 5px; }
-[data-skin="midnight"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 14%, var(--card)); }
-[data-skin="midnight"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 38%, var(--card)); }
-[data-skin="midnight"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 64%, var(--card)); }
-[data-skin="midnight"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow { background-color: var(--primary); }
-[data-skin="midnight"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 16%, var(--card)); }
-[data-skin="midnight"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 42%, var(--card)); }
-[data-skin="midnight"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 68%, var(--card)); }
 
 /* Text captures are quiet notes; the screenshot stage is a moonlit wall. */
 [data-skin="midnight"] blockquote {
@@ -2423,13 +2401,6 @@ button:disabled { cursor: not-allowed; }
   border-color: color-mix(in oklab, var(--border) 70%, transparent);
 }
 [data-skin="sakura"] .activity-heatmap-cell { border-radius: 5px; }
-[data-skin="sakura"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 14%, var(--card)); }
-[data-skin="sakura"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 38%, var(--card)); }
-[data-skin="sakura"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 64%, var(--card)); }
-[data-skin="sakura"] :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow { background-color: var(--primary); }
-[data-skin="sakura"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/30 { background-color: color-mix(in oklab, var(--primary) 16%, var(--card)); }
-[data-skin="sakura"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/55 { background-color: color-mix(in oklab, var(--primary) 42%, var(--card)); }
-[data-skin="sakura"].dark :is(.activity-heatmap-cell, .activity-heatmap-swatch).bg-sticker-yellow\/80 { background-color: color-mix(in oklab, var(--primary) 68%, var(--card)); }
 
 /* Reading surfaces and stage: quiet paper, a petal wash, no projector glare. */
 [data-skin="sakura"] blockquote {
@@ -2969,6 +2940,12 @@ button:disabled { cursor: not-allowed; }
 .activity-heatmap-grid {
   grid-template-columns: 1.75rem repeat(var(--activity-week-count), minmax(10px, 1fr));
 }
+
+:is(.activity-heatmap-cell, .activity-heatmap-swatch) { background-color: var(--heat-0); }
+:is(.activity-heatmap-cell, .activity-heatmap-swatch)[data-level="1"] { background-color: var(--heat-1); }
+:is(.activity-heatmap-cell, .activity-heatmap-swatch)[data-level="2"] { background-color: var(--heat-2); }
+:is(.activity-heatmap-cell, .activity-heatmap-swatch)[data-level="3"] { background-color: var(--heat-3); }
+:is(.activity-heatmap-cell, .activity-heatmap-swatch)[data-level="4"] { background-color: var(--heat-4); }
 
 @media (pointer: coarse) {
   .activity-heatmap-grid {
