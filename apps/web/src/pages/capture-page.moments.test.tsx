@@ -20,10 +20,6 @@ vi.mock("@/features/captures/capture-api", async (importOriginal) => {
     sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
   } as Capture })), listCaptures: vi.fn(async () => ({ captures: [], nextCursor: null })) };
 });
-vi.mock("@/features/sessions/session-api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/features/sessions/session-api")>();
-  return { ...actual, listAllSessions: vi.fn(async () => ({ sessions: [] })) };
-});
 
 const entry = "/captures/capture-1?from=moments&sort=random&seed=stable-feed&captureId=capture-1";
 

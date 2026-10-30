@@ -106,3 +106,68 @@ integrationTest("paginates sessions without duplicates or skips across milliseco
     await client.close();
   }
 });
+
+integrationTest("searches sessions by relevance and keeps LIKE wildcards literal", async () => {
+  if (!testDatabaseUrl) return;
+  const databaseName = new URL(testDatabaseUrl).pathname.slice(1).toLocaleLowerCase("en-US");
+  if (!databaseName.includes("test")) {
+    throw new Error("TEST_DATABASE_URL must target a database whose name contains 'test'.");
+  }
+
+  const client = new SQL({ url: testDatabaseUrl, max: 1 });
+  const db = drizzle({ client, schema });
+  const repository = new DrizzleCaptureSessionRepository(db);
+
+  const marker = `search-${crypto.randomUUID().slice(0, 8)}`;
+  const ids = {
+    exact: crypto.randomUUID(),
+    prefix: crypto.randomUUID(),
+    source: crypto.randomUUID(),
+    percent: crypto.randomUUID(),
+    percentX: crypto.randomUUID(),
+    underscore: crypto.randomUUID(),
+    underscoreE: crypto.randomUUID(),
+  };
+  const captureId = crypto.randomUUID();
+
+  try {
+    await migrate(db, {
+      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
+    });
+    await db.insert(schema.captureSessions).values([
+      { id: ids.exact, name: `Shameless ${marker}` },
+      { id: ids.prefix, name: `Shameless ${marker} · S01E02` },
+      { id: ids.source, name: `Reading notes ${marker}`, sourceTitle: `Shameless ${marker}` },
+      { id: ids.percent, name: `100% notes ${marker}` },
+      { id: ids.percentX, name: `100x notes ${marker}` },
+      { id: ids.underscore, name: `S01_02 notes ${marker}` },
+      { id: ids.underscoreE, name: `S01E02 notes ${marker}` },
+    ]);
+    await db.insert(schema.captures).values({
+      id: captureId,
+      status: "inbox" as const,
+      objectKey: `captures/test/${captureId}/display.webp`,
+      originalFilename: `${captureId}.jpeg`,
+      mimeType: "image/webp",
+      byteSize: 100,
+      width: 100,
+      height: 50,
+      contentHash: `hash-${captureId}`,
+      captureSessionId: ids.exact,
+    });
+
+    const byName = await repository.search(`shameless ${marker}`, 10);
+    expect(byName.map(session => session.id)).toEqual([ids.exact, ids.prefix, ids.source]);
+    expect(byName[0]?.captureCount).toBe(1);
+
+    const percent = await repository.search(`100% notes ${marker}`, 10);
+    expect(percent.map(session => session.id)).toEqual([ids.percent]);
+
+    const underscore = await repository.search(`S01_02 notes ${marker}`, 10);
+    expect(underscore.map(session => session.id)).toEqual([ids.underscore]);
+  } finally {
+    await db.delete(schema.captures).where(inArray(schema.captures.id, [captureId]));
+    await db.delete(schema.captureSessions).where(inArray(schema.captureSessions.id, Object.values(ids)));
+    await client.close();
+  }
+});

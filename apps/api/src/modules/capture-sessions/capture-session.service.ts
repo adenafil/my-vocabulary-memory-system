@@ -8,7 +8,10 @@ export class CaptureSessionService {
   constructor(private readonly repository: CaptureSessionRepository, private readonly captures: CaptureRepository, private readonly storage: ObjectStorage) {}
 
   create(input: CaptureSessionInput) { return this.repository.create({ id: crypto.randomUUID(), ...input }); }
-  async list(input: { limit: number; cursor?: string }) {
+  async list(input: { limit: number; cursor?: string; query?: string }) {
+    // Search answers a picker, not a page: a short relevance-ranked slice is
+    // enough, so it deliberately has no cursor and never scans the archive.
+    if (input.query) return { sessions: await this.repository.search(input.query, input.limit), nextCursor: null };
     const decoded = input.cursor ? decodeSessionListCursor(input.cursor) : undefined;
     const { sessions, hasMore } = await this.repository.list({ limit: input.limit, ...(decoded ? { cursor: decoded } : {}) });
     const last = sessions.at(-1);

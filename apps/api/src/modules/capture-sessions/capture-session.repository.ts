@@ -1,6 +1,7 @@
-import { and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import { captures, captureSessions, captureUploadBatches, mediaDeletionJobs } from "../../db/schema";
+import { escapeLikePattern } from "../../lib/sql";
 import type { SessionListCursor } from "./capture-session-cursor";
 
 export type CaptureSessionInput = {
@@ -16,11 +17,14 @@ export type CaptureSessionRecord = typeof captureSessions.$inferSelect;
 
 export type CaptureSessionListItem = CaptureSessionRecord & { captureCount: number; inboxCount: number; inProgressCount: number; curatedCount: number; archivedCount: number };
 
+export type CaptureSessionSearchItem = CaptureSessionRecord & { captureCount: number };
+
 export type CaptureSessionListInput = { limit: number; cursor?: SessionListCursor };
 
 export interface CaptureSessionRepository {
   create(input: CaptureSessionInput & { id: string }): Promise<CaptureSessionRecord>;
   list(input: CaptureSessionListInput): Promise<{ sessions: CaptureSessionListItem[]; hasMore: boolean }>;
+  search(query: string, limit: number): Promise<CaptureSessionSearchItem[]>;
   findById(id: string): Promise<CaptureSessionRecord | null>;
   update(id: string, input: Partial<CaptureSessionInput>): Promise<CaptureSessionRecord | null>;
   createUploadBatch(input: { id: string; captureSessionId: string | null; expectedCount: number }): Promise<void>;
@@ -72,6 +76,35 @@ export class DrizzleCaptureSessionRepository implements CaptureSessionRepository
     }).from(captureSessions).leftJoin(captures, eq(captures.captureSessionId, captureSessions.id)).where(cursorCondition).groupBy(captureSessions.id).orderBy(desc(updatedAtMs), desc(captureSessions.id)).limit(limit + 1);
     const hasMore = rows.length > limit;
     return { sessions: hasMore ? rows.slice(0, limit) : rows, hasMore };
+  }
+
+  async search(query: string, limit: number): Promise<CaptureSessionSearchItem[]> {
+    const escapedQuery = escapeLikePattern(query);
+    const prefixPattern = `${escapedQuery}%`;
+    const pattern = `%${escapedQuery}%`;
+    // Name matches outrank source matches, and an exact name beats a prefix.
+    const relevance = sql<number>`case
+      when lower(${captureSessions.name}) = lower(${query}) then 0
+      when ${ilike(captureSessions.name, prefixPattern)} then 1
+      when ${ilike(captureSessions.name, pattern)} then 2
+      else 3
+    end`;
+    return this.db
+      .select({
+        ...sessionSelection,
+        captureCount: sql<number>`count(${captures.id})::int`,
+      })
+      .from(captureSessions)
+      .leftJoin(captures, eq(captures.captureSessionId, captureSessions.id))
+      .where(or(
+        ilike(captureSessions.name, pattern),
+        ilike(captureSessions.sourceTitle, pattern),
+        ilike(captureSessions.sourceType, pattern),
+        ilike(captureSessions.sourceDetail, pattern),
+      ))
+      .groupBy(captureSessions.id)
+      .orderBy(relevance, desc(captureSessions.updatedAt), desc(captureSessions.id))
+      .limit(limit);
   }
 
   async findById(id: string): Promise<CaptureSessionRecord | null> {

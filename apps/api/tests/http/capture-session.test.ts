@@ -24,6 +24,15 @@ class FakeSessions implements CaptureSessionRepository {
       : rows;
     return { sessions: afterCursor.slice(0, input.limit), hasMore: afterCursor.length > input.limit };
   }
+  async search(query: string, limit: number) {
+    const normalized = query.toLocaleLowerCase("en-US");
+    return [...this.sessions.values()]
+      .filter(session => [session.name, session.sourceTitle, session.sourceType, session.sourceDetail]
+        .some(value => value?.toLocaleLowerCase("en-US").includes(normalized)))
+      .map(session => ({ ...session, captureCount: 0 }))
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || (a.id === b.id ? 0 : a.id < b.id ? 1 : -1))
+      .slice(0, limit);
+  }
   async findById(id: string) { return this.sessions.get(id) ?? null; }
   async update(id: string, input: Partial<CaptureSessionInput>) { const current = this.sessions.get(id); if (!current) return null; const value = { ...current, ...input, updatedAt: new Date() }; this.sessions.set(id, value); return value; }
   async createUploadBatch(input: { id: string; captureSessionId: string | null; expectedCount: number }) { this.batches.set(input.id, input); }
@@ -84,6 +93,29 @@ describe("Capture Session API", () => {
     const secondBody = await second.json() as { sessions: Array<{ id: string }>; nextCursor: string | null };
     expect(secondBody.sessions.map(session => session.id)).toEqual([created[0]!.id]);
     expect(secondBody.nextCursor).toBeNull();
+  });
+  test("searches sessions by name and source metadata without paging", async () => {
+    const create = async (body: Record<string, string>) => {
+      const response = await app.request("/api/v1/capture-sessions", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(body) });
+      return (await response.json() as { session: { id: string } }).session;
+    };
+    const shamelessOne = await create({ name: "Shameless · S01E02", sourceType: "Series", sourceTitle: "Shameless" });
+    const shamelessTwo = await create({ name: "Shameless · S01E03", sourceType: "Series", sourceTitle: "Shameless" });
+    await create({ name: "Reading notes", sourceType: "Book", sourceTitle: "Atomic Habits" });
+
+    const byName = await app.request("/api/v1/capture-sessions?query=shameless&limit=10", { headers: { cookie } });
+    expect(byName.status).toBe(200);
+    const byNameBody = await byName.json() as { sessions: Array<{ id: string }>; nextCursor: string | null };
+    expect(byNameBody.nextCursor).toBeNull();
+    expect(byNameBody.sessions.map(session => session.id).sort()).toEqual([shamelessOne.id, shamelessTwo.id].sort());
+
+    const bySource = await app.request("/api/v1/capture-sessions?query=habit", { headers: { cookie } });
+    const bySourceBody = await bySource.json() as { sessions: Array<{ id: string; sourceTitle: string }> };
+    expect(bySourceBody.sessions).toHaveLength(1);
+    expect(bySourceBody.sessions[0]!.sourceTitle).toBe("Atomic Habits");
+
+    const noMatch = await app.request("/api/v1/capture-sessions?query=does-not-exist", { headers: { cookie } });
+    expect((await noMatch.json() as { sessions: unknown[] }).sessions).toEqual([]);
   });
   test("rejects invalid session cursors and oversized limits", async () => {
     const invalidCursor = await app.request("/api/v1/capture-sessions?cursor=not-a-cursor", { headers: { cookie } });

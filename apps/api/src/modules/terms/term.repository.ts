@@ -1,5 +1,6 @@
 import { and, asc, eq, ilike, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
+import { escapeLikePattern } from "../../lib/sql";
 import { encounters, termReviews, terms } from "../../db/schema";
 
 export type TermRecord = typeof terms.$inferSelect;
@@ -100,8 +101,4 @@ export class DrizzleTermRepository implements TermRepository {
       .orderBy(relevance, asc(terms.canonicalForm))
       .limit(limit);
   }
-}
-
-function escapeLikePattern(query: string): string {
-  return query.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
 }

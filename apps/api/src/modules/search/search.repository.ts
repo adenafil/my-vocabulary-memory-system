@@ -2,6 +2,7 @@ import { desc, eq, ilike, or } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import { captures, encounters, terms } from "../../db/schema";
 import { normalizeTerm } from "../../db/schema";
+import { escapeLikePattern } from "../../lib/sql";
 
 export type SearchHit = {
   encounter: typeof encounters.$inferSelect;
@@ -66,8 +67,4 @@ export class DrizzleSearchRepository implements SearchRepository {
       .limit(limit);
     return rows;
   }
-}
-
-function escapeLikePattern(query: string): string {
-  return query.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
 }

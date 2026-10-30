@@ -6,10 +6,10 @@ import { createMemoryRouter, RouterProvider, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ChromeVisibilityProvider } from "@/components/shell/chrome-visibility";
-import { extractCaptureText, getCapture, listCaptures, listSessionCaptures, updateCapture } from "@/features/captures/capture-api";
-import { listAllSessions } from "@/features/sessions/session-api";
+import { extractCaptureText, getCapture, listCaptures, listSessionCaptures, setCaptureSession, updateCapture } from "@/features/captures/capture-api";
+import { getSession, listSessions } from "@/features/sessions/session-api";
 import { CapturePage } from "./capture-page";
-import type { Capture } from "@/types/api";
+import type { Capture, CaptureSession } from "@/types/api";
 
 vi.mock("react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-router")>();
@@ -18,12 +18,12 @@ vi.mock("react-router", async (importOriginal) => {
 
 vi.mock("@/features/captures/capture-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/captures/capture-api")>();
-  return { ...actual, getCapture: vi.fn(), listCaptures: vi.fn(), listSessionCaptures: vi.fn(), updateCapture: vi.fn(), extractCaptureText: vi.fn() };
+  return { ...actual, getCapture: vi.fn(), listCaptures: vi.fn(), listSessionCaptures: vi.fn(), updateCapture: vi.fn(), extractCaptureText: vi.fn(), setCaptureSession: vi.fn() };
 });
 
 vi.mock("@/features/sessions/session-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/sessions/session-api")>();
-  return { ...actual, listAllSessions: vi.fn(async () => ({ sessions: [] })) };
+  return { ...actual, getSession: vi.fn(), listSessions: vi.fn(async () => ({ sessions: [], nextCursor: null })) };
 });
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
@@ -33,8 +33,30 @@ const mockedGet = vi.mocked(getCapture);
 const mockedUpdate = vi.mocked(updateCapture);
 const mockedSessionList = vi.mocked(listSessionCaptures);
 const mockedInboxList = vi.mocked(listCaptures);
-const mockedSessions = vi.mocked(listAllSessions);
+const mockedGetSession = vi.mocked(getSession);
+const mockedListSessions = vi.mocked(listSessions);
+const mockedSetSession = vi.mocked(setCaptureSession);
 const mockedExtract = vi.mocked(extractCaptureText);
+
+const testSession: CaptureSession = {
+  id: "session-1",
+  name: "Test Session",
+  sourceType: "Series",
+  sourceTitle: "Test Show",
+  sourceDetail: "S01E01",
+  sourceUrl: null,
+  encounteredAt: null,
+  createdAt: "2026-09-19T12:00:00.000Z",
+  updatedAt: "2026-09-19T12:00:00.000Z",
+};
+
+const otherSession: CaptureSession = {
+  ...testSession,
+  id: "session-2",
+  name: "Atomic Habits",
+  sourceTitle: "Atomic Habits",
+  sourceDetail: null,
+};
 
 function makeCapture(id: string, status: Capture["status"] = "inbox"): Capture {
   return {
@@ -77,10 +99,14 @@ const inbox3 = makeCapture("cap-inbox-3", "inbox");
 const curated1 = makeCapture("cap-curated-1", "curated");
 const curated2 = makeCapture("cap-curated-2", "curated");
 
+beforeEach(() => {
+  mockedGetSession.mockResolvedValue({ session: testSession } as never);
+  mockedListSessions.mockResolvedValue({ sessions: [], nextCursor: null } as never);
+});
+
 function setupMocks() {
   const mockNavigate = vi.fn();
   mockedNavigateHook.mockReturnValue(mockNavigate as never);
-  mockedSessions.mockResolvedValue({ sessions: [] } as never);
   mockedInboxList.mockResolvedValue({ captures: [], nextCursor: null } as never);
   mockedExtract.mockResolvedValue({ text: "Isn't that swell?", psm: 7, confidence: 96, weakWords: 0 });
   mockedGet.mockImplementation(async (id: string) => {
@@ -203,7 +229,6 @@ describe("capture page session navigation", () => {
   test("keeps origin navigation after the open capture moves out of its filter", async () => {
     const mockNavigate = vi.fn();
     mockedNavigateHook.mockReturnValue(mockNavigate as never);
-    mockedSessions.mockResolvedValue({ sessions: [] } as never);
     mockedSessionList.mockResolvedValue({ captures: [], nextCursor: null } as never);
 
     let moved = false;
@@ -608,6 +633,21 @@ describe("capture page session navigation", () => {
     } finally {
       window.localStorage.removeItem("capture-form-open");
     }
+  });
+});
+
+describe("capture page session picker", () => {
+  test("moves the capture to another Session from the picker", async () => {
+    setupMocks();
+    mockedListSessions.mockResolvedValue({ sessions: [testSession, otherSession], nextCursor: null } as never);
+    mockedSetSession.mockResolvedValue({ updatedCount: 1 } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Test Session" }));
+    await user.click(await screen.findByRole("option", { name: /atomic habits/i }));
+
+    await waitFor(() => expect(mockedSetSession).toHaveBeenCalledWith(["cap-inbox-2"], "session-2", "adopt_destination"));
   });
 });
 

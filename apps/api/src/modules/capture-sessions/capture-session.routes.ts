@@ -12,7 +12,7 @@ export function createCaptureSessionRoutes(service: CaptureSessionService, captu
   routes.use("*", requireSession);
   routes.get("/", zValidator("query", captureSessionListSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }), async (context) => {
     const query = context.req.valid("query");
-    return context.json(await service.list({ limit: query.limit, ...(query.cursor ? { cursor: query.cursor } : {}) }));
+    return context.json(await service.list({ limit: query.limit, ...(query.cursor ? { cursor: query.cursor } : {}), ...(query.query ? { query: query.query } : {}) }));
   });
   routes.post("/", zValidator("json", captureSessionInputSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }), async (context) => {
     const input = context.req.valid("json");
