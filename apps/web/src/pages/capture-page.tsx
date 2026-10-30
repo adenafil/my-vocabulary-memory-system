@@ -39,22 +39,6 @@ const navStatuses: CaptureStatus[] = ["inbox", "in_progress", "curated", "archiv
 const sessionNavStatuses = ["all", "inbox", "in_progress", "curated", "archived"] as const;
 type SessionNavStatus = (typeof sessionNavStatuses)[number];
 
-/**
- * Chrome corrected the scroll position while the stage collapsed, and the
- * correction arrived as an upward scroll, which reopened the chrome in a loop.
- * Opting this page out of scroll anchoring keeps the scroll position exactly
- * where the reader put it; only real gestures move it now.
- */
-function useDisableScrollAnchoring(enabled: boolean) {
-  useEffect(() => {
-    if (!enabled) return;
-    const root = document.documentElement;
-    const previous = root.style.overflowAnchor;
-    root.style.overflowAnchor = "none";
-    return () => { root.style.overflowAnchor = previous; };
-  }, [enabled]);
-}
-
 export function CapturePage() {
   const { captureId = "" } = useParams();
   const activeCaptureId = useRef(captureId);
@@ -63,7 +47,6 @@ export function CapturePage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const isMobileStage = useMediaQuery("(max-width: 1023.98px)");
-  useDisableScrollAnchoring(isMobileStage);
   const [formOpen, setFormOpen] = useState(() => {
     try { return window.localStorage.getItem("capture-form-open") !== "0"; }
     catch { return true; }

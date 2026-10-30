@@ -651,7 +651,7 @@ describe("capture page session picker", () => {
   });
 });
 
-describe("capture page stage chrome", () => {
+describe("capture page stage visibility", () => {
   const MOBILE_STAGE_QUERY = "(max-width: 1023.98px)";
 
   function stubViewport(mobile: boolean) {
@@ -676,152 +676,141 @@ describe("capture page stage chrome", () => {
     };
   }
 
-  function scrollWindowTo(top: number, { height = 2000, clientHeight = 844 }: { height?: number; clientHeight?: number } = {}) {
-    const scroller = document.scrollingElement ?? document.documentElement;
-    Object.defineProperty(window, "scrollY", { configurable: true, value: top });
-    Object.defineProperty(scroller, "scrollTop", { configurable: true, value: top });
-    Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: height });
-    Object.defineProperty(scroller, "clientHeight", { configurable: true, value: clientHeight });
-    window.dispatchEvent(new Event("scroll"));
-  }
-
   beforeEach(() => {
     stubViewport(true);
-    scrollWindowTo(0);
   });
 
-  test("collapses the stage chrome while scrolling down and restores it on scroll up", async () => {
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
-    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  test("hides the whole stage, including the image, on mobile and leaves only the show toggle", async () => {
     setupMocks();
+    const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2");
 
     await screen.findByRole("button", { name: "Back" });
-    const chrome = Array.from(document.querySelectorAll<HTMLElement>(".capture-stage-chrome"));
-    expect(chrome).toHaveLength(3);
-    expect(chrome.every(node => node.dataset.hidden === "false")).toBe(true);
-    expect(chrome.every(node => !node.hasAttribute("inert"))).toBe(true);
-    // The wrapper's aspect ratio reserves the image box before the bytes
-    // arrive (scroll anchoring is off on mobile).
-    const shot = document.querySelector<HTMLElement>(".capture-stage-shot");
-    if (!shot) throw new Error("stage shot not found");
-    expect(shot.style.aspectRatio).toBe("100 / 50");
-    const hint = document.querySelector<HTMLElement>(".capture-stage-hint");
-    if (!hint) throw new Error("stage hint not found");
-    expect(hint.dataset.hidden).toBe("false");
-    expect(hint).not.toHaveAttribute("aria-hidden");
+    expect(screen.getByRole("button", { name: "Enlarge screenshot" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy AI prompt" })).toBeInTheDocument();
+    expect(document.querySelector(".capture-stage-date")).not.toBeNull();
+    expect(screen.getByText("All changes saved")).toBeInTheDocument();
 
-    scrollWindowTo(300);
-    await waitFor(() => expect(chrome.every(node => node.dataset.hidden === "true")).toBe(true));
-    expect(chrome.every(node => node.hasAttribute("inert"))).toBe(true);
-    expect(hint.dataset.hidden).toBe("true");
-    expect(hint).toHaveAttribute("aria-hidden", "true");
+    const hide = screen.getByRole("button", { name: "Hide capture" });
+    expect(hide).toHaveAttribute("aria-expanded", "true");
 
-    scrollWindowTo(290);
-    await waitFor(() => expect(chrome.every(node => node.dataset.hidden === "false")).toBe(true));
-    expect(chrome.every(node => !node.hasAttribute("inert"))).toBe(true);
-    expect(hint.dataset.hidden).toBe("false");
-    expect(hint).not.toHaveAttribute("aria-hidden");
-    expect(screen.getByText("Tap image to enlarge")).toBeInTheDocument();
+    await user.click(hide);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Enlarge screenshot" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Copy AI prompt" })).not.toBeInTheDocument();
+    expect(document.querySelector(".capture-stage-date")).toBeNull();
+    expect(screen.queryByText("All changes saved")).not.toBeInTheDocument();
+    expect(screen.queryByText("Tap image to enlarge")).not.toBeInTheDocument();
 
-    scrollWindowTo(0);
+    const show = screen.getByRole("button", { name: "Show capture" });
+    expect(show).toHaveAttribute("aria-expanded", "false");
+    expect(show).toHaveFocus();
+
+    await user.click(show);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Enlarge screenshot" })).toBeInTheDocument();
+    expect(document.querySelector(".capture-stage-date")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Hide capture" })).toHaveFocus();
   });
 
-  test("keeps the stage chrome visible on desktop", async () => {
+  test("keeps the floating save bar visible while the stage is hidden", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const translation = await screen.findByPlaceholderText("Your translation, in your own words");
+    await user.type(translation, "Rahasia.");
+    expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Hide capture" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Show capture" })).toBeInTheDocument();
+    expect(screen.getByText("Draft has unsaved changes")).toBeInTheDocument();
+  });
+
+  test("keeps the whole stage visible on desktop", async () => {
     stubViewport(false);
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
-    vi.stubGlobal("cancelAnimationFrame", vi.fn());
     setupMocks();
     renderCapture("/captures/cap-inbox-2");
 
     await screen.findByRole("button", { name: "Back" });
-    const chrome = Array.from(document.querySelectorAll<HTMLElement>(".capture-stage-chrome"));
-    expect(document.documentElement.style.overflowAnchor).toBe("");
-
-    scrollWindowTo(300);
-    await waitFor(() => expect(chrome.every(node => node.dataset.hidden === "false")).toBe(true));
-    expect(chrome.every(node => !node.hasAttribute("inert"))).toBe(true);
-    expect(screen.getByText("Tap image to enlarge")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Hide capture" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show capture" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enlarge screenshot" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy AI prompt" })).toBeInTheDocument();
+    expect(document.querySelector(".capture-stage-date")).not.toBeNull();
+    expect(screen.getByText("All changes saved")).toBeInTheDocument();
   });
 
-  test("disables scroll anchoring on mobile so collapsing cannot bounce the chrome", async () => {
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
-    vi.stubGlobal("cancelAnimationFrame", vi.fn());
-    setupMocks();
-    renderCapture("/captures/cap-inbox-2");
-
-    await screen.findByRole("button", { name: "Back" });
-    expect(document.documentElement.style.overflowAnchor).toBe("none");
-
-    scrollWindowTo(300);
-    await waitFor(() => expect(document.querySelector<HTMLElement>(".capture-stage-chrome")?.dataset.hidden).toBe("true"));
-    // The stage is allowed to shrink to the image; no frozen min-height keeps
-    // the empty part of the dark panel on screen.
-    const stage = document.querySelector<HTMLElement>("main > section");
-    expect(stage?.style.minHeight).toBe("");
-  });
-
-  test("stays collapsed when the shrinking stage clamps the page at the bottom", async () => {
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
-    vi.stubGlobal("cancelAnimationFrame", vi.fn());
-    setupMocks();
-    renderCapture("/captures/cap-inbox-2");
-
-    await screen.findByRole("button", { name: "Back" });
-    const chrome = Array.from(document.querySelectorAll<HTMLElement>(".capture-stage-chrome"));
-
-    // The expanded stage leaves the reader at the page's bottom (2244 - 844).
-    scrollWindowTo(1400, { height: 2244 });
-    await waitFor(() => expect(chrome.every(node => node.dataset.hidden === "true")).toBe(true));
-
-    // Collapsing the stage removes 273px from the document, so the browser
-    // clamps scrollTop to the new maximum instead of leaving it past the end.
-    // That clamp is layout, not an upward gesture; reopening here used to
-    // re-expand the page and bounce the reader up in a loop.
-    scrollWindowTo(1127, { height: 1971 });
-    await waitFor(() => expect(chrome.every(node => node.dataset.hidden === "true")).toBe(true));
-    expect(chrome.every(node => node.hasAttribute("inert"))).toBe(true);
-
-    // A real upward scroll below the new maximum still restores the chrome.
-    scrollWindowTo(1100, { height: 1971 });
-    await waitFor(() => expect(chrome.every(node => node.dataset.hidden === "false")).toBe(true));
-  });
-
-  test("returns to the desktop chrome and restores scroll anchoring when the viewport grows", async () => {
+  test("shows the full stage when the viewport grows and restores the hidden stage on mobile", async () => {
     const viewport = stubViewport(true);
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
-    vi.stubGlobal("cancelAnimationFrame", vi.fn());
     setupMocks();
+    const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2");
 
-    await screen.findByRole("button", { name: "Back" });
-    const chrome = Array.from(document.querySelectorAll<HTMLElement>(".capture-stage-chrome"));
-    scrollWindowTo(300);
-    await waitFor(() => expect(chrome.every(node => node.dataset.hidden === "true")).toBe(true));
-    expect(document.documentElement.style.overflowAnchor).toBe("none");
+    await screen.findByRole("button", { name: "Hide capture" });
+    await user.click(screen.getByRole("button", { name: "Hide capture" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Enlarge screenshot" })).not.toBeInTheDocument());
 
     act(() => viewport.setMobile(false));
-    await waitFor(() => expect(chrome.every(node => node.dataset.hidden === "false")).toBe(true));
-    expect(chrome.every(node => !node.hasAttribute("inert"))).toBe(true);
-    expect(document.documentElement.style.overflowAnchor).toBe("");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Enlarge screenshot" })).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Hide capture" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show capture" })).not.toBeInTheDocument();
+    expect(document.querySelector(".capture-stage-date")).not.toBeNull();
+
+    act(() => viewport.setMobile(true));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Enlarge screenshot" })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Show capture" })).toBeInTheDocument();
 
     cleanup();
-    expect(document.documentElement.style.overflowAnchor).toBe("");
     expect(viewport.listenerCount()).toBe(0);
-    scrollWindowTo(0);
   });
 
-  test("ignores small scroll jitter and stays visible near the top", async () => {
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
-    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  test("keeps focus inside the stage when the viewport grows while the stage is hidden", async () => {
+    const viewport = stubViewport(true);
     setupMocks();
+    const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2");
 
-    await screen.findByText("What happened here?");
-    const chrome = Array.from(document.querySelectorAll<HTMLElement>(".capture-stage-chrome"));
+    await user.click(await screen.findByRole("button", { name: "Hide capture" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Show capture" })).toHaveFocus());
 
-    for (const top of [20, 40, 60, 50, 63, 8]) scrollWindowTo(top);
-    await waitFor(() => expect(chrome.every(node => node.dataset.hidden === "false")).toBe(true));
+    // Growing the viewport unmounts the show toggle; focus must land on a
+    // visible stage control instead of falling back to the document.
+    act(() => viewport.setMobile(false));
+    expect(await screen.findByRole("button", { name: "Back" })).toHaveFocus();
+  });
+
+  test("returns focus to the show toggle when the hidden stage unmounts its focused control", async () => {
+    const viewport = stubViewport(true);
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await user.click(await screen.findByRole("button", { name: "Hide capture" }));
+    act(() => viewport.setMobile(false));
+
+    const copy = await screen.findByRole("button", { name: "Copy AI prompt" });
+    act(() => copy.focus());
+    expect(copy).toHaveFocus();
+
+    act(() => viewport.setMobile(true));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Show capture" })).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Show capture" })).toHaveFocus();
+  });
+
+  test("moves focus out of the Hide toggle when the viewport grows", async () => {
+    const viewport = stubViewport(true);
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await user.click(await screen.findByRole("button", { name: "Hide capture" }));
+    await user.click(screen.getByRole("button", { name: "Show capture" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Hide capture" })).toHaveFocus());
+
+    act(() => viewport.setMobile(false));
+    expect(screen.getByRole("button", { name: "Back" })).toHaveFocus();
   });
 });
 

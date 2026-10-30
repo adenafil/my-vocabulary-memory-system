@@ -25,7 +25,7 @@ export type ChromeScrollState = {
  * `maxScroll` is the current `scrollHeight - clientHeight`. Pass it whenever
  * the caller can read layout: it lets the tracker tell a real upward gesture
  * apart from the browser clamping the scroll position after a block above the
- * viewport (the capture stage chrome) collapsed. Omit it when layout is
+ * viewport (the capture stage) collapsed. Omit it when layout is
  * unknown, such as a test environment without real scroll metrics.
  */
 export function nextChromeScrollState(state: ChromeScrollState, scrollTop: number, maxScroll?: number): ChromeScrollState {
