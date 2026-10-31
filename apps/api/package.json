@@ -20,7 +20,11 @@
     "media:optimize": "bun --env-file=../../.env scripts/media-optimize.ts",
     "ocr:backfill": "bun --env-file=../../.env scripts/ocr-backfill.ts",
     "ocr:review": "bun --env-file=../../.env scripts/ocr-review.ts",
-    "subtitle:import": "bun --env-file=../../.env scripts/subtitle-import.ts"
+    "subtitle:import": "bun --env-file=../../.env scripts/subtitle-import.ts",
+    "video:import": "bun --env-file=../../.env scripts/video-import.ts",
+    "video:cleanup": "bun --env-file=../../.env scripts/video-import.ts --cleanup-sources --source-max-age-hours 48",
+    "video:inspect": "bun --env-file=../../.env scripts/video-inspect.ts",
+    "video:frame-test": "bun --env-file=../../.env scripts/video-frame-test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1156.0",

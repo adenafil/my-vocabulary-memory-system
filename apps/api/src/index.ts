@@ -30,6 +30,9 @@ import { WebPushSender } from "./modules/notifications/push-sender";
 import { startNotificationScheduler } from "./modules/notifications/notification.scheduler";
 import { DrizzleSubtitleImportRepository } from "./modules/subtitle-imports/subtitle-import.repository";
 import { SubtitleImportService } from "./modules/subtitle-imports/subtitle-import.service";
+import { VideoInbox } from "./modules/video-imports/video-file-inbox";
+import { DrizzleVideoImportRepository } from "./modules/video-imports/video-import.repository";
+import { VideoImportService } from "./modules/video-imports/video-import.service";
 
 const config = getConfig();
 const database = createDatabase(config);
@@ -62,6 +65,12 @@ const subtitleImportService = new SubtitleImportService(
   new DrizzleSubtitleImportRepository(database.db),
   captureSessionRepository,
 );
+const videoImportService = new VideoImportService({
+  repository: new DrizzleVideoImportRepository(database.db),
+  sessions: captureSessionRepository,
+  inbox: new VideoInbox(config.VIDEO_INBOX_DIR, config.VIDEO_MAX_BYTES),
+  captures: captureService,
+});
 const ocrService = new OcrService({ repository: captureRepository, storage: objectStorage });
 const searchService = new SearchService(new DrizzleSearchRepository(database.db));
 const statsService = new StatsService(new DrizzleStatsRepository(database.db));
@@ -104,6 +113,7 @@ const app = createApp({
   reviewService,
   notificationService,
   subtitleImportService,
+  videoImportService,
   readiness: new PostgresReadinessCheck(database.client),
 });
 

@@ -32,6 +32,8 @@ import { createSearchRoutes } from "./modules/search/search.routes";
 import type { SearchService } from "./modules/search/search.service";
 import { createSubtitleImportRoutes } from "./modules/subtitle-imports/subtitle-import.routes";
 import type { SubtitleImportService } from "./modules/subtitle-imports/subtitle-import.service";
+import { createVideoFileRoutes, createVideoImportRoutes } from "./modules/video-imports/video-import.routes";
+import type { VideoImportService } from "./modules/video-imports/video-import.service";
 
 export type AppDependencies = {
   config: AppConfig;
@@ -48,6 +50,7 @@ export type AppDependencies = {
   notificationService?: NotificationService;
   searchService?: SearchService;
   subtitleImportService?: SubtitleImportService;
+  videoImportService?: VideoImportService;
   readiness: ReadinessCheck;
   writeLog?: (entry: string) => void;
 };
@@ -76,6 +79,10 @@ export function createApp(dependencies: AppDependencies) {
   if (dependencies.notificationService) app.route("/api/v1/me/notifications", createNotificationRoutes(dependencies.notificationService));
   if (dependencies.searchService) app.route("/api/v1/search", createSearchRoutes(dependencies.searchService));
   if (dependencies.subtitleImportService) app.route("/api/v1/subtitle-imports", createSubtitleImportRoutes(dependencies.subtitleImportService));
+  if (dependencies.videoImportService) {
+    app.route("/api/v1/video-files", createVideoFileRoutes(dependencies.videoImportService));
+    app.route("/api/v1/video-imports", createVideoImportRoutes(dependencies.videoImportService));
+  }
   if (dependencies.termService) app.route("/api/v1/terms", createTermRoutes(dependencies.termService));
   if (dependencies.encounterService) {
     app.route("/api/v1/captures", createCaptureEncounterRoutes(dependencies.encounterService));

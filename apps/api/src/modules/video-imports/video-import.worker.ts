@@ -1,0 +1,358 @@
+import { captureObjectKey } from "../../infrastructure/storage/storage-keys";
+import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
+import { MAX_SUBTITLE_CUES, parseSrtDocument } from "../subtitle-imports/subtitle-parser";
+import { VideoInboxError, type VideoSourceStore } from "./video-file-inbox";
+import {
+  extractFramePng,
+  extractSubtitleTrack,
+  pickSubtitleTrack,
+  probeVideo,
+  type VideoProbe,
+} from "./video-frame-extractor";
+import { renderVideoFrame } from "./video-frame-renderer";
+import {
+  applyCueOffset,
+  normalizeSubtitleText,
+  sampleTimeMs,
+} from "./video-subtitle";
+import type {
+  NewVideoCue,
+  VideoImportRecord,
+  VideoImportRepository,
+} from "./video-import.repository";
+
+const MAX_VIDEO_WIDTH = 1_920;
+const MAX_VIDEO_HEIGHT = 1_080;
+
+export type VideoImportWorkerDependencies = {
+  repository: VideoImportRepository;
+  storage: Pick<ObjectStorage, "put" | "delete">;
+  inbox: VideoSourceStore;
+  probe?: typeof probeVideo;
+  extractSubtitle?: typeof extractSubtitleTrack;
+  extractFrame?: typeof extractFramePng;
+  renderFrame?: typeof renderVideoFrame;
+};
+
+export type VideoImportWorkerOptions = {
+  /** Maximum number of imports to process in this run. */
+  limit: number;
+  paceMs: number;
+  maxRuntimeMs?: number;
+  keepSource?: boolean;
+  /** Process one specific import instead of the oldest active one. */
+  importId?: string;
+  now?: () => number;
+  sleep?: (milliseconds: number) => Promise<void>;
+  onProgress?: (event: VideoImportProgress) => void;
+  onLog?: (message: string) => void;
+};
+
+export type VideoImportProgress = {
+  importId: string;
+  cueId: string;
+  processedCues: number;
+  totalCues: number;
+  failed: boolean;
+  position: number;
+};
+
+export type VideoImportWorkerReport = {
+  processedCues: number;
+  completedImports: number;
+  failedImports: number;
+  failedCues: number;
+  stoppedByRuntime: boolean;
+};
+
+type ImportOutcome =
+  | { status: "completed"; processed: number; failed: number }
+  | { status: "failed"; processed: number; failed: number; message: string }
+  | { status: "canceled"; processed: number; failed: number }
+  | { status: "stopped"; processed: number; failed: number };
+
+export class VideoImportWorker {
+  private readonly now: () => number;
+  private readonly sleep: (milliseconds: number) => Promise<void>;
+  private readonly probe: typeof probeVideo;
+  private readonly extractSubtitle: typeof extractSubtitleTrack;
+  private readonly extractFrame: typeof extractFramePng;
+  private readonly renderFrame: typeof renderVideoFrame;
+
+  constructor(
+    private readonly dependencies: VideoImportWorkerDependencies,
+    private readonly options: VideoImportWorkerOptions,
+  ) {
+    this.now = options.now ?? Date.now;
+    this.sleep = options.sleep ?? ((milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)));
+    this.probe = dependencies.probe ?? probeVideo;
+    this.extractSubtitle = dependencies.extractSubtitle ?? extractSubtitleTrack;
+    this.extractFrame = dependencies.extractFrame ?? extractFramePng;
+    this.renderFrame = dependencies.renderFrame ?? renderVideoFrame;
+  }
+
+  async run(): Promise<VideoImportWorkerReport> {
+    const startedAt = this.now();
+    const deadline = this.options.maxRuntimeMs === undefined
+      ? null
+      : startedAt + this.options.maxRuntimeMs;
+    let processedCues = 0;
+    let completedImports = 0;
+    let failedImports = 0;
+    let failedCues = 0;
+    let stoppedByRuntime = false;
+
+    const repaired = await this.dependencies.repository.resetInterruptedCues();
+    if (repaired > 0) this.log(`Recovered ${repaired} interrupted cue${repaired === 1 ? "" : "s"}.`);
+
+    for (let index = 0; index < this.options.limit; index += 1) {
+      if (deadline !== null && this.now() >= deadline) {
+        stoppedByRuntime = true;
+        break;
+      }
+
+      const record = this.options.importId
+        ? await this.dependencies.repository.findById(this.options.importId)
+        : await this.dependencies.repository.findNextActive();
+      if (!record) break;
+
+      this.log(`Processing ${record.sourceFilename} (${record.id}).`);
+      const outcome = await this.processImport(record, deadline);
+      processedCues += outcome.processed;
+      failedCues += outcome.failed;
+      if (outcome.status === "completed") completedImports += 1;
+      if (outcome.status === "failed") {
+        failedImports += 1;
+        this.log(`Import ${record.id} failed: ${outcome.message}`);
+      }
+      if (outcome.status === "canceled") {
+        this.log(`Import ${record.id} was canceled.`);
+      }
+      if (outcome.status === "stopped") {
+        stoppedByRuntime = true;
+        break;
+      }
+      if (this.options.importId) break;
+    }
+
+    return { processedCues, completedImports, failedImports, failedCues, stoppedByRuntime };
+  }
+
+  private async processImport(record: VideoImportRecord, deadline: number | null): Promise<ImportOutcome> {
+    let prepared = record;
+    if (record.totalCues === 0) {
+      if (record.subtitleSource !== "embedded") {
+        const message = "VIDEO_IMPORT_NO_CUES: The import has no subtitle cues.";
+        await this.dependencies.repository.markFailed(record.id, message);
+        return { status: "failed", processed: 0, failed: 0, message };
+      }
+      try {
+        const cues = await this.buildCues(record);
+        const result = await this.dependencies.repository.prepare(record.id, cues);
+        if (result.status === "inactive") return { status: "canceled", processed: 0, failed: 0 };
+        this.log(`Prepared ${result.totalCues} cues.`);
+      } catch (error) {
+        const message = describeError(error);
+        await this.dependencies.repository.markFailed(record.id, message);
+        return { status: "failed", processed: 0, failed: 0, message };
+      }
+      const refreshed = await this.dependencies.repository.findById(record.id);
+      if (!refreshed) return { status: "failed", processed: 0, failed: 0, message: "Import disappeared." };
+      prepared = refreshed;
+    }
+
+    let processed = 0;
+    let failed = 0;
+
+    while (true) {
+      if (deadline !== null && this.now() >= deadline) {
+        return { status: "stopped", processed, failed };
+      }
+
+      const claimed = await this.dependencies.repository.claimNextCue(prepared.id);
+      if (claimed === "done") {
+        const final = await this.dependencies.repository.finalize(prepared.id);
+        if (!final) return { status: "failed", processed, failed, message: "Import disappeared." };
+        if (final.status === "failed") {
+          return { status: "failed", processed, failed, message: final.errorMessage ?? "Import failed." };
+        }
+        if (final.status === "canceled") return { status: "canceled", processed, failed };
+        if (final.status !== "completed") {
+          const message = "VIDEO_IMPORT_INCOMPLETE: No pending cues remain but the import is not complete.";
+          await this.dependencies.repository.markFailed(final.id, message);
+          return { status: "failed", processed, failed, message };
+        }
+        await this.cleanupSourceIfDone(final);
+        return { status: "completed", processed, failed };
+      }
+      if (claimed === "inactive") return { status: "canceled", processed, failed };
+
+      const { cue } = claimed;
+      let cueFailed = false;
+      try {
+        if (await this.dependencies.repository.captureExists(cue.id)) {
+          const result = await this.dependencies.repository.recordExistingCapture(prepared.id, cue.id);
+          if (result.status === "inactive") return { status: "canceled", processed, failed };
+        } else {
+          const frame = await this.renderAndStore(prepared, cue);
+          const result = await this.dependencies.repository.recordCapture({
+            importId: prepared.id,
+            cueId: cue.id,
+            objectKey: frame.objectKey,
+            originalFilename: frameFilename(prepared.sourceFilename, cue.position),
+            byteSize: frame.byteSize,
+            width: frame.width,
+            height: frame.height,
+          });
+          if (result.status === "inactive") {
+            await this.deleteObjectQuietly(frame.objectKey);
+            return { status: "canceled", processed, failed };
+          }
+        }
+      } catch (error) {
+        cueFailed = true;
+        failed += 1;
+        const message = describeError(error);
+        this.log(`Cue ${cue.position + 1} failed: ${message}`);
+        const result = await this.dependencies.repository.recordCueFailure(prepared.id, cue.id, message);
+        if (result.status === "inactive") return { status: "canceled", processed, failed };
+      }
+
+      processed += 1;
+      this.options.onProgress?.({
+        importId: prepared.id,
+        cueId: cue.id,
+        processedCues: processed,
+        totalCues: prepared.totalCues,
+        failed: cueFailed,
+        position: cue.position,
+      });
+
+      if (this.options.paceMs > 0) await this.sleep(this.options.paceMs);
+    }
+  }
+
+  private async renderAndStore(
+    record: VideoImportRecord,
+    cue: { id: string; position: number; startMs: number; endMs: number; text: string },
+  ): Promise<{ objectKey: string; byteSize: number; width: number; height: number }> {
+    const source = await this.dependencies.inbox.resolve(record.sourceFilename);
+    const sampleMs = sampleTimeMs(cue.startMs, cue.endMs);
+    let frame: Awaited<ReturnType<typeof renderVideoFrame>>;
+    try {
+      frame = await this.renderFrameAt(source.path, sampleMs, record, cue.text);
+    } catch {
+      // A failed decode at one timestamp is often just a bad seek. Move a
+      // little further into the cue, but never past its end.
+      const retryMs = Math.min(cue.endMs - 50, sampleMs + 150);
+      if (retryMs <= sampleMs) throw new Error("Frame extraction failed at the cue start.");
+      frame = await this.renderFrameAt(source.path, retryMs, record, cue.text);
+    }
+
+    const objectKey = captureObjectKey(cue.id);
+    await this.dependencies.storage.put(objectKey, frame.bytes, {
+      contentType: frame.mimeType,
+    });
+    return {
+      objectKey,
+      byteSize: frame.bytes.byteLength,
+      width: frame.width,
+      height: frame.height,
+    };
+  }
+
+  private async renderFrameAt(
+    path: string,
+    sampleMs: number,
+    record: VideoImportRecord,
+    text: string,
+  ): Promise<{ bytes: Uint8Array; mimeType: "image/webp"; width: number; height: number }> {
+    const png = await this.extractFrame(path, sampleMs);
+    return this.renderFrame(png, {
+      subtitleText: record.burnSubtitle ? text : null,
+    });
+  }
+
+  private async buildCues(record: VideoImportRecord): Promise<NewVideoCue[]> {
+    const source = await this.dependencies.inbox.resolve(record.sourceFilename);
+    let probe: VideoProbe;
+    try {
+      probe = await this.probe(source.path);
+    } catch (error) {
+      throw new Error(`VIDEO_PROBE_FAILED: ${describeError(error)}`);
+    }
+    if (probe.isHdr) {
+      throw new Error("VIDEO_HDR_UNSUPPORTED: HDR video is not supported yet.");
+    }
+    if (probe.width > MAX_VIDEO_WIDTH || probe.height > MAX_VIDEO_HEIGHT) {
+      throw new Error(
+        `VIDEO_RESOLUTION_UNSUPPORTED: ${probe.width}x${probe.height} exceeds the 1080p limit.`,
+      );
+    }
+
+    const track = record.subtitleTrackIndex === null
+      ? pickSubtitleTrack(probe)
+      : pickSubtitleTrack(probe, record.subtitleTrackIndex);
+    if (!track) {
+      throw new Error("SUBTITLE_TRACK_NOT_FOUND: The selected subtitle track was not found.");
+    }
+    if (!track.textBased) {
+      throw new Error(
+        `SUBTITLE_TRACK_NOT_TEXT: Track ${track.index} is ${track.codec}; upload an SRT instead.`,
+      );
+    }
+
+    const srt = await this.extractSubtitle(source.path, track.index);
+    const parsed = parseSrtDocument(srt);
+    if (parsed.truncated || parsed.cues.length > MAX_SUBTITLE_CUES) {
+      throw new Error(`SUBTITLE_TOO_MANY_CUES: The track has more than ${MAX_SUBTITLE_CUES} cues.`);
+    }
+    const cues = applyCueOffset(parsed.cues, record.offsetMs)
+      .map((cue) => ({ ...cue, text: normalizeSubtitleText(cue.text) }))
+      .filter((cue) => cue.text.length > 0)
+      .map((cue, position) => ({
+        id: crypto.randomUUID(),
+        position,
+        startMs: cue.startMs,
+        endMs: cue.endMs,
+        text: cue.text,
+      }));
+    if (cues.length === 0) {
+      throw new Error("SUBTITLE_NO_CUES: The subtitle track has no usable cues.");
+    }
+    return cues;
+  }
+
+  private async cleanupSourceIfDone(record: VideoImportRecord): Promise<void> {
+    if (record.failedCues > 0 || this.options.keepSource) return;
+    try {
+      await this.dependencies.inbox.delete(record.sourceFilename);
+      await this.dependencies.repository.markSourceDeleted(record.id);
+    } catch (error) {
+      this.log(`Could not delete ${record.sourceFilename}: ${describeError(error)}`);
+    }
+  }
+
+  private async deleteObjectQuietly(objectKey: string): Promise<void> {
+    try {
+      await this.dependencies.storage.delete(objectKey);
+    } catch {
+      // A leftover object is harmless; media cleanup jobs own the retry path.
+    }
+  }
+
+  private log(message: string): void {
+    this.options.onLog?.(message);
+  }
+}
+
+function frameFilename(sourceFilename: string, position: number): string {
+  const base = sourceFilename.replace(/\.[^.]+$/, "");
+  return `${base}-${(position + 1).toString().padStart(4, "0")}.webp`;
+}
+
+function describeError(error: unknown): string {
+  if (error instanceof VideoInboxError) return `${error.code}: ${error.message}`;
+  if (error instanceof Error) return error.message.slice(0, 4_000);
+  return String(error).slice(0, 4_000);
+}

@@ -1,0 +1,619 @@
+import { and, asc, count, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
+import type { Database } from "../../db/client";
+import {
+  captureSessions,
+  captureUploadBatches,
+  captures,
+  videoCueStatusValues,
+  videoCues,
+  videoImports,
+  videoImportStatusValues,
+  videoSubtitleSourceValues,
+} from "../../db/schema";
+import { imagePolicy } from "../../infrastructure/image/image-policy";
+
+type VideoImportTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+export type VideoImportStatus = (typeof videoImportStatusValues)[number];
+export type VideoCueStatus = (typeof videoCueStatusValues)[number];
+export type VideoSubtitleSource = (typeof videoSubtitleSourceValues)[number];
+export type VideoImportRecord = typeof videoImports.$inferSelect;
+export type VideoCueRecord = typeof videoCues.$inferSelect;
+export type VideoImportView = VideoImportRecord & { sessionName: string | null };
+
+export type NewVideoCue = {
+  id: string;
+  position: number;
+  startMs: number;
+  endMs: number;
+  text: string;
+};
+
+export type CreateVideoImportInput = {
+  id: string;
+  captureSessionId: string | null;
+  sourceFilename: string;
+  sourceSizeBytes: number;
+  sourceTitle: string | null;
+  subtitleSource: VideoSubtitleSource;
+  subtitleTrackIndex: number | null;
+  subtitleLanguage: string | null;
+  subtitleFilename: string | null;
+  offsetMs: number;
+  burnSubtitle: boolean;
+  cues?: NewVideoCue[];
+};
+
+export type ClaimedVideoCue = {
+  import: VideoImportRecord;
+  cue: VideoCueRecord;
+};
+
+export type RecordVideoCaptureInput = {
+  importId: string;
+  cueId: string;
+  objectKey: string;
+  originalFilename: string;
+  byteSize: number;
+  width: number;
+  height: number;
+};
+
+export type RecordVideoCueResult =
+  | { status: "recorded"; importCompleted: boolean; processedCues: number; totalCues: number }
+  | { status: "duplicate"; importCompleted: boolean; processedCues: number; totalCues: number }
+  | { status: "inactive" };
+
+export interface VideoImportRepository {
+  create(input: CreateVideoImportInput): Promise<VideoImportView>;
+  findById(id: string): Promise<VideoImportView | null>;
+  listActive(input?: { captureSessionId?: string }): Promise<VideoImportView[]>;
+  listRecent(input?: { captureSessionId?: string; hours?: number }): Promise<VideoImportView[]>;
+  listCaptureIds(id: string): Promise<string[]>;
+  listStaleSources(olderThan: Date): Promise<VideoImportRecord[]>;
+  findNextActive(): Promise<VideoImportRecord | null>;
+  prepare(id: string, cues: NewVideoCue[]): Promise<{ status: "prepared"; totalCues: number } | { status: "inactive" }>;
+  resetInterruptedCues(): Promise<number>;
+  claimNextCue(id: string): Promise<ClaimedVideoCue | "inactive" | "done">;
+  captureExists(cueId: string): Promise<boolean>;
+  recordCapture(input: RecordVideoCaptureInput): Promise<RecordVideoCueResult>;
+  recordExistingCapture(importId: string, cueId: string): Promise<RecordVideoCueResult>;
+  recordCueFailure(importId: string, cueId: string, message: string): Promise<RecordVideoCueResult>;
+  finalize(id: string): Promise<VideoImportRecord | null>;
+  markFailed(id: string, message: string): Promise<void>;
+  markSourceDeleted(id: string): Promise<void>;
+  cancel(id: string): Promise<VideoImportView | null>;
+  resetFailedCues(id: string): Promise<VideoImportView | null>;
+}
+
+const ACTIVE_STATUSES: VideoImportStatus[] = ["queued", "preparing", "processing"];
+
+const importViewSelection = {
+  id: videoImports.id,
+  captureSessionId: videoImports.captureSessionId,
+  uploadBatchId: videoImports.uploadBatchId,
+  sourceFilename: videoImports.sourceFilename,
+  sourceSizeBytes: videoImports.sourceSizeBytes,
+  sourceTitle: videoImports.sourceTitle,
+  subtitleSource: videoImports.subtitleSource,
+  subtitleTrackIndex: videoImports.subtitleTrackIndex,
+  subtitleLanguage: videoImports.subtitleLanguage,
+  subtitleFilename: videoImports.subtitleFilename,
+  status: videoImports.status,
+  totalCues: videoImports.totalCues,
+  processedCues: videoImports.processedCues,
+  failedCues: videoImports.failedCues,
+  skippedCues: videoImports.skippedCues,
+  offsetMs: videoImports.offsetMs,
+  burnSubtitle: videoImports.burnSubtitle,
+  errorMessage: videoImports.errorMessage,
+  createdAt: videoImports.createdAt,
+  updatedAt: videoImports.updatedAt,
+  startedAt: videoImports.startedAt,
+  completedAt: videoImports.completedAt,
+  sourceDeletedAt: videoImports.sourceDeletedAt,
+  sessionName: captureSessions.name,
+};
+
+export class DrizzleVideoImportRepository implements VideoImportRepository {
+  constructor(private readonly db: Database) {}
+
+  async create(input: CreateVideoImportInput): Promise<VideoImportView> {
+    await this.db.transaction(async (tx) => {
+      const cues = input.cues ?? [];
+      let uploadBatchId: string | null = null;
+      if (cues.length > 0) {
+        uploadBatchId = crypto.randomUUID();
+        await tx.insert(captureUploadBatches).values({
+          id: uploadBatchId,
+          captureSessionId: input.captureSessionId,
+          expectedCount: cues.length,
+        });
+      }
+
+      await tx.insert(videoImports).values({
+        id: input.id,
+        captureSessionId: input.captureSessionId,
+        uploadBatchId,
+        sourceFilename: input.sourceFilename,
+        sourceSizeBytes: input.sourceSizeBytes,
+        sourceTitle: input.sourceTitle,
+        subtitleSource: input.subtitleSource,
+        subtitleTrackIndex: input.subtitleTrackIndex,
+        subtitleLanguage: input.subtitleLanguage,
+        subtitleFilename: input.subtitleFilename,
+        offsetMs: input.offsetMs,
+        burnSubtitle: input.burnSubtitle,
+        totalCues: cues.length,
+      });
+
+      if (cues.length > 0) {
+        await this.insertCues(tx, input.id, cues);
+      }
+    });
+
+    const created = await this.findById(input.id);
+    if (!created) throw new Error("Video import could not be read after creation.");
+    return created;
+  }
+
+  async findById(id: string): Promise<VideoImportView | null> {
+    const [record] = await this.db
+      .select(importViewSelection)
+      .from(videoImports)
+      .leftJoin(captureSessions, eq(videoImports.captureSessionId, captureSessions.id))
+      .where(eq(videoImports.id, id))
+      .limit(1);
+    return record ?? null;
+  }
+
+  async listActive(input?: { captureSessionId?: string }): Promise<VideoImportView[]> {
+    return this.db
+      .select(importViewSelection)
+      .from(videoImports)
+      .leftJoin(captureSessions, eq(videoImports.captureSessionId, captureSessions.id))
+      .where(and(
+        inArray(videoImports.status, ACTIVE_STATUSES),
+        input?.captureSessionId ? eq(videoImports.captureSessionId, input.captureSessionId) : undefined,
+      ))
+      .orderBy(asc(videoImports.createdAt), asc(videoImports.id));
+  }
+
+  async listRecent(input?: { captureSessionId?: string; hours?: number }): Promise<VideoImportView[]> {
+    const since = new Date(Date.now() - (input?.hours ?? 24) * 3_600_000);
+    return this.db
+      .select(importViewSelection)
+      .from(videoImports)
+      .leftJoin(captureSessions, eq(videoImports.captureSessionId, captureSessions.id))
+      .where(and(
+        or(
+          inArray(videoImports.status, ACTIVE_STATUSES),
+          gte(videoImports.updatedAt, since),
+        ),
+        input?.captureSessionId ? eq(videoImports.captureSessionId, input.captureSessionId) : undefined,
+      ))
+      .orderBy(asc(videoImports.createdAt), asc(videoImports.id));
+  }
+
+  async listCaptureIds(id: string): Promise<string[]> {
+    const rows = await this.db
+      .select({ id: captures.id })
+      .from(captures)
+      .innerJoin(videoCues, eq(videoCues.id, captures.id))
+      .where(eq(videoCues.videoImportId, id));
+    return rows.map((row) => row.id);
+  }
+
+  async listStaleSources(olderThan: Date): Promise<VideoImportRecord[]> {
+    const active = await this.listActive();
+    const activeNames = new Set(active.map((record) => record.sourceFilename));
+    const rows = await this.db
+      .select()
+      .from(videoImports)
+      .where(and(
+        inArray(videoImports.status, ["completed", "failed", "canceled"]),
+        gte(videoImports.failedCues, 1),
+        isNull(videoImports.sourceDeletedAt),
+        lt(videoImports.updatedAt, olderThan),
+      ))
+      .orderBy(asc(videoImports.updatedAt));
+    return rows.filter((record) => !activeNames.has(record.sourceFilename));
+  }
+
+  async findNextActive(): Promise<VideoImportRecord | null> {
+    const [record] = await this.db
+      .select()
+      .from(videoImports)
+      .where(inArray(videoImports.status, ACTIVE_STATUSES))
+      .orderBy(asc(videoImports.createdAt), asc(videoImports.id))
+      .limit(1);
+    return record ?? null;
+  }
+
+  async prepare(id: string, cues: NewVideoCue[]): Promise<{ status: "prepared"; totalCues: number } | { status: "inactive" }> {
+    if (cues.length === 0) throw new Error("A video import needs at least one cue.");
+    return this.db.transaction(async (tx) => {
+      const [record] = await tx
+        .select()
+        .from(videoImports)
+        .where(eq(videoImports.id, id))
+        .for("update")
+        .limit(1);
+      if (!record || (record.status !== "queued" && record.status !== "preparing")) {
+        return { status: "inactive" as const };
+      }
+      if (record.totalCues > 0) {
+        return { status: "prepared" as const, totalCues: record.totalCues };
+      }
+
+      const uploadBatchId = crypto.randomUUID();
+      await tx.insert(captureUploadBatches).values({
+        id: uploadBatchId,
+        captureSessionId: record.captureSessionId,
+        expectedCount: cues.length,
+      });
+      await this.insertCues(tx, id, cues);
+      await tx
+        .update(videoImports)
+        .set({
+          uploadBatchId,
+          totalCues: cues.length,
+          processedCues: 0,
+          failedCues: 0,
+          skippedCues: 0,
+          status: "processing",
+          errorMessage: null,
+          startedAt: record.startedAt ?? new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(videoImports.id, id));
+      return { status: "prepared" as const, totalCues: cues.length };
+    });
+  }
+
+  async resetInterruptedCues(): Promise<number> {
+    const activeImportIds = this.db
+      .select({ id: videoImports.id })
+      .from(videoImports)
+      .where(inArray(videoImports.status, ACTIVE_STATUSES));
+    const reset = await this.db
+      .update(videoCues)
+      .set({ status: "pending", updatedAt: new Date() })
+      .where(and(
+        eq(videoCues.status, "processing"),
+        inArray(videoCues.videoImportId, activeImportIds),
+      ))
+      .returning({ id: videoCues.id });
+    return reset.length;
+  }
+
+  async claimNextCue(id: string): Promise<ClaimedVideoCue | "inactive" | "done"> {
+    return this.db.transaction(async (tx) => {
+      const [record] = await tx
+        .select()
+        .from(videoImports)
+        .where(eq(videoImports.id, id))
+        .for("update")
+        .limit(1);
+      if (!record) return "inactive";
+      // A completed import has no work left even though its status is no
+      // longer active; the worker calls this once more to settle the run.
+      if (record.status === "completed") return "done";
+      if (record.status !== "queued" && record.status !== "preparing" && record.status !== "processing") {
+        return "inactive";
+      }
+      if (record.totalCues === 0) return "done";
+
+      // An upload-SRT import is created with cues and status `queued`. Take
+      // ownership as soon as a worker claims its first cue.
+      let claimedImport = record;
+      if (record.status === "queued" || record.status === "preparing") {
+        const [started] = await tx
+          .update(videoImports)
+          .set({ status: "processing", startedAt: record.startedAt ?? new Date(), updatedAt: new Date() })
+          .where(eq(videoImports.id, id))
+          .returning();
+        if (started) claimedImport = started;
+      }
+
+      const [cue] = await tx
+        .select()
+        .from(videoCues)
+        .where(and(eq(videoCues.videoImportId, id), eq(videoCues.status, "pending")))
+        .orderBy(asc(videoCues.position))
+        .for("update")
+        .limit(1);
+      if (!cue) return "done";
+
+      const [claimed] = await tx
+        .update(videoCues)
+        .set({
+          status: "processing",
+          attempts: cue.attempts + 1,
+          errorMessage: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(videoCues.id, cue.id))
+        .returning();
+      if (!claimed) return "done";
+      return { import: claimedImport, cue: claimed };
+    });
+  }
+
+  async captureExists(cueId: string): Promise<boolean> {
+    const [capture] = await this.db
+      .select({ id: captures.id })
+      .from(captures)
+      .where(eq(captures.id, cueId))
+      .limit(1);
+    return Boolean(capture);
+  }
+
+  async recordCapture(input: RecordVideoCaptureInput): Promise<RecordVideoCueResult> {
+    return this.db.transaction(async (tx) => {
+      const locked = await this.lockImportAndCue(tx, input.importId, input.cueId);
+      if (!locked) return { status: "inactive" };
+      const { record, cue } = locked;
+      if (cue.status === "completed") {
+        return {
+          status: "duplicate",
+          importCompleted: record.status === "completed",
+          processedCues: record.processedCues,
+          totalCues: record.totalCues,
+        };
+      }
+      if (record.status !== "processing") return { status: "inactive" };
+
+      await tx
+        .insert(captures)
+        .values({
+          id: cue.id,
+          captureSessionId: record.captureSessionId,
+          uploadBatchId: record.uploadBatchId,
+          batchPosition: cue.position,
+          status: "inbox",
+          kind: "image",
+          textContent: null,
+          subtitleStartMs: cue.startMs,
+          subtitleEndMs: cue.endMs,
+          objectKey: input.objectKey,
+          originalFilename: input.originalFilename,
+          mimeType: "image/webp",
+          byteSize: input.byteSize,
+          width: input.width,
+          height: input.height,
+          mediaVersion: imagePolicy.mediaVersion,
+          contentHash: null,
+          contextText: cue.text,
+          contextSource: "subtitle",
+          ocrStatus: "not_applicable",
+          ocrText: null,
+          sourceType: "film",
+          sourceTitle: record.sourceTitle,
+        })
+        .onConflictDoNothing({ target: captures.id });
+
+      return this.finishCue(tx, record, cue, "completed");
+    });
+  }
+
+  async recordExistingCapture(importId: string, cueId: string): Promise<RecordVideoCueResult> {
+    return this.db.transaction(async (tx) => {
+      const locked = await this.lockImportAndCue(tx, importId, cueId);
+      if (!locked) return { status: "inactive" };
+      const { record, cue } = locked;
+      if (cue.status === "completed") {
+        return {
+          status: "duplicate",
+          importCompleted: record.status === "completed",
+          processedCues: record.processedCues,
+          totalCues: record.totalCues,
+        };
+      }
+      if (record.status !== "processing") return { status: "inactive" };
+      return this.finishCue(tx, record, cue, "completed");
+    });
+  }
+
+  async recordCueFailure(importId: string, cueId: string, message: string): Promise<RecordVideoCueResult> {
+    return this.db.transaction(async (tx) => {
+      const locked = await this.lockImportAndCue(tx, importId, cueId);
+      if (!locked) return { status: "inactive" };
+      const { record, cue } = locked;
+      if (cue.status === "completed" || cue.status === "failed") {
+        return {
+          status: "duplicate",
+          importCompleted: record.status === "completed",
+          processedCues: record.processedCues,
+          totalCues: record.totalCues,
+        };
+      }
+      if (record.status !== "processing") return { status: "inactive" };
+
+      const now = new Date();
+      await tx
+        .update(videoCues)
+        .set({ status: "failed", errorMessage: message.slice(0, 2_000), updatedAt: now })
+        .where(eq(videoCues.id, cue.id));
+      const processedCues = record.processedCues + 1;
+      const importCompleted = processedCues >= record.totalCues;
+      await tx
+        .update(videoImports)
+        .set({
+          processedCues,
+          failedCues: record.failedCues + 1,
+          status: importCompleted ? "completed" : "processing",
+          completedAt: importCompleted ? now : null,
+          updatedAt: now,
+        })
+        .where(eq(videoImports.id, importId));
+      return { status: "recorded", importCompleted, processedCues, totalCues: record.totalCues };
+    });
+  }
+
+  async finalize(id: string): Promise<VideoImportRecord | null> {
+    return this.db.transaction(async (tx) => {
+      const [record] = await tx
+        .select()
+        .from(videoImports)
+        .where(eq(videoImports.id, id))
+        .for("update")
+        .limit(1);
+      if (!record) return null;
+      if (record.status !== "processing" && record.status !== "queued") return record;
+
+      const [remaining] = await tx
+        .select({ pending: count() })
+        .from(videoCues)
+        .where(and(
+          eq(videoCues.videoImportId, id),
+          inArray(videoCues.status, ["pending", "processing"]),
+        ));
+      if ((remaining?.pending ?? 0) > 0) return record;
+
+      const [updated] = await tx
+        .update(videoImports)
+        .set({
+          status: "completed",
+          completedAt: record.completedAt ?? new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(videoImports.id, id))
+        .returning();
+      return updated ?? record;
+    });
+  }
+
+  async markFailed(id: string, message: string): Promise<void> {
+    await this.db
+      .update(videoImports)
+      .set({
+        status: "failed",
+        errorMessage: message.slice(0, 4_000),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(videoImports.id, id), inArray(videoImports.status, ACTIVE_STATUSES)));
+  }
+
+  async markSourceDeleted(id: string): Promise<void> {
+    await this.db
+      .update(videoImports)
+      .set({ sourceDeletedAt: new Date(), updatedAt: new Date() })
+      .where(eq(videoImports.id, id));
+  }
+
+  async cancel(id: string): Promise<VideoImportView | null> {
+    await this.db
+      .update(videoImports)
+      .set({ status: "canceled", updatedAt: new Date() })
+      .where(and(eq(videoImports.id, id), inArray(videoImports.status, ACTIVE_STATUSES)));
+    return this.findById(id);
+  }
+
+  async resetFailedCues(id: string): Promise<VideoImportView | null> {
+    await this.db.transaction(async (tx) => {
+      const [record] = await tx
+        .select()
+        .from(videoImports)
+        .where(eq(videoImports.id, id))
+        .for("update")
+        .limit(1);
+      if (!record || (record.status !== "completed" && record.status !== "failed")) return;
+
+      const now = new Date();
+      await tx
+        .update(videoCues)
+        .set({ status: "pending", attempts: 0, errorMessage: null, updatedAt: now })
+        .where(and(eq(videoCues.videoImportId, id), eq(videoCues.status, "failed")));
+
+      const grouped = await tx
+        .select({ status: videoCues.status, total: count() })
+        .from(videoCues)
+        .where(eq(videoCues.videoImportId, id))
+        .groupBy(videoCues.status);
+      const totalFor = (status: VideoCueStatus) => grouped.find((row) => row.status === status)?.total ?? 0;
+      const failed = totalFor("failed");
+      const skipped = totalFor("skipped");
+      const completed = totalFor("completed");
+      await tx
+        .update(videoImports)
+        .set({
+          processedCues: completed + failed + skipped,
+          failedCues: failed,
+          skippedCues: skipped,
+          status: "processing",
+          errorMessage: null,
+          completedAt: null,
+          updatedAt: now,
+        })
+        .where(eq(videoImports.id, id));
+    });
+    return this.findById(id);
+  }
+
+  private async insertCues(
+    tx: VideoImportTransaction,
+    importId: string,
+    cues: NewVideoCue[],
+  ): Promise<void> {
+    for (let index = 0; index < cues.length; index += 500) {
+      const chunk = cues.slice(index, index + 500);
+      await tx.insert(videoCues).values(chunk.map((cue) => ({
+        id: cue.id,
+        videoImportId: importId,
+        position: cue.position,
+        startMs: cue.startMs,
+        endMs: cue.endMs,
+        text: cue.text,
+      })));
+    }
+  }
+
+  private async lockImportAndCue(
+    tx: VideoImportTransaction,
+    importId: string,
+    cueId: string,
+  ): Promise<{ record: VideoImportRecord; cue: VideoCueRecord } | null> {
+    const [record] = await tx
+      .select()
+      .from(videoImports)
+      .where(eq(videoImports.id, importId))
+      .for("update")
+      .limit(1);
+    if (!record) return null;
+    const [cue] = await tx
+      .select()
+      .from(videoCues)
+      .where(and(eq(videoCues.id, cueId), eq(videoCues.videoImportId, importId)))
+      .for("update")
+      .limit(1);
+    if (!cue) return null;
+    return { record, cue };
+  }
+
+  private async finishCue(
+    tx: VideoImportTransaction,
+    record: VideoImportRecord,
+    cue: VideoCueRecord,
+    status: "completed" | "skipped",
+  ): Promise<RecordVideoCueResult> {
+    const now = new Date();
+    await tx
+      .update(videoCues)
+      .set({ status, errorMessage: null, completedAt: now, updatedAt: now })
+      .where(eq(videoCues.id, cue.id));
+    const processedCues = record.processedCues + 1;
+    const importCompleted = processedCues >= record.totalCues;
+    await tx
+      .update(videoImports)
+      .set({
+        processedCues,
+        skippedCues: status === "skipped" ? record.skippedCues + 1 : record.skippedCues,
+        status: importCompleted ? "completed" : "processing",
+        completedAt: importCompleted ? now : null,
+        updatedAt: now,
+      })
+      .where(eq(videoImports.id, record.id));
+    return { status: "recorded", importCompleted, processedCues, totalCues: record.totalCues };
+  }
+}

@@ -1,0 +1,304 @@
+import { expect, test } from "bun:test";
+import { SQL } from "bun";
+import { asc, eq, inArray } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/bun-sql";
+import { migrate } from "drizzle-orm/bun-sql/migrator";
+import { fileURLToPath } from "node:url";
+import * as schema from "../../src/db/schema";
+import type { VideoSourceStore } from "../../src/modules/video-imports/video-file-inbox";
+import { DrizzleVideoImportRepository } from "../../src/modules/video-imports/video-import.repository";
+import { VideoImportWorker } from "../../src/modules/video-imports/video-import.worker";
+import type { RenderVideoFrameOptions } from "../../src/modules/video-imports/video-frame-renderer";
+import type { VideoProbe } from "../../src/modules/video-imports/video-frame-extractor";
+
+const testDatabaseUrl = Bun.env.TEST_DATABASE_URL;
+const integrationTest = testDatabaseUrl ? test : test.skip;
+
+const SRT = `1
+00:00:01,000 --> 00:00:03,000
+Keep one
+
+2
+00:00:04,000 --> 00:00:06,000
+Fail me
+
+3
+00:00:07,000 --> 00:00:09,000
+Keep two
+`;
+
+function requireTestDatabase(): string {
+  if (!testDatabaseUrl) throw new Error("TEST_DATABASE_URL is required.");
+  const databaseName = new URL(testDatabaseUrl).pathname.slice(1).toLocaleLowerCase("en-US");
+  if (!databaseName.includes("test")) {
+    throw new Error("TEST_DATABASE_URL must target a database whose name contains 'test'.");
+  }
+  return testDatabaseUrl;
+}
+
+function probe(): VideoProbe {
+  return {
+    durationMs: 60_000,
+    width: 1_196,
+    height: 720,
+    videoCodec: "h264",
+    pixFmt: "yuv420p",
+    colorTransfer: null,
+    colorPrimaries: null,
+    isHdr: false,
+    hasAudio: true,
+    subtitleTracks: [
+      { index: 2, codec: "subrip", language: "eng", title: null, textBased: true },
+    ],
+  };
+}
+
+function fakeDependencies(failOn: string | null = null) {
+  const objects = new Map<string, Uint8Array>();
+  const deleted: string[] = [];
+  const inbox: VideoSourceStore = {
+    resolve: async (filename) => ({
+      filename,
+      path: `/tmp/${filename}`,
+      sizeBytes: 1_000,
+    }),
+    delete: async (filename) => {
+      deleted.push(filename);
+    },
+  };
+  return {
+    objects,
+    deleted,
+    inbox,
+    probe: async () => probe(),
+    extractSubtitle: async () => SRT,
+    extractFrame: async () => new Uint8Array([1, 2, 3]),
+    renderFrame: async (_png: Uint8Array, options?: RenderVideoFrameOptions) => {
+      if (failOn && options?.subtitleText === failOn) {
+        throw new Error(`Synthetic render failure for ${failOn}.`);
+      }
+      return {
+        bytes: new Uint8Array([4, 5, 6, 7]),
+        mimeType: "image/webp" as const,
+        width: 1_280,
+        height: 720,
+      };
+    },
+    storage: {
+      put: async (objectKey: string, bytes: Uint8Array) => {
+        objects.set(objectKey, bytes);
+      },
+      delete: async (objectKey: string) => {
+        objects.delete(objectKey);
+      },
+    },
+  };
+}
+
+async function createImport(
+  repository: DrizzleVideoImportRepository,
+  marker: string,
+) {
+  const importId = crypto.randomUUID();
+  await repository.create({
+    id: importId,
+    captureSessionId: null,
+    sourceFilename: `${marker}.mkv`,
+    sourceSizeBytes: 1_000,
+    sourceTitle: marker,
+    subtitleSource: "embedded",
+    subtitleTrackIndex: 2,
+    subtitleLanguage: "eng",
+    subtitleFilename: null,
+    offsetMs: 0,
+    burnSubtitle: true,
+  });
+  return importId;
+}
+
+integrationTest("worker turns each subtitle cue into one image capture and keeps retries idempotent", async () => {
+  const client = new SQL({ url: requireTestDatabase(), max: 1 });
+  const db = drizzle({ client, schema });
+  const repository = new DrizzleVideoImportRepository(db);
+  const marker = `worker-success-${crypto.randomUUID()}`;
+  const fakes = fakeDependencies();
+  let importId: string | null = null;
+
+  try {
+    await migrate(db, {
+      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
+    });
+    importId = await createImport(repository, marker);
+    const worker = new VideoImportWorker(
+      { repository, ...fakes },
+      { limit: 1, paceMs: 0, onLog: () => {} },
+    );
+    const report = await worker.run();
+
+    expect(report).toMatchObject({
+      processedCues: 3,
+      completedImports: 1,
+      failedImports: 0,
+      failedCues: 0,
+      stoppedByRuntime: false,
+    });
+
+    const view = await repository.findById(importId);
+    expect(view).toMatchObject({
+      status: "completed",
+      totalCues: 3,
+      processedCues: 3,
+      failedCues: 0,
+    });
+    expect(view?.sourceDeletedAt).not.toBeNull();
+    expect(view?.uploadBatchId).not.toBeNull();
+    expect(fakes.deleted).toEqual([`${marker}.mkv`]);
+
+    const cues = await db
+      .select()
+      .from(schema.videoCues)
+      .where(eq(schema.videoCues.videoImportId, importId))
+      .orderBy(asc(schema.videoCues.position));
+    expect(cues.map((cue) => cue.status)).toEqual(["completed", "completed", "completed"]);
+
+    const captures = await db
+      .select()
+      .from(schema.captures)
+      .where(inArray(schema.captures.id, cues.map((cue) => cue.id)))
+      .orderBy(asc(schema.captures.batchPosition));
+    expect(captures).toHaveLength(3);
+    expect(captures[0]).toMatchObject({
+      kind: "image",
+      status: "inbox",
+      contextText: "Keep one",
+      contextSource: "subtitle",
+      ocrStatus: "not_applicable",
+      contentHash: null,
+      subtitleStartMs: 1_000,
+      subtitleEndMs: 3_000,
+      batchPosition: 0,
+      uploadBatchId: view?.uploadBatchId,
+      sourceType: "film",
+      sourceTitle: marker,
+      mimeType: "image/webp",
+      byteSize: 4,
+      width: 1_280,
+      height: 720,
+    });
+    expect(captures.map((capture) => capture.batchPosition)).toEqual([0, 1, 2]);
+    expect(fakes.objects.size).toBe(3);
+
+    const repeated = await new VideoImportWorker(
+      { repository, ...fakes },
+      { limit: 1, paceMs: 0, onLog: () => {} },
+    ).run();
+
+    expect(repeated.processedCues).toBe(0);
+    expect(await db.select().from(schema.captures).where(eq(schema.captures.sourceTitle, marker))).toHaveLength(3);
+  } finally {
+    if (importId) {
+      const view = await repository.findById(importId);
+      await db.delete(schema.captures).where(eq(schema.captures.sourceTitle, marker));
+      await db.delete(schema.videoImports).where(eq(schema.videoImports.id, importId));
+      if (view?.uploadBatchId) {
+        await db.delete(schema.captureUploadBatches).where(eq(schema.captureUploadBatches.id, view.uploadBatchId));
+      }
+    }
+    await client.close();
+  }
+});
+
+integrationTest("worker records a failed cue, keeps the source, and continues", async () => {
+  const client = new SQL({ url: requireTestDatabase(), max: 1 });
+  const db = drizzle({ client, schema });
+  const repository = new DrizzleVideoImportRepository(db);
+  const marker = `worker-failure-${crypto.randomUUID()}`;
+  const fakes = fakeDependencies("Fail me");
+  let importId: string | null = null;
+
+  try {
+    await migrate(db, {
+      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
+    });
+    importId = await createImport(repository, marker);
+    const report = await new VideoImportWorker(
+      { repository, ...fakes },
+      { limit: 1, paceMs: 0, onLog: () => {} },
+    ).run();
+
+    expect(report).toMatchObject({
+      processedCues: 3,
+      completedImports: 1,
+      failedCues: 1,
+    });
+    const view = await repository.findById(importId);
+    expect(view).toMatchObject({ status: "completed", processedCues: 3, failedCues: 1 });
+    expect(view?.sourceDeletedAt).toBeNull();
+    expect(fakes.deleted).toEqual([]);
+    expect(await db.select().from(schema.captures).where(eq(schema.captures.sourceTitle, marker))).toHaveLength(2);
+
+    const cues = await db
+      .select()
+      .from(schema.videoCues)
+      .where(eq(schema.videoCues.videoImportId, importId))
+      .orderBy(asc(schema.videoCues.position));
+    expect(cues.map((cue) => cue.status)).toEqual(["completed", "failed", "completed"]);
+    expect(cues[1]?.errorMessage).toContain("Synthetic render failure");
+    expect(cues[1]?.attempts).toBe(1);
+
+    const reset = await repository.resetFailedCues(importId);
+    expect(reset).toMatchObject({ status: "processing", failedCues: 0, processedCues: 2 });
+    expect(await repository.claimNextCue(importId)).toMatchObject({
+      cue: { position: 1, status: "processing", attempts: 1 },
+    });
+  } finally {
+    if (importId) {
+      const view = await repository.findById(importId);
+      await db.delete(schema.captures).where(eq(schema.captures.sourceTitle, marker));
+      await db.delete(schema.videoImports).where(eq(schema.videoImports.id, importId));
+      if (view?.uploadBatchId) {
+        await db.delete(schema.captureUploadBatches).where(eq(schema.captureUploadBatches.id, view.uploadBatchId));
+      }
+    }
+    await client.close();
+  }
+});
+
+integrationTest("worker prepares cues from an embedded English track", async () => {
+  const client = new SQL({ url: requireTestDatabase(), max: 1 });
+  const db = drizzle({ client, schema });
+  const repository = new DrizzleVideoImportRepository(db);
+  const marker = `worker-prepare-${crypto.randomUUID()}`;
+  let importId: string | null = null;
+
+  try {
+    await migrate(db, {
+      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
+    });
+    importId = await createImport(repository, marker);
+    const prepared = await repository.prepare(importId, [
+      { id: crypto.randomUUID(), position: 0, startMs: 1_000, endMs: 2_000, text: "A" },
+      { id: crypto.randomUUID(), position: 1, startMs: 3_000, endMs: 4_000, text: "B" },
+    ]);
+    expect(prepared).toEqual({ status: "prepared", totalCues: 2 });
+
+    const view = await repository.findById(importId);
+    expect(view).toMatchObject({ status: "processing", totalCues: 2, processedCues: 0 });
+    expect(view?.uploadBatchId).not.toBeNull();
+    const batch = await db
+      .select()
+      .from(schema.captureUploadBatches)
+      .where(eq(schema.captureUploadBatches.id, view!.uploadBatchId!));
+    expect(batch[0]?.expectedCount).toBe(2);
+    expect(await db.select().from(schema.videoCues).where(eq(schema.videoCues.videoImportId, importId))).toHaveLength(2);
+  } finally {
+    if (importId) {
+      const view = await repository.findById(importId);
+      await db.delete(schema.videoImports).where(eq(schema.videoImports.id, importId));
+      if (view?.uploadBatchId) {
+        await db.delete(schema.captureUploadBatches).where(eq(schema.captureUploadBatches.id, view.uploadBatchId));
+      }
+    }
+    await client.close();
+  }
+});

@@ -1,0 +1,105 @@
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  boolean,
+  check,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { captureSessions, captureUploadBatches } from "./capture-sessions";
+import { videoCueStatusEnum, videoImportStatusEnum, videoSubtitleSourceEnum } from "./enums";
+
+export const videoImports = pgTable(
+  "video_imports",
+  {
+    id: uuid("id").primaryKey(),
+    captureSessionId: uuid("capture_session_id").references(() => captureSessions.id, {
+      onDelete: "set null",
+    }),
+    uploadBatchId: uuid("upload_batch_id").references(() => captureUploadBatches.id, {
+      onDelete: "set null",
+    }),
+    // Basename only. The file itself stays in VIDEO_INBOX_DIR and is deleted
+    // after a clean run.
+    sourceFilename: text("source_filename").notNull(),
+    sourceSizeBytes: bigint("source_size_bytes", { mode: "number" }).notNull(),
+    sourceTitle: text("source_title"),
+    subtitleSource: videoSubtitleSourceEnum("subtitle_source").notNull(),
+    subtitleTrackIndex: integer("subtitle_track_index"),
+    subtitleLanguage: text("subtitle_language"),
+    subtitleFilename: text("subtitle_filename"),
+    status: videoImportStatusEnum("status").notNull().default("queued"),
+    totalCues: integer("total_cues").notNull().default(0),
+    processedCues: integer("processed_cues").notNull().default(0),
+    failedCues: integer("failed_cues").notNull().default(0),
+    skippedCues: integer("skipped_cues").notNull().default(0),
+    offsetMs: integer("offset_ms").notNull().default(0),
+    burnSubtitle: boolean("burn_subtitle").notNull().default(true),
+    errorMessage: text("error_message"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    sourceDeletedAt: timestamp("source_deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    check(
+      "video_imports_counts_check",
+      sql`${table.totalCues} >= 0 AND ${table.processedCues} >= 0 AND ${table.processedCues} <= ${table.totalCues} AND ${table.failedCues} >= 0 AND ${table.skippedCues} >= 0 AND ${table.failedCues} + ${table.skippedCues} <= ${table.processedCues}`,
+    ),
+    check("video_imports_source_size_check", sql`${table.sourceSizeBytes} > 0`),
+    check(
+      "video_imports_subtitle_track_check",
+      sql`${table.subtitleTrackIndex} IS NULL OR ${table.subtitleTrackIndex} >= 0`,
+    ),
+    index("video_imports_status_created_at_idx").on(table.status, table.createdAt),
+    index("video_imports_capture_session_id_idx").on(table.captureSessionId),
+    index("video_imports_source_filename_created_at_idx").on(table.sourceFilename, table.createdAt),
+    // A film can only have one import in flight. Completed and failed imports
+    // stay out of the index so the same file can be imported again later.
+    uniqueIndex("video_imports_active_source_unique")
+      .on(table.sourceFilename)
+      .where(sql`${table.status} in ('queued', 'preparing', 'processing')`),
+  ],
+);
+
+export const videoCues = pgTable(
+  "video_cues",
+  {
+    // The cue id is also the id of the image capture the worker creates. That
+    // makes retries idempotent without a second identifier mapping.
+    id: uuid("id").primaryKey(),
+    videoImportId: uuid("video_import_id")
+      .notNull()
+      .references(() => videoImports.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    startMs: integer("start_ms").notNull(),
+    endMs: integer("end_ms").notNull(),
+    text: text("text").notNull(),
+    status: videoCueStatusEnum("status").notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    errorMessage: text("error_message"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("video_cues_import_position_unique").on(table.videoImportId, table.position),
+    index("video_cues_import_status_position_idx").on(
+      table.videoImportId,
+      table.status,
+      table.position,
+    ),
+    check("video_cues_position_check", sql`${table.position} >= 0`),
+    check("video_cues_attempts_check", sql`${table.attempts} >= 0`),
+    check(
+      "video_cues_time_range_check",
+      sql`${table.startMs} >= 0 AND ${table.endMs} > ${table.startMs}`,
+    ),
+  ],
+);

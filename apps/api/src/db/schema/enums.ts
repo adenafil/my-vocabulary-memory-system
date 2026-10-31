@@ -3,7 +3,7 @@ import { pgEnum } from "drizzle-orm/pg-core";
 export const captureStatusValues = ["inbox", "in_progress", "curated", "archived"] as const;
 export const captureKindValues = ["image", "text"] as const;
 export const recognitionValues = ["unknown", "familiar", "uncertain", "known"] as const;
-export const contextSourceValues = ["manual", "ocr"] as const;
+export const contextSourceValues = ["manual", "ocr", "subtitle"] as const;
 export const ocrStatusValues = [
   "pending",
   "applied",
@@ -16,6 +16,22 @@ export const ocrStatusValues = [
 ] as const;
 export const subtitleImportStatusValues = ["queued", "processing", "completed", "failed", "canceled"] as const;
 export const subtitleCueStatusValues = ["pending", "imported"] as const;
+export const videoImportStatusValues = [
+  "queued",
+  "preparing",
+  "processing",
+  "completed",
+  "failed",
+  "canceled",
+] as const;
+export const videoCueStatusValues = [
+  "pending",
+  "processing",
+  "completed",
+  "failed",
+  "skipped",
+] as const;
+export const videoSubtitleSourceValues = ["embedded", "upload"] as const;
 
 export const captureStatusEnum = pgEnum("capture_status", captureStatusValues);
 export const captureKindEnum = pgEnum("capture_kind", captureKindValues);
@@ -24,3 +40,6 @@ export const contextSourceEnum = pgEnum("capture_context_source", contextSourceV
 export const ocrStatusEnum = pgEnum("capture_ocr_status", ocrStatusValues);
 export const subtitleImportStatusEnum = pgEnum("subtitle_import_status", subtitleImportStatusValues);
 export const subtitleCueStatusEnum = pgEnum("subtitle_cue_status", subtitleCueStatusValues);
+export const videoImportStatusEnum = pgEnum("video_import_status", videoImportStatusValues);
+export const videoCueStatusEnum = pgEnum("video_cue_status", videoCueStatusValues);
+export const videoSubtitleSourceEnum = pgEnum("video_subtitle_source", videoSubtitleSourceValues);
