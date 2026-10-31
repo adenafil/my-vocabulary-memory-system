@@ -1,6 +1,8 @@
 import { Check, ImageSquare, TextAlignLeft } from "@phosphor-icons/react";
 import { Link } from "react-router";
 import { Sticker } from "@/components/ui/sticker";
+import { CompactReadAloudButton } from "@/features/speech/compact-read-aloud-button";
+import { isSpeechSupported } from "@/features/speech/speech";
 import { markdownToPlainText } from "@/lib/markdown";
 import { captureStatusLabel, captureStatusTone } from "@/lib/tones";
 import { useLongPress } from "@/lib/use-long-press";
@@ -30,6 +32,10 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     ? contextTitle || textExcerpt(capture.textContent) || "Uncurated encounter"
     : contextTitle || capture.originalFilename || "Uncurated encounter";
   const sessionLabel = showSession ? `${capture.sessionName || "No Session"} · ` : "";
+  // The control reads the context typed on the capture page, so it only shows
+  // when that field has text.
+  const readAloudText = contextTitle.trim();
+  const showReadAloud = !selecting && isSpeechSupported() && readAloudText.length > 0;
   // The suppression lives in the hook so the release click that lands on the
   // replacement selection button is swallowed as well.
   const longPress = useLongPress({
@@ -49,7 +55,7 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
       {selecting && <span aria-hidden className={`absolute left-2 top-2 z-10 grid size-7 place-items-center rounded-full border-2 border-ink shadow-hard-sm ${selected ? "bg-sticker-pink text-sticker-ink" : "bg-card text-muted-foreground"}`}>{selected && <Check size={14} weight="bold" />}</span>}
       <Sticker tone={selected ? "pink" : captureStatusTone(capture.status)} className="absolute right-2 top-2">{selected ? "Selected" : captureStatusLabel[capture.status]}</Sticker>
     </div>
-    <div className="min-w-0 py-4">
+    <div className={`min-w-0 py-4 ${showReadAloud ? "pr-12" : ""}`}>
       <p className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{sessionLabel}{formatDate(capture.uploadedAt)}</p>
       <h2 className="mt-1 truncate text-base font-bold tracking-[-0.02em]">{title}</h2>
     </div>
@@ -59,5 +65,8 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     return <button type="button" {...interactionProps} id={`capture-${capture.id}`} onClick={onToggle} aria-pressed={selected} className={`group block w-full min-w-0 select-none touch-manipulation rounded-xl border-t-2 pt-3 text-left transition-colors [-webkit-touch-callout:none] ${selected ? "border-ink bg-sticker-pink/15" : highlighted ? "border-ink bg-sticker-yellow/25" : "border-ink hover:bg-secondary/60"}`}>{content}</button>;
   }
 
-  return <Link {...interactionProps} to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onClick={onOpen} className={`group block w-full min-w-0 select-none touch-manipulation rounded-xl border-t-2 pt-3 transition-colors [-webkit-touch-callout:none] ${highlighted ? "border-ink bg-sticker-yellow/25" : "border-ink hover:bg-secondary/60"}`}>{content}</Link>;
+  return <div className="group relative w-full min-w-0">
+    <Link {...interactionProps} to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onClick={onOpen} className={`block w-full min-w-0 select-none touch-manipulation rounded-xl border-t-2 pt-3 transition-colors [-webkit-touch-callout:none] ${highlighted ? "border-ink bg-sticker-yellow/25" : "border-ink hover:bg-secondary/60"}`}>{content}</Link>
+    {showReadAloud && <CompactReadAloudButton text={readAloudText} className="absolute bottom-2 right-0 z-10" />}
+  </div>;
 }

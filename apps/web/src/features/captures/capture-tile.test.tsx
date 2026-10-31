@@ -1,14 +1,18 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { CaptureTile } from "./capture-tile";
-import type { TextCapture } from "@/types/api";
+import type { Capture, ImageCapture, TextCapture } from "@/types/api";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
+  window.localStorage.clear();
 });
 
 const baseCapture = {
@@ -49,6 +53,53 @@ const textCapture: TextCapture = {
   height: null,
 };
 
+const imageCapture: ImageCapture = {
+  ...baseCapture,
+  kind: "image",
+  textContent: null,
+  mimeType: "image/png",
+  byteSize: 2048,
+  width: 1200,
+  height: 800,
+  imageUrl: "/api/v1/captures/cap-1/image",
+  ocrStatus: "applied",
+  ocrText: "The rain stopped over the city before dawn.",
+};
+
+const contextText = "Oh, yeah. You tried to run me over with your car.";
+const textWithContext: TextCapture = { ...textCapture, contextText };
+const imageWithContext: ImageCapture = { ...imageCapture, contextText };
+
+class MockUtterance {
+  lang = "";
+  rate = 1;
+  pitch = 0;
+  voice: SpeechSynthesisVoice | null = null;
+  onstart: (() => void) | null = null;
+  onend: (() => void) | null = null;
+  onerror: ((event: { error: string }) => void) | null = null;
+  constructor(public text: string) {}
+}
+
+function installSpeechMock() {
+  const utterances: MockUtterance[] = [];
+  const speak = vi.fn((utterance: MockUtterance) => {
+    utterances.push(utterance);
+  });
+  const synth = { speak, cancel: vi.fn(), pause: vi.fn(), resume: vi.fn(), speaking: false, pending: false, getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  vi.stubGlobal("SpeechSynthesisUtterance", MockUtterance);
+  vi.stubGlobal("speechSynthesis", synth);
+  return { speak, synth, utterances };
+}
+
+function renderTile(capture: Capture, overrides: Partial<ComponentProps<typeof CaptureTile>> = {}) {
+  return render(
+    <MemoryRouter initialEntries={["/"]}>
+      <CaptureTile capture={capture} selecting={false} selected={false} onToggle={() => {}} {...overrides} />
+    </MemoryRouter>,
+  );
+}
+
 describe("capture tile", () => {
   test("renders an editorial text panel instead of an image", () => {
     render(<CaptureTile capture={textCapture} selecting selected={false} onToggle={() => {}} />);
@@ -60,5 +111,114 @@ describe("capture tile", () => {
   test("prefers an explicit context over the passage for the title", () => {
     render(<CaptureTile capture={{ ...textCapture, contextText: "Title context" }} selecting selected={false} onToggle={() => {}} />);
     expect(screen.getByText("Title context")).toBeInTheDocument();
+  });
+
+  test("offers read aloud when a text capture has context", async () => {
+    const { speak, utterances } = installSpeechMock();
+    renderTile(textWithContext);
+
+    await userEvent.click(screen.getByRole("button", { name: "Read capture aloud" }));
+
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(utterances[0]!.text).toBe(contextText);
+  });
+
+  test("offers read aloud when an image capture has context", async () => {
+    const { speak, utterances } = installSpeechMock();
+    renderTile(imageWithContext);
+
+    await userEvent.click(screen.getByRole("button", { name: "Read capture aloud" }));
+
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(utterances[0]!.text).toBe(contextText);
+  });
+
+  test("reads the context without its markdown syntax", async () => {
+    const { utterances } = installSpeechMock();
+    renderTile({ ...textCapture, contextText: `**${contextText}**` });
+
+    await userEvent.click(screen.getByRole("button", { name: "Read capture aloud" }));
+
+    expect(utterances[0]!.text).toBe(contextText);
+  });
+
+  test("hides read aloud for a text capture without context", () => {
+    installSpeechMock();
+    renderTile(textCapture);
+
+    expect(screen.queryByRole("button", { name: "Read capture aloud" })).not.toBeInTheDocument();
+  });
+
+  test("hides read aloud for an image capture without context", () => {
+    installSpeechMock();
+    renderTile(imageCapture);
+
+    expect(screen.queryByRole("button", { name: "Read capture aloud" })).not.toBeInTheDocument();
+  });
+
+  test("hides read aloud when the context is only whitespace", () => {
+    installSpeechMock();
+    renderTile({ ...textCapture, contextText: "   " });
+
+    expect(screen.queryByRole("button", { name: "Read capture aloud" })).not.toBeInTheDocument();
+  });
+
+  test("pauses and resumes reading from the card", async () => {
+    const { synth } = installSpeechMock();
+    renderTile(textWithContext);
+
+    await userEvent.click(screen.getByRole("button", { name: "Read capture aloud" }));
+    await userEvent.click(screen.getByRole("button", { name: "Pause reading" }));
+    expect(synth.pause).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "Resume reading" }));
+    expect(synth.resume).toHaveBeenCalledTimes(1);
+  });
+
+  test("hides read aloud in selection mode", () => {
+    installSpeechMock();
+    renderTile(textWithContext, { selecting: true });
+
+    expect(screen.queryByRole("button", { name: "Read capture aloud" })).not.toBeInTheDocument();
+  });
+
+  test("hides read aloud when the browser cannot speak", () => {
+    vi.stubGlobal("speechSynthesis", undefined);
+    renderTile(textWithContext);
+
+    expect(screen.queryByRole("button", { name: "Read capture aloud" })).not.toBeInTheDocument();
+  });
+
+  test("reading a card does not open the capture", async () => {
+    installSpeechMock();
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route path="/" element={<CaptureTile capture={textWithContext} selecting={false} selected={false} onToggle={() => {}} />} />
+          <Route path="/captures/:captureId" element={<p>Capture detail</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Read capture aloud" }));
+
+    expect(screen.queryByText("Capture detail")).not.toBeInTheDocument();
+  });
+
+  test("starting one card returns the previous card to idle", async () => {
+    installSpeechMock();
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <CaptureTile capture={textWithContext} selecting={false} selected={false} onToggle={() => {}} />
+        <CaptureTile capture={{ ...textWithContext, id: "cap-2", contextText: "A second passage to read." }} selecting={false} selected={false} onToggle={() => {}} />
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(screen.getAllByRole("button", { name: "Read capture aloud" })[0]!);
+    expect(screen.getByRole("button", { name: "Pause reading" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Read capture aloud" }));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Read capture aloud" })).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "Pause reading" })).toBeInTheDocument();
   });
 });

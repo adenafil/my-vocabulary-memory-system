@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { getStoredReadAloudRate, getStoredVoiceURI, isSpeechSupported, pickEnglishVoice, setStoredReadAloudRate, type ReadAloudRate } from "./speech";
 import { splitPassageForSpeech } from "./passage-speech";
+import { claimReadAloud, getActiveReaderId, releaseReadAloud, subscribeToReadAloud } from "./read-aloud-session";
 
 /** Error codes the browser reports for our own cancel() calls — not real failures. */
 const SILENT_ERROR_CODES = new Set(["canceled", "cancelled", "interrupted"]);
@@ -21,6 +22,9 @@ export type ReadAloudStatus = "idle" | "playing" | "paused";
  */
 export function useReadAloud(text: string) {
   const supported = isSpeechSupported();
+  const readerId = useId();
+  const activeReaderId = useSyncExternalStore(subscribeToReadAloud, getActiveReaderId, () => null);
+  const ownsQueue = activeReaderId === readerId;
   const chunks = useMemo(() => splitPassageForSpeech(text), [text]);
   const [status, setStatus] = useState<ReadAloudStatus>("idle");
   const [rate, setRate] = useState<ReadAloudRate>(() => getStoredReadAloudRate());
@@ -53,6 +57,21 @@ export function useReadAloud(text: string) {
     voicesRef.current = voices;
   }, [voices]);
 
+  // Another control claimed the single speech queue. Drop this control back to
+  // idle without cancelling the new reader's audio; some engines never report
+  // the interruption, so ownership is the reliable signal.
+  useEffect(() => {
+    if (ownsQueue || status === "idle") return;
+    if (restartTimerRef.current !== null) {
+      window.clearTimeout(restartTimerRef.current);
+      restartTimerRef.current = null;
+    }
+    restartOnResumeRef.current = false;
+    activeRef.current = false;
+    generationRef.current += 1;
+    setStatus("idle");
+  }, [ownsQueue, status]);
+
   // A different capture or a saved edit is a different passage; never keep
   // reading text that is no longer on screen.
   useEffect(() => {
@@ -61,12 +80,14 @@ export function useReadAloud(text: string) {
     activeRef.current = false;
     restartOnResumeRef.current = false;
     if (supported) window.speechSynthesis.cancel();
+    releaseReadAloud(readerId);
     setStatus("idle");
-  }, [text, supported]);
+  }, [text, supported, readerId]);
 
   useEffect(() => {
     return () => {
       if (restartTimerRef.current !== null) window.clearTimeout(restartTimerRef.current);
+      releaseReadAloud(readerId);
       if (!supported || !activeRef.current) return;
       generationRef.current += 1;
       activeRef.current = false;
@@ -74,7 +95,7 @@ export function useReadAloud(text: string) {
       // visible control to stop it.
       window.speechSynthesis.cancel();
     };
-  }, [supported]);
+  }, [supported, readerId]);
 
   const enqueue = useCallback((remaining: string[], baseIndex: number, generation: number) => {
     if (generation !== generationRef.current) return;
@@ -96,12 +117,14 @@ export function useReadAloud(text: string) {
         if (generation !== generationRef.current) return;
         if (offset === remaining.length - 1) {
           activeRef.current = false;
+          releaseReadAloud(readerId);
           setStatus("idle");
         }
       };
       utterance.onerror = event => {
         if (generation !== generationRef.current) return;
         activeRef.current = false;
+        releaseReadAloud(readerId);
         setStatus("idle");
         // A silent error means another control cancelled us, so its queue is
         // already gone — cancelling again could cut off that control's new
@@ -113,7 +136,7 @@ export function useReadAloud(text: string) {
       };
       synth.speak(utterance);
     });
-  }, []);
+  }, [readerId]);
 
   const begin = useCallback((fromIndex: number) => {
     if (!supported) return;
@@ -128,6 +151,9 @@ export function useReadAloud(text: string) {
       restartTimerRef.current = null;
     }
     const wasActive = synth.speaking || synth.pending;
+    // Claim the single speech queue first so a paused control from another card
+    // resets even when cancel() reports nothing.
+    claimReadAloud(readerId);
     // Bump the generation before cancelling so the replacing queue's cancel
     // events are ignored rather than mistaken for a failure.
     const generation = generationRef.current + 1;
@@ -142,7 +168,7 @@ export function useReadAloud(text: string) {
     };
     if (wasActive) restartTimerRef.current = window.setTimeout(start, RESTART_DELAY_MS);
     else start();
-  }, [chunks, enqueue, supported]);
+  }, [chunks, enqueue, readerId, supported]);
 
   const play = useCallback(() => {
     if (!supported || chunks.length === 0) return;
@@ -173,12 +199,15 @@ export function useReadAloud(text: string) {
       window.clearTimeout(restartTimerRef.current);
       restartTimerRef.current = null;
     }
+    const wasActive = activeRef.current;
     restartOnResumeRef.current = false;
     activeRef.current = false;
     generationRef.current += 1;
-    if (supported) window.speechSynthesis.cancel();
+    // Never cancel a queue another reader now owns.
+    if (supported && wasActive) window.speechSynthesis.cancel();
+    releaseReadAloud(readerId);
     setStatus("idle");
-  }, [supported]);
+  }, [readerId, supported]);
 
   const changeRate = useCallback((next: ReadAloudRate) => {
     if (next === rateRef.current) return;
