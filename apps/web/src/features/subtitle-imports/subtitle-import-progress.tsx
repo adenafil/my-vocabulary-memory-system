@@ -71,20 +71,20 @@ export function SubtitleImportProgress({ captureSessionId }: { captureSessionId?
       <div className="flex items-center gap-2"><Subtitles weight="bold" /><h2 className="font-heading text-sm font-bold">Subtitles are arriving</h2></div>
       <Badge>About 30 cues / minute</Badge>
     </div>
-    <div className="mt-4 grid gap-3">
+    <div className="mt-4 grid min-w-0 grid-cols-1 gap-3">
       {imports.map((subtitleImport) => {
         const percent = Math.min(100, Math.round((subtitleImport.importedCues / subtitleImport.totalCues) * 100));
-        return <div key={subtitleImport.id} className="rounded-xl border-2 border-ink/20 bg-muted/40 p-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="min-w-0 truncate font-semibold">{subtitleImport.originalFilename}</p>
-            <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">{subtitleImport.importedCues} / {subtitleImport.totalCues}</p>
+        return <div key={subtitleImport.id} className="min-w-0 rounded-xl border-2 border-ink/20 bg-muted/40 p-3">
+          <div className="flex min-w-0 items-baseline justify-between gap-2">
+            <p className="min-w-0 flex-1 truncate font-semibold" title={subtitleImport.originalFilename}>{subtitleImport.originalFilename}</p>
+            <p className="shrink-0 font-mono text-xs uppercase tracking-wider text-muted-foreground">{subtitleImport.importedCues} / {subtitleImport.totalCues}</p>
           </div>
           <div className="mt-2 h-2 overflow-hidden rounded-full border border-ink bg-input" role="progressbar" aria-valuemin={0} aria-valuemax={subtitleImport.totalCues} aria-valuenow={subtitleImport.importedCues} aria-label={`${subtitleImport.originalFilename} import progress`}>
             <div className="h-full bg-sticker-lime transition-[width]" style={{ width: `${percent}%` }} />
           </div>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-muted-foreground">{subtitleImport.sessionName ?? "No Session"} · queued in order</p>
-            <Button type="button" variant="ghost" size="sm" onClick={() => void cancel(subtitleImport.id)}>Cancel import</Button>
+          <div className="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <p className="min-w-0 text-xs text-muted-foreground">{subtitleImport.sessionName ?? "No Session"} · queued in order</p>
+            <Button type="button" variant="ghost" size="sm" className="shrink-0" onClick={() => void cancel(subtitleImport.id)}>Cancel import</Button>
           </div>
         </div>;
       })}
