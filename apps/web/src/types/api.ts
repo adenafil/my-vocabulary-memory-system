@@ -539,6 +539,7 @@ export type VideoImport = {
   startedAt: string | null;
   completedAt: string | null;
   sourceDeletedAt: string | null;
+  runRequestedAt: string | null;
   sessionName: string | null;
 };
 

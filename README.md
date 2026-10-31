@@ -400,19 +400,23 @@ files that are already hardsubbed.
 ```sh
 bun run video:import
 bun run video:import --limit 1 --max-runtime 18000 --pace-ms 100
+bun run video:import --requested-only --limit 2 --max-runtime 3600 --pace-ms 100
 bun run video:cleanup
 bun run video:inspect --file La.boum.1980.mkv
 bun run video:frame-test --file La.boum.1980.mkv --limit 20
 ```
 
 The worker runs outside the request path, resumes from completed cue rows, and
-does not duplicate frames when restarted. It deletes the source video after a
-clean run; if any cue fails, the source stays so **Retry failed** can run, then
-the scheduled cleanup removes it after 48 hours. Frame images are ordinary
-captures, so curation, review, export, deletion, and media cleanup behave
-exactly as they do for screenshots. In production the shipped cron in
-`deploy/cron/wordkeep-video-import` runs overnight with `flock`, `nice`, and
-`ionice`; see `deploy/README.md` for the drop-folder permissions and setup.
+does not duplicate frames when restarted. A queued import waits for the nightly
+batch unless you select **Run now**; the on-demand cron starts it within a
+minute. The worker deletes the source video after a clean run; if any cue fails,
+the source stays so **Retry failed** can run, then the scheduled cleanup removes
+it after 48 hours. Frame images are ordinary captures, so curation, review,
+export, deletion, and media cleanup behave exactly as they do for screenshots.
+In production the shipped cron in `deploy/cron/wordkeep-video-import` runs the
+requested imports every minute and the nightly batch at 01:00 with `flock`,
+`nice`, and `ionice`; see `deploy/README.md` for the drop-folder permissions and
+setup.
 
 The capture list defaults to `status=inbox` and `limit=20`, orders results from
 newest to oldest, and returns a `nextCursor` when another page exists. Each list

@@ -36,6 +36,7 @@ function recordView(overrides: Partial<VideoImportView> = {}): VideoImportView {
     startedAt: null,
     completedAt: null,
     sourceDeletedAt: null,
+    runRequestedAt: null,
     sessionName: null,
     ...overrides,
   };
@@ -133,6 +134,14 @@ export class FakeVideoImportRepository implements VideoImportRepository {
     return updated;
   }
 
+  async requestRun(id: string): Promise<VideoImportView | null> {
+    const record = this.imports.get(id);
+    if (!record || !["queued", "preparing", "processing"].includes(record.status)) return null;
+    const updated = { ...record, runRequestedAt: new Date(), updatedAt: new Date() };
+    this.imports.set(id, updated);
+    return updated;
+  }
+
   async resetFailedCues(id: string): Promise<VideoImportView | null> {
     const record = this.imports.get(id);
     if (!record) return null;
@@ -141,14 +150,23 @@ export class FakeVideoImportRepository implements VideoImportRepository {
       status: "processing" as const,
       failedCues: 0,
       completedAt: null,
+      runRequestedAt: new Date(),
       updatedAt: new Date(),
     };
     this.imports.set(id, updated);
     return updated;
   }
 
-  async findNextActive(): Promise<VideoImportRecord | null> {
-    return (await this.listActive())[0] ?? null;
+  async findNextActive(input?: { requestedOnly?: boolean }): Promise<VideoImportRecord | null> {
+    const active = await this.listActive();
+    const candidates = input?.requestedOnly
+      ? active.filter((record) => record.runRequestedAt !== null)
+      : active;
+    return candidates
+      .sort((left, right) => {
+        const requested = Number(left.runRequestedAt === null) - Number(right.runRequestedAt === null);
+        return requested || left.createdAt.getTime() - right.createdAt.getTime();
+      })[0] ?? null;
   }
 
   async prepare(id: string, cues: NewVideoCue[]): Promise<{ status: "prepared"; totalCues: number } | { status: "inactive" }> {

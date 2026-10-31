@@ -241,6 +241,36 @@ export class VideoImportService {
     return retried;
   }
 
+  async requestRun(id: string): Promise<VideoImportView> {
+    const record = await this.get(id);
+    if (!ACTIVE_STATUSES.has(record.status)) {
+      throw new AppError("VIDEO_IMPORT_NOT_ACTIVE", "This video import is no longer running.", 409);
+    }
+
+    // A processing import is already owned by a worker, so the request is a
+    // no-op. A queued one needs its source before the on-demand cron can start.
+    if (record.status !== "processing") {
+      try {
+        await this.dependencies.inbox.resolve(record.sourceFilename);
+      } catch (error) {
+        if (error instanceof VideoInboxError) {
+          throw new AppError(
+            "VIDEO_SOURCE_MISSING",
+            "The video is no longer in the inbox, so this import cannot start.",
+            409,
+          );
+        }
+        throw error;
+      }
+    }
+
+    const requested = await this.dependencies.repository.requestRun(id);
+    if (!requested) {
+      throw new AppError("VIDEO_IMPORT_NOT_ACTIVE", "This video import is no longer running.", 409);
+    }
+    return requested;
+  }
+
   private parseUploadCues(bytes: Uint8Array, offsetMs: number): NewVideoCue[] {
     if (bytes.byteLength === 0) {
       throw new AppError("EMPTY_SUBTITLE_FILE", "The uploaded subtitle file is empty.", 400);

@@ -1,0 +1,1 @@
+ALTER TABLE "video_imports" ADD COLUMN "run_requested_at" timestamp with time zone;

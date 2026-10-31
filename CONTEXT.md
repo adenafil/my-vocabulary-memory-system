@@ -50,11 +50,12 @@ an import stops future cues but keeps the Captures already created.
 A Video import turns one film in the server drop folder into Frames. It reads a
 text subtitle track or an uploaded SRT, stores the cues in `video_cues`, and
 extracts one still per cue with the subtitle burned in unless the film is
-already hardsubbed. The nightly worker runs outside the request path, resumes
-from completed cue rows, and deletes the source video only after a run with no
-failed cues. Canceling stops future cues; the owner may either keep the Frames
-already created or remove them. The import never creates Terms, meanings, or
-encounters.
+already hardsubbed. The worker runs outside the request path and resumes from
+completed cue rows. A queued import waits for the nightly batch unless the owner
+selects Run now, which the on-demand cron starts within a minute. The worker
+deletes the source video only after a run with no failed cues. Canceling stops
+future cues; the owner may either keep the Frames already created or remove
+them. The import never creates Terms, meanings, or encounters.
 
 ## Context
 

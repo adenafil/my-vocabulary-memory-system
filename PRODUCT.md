@@ -79,8 +79,9 @@ through a Pages Function proxy.
   translations, tags, terms, or recognition.
 - Video imports turn one film in a server drop folder into one image Frame per
   subtitle cue. The cue is burned into the frame and stored as Context with
-  `subtitle` provenance. Extraction runs outside the request path, resumes
-  after interruption, and deletes the source film only after a clean run. v1 is
+  `subtitle` provenance. Extraction runs outside the request path, either on
+  request or in the nightly batch, resumes after interruption, and deletes the
+  source film only after a clean run. v1 is
   limited to SDR video up to 1080p, one film per import, and text subtitle
   tracks; image-based tracks need an uploaded SRT. Frames are ordinary
   captures, so they use the same Inbox, curation, review, export, and deletion

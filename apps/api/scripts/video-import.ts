@@ -20,7 +20,13 @@ const VALUE_FLAGS = new Set([
   "--id",
   "--source-max-age-hours",
 ]);
-const BOOLEAN_FLAGS = new Set(["--retry-failed", "--keep-source", "--dry-run", "--cleanup-sources"]);
+const BOOLEAN_FLAGS = new Set([
+  "--retry-failed",
+  "--keep-source",
+  "--dry-run",
+  "--cleanup-sources",
+  "--requested-only",
+]);
 
 function usage(): never {
   console.log(`Usage: bun run video:import [options]
@@ -33,6 +39,7 @@ Options:
   --pace-ms <n>        Pause between cues (default 100)
   --max-runtime <s>    Stop after this many seconds (default 18000; 0 = no limit)
   --id <uuid>          Process one specific import
+  --requested-only     Only process imports marked Run now in the app
   --retry-failed       Reset failed cues of --id before starting
   --keep-source        Do not delete the video after a clean run
   --cleanup-sources    Delete source videos kept after failed cues
@@ -173,6 +180,7 @@ try {
         paceMs,
         ...(maxRuntimeSeconds > 0 ? { maxRuntimeMs: maxRuntimeSeconds * 1_000 } : {}),
         ...(importId ? { importId } : {}),
+        requestedOnly: Bun.argv.includes("--requested-only"),
         keepSource: Bun.argv.includes("--keep-source"),
         onLog: (message) => console.log(message),
         onProgress: (event) => {

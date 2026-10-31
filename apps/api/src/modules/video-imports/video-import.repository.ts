@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import {
   captureSessions,
@@ -71,7 +71,7 @@ export interface VideoImportRepository {
   listRecent(input?: { captureSessionId?: string; hours?: number }): Promise<VideoImportView[]>;
   listCaptureIds(id: string): Promise<string[]>;
   listStaleSources(olderThan: Date): Promise<VideoImportRecord[]>;
-  findNextActive(): Promise<VideoImportRecord | null>;
+  findNextActive(input?: { requestedOnly?: boolean }): Promise<VideoImportRecord | null>;
   prepare(id: string, cues: NewVideoCue[]): Promise<{ status: "prepared"; totalCues: number } | { status: "inactive" }>;
   resetInterruptedCues(): Promise<number>;
   claimNextCue(id: string): Promise<ClaimedVideoCue | "inactive" | "done">;
@@ -83,6 +83,7 @@ export interface VideoImportRepository {
   markFailed(id: string, message: string): Promise<void>;
   markSourceDeleted(id: string): Promise<void>;
   cancel(id: string): Promise<VideoImportView | null>;
+  requestRun(id: string): Promise<VideoImportView | null>;
   resetFailedCues(id: string): Promise<VideoImportView | null>;
 }
 
@@ -112,6 +113,7 @@ const importViewSelection = {
   startedAt: videoImports.startedAt,
   completedAt: videoImports.completedAt,
   sourceDeletedAt: videoImports.sourceDeletedAt,
+  runRequestedAt: videoImports.runRequestedAt,
   sessionName: captureSessions.name,
 };
 
@@ -220,12 +222,21 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
     return rows.filter((record) => !activeNames.has(record.sourceFilename));
   }
 
-  async findNextActive(): Promise<VideoImportRecord | null> {
+  async findNextActive(input?: { requestedOnly?: boolean }): Promise<VideoImportRecord | null> {
     const [record] = await this.db
       .select()
       .from(videoImports)
-      .where(inArray(videoImports.status, ACTIVE_STATUSES))
-      .orderBy(asc(videoImports.createdAt), asc(videoImports.id))
+      .where(and(
+        inArray(videoImports.status, ACTIVE_STATUSES),
+        input?.requestedOnly ? isNotNull(videoImports.runRequestedAt) : undefined,
+      ))
+      // Requested imports jump the queue for the nightly worker too, but keep
+      // the normal oldest-first order otherwise.
+      .orderBy(
+        sql`${videoImports.runRequestedAt} asc nulls last`,
+        asc(videoImports.createdAt),
+        asc(videoImports.id),
+      )
       .limit(1);
     return record ?? null;
   }
@@ -510,6 +521,16 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
     return this.findById(id);
   }
 
+  async requestRun(id: string): Promise<VideoImportView | null> {
+    const [updated] = await this.db
+      .update(videoImports)
+      .set({ runRequestedAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(videoImports.id, id), inArray(videoImports.status, ACTIVE_STATUSES)))
+      .returning({ id: videoImports.id });
+    if (!updated) return null;
+    return this.findById(id);
+  }
+
   async resetFailedCues(id: string): Promise<VideoImportView | null> {
     await this.db.transaction(async (tx) => {
       const [record] = await tx
@@ -544,6 +565,7 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
           status: "processing",
           errorMessage: null,
           completedAt: null,
+          runRequestedAt: now,
           updatedAt: now,
         })
         .where(eq(videoImports.id, id));

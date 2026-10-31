@@ -72,8 +72,8 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
       setOpen(false);
       toast.success(
         result.import.totalCues > 0
-          ? `${result.import.totalCues} cues queued. The worker runs overnight.`
-          : "Frames queued. The worker runs overnight.",
+          ? `${result.import.totalCues} cues queued. Use Run now to start, or wait for the nightly worker.`
+          : "Frames queued. Use Run now to start, or wait for the nightly worker.",
       );
     },
   });

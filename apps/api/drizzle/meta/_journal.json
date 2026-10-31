@@ -148,6 +148,13 @@
       "when": 1793444699247,
       "tag": "0020_striped_piledriver",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1793460307070,
+      "tag": "0021_chief_blindfold",
+      "breakpoints": true
     }
   ]
 }

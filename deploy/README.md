@@ -20,7 +20,7 @@ ports 80 and 443.
 | `/etc/caddy/Caddyfile` | Active Caddy configuration |
 | `/etc/caddy/Caddyfile.proxied` | Cloudflare-proxied variant |
 | `/var/log/wordkeep/` | API, OCR backfill, subtitle import, video import, media-cleanup, r2-sync, and db-backup logs |
-| `/var/lib/wordkeep/video-inbox` | Drop folder for films waiting for the nightly frame worker |
+| `/var/lib/wordkeep/video-inbox` | Drop folder for films waiting for a video frame worker |
 
 Install Bun 1.4.4 at `/usr/local/bin/bun`. Do not point systemd at a Bun binary
 inside `/home`, because the unit uses `ProtectHome=true`.
@@ -429,8 +429,8 @@ queued until it is restored.
 The **Import video** action reads a film from `VIDEO_INBOX_DIR` and turns every
 English subtitle cue into one image Capture in the Inbox. It does not upload the
 film through the browser: copy the file over SFTP into the drop folder first.
-The API only lists and probes files; the nightly `video:import` worker writes
-frames and may delete the source.
+The API only lists and probes files and records a **Run now** request; the
+scheduled `video:import` worker writes frames and may delete the source.
 
 Create the drop folder and confirm the owner can read every uploaded file:
 
@@ -465,8 +465,9 @@ be unreadable to the worker.
    ```
 4. Queue the import from the web app. **Import video** on a Session page sends
    the frames into that Session; on the Inbox page it sends them into the Inbox.
-   If you skip this step, the 01:00 cron run picks up the file and sends the
-   frames to the Inbox.
+   Select **Run now** on the queued import to start it within a minute. Without
+   an import row, the worker leaves the file alone; the 01:00 batch only
+   processes imports created from the app.
 
 Keep these limits in mind:
 
@@ -519,11 +520,14 @@ sudo chown wordkeep:wordkeep /var/log/wordkeep/video-import.log
 sudo chmod 640 /var/log/wordkeep/video-import.log
 ```
 
-The shipped cron starts at 01:00 server time, runs for at most five hours, and
-uses `flock`, `nice`, and `ionice` so the API, PostgreSQL, and RustFS stay
-responsive. A film of about 1,000 cues takes 20–25 minutes. A second pass at
-07:00 deletes source videos kept for failed cues after 48 hours. Monitor it
-with:
+The shipped cron has two worker schedules. The every-minute line processes
+imports that the owner marked **Run now**, for up to one hour, and exits
+immediately when none are waiting. The 01:00 line processes the next active
+import for up to five hours. Both use `flock`, `nice`, and `ionice` so the API,
+PostgreSQL, and RustFS stay responsive, and the nightly line waits up to 60
+seconds for the lock so the quick every-minute check cannot take its window. A
+film of about 1,000 cues takes 20–25 minutes. A third pass at 07:00 deletes
+source videos kept for failed cues after 48 hours. Monitor it with:
 
 ```sh
 sudo tail -f /var/log/wordkeep/video-import.log
@@ -532,10 +536,10 @@ psql "$DATABASE_URL" -c \
 ```
 
 To pause video work, move `/etc/cron.d/wordkeep-video-import` out of
-`/etc/cron.d`. Queued imports stay queued. Unreferenced files in the drop folder
-are never deleted automatically; only sources recorded by an import are cleaned
-up. Frame images live in the normal capture bucket and are covered by the
-existing media cleanup and R2 sync jobs.
+`/etc/cron.d`. Queued imports and **Run now** requests stay queued. Unreferenced
+files in the drop folder are never deleted automatically; only sources recorded
+by an import are cleaned up. Frame images live in the normal capture bucket and
+are covered by the existing media cleanup and R2 sync jobs.
 
 ## Review OCR suggestions
 

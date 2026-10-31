@@ -46,6 +46,10 @@ export const videoImports = pgTable(
     startedAt: timestamp("started_at", { withTimezone: true }),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     sourceDeletedAt: timestamp("source_deleted_at", { withTimezone: true }),
+    // Set when the owner asks the on-demand cron to start this import instead
+    // of waiting for the nightly batch. The flag stays on the row after the
+    // run; queries only read it for active imports.
+    runRequestedAt: timestamp("run_requested_at", { withTimezone: true }),
   },
   (table) => [
     check(

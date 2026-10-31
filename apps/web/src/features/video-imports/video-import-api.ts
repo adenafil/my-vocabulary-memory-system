@@ -51,3 +51,7 @@ export function cancelVideoImport(id: string, removeFrames = false) {
 export function retryVideoImport(id: string) {
   return api<{ import: VideoImport }>(`/api/v1/video-imports/${id}/retry`, { method: "POST" });
 }
+
+export function runVideoImport(id: string) {
+  return api<{ import: VideoImport }>(`/api/v1/video-imports/${id}/run`, { method: "POST" });
+}

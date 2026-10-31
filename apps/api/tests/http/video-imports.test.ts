@@ -163,6 +163,7 @@ describe("video import API", () => {
     expect((await app.request(`/api/v1/video-imports/${crypto.randomUUID()}`)).status).toBe(401);
     expect((await app.request(`/api/v1/video-imports/${crypto.randomUUID()}/cancel`, { method: "POST" })).status).toBe(401);
     expect((await app.request(`/api/v1/video-imports/${crypto.randomUUID()}/retry`, { method: "POST" })).status).toBe(401);
+    expect((await app.request(`/api/v1/video-imports/${crypto.randomUUID()}/run`, { method: "POST" })).status).toBe(401);
   });
 
   test("lists inbox videos with inUse and no absolute paths", async () => {
@@ -299,6 +300,40 @@ describe("video import API", () => {
     expect(await rejected.json()).toMatchObject({ error: { code: "VIDEO_IMPORT_NOT_ACTIVE" } });
   });
 
+  test("requests an immediate run for a queued import", async () => {
+    const record = imports.seed({ status: "queued" });
+    const response = await app.request(`/api/v1/video-imports/${record.id}/run`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      import: { id: record.id, status: "queued", runRequestedAt: expect.any(String) },
+    });
+
+    const completed = imports.seed({ status: "completed" });
+    const rejected = await app.request(`/api/v1/video-imports/${completed.id}/run`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(rejected.status).toBe(409);
+    expect(await rejected.json()).toMatchObject({ error: { code: "VIDEO_IMPORT_NOT_ACTIVE" } });
+
+    const missing = imports.seed({ status: "queued", sourceFilename: "gone.mkv" });
+    const missingSource = await app.request(`/api/v1/video-imports/${missing.id}/run`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(missingSource.status).toBe(409);
+    expect(await missingSource.json()).toMatchObject({ error: { code: "VIDEO_SOURCE_MISSING" } });
+
+    const unknown = await app.request(`/api/v1/video-imports/${crypto.randomUUID()}/run`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(unknown.status).toBe(404);
+  });
+
   test("retries failed cues only while the source is still in the inbox", async () => {
     const record = imports.seed({ status: "completed", failedCues: 2, totalCues: 5 });
     const response = await app.request(`/api/v1/video-imports/${record.id}/retry`, {
@@ -307,7 +342,7 @@ describe("video import API", () => {
     });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
-      import: { status: "processing", failedCues: 0 },
+      import: { status: "processing", failedCues: 0, runRequestedAt: expect.any(String) },
     });
 
     const clean = imports.seed({ status: "completed", failedCues: 0 });

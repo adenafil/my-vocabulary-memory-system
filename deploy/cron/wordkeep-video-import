@@ -1,5 +1,6 @@
 SHELL=/bin/sh
 PATH=/usr/local/bin:/usr/bin:/bin
 MAILTO=""
-0 1 * * * wordkeep cd /opt/wordkeep && flock -n /var/log/wordkeep/video-import.lock nice -n 19 ionice -c3 /usr/local/bin/bun --env-file=.env apps/api/scripts/video-import.ts --limit 1 --max-runtime 18000 --pace-ms 100 >> /var/log/wordkeep/video-import.log 2>&1
+* * * * * wordkeep cd /opt/wordkeep && flock -n /var/log/wordkeep/video-import.lock nice -n 19 ionice -c3 /usr/local/bin/bun --env-file=.env apps/api/scripts/video-import.ts --requested-only --limit 2 --max-runtime 3600 --pace-ms 100 >> /var/log/wordkeep/video-import.log 2>&1
+0 1 * * * wordkeep cd /opt/wordkeep && flock -w 60 /var/log/wordkeep/video-import.lock nice -n 19 ionice -c3 /usr/local/bin/bun --env-file=.env apps/api/scripts/video-import.ts --limit 1 --max-runtime 18000 --pace-ms 100 >> /var/log/wordkeep/video-import.log 2>&1
 0 7 * * * wordkeep cd /opt/wordkeep && flock -n /var/log/wordkeep/video-import.lock nice -n 19 ionice -c3 /usr/local/bin/bun --env-file=.env apps/api/scripts/video-import.ts --cleanup-sources --source-max-age-hours 48 >> /var/log/wordkeep/video-import.log 2>&1

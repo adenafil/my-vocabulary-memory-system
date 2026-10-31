@@ -318,6 +318,46 @@ integrationTest("worker queues a frame object when a canceled capture's delete f
   }
 });
 
+integrationTest("requested-only worker ignores imports that were not requested", async () => {
+  const client = new SQL({ url: requireTestDatabase(), max: 1 });
+  const db = drizzle({ client, schema });
+  const repository = new DrizzleVideoImportRepository(db);
+  const requestedMarker = `worker-requested-${crypto.randomUUID()}`;
+  const idleMarker = `worker-idle-${crypto.randomUUID()}`;
+  const fakes = fakeDependencies();
+  let requestedId: string | null = null;
+  let idleId: string | null = null;
+
+  try {
+    await migrate(db, {
+      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
+    });
+    requestedId = await createImport(repository, requestedMarker);
+    idleId = await createImport(repository, idleMarker);
+    await repository.requestRun(requestedId);
+
+    const report = await new VideoImportWorker(
+      { repository, ...fakes },
+      { limit: 2, paceMs: 0, requestedOnly: true, onLog: () => {} },
+    ).run();
+
+    expect(report).toMatchObject({ processedCues: 3, completedImports: 1 });
+    expect(await repository.findById(requestedId)).toMatchObject({ status: "completed" });
+    expect(await repository.findById(idleId)).toMatchObject({ status: "queued", processedCues: 0 });
+  } finally {
+    for (const [id, marker] of [[requestedId, requestedMarker], [idleId, idleMarker]] as const) {
+      if (!id) continue;
+      const view = await repository.findById(id);
+      await db.delete(schema.captures).where(eq(schema.captures.sourceTitle, marker));
+      await db.delete(schema.videoImports).where(eq(schema.videoImports.id, id));
+      if (view?.uploadBatchId) {
+        await db.delete(schema.captureUploadBatches).where(eq(schema.captureUploadBatches.id, view.uploadBatchId));
+      }
+    }
+    await client.close();
+  }
+});
+
 integrationTest("worker prepares cues from an embedded English track", async () => {
   const client = new SQL({ url: requireTestDatabase(), max: 1 });
   const db = drizzle({ client, schema });

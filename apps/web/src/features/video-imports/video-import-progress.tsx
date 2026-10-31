@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { VideoImport } from "@/types/api";
-import { cancelVideoImport, listVideoImports, retryVideoImport } from "./video-import-api";
+import { cancelVideoImport, listVideoImports, retryVideoImport, runVideoImport } from "./video-import-api";
 
 const REFRESH_INTERVAL_MS = 5_000;
 const ACTIVE_STATUSES = new Set<VideoImport["status"]>(["queued", "preparing", "processing"]);
@@ -71,9 +71,22 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
     try {
       await retryVideoImport(item.id);
       await queryClient.invalidateQueries({ queryKey });
-      toast.success("Failed cues are queued again. The worker will retry them.");
+      toast.success("Failed cues are queued again. The worker will pick them up shortly.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "The failed cues could not be retried.");
+    } finally {
+      setPendingId(null);
+    }
+  };
+
+  const runNow = async (item: VideoImport) => {
+    setPendingId(item.id);
+    try {
+      await runVideoImport(item.id);
+      await queryClient.invalidateQueries({ queryKey });
+      toast.success("Run requested. The worker starts as soon as it is free.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "The video import could not be started.");
     } finally {
       setPendingId(null);
     }
@@ -92,7 +105,7 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
   return <section className="mt-6 rounded-2xl border-2 border-ink bg-card p-4 shadow-hard-sm" aria-label="Video import progress">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-2"><FilmStrip weight="bold" /><h2 className="font-heading text-sm font-bold">Frames from video</h2></div>
-      <Badge>Worker runs overnight</Badge>
+      <Badge>Runs on request</Badge>
     </div>
     <div className="mt-4 grid min-w-0 grid-cols-1 gap-3">
       {imports.map((item) => {
@@ -125,6 +138,18 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
               Also remove frames created so far
             </label>
             <div className="flex shrink-0 gap-2">
+              {item.status === "queued" && <Button
+                type="button"
+                size="sm"
+                disabled={pendingId === item.id || item.runRequestedAt !== null}
+                onClick={() => void runNow(item)}
+              >
+                {item.runRequestedAt !== null
+                  ? "Starting…"
+                  : pendingId === item.id
+                    ? "Requesting…"
+                    : "Run now"}
+              </Button>}
               <Button asChild type="button" variant="ghost" size="sm"><Link to={destinationPath(item)}>{destinationAction(item)}</Link></Button>
               <Button type="button" variant="ghost" size="sm" disabled={pendingId === item.id} onClick={() => void cancel(item)}>
                 {pendingId === item.id ? "Stopping…" : "Cancel import"}
@@ -163,7 +188,9 @@ function statusLabel(item: VideoImport): string {
 
 function statusCopy(item: VideoImport, createdFrames: number): string {
   switch (item.status) {
-    case "queued": return "Waiting for the worker.";
+    case "queued": return item.runRequestedAt !== null
+      ? "Run requested. Starting as soon as the worker is free."
+      : "Waiting for the nightly run. Use Run now to start it sooner.";
     case "preparing": return "Reading subtitles…";
     case "processing": return "Extracting stills in order. The next run resumes if it stops.";
     case "completed": return `${createdFrames} frame${createdFrames === 1 ? "" : "s"} in ${destinationName(item)}${item.failedCues > 0 ? ` · ${item.failedCues} failed` : ""}.`;

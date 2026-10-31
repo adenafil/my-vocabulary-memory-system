@@ -38,7 +38,7 @@ export const envSchema = z
     S3_SECRET_ACCESS_KEY: secret,
     S3_BUCKET_NAME: secret,
     S3_PRESIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(1).max(604_800).default(900),
-    /** Drop folder where video imports wait for the nightly worker. */
+    /** Drop folder where video imports wait for a worker run. */
     VIDEO_INBOX_DIR: z.string().min(1).default("/var/lib/wordkeep/video-inbox"),
     VIDEO_MAX_BYTES: z.coerce.number().int().positive().default(8 * 1024 * 1024 * 1024),
     VIDEO_FONT_PATH: z.string().min(1).optional(),

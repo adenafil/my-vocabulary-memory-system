@@ -139,6 +139,12 @@ export function createVideoImportRoutes(service: VideoImportService) {
     return context.json({ import: await service.retry(context.req.valid("param").importId) });
   });
 
+  routes.post("/:importId/run", zValidator("param", videoImportIdSchema, (result, context) => {
+    if (!result.success) return validationErrorResponse(result, context as never);
+  }), async (context) => {
+    return context.json({ import: await service.requestRun(context.req.valid("param").importId) });
+  });
+
   return routes;
 }
 

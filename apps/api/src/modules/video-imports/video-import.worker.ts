@@ -45,6 +45,8 @@ export type VideoImportWorkerOptions = {
   keepSource?: boolean;
   /** Process one specific import instead of the oldest active one. */
   importId?: string;
+  /** Only process imports marked by the owner's Run now request. */
+  requestedOnly?: boolean;
   now?: () => number;
   sleep?: (milliseconds: number) => Promise<void>;
   onProgress?: (event: VideoImportProgress) => void;
@@ -116,7 +118,9 @@ export class VideoImportWorker {
 
       const record = this.options.importId
         ? await this.dependencies.repository.findById(this.options.importId)
-        : await this.dependencies.repository.findNextActive();
+        : await this.dependencies.repository.findNextActive({
+            requestedOnly: this.options.requestedOnly === true,
+          });
       if (!record) break;
 
       this.log(`Processing ${record.sourceFilename} (${record.id}).`);

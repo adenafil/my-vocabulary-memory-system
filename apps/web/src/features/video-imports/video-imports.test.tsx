@@ -13,6 +13,7 @@ import {
   listVideoFiles,
   listVideoImports,
   retryVideoImport,
+  runVideoImport,
 } from "./video-import-api";
 import { VideoImportDialog } from "./video-import-dialog";
 import { VideoImportProgress } from "./video-import-progress";
@@ -24,6 +25,7 @@ vi.mock("./video-import-api", () => ({
   listVideoFiles: vi.fn(),
   listVideoImports: vi.fn(),
   retryVideoImport: vi.fn(),
+  runVideoImport: vi.fn(),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
@@ -33,6 +35,7 @@ const mockedCreate = vi.mocked(createVideoImport);
 const mockedListImports = vi.mocked(listVideoImports);
 const mockedCancel = vi.mocked(cancelVideoImport);
 const mockedRetry = vi.mocked(retryVideoImport);
+const mockedRun = vi.mocked(runVideoImport);
 
 /** Radix measures its popper content with ResizeObserver, which jsdom lacks. */
 class MockResizeObserver {
@@ -94,6 +97,7 @@ const activeImport: VideoImport = {
   startedAt: "2026-10-31T10:01:00.000Z",
   completedAt: null,
   sourceDeletedAt: null,
+  runRequestedAt: null,
   sessionName: "La Boum",
 };
 
@@ -135,7 +139,7 @@ describe("video import dialog", () => {
       burnSubtitle: true,
       sourceTitle: "La boum 1980",
     })));
-    expect(toast.success).toHaveBeenCalledWith("Frames queued. The worker runs overnight.");
+    expect(toast.success).toHaveBeenCalledWith("Frames queued. Use Run now to start, or wait for the nightly worker.");
   });
 
   test("blocks an HDR video and disables queueing", async () => {
@@ -176,7 +180,7 @@ describe("video import dialog", () => {
       trackIndex: null,
       srt,
     })));
-    expect(toast.success).toHaveBeenCalledWith("1 cues queued. The worker runs overnight.");
+    expect(toast.success).toHaveBeenCalledWith("1 cues queued. Use Run now to start, or wait for the nightly worker.");
   });
 });
 
@@ -199,6 +203,43 @@ describe("video import progress", () => {
     expect(toast.success).toHaveBeenCalledWith("Video import canceled. Frames created so far are being removed.");
   });
 
+  test("requests an immediate run for a queued import", async () => {
+    const user = userEvent.setup();
+    const queued = {
+      ...activeImport,
+      status: "queued" as const,
+      totalCues: 0,
+      processedCues: 0,
+      startedAt: null,
+    };
+    mockedListImports.mockResolvedValue({ imports: [queued] });
+    mockedRun.mockResolvedValue({
+      import: { ...queued, runRequestedAt: "2026-10-31T10:06:00.000Z" },
+    });
+    renderWithClient(<VideoImportProgress captureSessionId="session-1" />);
+
+    await user.click(await screen.findByRole("button", { name: /run now/i }));
+
+    await waitFor(() => expect(mockedRun).toHaveBeenCalledWith("import-1"));
+    expect(toast.success).toHaveBeenCalledWith("Run requested. The worker starts as soon as it is free.");
+  });
+
+  test("shows a requested queued import as starting", async () => {
+    const requested = {
+      ...activeImport,
+      status: "queued" as const,
+      totalCues: 0,
+      processedCues: 0,
+      startedAt: null,
+      runRequestedAt: "2026-10-31T10:06:00.000Z",
+    };
+    mockedListImports.mockResolvedValue({ imports: [requested] });
+    renderWithClient(<VideoImportProgress captureSessionId="session-1" />);
+
+    expect(await screen.findByText(/run requested\. starting as soon as the worker is free/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /starting/i })).toBeDisabled();
+  });
+
   test("retries failed cues only while the source is kept", async () => {
     const user = userEvent.setup();
     const failed = {
@@ -216,7 +257,7 @@ describe("video import progress", () => {
     await user.click(screen.getByRole("button", { name: /retry failed/i }));
 
     await waitFor(() => expect(mockedRetry).toHaveBeenCalledWith("import-1"));
-    expect(toast.success).toHaveBeenCalledWith("Failed cues are queued again. The worker will retry them.");
+    expect(toast.success).toHaveBeenCalledWith("Failed cues are queued again. The worker will pick them up shortly.");
   });
 
   test("does not offer retry once the source has been deleted", async () => {
