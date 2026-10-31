@@ -1,15 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { getCaptureCounts, listSessionCaptures } from "@/features/captures/capture-api";
+import { deleteCaptures, getCaptureCounts, listSessionCaptures, setCaptureSession } from "@/features/captures/capture-api";
 import { getSession } from "@/features/sessions/session-api";
 import { SessionPage } from "./session-page";
 import type { Capture } from "@/types/api";
 
 vi.mock("@/features/captures/capture-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/captures/capture-api")>();
-  return { ...actual, getCaptureCounts: vi.fn(), listSessionCaptures: vi.fn() };
+  return { ...actual, deleteCaptures: vi.fn(), getCaptureCounts: vi.fn(), listSessionCaptures: vi.fn(), setCaptureSession: vi.fn() };
 });
 
 vi.mock("@/features/sessions/session-api", async (importOriginal) => {
@@ -22,6 +22,8 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: v
 const mockedCounts = vi.mocked(getCaptureCounts);
 const mockedList = vi.mocked(listSessionCaptures);
 const mockedSession = vi.mocked(getSession);
+const mockedDelete = vi.mocked(deleteCaptures);
+const mockedSetSession = vi.mocked(setCaptureSession);
 
 function makeCapture(id: string): Capture {
   return {
@@ -182,6 +184,83 @@ describe("session page capture sort", () => {
       await screen.findByText(/curated captures/i);
       expect(router.state.location.search).toContain("status=curated");
       expect(router.state.location.search).toContain("sort=oldest");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("session page capture selection", () => {
+  test("long-press opens the bar and Detach stays available", async () => {
+    setupMocks();
+    mockedSetSession.mockResolvedValue({ updatedCount: 1 } as never);
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderSession("/sessions/session-1");
+    await screen.findByText(/captures/i);
+
+    fireEvent.pointerDown(document.querySelector('a[id="capture-cap-1"]')!, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" }, { timeout: 1500 });
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName("1 selected");
+
+    await user.click(within(toolbar).getByRole("button", { name: "Detach" }));
+    await waitFor(() => expect(mockedSetSession).toHaveBeenCalledWith(["cap-1"], null, "preserve_current"));
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Capture selection" })).not.toBeInTheDocument());
+  });
+
+  test("deletes the held capture after confirming in the bar", async () => {
+    setupMocks();
+    mockedDelete.mockResolvedValue({ deletedCount: 1 } as never);
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderSession("/sessions/session-1");
+    await screen.findByText(/captures/i);
+
+    fireEvent.pointerDown(document.querySelector('a[id="capture-cap-1"]')!, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" }, { timeout: 1500 });
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 1 selected capture" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Permanently delete this capture?")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith(["cap-1"]));
+  });
+
+  test("drops the selection when the route moves to another session", async () => {
+    setupMocks();
+    mockedSession.mockImplementation(async (id: string) => ({
+      session: {
+        id,
+        name: id,
+        sourceType: null,
+        sourceTitle: null,
+        sourceDetail: null,
+        sourceUrl: null,
+        encounteredAt: null,
+        createdAt: "2026-09-19T12:00:00.000Z",
+        updatedAt: "2026-09-19T12:00:00.000Z",
+      },
+    }) as never);
+    mockedList.mockImplementation(async ({ sessionId }) => ({
+      captures: [makeCapture(sessionId === "session-2" ? "cap-2" : "cap-1")],
+      nextCursor: null,
+    }) as never);
+    const NativeRequest = Request;
+    // jsdom's AbortSignal is not accepted by Node's Request during memory-router navigation.
+    vi.stubGlobal("Request", class extends NativeRequest {
+      constructor(input: RequestInfo | URL, init?: RequestInit) {
+        const { signal: _signal, ...options } = init ?? {};
+        super(input, options);
+      }
+    });
+    try {
+      const router = renderSession("/sessions/session-1");
+      await screen.findByText(/captures/i);
+      fireEvent.pointerDown(document.querySelector('a[id="capture-cap-1"]')!, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+      await screen.findByRole("toolbar", { name: "Capture selection" }, { timeout: 1500 });
+
+      await router.navigate("/sessions/session-2");
+      await screen.findByRole("heading", { level: 1, name: "session-2" });
+      await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Capture selection" })).not.toBeInTheDocument());
     } finally {
       vi.unstubAllGlobals();
     }

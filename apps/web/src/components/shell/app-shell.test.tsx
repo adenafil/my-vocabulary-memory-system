@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ThemeProvider } from "@/features/theme/theme-provider";
 import { api } from "@/lib/api-client";
 import type { DefaultWorkspace } from "@/types/api";
 import { AppShell } from "./app-shell";
+import { useCaptureSelectionChrome } from "./capture-selection-mode";
 
 vi.mock("@/features/pwa/install-button", () => ({ InstallButton: () => null }));
 vi.mock("@/features/pwa/install-banner", () => ({ InstallBanner: () => null }));
@@ -47,7 +49,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderShell(path = "/inbox", defaultWorkspace: DefaultWorkspace = "sessions") {
+function renderShell(path = "/inbox", defaultWorkspace: DefaultWorkspace = "sessions", element?: ReactNode) {
   vi.mocked(api).mockImplementation(async (_path, init) => {
     const request = init?.body ? JSON.parse(String(init.body)) as { defaultWorkspace?: DefaultWorkspace } : undefined;
     return { defaultWorkspace: request?.defaultWorkspace ?? defaultWorkspace, reviewDailyGoal: 60 } as never;
@@ -55,16 +57,23 @@ function renderShell(path = "/inbox", defaultWorkspace: DefaultWorkspace = "sess
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter([{
     Component: AppShell,
-    children: [{ path, element: <p>{path} page</p> }],
+    children: [{ path, element: element ?? <p>{path} page</p> }],
   }], { initialEntries: [path] });
   render(<QueryClientProvider client={client}><ThemeProvider><RouterProvider router={router} /></ThemeProvider></QueryClientProvider>);
   return screen.getByRole("banner");
 }
 
 function getBottomNav() {
-  const nav = screen.getAllByRole("navigation", { name: "Workspace" }).find(element => !element.closest("header"));
+  // Query by attribute: once selection mode marks the pill aria-hidden, role
+  // queries drop it from the accessibility tree on purpose.
+  const nav = Array.from(document.querySelectorAll('nav[aria-label="Workspace"]')).find(element => !element.closest("header"));
   if (!nav) throw new Error("Bottom navigation was not rendered");
   return nav;
+}
+
+function SelectionRoute() {
+  useCaptureSelectionChrome(true);
+  return <p>selecting page</p>;
 }
 
 test("keeps desktop workspace navigation available on Moments", () => {
@@ -150,4 +159,13 @@ test("keeps the shell chrome in place on the full-height Moments shell", async (
   expect(header).toHaveAttribute("data-hidden", "false");
   expect(bottomNav).toHaveAttribute("data-hidden", "false");
   expect(bottomNav).not.toHaveClass("app-bottom-bar");
+});
+
+test("moves the workspace pill aside while a capture selection is active", async () => {
+  renderShell("/inbox", "sessions", <SelectionRoute />);
+  const bottomNav = getBottomNav();
+
+  await waitFor(() => expect(bottomNav).toHaveAttribute("data-selection-hidden", "true"));
+  expect(bottomNav).toHaveAttribute("aria-hidden", "true");
+  expect(bottomNav).toHaveAttribute("inert");
 });

@@ -587,6 +587,13 @@ outside a text field to focus term search, `?` for the shortcut list, and `Esc`
 to close it; shortcuts never fire while typing and there are no
 capture-navigation keys in this release.
 
+On the **Inbox** and **Session** pages, press and hold a capture to start a
+selection, then tap other captures to add them. The floating action bar deletes
+the selection after confirmation, and the Session bar also offers **Detach**.
+On a phone, the bar replaces the workspace pill so the two controls never stack;
+on desktop, it floats at the bottom center. The **Select** button opens the same
+mode without a hold.
+
 The web app is an installable PWA. `apps/web/scripts/generate-icons.py` writes a
 manifest for every skin and register under `public/manifests/`, with matching
 192/512, maskable, and apple-touch icons; the active skin swaps the manifest

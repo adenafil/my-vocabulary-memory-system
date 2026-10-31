@@ -998,6 +998,14 @@ button:disabled { cursor: not-allowed; }
   transform: translateY(calc(100% + 24px + env(safe-area-inset-bottom)));
 }
 .app-bottom-bar:has(:focus-visible) { transform: translateY(0); }
+/*
+ * Capture selection borrows the pill slot. The selection bar mounts at the
+ * same coordinates while the workspace pill slides out, so a phone never
+ * stacks two fixed bars over the last row of cards.
+ */
+.app-bottom-bar[data-selection-hidden="true"] {
+  transform: translateY(calc(100% + 24px + env(safe-area-inset-bottom)));
+}
 .app-mark { color: var(--spark-bloom, var(--primary)); }
 .app-action {
   width: 2.75rem;

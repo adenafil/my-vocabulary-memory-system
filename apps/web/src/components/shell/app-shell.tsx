@@ -20,6 +20,7 @@ import { AppearanceDialog } from "@/features/theme/appearance-dialog";
 import { api } from "@/lib/api-client";
 import type { DefaultWorkspace, UserPreferences } from "@/types/api";
 import { ChromeVisibilityProvider, useChromeHidden } from "./chrome-visibility";
+import { CaptureSelectionModeProvider, useCaptureSelectionMode } from "./capture-selection-mode";
 import { ScrollProgress } from "./scroll-progress";
 
 /**
@@ -30,11 +31,12 @@ import { ScrollProgress } from "./scroll-progress";
 export function AppShell() {
   const { pathname } = useLocation();
   const isMomentRoute = pathname === "/moments" || pathname === "/explore";
-  return <ChromeVisibilityProvider enabled={!isMomentRoute}><AppShellFrame isMomentRoute={isMomentRoute} /></ChromeVisibilityProvider>;
+  return <ChromeVisibilityProvider enabled={!isMomentRoute}><CaptureSelectionModeProvider><AppShellFrame isMomentRoute={isMomentRoute} /></CaptureSelectionModeProvider></ChromeVisibilityProvider>;
 }
 
 function AppShellFrame({ isMomentRoute }: { isMomentRoute: boolean }) {
   const chromeHidden = useChromeHidden();
+  const captureSelection = useCaptureSelectionMode();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const preferences = useQuery({ queryKey: ["preferences"], queryFn: () => api<UserPreferences>("/api/v1/me/preferences") });
@@ -116,7 +118,7 @@ function AppShellFrame({ isMomentRoute }: { isMomentRoute: boolean }) {
     <div className={isMomentRoute ? "relative z-10 min-h-0 min-w-0 flex-1 overflow-hidden" : "relative z-10 pb-[calc(120px_+_env(safe-area-inset-bottom))] md:pb-0"}>
       <Outlet />
     </div>
-    <nav aria-label="Workspace" data-hidden={chromeHidden} className={`${isMomentRoute ? "relative shrink-0 px-3 pt-2 pb-[calc(12px_+_env(safe-area-inset-bottom))]" : "app-bottom-bar fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-30"} md:hidden`}>{bottomNav}</nav>
+    <nav aria-label="Workspace" data-hidden={chromeHidden} data-selection-hidden={captureSelection.active ? "true" : "false"} inert={captureSelection.active ? true : undefined} aria-hidden={captureSelection.active || undefined} className={`${isMomentRoute ? "relative shrink-0 px-3 pt-2 pb-[calc(12px_+_env(safe-area-inset-bottom))]" : "app-bottom-bar fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-30"} md:hidden`}>{bottomNav}</nav>
     <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
     <AppearanceDialog open={appearanceOpen} onOpenChange={setAppearanceOpen} />
   </div>;
