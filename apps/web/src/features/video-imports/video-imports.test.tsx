@@ -190,6 +190,7 @@ describe("video import progress", () => {
     expect(await screen.findByText("La Boum")).toBeInTheDocument();
     expect(screen.getByText("120 / 1012")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "La.boum.1980.mkv import progress" })).toHaveAttribute("aria-valuenow", "120");
+    expect(screen.getByRole("link", { name: /open session/i })).toHaveAttribute("href", "/sessions/session-1");
 
     await user.click(screen.getByRole("checkbox", { name: /also remove frames created so far/i }));
     await user.click(screen.getByRole("button", { name: /cancel import/i }));
@@ -209,7 +210,7 @@ describe("video import progress", () => {
     };
     mockedListImports.mockResolvedValue({ imports: [failed] });
     mockedRetry.mockResolvedValue({ import: { ...failed, status: "processing", failedCues: 0 } });
-    renderWithClient(<VideoImportProgress />);
+    renderWithClient(<VideoImportProgress captureSessionId="session-1" />);
 
     expect(await screen.findByText(/3 failed · source kept for retry/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /retry failed/i }));
@@ -228,10 +229,48 @@ describe("video import progress", () => {
         sourceDeletedAt: "2026-10-31T12:00:00.000Z",
       }],
     });
-    renderWithClient(<VideoImportProgress />);
+    renderWithClient(<VideoImportProgress captureSessionId="session-1" />);
 
     expect(await screen.findByText(/2 failed · source already deleted/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /retry failed/i })).not.toBeInTheDocument();
+  });
+
+  test("hides completed imports once every cue succeeded", async () => {
+    const completed = {
+      ...activeImport,
+      id: "import-2",
+      sourceTitle: "Old film",
+      status: "completed" as const,
+      processedCues: 1_012,
+      completedAt: "2026-10-31T11:00:00.000Z",
+    };
+    mockedListImports.mockResolvedValue({ imports: [activeImport, completed] });
+    renderWithClient(<VideoImportProgress captureSessionId="session-1" />);
+
+    expect(await screen.findByText("La Boum")).toBeInTheDocument();
+    expect(screen.queryByText("Old film")).not.toBeInTheDocument();
+  });
+
+  test("keeps session imports out of the Inbox panel", async () => {
+    const sessionFailure = {
+      ...activeImport,
+      status: "completed" as const,
+      processedCues: 1_012,
+      failedCues: 2,
+    };
+    const inboxImport = {
+      ...activeImport,
+      id: "import-inbox",
+      captureSessionId: null,
+      sessionName: null,
+      sourceTitle: "Inbox film",
+    };
+    mockedListImports.mockResolvedValue({ imports: [sessionFailure, inboxImport] });
+    renderWithClient(<VideoImportProgress />);
+
+    expect(await screen.findByText("Inbox film")).toBeInTheDocument();
+    expect(screen.queryByText("La Boum")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /open inbox/i })).toHaveAttribute("href", "/inbox");
   });
 
   test("renders nothing when there are no imports", async () => {

@@ -17,7 +17,8 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
   const query = useQuery({
     queryKey,
     queryFn: () => listVideoImports(captureSessionId ? { captureSessionId } : undefined),
-    refetchInterval: (result) => (result.state.data?.imports ?? []).some((item) => ACTIVE_STATUSES.has(item.status))
+    refetchInterval: (result) => (result.state.data?.imports ?? []).some((item) =>
+      ACTIVE_STATUSES.has(item.status) && (captureSessionId ? item.captureSessionId === captureSessionId : item.captureSessionId === null))
       ? REFRESH_INTERVAL_MS
       : false,
   });
@@ -56,7 +57,7 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
       toast.success(
         removeFrames[item.id]
           ? "Video import canceled. Frames created so far are being removed."
-          : "Video import canceled. Frames already in the Inbox stay there.",
+          : `Video import canceled. Frames already in ${destinationName(item)} stay there.`,
       );
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "The video import could not be canceled.");
@@ -78,7 +79,14 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
     }
   };
 
-  const imports = query.data?.imports ?? [];
+  const imports = (query.data?.imports ?? []).filter((item) => {
+    const inScope = captureSessionId ? item.captureSessionId === captureSessionId : item.captureSessionId === null;
+    if (!inScope) return false;
+    if (ACTIVE_STATUSES.has(item.status)) return true;
+    if (item.status === "failed") return true;
+    // A completed import stays only while it still has cues to retry.
+    return item.status === "completed" && item.failedCues > 0;
+  });
   if (imports.length === 0) return null;
 
   return <section className="mt-6 rounded-2xl border-2 border-ink bg-card p-4 shadow-hard-sm" aria-label="Video import progress">
@@ -91,7 +99,7 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
         const percent = item.totalCues > 0 ? Math.min(100, Math.round((item.processedCues / item.totalCues) * 100)) : 0;
         const active = ACTIVE_STATUSES.has(item.status);
         const retryable = item.failedCues > 0 && !item.sourceDeletedAt && (item.status === "completed" || item.status === "failed");
-        const inInbox = Math.max(0, item.processedCues - item.failedCues - item.skippedCues);
+        const createdFrames = Math.max(0, item.processedCues - item.failedCues - item.skippedCues);
         return <div key={item.id} className="min-w-0 rounded-xl border-2 border-ink/20 bg-muted/40 p-3">
           <div className="flex min-w-0 items-baseline justify-between gap-2">
             <p className="min-w-0 flex-1 truncate font-semibold" title={item.sourceFilename}>{item.sourceTitle || item.sourceFilename}</p>
@@ -103,7 +111,7 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
             <div className="h-full bg-sticker-lime transition-[width]" style={{ width: `${percent}%` }} />
           </div>
           <p className="mt-2 min-w-0 text-xs text-muted-foreground">
-            {item.sessionName ?? "No Session"} · {statusCopy(item, inInbox)}
+            {item.sessionName ?? "No Session"} · {statusCopy(item, createdFrames)}
           </p>
           {item.errorMessage && !active && <p className="mt-2 break-words text-xs font-semibold text-destructive">{item.errorMessage}</p>}
           {active && <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -117,7 +125,7 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
               Also remove frames created so far
             </label>
             <div className="flex shrink-0 gap-2">
-              <Button asChild type="button" variant="ghost" size="sm"><Link to="/inbox">Open Inbox</Link></Button>
+              <Button asChild type="button" variant="ghost" size="sm"><Link to={destinationPath(item)}>{destinationAction(item)}</Link></Button>
               <Button type="button" variant="ghost" size="sm" disabled={pendingId === item.id} onClick={() => void cancel(item)}>
                 {pendingId === item.id ? "Stopping…" : "Cancel import"}
               </Button>
@@ -127,10 +135,10 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
             <p className="min-w-0 text-xs text-muted-foreground">
               {item.failedCues > 0
                 ? `${item.failedCues} failed · ${item.sourceDeletedAt ? "source already deleted" : "source kept for retry"}`
-                : `${inInbox} frame${inInbox === 1 ? "" : "s"} in your Inbox`}
+                : `${createdFrames} frame${createdFrames === 1 ? "" : "s"} in ${destinationName(item)}`}
             </p>
             <div className="flex shrink-0 gap-2">
-              <Button asChild type="button" variant="ghost" size="sm"><Link to="/inbox">Open Inbox</Link></Button>
+              <Button asChild type="button" variant="ghost" size="sm"><Link to={destinationPath(item)}>{destinationAction(item)}</Link></Button>
               {retryable && <Button type="button" variant="secondary" size="sm" disabled={pendingId === item.id} onClick={() => void retry(item)}>
                 {pendingId === item.id ? "Retrying…" : "Retry failed"}
               </Button>}
@@ -153,13 +161,25 @@ function statusLabel(item: VideoImport): string {
   }
 }
 
-function statusCopy(item: VideoImport, inInbox: number): string {
+function statusCopy(item: VideoImport, createdFrames: number): string {
   switch (item.status) {
     case "queued": return "Waiting for the worker.";
     case "preparing": return "Reading subtitles…";
     case "processing": return "Extracting stills in order. The next run resumes if it stops.";
-    case "completed": return `${inInbox} frame${inInbox === 1 ? "" : "s"} in your Inbox${item.failedCues > 0 ? ` · ${item.failedCues} failed` : ""}.`;
+    case "completed": return `${createdFrames} frame${createdFrames === 1 ? "" : "s"} in ${destinationName(item)}${item.failedCues > 0 ? ` · ${item.failedCues} failed` : ""}.`;
     case "failed": return "Import failed. Source kept for retry.";
-    case "canceled": return `Stopped. ${inInbox} frame${inInbox === 1 ? "" : "s"} stay in your Inbox.`;
+    case "canceled": return `Stopped. ${createdFrames} frame${createdFrames === 1 ? "" : "s"} stay in ${destinationName(item)}.`;
   }
+}
+
+function destinationName(item: VideoImport): string {
+  return item.captureSessionId ? item.sessionName ?? "this session" : "your Inbox";
+}
+
+function destinationPath(item: VideoImport): string {
+  return item.captureSessionId ? `/sessions/${item.captureSessionId}` : "/inbox";
+}
+
+function destinationAction(item: VideoImport): string {
+  return item.captureSessionId ? "Open session" : "Open Inbox";
 }
