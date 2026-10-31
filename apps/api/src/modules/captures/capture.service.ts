@@ -41,6 +41,21 @@ export type CreateTextCaptureResult = {
   duplicate: boolean;
 };
 
+export type CreateTextBatchInput = {
+  batchId: string;
+  chunks: Array<{ id: string; position: number; textContent: string }>;
+  sourceType?: string | null | undefined;
+  sourceTitle?: string | null | undefined;
+  sourceUrl?: string | null | undefined;
+  captureSessionId?: string | null | undefined;
+};
+
+export type CreateTextBatchResult = {
+  captures: Array<ReturnType<typeof toPublicCapture>>;
+  createdCount: number;
+  duplicate: boolean;
+};
+
 export class CaptureService {
   constructor(
     private readonly repository: CaptureRepository,
@@ -187,6 +202,57 @@ export class CaptureService {
     const record = await this.repository.findById(created.id);
     if (!record) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
     return { capture: toPublicCapture(record), duplicate: false };
+  }
+
+  async createTextBatch(input: CreateTextBatchInput): Promise<CreateTextBatchResult> {
+    const chunks = input.chunks
+      .map((chunk) => ({
+        ...chunk,
+        textContent: chunk.textContent.trim(),
+      }))
+      .sort((first, second) => first.position - second.position);
+    if (chunks.length === 0 || chunks.some((chunk) => !chunk.textContent)) {
+      throw new AppError("TEXT_CONTENT_REQUIRED", "Text content is required.", 400);
+    }
+
+    let captureSessionId: string | null = null;
+    if (input.captureSessionId) {
+      const session = await this.captureSessions?.findById(input.captureSessionId);
+      if (!session) throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);
+      captureSessionId = session.id;
+    }
+
+    const result = await this.repository.createTextBatch({
+      batchId: input.batchId,
+      captureSessionId,
+      chunks,
+      ...(input.sourceType !== undefined ? { sourceType: input.sourceType } : {}),
+      ...(input.sourceTitle !== undefined ? { sourceTitle: input.sourceTitle } : {}),
+      ...(input.sourceUrl !== undefined ? { sourceUrl: input.sourceUrl } : {}),
+    });
+
+    const savedById = new Map(result.captures.map((capture) => [capture.id, capture]));
+    const matchesRequest = result.captures.length === chunks.length && chunks.every((chunk) => {
+      const capture = savedById.get(chunk.id);
+      return capture !== undefined
+        && capture.kind === "text"
+        && capture.uploadBatchId === input.batchId
+        && capture.batchPosition === chunk.position
+        && capture.textContent === chunk.textContent
+        && capture.captureSessionId === captureSessionId
+        && capture.sourceOverrides.sourceType === (input.sourceType ?? null)
+        && capture.sourceOverrides.sourceTitle === (input.sourceTitle ?? null)
+        && capture.sourceOverrides.sourceUrl === (input.sourceUrl ?? null);
+    });
+    if (!matchesRequest) {
+      throw new AppError("TEXT_BATCH_CONFLICT", "Some cards in this batch were already saved with different text or selection. Check the Inbox, or split the page again to save this version.", 409);
+    }
+
+    return {
+      captures: result.captures.map(toPublicCapture),
+      createdCount: result.createdCount,
+      duplicate: result.createdCount === 0,
+    };
   }
 
   async list(input: { status?: CaptureStatus; limit: number; cursor?: string; captureSessionId?: string | null; sort?: CaptureSort; seed?: string }) {

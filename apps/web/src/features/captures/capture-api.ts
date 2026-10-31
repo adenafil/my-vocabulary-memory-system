@@ -53,6 +53,23 @@ export function createTextCapture(input: { textContent: string; sourceType?: str
   return api<{ capture: Capture; duplicate?: boolean }>("/api/v1/captures/text", { method: "POST", body: JSON.stringify(input) });
 }
 
+export type TextCaptureBatchChunk = {
+  id: string;
+  position: number;
+  textContent: string;
+};
+
+export function createTextCaptures(input: {
+  batchId: string;
+  chunks: TextCaptureBatchChunk[];
+  sourceType?: string | null;
+  sourceTitle?: string | null;
+  sourceUrl?: string | null;
+  captureSessionId?: string | null;
+}) {
+  return api<{ captures: Capture[]; createdCount: number; duplicate: boolean }>("/api/v1/captures/text/batch", { method: "POST", body: JSON.stringify(input) });
+}
+
 export function updateCapture(id: string, input: Record<string, string | null>) {
   return api<{ capture: Capture }>(`/api/v1/captures/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 }

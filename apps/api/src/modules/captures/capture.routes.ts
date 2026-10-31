@@ -6,7 +6,7 @@ import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
 import type { CaptureService } from "./capture.service";
 import type { OcrService } from "./ocr.service";
-import { bulkDeleteCapturesSchema, captureCountsQuerySchema, captureIdSchema, captureListQuerySchema, captureUploadMetadataSchema, createTextCaptureSchema, exploreQuerySchema, extractCaptureTextSchema, setCaptureSessionSchema, updateCaptureSchema } from "./capture.schemas";
+import { bulkDeleteCapturesSchema, captureCountsQuerySchema, captureIdSchema, captureListQuerySchema, captureUploadMetadataSchema, createTextBatchSchema, createTextCaptureSchema, exploreQuerySchema, extractCaptureTextSchema, setCaptureSessionSchema, updateCaptureSchema } from "./capture.schemas";
 
 export function createCaptureRoutes(captureService: CaptureService, ocrService?: OcrService) {
   const routes = new Hono<{ Variables: AppVariables }>();
@@ -38,6 +38,12 @@ export function createCaptureRoutes(captureService: CaptureService, ocrService?:
     const input = context.req.valid("json");
     const result = await captureService.createText(input);
     return context.json(result, result.duplicate ? 200 : 201);
+  });
+
+  routes.post("/text/batch", requireSession, zValidator("json", createTextBatchSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }), async (context) => {
+    const input = context.req.valid("json");
+    const result = await captureService.createTextBatch(input);
+    return context.json(result, result.createdCount > 0 ? 201 : 200);
   });
 
   routes.patch(

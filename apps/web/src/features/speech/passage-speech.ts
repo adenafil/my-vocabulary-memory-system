@@ -1,17 +1,11 @@
+import { splitSentences } from "@/lib/sentence-segmentation";
+
 /**
  * Some speech engines cut off long utterances — Chrome historically stops
  * around fifteen seconds — so passages are queued as short chunks. The limit
  * leaves comfortable room for slower reading speeds.
  */
 export const PASSAGE_CHUNK_MAX_CHARS = 160;
-
-function splitSentences(block: string): string[] {
-  if (typeof Intl !== "undefined" && "Segmenter" in Intl) {
-    const segmenter = new Intl.Segmenter(undefined, { granularity: "sentence" });
-    return [...segmenter.segment(block)].map(part => part.segment.trim()).filter(Boolean);
-  }
-  return block.match(/[^.!?…]+[.!?…]*/g)?.map(part => part.trim()).filter(Boolean) ?? [block];
-}
 
 /** Splits a sentence that is still too long, preferring word boundaries. */
 function splitLongPart(part: string, maxChars: number): string[] {

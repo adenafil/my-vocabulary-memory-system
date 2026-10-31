@@ -8,6 +8,18 @@ A Capture is a private screenshot, saved text passage, or video frame and its
 optional curation metadata. A Capture can belong to one Capture Session or
 remain ungrouped.
 
+## Text split
+
+A Text split is the **Split into cards** mode of the Add text dialog. It turns
+one pasted page into several text Captures, split by sentence (the default) or
+by paragraph, where blank lines separate paragraphs and hard-wrapped lines
+inside a paragraph are collapsed. Before saving, the owner can edit each card,
+merge a card into the previous one, or exclude it. Kept cards are saved in
+reading order as one upload batch with shared source metadata and an optional
+Session, so they stay grouped in the Inbox and Session views. A split accepts up
+to 50,000 characters in total, 200 cards, and 10,000 characters per card; each
+card is an ordinary text Capture after it is saved.
+
 ## Frame
 
 A Frame is an image Capture created from one subtitle cue in a video import.

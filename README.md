@@ -153,6 +153,8 @@ The API currently exposes health, authentication, and capture endpoints:
 - `POST /api/v1/auth/logout`
 - `GET /api/v1/auth/session`
 - `POST /api/v1/captures` with one authenticated multipart `image` file
+- `POST /api/v1/captures/text` with a pasted `textContent` and optional source metadata
+- `POST /api/v1/captures/text/batch` with a `batchId` and ordered `chunks` of split text
 - `GET /api/v1/captures` with optional `status`, `limit`, and opaque `cursor`
 - `GET /api/v1/captures/counts` with optional `captureSessionId`
 - `GET /api/v1/captures/:captureId`
@@ -234,6 +236,20 @@ One upload action accepts at most 200 files. The browser uploads up to three
 files concurrently through independent requests, and the upload manifest
 preserves the selected order. Run `bun run media:cleanup` from a scheduled VPS
 job to retry any object-storage deletion that failed after its database transaction.
+
+The Add text dialog saves a pasted passage as a text Capture without a
+screenshot. **Split into cards** turns one pasted page into several text
+Captures, split by sentence (the default) or by paragraph, where blank lines
+separate paragraphs and hard-wrapped lines inside a paragraph are collapsed.
+The preview lets the owner edit each card, merge a card into the previous one,
+or exclude it before saving. Kept cards are posted to
+`POST /api/v1/captures/text/batch` in reading order and share one upload batch,
+source metadata, and optional Session, so they stay grouped in the Inbox and
+Session views. A split accepts up to 50,000 characters in total, 200 cards, and
+10,000 characters per card. The client generates the batch id, card ids, and
+positions, so retrying the same save returns the existing cards instead of
+duplicating them; the endpoint responds `201` when it creates cards and `200`
+when every card already exists.
 
 `POST /api/v1/captures/:captureId/ocr` reads text from an image capture's crop.
 The JSON body is `{ "region": { "x", "y", "width", "height" } }` with
@@ -551,9 +567,10 @@ first-light register) — each in light and dark. The **Appearance** control in
 the header opens a dialog to switch skin and register; the choice is saved on
 the device. The first load after the Sakura release moves an old Studio default
 to Sakura once; an explicit pick afterwards is kept. It
-supports login, optional Capture Sessions, concurrent multi-file upload, capture
-filtering and selection, permanent deletion, draft curation, explicit status
-changes, term search and creation, encounter creation or removal, chronological
+supports login, optional Capture Sessions, concurrent multi-file upload, single
+text or split-text capture, capture filtering and selection, permanent deletion,
+draft curation, explicit status changes, term search and creation, encounter
+creation or removal, chronological
 term timelines, cross-encounter search, deliberate reviews kept separate from
 natural history, and personal statistics. Review shows each term once per page
 session and keeps a saved

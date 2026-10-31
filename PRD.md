@@ -175,8 +175,9 @@ Istilah berikut memastikan setiap bagian produk menggunakan bahasa yang sama.
 
 ### Capture
 
-Capture adalah bahan mentah yang diunggah pengguna. Capture biasanya berupa
-screenshot dan dapat disimpan tanpa metadata tambahan.
+Capture adalah bahan mentah yang disimpan pengguna. Capture dapat berupa
+screenshot, potongan teks, atau frame video, dan dapat disimpan tanpa metadata
+tambahan.
 
 ### Session
 
@@ -267,6 +268,19 @@ Pengguna menyimpan bahan tanpa harus langsung mempelajarinya.
 4. Produk mengonfirmasi jumlah capture yang berhasil disimpan.
 5. Pengguna dapat meninggalkan aplikasi tanpa mengisi informasi lain.
 
+### Menyimpan teks
+
+Pengguna dapat menyimpan bahan bacaan tanpa screenshot.
+
+1. Pengguna membuka Add text dan menempelkan satu potongan teks atau satu
+   halaman utuh.
+2. Pada mode Split into cards, produk memecah halaman menjadi beberapa kartu
+   berdasarkan kalimat atau paragraf.
+3. Pengguna dapat mengedit, menggabungkan, atau mengecualikan setiap kartu
+   sebelum menyimpan.
+4. Produk menyimpan kartu yang dipilih sebagai capture teks terpisah dalam satu
+   urutan baca, dengan metadata sumber dan Session yang sama bila diisi.
+
 ### Mengkurasi capture
 
 Pengguna memproses inbox sesuai waktu dan energi yang tersedia.
@@ -311,8 +325,17 @@ pengguna.
 
 ### Capture dan media
 
-Produk harus mendukung penyimpanan screenshot sebagai bahan mentah.
+Produk harus mendukung penyimpanan screenshot dan teks sebagai bahan mentah.
 
+- Pengguna dapat menyimpan potongan teks tanpa screenshot.
+- Pengguna dapat menempelkan satu halaman lalu memecahnya menjadi beberapa
+  capture teks berdasarkan kalimat atau paragraf.
+- Sebelum menyimpan hasil pemecahan, pengguna dapat mengedit, menggabungkan,
+  atau mengecualikan setiap kartu.
+- Capture hasil pemecahan disimpan dalam satu urutan baca dengan metadata
+  sumber dan Session yang sama bila diisi.
+- Satu pemecahan dibatasi hingga 50.000 karakter, 200 kartu, dan 10.000
+  karakter per kartu.
 - Pengguna dapat mengunggah satu screenshot.
 - Pengguna dapat mengunggah banyak screenshot dalam satu tindakan.
 - Upload tidak mewajibkan metadata selain file.

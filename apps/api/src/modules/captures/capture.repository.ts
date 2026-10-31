@@ -65,6 +65,26 @@ export type CaptureRecord = NewCapture & {
 
 export type DuplicateCapture = Pick<CaptureRecord, "id" | "status" | "mimeType" | "byteSize" | "width" | "height" | "uploadedAt">;
 
+export type NewTextBatchCapture = {
+  id: string;
+  position: number;
+  textContent: string;
+};
+
+export type CreateTextBatchInput = {
+  batchId: string;
+  captureSessionId: string | null;
+  chunks: NewTextBatchCapture[];
+  sourceType?: string | null;
+  sourceTitle?: string | null;
+  sourceUrl?: string | null;
+};
+
+export type CreateTextBatchResult = {
+  captures: CaptureWithCuration[];
+  createdCount: number;
+};
+
 export type CaptureWithCuration = Omit<CaptureRecord, "contentHash"> & {
   contentHash: string | null;
   kind: CaptureKind;
@@ -161,6 +181,7 @@ export type RecordedOcrResult = {
 
 export interface CaptureRepository {
   create(input: NewCapture): Promise<CaptureRecord>;
+  createTextBatch(input: CreateTextBatchInput): Promise<CreateTextBatchResult>;
   createImageIfAbsent(input: NewCapture & { contentHash: string }): Promise<CaptureRecord | null>;
   findByContentHash(contentHash: string): Promise<DuplicateCapture | null>;
   list(input: ListCapturesInput): Promise<CaptureWithCuration[]>;
@@ -273,6 +294,72 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       throw new Error("Capture insert did not return the created record.");
     }
     return { ...capture, kind: capture.kind, textContent: capture.textContent };
+  }
+
+  async createTextBatch(input: CreateTextBatchInput): Promise<CreateTextBatchResult> {
+    if (input.chunks.length === 0) return { captures: [], createdCount: 0 };
+    const expectedCount = Math.max(...input.chunks.map((chunk) => chunk.position)) + 1;
+    // Keep the reading order stable under every sort, not only the batch-aware
+    // default. The batch groups the cards; positions separate their times.
+    const baseUploadedAt = Date.now() - expectedCount;
+
+    return this.db.transaction(async (tx) => {
+      // A retry may arrive after the first request committed. Reusing the
+      // client's batch id keeps the cards in one story instead of splitting
+      // them across two batches, but only when the cards still match. A batch
+      // that already exists must never accept new cards: that would mix two
+      // different pages into one story.
+      const [batch] = await tx
+        .insert(captureUploadBatches)
+        .values({
+          id: input.batchId,
+          captureSessionId: input.captureSessionId,
+          expectedCount,
+        })
+        .onConflictDoNothing()
+        .returning({ id: captureUploadBatches.id });
+
+      const inserted = batch
+        ? await tx
+            .insert(captures)
+            .values(input.chunks.map((chunk) => ({
+              id: chunk.id,
+              captureSessionId: input.captureSessionId,
+              uploadBatchId: input.batchId,
+              batchPosition: chunk.position,
+              kind: "text" as const,
+              textContent: chunk.textContent,
+              objectKey: null,
+              originalFilename: null,
+              mimeType: null,
+              byteSize: null,
+              width: null,
+              height: null,
+              mediaVersion: 1,
+              contentHash: null,
+              ocrStatus: "not_applicable" as const,
+              sourceType: input.sourceType ?? null,
+              sourceTitle: input.sourceTitle ?? null,
+              sourceUrl: input.sourceUrl ?? null,
+              uploadedAt: new Date(baseUploadedAt + chunk.position),
+            })))
+            .onConflictDoNothing()
+            .returning({ id: captures.id })
+        : [];
+
+      // Returning every card in the batch lets the caller detect a retry that
+      // dropped, added, or edited cards instead of treating it as a success.
+      const records = await tx
+        .select(captureSelection)
+        .from(captures)
+        .leftJoin(captureSessions, eq(captures.captureSessionId, captureSessions.id))
+        .leftJoin(captureUploadBatches, eq(captures.uploadBatchId, captureUploadBatches.id))
+        .where(eq(captures.uploadBatchId, input.batchId))
+        .orderBy(captures.batchPosition);
+      const ordered = records.map(toCaptureWithOverrides);
+
+      return { captures: ordered, createdCount: inserted.length };
+    });
   }
 
   async createImageIfAbsent(input: NewCapture & { contentHash: string }): Promise<CaptureRecord | null> {

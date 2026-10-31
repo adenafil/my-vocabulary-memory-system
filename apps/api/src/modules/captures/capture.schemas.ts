@@ -31,13 +31,62 @@ export const exploreQuerySchema = z.strictObject({
 
 const nullableText = z.string().trim().max(10_000).nullable();
 
+export const MAX_TEXT_BATCH_CHARS = 50_000;
+export const MAX_TEXT_BATCH_CARDS = 200;
+export const MAX_TEXT_CARD_CHARS = 10_000;
+
 export const createTextCaptureSchema = z.strictObject({
-  textContent: z.string().trim().min(1, "Text content is required.").max(10_000),
+  textContent: z.string().trim().min(1, "Text content is required.").max(MAX_TEXT_CARD_CHARS),
   sourceType: z.string().trim().max(100).nullable().optional(),
   sourceTitle: z.string().trim().max(500).nullable().optional(),
   sourceUrl: z.url().max(2_000).nullable().optional(),
   captureSessionId: z.uuid().nullable().optional(),
   clientRequestId: z.uuid().nullable().optional(),
+});
+
+const createTextBatchChunkSchema = z.strictObject({
+  id: z.uuid(),
+  position: z.number().int().min(0).max(MAX_TEXT_BATCH_CARDS - 1),
+  textContent: z.string().trim().min(1, "Text content is required.").max(MAX_TEXT_CARD_CHARS),
+});
+
+export const createTextBatchSchema = z.strictObject({
+  batchId: z.uuid(),
+  chunks: z.array(createTextBatchChunkSchema).min(1, "At least one card is required.").max(MAX_TEXT_BATCH_CARDS),
+  sourceType: z.string().trim().max(100).nullable().optional(),
+  sourceTitle: z.string().trim().max(500).nullable().optional(),
+  sourceUrl: z.url().max(2_000).nullable().optional(),
+  captureSessionId: z.uuid().nullable().optional(),
+}).superRefine((input, context) => {
+  const ids = new Set<string>();
+  const positions = new Set<number>();
+  let totalCharacters = 0;
+  input.chunks.forEach((chunk, index) => {
+    if (ids.has(chunk.id)) {
+      context.addIssue({
+        code: "custom",
+        message: "Each card must have a unique id.",
+        path: ["chunks", index, "id"],
+      });
+    }
+    ids.add(chunk.id);
+    if (positions.has(chunk.position)) {
+      context.addIssue({
+        code: "custom",
+        message: "Each card must have a unique position.",
+        path: ["chunks", index, "position"],
+      });
+    }
+    positions.add(chunk.position);
+    totalCharacters += chunk.textContent.length;
+  });
+  if (totalCharacters > MAX_TEXT_BATCH_CHARS) {
+    context.addIssue({
+      code: "custom",
+      message: `Split up to ${MAX_TEXT_BATCH_CHARS.toLocaleString("en-US")} characters at a time.`,
+      path: ["chunks"],
+    });
+  }
 });
 
 export const updateCaptureSchema = z

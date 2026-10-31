@@ -4,6 +4,8 @@ import type {
   CaptureRepository,
   CaptureStatus,
   CaptureWithCuration,
+  CreateTextBatchInput,
+  CreateTextBatchResult,
   DuplicateCapture,
   ListCapturesInput,
   ListOcrCandidatesInput,
@@ -61,6 +63,54 @@ export class FakeCaptureRepository implements CaptureRepository {
     }
     this.captures.set(capture.id, curation);
     return capture;
+  }
+
+  async createTextBatch(input: CreateTextBatchInput): Promise<CreateTextBatchResult> {
+    if (this.failOnCreate) throw new Error("Simulated database failure.");
+    let createdCount = 0;
+
+    // Like the real repository, an existing batch never accepts new cards.
+    if (!this.batches.has(input.batchId)) {
+      const batchAt = new Date("2026-09-19T00:00:00Z");
+      this.batches.set(input.batchId, batchAt);
+
+      for (const chunk of input.chunks) {
+        if (this.captures.has(chunk.id)) continue;
+        const capture: CaptureRecord = {
+          id: chunk.id,
+          kind: "text",
+          textContent: chunk.textContent,
+          objectKey: null,
+          originalFilename: null,
+          mimeType: null,
+          byteSize: null,
+          width: null,
+          height: null,
+          mediaVersion: 1,
+          contentHash: null,
+          captureSessionId: input.captureSessionId,
+          uploadBatchId: input.batchId,
+          batchPosition: chunk.position,
+          ...(input.sourceType !== undefined ? { sourceType: input.sourceType } : {}),
+          ...(input.sourceTitle !== undefined ? { sourceTitle: input.sourceTitle } : {}),
+          ...(input.sourceUrl !== undefined ? { sourceUrl: input.sourceUrl } : {}),
+          status: "inbox",
+          uploadedAt: new Date(batchAt.getTime() + chunk.position),
+          updatedAt: new Date(batchAt.getTime() + chunk.position),
+        };
+        const curation = withEmptyCuration(capture, capture);
+        curation.batchCreatedAt = batchAt;
+        this.captures.set(chunk.id, curation);
+        createdCount += 1;
+      }
+    }
+
+    return {
+      captures: [...this.captures.values()]
+        .filter((capture) => capture.uploadBatchId === input.batchId)
+        .sort((first, second) => (first.batchPosition ?? -1) - (second.batchPosition ?? -1)),
+      createdCount,
+    };
   }
 
   async createImageIfAbsent(input: NewCapture & { contentHash: string }): Promise<CaptureRecord | null> {
