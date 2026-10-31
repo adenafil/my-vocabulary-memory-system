@@ -24,6 +24,8 @@ function makeCapture(id: string) {
     kind: "text",
     textContent: "hello",
     originalFilename: null,
+    subtitleStartMs: null,
+    subtitleEndMs: null,
     mimeType: null,
     byteSize: null,
     width: null,

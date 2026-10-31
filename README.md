@@ -8,7 +8,8 @@ Wordkeep (*your personal language archive*) is a private, single-user
 vocabulary memory system. The current implementation provides a Bun workspace,
 a Hono API, PostgreSQL migrations, server-side session authentication, private
 S3-compatible object storage, Capture Sessions, capture upload and curation,
-manual and bounded background subtitle text extraction, terms and encounters,
+manual and bounded background subtitle text extraction, SRT subtitle import,
+terms and encounters,
 deliberate reviews, personal statistics, duplicate detection, data export, and
 an installable Vite/React PWA with a Web Share Target.
 
@@ -186,6 +187,12 @@ The API currently exposes health, authentication, and capture endpoints:
 - `POST /api/v1/captures/:captureId/encounters`
 - `PATCH /api/v1/encounters/:encounterId`
 - `DELETE /api/v1/encounters/:encounterId`
+- `POST /api/v1/subtitle-imports` with one authenticated multipart `file` and an
+  optional `captureSessionId`
+- `GET /api/v1/subtitle-imports` lists active imports, optionally filtered by
+  `captureSessionId`
+- `GET /api/v1/subtitle-imports/:importId`
+- `POST /api/v1/subtitle-imports/:importId/cancel`
 
 `POST /api/v1/reviews/next` accepts `recognition`, `excludedTermIds`, and
 `includeRecent` in its JSON body. A term appears at most once during the current
@@ -323,6 +330,39 @@ That statement never touches Context with `context_source = 'manual'`. Review
 the dry-run output before applying, then inspect a small applied batch before
 installing the 5-minute cron from `deploy/cron/wordkeep-ocr`; see
 `deploy/README.md` for the cron, log, and resource limits.
+
+### SRT subtitle import
+
+The Session and Inbox pages offer **Import SRT**. The upload accepts a UTF-8
+SubRip file up to 10 MB and 10,000 cues. Every non-empty cue becomes one `text`
+Capture with `status = inbox`; dialogue that spans multiple lines keeps its line
+breaks. Cue numbers are ignored, HTML/ASS markup is stripped, entities are
+decoded, and the cue's start/end timestamps are stored on the Capture and shown
+on its detail page. The import does not guess which cues are watermarks or sound
+cues: empty or malformed blocks are skipped, everything else stays and can be
+deleted later. A Session is optional; without one the cues land in the
+ungrouped Inbox.
+
+Cues are staged in `subtitle_imports` and `subtitle_cues` and copied into the
+Inbox gradually by `bun run subtitle:import`, not during the HTTP upload.
+Defaults are 30 cues per run, one cue every 2 seconds, and a 59-second runtime
+limit, so a new cue arrives about every two seconds and a large film takes
+roughly half an hour. Only one import is processed at a time; later uploads
+queue behind it. Cue ids double as Capture ids, so retrying after a crash does
+not duplicate a cue. The web page shows active imports, polls their progress,
+and offers **Cancel import**; canceling stops future cues and leaves the cues
+already in the Inbox untouched.
+
+```sh
+bun run subtitle:import
+bun run subtitle:import --limit 30 --pace-ms 2000 --max-runtime 59
+```
+
+In local development, run one of these in a second terminal (or rerun it) while
+the API is up; the shipped cron makes it automatic in production. Run the
+worker on the API host with the production `.env`. The cron file in
+`deploy/cron/wordkeep-subtitle-import` runs it every minute with `flock` and
+`nice`; see `deploy/README.md` for installation, logs, and resource notes.
 
 The capture list defaults to `status=inbox` and `limit=20`, orders results from
 newest to oldest, and returns a `nextCursor` when another page exists. Each list

@@ -19,7 +19,7 @@ ports 80 and 443.
 | `/etc/sudoers.d/wordkeep-api` | Allows the deploy user to restart only the API |
 | `/etc/caddy/Caddyfile` | Active Caddy configuration |
 | `/etc/caddy/Caddyfile.proxied` | Cloudflare-proxied variant |
-| `/var/log/wordkeep/` | API, OCR backfill, media-cleanup, r2-sync, and db-backup logs |
+| `/var/log/wordkeep/` | API, OCR backfill, subtitle import, media-cleanup, r2-sync, and db-backup logs |
 
 Install Bun 1.4.4 at `/usr/local/bin/bun`. Do not point systemd at a Bun binary
 inside `/home`, because the unit uses `ProtectHome=true`.
@@ -365,6 +365,50 @@ curation.
 
 To roll back autofilled Context, clear only rows with `context_source = 'ocr'`;
 manual Context is untouched. The exact statement is in the root `README.md`.
+
+## Subtitle import worker
+
+SRT uploads stage their cues in PostgreSQL and return immediately. The
+`subtitle:import` worker turns one pending cue into one Inbox Capture every two
+seconds, up to 30 cues per run, then exits. The shipped cron runs every minute
+with `flock` and `nice`; later imports wait until the earlier import finishes.
+This pacing is deliberate: a large subtitle file should arrive as a readable
+stream, not as one burst that buries the Inbox.
+
+Run a small batch once before enabling the cron:
+
+```sh
+cd /opt/wordkeep
+sudo -u wordkeep /usr/local/bin/bun --env-file=.env \
+  apps/api/scripts/subtitle-import.ts --limit 5 --pace-ms 2000
+```
+
+Check that the cues appear in order and that a multi-line cue keeps its line
+breaks. Then install the cron and log file:
+
+```sh
+sudo install -o root -g root -m 644 \
+  deploy/cron/wordkeep-subtitle-import /etc/cron.d/wordkeep-subtitle-import
+sudo install -d -o wordkeep -g wordkeep -m 755 /var/log/wordkeep
+sudo touch /var/log/wordkeep/subtitle-import.log
+sudo chown wordkeep:wordkeep /var/log/wordkeep/subtitle-import.log
+sudo chmod 640 /var/log/wordkeep/subtitle-import.log
+```
+
+Monitor the worker and the staged imports:
+
+```sh
+sudo tail -f /var/log/wordkeep/subtitle-import.log
+psql "$DATABASE_URL" -c \
+  "select status, count(*) from subtitle_imports group by status order by status"
+```
+
+The worker is idempotent: a cue id is also the id of the Capture it creates, so a
+retry after a crash cannot insert the same cue twice. Canceling an import from
+the Session or Inbox page stops future cues and leaves the cues already in the
+Inbox in place. To pause all imports, move
+`/etc/cron.d/wordkeep-subtitle-import` out of `/etc/cron.d`; queued imports stay
+queued until it is restored.
 
 ## Review OCR suggestions
 

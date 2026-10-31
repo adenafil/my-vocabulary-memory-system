@@ -4,6 +4,7 @@ export * from "./encounters";
 export * from "./enums";
 export * from "./notifications";
 export * from "./sessions";
+export * from "./subtitle-imports";
 export * from "./term-list-state";
 export * from "./terms";
 export * from "./term-reviews";

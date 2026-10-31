@@ -15,6 +15,8 @@ const baseCapture = {
   id: "cap-1",
   status: "inbox" as const,
   originalFilename: null,
+  subtitleStartMs: null,
+  subtitleEndMs: null,
   contextText: null,
   contextSource: null,
   ocrStatus: "not_applicable" as const,

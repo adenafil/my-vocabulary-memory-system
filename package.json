@@ -25,6 +25,7 @@
     "connections:check": "bun --filter @vocabulary-memory/api connections:check",
     "media:cleanup": "bun --filter @vocabulary-memory/api media:cleanup",
     "ocr:backfill": "bun --filter @vocabulary-memory/api ocr:backfill",
-    "ocr:review": "bun --filter @vocabulary-memory/api ocr:review"
+    "ocr:review": "bun --filter @vocabulary-memory/api ocr:review",
+    "subtitle:import": "bun --filter @vocabulary-memory/api subtitle:import"
   }
 }

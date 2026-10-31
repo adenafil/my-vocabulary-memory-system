@@ -1,0 +1,4 @@
+SHELL=/bin/sh
+PATH=/usr/local/bin:/usr/bin:/bin
+MAILTO=""
+* * * * * wordkeep cd /opt/wordkeep && flock -n /var/log/wordkeep/subtitle-import.lock nice -n 10 /usr/local/bin/bun --env-file=.env apps/api/scripts/subtitle-import.ts --limit 30 --pace-ms 2000 --max-runtime 59 >> /var/log/wordkeep/subtitle-import.log 2>&1

@@ -394,6 +394,8 @@ type CaptureBase = {
   status: CaptureStatus;
   kind: CaptureKind;
   originalFilename: string | null;
+  subtitleStartMs: number | null;
+  subtitleEndMs: number | null;
   contextText: string | null;
   contextSource: CaptureContextSource | null;
   ocrStatus: CaptureOcrStatus;
@@ -463,6 +465,23 @@ export type CaptureSession = {
   inProgressCount?: number;
   curatedCount?: number;
   archivedCount?: number;
+};
+
+export type SubtitleImportStatus = "queued" | "processing" | "completed" | "failed" | "canceled";
+
+export type SubtitleImport = {
+  id: string;
+  captureSessionId: string | null;
+  uploadBatchId: string;
+  originalFilename: string;
+  status: SubtitleImportStatus;
+  totalCues: number;
+  importedCues: number;
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+  sessionName: string | null;
 };
 
 export type ApiErrorPayload = {

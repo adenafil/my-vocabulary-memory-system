@@ -23,6 +23,8 @@ export const captures = pgTable(
     status: captureStatusEnum("status").notNull().default("inbox"),
     kind: captureKindEnum("capture_kind").notNull().default("image"),
     textContent: text("text_content"),
+    subtitleStartMs: integer("subtitle_start_ms"),
+    subtitleEndMs: integer("subtitle_end_ms"),
     objectKey: text("object_key"),
     originalFilename: text("original_filename"),
     mimeType: text("mime_type"),
@@ -52,6 +54,10 @@ export const captures = pgTable(
   (table) => [
     // Image captures carry storage objects; text captures carry text content.
     check("captures_kind_check", sql`(${table.kind} = 'image' AND ${table.objectKey} IS NOT NULL) OR (${table.kind} = 'text' AND ${table.textContent} IS NOT NULL AND ${table.objectKey} IS NULL)`),
+    check(
+      "captures_subtitle_range_check",
+      sql`(${table.subtitleStartMs} IS NULL AND ${table.subtitleEndMs} IS NULL) OR (${table.subtitleStartMs} >= 0 AND ${table.subtitleEndMs} >= ${table.subtitleStartMs})`,
+    ),
     uniqueIndex("captures_object_key_unique").on(table.objectKey),
     uniqueIndex("captures_content_hash_unique").on(table.contentHash),
     index("captures_status_idx").on(table.status),

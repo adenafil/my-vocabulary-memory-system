@@ -50,6 +50,8 @@ export type NewCapture = {
   sourceType?: string | null;
   sourceTitle?: string | null;
   sourceUrl?: string | null;
+  subtitleStartMs?: number | null;
+  subtitleEndMs?: number | null;
 };
 
 export type CaptureRecord = NewCapture & {
@@ -196,6 +198,8 @@ const captureSelection = {
   id: captures.id,
   kind: captures.kind,
   textContent: captures.textContent,
+  subtitleStartMs: captures.subtitleStartMs,
+  subtitleEndMs: captures.subtitleEndMs,
   status: captures.status,
   objectKey: captures.objectKey,
   originalFilename: captures.originalFilename,

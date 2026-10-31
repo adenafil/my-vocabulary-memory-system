@@ -14,9 +14,13 @@ export const ocrStatusValues = [
   "dismissed",
   "not_applicable",
 ] as const;
+export const subtitleImportStatusValues = ["queued", "processing", "completed", "failed", "canceled"] as const;
+export const subtitleCueStatusValues = ["pending", "imported"] as const;
 
 export const captureStatusEnum = pgEnum("capture_status", captureStatusValues);
 export const captureKindEnum = pgEnum("capture_kind", captureKindValues);
 export const recognitionEnum = pgEnum("recognition", recognitionValues);
 export const contextSourceEnum = pgEnum("capture_context_source", contextSourceValues);
 export const ocrStatusEnum = pgEnum("capture_ocr_status", ocrStatusValues);
+export const subtitleImportStatusEnum = pgEnum("subtitle_import_status", subtitleImportStatusValues);
+export const subtitleCueStatusEnum = pgEnum("subtitle_cue_status", subtitleCueStatusValues);

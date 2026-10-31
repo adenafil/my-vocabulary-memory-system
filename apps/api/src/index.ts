@@ -28,6 +28,8 @@ import { DrizzleNotificationRepository } from "./modules/notifications/notificat
 import { NotificationService } from "./modules/notifications/notification.service";
 import { WebPushSender } from "./modules/notifications/push-sender";
 import { startNotificationScheduler } from "./modules/notifications/notification.scheduler";
+import { DrizzleSubtitleImportRepository } from "./modules/subtitle-imports/subtitle-import.repository";
+import { SubtitleImportService } from "./modules/subtitle-imports/subtitle-import.service";
 
 const config = getConfig();
 const database = createDatabase(config);
@@ -56,6 +58,10 @@ const captureService = new CaptureService(
   captureSessionRepository,
 );
 const captureSessionService = new CaptureSessionService(captureSessionRepository, captureRepository, objectStorage);
+const subtitleImportService = new SubtitleImportService(
+  new DrizzleSubtitleImportRepository(database.db),
+  captureSessionRepository,
+);
 const ocrService = new OcrService({ repository: captureRepository, storage: objectStorage });
 const searchService = new SearchService(new DrizzleSearchRepository(database.db));
 const statsService = new StatsService(new DrizzleStatsRepository(database.db));
@@ -97,6 +103,7 @@ const app = createApp({
   exportService,
   reviewService,
   notificationService,
+  subtitleImportService,
   readiness: new PostgresReadinessCheck(database.client),
 });
 

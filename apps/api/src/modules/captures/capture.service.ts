@@ -376,6 +376,8 @@ type PublicCaptureBase = {
   id: string;
   status: CaptureStatus;
   originalFilename: string | null;
+  subtitleStartMs: number | null;
+  subtitleEndMs: number | null;
   contextText: string | null;
   contextSource: CaptureWithCuration["contextSource"];
   ocrStatus: CaptureWithCuration["ocrStatus"];
@@ -432,6 +434,8 @@ function toPublicCapture(capture: CaptureWithCuration): PublicCapture {
     id: capture.id,
     status: capture.status,
     originalFilename: capture.originalFilename,
+    subtitleStartMs: capture.subtitleStartMs ?? null,
+    subtitleEndMs: capture.subtitleEndMs ?? null,
     contextText: capture.contextText,
     contextSource: capture.contextSource,
     ocrStatus: capture.ocrStatus,

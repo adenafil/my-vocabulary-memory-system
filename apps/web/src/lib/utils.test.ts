@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { formatCalendarDate, formatSavedAt, fromDateTimeLocalValue, toDateTimeLocalValue } from "./utils";
+import { formatCalendarDate, formatSavedAt, formatSubtitleRange, fromDateTimeLocalValue, toDateTimeLocalValue } from "./utils";
 
 describe("datetime-local conversion", () => {
   test("round-trips an instant without changing it", () => {
@@ -12,6 +12,14 @@ describe("formatCalendarDate", () => {
   test("formats a WIB calendar date without timezone drift", () => {
     expect(formatCalendarDate("2024-01-01")).toBe("Jan 1, 2024");
     expect(formatCalendarDate("2026-10-12")).toBe("Oct 12, 2026");
+  });
+});
+
+describe("formatSubtitleRange", () => {
+  test("formats cue timestamps as a zero-padded clock range", () => {
+    expect(formatSubtitleRange(0, 1_000)).toBe("00:00:00–00:00:01");
+    expect(formatSubtitleRange(165_120, 166_120)).toBe("00:02:45–00:02:46");
+    expect(formatSubtitleRange(3_600_000, 3_661_000)).toBe("01:00:00–01:01:01");
   });
 });
 

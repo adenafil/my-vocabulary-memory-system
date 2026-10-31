@@ -40,6 +40,18 @@ export function formatCalendarDate(value: string) {
   }).format(new Date(`${value}T00:00:00Z`));
 }
 
+export function formatSubtitleTime(milliseconds: number) {
+  const totalSeconds = Math.max(0, Math.floor(milliseconds / 1_000));
+  const hours = Math.floor(totalSeconds / 3_600);
+  const minutes = Math.floor((totalSeconds % 3_600) / 60);
+  const seconds = totalSeconds % 60;
+  return [hours, minutes, seconds].map(value => String(value).padStart(2, "0")).join(":");
+}
+
+export function formatSubtitleRange(startMs: number, endMs: number) {
+  return `${formatSubtitleTime(startMs)}–${formatSubtitleTime(endMs)}`;
+}
+
 /** The WIB calendar date as `YYYY-MM-DD`, matching the API's activity calendar. */
 export function todayInAppTimeZone(): string {
   return new Date(Date.now() + 7 * 60 * 60 * 1_000).toISOString().slice(0, 10);

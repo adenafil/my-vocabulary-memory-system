@@ -134,6 +134,13 @@
       "when": 1793014621646,
       "tag": "0018_daily_gladiator",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1793430695128,
+      "tag": "0019_unusual_cammi",
+      "breakpoints": true
     }
   ]
 }

@@ -65,6 +65,8 @@ function makeCapture(id: string, status: Capture["status"] = "inbox"): Capture {
     kind: "image",
     textContent: null,
     originalFilename: `${id}.jpeg`,
+    subtitleStartMs: null,
+    subtitleEndMs: null,
     mimeType: "image/webp",
     byteSize: 100,
     width: 100,
@@ -647,6 +649,34 @@ describe("capture page session picker", () => {
     await user.click(await screen.findByRole("option", { name: /atomic habits/i }));
 
     await waitFor(() => expect(mockedSetSession).toHaveBeenCalledWith(["cap-inbox-2"], "session-2", "adopt_destination"));
+  });
+});
+
+describe("capture page subtitle timing", () => {
+  test("shows a subtitle cue's timestamp range on its detail page", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValueOnce({
+      capture: {
+        ...makeCapture("cap-subtitle"),
+        kind: "text",
+        textContent: "I'm Marie.",
+        originalFilename: null,
+        subtitleStartMs: 165_120,
+        subtitleEndMs: 166_120,
+        imageUrl: null,
+      },
+    } as never);
+    renderCapture("/captures/cap-subtitle");
+
+    expect(await screen.findByText("00:02:45–00:02:46")).toBeInTheDocument();
+  });
+
+  test("does not show a timestamp range for captures without subtitle cues", async () => {
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByRole("button", { name: "Back" });
+    expect(screen.queryByText(/^\d{2}:\d{2}:\d{2}–/)).not.toBeInTheDocument();
   });
 });
 

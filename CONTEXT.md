@@ -4,8 +4,9 @@ This glossary defines the product language used in the API and interface.
 
 ## Capture
 
-A Capture is a private screenshot and its optional curation metadata. A Capture
-can belong to one Capture Session or remain ungrouped.
+A Capture is a private screenshot or saved text passage and its optional
+curation metadata. A Capture can belong to one Capture Session or remain
+ungrouped.
 
 ## Capture Session
 
@@ -23,6 +24,17 @@ its effective source metadata before removing the association.
 
 The Inbox is a cross-Session workflow view of Captures by curation status. It
 doesn't own or group Captures.
+
+## Subtitle import
+
+A Subtitle import is an uploaded SubRip (`.srt`) file whose non-empty cues are
+staged in `subtitle_cues` and copied into the Inbox as ordinary text Captures.
+One cue becomes one Capture, in cue order, and a cue's start and end times are
+stored on that Capture for display on its detail page. The import never creates
+Terms, meanings, or encounters, and it does not guess which cues are watermarks
+or sound cues. A background worker inserts at most 30 cues per minute so a large
+file arrives gradually; imports queue and are processed one at a time. Canceling
+an import stops future cues but keeps the Captures already created.
 
 ## Context
 

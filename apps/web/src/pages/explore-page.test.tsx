@@ -54,7 +54,7 @@ describe("explore page", () => {
   test("shows source context, term meaning, and notes without offering review ratings", async () => {
     mockedList.mockResolvedValue({ nextCursor: null, captures: [{
       id: "capture-1", status: "curated", kind: "text", textContent: "The article says they shelled out for it.",
-      originalFilename: null, mimeType: null, byteSize: null, width: null, height: null,
+      originalFilename: null, subtitleStartMs: null, subtitleEndMs: null, mimeType: null, byteSize: null, width: null, height: null,
       contextText: "A **sentence** from an\narticle", translation: "Mereka *membayar* untuk itu.", personalNote: "Interesting **phrase**",
        sourceType: "Article", sourceTitle: "A story", sourceDetail: "Chapter 2", sourceUrl: null, encounteredAt: null,
       uploadedAt: "2026-09-19T12:00:00.000Z", curatedAt: null, updatedAt: "2026-09-19T12:00:00.000Z",
@@ -102,7 +102,7 @@ describe("explore page", () => {
 
     mockedList.mockResolvedValue({ nextCursor: null, captures: [{
       id: "capture-1", status: "curated", kind: "text", textContent: "A saved phrase",
-      originalFilename: null, mimeType: null, byteSize: null, width: null, height: null,
+      originalFilename: null, subtitleStartMs: null, subtitleEndMs: null, mimeType: null, byteSize: null, width: null, height: null,
       contextText: null, translation: null, personalNote: null, sourceType: null,
       sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null,
       uploadedAt: "2026-09-19T12:00:00.000Z", curatedAt: null, updatedAt: "2026-09-19T12:00:00.000Z",
@@ -354,7 +354,7 @@ describe("explore page", () => {
     });
     mockedList.mockResolvedValue({ nextCursor: null, captures: [{
       id: "capture-1", status: "curated", kind: "text", textContent: "One saved capture",
-      originalFilename: null, mimeType: null, byteSize: null, width: null, height: null,
+      originalFilename: null, subtitleStartMs: null, subtitleEndMs: null, mimeType: null, byteSize: null, width: null, height: null,
       contextText: null, translation: null, personalNote: null, sourceType: null, sourceTitle: null,
       sourceDetail: null, sourceUrl: null, encounteredAt: null, uploadedAt: "2026-09-19T12:00:00.000Z",
       curatedAt: null, updatedAt: "2026-09-19T12:00:00.000Z", imageUrl: null,

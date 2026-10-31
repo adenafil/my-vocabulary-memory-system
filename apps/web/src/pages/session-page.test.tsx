@@ -30,6 +30,8 @@ function makeCapture(id: string): Capture {
     kind: "image",
     textContent: null,
     originalFilename: `${id}.jpeg`,
+    subtitleStartMs: null,
+    subtitleEndMs: null,
     mimeType: "image/webp",
     byteSize: 100,
     width: 100,

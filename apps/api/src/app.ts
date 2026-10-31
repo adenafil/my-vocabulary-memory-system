@@ -30,6 +30,8 @@ import { createNotificationRoutes } from "./modules/notifications/notification.r
 import type { NotificationService } from "./modules/notifications/notification.service";
 import { createSearchRoutes } from "./modules/search/search.routes";
 import type { SearchService } from "./modules/search/search.service";
+import { createSubtitleImportRoutes } from "./modules/subtitle-imports/subtitle-import.routes";
+import type { SubtitleImportService } from "./modules/subtitle-imports/subtitle-import.service";
 
 export type AppDependencies = {
   config: AppConfig;
@@ -45,6 +47,7 @@ export type AppDependencies = {
   reviewService?: ReviewService;
   notificationService?: NotificationService;
   searchService?: SearchService;
+  subtitleImportService?: SubtitleImportService;
   readiness: ReadinessCheck;
   writeLog?: (entry: string) => void;
 };
@@ -72,6 +75,7 @@ export function createApp(dependencies: AppDependencies) {
   if (dependencies.reviewService) app.route("/api/v1", createReviewRoutes(dependencies.reviewService, dependencies.preferenceRepository));
   if (dependencies.notificationService) app.route("/api/v1/me/notifications", createNotificationRoutes(dependencies.notificationService));
   if (dependencies.searchService) app.route("/api/v1/search", createSearchRoutes(dependencies.searchService));
+  if (dependencies.subtitleImportService) app.route("/api/v1/subtitle-imports", createSubtitleImportRoutes(dependencies.subtitleImportService));
   if (dependencies.termService) app.route("/api/v1/terms", createTermRoutes(dependencies.termService));
   if (dependencies.encounterService) {
     app.route("/api/v1/captures", createCaptureEncounterRoutes(dependencies.encounterService));
