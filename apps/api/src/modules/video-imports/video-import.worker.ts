@@ -1,5 +1,7 @@
 import { captureObjectKey } from "../../infrastructure/storage/storage-keys";
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
+import type { CaptureRepository } from "../captures/capture.repository";
+import { deleteMediaObjectOrQueue } from "../captures/media-deletion";
 import { MAX_SUBTITLE_CUES, parseSrtDocument } from "../subtitle-imports/subtitle-parser";
 import { VideoInboxError, type VideoSourceStore } from "./video-file-inbox";
 import {
@@ -28,6 +30,7 @@ export type VideoImportWorkerDependencies = {
   repository: VideoImportRepository;
   storage: Pick<ObjectStorage, "put" | "delete">;
   inbox: VideoSourceStore;
+  deletionJobs: Pick<CaptureRepository, "createDeletionJobs">;
   probe?: typeof probeVideo;
   extractSubtitle?: typeof extractSubtitleTrack;
   extractFrame?: typeof extractFramePng;
@@ -335,9 +338,14 @@ export class VideoImportWorker {
 
   private async deleteObjectQuietly(objectKey: string): Promise<void> {
     try {
-      await this.dependencies.storage.delete(objectKey);
-    } catch {
-      // A leftover object is harmless; media cleanup jobs own the retry path.
+      const deleted = await deleteMediaObjectOrQueue(objectKey, {
+        storage: this.dependencies.storage,
+        deletionJobs: this.dependencies.deletionJobs,
+      });
+      if (!deleted) this.log(`Could not delete ${objectKey}; queued it for media cleanup.`);
+    } catch (error) {
+      // The cancel path must stay quiet even when queueing the retry fails.
+      this.log(`Could not delete or queue ${objectKey}: ${describeError(error)}`);
     }
   }
 

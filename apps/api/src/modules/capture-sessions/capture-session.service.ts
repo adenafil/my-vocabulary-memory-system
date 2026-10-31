@@ -1,6 +1,7 @@
 import { AppError } from "../../http/errors";
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
 import type { CaptureRepository } from "../captures/capture.repository";
+import { deleteMediaObjects } from "../captures/media-deletion";
 import { decodeSessionListCursor, encodeSessionListCursor } from "./capture-session-cursor";
 import type { CaptureSessionInput, CaptureSessionRepository } from "./capture-session.repository";
 
@@ -36,14 +37,6 @@ export class CaptureSessionService {
   async delete(id: string, disposition: "detach" | "delete") {
     const jobs = await this.repository.delete(id, disposition);
     if (!jobs) throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);
-    await this.clean(jobs);
-  }
-  private async clean(jobs: Array<{ jobId: string; objectKey: string }>) {
-    const completed: string[] = [];
-    await Promise.all(jobs.map(async (job) => {
-      try { await this.storage.delete(job.objectKey); completed.push(job.jobId); }
-      catch (error) { await this.captures.failDeletionJob(job.jobId, error instanceof Error ? error.message : "Unknown storage error"); }
-    }));
-    await this.captures.completeDeletionJobs(completed);
+    await deleteMediaObjects(jobs, { storage: this.storage, repository: this.captures });
   }
 }

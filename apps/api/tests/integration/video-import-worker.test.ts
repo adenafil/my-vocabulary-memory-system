@@ -56,6 +56,7 @@ function probe(): VideoProbe {
 function fakeDependencies(failOn: string | null = null) {
   const objects = new Map<string, Uint8Array>();
   const deleted: string[] = [];
+  const queuedDeletionKeys: string[] = [];
   const inbox: VideoSourceStore = {
     resolve: async (filename) => ({
       filename,
@@ -69,6 +70,12 @@ function fakeDependencies(failOn: string | null = null) {
   return {
     objects,
     deleted,
+    queuedDeletionKeys,
+    deletionJobs: {
+      createDeletionJobs: async (objectKeys: string[]) => {
+        queuedDeletionKeys.push(...objectKeys);
+      },
+    },
     inbox,
     probe: async () => probe(),
     extractSubtitle: async () => SRT,
@@ -251,6 +258,53 @@ integrationTest("worker records a failed cue, keeps the source, and continues", 
     expect(await repository.claimNextCue(importId)).toMatchObject({
       cue: { position: 1, status: "processing", attempts: 1 },
     });
+  } finally {
+    if (importId) {
+      const view = await repository.findById(importId);
+      await db.delete(schema.captures).where(eq(schema.captures.sourceTitle, marker));
+      await db.delete(schema.videoImports).where(eq(schema.videoImports.id, importId));
+      if (view?.uploadBatchId) {
+        await db.delete(schema.captureUploadBatches).where(eq(schema.captureUploadBatches.id, view.uploadBatchId));
+      }
+    }
+    await client.close();
+  }
+});
+
+integrationTest("worker queues a frame object when a canceled capture's delete fails", async () => {
+  const client = new SQL({ url: requireTestDatabase(), max: 1 });
+  const db = drizzle({ client, schema });
+  const repository = new DrizzleVideoImportRepository(db);
+  const marker = `worker-cancel-${crypto.randomUUID()}`;
+  const fakes = fakeDependencies();
+  fakes.storage.delete = async () => {
+    throw new Error("Synthetic storage delete failure.");
+  };
+  let importId: string | null = null;
+
+  try {
+    await migrate(db, {
+      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
+    });
+    importId = await createImport(repository, marker);
+    // Simulate the import being canceled after the frame was written but
+    // before its capture row could be committed.
+    repository.recordCapture = async () => ({ status: "inactive" });
+
+    const report = await new VideoImportWorker(
+      { repository, ...fakes },
+      { limit: 1, paceMs: 0, onLog: () => {} },
+    ).run();
+
+    expect(report).toMatchObject({
+      processedCues: 0,
+      completedImports: 0,
+      failedImports: 0,
+      failedCues: 0,
+    });
+    expect(fakes.objects.size).toBe(1);
+    expect(fakes.queuedDeletionKeys).toHaveLength(1);
+    expect(fakes.queuedDeletionKeys[0]).toMatch(/^captures\/\d{4}\/\d{2}\/[0-9a-f-]{36}\/display\.webp$/);
   } finally {
     if (importId) {
       const view = await repository.findById(importId);

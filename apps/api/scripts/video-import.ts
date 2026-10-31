@@ -1,6 +1,7 @@
 import { getConfig } from "../src/config/env";
 import { createDatabase } from "../src/db/client";
 import { S3ObjectStorage } from "../src/infrastructure/storage/s3-object-storage";
+import { DrizzleCaptureRepository } from "../src/modules/captures/capture.repository";
 import { VideoInbox, VideoInboxError } from "../src/modules/video-imports/video-file-inbox";
 import { DrizzleVideoImportRepository } from "../src/modules/video-imports/video-import.repository";
 import { VideoImportWorker } from "../src/modules/video-imports/video-import.worker";
@@ -165,6 +166,7 @@ try {
         repository,
         storage: new S3ObjectStorage(config),
         inbox,
+        deletionJobs: new DrizzleCaptureRepository(database.db),
       },
       {
         limit,

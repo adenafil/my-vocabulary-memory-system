@@ -5,6 +5,7 @@ import { detectImageMimeType } from "../../infrastructure/image/image-signature"
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
 import { captureObjectKey } from "../../infrastructure/storage/storage-keys";
 import { decodeCaptureCursor, encodeCaptureCursor, INBOX_DEFAULT_CURSOR_VERSION } from "./capture-cursor";
+import { deleteMediaObjects } from "./media-deletion";
 import type {
   CaptureRepository,
   CaptureSort,
@@ -362,12 +363,7 @@ export class CaptureService {
     const records = await Promise.all(ids.map((id) => this.repository.findById(id)));
     if (records.some((record) => !record)) throw new AppError("CAPTURE_NOT_FOUND", "One or more captures were not found.", 404);
     const jobs = await this.repository.deleteMany(ids);
-    const completed: string[] = [];
-    await Promise.all(jobs.map(async (job) => {
-      try { await this.storage.delete(job.objectKey); completed.push(job.jobId); }
-      catch (error) { await this.repository.failDeletionJob(job.jobId, error instanceof Error ? error.message : "Unknown storage error"); }
-    }));
-    await this.repository.completeDeletionJobs(completed);
+    await deleteMediaObjects(jobs, { storage: this.storage, repository: this.repository });
     return { deletedCount: records.length };
   }
 }
