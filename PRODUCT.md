@@ -77,6 +77,14 @@ through a Pages Function proxy.
   manual text, or rolled back. The backfill runs in bounded batches on the API
   host, never in the upload or curation request path, and never fills meanings,
   translations, tags, terms, or recognition.
+- Video imports turn one film in a server drop folder into one image Frame per
+  subtitle cue. The cue is burned into the frame and stored as Context with
+  `subtitle` provenance. Extraction runs outside the request path, resumes
+  after interruption, and deletes the source film only after a clean run. v1 is
+  limited to SDR video up to 1080p, one film per import, and text subtitle
+  tracks; image-based tracks need an uploaded SRT. Frames are ordinary
+  captures, so they use the same Inbox, curation, review, export, and deletion
+  paths as screenshots.
 - A Term is a canonical form plus part of speech; Encounters link Terms to
   Captures; recognition values are `unknown`, `familiar`, `uncertain`,
   `known`. Every Encounter carries one, and a skipped rating is stored as

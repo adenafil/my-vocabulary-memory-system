@@ -4,9 +4,18 @@ This glossary defines the product language used in the API and interface.
 
 ## Capture
 
-A Capture is a private screenshot or saved text passage and its optional
-curation metadata. A Capture can belong to one Capture Session or remain
-ungrouped.
+A Capture is a private screenshot, saved text passage, or video frame and its
+optional curation metadata. A Capture can belong to one Capture Session or
+remain ungrouped.
+
+## Frame
+
+A Frame is an image Capture created from one subtitle cue in a video import.
+The frame has the cue text burned into the image and stored as its Context, with
+`context_source = "subtitle"`. Its cue start and end times are stored for
+display, OCR is skipped (`not_applicable`), and it has no content hash because
+frame extraction is never deduplicated. Frames are ordinary Inbox captures:
+they use the normal upload batch, curation, review, export, and deletion paths.
 
 ## Capture Session
 
@@ -36,14 +45,26 @@ or sound cues. A background worker inserts at most 30 cues per minute so a large
 file arrives gradually; imports queue and are processed one at a time. Canceling
 an import stops future cues but keeps the Captures already created.
 
+## Video import
+
+A Video import turns one film in the server drop folder into Frames. It reads a
+text subtitle track or an uploaded SRT, stores the cues in `video_cues`, and
+extracts one still per cue with the subtitle burned in unless the film is
+already hardsubbed. The nightly worker runs outside the request path, resumes
+from completed cue rows, and deletes the source video only after a run with no
+failed cues. Canceling stops future cues; the owner may either keep the Frames
+already created or remove them. The import never creates Terms, meanings, or
+encounters.
+
 ## Context
 
 Context is the sentence, dialogue, source, or note that explains how a Term is
-used in a Capture. It may be written by the owner or filled from OCR of the
-capture's subtitle. `context_source` records `manual` or `ocr`; editing an
-OCR-filled value makes it manual, and clearing Context leaves the capture
-`dismissed` from further background OCR. An OCR suggestion that has not been
-accepted is stored separately and is not Context.
+used in a Capture. It may be written by the owner, filled from OCR of the
+capture's subtitle, or copied from a video cue. `context_source` records
+`manual`, `ocr`, or `subtitle`; editing a generated value makes it manual, and
+clearing Context leaves the capture `dismissed` from further background OCR. An
+OCR suggestion that has not been accepted is stored separately and is not
+Context.
 
 ## OCR
 

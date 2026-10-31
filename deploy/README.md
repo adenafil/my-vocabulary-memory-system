@@ -19,7 +19,8 @@ ports 80 and 443.
 | `/etc/sudoers.d/wordkeep-api` | Allows the deploy user to restart only the API |
 | `/etc/caddy/Caddyfile` | Active Caddy configuration |
 | `/etc/caddy/Caddyfile.proxied` | Cloudflare-proxied variant |
-| `/var/log/wordkeep/` | API, OCR backfill, subtitle import, media-cleanup, r2-sync, and db-backup logs |
+| `/var/log/wordkeep/` | API, OCR backfill, subtitle import, video import, media-cleanup, r2-sync, and db-backup logs |
+| `/var/lib/wordkeep/video-inbox` | Drop folder for films waiting for the nightly frame worker |
 
 Install Bun 1.4.4 at `/usr/local/bin/bun`. Do not point systemd at a Bun binary
 inside `/home`, because the unit uses `ProtectHome=true`.
@@ -51,6 +52,19 @@ The API serves the manual OCR endpoint on demand. A separate scheduled batch,
 described below, fills empty Context from the display image. Both paths share
 the same 15-second per-read deadline and single OCR slot per process, so neither
 needs a worker service or a second OCR concurrency budget.
+
+Video frame imports use FFmpeg to probe the film, read its text subtitle track,
+and extract one still per cue. Install it before enabling the video worker:
+
+```sh
+sudo apt-get update
+sudo apt-get install -y ffmpeg
+ffmpeg -version
+```
+
+The subtitle overlay uses the bundled Roboto variable font in
+`apps/api/assets/fonts/`, so no system font package is required. The worker's
+cron `PATH` must include `/usr/bin` for FFmpeg.
 
 ## DNS and TLS modes
 
@@ -410,6 +424,83 @@ Inbox in place. To pause all imports, move
 `/etc/cron.d/wordkeep-subtitle-import` out of `/etc/cron.d`; queued imports stay
 queued until it is restored.
 
+## Video frame import worker
+
+The **Import video** action reads a film from `VIDEO_INBOX_DIR` and turns every
+English subtitle cue into one image Capture in the Inbox. It does not upload the
+film through the browser: copy the file over SFTP into the drop folder first.
+The API only lists and probes files; the nightly `video:import` worker writes
+frames and may delete the source.
+
+Create the drop folder and confirm the owner can read every uploaded file:
+
+```sh
+sudo install -d -o wordkeep -g wordkeep -m 750 /var/lib/wordkeep/video-inbox
+sudo -u wordkeep ffprobe /var/lib/wordkeep/video-inbox/La.boum.1980.mkv
+```
+
+Upload with an account that can write to that directory, or upload elsewhere
+and `sudo mv` the file into it. The worker accepts `.mkv`, `.mp4`, `.m4v`,
+`.mov`, `.avi`, and `.webm`, up to `VIDEO_MAX_BYTES` (8 GB by default). It skips
+symlinks, dotfiles, and non-regular files. The API unit mounts the folder
+read-only; only the cron worker can write or delete there.
+
+Before queueing a full film, probe it and render a small frame sample:
+
+```sh
+cd /opt/wordkeep
+sudo -u wordkeep /usr/local/bin/bun --env-file=.env \
+  apps/api/scripts/video-inspect.ts --file La.boum.1980.mkv
+sudo -u wordkeep /usr/local/bin/bun --env-file=.env \
+  apps/api/scripts/video-frame-test.ts --file La.boum.1980.mkv --limit 20
+```
+
+Open the generated `index.html` on a phone and check that the subtitle is
+legible, the timecode is right, and the frame is not cropped. Then queue the
+import from the Session or Inbox page, choosing the embedded English track or
+uploading an SRT. Run one worker pass manually:
+
+```sh
+sudo -u wordkeep /usr/local/bin/bun --env-file=.env \
+  apps/api/scripts/video-import.ts --limit 1 --max-runtime 600 --pace-ms 100
+```
+
+The worker resumes from completed cue rows, so a stopped run continues where it
+left off without duplicating frames. It deletes the source video only after a
+run with zero failed cues. If any cue fails, the source is kept so **Retry
+failed** can run later; the 07:00 cleanup pass deletes sources with failed cues
+once they are 48 hours old. Canceling an import stops future cues; **Also remove
+frames created so far** deletes the frames already sent to the Inbox.
+
+Install the cron and log file after a successful manual run:
+
+```sh
+sudo install -o root -g root -m 644 \
+  deploy/cron/wordkeep-video-import /etc/cron.d/wordkeep-video-import
+sudo install -d -o wordkeep -g wordkeep -m 755 /var/log/wordkeep
+sudo touch /var/log/wordkeep/video-import.log
+sudo chown wordkeep:wordkeep /var/log/wordkeep/video-import.log
+sudo chmod 640 /var/log/wordkeep/video-import.log
+```
+
+The shipped cron starts at 01:00 server time, runs for at most five hours, and
+uses `flock`, `nice`, and `ionice` so the API, PostgreSQL, and RustFS stay
+responsive. A film of about 1,000 cues takes 20–25 minutes. A second pass at
+07:00 deletes source videos kept for failed cues after 48 hours. Monitor it
+with:
+
+```sh
+sudo tail -f /var/log/wordkeep/video-import.log
+psql "$DATABASE_URL" -c \
+  "select status, total_cues, processed_cues, failed_cues from video_imports order by created_at desc"
+```
+
+To pause video work, move `/etc/cron.d/wordkeep-video-import` out of
+`/etc/cron.d`. Queued imports stay queued. Unreferenced files in the drop folder
+are never deleted automatically; only sources recorded by an import are cleaned
+up. Frame images live in the normal capture bucket and are covered by the
+existing media cleanup and R2 sync jobs.
+
 ## Review OCR suggestions
 
 The background job leaves weak or noisy readings as `suggested` rows instead of
@@ -465,6 +556,7 @@ sudo install -o root -g root -m 440 deploy/sudoers/wordkeep-api /etc/sudoers.d/w
 sudo install -o root -g root -m 644 deploy/logrotate/wordkeep /etc/logrotate.d/wordkeep
 sudo install -o root -g root -m 644 deploy/cron/wordkeep-media-cleanup /etc/cron.d/wordkeep-media-cleanup
 sudo install -o root -g root -m 644 deploy/cron/wordkeep-r2-sync /etc/cron.d/wordkeep-r2-sync
+sudo install -o root -g root -m 644 deploy/cron/wordkeep-video-import /etc/cron.d/wordkeep-video-import
 sudo install -o root -g root -m 644 deploy/caddy/Caddyfile /etc/caddy/Caddyfile
 sudo install -o root -g root -m 644 deploy/caddy/Caddyfile.proxied /etc/caddy/Caddyfile.proxied
 sudo systemctl daemon-reload

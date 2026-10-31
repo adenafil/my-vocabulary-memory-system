@@ -9,7 +9,7 @@ vocabulary memory system. The current implementation provides a Bun workspace,
 a Hono API, PostgreSQL migrations, server-side session authentication, private
 S3-compatible object storage, Capture Sessions, capture upload and curation,
 manual and bounded background subtitle text extraction, SRT subtitle import,
-terms and encounters,
+automatic video frame import, terms and encounters,
 deliberate reviews, personal statistics, duplicate detection, data export, and
 an installable Vite/React PWA with a Web Share Target.
 
@@ -27,6 +27,9 @@ You need the following software and services before you run the API:
   `apps/api/assets/tessdata/`; the distro package still provides the `tesseract`
   binary, the optional Indonesian data, and the fallback when the vendored
   directory is absent.
+- FFmpeg and ffprobe (`ffmpeg` on Debian/Ubuntu) for video frame import.
+  The bundled Roboto font is used for burned-in subtitles; no extra font
+  package is required.
 
 Do not use PostgreSQL's `postgres` superuser as `DATABASE_URL`. Do not enable public bucket access.
 
@@ -193,6 +196,20 @@ The API currently exposes health, authentication, and capture endpoints:
   `captureSessionId`
 - `GET /api/v1/subtitle-imports/:importId`
 - `POST /api/v1/subtitle-imports/:importId/cancel`
+- `GET /api/v1/video-files` lists videos in the server drop folder with size,
+  modification time, and whether an import is active
+- `GET /api/v1/video-files/tracks?filename=...` probes one video and returns its
+  duration, resolution, HDR flag, audio, and subtitle tracks
+- `POST /api/v1/video-imports` with an authenticated multipart `filename` and
+  `subtitleSource`, plus an optional embedded `trackIndex`, uploaded `srt`,
+  `offsetMs`, `burnSubtitle`, `sourceTitle`, or `captureSessionId`
+- `GET /api/v1/video-imports` lists active and recent imports, optionally
+  filtered by `captureSessionId`
+- `GET /api/v1/video-imports/:importId`
+- `POST /api/v1/video-imports/:importId/cancel` with an optional
+  `{ "removeFrames": true }` body
+- `POST /api/v1/video-imports/:importId/retry` re-queues failed cues while the
+  source video is still in the drop folder
 
 `POST /api/v1/reviews/next` accepts `recognition`, `excludedTermIds`, and
 `includeRecent` in its JSON body. A term appears at most once during the current
@@ -363,6 +380,37 @@ the API is up; the shipped cron makes it automatic in production. Run the
 worker on the API host with the production `.env`. The cron file in
 `deploy/cron/wordkeep-subtitle-import` runs it every minute with `flock` and
 `nice`; see `deploy/README.md` for installation, logs, and resource notes.
+
+### Video frame import
+
+The Session and Inbox pages also offer **Import video**. Upload films over SFTP
+into `VIDEO_INBOX_DIR` rather than through the browser, then choose the file and
+an English subtitle source. Each cue becomes one image Capture in the Inbox,
+with the cue text burned into the frame and stored as Context. Cues stay in film
+order because every frame from one import shares an upload batch.
+
+The import accepts SDR video up to 1080p and text subtitle tracks such as
+SubRip, ASS, and WebVTT. Image-based tracks such as PGS need an uploaded SRT
+instead. The dialog picks the embedded English track by default and also
+supports a manual sync offset and a **Burn subtitle into frame** toggle for
+files that are already hardsubbed.
+
+```sh
+bun run video:import
+bun run video:import --limit 1 --max-runtime 18000 --pace-ms 100
+bun run video:cleanup
+bun run video:inspect --file La.boum.1980.mkv
+bun run video:frame-test --file La.boum.1980.mkv --limit 20
+```
+
+The worker runs outside the request path, resumes from completed cue rows, and
+does not duplicate frames when restarted. It deletes the source video after a
+clean run; if any cue fails, the source stays so **Retry failed** can run, then
+the scheduled cleanup removes it after 48 hours. Frame images are ordinary
+captures, so curation, review, export, deletion, and media cleanup behave
+exactly as they do for screenshots. In production the shipped cron in
+`deploy/cron/wordkeep-video-import` runs overnight with `flock`, `nice`, and
+`ionice`; see `deploy/README.md` for the drop-folder permissions and setup.
 
 The capture list defaults to `status=inbox` and `limit=20`, orders results from
 newest to oldest, and returns a `nextCursor` when another page exists. Each list

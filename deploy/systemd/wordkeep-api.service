@@ -19,6 +19,9 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=/opt/wordkeep /var/log/wordkeep
+# The API only lists and probes videos; the cron worker owns writes and deletes.
+# A leading dash keeps the unit startable before the drop folder exists.
+ReadOnlyPaths=-/var/lib/wordkeep/video-inbox
 
 # Logs
 StandardOutput=append:/var/log/wordkeep/api.out.log
