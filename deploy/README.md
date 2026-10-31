@@ -439,11 +439,47 @@ sudo install -d -o wordkeep -g wordkeep -m 750 /var/lib/wordkeep/video-inbox
 sudo -u wordkeep ffprobe /var/lib/wordkeep/video-inbox/La.boum.1980.mkv
 ```
 
-Upload with an account that can write to that directory, or upload elsewhere
-and `sudo mv` the file into it. The worker accepts `.mkv`, `.mp4`, `.m4v`,
-`.mov`, `.avi`, and `.webm`, up to `VIDEO_MAX_BYTES` (8 GB by default). It skips
-symlinks, dotfiles, and non-regular files. The API unit mounts the folder
-read-only; only the cron worker can write or delete there.
+### Upload a film from a phone
+
+The VPS has no FTP daemon. Use SFTP over SSH with the same account and key you
+use for `ssh`, upload the film to a temporary directory such as `/tmp`, then
+move it into the drop folder with `install`. The drop folder is owned by
+`wordkeep` and is read-only to the API, so an upload made directly into it may
+be unreadable to the worker.
+
+1. Upload the film over SFTP to `/tmp/`. Any filename works; keep the extension.
+2. Open a terminal session on the VPS and move the file into the drop folder:
+
+   ```sh
+   sudo install -m 640 -o wordkeep -g wordkeep /tmp/FILM.mkv /var/lib/wordkeep/video-inbox/
+   rm /tmp/FILM.mkv
+   ```
+
+   Use `install`, not `mv`. `mv` keeps the owner of the uploaded file, and the
+   worker runs as `wordkeep`, so it may not be able to read the file.
+3. Confirm the worker can read it:
+
+   ```sh
+   sudo -u wordkeep ffprobe -v error -show_entries format=duration,size -of default=nw=1 \
+     /var/lib/wordkeep/video-inbox/FILM.mkv
+   ```
+4. Queue the import from the web app. **Import video** on a Session page sends
+   the frames into that Session; on the Inbox page it sends them into the Inbox.
+   If you skip this step, the 01:00 cron run picks up the file and sends the
+   frames to the Inbox.
+
+Keep these limits in mind:
+
+- Wait for the SFTP transfer to finish before queueing. A partial file is listed
+  but fails probing.
+- The worker accepts `.mkv`, `.mp4`, `.m4v`, `.mov`, `.avi`, and `.webm`, up to
+  `VIDEO_MAX_BYTES` (8 GB by default). It skips symlinks, dotfiles, and
+  non-regular files.
+- The import accepts SDR video up to 1080p. HDR and 4K files are rejected.
+- English text subtitle tracks such as SubRip, ASS, and WebVTT are burned in.
+  Image-based tracks such as PGS need an uploaded SRT instead.
+- Only the cron worker writes to or deletes from the drop folder. The API unit
+  mounts it read-only.
 
 Before queueing a full film, probe it and render a small frame sample:
 

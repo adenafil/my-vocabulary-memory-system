@@ -387,7 +387,9 @@ The Session and Inbox pages also offer **Import video**. Upload films over SFTP
 into `VIDEO_INBOX_DIR` rather than through the browser, then choose the file and
 an English subtitle source. Each cue becomes one image Capture in the Inbox,
 with the cue text burned into the frame and stored as Context. Cues stay in film
-order because every frame from one import shares an upload batch.
+order because every frame from one import shares an upload batch. See
+[Upload a film from a phone](deploy/README.md#upload-a-film-from-a-phone) for
+the SFTP and drop-folder steps.
 
 The import accepts SDR video up to 1080p and text subtitle tracks such as
 SubRip, ASS, and WebVTT. Image-based tracks such as PGS need an uploaded SRT
