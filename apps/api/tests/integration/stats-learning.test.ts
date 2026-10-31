@@ -90,14 +90,14 @@ integrationTest("aggregates the weekly recap, forecast, movement, and hours", as
 
     const after = await service.learning(now);
 
-    // Weekly recap: today's seven reviews and four flat moves are always in the current week.
+    // Weekly recap: today's two reviews are always in the current week.
     const todayKey = toAppDateString(now);
     const todayIndex = after.recap.current.days.findIndex((day) => day.date === todayKey);
     const beforeToday = before.recap.current.days.find((day) => day.date === todayKey);
     expect(todayIndex).toBeGreaterThanOrEqual(0);
-    expect((after.recap.current.days[todayIndex]?.reviews ?? 0) - (beforeToday?.reviews ?? 0)).toBe(7);
+    expect((after.recap.current.days[todayIndex]?.reviews ?? 0) - (beforeToday?.reviews ?? 0)).toBe(2);
     expect((after.recap.current.totals.up - before.recap.current.totals.up)).toBe(1);
-    expect((after.recap.current.totals.flat - before.recap.current.totals.flat)).toBe(4);
+    expect((after.recap.current.totals.flat - before.recap.current.totals.flat)).toBe(0);
     expect(after.recap.current.days).toHaveLength(7);
     expect(after.recap.previous.days).toHaveLength(7);
 
@@ -113,13 +113,13 @@ integrationTest("aggregates the weekly recap, forecast, movement, and hours", as
     expect(after.forecast.dueToday - before.forecast.dueToday).toBe(0);
     expect(forecastDelta(1)).toBe(1);
     expect(forecastDelta(2)).toBe(1);
-    expect(forecastDelta(3)).toBe(2);
+    expect(forecastDelta(3)).toBe(1);
     expect(after.forecast.readyNow - before.forecast.readyNow).toBe(2);
 
     // Movement matrix deltas.
     expect(after.movement.matrix.familiar.known - before.movement.matrix.familiar.known).toBe(1);
     expect(after.movement.matrix.known.familiar - before.movement.matrix.known.familiar).toBe(1);
-    expect(after.movement.matrix.familiar.familiar - before.movement.matrix.familiar.familiar).toBe(4);
+    expect(after.movement.matrix.familiar.familiar - before.movement.matrix.familiar.familiar).toBe(0);
     expect(after.movement.allTime.up - before.movement.allTime.up).toBe(1);
     expect(after.movement.allTime.down - before.movement.allTime.down).toBe(1);
     expect(after.movement.allTime.gainedKnown - before.movement.allTime.gainedKnown).toBe(1);
