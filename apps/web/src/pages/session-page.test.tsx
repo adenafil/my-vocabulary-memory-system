@@ -132,6 +132,34 @@ describe("session page edit", () => {
   });
 });
 
+describe("session page long copy", () => {
+  test("renders a long synopsis as prose without repeating the title in the metadata", async () => {
+    const synopsis = "In the wake of her mother's tragic death, French teenager Junie transfers to a different high school.";
+    mockedSession.mockResolvedValue({
+      session: {
+        id: "session-1",
+        name: "The Beautiful Person (2008)",
+        sourceType: "Movie",
+        sourceTitle: "The Beautiful Person (2008)",
+        sourceDetail: synopsis,
+        sourceUrl: null,
+        encounteredAt: null,
+        createdAt: "2026-09-19T12:00:00.000Z",
+        updatedAt: "2026-09-19T12:00:00.000Z",
+      },
+    } as never);
+    mockedCounts.mockResolvedValue({ total: 0, byStatus: { inbox: 0, in_progress: 0, curated: 0, archived: 0 } } as never);
+    mockedList.mockResolvedValue({ captures: [], nextCursor: null } as never);
+    renderSession("/sessions/session-1");
+
+    const heading = await screen.findByRole("heading", { level: 1, name: "The Beautiful Person (2008)" });
+    expect(heading).toHaveClass("text-balance");
+    expect(screen.getAllByText("The Beautiful Person (2008)")).toHaveLength(1);
+    expect(screen.getByText("Movie")).toBeInTheDocument();
+    expect(screen.getByText(synopsis)).toBeInTheDocument();
+  });
+});
+
 describe("session page capture sort", () => {
   test("passes the sort order to the session capture list", async () => {
     setupMocks();

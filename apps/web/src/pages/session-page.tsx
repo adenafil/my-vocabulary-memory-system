@@ -15,6 +15,7 @@ import { CaptureTile } from "@/features/captures/capture-tile";
 import { TextCaptureDialog } from "@/features/captures/text-capture-dialog";
 import { UploadQueue } from "@/features/captures/upload-queue";
 import { deleteSession, getSession } from "@/features/sessions/session-api";
+import { sessionSourceParts } from "@/features/sessions/session-display";
 import { SessionEditDialog } from "@/features/sessions/session-edit-dialog";
 import { SubtitleImportDialog } from "@/features/subtitle-imports/subtitle-import-dialog";
 import { SubtitleImportProgress } from "@/features/subtitle-imports/subtitle-import-progress";
@@ -81,6 +82,9 @@ export function SessionPage() {
   if (session.isPending) return <main className="mx-auto max-w-7xl p-8"><Skeleton className="h-72" /></main>;
   if (session.isError) return <main className="mx-auto max-w-3xl p-8"><Alert>{session.error.message}</Alert></main>;
   const value = session.data.session;
+  const source = sessionSourceParts(value);
+  const heading = source.heading || "Untitled Session";
+  const meta = [source.sourceType, source.sourceTitle, source.detail].filter(Boolean).join(" · ") || (source.synopsis ? "" : "Metadata can be added later");
   const items = uniqueCaptures(captures.data?.pages.flatMap(page => page.captures) ?? []);
   const toggle = (id: string) => setSelected(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
   const withSort = (next: URLSearchParams) => {
@@ -116,10 +120,38 @@ export function SessionPage() {
   };
 
   return <main className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16">
-    <Button asChild variant="ghost"><Link to="/sessions"><ArrowLeft /> Sessions</Link></Button>
-    <header className="mt-8 grid grid-cols-1 gap-8 border-b-2 border-ink pb-10 lg:grid-cols-[1fr_auto]">
-      <div className="min-w-0"><h1 className="mt-4 max-w-full break-words text-[clamp(2.8rem,7vw,6.5rem)] font-black leading-[0.88] tracking-[-0.055em]">{value.name || value.sourceTitle || "UNTITLED SESSION"}</h1><p className="mt-5 break-words font-mono text-xs uppercase tracking-wider text-muted-foreground">{[value.sourceType, value.sourceTitle, value.sourceDetail].filter(Boolean).join(" · ") || "Metadata can be added later"}</p></div>
-      <div className="grid min-w-0 grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-end"><UploadQueue captureSessionId={sessionId} /><VideoImportDialog captureSessionId={sessionId} /><SubtitleImportDialog captureSessionId={sessionId} /><TextCaptureDialog captureSessionId={sessionId} /><SessionEditDialog session={value} /><AlertDialog><AlertDialogTrigger asChild><Button variant="destructive" className="w-full sm:w-auto"><Trash /> Delete Session</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>What should happen to the captures?</AlertDialogTitle><AlertDialogDescription>Keep them as loose captures and preserve effective source metadata, or permanently delete the Session and every capture inside it.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter className="flex-wrap"><AlertDialogCancel>Cancel</AlertDialogCancel><Button variant="secondary" onClick={() => remove.mutate("detach")}>Keep captures</Button><AlertDialogAction onClick={() => remove.mutate("delete")}>Delete everything</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></div>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <Button asChild variant="ghost"><Link to="/sessions"><ArrowLeft /> Sessions</Link></Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <SessionEditDialog session={value} />
+        <AlertDialog>
+          <AlertDialogTrigger asChild><Button variant="destructive" size="sm"><Trash /> Delete Session</Button></AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>What should happen to the captures?</AlertDialogTitle>
+              <AlertDialogDescription>Keep them as loose captures and preserve effective source metadata, or permanently delete the Session and every capture inside it.</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="flex-wrap">
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <Button variant="secondary" onClick={() => remove.mutate("detach")}>Keep captures</Button>
+              <AlertDialogAction onClick={() => remove.mutate("delete")}>Delete everything</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
+    </div>
+    <header className="mt-6 border-b-2 border-ink pb-8 md:pb-9">
+      <h1 className="mt-4 max-w-full break-words text-balance text-[clamp(2.5rem,7vw,5rem)] font-black leading-[0.92] tracking-[-0.045em] [overflow-wrap:anywhere]">{heading}</h1>
+      <div className="mt-5 max-w-[58ch]">
+        {meta && <p className="break-words font-mono text-xs uppercase tracking-wider text-muted-foreground">{meta}</p>}
+        {source.synopsis && <p className="mt-3 text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base">{source.synopsis}</p>}
+      </div>
+      <div className="mt-6 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
+        <UploadQueue captureSessionId={sessionId} />
+        <VideoImportDialog captureSessionId={sessionId} />
+        <SubtitleImportDialog captureSessionId={sessionId} />
+        <TextCaptureDialog captureSessionId={sessionId} />
+      </div>
     </header>
     <SubtitleImportProgress captureSessionId={sessionId} />
     <VideoImportProgress captureSessionId={sessionId} />

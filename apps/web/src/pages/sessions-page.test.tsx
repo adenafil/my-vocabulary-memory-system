@@ -101,6 +101,21 @@ describe("sessions page load more", () => {
     expect(mockedList).toHaveBeenLastCalledWith({ cursor: "cursor-next" });
   });
 
+  test("clamps long titles and renders a long source detail as a two-line teaser", async () => {
+    const synopsis = "In the wake of her mother's tragic death, French teenager Junie transfers to a different high school.";
+    mockedList.mockResolvedValue({
+      sessions: [{ ...session, name: "The Beautiful Person (2008)", sourceType: "Movie", sourceTitle: "The Beautiful Person (2008)", sourceDetail: synopsis }],
+      nextCursor: null,
+    } as never);
+    renderSessions();
+
+    const teaser = await screen.findByText(synopsis);
+    expect(teaser).toHaveClass("line-clamp-2");
+    expect(teaser).toHaveClass("font-sans");
+    expect(screen.getByRole("heading", { name: "The Beautiful Person (2008)" })).toHaveClass("line-clamp-2");
+    expect(screen.getByText("Movie")).toBeInTheDocument();
+  });
+
   test("shows the failure with a retry when loading more fails", async () => {
     mockedList.mockResolvedValueOnce({ sessions: [session], nextCursor: "cursor-next" } as never)
       .mockRejectedValueOnce(new Error("Sessions unavailable"))
