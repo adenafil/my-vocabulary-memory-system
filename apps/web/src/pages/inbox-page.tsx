@@ -16,6 +16,8 @@ import { TextCaptureDialog } from "@/features/captures/text-capture-dialog";
 import { UploadQueue } from "@/features/captures/upload-queue";
 import { SubtitleImportDialog } from "@/features/subtitle-imports/subtitle-import-dialog";
 import { SubtitleImportProgress } from "@/features/subtitle-imports/subtitle-import-progress";
+import { VideoImportDialog } from "@/features/video-imports/video-import-dialog";
+import { VideoImportProgress } from "@/features/video-imports/video-import-progress";
 import { isNetworkError, useOnlineStatus } from "@/features/pwa/use-online-status";
 import type { CaptureStatus } from "@/types/api";
 
@@ -107,9 +109,10 @@ export function InboxPage() {
   return <main className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <section className="flex flex-col gap-6 border-b-2 border-ink pb-8 md:flex-row md:items-end md:justify-between md:gap-8 md:pb-9">
       <div className="min-w-0"><h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em] md:max-w-[11ch] md:text-[clamp(3rem,7vw,6rem)] md:leading-[0.9]">Words arrive with baggage.</h1><p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base md:mt-6">Keep the source first — a screenshot or a passage of text. Return when you have the attention to record why the language mattered.</p></div>
-      <div className="grid w-full grid-cols-1 gap-3 sm:flex sm:w-auto sm:flex-wrap md:shrink-0"><UploadQueue /><SubtitleImportDialog /><TextCaptureDialog /></div>
+      <div className="grid w-full grid-cols-1 gap-3 sm:flex sm:w-auto sm:flex-wrap md:shrink-0"><UploadQueue /><VideoImportDialog /><SubtitleImportDialog /><TextCaptureDialog /></div>
     </section>
     <SubtitleImportProgress />
+    <VideoImportProgress />
     <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between md:py-7">
       <Tabs value={status} onValueChange={setStatus} className="w-full sm:w-auto"><TabsList className="flex w-full sm:inline-flex sm:w-auto">{statuses.map(item => <TabsTrigger key={item.value} value={item.value} className={`flex-1 sm:flex-none ${item.value === "inbox" ? "data-[state=active]:bg-sticker-pink" : item.value === "in_progress" ? "data-[state=active]:bg-sticker-yellow" : item.value === "curated" ? "data-[state=active]:bg-sticker-lime" : "data-[state=active]:bg-sticker-purple"}`}>{item.label}{counts.data ? ` · ${counts.data.byStatus[item.value]}` : ""}</TabsTrigger>)}</TabsList></Tabs>
       <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center"><CaptureSortControl sort={sort} onSortChange={setSort} onReshuffle={reshuffle} />{selecting && selected.length > 0 && <Button variant="destructive" className="w-full sm:w-auto" onClick={() => setConfirmDelete(true)}><Trash /> Delete {selected.length}</Button>}<Button variant="secondary" className="w-full sm:w-auto" onClick={() => { setSelecting(value => !value); setSelected([]); }}>{selecting ? "Cancel selection" : "Select"}</Button></div>

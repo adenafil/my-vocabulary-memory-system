@@ -1,0 +1,244 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
+import { MemoryRouter } from "react-router";
+import { toast } from "sonner";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import type { VideoFile, VideoImport, VideoProbe } from "@/types/api";
+import {
+  cancelVideoImport,
+  createVideoImport,
+  inspectVideo,
+  listVideoFiles,
+  listVideoImports,
+  retryVideoImport,
+} from "./video-import-api";
+import { VideoImportDialog } from "./video-import-dialog";
+import { VideoImportProgress } from "./video-import-progress";
+
+vi.mock("./video-import-api", () => ({
+  cancelVideoImport: vi.fn(),
+  createVideoImport: vi.fn(),
+  inspectVideo: vi.fn(),
+  listVideoFiles: vi.fn(),
+  listVideoImports: vi.fn(),
+  retryVideoImport: vi.fn(),
+}));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
+
+const mockedListFiles = vi.mocked(listVideoFiles);
+const mockedInspect = vi.mocked(inspectVideo);
+const mockedCreate = vi.mocked(createVideoImport);
+const mockedListImports = vi.mocked(listVideoImports);
+const mockedCancel = vi.mocked(cancelVideoImport);
+const mockedRetry = vi.mocked(retryVideoImport);
+
+/** Radix measures its popper content with ResizeObserver, which jsdom lacks. */
+class MockResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+vi.stubGlobal("ResizeObserver", MockResizeObserver);
+if (!HTMLElement.prototype.hasPointerCapture) {
+  HTMLElement.prototype.hasPointerCapture = () => false;
+  HTMLElement.prototype.setPointerCapture = () => {};
+  HTMLElement.prototype.releasePointerCapture = () => {};
+}
+if (!HTMLElement.prototype.scrollIntoView) HTMLElement.prototype.scrollIntoView = () => {};
+
+const files: VideoFile[] = [
+  { filename: "La.boum.1980.mkv", sizeBytes: 1_048_576, modifiedAt: "2026-10-31T18:00:00.000Z", inUse: false },
+  { filename: "busy.mkv", sizeBytes: 2_048, modifiedAt: "2026-10-30T18:00:00.000Z", inUse: true },
+];
+
+const probe: VideoProbe = {
+  filename: "La.boum.1980.mkv",
+  durationMs: 6_628_000,
+  width: 1_196,
+  height: 720,
+  videoCodec: "h264",
+  pixFmt: "yuv420p",
+  colorTransfer: "bt709",
+  colorPrimaries: "bt709",
+  isHdr: false,
+  hasAudio: true,
+  subtitleTracks: [
+    { index: 2, codec: "subrip", language: "eng", title: "English", textBased: true },
+    { index: 3, codec: "hdmv_pgs_subtitle", language: "ind", title: null, textBased: false },
+  ],
+};
+
+const activeImport: VideoImport = {
+  id: "import-1",
+  captureSessionId: "session-1",
+  uploadBatchId: "batch-1",
+  sourceFilename: "La.boum.1980.mkv",
+  sourceSizeBytes: 1_048_576,
+  sourceTitle: "La Boum",
+  subtitleSource: "embedded",
+  subtitleTrackIndex: 2,
+  subtitleLanguage: "eng",
+  subtitleFilename: null,
+  status: "processing",
+  totalCues: 1_012,
+  processedCues: 120,
+  failedCues: 0,
+  skippedCues: 0,
+  offsetMs: 0,
+  burnSubtitle: true,
+  errorMessage: null,
+  createdAt: "2026-10-31T10:00:00.000Z",
+  updatedAt: "2026-10-31T10:05:00.000Z",
+  startedAt: "2026-10-31T10:01:00.000Z",
+  completedAt: null,
+  sourceDeletedAt: null,
+  sessionName: "La Boum",
+};
+
+function renderWithClient(element: ReactNode) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>{element}</MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("video import dialog", () => {
+  test("queues a video with the English embedded track", async () => {
+    const user = userEvent.setup();
+    mockedListFiles.mockResolvedValue({ files });
+    mockedInspect.mockResolvedValue({ video: probe });
+    mockedCreate.mockResolvedValue({ import: { ...activeImport, status: "queued", totalCues: 0, processedCues: 0 } });
+    renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
+
+    await user.click(screen.getByRole("button", { name: /import video/i }));
+    await user.click(await screen.findByRole("combobox", { name: /video file/i }));
+    await user.click(await screen.findByRole("option", { name: /La\.boum\.1980\.mkv/ }));
+
+    expect(await screen.findByText("1196 × 720")).toBeInTheDocument();
+    expect(screen.getByText("1h 50m")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /queue import/i }));
+
+    await waitFor(() => expect(mockedCreate).toHaveBeenCalledWith(expect.objectContaining({
+      filename: "La.boum.1980.mkv",
+      captureSessionId: "session-1",
+      subtitleSource: "embedded",
+      trackIndex: 2,
+      burnSubtitle: true,
+      sourceTitle: "La boum 1980",
+    })));
+    expect(toast.success).toHaveBeenCalledWith("Frames queued. The worker runs overnight.");
+  });
+
+  test("blocks an HDR video and disables queueing", async () => {
+    const user = userEvent.setup();
+    mockedListFiles.mockResolvedValue({ files });
+    mockedInspect.mockResolvedValue({ video: { ...probe, isHdr: true, colorTransfer: "smpte2084" } });
+    renderWithClient(<VideoImportDialog />);
+
+    await user.click(screen.getByRole("button", { name: /import video/i }));
+    await user.click(await screen.findByRole("combobox", { name: /video file/i }));
+    await user.click(await screen.findByRole("option", { name: /La\.boum\.1980\.mkv/ }));
+
+    expect(await screen.findByText(/HDR video is not supported yet/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /queue import/i })).toBeDisabled();
+    expect(mockedCreate).not.toHaveBeenCalled();
+  });
+
+  test("uses an uploaded SRT when the video has no text track", async () => {
+    const user = userEvent.setup();
+    const srt = new File(["1\n00:00:01,000 --> 00:00:02,000\nHello\n"], "film.srt", { type: "application/x-subrip" });
+    mockedListFiles.mockResolvedValue({ files: [files[0]!] });
+    mockedInspect.mockResolvedValue({ video: { ...probe, subtitleTracks: [] } });
+    mockedCreate.mockResolvedValue({ import: { ...activeImport, status: "queued", totalCues: 1, subtitleSource: "upload" } });
+    renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
+
+    await user.click(screen.getByRole("button", { name: /import video/i }));
+    await user.click(await screen.findByRole("combobox", { name: /video file/i }));
+    await user.click(await screen.findByRole("option", { name: /La\.boum\.1980\.mkv/ }));
+    await screen.findByText(/this file has no text subtitle track/i);
+
+    await user.click(screen.getByRole("radio", { name: /upload srt/i }));
+    await user.upload(screen.getByLabelText("SRT file"), srt);
+    await user.click(screen.getByRole("button", { name: /queue import/i }));
+
+    await waitFor(() => expect(mockedCreate).toHaveBeenCalledWith(expect.objectContaining({
+      filename: "La.boum.1980.mkv",
+      subtitleSource: "upload",
+      trackIndex: null,
+      srt,
+    })));
+    expect(toast.success).toHaveBeenCalledWith("1 cues queued. The worker runs overnight.");
+  });
+});
+
+describe("video import progress", () => {
+  test("shows progress and cancels the import with its frames", async () => {
+    const user = userEvent.setup();
+    mockedListImports.mockResolvedValue({ imports: [activeImport] });
+    mockedCancel.mockResolvedValue({ import: { ...activeImport, status: "canceled" } });
+    renderWithClient(<VideoImportProgress captureSessionId="session-1" />);
+
+    expect(await screen.findByText("La Boum")).toBeInTheDocument();
+    expect(screen.getByText("120 / 1012")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "La.boum.1980.mkv import progress" })).toHaveAttribute("aria-valuenow", "120");
+
+    await user.click(screen.getByRole("checkbox", { name: /also remove frames created so far/i }));
+    await user.click(screen.getByRole("button", { name: /cancel import/i }));
+
+    await waitFor(() => expect(mockedCancel).toHaveBeenCalledWith("import-1", true));
+    expect(toast.success).toHaveBeenCalledWith("Video import canceled. Frames created so far are being removed.");
+  });
+
+  test("retries failed cues only while the source is kept", async () => {
+    const user = userEvent.setup();
+    const failed = {
+      ...activeImport,
+      status: "completed" as const,
+      processedCues: 1_012,
+      failedCues: 3,
+      completedAt: "2026-10-31T11:00:00.000Z",
+    };
+    mockedListImports.mockResolvedValue({ imports: [failed] });
+    mockedRetry.mockResolvedValue({ import: { ...failed, status: "processing", failedCues: 0 } });
+    renderWithClient(<VideoImportProgress />);
+
+    expect(await screen.findByText(/3 failed · source kept for retry/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /retry failed/i }));
+
+    await waitFor(() => expect(mockedRetry).toHaveBeenCalledWith("import-1"));
+    expect(toast.success).toHaveBeenCalledWith("Failed cues are queued again. The worker will retry them.");
+  });
+
+  test("does not offer retry once the source has been deleted", async () => {
+    mockedListImports.mockResolvedValue({
+      imports: [{
+        ...activeImport,
+        status: "completed",
+        processedCues: 1_012,
+        failedCues: 2,
+        sourceDeletedAt: "2026-10-31T12:00:00.000Z",
+      }],
+    });
+    renderWithClient(<VideoImportProgress />);
+
+    expect(await screen.findByText(/2 failed · source already deleted/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /retry failed/i })).not.toBeInTheDocument();
+  });
+
+  test("renders nothing when there are no imports", async () => {
+    mockedListImports.mockResolvedValue({ imports: [] });
+    const { container } = renderWithClient(<VideoImportProgress />);
+
+    await waitFor(() => expect(mockedListImports).toHaveBeenCalled());
+    expect(container).toBeEmptyDOMElement();
+  });
+});

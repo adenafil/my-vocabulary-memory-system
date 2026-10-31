@@ -13,7 +13,7 @@ export type Term = {
 };
 
 export type CaptureKind = "image" | "text";
-export type CaptureContextSource = "manual" | "ocr";
+export type CaptureContextSource = "manual" | "ocr" | "subtitle";
 export type CaptureOcrStatus =
   | "pending"
   | "applied"
@@ -481,6 +481,64 @@ export type SubtitleImport = {
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
+  sessionName: string | null;
+};
+
+export type VideoImportStatus = "queued" | "preparing" | "processing" | "completed" | "failed" | "canceled";
+
+export type VideoSubtitleTrack = {
+  index: number;
+  codec: string;
+  language: string | null;
+  title: string | null;
+  textBased: boolean;
+};
+
+export type VideoFile = {
+  filename: string;
+  sizeBytes: number;
+  modifiedAt: string;
+  inUse: boolean;
+};
+
+export type VideoProbe = {
+  filename: string;
+  durationMs: number;
+  width: number;
+  height: number;
+  videoCodec: string;
+  pixFmt: string | null;
+  colorTransfer: string | null;
+  colorPrimaries: string | null;
+  isHdr: boolean;
+  hasAudio: boolean;
+  subtitleTracks: VideoSubtitleTrack[];
+};
+
+export type VideoImport = {
+  id: string;
+  captureSessionId: string | null;
+  uploadBatchId: string | null;
+  sourceFilename: string;
+  sourceSizeBytes: number;
+  sourceTitle: string | null;
+  subtitleSource: "embedded" | "upload";
+  subtitleTrackIndex: number | null;
+  subtitleLanguage: string | null;
+  subtitleFilename: string | null;
+  status: VideoImportStatus;
+  totalCues: number;
+  processedCues: number;
+  failedCues: number;
+  skippedCues: number;
+  offsetMs: number;
+  burnSubtitle: boolean;
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+  sourceDeletedAt: string | null;
   sessionName: string | null;
 };
 

@@ -1429,6 +1429,25 @@ describe("capture page subtitle extraction", () => {
     await screen.findByText("What happened here?");
     expect(screen.queryByRole("button", { name: /extract from screenshot/i })).not.toBeInTheDocument();
   });
+
+  test("marks a subtitle frame and hides text extraction because the cue is already known", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: {
+        ...inbox1,
+        id: "cap-subtitle-frame",
+        contextText: "I'm Marie.",
+        contextSource: "subtitle",
+        subtitleStartMs: 165_120,
+        subtitleEndMs: 166_120,
+      },
+    } as never);
+    renderCapture("/captures/cap-subtitle-frame");
+
+    expect(await screen.findByText("From subtitle")).toBeInTheDocument();
+    expect(screen.getByText("00:02:45–00:02:46")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /extract from screenshot/i })).not.toBeInTheDocument();
+  });
 });
 
 describe("capture page read aloud", () => {

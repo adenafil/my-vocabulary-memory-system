@@ -1,0 +1,165 @@
+import { FilmStrip } from "@phosphor-icons/react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import type { VideoImport } from "@/types/api";
+import { cancelVideoImport, listVideoImports, retryVideoImport } from "./video-import-api";
+
+const REFRESH_INTERVAL_MS = 5_000;
+const ACTIVE_STATUSES = new Set<VideoImport["status"]>(["queued", "preparing", "processing"]);
+
+export function VideoImportProgress({ captureSessionId }: { captureSessionId?: string }) {
+  const queryClient = useQueryClient();
+  const queryKey = ["video-imports", captureSessionId ?? "all"];
+  const query = useQuery({
+    queryKey,
+    queryFn: () => listVideoImports(captureSessionId ? { captureSessionId } : undefined),
+    refetchInterval: (result) => (result.state.data?.imports ?? []).some((item) => ACTIVE_STATUSES.has(item.status))
+      ? REFRESH_INTERVAL_MS
+      : false,
+  });
+  const [removeFrames, setRemoveFrames] = useState<Record<string, boolean>>({});
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const lastSignature = useRef("");
+
+  const refreshSurrounding = () => {
+    void Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["captures"] }),
+      queryClient.invalidateQueries({ queryKey: ["capture-counts"] }),
+      queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+      queryClient.invalidateQueries({ queryKey: ["session-detail"] }),
+      queryClient.invalidateQueries({ queryKey: ["stats-activity"] }),
+    ]);
+  };
+
+  useEffect(() => {
+    const imports = query.data?.imports ?? [];
+    const signature = imports
+      .map((item) => `${item.id}:${item.status}:${item.processedCues}:${item.failedCues}:${item.sourceDeletedAt ?? ""}`)
+      .join("|");
+    if (lastSignature.current && signature !== lastSignature.current) refreshSurrounding();
+    lastSignature.current = signature;
+    // refreshSurrounding is stable for the lifetime of this component.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query.data]);
+
+  const cancel = async (item: VideoImport) => {
+    setPendingId(item.id);
+    try {
+      await cancelVideoImport(item.id, removeFrames[item.id] === true);
+      await queryClient.invalidateQueries({ queryKey });
+      await queryClient.invalidateQueries({ queryKey: ["video-files"] });
+      refreshSurrounding();
+      toast.success(
+        removeFrames[item.id]
+          ? "Video import canceled. Frames created so far are being removed."
+          : "Video import canceled. Frames already in the Inbox stay there.",
+      );
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "The video import could not be canceled.");
+    } finally {
+      setPendingId(null);
+    }
+  };
+
+  const retry = async (item: VideoImport) => {
+    setPendingId(item.id);
+    try {
+      await retryVideoImport(item.id);
+      await queryClient.invalidateQueries({ queryKey });
+      toast.success("Failed cues are queued again. The worker will retry them.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "The failed cues could not be retried.");
+    } finally {
+      setPendingId(null);
+    }
+  };
+
+  const imports = query.data?.imports ?? [];
+  if (imports.length === 0) return null;
+
+  return <section className="mt-6 rounded-2xl border-2 border-ink bg-card p-4 shadow-hard-sm" aria-label="Video import progress">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-center gap-2"><FilmStrip weight="bold" /><h2 className="font-heading text-sm font-bold">Frames from video</h2></div>
+      <Badge>Worker runs overnight</Badge>
+    </div>
+    <div className="mt-4 grid min-w-0 grid-cols-1 gap-3">
+      {imports.map((item) => {
+        const percent = item.totalCues > 0 ? Math.min(100, Math.round((item.processedCues / item.totalCues) * 100)) : 0;
+        const active = ACTIVE_STATUSES.has(item.status);
+        const retryable = item.failedCues > 0 && !item.sourceDeletedAt && (item.status === "completed" || item.status === "failed");
+        const inInbox = Math.max(0, item.processedCues - item.failedCues - item.skippedCues);
+        return <div key={item.id} className="min-w-0 rounded-xl border-2 border-ink/20 bg-muted/40 p-3">
+          <div className="flex min-w-0 items-baseline justify-between gap-2">
+            <p className="min-w-0 flex-1 truncate font-semibold" title={item.sourceFilename}>{item.sourceTitle || item.sourceFilename}</p>
+            <p className="shrink-0 font-mono text-xs uppercase tracking-wider text-muted-foreground">
+              {item.totalCues > 0 ? `${item.processedCues} / ${item.totalCues}` : statusLabel(item)}
+            </p>
+          </div>
+          <div className="mt-2 h-2 overflow-hidden rounded-full border border-ink bg-input" role="progressbar" aria-valuemin={0} aria-valuemax={Math.max(1, item.totalCues)} aria-valuenow={item.processedCues} aria-label={`${item.sourceFilename} import progress`}>
+            <div className="h-full bg-sticker-lime transition-[width]" style={{ width: `${percent}%` }} />
+          </div>
+          <p className="mt-2 min-w-0 text-xs text-muted-foreground">
+            {item.sessionName ?? "No Session"} · {statusCopy(item, inInbox)}
+          </p>
+          {item.errorMessage && !active && <p className="mt-2 break-words text-xs font-semibold text-destructive">{item.errorMessage}</p>}
+          {active && <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={removeFrames[item.id] === true}
+                onChange={(event) => setRemoveFrames((current) => ({ ...current, [item.id]: event.target.checked }))}
+                className="size-4 accent-current"
+              />
+              Also remove frames created so far
+            </label>
+            <div className="flex shrink-0 gap-2">
+              <Button asChild type="button" variant="ghost" size="sm"><Link to="/inbox">Open Inbox</Link></Button>
+              <Button type="button" variant="ghost" size="sm" disabled={pendingId === item.id} onClick={() => void cancel(item)}>
+                {pendingId === item.id ? "Stopping…" : "Cancel import"}
+              </Button>
+            </div>
+          </div>}
+          {!active && <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="min-w-0 text-xs text-muted-foreground">
+              {item.failedCues > 0
+                ? `${item.failedCues} failed · ${item.sourceDeletedAt ? "source already deleted" : "source kept for retry"}`
+                : `${inInbox} frame${inInbox === 1 ? "" : "s"} in your Inbox`}
+            </p>
+            <div className="flex shrink-0 gap-2">
+              <Button asChild type="button" variant="ghost" size="sm"><Link to="/inbox">Open Inbox</Link></Button>
+              {retryable && <Button type="button" variant="secondary" size="sm" disabled={pendingId === item.id} onClick={() => void retry(item)}>
+                {pendingId === item.id ? "Retrying…" : "Retry failed"}
+              </Button>}
+            </div>
+          </div>}
+        </div>;
+      })}
+    </div>
+  </section>;
+}
+
+function statusLabel(item: VideoImport): string {
+  switch (item.status) {
+    case "queued": return "Queued";
+    case "preparing": return "Preparing";
+    case "processing": return "Processing";
+    case "completed": return "Done";
+    case "failed": return "Failed";
+    case "canceled": return "Stopped";
+  }
+}
+
+function statusCopy(item: VideoImport, inInbox: number): string {
+  switch (item.status) {
+    case "queued": return "Waiting for the worker.";
+    case "preparing": return "Reading subtitles…";
+    case "processing": return "Extracting stills in order. The next run resumes if it stops.";
+    case "completed": return `${inInbox} frame${inInbox === 1 ? "" : "s"} in your Inbox${item.failedCues > 0 ? ` · ${item.failedCues} failed` : ""}.`;
+    case "failed": return "Import failed. Source kept for retry.";
+    case "canceled": return `Stopped. ${inInbox} frame${inInbox === 1 ? "" : "s"} stay in your Inbox.`;
+  }
+}

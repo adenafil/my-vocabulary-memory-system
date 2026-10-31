@@ -392,8 +392,13 @@ export function CapturePage() {
                   Auto-extracted
                 </Badge>
               )}
+              {capture.contextSource === "subtitle" && (
+                <Badge variant="secondary" className="font-mono text-[10px] uppercase tracking-[0.08em]" title="This Context is the subtitle cue burned into the frame.">
+                  From subtitle
+                </Badge>
+              )}
             </div>
-            {capture.kind === "image" && capture.imageUrl && (
+            {capture.kind === "image" && capture.imageUrl && capture.contextSource !== "subtitle" && (
               <Button type="button" variant="secondary" size="sm" onClick={openSubtitleExtraction}>
                 <MagicWand weight="bold" /> Extract from screenshot
               </Button>

@@ -1,0 +1,233 @@
+import { FilmStrip, WarningCircle } from "@phosphor-icons/react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { HelpLabel } from "@/components/ui/field-help";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SessionCombobox } from "@/features/sessions/session-combobox";
+import type { VideoProbe } from "@/types/api";
+import { createVideoImport, inspectVideo, listVideoFiles } from "./video-import-api";
+
+const MAX_WIDTH = 1_920;
+const MAX_HEIGHT = 1_080;
+
+export function VideoImportDialog({ captureSessionId }: { captureSessionId?: string }) {
+  const [open, setOpen] = useState(false);
+  const [filename, setFilename] = useState("");
+  const [subtitleSource, setSubtitleSource] = useState<"embedded" | "upload">("embedded");
+  const [trackIndex, setTrackIndex] = useState<number | null>(null);
+  const [offsetMs, setOffsetMs] = useState("0");
+  const [burnSubtitle, setBurnSubtitle] = useState(true);
+  const [sourceTitle, setSourceTitle] = useState("");
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [srt, setSrt] = useState<File | null>(null);
+  const queryClient = useQueryClient();
+
+  const files = useQuery({
+    queryKey: ["video-files"],
+    queryFn: listVideoFiles,
+    enabled: open,
+    staleTime: 10_000,
+  });
+  const video = useQuery({
+    queryKey: ["video-probe", filename],
+    queryFn: () => inspectVideo(filename),
+    enabled: open && Boolean(filename),
+    staleTime: 60_000,
+  });
+  const probe: VideoProbe | null = video.data?.video ?? null;
+  const selectedFile = files.data?.files.find((file) => file.filename === filename) ?? null;
+  const hdr = probe?.isHdr ?? false;
+  const tooLarge = probe ? probe.width > MAX_WIDTH || probe.height > MAX_HEIGHT : false;
+  const blocked = hdr || tooLarge || selectedFile?.inUse === true;
+  const textTracks = probe?.subtitleTracks.filter((track) => track.textBased) ?? [];
+
+  useEffect(() => {
+    if (!probe) return;
+    const preferred = probe.subtitleTracks.find(
+      (track) => track.textBased && track.language?.toLowerCase().startsWith("en"),
+    ) ?? probe.subtitleTracks.find((track) => track.textBased);
+    setTrackIndex(preferred?.index ?? null);
+  }, [probe]);
+
+  const mutation = useMutation({
+    mutationFn: () => createVideoImport({
+      filename,
+      captureSessionId: captureSessionId ?? sessionId,
+      sourceTitle,
+      subtitleSource,
+      trackIndex: subtitleSource === "embedded" ? trackIndex : null,
+      offsetMs: Number.parseInt(offsetMs || "0", 10) || 0,
+      burnSubtitle,
+      srt: subtitleSource === "upload" ? srt : null,
+    }),
+    onSuccess: async (result) => {
+      await queryClient.invalidateQueries({ queryKey: ["video-imports"] });
+      await queryClient.invalidateQueries({ queryKey: ["video-files"] });
+      setOpen(false);
+      toast.success(
+        result.import.totalCues > 0
+          ? `${result.import.totalCues} cues queued. The worker runs overnight.`
+          : "Frames queued. The worker runs overnight.",
+      );
+    },
+  });
+
+  const reset = () => {
+    mutation.reset();
+    setFilename("");
+    setSubtitleSource("embedded");
+    setTrackIndex(null);
+    setOffsetMs("0");
+    setBurnSubtitle(true);
+    setSourceTitle("");
+    setSessionId(null);
+    setSrt(null);
+  };
+
+  const onOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (!next) reset();
+  };
+
+  const chooseFile = (next: string) => {
+    setFilename(next);
+    setTrackIndex(null);
+    setSrt(null);
+    setSourceTitle(next.replace(/\.[^.]+$/, "").replace(/[._]+/g, " ").replace(/\s+/g, " ").trim());
+    mutation.reset();
+  };
+
+  const canSubmit = Boolean(filename) &&
+    !blocked &&
+    (subtitleSource === "embedded" ? trackIndex !== null : Boolean(srt)) &&
+    !mutation.isPending;
+
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogTrigger asChild><Button variant="secondary" className="w-full sm:w-auto"><FilmStrip weight="bold" /> Import video</Button></DialogTrigger>
+    <DialogContent className="w-[min(720px,calc(100%-2rem))]">
+      <DialogHeader>
+        <DialogTitle>Import a video</DialogTitle>
+        <DialogDescription>
+          Each subtitle cue becomes one still in your Inbox. The video is deleted after a clean run.
+        </DialogDescription>
+      </DialogHeader>
+      <form noValidate className="grid gap-5" onSubmit={(event) => { event.preventDefault(); mutation.mutate(); }}>
+        <div className="space-y-2">
+          <HelpLabel htmlFor="video-file" label="video file" help="Videos waiting in the server's drop folder. Upload the film over SFTP first, then pick it here.">Video file</HelpLabel>
+          <Select value={filename} onValueChange={chooseFile} disabled={files.isPending || (files.data?.files.length ?? 0) === 0}>
+            <SelectTrigger id="video-file" className="h-auto min-h-11 py-2">
+              <SelectValue placeholder={files.isPending ? "Reading the inbox…" : "Choose a video"} />
+            </SelectTrigger>
+            <SelectContent>
+              {(files.data?.files ?? []).map((file) => <SelectItem key={file.filename} value={file.filename} disabled={file.inUse}>
+                {file.filename}{file.inUse ? " · import in progress" : ""}
+              </SelectItem>)}
+            </SelectContent>
+          </Select>
+          {files.isError && <Alert>{files.error.message}</Alert>}
+          {!files.isPending && !files.isError && (files.data?.files.length ?? 0) === 0 && (
+            <p className="text-sm text-muted-foreground">No videos in the drop folder yet. Upload one over SFTP, then reopen this dialog.</p>
+          )}
+          {selectedFile && <p className="text-xs text-muted-foreground">{formatSize(selectedFile.sizeBytes)} · added {formatDate(selectedFile.modifiedAt)}</p>}
+        </div>
+
+        {filename && <div className="rounded-xl border-2 border-ink/20 bg-muted/40 p-3">
+          {video.isPending && <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">Reading the file…</p>}
+          {video.isError && <Alert>{video.error.message}</Alert>}
+          {probe && <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Badge variant="outline">{formatDuration(probe.durationMs)}</Badge>
+            <Badge variant="outline">{probe.width} × {probe.height}</Badge>
+            <Badge variant="outline">{probe.videoCodec}</Badge>
+            <Badge variant={probe.isHdr ? "destructive" : "secondary"}>{probe.isHdr ? "HDR" : "SDR"}</Badge>
+            {probe.hasAudio && <Badge variant="outline">Audio</Badge>}
+          </div>}
+        </div>}
+
+        {hdr && <Alert><WarningCircle weight="bold" className="mr-2 inline" /> HDR video is not supported yet. This file cannot be queued.</Alert>}
+        {tooLarge && <Alert><WarningCircle weight="bold" className="mr-2 inline" /> {probe?.width} × {probe?.height} exceeds the 1080p limit. This file cannot be queued.</Alert>}
+        {selectedFile?.inUse && <Alert>This video already has an import in progress. Pick another file or wait for the worker.</Alert>}
+
+        <fieldset className="grid gap-2" disabled={!probe || blocked}>
+          <legend className="mb-1 text-sm font-bold">Subtitles</legend>
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
+            <input type="radio" name="video-subtitle-source" value="embedded" checked={subtitleSource === "embedded"} onChange={() => setSubtitleSource("embedded")} className="mt-1 size-4 accent-current" />
+            <span><span className="font-bold">Use embedded track</span><span className="mt-0.5 block text-xs text-muted-foreground">English is picked automatically when the file has it.</span></span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
+            <input type="radio" name="video-subtitle-source" value="upload" checked={subtitleSource === "upload"} onChange={() => setSubtitleSource("upload")} className="mt-1 size-4 accent-current" />
+            <span><span className="font-bold">Upload SRT</span><span className="mt-0.5 block text-xs text-muted-foreground">Use this for hardsubbed or textless files, or when you already have a better subtitle.</span></span>
+          </label>
+        </fieldset>
+
+        {probe && subtitleSource === "embedded" && <div className="space-y-2">
+          <HelpLabel htmlFor="video-track" label="subtitle track" help="Text tracks from the file. English is selected first. Image-based tracks such as PGS need an SRT upload instead.">Embedded track</HelpLabel>
+          <Select value={trackIndex === null ? "" : String(trackIndex)} onValueChange={(value) => setTrackIndex(Number(value))}>
+            <SelectTrigger id="video-track"><SelectValue placeholder="No text subtitle track" /></SelectTrigger>
+            <SelectContent>
+              {probe.subtitleTracks.map((track) => <SelectItem key={track.index} value={String(track.index)} disabled={!track.textBased}>
+                #{track.index} · {track.language ?? "unknown"} · {track.codec}{track.title ? ` · ${track.title}` : ""}{track.textBased ? "" : " · image only"}
+              </SelectItem>)}
+            </SelectContent>
+          </Select>
+          {textTracks.length === 0 && <p className="text-sm text-muted-foreground">This file has no text subtitle track. Switch to Upload SRT.</p>}
+        </div>}
+
+        {subtitleSource === "upload" && <div className="space-y-2">
+          <HelpLabel htmlFor="video-srt-file" label="srt file" help="A UTF-8 SubRip file, up to 10 MB. Its timestamps are used against the video.">SRT file</HelpLabel>
+          <Input id="video-srt-file" type="file" accept=".srt,application/x-subrip,text/plain" className="h-auto py-2 file:mr-3 file:rounded-lg file:border-0 file:bg-secondary file:px-3 file:py-1 file:font-heading file:text-sm file:font-bold" onChange={(event) => setSrt(event.target.files?.[0] ?? null)} />
+          {srt && <p className="text-xs text-muted-foreground">{srt.name} · {(srt.size / 1024).toFixed(srt.size < 1024 * 1024 ? 0 : 1)} KB</p>}
+        </div>}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <HelpLabel htmlFor="video-offset" label="sync offset" help="Shift every cue by this many milliseconds. Positive delays the subtitle; negative moves it earlier.">Sync offset (ms)</HelpLabel>
+            <Input id="video-offset" type="number" inputMode="numeric" value={offsetMs} onChange={(event) => setOffsetMs(event.target.value)} />
+          </div>
+          <div className="space-y-2">
+            <HelpLabel htmlFor="video-source-title" label="source title" help="Stored on every frame. Defaults to the filename with punctuation cleaned up.">Source title</HelpLabel>
+            <Input id="video-source-title" value={sourceTitle} onChange={(event) => setSourceTitle(event.target.value)} placeholder="La Boum" />
+          </div>
+        </div>
+
+        <label htmlFor="video-burn-subtitle" className="flex items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
+          <input id="video-burn-subtitle" type="checkbox" checked={burnSubtitle} onChange={(event) => setBurnSubtitle(event.target.checked)} className="mt-1 size-4 accent-current" />
+          <span><span className="font-bold">Burn subtitle into frame</span><span className="mt-0.5 block text-xs text-muted-foreground">Turn this off only for already hardsubbed videos, so the text is not drawn twice.</span></span>
+        </label>
+
+        {!captureSessionId && <div className="space-y-2">
+          <HelpLabel label="session" help="Optional. Leave as No Session to send these frames to the ungrouped Inbox. Choosing a Session keeps the whole film together there.">Session (optional)</HelpLabel>
+          <SessionCombobox value={sessionId} onChange={setSessionId} />
+        </div>}
+
+        {mutation.isError && <Alert>{mutation.error.message}</Alert>}
+        <div className="flex justify-end gap-3">
+          <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button type="submit" disabled={!canSubmit}>{mutation.isPending ? "Queueing…" : "Queue import"}</Button>
+        </div>
+      </form>
+    </DialogContent>
+  </Dialog>;
+}
+
+function formatDuration(milliseconds: number): string {
+  const totalSeconds = Math.max(0, Math.round(milliseconds / 1_000));
+  const hours = Math.floor(totalSeconds / 3_600);
+  const minutes = Math.floor((totalSeconds % 3_600) / 60);
+  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+}
+
+function formatSize(bytes: number): string {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(0)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function formatDate(value: string): string {
+  return new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+}

@@ -1,0 +1,53 @@
+import { api } from "@/lib/api-client";
+import type { VideoFile, VideoImport, VideoProbe } from "@/types/api";
+
+export function listVideoFiles() {
+  return api<{ files: VideoFile[] }>("/api/v1/video-files");
+}
+
+export function inspectVideo(filename: string) {
+  const query = new URLSearchParams({ filename });
+  return api<{ video: VideoProbe }>(`/api/v1/video-files/tracks?${query}`);
+}
+
+export type CreateVideoImportInput = {
+  filename: string;
+  captureSessionId?: string | null;
+  sourceTitle?: string | null;
+  subtitleSource: "embedded" | "upload";
+  trackIndex?: number | null;
+  offsetMs?: number;
+  burnSubtitle?: boolean;
+  srt?: File | null;
+};
+
+export function createVideoImport(input: CreateVideoImportInput) {
+  const body = new FormData();
+  body.set("filename", input.filename);
+  body.set("subtitleSource", input.subtitleSource);
+  if (input.captureSessionId) body.set("captureSessionId", input.captureSessionId);
+  if (input.sourceTitle?.trim()) body.set("sourceTitle", input.sourceTitle.trim());
+  if (input.trackIndex !== undefined && input.trackIndex !== null) body.set("trackIndex", String(input.trackIndex));
+  if (input.offsetMs !== undefined && input.offsetMs !== 0) body.set("offsetMs", String(input.offsetMs));
+  if (input.burnSubtitle !== undefined) body.set("burnSubtitle", String(input.burnSubtitle));
+  if (input.srt) body.set("srt", input.srt);
+  return api<{ import: VideoImport }>("/api/v1/video-imports", { method: "POST", body });
+}
+
+export function listVideoImports(input?: { captureSessionId?: string }) {
+  const query = new URLSearchParams();
+  if (input?.captureSessionId) query.set("captureSessionId", input.captureSessionId);
+  const suffix = query.size > 0 ? `?${query}` : "";
+  return api<{ imports: VideoImport[] }>(`/api/v1/video-imports${suffix}`);
+}
+
+export function cancelVideoImport(id: string, removeFrames = false) {
+  return api<{ import: VideoImport }>(`/api/v1/video-imports/${id}/cancel`, {
+    method: "POST",
+    body: JSON.stringify({ removeFrames }),
+  });
+}
+
+export function retryVideoImport(id: string) {
+  return api<{ import: VideoImport }>(`/api/v1/video-imports/${id}/retry`, { method: "POST" });
+}
