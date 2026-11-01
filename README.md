@@ -460,16 +460,20 @@ uploads only the WebP frames. The server still burns the subtitle overlay, so
 the result is identical to a server-side import. The film itself never leaves
 the phone.
 
-1. Create a personal API key on the API host:
+1. Create a personal API key. In the web app, open the account menu in the top
+   right and choose **Termux API keys**, then **Create key**. The token is shown
+   once; copy it straight away.
+
+   If you cannot open the web app, create the key on the API host instead:
 
    ```sh
    cd apps/api
    bun run api-key:create --username=YOUR_NAME --label="Pixel 7"
    ```
 
-   The token is printed once. It has the `video_import` scope, can only reach
-   the remote import endpoints, and is stored as a SHA-256 hash. Revoke it with
-   `DELETE /api/v1/api-keys/:keyId`.
+   Either way the key has the `video_import` scope, can only reach the remote
+   import endpoints, and is stored as a SHA-256 hash. The same dialog lists your
+   keys and revokes them immediately.
 
 2. Install the tools in Termux and copy the script from the repo:
 

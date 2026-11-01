@@ -43,6 +43,8 @@ try {
   console.log("Token (shown once):");
   console.log(created.token);
   console.log("");
+  console.log("Tip: you can also create and revoke keys in the web app under Account → Termux API keys.");
+  console.log("");
   console.log("On the phone:");
   console.log("  export WORDKEEP_API_BASE=<your API origin, e.g. https://api.wordkeep.my.id>");
   console.log(`  export WORDKEEP_API_KEY=${created.token}`);

@@ -1,4 +1,4 @@
-import { BookOpenText, ChartBar, Eye, Palette, Question, SignOut, Stack, Tray, UserCircle } from "@phosphor-icons/react";
+import { BookOpenText, ChartBar, Eye, Key, Palette, Question, SignOut, Stack, Tray, UserCircle } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
@@ -10,6 +10,7 @@ import { SakuraAtmosphere } from "@/components/brand/sakura-atmosphere";
 import { InstallButton } from "@/features/pwa/install-button";
 import { InstallBanner } from "@/features/pwa/install-banner";
 import { OfflineBanner } from "@/features/pwa/offline-banner";
+import { ApiKeysDialog } from "@/features/api-keys/api-keys-dialog";
 import { ShortcutHelpDialog } from "@/features/shortcuts/shortcut-help-dialog";
 import { useGlobalShortcuts } from "@/features/shortcuts/use-global-shortcuts";
 import { VoicePicker } from "@/features/speech/voice-picker";
@@ -42,6 +43,8 @@ function AppShellFrame({ isMomentRoute }: { isMomentRoute: boolean }) {
   const preferences = useQuery({ queryKey: ["preferences"], queryFn: () => api<UserPreferences>("/api/v1/me/preferences") });
   const [helpOpen, setHelpOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [apiKeysOpen, setApiKeysOpen] = useState(false);
   const openHelp = useCallback(() => setHelpOpen(true), []);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
   useGlobalShortcuts({ helpOpen, onOpenHelp: openHelp, onCloseHelp: closeHelp });
@@ -89,7 +92,7 @@ function AppShellFrame({ isMomentRoute }: { isMomentRoute: boolean }) {
           <Button variant="ghost" size="icon" className="app-action" onClick={() => setAppearanceOpen(true)} aria-label="Appearance" title="Appearance"><Palette weight="bold" /></Button>
           <InstallButton />
           <ReviewCardsMenu />
-          <Popover>
+          <Popover open={accountOpen} onOpenChange={setAccountOpen}>
             <PopoverTrigger asChild>
               <Button variant="ghost" size="icon" className="app-action" aria-label="Account and preferences" title="Account and preferences"><UserCircle weight="bold" /></Button>
             </PopoverTrigger>
@@ -105,6 +108,7 @@ function AppShellFrame({ isMomentRoute }: { isMomentRoute: boolean }) {
                 <p className="mt-2 text-xs leading-snug text-muted-foreground">The page opened when you visit Wordkeep.</p>
               </div>
               <div className="border-t border-border pt-1">
+                <button type="button" onClick={() => { setAccountOpen(false); setApiKeysOpen(true); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><Key weight="bold" aria-hidden className="size-4 shrink-0" />Termux API keys</button>
                 <button type="button" onClick={() => logoutMutation.mutate()} disabled={logoutMutation.isPending} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-60"><SignOut weight="bold" aria-hidden className="size-4 shrink-0" />{logoutMutation.isPending ? "Signing out…" : "Log out"}</button>
               </div>
             </PopoverContent>
@@ -121,5 +125,6 @@ function AppShellFrame({ isMomentRoute }: { isMomentRoute: boolean }) {
     <nav aria-label="Workspace" data-hidden={chromeHidden} data-selection-hidden={captureSelection.active ? "true" : "false"} inert={captureSelection.active ? true : undefined} aria-hidden={captureSelection.active || undefined} className={`${isMomentRoute ? "relative shrink-0 px-3 pt-2 pb-[calc(12px_+_env(safe-area-inset-bottom))]" : "app-bottom-bar fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-30"} md:hidden`}>{bottomNav}</nav>
     <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
     <AppearanceDialog open={appearanceOpen} onOpenChange={setAppearanceOpen} />
+    <ApiKeysDialog open={apiKeysOpen} onOpenChange={setApiKeysOpen} />
   </div>;
 }

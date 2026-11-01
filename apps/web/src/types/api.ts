@@ -546,6 +546,17 @@ export type VideoImport = {
   sessionName: string | null;
 };
 
+export type ApiKey = {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: Array<"video_import">;
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+};
+
 export type ApiErrorPayload = {
   error?: { code?: string; message?: string; requestId?: string };
 };

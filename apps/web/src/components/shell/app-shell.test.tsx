@@ -120,6 +120,20 @@ test("offers every workspace as a start page and saves the chosen one", async ()
   expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
 });
 
+test("opens the Termux API keys dialog from the account popover", async () => {
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  const header = renderShell("/inbox");
+  const user = userEvent.setup();
+
+  await user.click(within(header).getByRole("button", { name: "Account and preferences" }));
+  await user.click(await screen.findByRole("button", { name: "Termux API keys" }));
+
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByRole("heading", { name: "Termux API keys" })).toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "Create key" })).toBeInTheDocument();
+  expect(within(dialog).getByText(/No API keys yet/)).toBeInTheDocument();
+});
+
 test("slides the shell chrome away while reading down and restores it on the way up", async () => {
   const header = renderShell("/inbox");
   const bottomNav = getBottomNav();

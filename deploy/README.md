@@ -490,7 +490,11 @@ API burns the subtitle overlay and stores the result as ordinary captures. The
 `video:import` cron ignores these imports because they are `device_remote`; the
 phone drives them through the remote API.
 
-1. Create a personal API key as the service user:
+1. Create a personal API key. Sign in to the web app, open the account menu in
+   the top right, choose **Termux API keys**, and select **Create key**. Copy the
+   token when it appears; it is shown only once.
+
+   For a headless setup, create the key as the service user instead:
 
    ```sh
    cd /opt/wordkeep/apps/api
@@ -498,9 +502,9 @@ phone drives them through the remote API.
      scripts/create-api-key.ts --username=YOUR_NAME --label="Pixel 7"
    ```
 
-   The token is printed once and stored only as a SHA-256 hash. List keys with
-   `GET /api/v1/api-keys` or revoke one with `DELETE /api/v1/api-keys/:keyId`
-   while signed in to the web app.
+   The token is stored only as a SHA-256 hash. The web dialog lists keys and
+   revokes them immediately; the equivalent API routes are
+   `GET /api/v1/api-keys` and `DELETE /api/v1/api-keys/:keyId`.
 
 2. In Termux, install Node and FFmpeg, then copy
    `apps/api/scripts/termux-video-import.mjs` to the phone:
