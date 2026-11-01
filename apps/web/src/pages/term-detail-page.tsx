@@ -15,6 +15,7 @@ import { listTermReviews } from "@/features/reviews/review-api";
 import { TermEditDialog } from "@/features/terms/term-edit-dialog";
 import { TermMergeDialog } from "@/features/terms/term-merge-dialog";
 import { getTermDetail } from "@/features/terms/term-api";
+import { markdownToPlainText } from "@/lib/markdown";
 import { formatDate } from "@/lib/utils";
 
 export function TermDetailPage() {
@@ -80,7 +81,7 @@ export function TermDetailPage() {
               </div>
               {encounter.surfaceForm && <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2"><p className="min-w-0 break-words text-lg font-black">“{encounter.surfaceForm}”</p><PronounceButton text={encounter.surfaceForm} /></div>}
               <MarkdownText value={encounter.meaningInContext} fallback="No contextual meaning added." className="mt-2 text-sm leading-relaxed" />
-              {encounter.capture.contextText && <MarkdownText value={encounter.capture.contextText} className="mt-3 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" />}
+              {encounter.capture.contextText && <div className="mt-3 flex min-w-0 items-start gap-2"><MarkdownText value={encounter.capture.contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /><PronounceButton text={markdownToPlainText(encounter.capture.contextText)} label="Play context sentence" className="shrink-0" /></div>}
               <p className="mt-3 truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{[encounter.capture.sourceType, encounter.capture.sourceTitle, encounter.capture.sourceDetail].filter(Boolean).join(" · ") || "No source recorded"}</p>
               {encounter.note && <div className="mt-3"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Encounter note</p><MarkdownText value={encounter.note} className="mt-1 text-sm text-muted-foreground" /></div>}
               <Button asChild variant="secondary" size="sm" className="mt-4"><Link to={`/captures/${encounter.capture.id}`}>Open capture <ArrowRight weight="bold" /></Link></Button>

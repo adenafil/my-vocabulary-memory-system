@@ -197,4 +197,21 @@ describe("term detail page", () => {
     expect(speak.mock.calls[1]?.[0]).toMatchObject({ text: "hat-trick", lang: "en-US" });
     expect(router.state.location.pathname).toBe("/terms/term-1");
   });
+
+  test("offers pronunciation of each encounter's context sentence", async () => {
+    const speak = vi.fn();
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; rate = 0; pitch = 0; voice = null; onstart = null; onend = null; onerror = null; constructor(public text: string) {} });
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn(), getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/terms/:termId", Component: TermDetailPage }], { initialEntries: ["/terms/term-1"] });
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+
+    await screen.findByText("Encounters");
+    const contextButtons = screen.getAllByRole("button", { name: "Play context sentence" });
+    expect(contextButtons).toHaveLength(2);
+    await userEvent.click(contextButtons[0]!);
+
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "shelled out for pay-per-view", lang: "en-US" });
+  });
 });
