@@ -456,7 +456,8 @@ setup.
 The SFTP flow keeps a copy of the film on the VPS. When mobile quota or server
 disk makes that unattractive, the Termux client extracts frames on the phone and
 uploads only the WebP frames. The server still burns the subtitle overlay, so
-the result is identical to a server-side import.
+the result is identical to a server-side import. The film itself never leaves
+the phone.
 
 1. Create a personal API key on the API host:
 
@@ -477,23 +478,50 @@ the result is identical to a server-side import.
    scp apps/api/scripts/termux-video-import.mjs phone:/storage/emulated/0/Download/
    ```
 
-3. Point the client at the API and start an import:
+3. Point the client at the API. Set these values once per shell:
 
    ```sh
    export WORDKEEP_API_BASE=https://api.example.com
    export WORDKEEP_API_KEY=wk_...
-   node termux-video-import.mjs import "/storage/emulated/0/Movies/La.boum.1980.mkv" \
-     --session <capture-session-uuid>
    ```
+
+4. Start an import. The simplest form sends the frames to the Inbox:
+
+   ```sh
+   node termux-video-import.mjs import "/storage/emulated/0/Movies/La.boum.1980.mkv"
+   ```
+
+   To place the frames in a Session, add its UUID:
+
+   ```sh
+   node termux-video-import.mjs import "/storage/emulated/0/Movies/La.boum.1980.mkv" \
+     --session 123e4567-e89b-12d3-a456-426614174000
+   ```
+
+   `--session` is optional. Find the UUID in the web app: open **Sessions**,
+   select the session, and copy the last part of the URL
+   (`/sessions/<uuid>`). You can also list sessions with the API using a login
+   cookie, because an API key is limited to the `video_import` scope:
+
+   ```sh
+   curl -s -c cookies.txt \
+     -H 'content-type: application/json' \
+     -d '{"username":"YOUR_NAME","password":"YOUR_PASSWORD"}' \
+     https://api.example.com/api/v1/auth/login
+
+   curl -s -b cookies.txt \
+     'https://api.example.com/api/v1/capture-sessions?limit=20'
+   ```
+
+   The response contains `sessions[].id`. If the UUID does not exist, the API
+   returns `404 CAPTURE_SESSION_NOT_FOUND`.
 
    The script probes the file, picks the English text track (or the first text
    track), extracts the SRT, and creates the import. It then samples one frame
    per cue with the same two-stage seek as the server worker, converts the frame
-   to WebP, and uploads it. `--srt FILE` uses an external subtitle, `--track N`
-   picks a track, `--offset-ms` shifts timing, and `--no-burn` leaves
-   hardsubbed films alone.
+   to WebP, and uploads it.
 
-4. Resume, inspect, or cancel at any time:
+5. Resume, inspect, or cancel at any time:
 
    ```sh
    node termux-video-import.mjs resume "/storage/emulated/0/Movies/La.boum.1980.mkv"
@@ -501,15 +529,54 @@ the result is identical to a server-side import.
    node termux-video-import.mjs cancel "/storage/emulated/0/Movies/La.boum.1980.mkv" --remove-frames
    ```
 
-   Progress is stored under `~/.wordkeep/video-imports`; `resume` retries failed
-   cues, and `--import <id>` works when the state file is gone. The client keeps
-   a Termux wake lock while it runs. The film is never uploaded, so the phone can
-   keep or delete it afterwards.
+   Progress is stored under `~/.wordkeep/video-imports`. `resume` retries failed
+   cues, and `--import <id>` works when the state file is gone. `status` and
+   `cancel` accept `--import <id>` without a video path; `resume` still needs the
+   video path so it can extract frames. The client keeps a Termux wake lock
+   while it runs. The film is never uploaded, so the phone can keep or delete it
+   afterwards.
+
+#### Termux options
+
+| Option | Description |
+| --- | --- |
+| `--session <uuid>` | Put the frames in an existing Session. Omit it to send them to the Inbox. |
+| `--srt <file>` | Use an external SRT instead of an embedded subtitle track. |
+| `--track <index>` | Use a specific subtitle stream. The index is the ffprobe stream index, not the position in the subtitle list. |
+| `--offset-ms <n>` | Shift all cue timings by `n` milliseconds. Negative values make subtitles earlier. |
+| `--no-burn` | Do not burn subtitles onto the frames. Use it for hardsubbed films. |
+| `--title <text>` | Source title stored with the import and shown on the frames. |
+| `--device-name <name>` | Device label stored on the server. Defaults to the hostname. |
+| `--pace-ms <n>` | Pause between frames. Defaults to 250 ms; use `0` for a fast run. |
+| `--fresh` | Start a new import even when a saved import exists for this film. Cancel the old import first if it is still active. |
+| `--no-retry` | With `resume`, leave failed cues alone instead of retrying them. |
+| `--state-dir <dir>` | Where to store resume state. Defaults to `~/.wordkeep/video-imports`. |
+| `--import <id>` | Use an import id when the state file is missing. |
+| `--remove-frames` | With `cancel`, also delete the frames that were already uploaded. |
+| `--api-base <url>` | API origin. Overrides `WORDKEEP_API_BASE`. |
+| `--api-key <token>` | API key. Overrides `WORDKEEP_API_KEY`. |
+
+The create-time options (`--session`, `--srt`, `--track`, `--offset-ms`,
+`--no-burn`, and `--title`) only apply when the script creates a new import.
+`resume` uses the cues and settings already stored on the server.
 
 Remote imports share the inbox limits: SDR only, up to 1080p, text subtitle
 tracks, and 10,000 cues. Each frame is capped at 8 MB, and a 1280px WebP is
 normally a few hundred kilobytes. The server renders the overlay with the
 bundled Roboto font.
+
+If a command fails, check these common messages:
+
+- `No text subtitle track was found` — the film has no text subtitles. Pass
+  `--srt FILE`.
+- `HDR video is not supported yet` — convert the film to SDR first.
+- `exceeds the 1080p limit` — downscale the film to 1080p or lower.
+- `401 UNAUTHORIZED` — the API key is missing, revoked, or expired. Create a new
+  key.
+- `409 VIDEO_IMPORT_ACTIVE` — another import of the same film is still running
+  on this device. Finish or cancel it first.
+- `404 CAPTURE_SESSION_NOT_FOUND` — the `--session` UUID does not exist. Copy it
+  again from the Sessions page.
 
 The capture list defaults to `status=inbox` and `limit=20`, orders results from
 newest to oldest, and returns a `nextCursor` when another page exists. Each list

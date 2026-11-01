@@ -509,19 +509,66 @@ phone drives them through the remote API.
    pkg install nodejs ffmpeg
    export WORDKEEP_API_BASE=https://api.example.com
    export WORDKEEP_API_KEY=wk_...
-   node termux-video-import.mjs import "/storage/emulated/0/Movies/FILM.mkv" \
-     --session <capture-session-uuid>
    ```
 
-   Use `--srt FILE` for an external subtitle, `--track N` for a specific text
-   track, and `--offset-ms` for a sync correction. `resume`, `status`, and
-   `cancel` use the saved state in `~/.wordkeep/video-imports`; `--import <id>`
-   works without it. The client keeps a wake lock while it runs.
+3. Start an import. Without `--session`, the frames go to the Inbox:
 
-3. Watch progress from the phone or the web app. A remote import has the same
+   ```sh
+   node termux-video-import.mjs import "/storage/emulated/0/Movies/FILM.mkv"
+   ```
+
+   To put the frames in a Session, pass its UUID:
+
+   ```sh
+   node termux-video-import.mjs import "/storage/emulated/0/Movies/FILM.mkv" \
+     --session 123e4567-e89b-12d3-a456-426614174000
+   ```
+
+   Find the UUID in the web app: open **Sessions**, select the session, and copy
+   the last part of the URL (`/sessions/<uuid>`). The API key cannot list
+   sessions because it only has the `video_import` scope. For a headless setup,
+   log in with curl and read `sessions[].id`:
+
+   ```sh
+   curl -s -c cookies.txt \
+     -H 'content-type: application/json' \
+     -d '{"username":"YOUR_NAME","password":"YOUR_PASSWORD"}' \
+     https://api.example.com/api/v1/auth/login
+
+   curl -s -b cookies.txt \
+     'https://api.example.com/api/v1/capture-sessions?limit=20'
+   ```
+
+   If the UUID does not exist, the API returns `404 CAPTURE_SESSION_NOT_FOUND`.
+
+   The script probes the file, extracts an English (or first) text subtitle
+   track, and uploads one frame per cue. Use `--srt FILE` for an external
+   subtitle, `--track N` for a specific text track, `--offset-ms` for a sync
+   correction, `--title` for the source title, and `--no-burn` for hardsubbed
+   films. These create-time options are ignored by `resume`, which uses the
+   settings already stored on the server.
+
+4. Resume, inspect, or cancel:
+
+   ```sh
+   node termux-video-import.mjs resume "/storage/emulated/0/Movies/FILM.mkv"
+   node termux-video-import.mjs status "/storage/emulated/0/Movies/FILM.mkv"
+   node termux-video-import.mjs cancel "/storage/emulated/0/Movies/FILM.mkv" --remove-frames
+   ```
+
+   State lives in `~/.wordkeep/video-imports`. `status` and `cancel` accept
+   `--import <id>` without a video path; `resume` still needs the video path.
+   `--fresh` starts a new import when an old one is saved, but an active import
+   of the same film on the same device must be finished or canceled first. See
+   the main README for the full option table and troubleshooting messages.
+
+5. Watch progress from the phone or the web app. A remote import has the same
    limits as an inbox import: SDR, 1080p, text subtitles, 10,000 cues. Frames
    are capped at 8 MB each. Canceling with `--remove-frames` deletes the frames
    already uploaded.
+
+If the phone loses its state file, `--import <id>` works with `status` and
+`cancel`; for `resume`, pass the video path plus `--import <id>`.
 
 Before queueing a full film, probe it and render a small frame sample:
 

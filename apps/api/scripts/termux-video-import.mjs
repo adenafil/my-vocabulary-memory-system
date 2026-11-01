@@ -56,11 +56,11 @@ Usage:
   node termux-video-import.mjs cancel [video] [options]
 
 Options:
-  --import <id>        Import id, when no saved state exists
+  --import <id>        Import id for resume/status/cancel when no state exists
   --api-base <url>     API origin (env WORDKEEP_API_BASE)
   --api-key <token>    API key (env WORDKEEP_API_KEY)
   --device-name <name> Label stored on the server (default: hostname)
-  --session <uuid>     Put the frames in an existing Session
+  --session <uuid>     Put frames in a Session (default: Inbox)
   --title <text>       Source title shown on the frames
   --srt <file>         Use an external SRT instead of an embedded track
   --track <index>      Subtitle stream index to extract
@@ -69,9 +69,13 @@ Options:
   --pace-ms <n>        Pause between frames (default: 250)
   --state-dir <dir>    Where resume state is stored
   --fresh              Start a new import even if one is saved
-  --no-retry           Do not retry failed cues automatically
+  --no-retry           With resume: leave failed cues alone
   --remove-frames      With cancel: also delete the frames already uploaded
   -h, --help           Show this help
+
+Create-time options (--session, --srt, --track, --offset-ms, --no-burn, and
+--title) apply only when a new import is created. resume uses the settings
+already stored on the server.
 
 Environment:
   WORDKEEP_API_BASE, WORDKEEP_API_KEY, WORDKEEP_DEVICE_NAME, WORDKEEP_STATE_DIR

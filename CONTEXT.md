@@ -76,6 +76,13 @@ deletes the source video only after a run with no failed cues. Canceling stops
 future cues; the owner may either keep the Frames already created or remove
 them. The import never creates Terms, meanings, or encounters.
 
+A remote Video import follows the same cue and Frame rules, but the film stays
+on the owner's phone. The owner's Termux client extracts each frame and uploads
+it; the API burns the subtitle and stores the frame. A remote import is owned by
+the API key that created it, is driven only by that client, and is ignored by
+the server worker and its source-cleanup queries. Its source filename is not a
+file in the server drop folder.
+
 ## Context
 
 Context is the sentence, dialogue, source, or note that explains how a Term is
