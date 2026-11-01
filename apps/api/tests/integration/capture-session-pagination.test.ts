@@ -23,7 +23,7 @@ async function walkSessionIds(
     ids.push(...sessions.filter(session => owned.has(session.id)).map(session => session.id));
     if (!hasMore) break;
     const last = sessions.at(-1)!;
-    cursor = decodeSessionListCursor(encodeSessionListCursor({ updatedAt: last.updatedAt, id: last.id }));
+    cursor = decodeSessionListCursor(encodeSessionListCursor({ pinnedAt: last.pinnedAt, updatedAt: last.updatedAt, id: last.id }));
   }
   return ids;
 }
@@ -64,6 +64,17 @@ integrationTest("paginates sessions without duplicates or skips across milliseco
     for (const [index, id] of ids.entries()) {
       await db.execute(sql`UPDATE "capture_sessions" SET "updated_at" = ${timestamps[index]!}::timestamptz WHERE "id" = ${id}`);
     }
+    // Pinned sessions sort before the unpinned tail. Two pinned rows share a
+    // millisecond but carry different microseconds, so every pinned page
+    // boundary exercises the truncated pinned-at cursor plus the id tiebreak.
+    const pinnedTimestamps = [
+      "2099-01-01 00:00:12.000123+00",
+      "2099-01-01 00:00:12.000456+00",
+      "2099-01-01 00:00:11.000789+00",
+    ];
+    for (const [index, pinnedTimestamp] of pinnedTimestamps.entries()) {
+      await db.execute(sql`UPDATE "capture_sessions" SET "pinned_at" = ${pinnedTimestamp}::timestamptz WHERE "id" = ${ids[index]!}`);
+    }
     await db.insert(schema.captures).values([
       {
         id: captureIds[0]!, status: "inbox" as const,
@@ -79,9 +90,18 @@ integrationTest("paginates sessions without duplicates or skips across milliseco
       },
     ]);
 
-    const raw = await db.select({ id: schema.captureSessions.id, updatedAt: schema.captureSessions.updatedAt }).from(schema.captureSessions).where(inArray(schema.captureSessions.id, ids));
+    const raw = await db.select({ id: schema.captureSessions.id, pinnedAt: schema.captureSessions.pinnedAt, updatedAt: schema.captureSessions.updatedAt }).from(schema.captureSessions).where(inArray(schema.captureSessions.id, ids));
     const expected = raw
-      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || (a.id === b.id ? 0 : a.id < b.id ? 1 : -1))
+      .sort((a, b) => {
+        const aPinned = a.pinnedAt?.getTime() ?? null;
+        const bPinned = b.pinnedAt?.getTime() ?? null;
+        if (aPinned !== bPinned) {
+          if (aPinned === null) return 1;
+          if (bPinned === null) return -1;
+          return bPinned - aPinned;
+        }
+        return b.updatedAt.getTime() - a.updatedAt.getTime() || (a.id === b.id ? 0 : a.id < b.id ? 1 : -1);
+      })
       .map(row => row.id);
     expect(expected).toHaveLength(ids.length);
     const owned = new Set(ids);
@@ -100,6 +120,13 @@ integrationTest("paginates sessions without duplicates or skips across milliseco
     expect(withCaptures?.inboxCount).toBe(1);
     expect(withCaptures?.curatedCount).toBe(1);
     expect(withCaptures?.inProgressCount).toBe(0);
+
+    // Pinning only touches `pinned_at`; a daily book must not look edited.
+    const beforePin = raw.find(row => row.id === ids[8]!)!;
+    const pinned = await repository.setPinned(ids[8]!, new Date());
+    expect(pinned?.updatedAt.getTime()).toBe(beforePin.updatedAt.getTime());
+    const unpinned = await repository.setPinned(ids[8]!, null);
+    expect(unpinned?.updatedAt.getTime()).toBe(beforePin.updatedAt.getTime());
   } finally {
     await db.delete(schema.captures).where(inArray(schema.captures.id, captureIds));
     await db.delete(schema.captureSessions).where(inArray(schema.captureSessions.id, ids));
@@ -159,6 +186,11 @@ integrationTest("searches sessions by relevance and keeps LIKE wildcards literal
     const byName = await repository.search(`shameless ${marker}`, 10);
     expect(byName.map(session => session.id)).toEqual([ids.exact, ids.prefix, ids.source]);
     expect(byName[0]?.captureCount).toBe(1);
+    expect(byName[0]?.inboxCount).toBe(1);
+    expect(byName[0]?.inProgressCount).toBe(0);
+    expect(byName[0]?.curatedCount).toBe(0);
+    expect(byName[0]?.archivedCount).toBe(0);
+    expect(byName[0]?.pinnedAt).toBeNull();
 
     const percent = await repository.search(`100% notes ${marker}`, 10);
     expect(percent.map(session => session.id)).toEqual([ids.percent]);

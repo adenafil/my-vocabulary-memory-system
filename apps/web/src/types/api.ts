@@ -458,6 +458,7 @@ export type CaptureSession = {
   sourceDetail: string | null;
   sourceUrl: string | null;
   encounteredAt: string | null;
+  pinnedAt: string | null;
   createdAt: string;
   updatedAt: string;
   captureCount?: number;

@@ -361,6 +361,7 @@ Ruled seams, not boxes, separate things: page statements and sections close with
 - **Border:** 2px ink on every card; rejected/empty wells use 2px dashed ink on a muted wash.
 - **Internal Padding:** 20px standard, 24px tone cards, 28px top on stat cards to clear the pinned sticker.
 - **Signature pattern:** the pinned sticker — a capsule label absolutely positioned at −14px over the card's top edge, left or right — names every stat card, session card, login card, and error card.
+- **Session pin:** a 36px ivory icon button sits beside the edit control in the card's top-right cluster. The pin fills when active, and the leading stack icon becomes a filled pushpin, so a pinned Session is recognizable without opening it. Pinning changes order only, never the card's timestamp. The Sessions page search field sits under the page description, and the Session picker labels its pinned-first list “Pinned & recent.”
 - **Editorial session sheet:** in Editorial, Session cards become paper sheets rather than tone-filled stickers. A 3px tone spine sits on the leading edge, a mono `01/02` index and an outline icon open the card, the capture count moves inline as 9px mono metadata, and the title is a 1.9–2.5rem Newsreader line. The tone sticker is hidden; the footer becomes a hairline rule over 10px mono status counts. Activity tiles follow the same grammar: paper with a 3px tone rule on the top edge and a serif numeral.
 
 ### Inputs / Fields

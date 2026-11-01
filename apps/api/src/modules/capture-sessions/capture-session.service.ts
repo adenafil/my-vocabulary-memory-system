@@ -16,7 +16,7 @@ export class CaptureSessionService {
     const decoded = input.cursor ? decodeSessionListCursor(input.cursor) : undefined;
     const { sessions, hasMore } = await this.repository.list({ limit: input.limit, ...(decoded ? { cursor: decoded } : {}) });
     const last = sessions.at(-1);
-    return { sessions, nextCursor: hasMore && last ? encodeSessionListCursor({ updatedAt: last.updatedAt, id: last.id }) : null };
+    return { sessions, nextCursor: hasMore && last ? encodeSessionListCursor({ pinnedAt: last.pinnedAt, updatedAt: last.updatedAt, id: last.id }) : null };
   }
   async get(id: string) {
     const session = await this.repository.findById(id);
@@ -25,6 +25,11 @@ export class CaptureSessionService {
   }
   async update(id: string, input: Partial<CaptureSessionInput>) {
     const session = await this.repository.update(id, input);
+    if (!session) throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);
+    return session;
+  }
+  async setPinned(id: string, pinned: boolean) {
+    const session = await this.repository.setPinned(id, pinned ? new Date() : null);
     if (!session) throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);
     return session;
   }

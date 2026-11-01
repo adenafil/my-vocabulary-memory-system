@@ -185,7 +185,9 @@ Session adalah pengelompokan opsional untuk capture yang berasal dari satu
 kegiatan atau sumber, misalnya satu episode, chapter, artikel, game, atau
 percakapan. Session berbeda dari authentication session dan tidak menggantikan
 Inbox. Metadata sumber pada Session bersifat opsional dan dapat diwarisi oleh
-capture di dalamnya.
+capture di dalamnya. Session dapat di-pin agar tetap berada di atas daftar
+tanpa mengubah `updated_at`-nya, dan daftar Session dapat dicari berdasarkan
+nama atau metadata sumber.
 
 ### Inbox
 

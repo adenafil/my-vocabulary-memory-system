@@ -23,6 +23,7 @@ const sessionsStub = {
         sourceDetail: null,
         sourceUrl: null,
         encounteredAt: null,
+        pinnedAt: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       }

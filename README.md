@@ -162,10 +162,11 @@ The API currently exposes health, authentication, and capture endpoints:
 - `DELETE /api/v1/captures/:captureId`
 - `POST /api/v1/captures/bulk-delete`
 - `PATCH /api/v1/captures/session`
-- `GET /api/v1/capture-sessions`
+- `GET /api/v1/capture-sessions` with an optional `query` search and pinned-first ordering
 - `POST /api/v1/capture-sessions`
 - `GET /api/v1/capture-sessions/:sessionId`
 - `PATCH /api/v1/capture-sessions/:sessionId`
+- `PATCH /api/v1/capture-sessions/:sessionId/pin` with `{ "pinned": true|false }`
 - `DELETE /api/v1/capture-sessions/:sessionId`
 - `GET /api/v1/capture-sessions/:sessionId/captures`
 - `POST /api/v1/capture-upload-batches`
@@ -577,7 +578,10 @@ session and keeps a saved
 review out of the random pool for 72 hours; the empty state explains when a
 recent-review override is available. You can use **Sessions** to group one
 source or **Inbox** to work across every Session, and select either as the
-default landing page. Term names inside a capture link to their timeline, and the Stats
+default landing page. Pin a Session to keep a daily book or long-running
+source above newer Sessions without touching its updated time, and search the
+Sessions page or picker by name and source metadata. Term names inside a
+capture link to their timeline, and the Stats
 page reports learned terms, slipping terms, review health, and a quiet activity
 record with 7-day, 30-day, and 12-month presets, a calendar year picker, and a
 custom multi-year range (captures, curation, new terms, encounters, and

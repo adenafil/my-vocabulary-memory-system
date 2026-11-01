@@ -1,19 +1,21 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { transferableAbortController } from "node:util";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { SessionsPage } from "./sessions-page";
-import { listSessions, updateSession } from "@/features/sessions/session-api";
+import { listSessions, setSessionPinned, updateSession } from "@/features/sessions/session-api";
 
 vi.mock("@/features/sessions/session-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/sessions/session-api")>();
-  return { ...actual, listSessions: vi.fn(), updateSession: vi.fn() };
+  return { ...actual, listSessions: vi.fn(), setSessionPinned: vi.fn(), updateSession: vi.fn() };
 });
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
 const mockedList = vi.mocked(listSessions);
+const mockedSetPinned = vi.mocked(setSessionPinned);
 
 const session = {
   id: "session-1",
@@ -23,6 +25,7 @@ const session = {
   sourceDetail: "S01E02",
   sourceUrl: null,
   encounteredAt: null,
+  pinnedAt: null,
   createdAt: "2026-09-19T12:00:00.000Z",
   updatedAt: "2026-09-19T12:00:00.000Z",
   captureCount: 2,
@@ -62,6 +65,73 @@ describe("sessions page edit", () => {
     expect(await screen.findByText(/Fix the name or source details/)).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/sessions");
     expect(vi.mocked(updateSession)).not.toHaveBeenCalled();
+  });
+});
+
+describe("sessions page pin", () => {
+  test("pins a card from the list", async () => {
+    mockedList.mockResolvedValue({ sessions: [session], nextCursor: null } as never);
+    mockedSetPinned.mockResolvedValue({ session: { ...session, pinnedAt: "2026-09-20T12:00:00.000Z" } } as never);
+    const user = userEvent.setup();
+    renderSessions();
+
+    await screen.findByText("Shameless night");
+    await user.click(screen.getByRole("button", { name: "Pin Shameless night" }));
+
+    await waitFor(() => expect(mockedSetPinned).toHaveBeenCalledWith("session-1", true));
+  });
+
+  test("shows a pinned card as pressed and unpins it", async () => {
+    const pinned = { ...session, pinnedAt: "2026-09-20T12:00:00.000Z" };
+    mockedList.mockResolvedValue({ sessions: [pinned], nextCursor: null } as never);
+    mockedSetPinned.mockResolvedValue({ session: { ...pinned, pinnedAt: null } } as never);
+    const user = userEvent.setup();
+    renderSessions();
+
+    const unpin = await screen.findByRole("button", { name: "Unpin Shameless night" });
+    expect(unpin).toHaveAttribute("aria-pressed", "true");
+    await user.click(unpin);
+
+    await waitFor(() => expect(mockedSetPinned).toHaveBeenCalledWith("session-1", false));
+  });
+});
+
+describe("sessions page search", () => {
+  test("waits for two characters before searching", async () => {
+    vi.stubGlobal("AbortController", transferableAbortController().constructor);
+    mockedList.mockResolvedValue({ sessions: [session], nextCursor: null } as never);
+    const user = userEvent.setup();
+    const router = renderSessions();
+
+    await screen.findByText("Shameless night");
+    await user.type(screen.getByLabelText("Search sessions"), "q");
+
+    expect(screen.getByText("Type one more character to search.")).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.search).toBe("?q=q"));
+    expect(mockedList).not.toHaveBeenCalledWith(expect.objectContaining({ query: "q" }));
+    expect(screen.queryByText("Search results")).not.toBeInTheDocument();
+  });
+
+  test("searches sessions and clears the query", async () => {
+    // jsdom ships its own AbortController while Request comes from Node, so
+    // React Router's URL navigation rejects the jsdom signal. Use Node's
+    // transferable implementation so the debounced navigation settles.
+    vi.stubGlobal("AbortController", transferableAbortController().constructor);
+    mockedList.mockImplementation(async (input = {}) => input.query
+      ? { sessions: [secondSession], nextCursor: null } as never
+      : { sessions: [session], nextCursor: null } as never);
+    const user = userEvent.setup();
+    renderSessions();
+
+    await screen.findByText("Shameless night");
+    await user.type(screen.getByLabelText("Search sessions"), "quiet");
+
+    expect(await screen.findByText("Search results")).toBeInTheDocument();
+    expect(await screen.findByText("Quiet pages")).toBeInTheDocument();
+    expect(mockedList).toHaveBeenCalledWith(expect.objectContaining({ query: "quiet", limit: 50 }));
+
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(await screen.findByText("Shameless night")).toBeInTheDocument();
   });
 });
 

@@ -1,4 +1,4 @@
-import { CaretDown, Check, MagnifyingGlass, SpinnerGap } from "@phosphor-icons/react";
+import { CaretDown, Check, MagnifyingGlass, PushPin, SpinnerGap } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,7 @@ type SessionOption = {
   id: string | null;
   label: string;
   meta: string;
+  pinned: boolean;
 };
 
 function sessionLabel(session: CaptureSession) {
@@ -94,19 +95,21 @@ export function SessionCombobox({ value, valueLabel, onChange, disabled = false 
       id: value,
       label: currentSession ? sessionLabel(currentSession) : valueLabel || "Current session",
       meta: currentSession ? sessionMeta(currentSession) || "Current session" : "Current session",
+      pinned: Boolean(currentSession?.pinnedAt),
     });
   }
 
   const seen = new Set<string | null>();
   const options: SessionOption[] = [
-    { id: null, label: "No Session", meta: "Detach from any session" },
+    { id: null, label: "No Session", meta: "Detach from any session", pinned: false },
     ...pinnedOptions,
-    ...sourceSessions.map(session => ({ id: session.id, label: sessionLabel(session), meta: sessionMeta(session) })),
+    ...sourceSessions.map(session => ({ id: session.id, label: sessionLabel(session), meta: sessionMeta(session), pinned: Boolean(session.pinnedAt) })),
   ].filter(option => {
     if (seen.has(option.id)) return false;
     seen.add(option.id);
     return true;
   });
+  const hasPinned = options.some(option => option.pinned);
 
   useEffect(() => {
     setActiveIndex(current => current >= options.length ? -1 : current);
@@ -187,7 +190,7 @@ export function SessionCombobox({ value, valueLabel, onChange, disabled = false 
         </div>
       </div>
       <div className="px-3 pb-1 pt-2 font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
-        {canSearch ? "Search results" : "Recent sessions"}
+        {canSearch ? "Search results" : hasPinned ? "Pinned & recent" : "Recent sessions"}
       </div>
       <div id={listId} role="listbox" aria-label="Sessions" className="max-h-64 min-h-0 flex-1 overflow-y-auto overscroll-contain p-1 pt-0">
         {options.map((option, index) => <button
@@ -208,6 +211,7 @@ export function SessionCombobox({ value, valueLabel, onChange, disabled = false 
             {option.meta && <span className="mt-0.5 block truncate font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">{option.meta}</span>}
           </span>
           {option.id === value && <Check weight="bold" className="shrink-0" />}
+          {option.pinned && <span role="img" aria-label="Pinned" title="Pinned" className="shrink-0 text-muted-foreground"><PushPin weight="fill" /></span>}
         </button>)}
       </div>
       {sourcePending && <div role="status" className="flex items-center gap-2 border-t-2 border-ink px-3 py-2 text-xs text-muted-foreground"><SpinnerGap className="animate-spin" /> {canSearch ? "Searching sessions…" : "Loading sessions…"}</div>}

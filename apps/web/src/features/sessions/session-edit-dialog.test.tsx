@@ -26,6 +26,7 @@ const session: CaptureSession = {
   sourceDetail: "S01E02",
   sourceUrl: null,
   encounteredAt: "2026-09-19T12:00:00.000Z",
+  pinnedAt: null,
   createdAt: "2026-09-19T12:00:00.000Z",
   updatedAt: "2026-09-19T12:00:00.000Z",
 };

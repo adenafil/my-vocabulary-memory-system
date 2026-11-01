@@ -14,13 +14,31 @@ import { testConfig } from "../helpers/test-config";
 
 class FakeSessions implements CaptureSessionRepository {
   sessions = new Map<string, CaptureSessionRecord>(); batches = new Map<string, { id: string; captureSessionId: string | null; expectedCount: number }>();
-  async create(input: CaptureSessionInput & { id: string }) { const now = new Date(); const value = { ...input, createdAt: now, updatedAt: now }; this.sessions.set(input.id, value); return value; }
+  async create(input: CaptureSessionInput & { id: string }) { const now = new Date(); const value = { ...input, pinnedAt: null, createdAt: now, updatedAt: now }; this.sessions.set(input.id, value); return value; }
   async list(input: { limit: number; cursor?: SessionListCursor }) {
     const rows = [...this.sessions.values()]
       .map(session => ({ ...session, captureCount: 0, inboxCount: 0, inProgressCount: 0, curatedCount: 0, archivedCount: 0 }))
-      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || (a.id === b.id ? 0 : a.id < b.id ? 1 : -1));
+      .sort((a, b) => {
+        const aPinned = a.pinnedAt?.getTime() ?? null;
+        const bPinned = b.pinnedAt?.getTime() ?? null;
+        if (aPinned !== bPinned) {
+          if (aPinned === null) return 1;
+          if (bPinned === null) return -1;
+          return bPinned - aPinned;
+        }
+        return b.updatedAt.getTime() - a.updatedAt.getTime() || (a.id === b.id ? 0 : a.id < b.id ? 1 : -1);
+      });
     const afterCursor = input.cursor
-      ? rows.filter(row => row.updatedAt.getTime() < input.cursor!.updatedAt.getTime() || (row.updatedAt.getTime() === input.cursor!.updatedAt.getTime() && row.id < input.cursor!.id))
+      ? rows.filter(row => {
+        const rowPinned = row.pinnedAt?.getTime() ?? null;
+        const cursorPinned = input.cursor!.pinnedAt?.getTime() ?? null;
+        if (rowPinned !== cursorPinned) {
+          if (cursorPinned === null) return false;
+          if (rowPinned === null) return true;
+          return rowPinned < cursorPinned;
+        }
+        return row.updatedAt.getTime() < input.cursor!.updatedAt.getTime() || (row.updatedAt.getTime() === input.cursor!.updatedAt.getTime() && row.id < input.cursor!.id);
+      })
       : rows;
     return { sessions: afterCursor.slice(0, input.limit), hasMore: afterCursor.length > input.limit };
   }
@@ -29,12 +47,13 @@ class FakeSessions implements CaptureSessionRepository {
     return [...this.sessions.values()]
       .filter(session => [session.name, session.sourceTitle, session.sourceType, session.sourceDetail]
         .some(value => value?.toLocaleLowerCase("en-US").includes(normalized)))
-      .map(session => ({ ...session, captureCount: 0 }))
+      .map(session => ({ ...session, captureCount: 0, inboxCount: 0, inProgressCount: 0, curatedCount: 0, archivedCount: 0 }))
       .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || (a.id === b.id ? 0 : a.id < b.id ? 1 : -1))
       .slice(0, limit);
   }
   async findById(id: string) { return this.sessions.get(id) ?? null; }
   async update(id: string, input: Partial<CaptureSessionInput>) { const current = this.sessions.get(id); if (!current) return null; const value = { ...current, ...input, updatedAt: new Date() }; this.sessions.set(id, value); return value; }
+  async setPinned(id: string, pinnedAt: Date | null) { const current = this.sessions.get(id); if (!current) return null; const value = { ...current, pinnedAt }; this.sessions.set(id, value); return value; }
   async createUploadBatch(input: { id: string; captureSessionId: string | null; expectedCount: number }) { this.batches.set(input.id, input); }
   async findUploadBatch(id: string) { return this.batches.get(id) ?? null; }
   async delete(id: string) { return this.sessions.delete(id) ? [] : null; }
@@ -93,6 +112,36 @@ describe("Capture Session API", () => {
     const secondBody = await second.json() as { sessions: Array<{ id: string }>; nextCursor: string | null };
     expect(secondBody.sessions.map(session => session.id)).toEqual([created[0]!.id]);
     expect(secondBody.nextCursor).toBeNull();
+  });
+  test("pins a session above newer updates and unpins it", async () => {
+    const create = async (name: string) => {
+      const response = await app.request("/api/v1/capture-sessions", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ name }) });
+      return (await response.json() as { session: { id: string } }).session;
+    };
+    const book = await create("Daily book");
+    const fresh = await create("Fresh session");
+    const base = Date.now();
+    sessions.sessions.set(book.id, { ...sessions.sessions.get(book.id)!, updatedAt: new Date(base) });
+    sessions.sessions.set(fresh.id, { ...sessions.sessions.get(fresh.id)!, updatedAt: new Date(base + 1_000) });
+
+    const pin = await app.request(`/api/v1/capture-sessions/${book.id}/pin`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ pinned: true }) });
+    expect(pin.status).toBe(200);
+    expect((await pin.json() as { session: { pinnedAt: string | null } }).session.pinnedAt).not.toBeNull();
+
+    const pinnedList = await app.request("/api/v1/capture-sessions?limit=10", { headers: { cookie } });
+    expect((await pinnedList.json() as { sessions: Array<{ id: string }> }).sessions.map(session => session.id)).toEqual([book.id, fresh.id]);
+
+    const unpin = await app.request(`/api/v1/capture-sessions/${book.id}/pin`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ pinned: false }) });
+    expect(unpin.status).toBe(200);
+    const unpinnedList = await app.request("/api/v1/capture-sessions?limit=10", { headers: { cookie } });
+    expect((await unpinnedList.json() as { sessions: Array<{ id: string }> }).sessions.map(session => session.id)).toEqual([fresh.id, book.id]);
+  });
+  test("rejects invalid pin payloads and missing sessions", async () => {
+    const missing = await app.request(`/api/v1/capture-sessions/${crypto.randomUUID()}/pin`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ pinned: true }) });
+    expect(missing.status).toBe(404);
+
+    const invalid = await app.request("/api/v1/capture-sessions/not-a-uuid/pin", { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ pinned: "yes" }) });
+    expect(invalid.status).toBe(400);
   });
   test("searches sessions by name and source metadata without paging", async () => {
     const create = async (body: Record<string, string>) => {

@@ -11,6 +11,7 @@ export const captureSessionInputSchema = z.strictObject({
   encounteredAt: z.iso.datetime({ offset: true }).nullable().optional(),
 });
 export const captureSessionIdSchema = z.strictObject({ sessionId: z.uuid() });
+export const captureSessionPinSchema = z.strictObject({ pinned: z.boolean() });
 export const captureSessionListSchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(50).default(20),
   cursor: z.string().min(1).optional(),

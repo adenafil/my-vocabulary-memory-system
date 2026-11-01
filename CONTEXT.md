@@ -41,6 +41,13 @@ A Session's source metadata is optional. A Capture inherits any source field
 that doesn't have a Capture-specific value. Detaching a Capture materializes
 its effective source metadata before removing the association.
 
+A Session can be pinned. Pinned Sessions sort before every unpinned Session,
+most recently pinned first, then by their normal update order. Pinning or
+unpinning changes only `pinned_at`; it never changes `updated_at`, so a daily
+book that gains a page each day keeps its place without being marked as
+recently edited. The Sessions page and the Session picker can search names and
+source metadata, and search results report each Session's full status counts.
+
 ## Inbox
 
 The Inbox is a cross-Session workflow view of Captures by curation status. It

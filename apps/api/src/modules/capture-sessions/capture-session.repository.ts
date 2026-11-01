@@ -17,7 +17,7 @@ export type CaptureSessionRecord = typeof captureSessions.$inferSelect;
 
 export type CaptureSessionListItem = CaptureSessionRecord & { captureCount: number; inboxCount: number; inProgressCount: number; curatedCount: number; archivedCount: number };
 
-export type CaptureSessionSearchItem = CaptureSessionRecord & { captureCount: number };
+export type CaptureSessionSearchItem = CaptureSessionRecord & { captureCount: number; inboxCount: number; inProgressCount: number; curatedCount: number; archivedCount: number };
 
 export type CaptureSessionListInput = { limit: number; cursor?: SessionListCursor };
 
@@ -27,6 +27,7 @@ export interface CaptureSessionRepository {
   search(query: string, limit: number): Promise<CaptureSessionSearchItem[]>;
   findById(id: string): Promise<CaptureSessionRecord | null>;
   update(id: string, input: Partial<CaptureSessionInput>): Promise<CaptureSessionRecord | null>;
+  setPinned(id: string, pinnedAt: Date | null): Promise<CaptureSessionRecord | null>;
   createUploadBatch(input: { id: string; captureSessionId: string | null; expectedCount: number }): Promise<void>;
   findUploadBatch(id: string): Promise<{ id: string; captureSessionId: string | null; expectedCount: number } | null>;
   delete(id: string, disposition: "detach" | "delete"): Promise<Array<{ jobId: string; objectKey: string }> | null>;
@@ -40,6 +41,7 @@ const sessionSelection = {
   sourceDetail: captureSessions.sourceDetail,
   sourceUrl: captureSessions.sourceUrl,
   encounteredAt: captureSessions.encounteredAt,
+  pinnedAt: captureSessions.pinnedAt,
   createdAt: captureSessions.createdAt,
   updatedAt: captureSessions.updatedAt,
 };
@@ -59,13 +61,23 @@ export class DrizzleCaptureSessionRepository implements CaptureSessionRepository
     // Truncate both sides so cursor comparisons use the exact values the
     // carried cursor has; otherwise pages overlap or skip rows. The id keeps
     // same-millisecond sessions from interleaving across page boundaries.
+    // Pinned sessions sort first, and a null `pinned_at` means "not pinned",
+    // so the unpinned tail uses the same updated-at cursor as before.
+    const pinnedAtMs = sql<Date | null>`date_trunc('milliseconds', ${captureSessions.pinnedAt})`;
     const updatedAtMs = sql<Date>`date_trunc('milliseconds', ${captureSessions.updatedAt})`;
-    const cursorCondition = cursor
-      ? or(
+    const cursorCondition = (() => {
+      if (!cursor) return undefined;
+      const afterUpdated = or(
         sql`${updatedAtMs} < ${cursor.updatedAt}`,
         and(sql`${updatedAtMs} = ${cursor.updatedAt}`, lt(captureSessions.id, cursor.id)),
-      )
-      : undefined;
+      );
+      if (!cursor.pinnedAt) return and(sql`${pinnedAtMs} is null`, afterUpdated);
+      return or(
+        sql`${pinnedAtMs} is null`,
+        sql`${pinnedAtMs} < ${cursor.pinnedAt}`,
+        and(sql`${pinnedAtMs} = ${cursor.pinnedAt}`, afterUpdated),
+      );
+    })();
     const rows = await this.db.select({
       ...sessionSelection,
       captureCount: sql<number>`count(${captures.id})::int`,
@@ -73,7 +85,7 @@ export class DrizzleCaptureSessionRepository implements CaptureSessionRepository
       inProgressCount: sql<number>`count(${captures.id}) filter (where ${captures.status} = 'in_progress')::int`,
       curatedCount: sql<number>`count(${captures.id}) filter (where ${captures.status} = 'curated')::int`,
       archivedCount: sql<number>`count(${captures.id}) filter (where ${captures.status} = 'archived')::int`,
-    }).from(captureSessions).leftJoin(captures, eq(captures.captureSessionId, captureSessions.id)).where(cursorCondition).groupBy(captureSessions.id).orderBy(desc(updatedAtMs), desc(captureSessions.id)).limit(limit + 1);
+    }).from(captureSessions).leftJoin(captures, eq(captures.captureSessionId, captureSessions.id)).where(cursorCondition).groupBy(captureSessions.id).orderBy(sql`${pinnedAtMs} desc nulls last`, desc(updatedAtMs), desc(captureSessions.id)).limit(limit + 1);
     const hasMore = rows.length > limit;
     return { sessions: hasMore ? rows.slice(0, limit) : rows, hasMore };
   }
@@ -93,6 +105,10 @@ export class DrizzleCaptureSessionRepository implements CaptureSessionRepository
       .select({
         ...sessionSelection,
         captureCount: sql<number>`count(${captures.id})::int`,
+        inboxCount: sql<number>`count(${captures.id}) filter (where ${captures.status} = 'inbox')::int`,
+        inProgressCount: sql<number>`count(${captures.id}) filter (where ${captures.status} = 'in_progress')::int`,
+        curatedCount: sql<number>`count(${captures.id}) filter (where ${captures.status} = 'curated')::int`,
+        archivedCount: sql<number>`count(${captures.id}) filter (where ${captures.status} = 'archived')::int`,
       })
       .from(captureSessions)
       .leftJoin(captures, eq(captures.captureSessionId, captureSessions.id))
@@ -114,6 +130,11 @@ export class DrizzleCaptureSessionRepository implements CaptureSessionRepository
 
   async update(id: string, input: Partial<CaptureSessionInput>): Promise<CaptureSessionRecord | null> {
     const [record] = await this.db.update(captureSessions).set({ ...input, updatedAt: new Date() }).where(eq(captureSessions.id, id)).returning();
+    return record ?? null;
+  }
+
+  async setPinned(id: string, pinnedAt: Date | null): Promise<CaptureSessionRecord | null> {
+    const [record] = await this.db.update(captureSessions).set({ pinnedAt }).where(eq(captureSessions.id, id)).returning();
     return record ?? null;
   }
 

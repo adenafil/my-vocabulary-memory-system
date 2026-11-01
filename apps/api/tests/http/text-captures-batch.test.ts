@@ -14,7 +14,7 @@ const sessionId = "11111111-1111-4111-8111-111111111111";
 
 const sessionsStub = {
   findById: async (id: string): Promise<CaptureSessionRecord | null> => id === sessionId
-    ? { id: sessionId, name: "Reading", sourceType: "book", sourceTitle: "The Beautiful Person", sourceDetail: null, sourceUrl: null, encounteredAt: null, createdAt: new Date(), updatedAt: new Date() }
+    ? { id: sessionId, name: "Reading", sourceType: "book", sourceTitle: "The Beautiful Person", sourceDetail: null, sourceUrl: null, encounteredAt: null, pinnedAt: null, createdAt: new Date(), updatedAt: new Date() }
     : null,
 } as unknown as CaptureSessionRepository;
 

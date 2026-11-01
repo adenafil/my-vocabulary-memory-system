@@ -42,7 +42,7 @@ class FakeSearchRepository implements SearchRepository {
 
 const sessionsStub = {
   findById: async (id: string): Promise<CaptureSessionRecord | null> => id === sessionId
-    ? { id: sessionId, name: "Matchday", sourceType: "article", sourceTitle: "Football news", sourceDetail: null, sourceUrl: null, encounteredAt: null, createdAt: new Date(), updatedAt: new Date() }
+    ? { id: sessionId, name: "Matchday", sourceType: "article", sourceTitle: "Football news", sourceDetail: null, sourceUrl: null, encounteredAt: null, pinnedAt: null, createdAt: new Date(), updatedAt: new Date() }
     : null,
 } as unknown as CaptureSessionRepository;
 

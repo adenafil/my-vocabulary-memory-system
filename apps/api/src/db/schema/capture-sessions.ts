@@ -10,6 +10,7 @@ export const captureSessions = pgTable(
     sourceDetail: text("source_detail"),
     sourceUrl: text("source_url"),
     encounteredAt: timestamp("encountered_at", { withTimezone: true }),
+    pinnedAt: timestamp("pinned_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

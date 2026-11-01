@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { CaptureSession } from "@/types/api";
@@ -22,6 +22,7 @@ const shameless: CaptureSession = {
   sourceDetail: "S01E02",
   sourceUrl: null,
   encounteredAt: null,
+  pinnedAt: null,
   createdAt: "2026-09-19T12:00:00.000Z",
   updatedAt: "2026-09-19T12:00:00.000Z",
   captureCount: 4,
@@ -34,6 +35,7 @@ const atomic: CaptureSession = {
   sourceDetail: null,
   sourceUrl: null,
   encounteredAt: null,
+  pinnedAt: null,
   createdAt: "2026-09-18T12:00:00.000Z",
   updatedAt: "2026-09-18T12:00:00.000Z",
   captureCount: 1,
@@ -80,6 +82,21 @@ describe("session combobox", () => {
 
     await user.click(screen.getByRole("option", { name: /atomic habits/i }));
     expect(onChange).toHaveBeenCalledWith("session-2");
+  });
+
+  test("labels pinned sessions and keeps them at the top of the recent list", async () => {
+    const pinned = { ...atomic, pinnedAt: "2026-09-20T12:00:00.000Z" };
+    mockedListSessions.mockResolvedValue({ sessions: [pinned, shameless], nextCursor: null } as never);
+    const user = userEvent.setup();
+    renderCombobox();
+
+    await user.click(screen.getByRole("button", { name: "No Session" }));
+
+    expect(await screen.findByText("Pinned & recent")).toBeInTheDocument();
+    const options = screen.getAllByRole("option");
+    expect(options[1]).toHaveTextContent("Atomic Habits");
+    expect(within(options[1]!).getByRole("img", { name: "Pinned" })).toBeInTheDocument();
+    expect(within(options[2]!).queryByRole("img", { name: "Pinned" })).not.toBeInTheDocument();
   });
 
   test("searches by name and selects a matching session", async () => {
