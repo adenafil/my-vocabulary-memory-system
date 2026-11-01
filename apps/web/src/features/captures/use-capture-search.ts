@@ -18,7 +18,7 @@ export type CaptureSearchState = {
   clear: () => void;
 };
 
-/** Keeps a context search in the URL as `?q=...`, debounced like the Sessions page. */
+/** Keeps a capture text search in the URL as `?q=...`, debounced like the Sessions page. */
 export function useCaptureSearch(): CaptureSearchState {
   const [params, setParams] = useSearchParams();
   const urlQuery = (params.get("q") ?? "").slice(0, CAPTURE_SEARCH_MAX_LENGTH);

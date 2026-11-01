@@ -22,7 +22,7 @@ export function CaptureSearchField({ id, query, onQueryChange, onClear, busy = f
 
   return <div className={className}>
     <div className="flex min-h-5 items-center justify-between gap-3">
-      <Label htmlFor={id}>Search context</Label>
+      <Label htmlFor={id}>Search text</Label>
       <span aria-live="polite" className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">{busy ? "Searching…" : ""}</span>
     </div>
     <div className="relative mt-2">
@@ -32,12 +32,12 @@ export function CaptureSearchField({ id, query, onQueryChange, onClear, busy = f
         className="pl-10 pr-11"
         autoComplete="off"
         maxLength={CAPTURE_SEARCH_MAX_LENGTH}
-        placeholder="Search the original text…"
+        placeholder="Search context or capture text…"
         value={query}
         aria-describedby={hintId}
         onChange={event => onQueryChange(event.target.value)}
       />
-      {query && <button type="button" className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40" aria-label="Clear context search" onClick={onClear}><X weight="bold" /></button>}
+      {query && <button type="button" className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40" aria-label="Clear search text" onClick={onClear}><X weight="bold" /></button>}
     </div>
     {hint && <p id={hintId} className="mt-2 text-xs leading-relaxed text-muted-foreground">{hint}</p>}
   </div>;

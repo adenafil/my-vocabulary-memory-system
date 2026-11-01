@@ -5,7 +5,7 @@ export const CAPTURE_SEARCH_MIN_LENGTH = 2;
 // each word while keeping apostrophes and hyphens that can live inside a word.
 const EDGE_PUNCTUATION = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
 
-/** Splits a context search into words and drops punctuation around each word. */
+/** Splits a capture text search into words and drops punctuation around each word. */
 export function captureSearchTokens(query: string | undefined): string[] {
   if (!query) return [];
   return query

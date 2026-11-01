@@ -110,7 +110,7 @@ describe("inbox page context search", () => {
     setupMocks();
     const router = renderInbox("/inbox");
 
-    const input = screen.getByLabelText("Search context");
+    const input = screen.getByLabelText("Search text");
     fireEvent.change(input, { target: { value: "f" } });
     fireEvent.change(input, { target: { value: "fa" } });
     fireEvent.change(input, { target: { value: "fan" } });
@@ -128,7 +128,7 @@ describe("inbox page context search", () => {
     const user = userEvent.setup();
     const router = renderInbox("/inbox?q=Fancy%20School");
 
-    expect(screen.getByLabelText("Search context")).toHaveValue("Fancy School");
+    expect(screen.getByLabelText("Search text")).toHaveValue("Fancy School");
     await waitFor(() => expect(mockedList).toHaveBeenCalledWith(expect.objectContaining({ status: "inbox", query: "Fancy School" })));
     expect(mockedCounts).toHaveBeenCalledWith({ query: "Fancy School" });
     expect(await screen.findByText("No captures match “Fancy School”.")).toBeInTheDocument();
@@ -143,7 +143,7 @@ describe("inbox page context search", () => {
     const user = userEvent.setup();
     const router = renderInbox("/inbox?q=chatty&sort=oldest");
 
-    await screen.findByLabelText("Search context");
+    await screen.findByLabelText("Search text");
     await user.click(screen.getByRole("tab", { name: /curated/i }));
 
     await waitFor(() => expect(router.state.location.search).toContain("status=curated"));
@@ -165,8 +165,8 @@ describe("inbox page context search", () => {
     const user = userEvent.setup();
     const router = renderInbox("/inbox");
 
-    await screen.findByLabelText("Search context");
-    await user.type(screen.getByLabelText("Search context"), "q");
+    await screen.findByLabelText("Search text");
+    await user.type(screen.getByLabelText("Search text"), "q");
 
     expect(screen.getByText("Type one more character to search.")).toBeInTheDocument();
     await waitFor(() => expect(router.state.location.search).toBe("?q=q"));

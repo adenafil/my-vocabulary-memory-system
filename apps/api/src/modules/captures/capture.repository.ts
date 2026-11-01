@@ -21,7 +21,7 @@ export type CaptureCursor = {
   batchPosition?: number;
   sort?: CaptureSort;
   seed?: string;
-  /** Canonical context search that produced this page. */
+  /** Canonical text search that produced this page. */
   query?: string;
 };
 
@@ -783,15 +783,23 @@ export class DrizzleCaptureRepository implements CaptureRepository {
 }
 
 /**
- * Context search is intentionally language-agnostic: every word must appear
+ * Capture search is intentionally language-agnostic: every word must appear
  * somewhere in the capture's original text, so order and copied punctuation do
- * not decide whether a card is found.
+ * not decide whether a card is found. Text captures keep their passage in
+ * `text_content`, while images keep user-written context in `context_text`;
+ * never scan the passage column for images.
  */
 function contextSearchCondition(query: string | undefined) {
   if (!query) return undefined;
   const tokens = captureSearchTokens(query);
   if (tokens.length === 0) return undefined;
-  return and(...tokens.map((token) => ilike(captures.contextText, `%${escapeLikePattern(token)}%`)));
+  return and(...tokens.map((token) => {
+    const pattern = `%${escapeLikePattern(token)}%`;
+    return or(
+      ilike(captures.contextText, pattern),
+      and(eq(captures.kind, "text"), ilike(captures.textContent, pattern)),
+    );
+  }));
 }
 
 function toCaptureWithOverrides(record: Omit<CaptureWithCuration, "sourceOverrides"> & {

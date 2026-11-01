@@ -266,7 +266,7 @@ export class CaptureService {
       const cursorSort = cursor.sort ?? "default";
       if (cursorSort !== sort) throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [{ path: "cursor", message: "Cursor does not match the requested sort order." }]);
       if (sort === "random" && cursor.seed !== seed) throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [{ path: "cursor", message: "Cursor does not match the requested seed." }]);
-      if (cursor.query !== query) throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [{ path: "cursor", message: "Cursor does not match the requested context search." }]);
+      if (cursor.query !== query) throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [{ path: "cursor", message: "Cursor does not match the requested text search." }]);
       // Pre-story-order Inbox cursors carried only uploadedAt+id, even when
       // the cursor row belonged to a batch. The new default groups by batch
       // time and orders by batch id/position, so such a cursor would be read

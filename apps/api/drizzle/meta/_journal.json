@@ -176,6 +176,13 @@
       "when": 1793518438789,
       "tag": "0024_capture_context_trgm_index",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1793532081711,
+      "tag": "0025_capture_text_content_trgm_index",
+      "breakpoints": true
     }
   ]
 }

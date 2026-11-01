@@ -89,21 +89,23 @@ describe("Capture Session API", () => {
     const backwardBody = await backward.json() as { captures: Array<{ id: string }> };
     expect(backwardBody.captures.map(capture => capture.id)).toEqual([newer.id, older.id]);
   });
-  test("searches only the original context inside a Session and reports filtered counts", async () => {
+  test("searches context and text-capture passages inside a Session and reports filtered counts", async () => {
     const created = await app.request("/api/v1/capture-sessions", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ name: "Fancy lines" }) });
     const { session } = await created.json() as { session: { id: string } };
     const inside = await captures.create({ id: crypto.randomUUID(), kind: "text", textContent: "Inside text", objectKey: null, originalFilename: null, mimeType: null, byteSize: null, width: null, height: null, contentHash: null, captureSessionId: session.id });
-    const outside = await captures.create({ id: crypto.randomUUID(), kind: "text", textContent: "Outside text", objectKey: null, originalFilename: null, mimeType: null, byteSize: null, width: null, height: null, contentHash: null, captureSessionId: null });
-    captures.captures.set(inside.id, { ...captures.captures.get(inside.id)!, contextText: "Well, Miss Fancy School, not very chatty today?" });
-    captures.captures.set(outside.id, { ...captures.captures.get(outside.id)!, contextText: "Fancy school, but outside this Session." });
+    const insideText = await captures.create({ id: crypto.randomUUID(), kind: "text", textContent: "Fancy chatty from a pasted passage", objectKey: null, originalFilename: null, mimeType: null, byteSize: null, width: null, height: null, contentHash: null, captureSessionId: session.id });
+    const outside = await captures.create({ id: crypto.randomUUID(), kind: "text", textContent: "Fancy chatty outside", objectKey: null, originalFilename: null, mimeType: null, byteSize: null, width: null, height: null, contentHash: null, captureSessionId: null });
+    captures.captures.set(inside.id, { ...captures.captures.get(inside.id)!, contextText: "Well, Miss Fancy School, not very chatty today?", uploadedAt: new Date("2026-09-18T00:00:00Z") });
+    captures.captures.set(insideText.id, { ...captures.captures.get(insideText.id)!, uploadedAt: new Date("2026-09-19T00:00:00Z") });
+    captures.captures.set(outside.id, { ...captures.captures.get(outside.id)!, contextText: "Fancy school, but outside this Session.", uploadedAt: new Date("2026-09-20T00:00:00Z") });
 
     const search = await app.request(`/api/v1/capture-sessions/${session.id}/captures?query=${encodeURIComponent("fancy chatty")}`, { headers: { cookie } });
     expect(search.status).toBe(200);
-    expect((await search.json() as { captures: Array<{ id: string }> }).captures.map(capture => capture.id)).toEqual([inside.id]);
+    expect((await search.json() as { captures: Array<{ id: string }> }).captures.map(capture => capture.id)).toEqual([inside.id, insideText.id]);
 
     const counts = await app.request(`/api/v1/captures/counts?captureSessionId=${session.id}&query=${encodeURIComponent("fancy")}`, { headers: { cookie } });
     expect(counts.status).toBe(200);
-    expect(await counts.json()).toMatchObject({ total: 1, byStatus: { inbox: 1, in_progress: 0, curated: 0, archived: 0 } });
+    expect(await counts.json()).toMatchObject({ total: 2, byStatus: { inbox: 2, in_progress: 0, curated: 0, archived: 0 } });
   });
   test("enforces the 200-file manifest limit", async () => {
     const response = await app.request("/api/v1/capture-upload-batches", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ expectedCount: 201 }) });

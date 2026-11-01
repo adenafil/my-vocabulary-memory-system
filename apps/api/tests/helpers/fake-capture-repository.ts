@@ -288,7 +288,11 @@ function matchesContextSearch(capture: CaptureWithCuration, query: string | unde
   const tokens = captureSearchTokens(query);
   if (tokens.length === 0) return true;
   const context = capture.contextText?.toLocaleLowerCase("en-US") ?? "";
-  return tokens.every((token) => context.includes(token.toLocaleLowerCase("en-US")));
+  const text = capture.kind === "text" ? capture.textContent?.toLocaleLowerCase("en-US") ?? "" : "";
+  return tokens.every((token) => {
+    const needle = token.toLocaleLowerCase("en-US");
+    return context.includes(needle) || text.includes(needle);
+  });
 }
 
 function compareCapturesDescending(first: CaptureWithCuration, second: CaptureWithCuration): number {

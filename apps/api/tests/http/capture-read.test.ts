@@ -282,7 +282,7 @@ describe("capture read API", () => {
     expect((await app.request(`/api/v1/captures?status=inbox&limit=1&sort=random&seed=seed-b&cursor=${encodeURIComponent(seededBody.nextCursor!)}`, { headers: { cookie } })).status).toBe(400);
   });
 
-  test("searches the original context by every word in any order and ignores capture text", async () => {
+  test("searches every word in context and in text-capture passages", async () => {
     const fancy = addCapture({ id: "00000000-0000-4000-8000-000000000051", uploadedAt: new Date("2026-09-20T00:00:00Z") });
     captureRepository.captures.set(fancy.id, {
       ...captureRepository.captures.get(fancy.id)!,
@@ -303,6 +303,12 @@ describe("capture read API", () => {
       ...captureRepository.captures.get(textOnly.id)!,
       contextText: "A different line entirely.",
     });
+    const imageText = addCapture({ id: "00000000-0000-4000-8000-000000000054", uploadedAt: new Date("2026-09-22T00:00:00Z") });
+    captureRepository.captures.set(imageText.id, {
+      ...captureRepository.captures.get(imageText.id)!,
+      textContent: "Fancy school chatty on an image",
+      contextText: "Nothing to see here.",
+    });
     const archived = addCapture({ id: "00000000-0000-4000-8000-000000000053", status: "archived" });
     captureRepository.captures.set(archived.id, {
       ...captureRepository.captures.get(archived.id)!,
@@ -312,13 +318,13 @@ describe("capture read API", () => {
     const response = await app.request(`/api/v1/captures?status=inbox&query=${encodeURIComponent("chatty? FANCY")}`, { headers: { cookie } });
     expect(response.status).toBe(200);
     const body = await response.json() as { captures: Array<{ id: string }> };
-    expect(body.captures.map(capture => capture.id)).toEqual([fancy.id]);
+    expect(body.captures.map(capture => capture.id)).toEqual([textOnly.id, fancy.id]);
 
     const counts = await app.request(`/api/v1/captures/counts?query=${encodeURIComponent("chatty, fancy")}`, { headers: { cookie } });
     expect(counts.status).toBe(200);
     expect(await counts.json()).toMatchObject({
-      total: 2,
-      byStatus: { inbox: 1, in_progress: 0, curated: 0, archived: 1 },
+      total: 3,
+      byStatus: { inbox: 2, in_progress: 0, curated: 0, archived: 1 },
     });
 
     const unknown = await app.request("/api/v1/captures?query=absent", { headers: { cookie } });

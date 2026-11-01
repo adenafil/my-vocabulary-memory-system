@@ -10,7 +10,7 @@ import { DrizzleCaptureRepository } from "../../src/modules/captures/capture.rep
 const testDatabaseUrl = Bun.env.TEST_DATABASE_URL;
 const integrationTest = testDatabaseUrl ? test : test.skip;
 
-integrationTest("filters context text by every word and installs the trigram index", async () => {
+integrationTest("filters context text and text-capture passages by every word and installs the trigram indexes", async () => {
   if (!testDatabaseUrl) return;
   const databaseName = new URL(testDatabaseUrl).pathname.slice(1).toLocaleLowerCase("en-US");
   if (!databaseName.includes("test")) {
@@ -73,16 +73,21 @@ integrationTest("filters context text by every word and installs the trigram ind
     ]);
 
     const results = await repository.list({ status: "archived", limit: 10, query: "fancy, CHATTY? zqxtrigram" });
-    expect(results.map(capture => capture.id).sort()).toEqual([ids[0], ids[2]].sort());
+    expect(results.map(capture => capture.id).sort()).toEqual([ids[0], ids[1], ids[2]].sort());
 
     const counts = await repository.countByStatus({ query: "zqxtrigram fancy" });
-    expect(counts.archived).toBe(2);
+    expect(counts.archived).toBe(3);
 
     const [trigramIndex] = await client`select indexdef from pg_indexes where indexname = 'captures_context_text_trgm_idx'`;
     expect(String(trigramIndex?.indexdef)).toContain("USING gin");
     expect(String(trigramIndex?.indexdef)).toContain("gin_trgm_ops");
     const [oldIndex] = await client`select indexname from pg_indexes where indexname = 'captures_context_text_idx'`;
     expect(oldIndex).toBeUndefined();
+    const [textIndex] = await client`select indexdef from pg_indexes where indexname = 'captures_text_content_trgm_idx'`;
+    expect(String(textIndex?.indexdef)).toContain("USING gin");
+    expect(String(textIndex?.indexdef)).toContain("gin_trgm_ops");
+    const [oldTextIndex] = await client`select indexname from pg_indexes where indexname = 'captures_text_content_idx'`;
+    expect(oldTextIndex).toBeUndefined();
   } finally {
     await db.delete(schema.captures).where(inArray(schema.captures.id, ids));
     await client.close();
