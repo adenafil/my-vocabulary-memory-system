@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { transferableAbortController } from "node:util";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -57,6 +57,7 @@ function setupMocks() {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -99,6 +100,77 @@ describe("inbox page capture sort", () => {
     await waitFor(() => expect(router.state.location.search).toContain("status=curated"));
     expect(router.state.location.search).toContain("sort=newest");
     await waitFor(() => expect(mockedList).toHaveBeenCalledWith(expect.objectContaining({ status: "curated", sort: "newest" })));
+  });
+});
+
+describe("inbox page context search", () => {
+  test("debounces rapid input into one filtered request and one URL update", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("AbortController", transferableAbortController().constructor);
+    setupMocks();
+    const router = renderInbox("/inbox");
+
+    const input = screen.getByLabelText("Search context");
+    fireEvent.change(input, { target: { value: "f" } });
+    fireEvent.change(input, { target: { value: "fa" } });
+    fireEvent.change(input, { target: { value: "fan" } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+
+    expect(router.state.location.search).toBe("?q=fan");
+    expect(router.state.historyAction).toBe("REPLACE");
+    expect(mockedList).toHaveBeenLastCalledWith(expect.objectContaining({ status: "inbox", query: "fan" }));
+    expect(mockedCounts).toHaveBeenLastCalledWith({ query: "fan" });
+  });
+
+  test("loads a context search from the URL, filters counts, and clears it", async () => {
+    mockedCounts.mockResolvedValue({ total: 0, byStatus: { inbox: 0, in_progress: 0, curated: 0, archived: 0 } } as never);
+    mockedList.mockResolvedValue({ captures: [], nextCursor: null } as never);
+    const user = userEvent.setup();
+    const router = renderInbox("/inbox?q=Fancy%20School");
+
+    expect(screen.getByLabelText("Search context")).toHaveValue("Fancy School");
+    await waitFor(() => expect(mockedList).toHaveBeenCalledWith(expect.objectContaining({ status: "inbox", query: "Fancy School" })));
+    expect(mockedCounts).toHaveBeenCalledWith({ query: "Fancy School" });
+    expect(await screen.findByText("No captures match “Fancy School”.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    await waitFor(() => expect(router.state.location.search).toBe(""));
+    expect(await screen.findByText("Nothing waiting here.")).toBeInTheDocument();
+  });
+
+  test("keeps the context search and sort when switching status tabs", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    const router = renderInbox("/inbox?q=chatty&sort=oldest");
+
+    await screen.findByLabelText("Search context");
+    await user.click(screen.getByRole("tab", { name: /curated/i }));
+
+    await waitFor(() => expect(router.state.location.search).toContain("status=curated"));
+    expect(router.state.location.search).toContain("q=chatty");
+    expect(router.state.location.search).toContain("sort=oldest");
+    await waitFor(() => expect(mockedList).toHaveBeenCalledWith(expect.objectContaining({ status: "curated", sort: "oldest", query: "chatty" })));
+  });
+
+  test("keeps the context search in capture links", async () => {
+    setupMocks();
+    renderInbox("/inbox?q=hello");
+
+    const link = await screen.findByRole("link", { name: /hello/i });
+    expect(link.getAttribute("href")).toContain("q=hello");
+  });
+
+  test("waits for two characters before searching", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    const router = renderInbox("/inbox");
+
+    await screen.findByLabelText("Search context");
+    await user.type(screen.getByLabelText("Search context"), "q");
+
+    expect(screen.getByText("Type one more character to search.")).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.search).toBe("?q=q"));
+    expect(mockedList).not.toHaveBeenCalledWith(expect.objectContaining({ query: "q" }));
   });
 });
 

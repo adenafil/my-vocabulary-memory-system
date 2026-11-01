@@ -18,6 +18,7 @@ import type {
   ReplaceMediaInput,
   UpdateCapture,
 } from "../../src/modules/captures/capture.repository";
+import { captureSearchTokens } from "../../src/modules/captures/capture-search";
 
 export class FakeCaptureRepository implements CaptureRepository {
   readonly captures = new Map<string, CaptureWithCuration>();
@@ -126,6 +127,7 @@ export class FakeCaptureRepository implements CaptureRepository {
       .filter((capture) => input.statuses === undefined || input.statuses.includes(capture.status))
       .filter((capture) => input.captureSessionId === undefined || capture.captureSessionId === input.captureSessionId)
       .filter((capture) => !input.hasEncounters || this.encounterCaptureIds?.has(capture.id))
+      .filter((capture) => matchesContextSearch(capture, input.query))
       .sort((first, second) => compareCaptures(first, second, sort, seed, Boolean(input.captureSessionId)));
     const start = !input.cursor ? 0 : sorted.findIndex((capture) => isAfterCursor(capture, input.cursor!, sort, Boolean(input.captureSessionId), seed));
     return sorted.slice(start < 0 ? sorted.length : start, (start < 0 ? sorted.length : start) + input.limit);
@@ -152,11 +154,12 @@ export class FakeCaptureRepository implements CaptureRepository {
     return { id, status, mimeType, byteSize, width, height, uploadedAt };
   }
 
-  async countByStatus(input?: { captureSessionId?: string | null }): Promise<Record<CaptureStatus, number>> {
+  async countByStatus(input?: { captureSessionId?: string | null; query?: string }): Promise<Record<CaptureStatus, number>> {
     const counts: Record<CaptureStatus, number> = { inbox: 0, in_progress: 0, curated: 0, archived: 0 };
     for (const capture of this.captures.values()) {
       if (input?.captureSessionId === null && capture.captureSessionId !== null) continue;
       if (input?.captureSessionId && capture.captureSessionId !== input.captureSessionId) continue;
+      if (!matchesContextSearch(capture, input?.query)) continue;
       counts[capture.status] += 1;
     }
     return counts;
@@ -279,6 +282,13 @@ export class FakeCaptureRepository implements CaptureRepository {
   async createDeletionJobs(objectKeys: string[]): Promise<void> { this.deletionJobs.push(...objectKeys); }
   async completeDeletionJobs(): Promise<void> {}
   async failDeletionJob(): Promise<void> {}
+}
+
+function matchesContextSearch(capture: CaptureWithCuration, query: string | undefined): boolean {
+  const tokens = captureSearchTokens(query);
+  if (tokens.length === 0) return true;
+  const context = capture.contextText?.toLocaleLowerCase("en-US") ?? "";
+  return tokens.every((token) => context.includes(token.toLocaleLowerCase("en-US")));
 }
 
 function compareCapturesDescending(first: CaptureWithCuration, second: CaptureWithCuration): number {

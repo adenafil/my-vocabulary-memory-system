@@ -162,6 +162,70 @@ describe("session page long copy", () => {
   });
 });
 
+describe("session page context search", () => {
+  test("passes the context search to the session capture list and capture links", async () => {
+    setupMocks();
+    renderSession("/sessions/session-1?q=Fancy%20School");
+
+    await screen.findByText(/captures/i);
+    expect(mockedList).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "session-1", query: "Fancy School" }));
+    expect(mockedCounts).toHaveBeenCalledWith({ captureSessionId: "session-1", query: "Fancy School" });
+    const link = document.querySelector('a[id="capture-cap-1"]');
+    expect(link!.getAttribute("href")).toContain("q=Fancy%20School");
+  });
+
+  test("keeps the context search when switching status filters", async () => {
+    setupMocks();
+    const user = (await import("@testing-library/user-event")).default.setup();
+    const { transferableAbortController } = await import("node:util");
+    vi.stubGlobal("AbortController", transferableAbortController().constructor);
+    try {
+      const router = renderSession("/sessions/session-1?q=chatty");
+      await screen.findByText(/captures/i);
+      await user.click(screen.getByRole("tab", { name: /curated/i }));
+      await screen.findByText(/curated captures/i);
+
+      expect(router.state.location.search).toContain("status=curated");
+      expect(router.state.location.search).toContain("q=chatty");
+      await waitFor(() => expect(mockedList).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "session-1", status: "curated", query: "chatty" })));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("shows an empty result state and clears the search", async () => {
+    const { transferableAbortController } = await import("node:util");
+    vi.stubGlobal("AbortController", transferableAbortController().constructor);
+    try {
+      mockedSession.mockResolvedValue({
+        session: {
+          id: "session-1",
+          name: "Pagination session",
+          sourceType: null,
+          sourceTitle: null,
+          sourceDetail: null,
+          sourceUrl: null,
+          encounteredAt: null,
+          createdAt: "2026-09-19T12:00:00.000Z",
+          updatedAt: "2026-09-19T12:00:00.000Z",
+        },
+      } as never);
+      mockedCounts.mockResolvedValue({ total: 0, byStatus: { inbox: 0, in_progress: 0, curated: 0, archived: 0 } } as never);
+      mockedList.mockResolvedValue({ captures: [], nextCursor: null } as never);
+      const user = (await import("@testing-library/user-event")).default.setup();
+      const router = renderSession("/sessions/session-1?q=quiet");
+
+      expect(await screen.findByText("No captures match “quiet” in this Session.")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Clear search" }));
+
+      await waitFor(() => expect(router.state.location.search).toBe(""));
+      expect(await screen.findByText("No captures in this Session.")).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe("session page capture sort", () => {
   test("passes the sort order to the session capture list", async () => {
     setupMocks();

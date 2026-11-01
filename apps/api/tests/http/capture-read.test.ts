@@ -282,6 +282,77 @@ describe("capture read API", () => {
     expect((await app.request(`/api/v1/captures?status=inbox&limit=1&sort=random&seed=seed-b&cursor=${encodeURIComponent(seededBody.nextCursor!)}`, { headers: { cookie } })).status).toBe(400);
   });
 
+  test("searches the original context by every word in any order and ignores capture text", async () => {
+    const fancy = addCapture({ id: "00000000-0000-4000-8000-000000000051", uploadedAt: new Date("2026-09-20T00:00:00Z") });
+    captureRepository.captures.set(fancy.id, {
+      ...captureRepository.captures.get(fancy.id)!,
+      contextText: "Well, Miss Fancy School, not very chatty today?",
+    });
+    const textOnly = addCapture({
+      id: "00000000-0000-4000-8000-000000000052",
+      status: "inbox",
+      kind: "text",
+      textContent: "Fancy School chatty",
+      objectKey: null,
+      mimeType: null,
+      byteSize: null,
+      contentHash: null,
+      uploadedAt: new Date("2026-09-21T00:00:00Z"),
+    });
+    captureRepository.captures.set(textOnly.id, {
+      ...captureRepository.captures.get(textOnly.id)!,
+      contextText: "A different line entirely.",
+    });
+    const archived = addCapture({ id: "00000000-0000-4000-8000-000000000053", status: "archived" });
+    captureRepository.captures.set(archived.id, {
+      ...captureRepository.captures.get(archived.id)!,
+      contextText: "Fancy school is chatty.",
+    });
+
+    const response = await app.request(`/api/v1/captures?status=inbox&query=${encodeURIComponent("chatty? FANCY")}`, { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as { captures: Array<{ id: string }> };
+    expect(body.captures.map(capture => capture.id)).toEqual([fancy.id]);
+
+    const counts = await app.request(`/api/v1/captures/counts?query=${encodeURIComponent("chatty, fancy")}`, { headers: { cookie } });
+    expect(counts.status).toBe(200);
+    expect(await counts.json()).toMatchObject({
+      total: 2,
+      byStatus: { inbox: 1, in_progress: 0, curated: 0, archived: 1 },
+    });
+
+    const unknown = await app.request("/api/v1/captures?query=absent", { headers: { cookie } });
+    expect((await unknown.json() as { captures: unknown[] }).captures).toEqual([]);
+
+    const tooLong = await app.request(`/api/v1/captures?query=${"a".repeat(201)}`, { headers: { cookie } });
+    expect(tooLong.status).toBe(400);
+  });
+
+  test("keeps a canonical context search across pages and rejects a cursor from another search", async () => {
+    const first = addCapture({ id: "00000000-0000-4000-8000-000000000061", uploadedAt: new Date("2026-09-19T00:00:00Z") });
+    const second = addCapture({ id: "00000000-0000-4000-8000-000000000062", uploadedAt: new Date("2026-09-18T00:00:00Z") });
+    for (const capture of [first, second]) {
+      captureRepository.captures.set(capture.id, {
+        ...captureRepository.captures.get(capture.id)!,
+        contextText: "Alpha beta gamma.",
+      });
+    }
+
+    const page = await app.request(`/api/v1/captures?status=inbox&limit=1&query=${encodeURIComponent("beta alpha")}`, { headers: { cookie } });
+    expect(page.status).toBe(200);
+    const pageBody = await page.json() as { captures: Array<{ id: string }>; nextCursor: string | null };
+    expect(pageBody.captures.map(capture => capture.id)).toEqual([first.id]);
+    expect(pageBody.nextCursor).toBeTruthy();
+
+    const next = await app.request(`/api/v1/captures?status=inbox&limit=1&query=${encodeURIComponent("beta, alpha!")}&cursor=${encodeURIComponent(pageBody.nextCursor!)}`, { headers: { cookie } });
+    expect(next.status).toBe(200);
+    expect((await next.json() as { captures: Array<{ id: string }> }).captures.map(capture => capture.id)).toEqual([second.id]);
+
+    const mismatched = await app.request(`/api/v1/captures?status=inbox&limit=1&query=${encodeURIComponent("alpha beta")}&cursor=${encodeURIComponent(pageBody.nextCursor!)}`, { headers: { cookie } });
+    expect(mismatched.status).toBe(400);
+    expect(await mismatched.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+  });
+
   test("returns capture detail with a temporary display URL and nullable curation fields", async () => {
     const capture = addCapture();
     const response = await app.request(`/api/v1/captures/${capture.id}`, { headers: { cookie } });

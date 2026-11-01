@@ -1,6 +1,8 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import { captures, captureSessions, captureUploadBatches, encounters, mediaDeletionJobs, captureKindValues, captureStatusValues, contextSourceValues, ocrStatusValues } from "../../db/schema";
+import { escapeLikePattern } from "../../lib/sql";
+import { captureSearchTokens } from "./capture-search";
 
 export type CaptureStatus = (typeof captureStatusValues)[number];
 export type CaptureKind = (typeof captureKindValues)[number];
@@ -19,6 +21,8 @@ export type CaptureCursor = {
   batchPosition?: number;
   sort?: CaptureSort;
   seed?: string;
+  /** Canonical context search that produced this page. */
+  query?: string;
 };
 
 export type ListCapturesInput = {
@@ -30,6 +34,7 @@ export type ListCapturesInput = {
   captureSessionId?: string | null;
   sort?: CaptureSort;
   seed?: string;
+  query?: string;
 };
 
 export type NewCapture = {
@@ -185,7 +190,7 @@ export interface CaptureRepository {
   createImageIfAbsent(input: NewCapture & { contentHash: string }): Promise<CaptureRecord | null>;
   findByContentHash(contentHash: string): Promise<DuplicateCapture | null>;
   list(input: ListCapturesInput): Promise<CaptureWithCuration[]>;
-  countByStatus(input?: { captureSessionId?: string | null }): Promise<Record<CaptureStatus, number>>;
+  countByStatus(input?: { captureSessionId?: string | null; query?: string }): Promise<Record<CaptureStatus, number>>;
   findById(id: string): Promise<CaptureWithCuration | null>;
   update(id: string, input: UpdateCapture): Promise<CaptureWithCuration | null>;
   setSession(ids: string[], captureSessionId: string | null, preserveCurrent: boolean): Promise<number>;
@@ -539,6 +544,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       .where(and(
         input.status ? eq(captures.status, input.status) : input.statuses ? inArray(captures.status, input.statuses) : undefined,
         input.hasEncounters ? sql`exists (select 1 from ${encounters} where ${encounters.captureId} = ${captures.id})` : undefined,
+        contextSearchCondition(input.query),
         input.captureSessionId === null
           ? isNull(captures.captureSessionId)
           : input.captureSessionId
@@ -562,17 +568,18 @@ export class DrizzleCaptureRepository implements CaptureRepository {
     return record ? toCaptureWithOverrides(record) : null;
   }
 
-  async countByStatus(input?: { captureSessionId?: string | null }): Promise<Record<CaptureStatus, number>> {
+  async countByStatus(input?: { captureSessionId?: string | null; query?: string }): Promise<Record<CaptureStatus, number>> {
     const rows = await this.db
       .select({ status: captures.status, count: sql<number>`count(*)::int` })
       .from(captures)
-      .where(
+      .where(and(
         input?.captureSessionId === null
           ? isNull(captures.captureSessionId)
           : input?.captureSessionId
             ? eq(captures.captureSessionId, input.captureSessionId)
             : undefined,
-      )
+        contextSearchCondition(input?.query),
+      ))
       .groupBy(captures.status);
     const counts = Object.fromEntries(captureStatusValues.map((status) => [status, 0])) as Record<CaptureStatus, number>;
     for (const row of rows) counts[row.status] = row.count;
@@ -773,6 +780,18 @@ export class DrizzleCaptureRepository implements CaptureRepository {
   async failDeletionJob(id: string, message: string): Promise<void> {
     await this.db.update(mediaDeletionJobs).set({ attempts: sql`${mediaDeletionJobs.attempts} + 1`, lastError: message.slice(0, 2_000) }).where(eq(mediaDeletionJobs.id, id));
   }
+}
+
+/**
+ * Context search is intentionally language-agnostic: every word must appear
+ * somewhere in the capture's original text, so order and copied punctuation do
+ * not decide whether a card is found.
+ */
+function contextSearchCondition(query: string | undefined) {
+  if (!query) return undefined;
+  const tokens = captureSearchTokens(query);
+  if (tokens.length === 0) return undefined;
+  return and(...tokens.map((token) => ilike(captures.contextText, `%${escapeLikePattern(token)}%`)));
 }
 
 function toCaptureWithOverrides(record: Omit<CaptureWithCuration, "sourceOverrides"> & {

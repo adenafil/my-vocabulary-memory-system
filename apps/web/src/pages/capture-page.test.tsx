@@ -240,6 +240,45 @@ describe("capture page session navigation", () => {
     });
   });
 
+  test("keeps the context search in session navigation and back links", async () => {
+    const mockNavigate = setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox&q=Fancy%20School");
+
+    await screen.findByLabelText("Next capture");
+    expect(mockedSessionList).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "session-1", status: "inbox", query: "Fancy School" }));
+
+    await user.click(screen.getByLabelText("Next capture"));
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox&q=Fancy%20School");
+    });
+
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/sessions/session-1?status=inbox&q=Fancy+School");
+    });
+  });
+
+  test("keeps the context search in inbox navigation and back links", async () => {
+    const mockNavigate = setupMocks();
+    mockedInboxList.mockResolvedValue({ captures: [inbox1, inbox2, inbox3], nextCursor: null } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox&q=chatty");
+
+    await screen.findByLabelText("Next capture");
+    expect(mockedInboxList).toHaveBeenCalledWith(expect.objectContaining({ status: "inbox", query: "chatty" }));
+
+    await user.click(screen.getByLabelText("Next capture"));
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=inbox&status=inbox&q=chatty");
+    });
+
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/inbox?q=chatty");
+    });
+  });
+
   test("keeps origin navigation after the open capture moves out of its filter", async () => {
     const mockNavigate = vi.fn();
     mockedNavigateHook.mockReturnValue(mockNavigate as never);

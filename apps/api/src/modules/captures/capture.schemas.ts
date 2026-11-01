@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { captureStatusValues } from "../../db/schema";
+import { CAPTURE_SEARCH_MAX_LENGTH } from "./capture-search";
 import { ocrLanguages } from "./ocr.service";
 
 export const captureListQuerySchema = z.strictObject({
@@ -9,6 +10,7 @@ export const captureListQuerySchema = z.strictObject({
   captureSessionId: z.union([z.uuid(), z.literal("none")]).optional(),
   sort: z.enum(["default", "oldest", "newest", "random"]).default("default"),
   seed: z.string().trim().min(1).max(100).optional(),
+  query: z.string().trim().min(1).max(CAPTURE_SEARCH_MAX_LENGTH).optional(),
 });
 
 export const captureIdSchema = z.strictObject({
@@ -17,6 +19,7 @@ export const captureIdSchema = z.strictObject({
 
 export const captureCountsQuerySchema = z.strictObject({
   captureSessionId: z.union([z.uuid(), z.literal("none")]).optional(),
+  query: z.string().trim().min(1).max(CAPTURE_SEARCH_MAX_LENGTH).optional(),
 });
 
 export const exploreQuerySchema = z.strictObject({

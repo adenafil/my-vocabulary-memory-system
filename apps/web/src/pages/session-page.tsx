@@ -1,5 +1,5 @@
-import { ArrowLeft, Trash } from "@phosphor-icons/react";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, MagnifyingGlass, Trash } from "@phosphor-icons/react";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -10,10 +10,12 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { deleteCaptures, getCaptureCounts, listSessionCaptures, setCaptureSession, uniqueCaptures, type CaptureSort } from "@/features/captures/capture-api";
+import { CaptureSearchField } from "@/features/captures/capture-search-field";
 import { CaptureSortControl } from "@/features/captures/capture-sort-control";
 import { CaptureSelectionBar } from "@/features/captures/capture-selection-bar";
 import { CaptureTile } from "@/features/captures/capture-tile";
 import { TextCaptureDialog } from "@/features/captures/text-capture-dialog";
+import { useCaptureSearch } from "@/features/captures/use-capture-search";
 import { useCaptureSelection } from "@/features/captures/use-capture-selection";
 import { useCaptureSelectionChrome } from "@/components/shell/capture-selection-mode";
 import { UploadQueue } from "@/features/captures/upload-queue";
@@ -63,12 +65,14 @@ export function SessionPage() {
   const sort: CaptureSort = rawSort === "oldest" || rawSort === "newest" || rawSort === "random" ? rawSort : "default";
   const rawSeed = params.get("seed")?.trim();
   const seed = sort === "random" ? rawSeed || undefined : undefined;
+  const captureSearch = useCaptureSearch();
+  const searchValue = captureSearch.search;
   const { selecting, selected, begin, start, toggle, cancel } = useCaptureSelection();
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   useCaptureSelectionChrome(selecting);
   const session = useQuery({ queryKey: ["session-detail", sessionId], queryFn: () => getSession(sessionId), enabled: Boolean(sessionId) });
-  const counts = useQuery({ queryKey: ["capture-counts", "session", sessionId], queryFn: () => getCaptureCounts({ captureSessionId: sessionId }), enabled: Boolean(sessionId), staleTime: 30_000 });
-  const captures = useInfiniteQuery({ queryKey: ["captures", "session", sessionId, filter, sort, seed ?? ""], queryFn: ({ pageParam }) => listSessionCaptures({ sessionId, status: filter, sort, ...(seed ? { seed } : {}), ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined, enabled: Boolean(sessionId) });
+  const counts = useQuery({ queryKey: ["capture-counts", "session", sessionId, searchValue], queryFn: () => getCaptureCounts({ captureSessionId: sessionId, ...(searchValue ? { query: searchValue } : {}) }), enabled: Boolean(sessionId), staleTime: 30_000 });
+  const captures = useInfiniteQuery({ queryKey: ["captures", "session", sessionId, filter, sort, seed ?? "", searchValue], queryFn: ({ pageParam }) => listSessionCaptures({ sessionId, status: filter, sort, ...(seed ? { seed } : {}), ...(searchValue ? { query: searchValue } : {}), ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined, enabled: Boolean(sessionId), placeholderData: keepPreviousData });
   const refresh = async () => Promise.all([client.invalidateQueries({ queryKey: ["captures"] }), client.invalidateQueries({ queryKey: ["capture-counts"] }), client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["session-detail", sessionId] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]);
   const remove = useMutation({ mutationFn: (disposition: "detach" | "delete") => deleteSession(sessionId, disposition), onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]); toast.success("Session deleted."); await navigate("/sessions"); } });
   const bulkDelete = useMutation({ mutationFn: () => deleteCaptures(selected), onSuccess: async data => { cancel(); setConfirmBulkDelete(false); await refresh(); toast.success(data.deletedCount === 1 ? "Capture deleted." : `${data.deletedCount} captures deleted.`); }, onError: error => toast.error(error.message) });
@@ -82,10 +86,11 @@ export function SessionPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sort, seed, sessionId]);
   useEffect(() => {
-    // A filter swap or a session change replaces the visible rows, so never
-    // carry a selection into a view where those captures may not be shown.
+    // A filter swap, a new context search, or a session change replaces the
+    // visible rows, so never carry a selection into a view where those
+    // captures may not be shown.
     cancel();
-  }, [filter, sessionId, cancel]);
+  }, [filter, sessionId, searchValue, cancel]);
 
   if (session.isPending) return <main className="mx-auto max-w-7xl p-8"><Skeleton className="h-72" /></main>;
   if (session.isError) return <main className="mx-auto max-w-3xl p-8"><Alert>{session.error.message}</Alert></main>;
@@ -94,6 +99,11 @@ export function SessionPage() {
   const heading = source.heading || "Untitled Session";
   const meta = [source.sourceType, source.sourceTitle, source.detail].filter(Boolean).join(" · ") || (source.synopsis ? "" : "Metadata can be added later");
   const items = uniqueCaptures(captures.data?.pages.flatMap(page => page.captures) ?? []);
+  const rawSearch = captureSearch.query.trim();
+  const withSearch = (next: URLSearchParams) => {
+    if (rawSearch) next.set("q", rawSearch);
+    return next;
+  };
   const withSort = (next: URLSearchParams) => {
     if (sort !== "default") next.set("sort", sort);
     if (sort === "random" && seed) next.set("seed", seed);
@@ -103,27 +113,31 @@ export function SessionPage() {
     cancel();
     const params = new URLSearchParams();
     if (next !== "all") params.set("status", next);
-    setParams(withSort(params));
+    setParams(withSearch(withSort(params)));
   };
   const setSort = (next: CaptureSort) => {
     const params = new URLSearchParams();
     if (filter !== "all") params.set("status", filter);
     if (next !== "default") params.set("sort", next);
     if (next === "random") params.set("seed", crypto.randomUUID());
-    setParams(params);
+    setParams(withSearch(params));
   };
   const reshuffle = () => {
     const params = new URLSearchParams();
     if (filter !== "all") params.set("status", filter);
     params.set("sort", "random");
     params.set("seed", crypto.randomUUID());
-    setParams(params);
+    setParams(withSearch(params));
   };
   const countFor = (status: CaptureFilter): number | null => {
     if (!counts.data) return null;
     if (status === "all") return counts.data.total;
     return counts.data.byStatus[status] ?? 0;
   };
+  const searchBusy = captureSearch.active && (captureSearch.busy || captures.isFetching || counts.isFetching);
+  const searchCount = searchValue ? countFor(filter) : null;
+  const searchSummary = searchValue && searchCount !== null ? `${searchCount} ${searchCount === 1 ? "match" : "matches"} for “${searchValue}”` : undefined;
+  const tileSearch = `?from=session&sessionId=${sessionId}${filter !== "all" ? `&status=${filter}` : ""}${sort !== "default" ? `&sort=${sort}` : ""}${seed ? `&seed=${encodeURIComponent(seed)}` : ""}${searchValue ? `&q=${encodeURIComponent(searchValue)}` : ""}`;
 
   return <main className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -163,6 +177,7 @@ export function SessionPage() {
     <VideoImportProgress captureSessionId={sessionId} />
     <section className="mt-10">
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-2xl font-black">{CAPTURE_FILTER_LABELS[filter]} <Badge>{items.length} loaded</Badge></h2><div className="flex flex-wrap items-center gap-2"><CaptureSortControl sort={sort} onSortChange={setSort} onReshuffle={reshuffle} /><Button variant="secondary" title="Select several captures. You can also hold any capture." onClick={() => { if (selecting) cancel(); else begin(); }}>{selecting ? "Cancel selection" : "Select"}</Button></div></div>
+      <CaptureSearchField id="session-capture-search" className="mt-5 w-full max-w-md" query={captureSearch.query} onQueryChange={captureSearch.setQuery} onClear={captureSearch.clear} busy={searchBusy} {...(searchSummary ? { summary: searchSummary } : {})} />
       <Tabs value={filter} onValueChange={value => setFilter(value as CaptureFilter)} className="mt-4 block">
         <TabsList className="flex w-full sm:inline-flex sm:w-auto" aria-label="Filter captures by status">
           {CAPTURE_FILTERS.map(option => {
@@ -175,10 +190,13 @@ export function SessionPage() {
       {captures.isPending ? <div className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{[1, 2, 3, 4, 5, 6, 7, 8].map(item => <Skeleton key={item} className="aspect-[16/10] rounded-2xl border-2 border-ink/20" />)}</div>
         : captures.isError ? <Alert className="mt-6">{captures.error.message}</Alert>
           : items.length === 0 ? <div className="mt-6 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-16 text-center text-muted-foreground">
-            <p>{CAPTURE_FILTER_EMPTY[filter]}</p>
-            {filter !== "all" && <Button variant="secondary" className="mt-5" onClick={() => setFilter("all")}>Show all captures</Button>}
+            <p>{searchValue ? `No captures match “${searchValue}” in this Session.` : CAPTURE_FILTER_EMPTY[filter]}</p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              {searchValue && <Button variant="secondary" onClick={captureSearch.clear}>Clear search</Button>}
+              {filter !== "all" && <Button variant="secondary" onClick={() => setFilter("all")}>Show all captures</Button>}
+            </div>
           </div>
-            : <div className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} search={filter === "all" ? `?from=session&sessionId=${sessionId}${sort !== "default" ? `&sort=${sort}` : ""}${seed ? `&seed=${encodeURIComponent(seed)}` : ""}` : `?from=session&sessionId=${sessionId}&status=${filter}${sort !== "default" ? `&sort=${sort}` : ""}${seed ? `&seed=${encodeURIComponent(seed)}` : ""}`} onStartSelection={() => start(capture.id)} onToggle={() => toggle(capture.id)} showSession={false} />)}</div>}
+            : <div className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} search={tileSearch} onStartSelection={() => start(capture.id)} onToggle={() => toggle(capture.id)} showSession={false} />)}</div>}
       {captures.hasNextPage && <Button className="mt-8" variant="secondary" disabled={captures.isFetchingNextPage} onClick={() => { if (!captures.isFetchingNextPage) void captures.fetchNextPage(); }}>{captures.isFetchingNextPage ? "Loading…" : "Load more"}</Button>}
     </section>
     {selecting && <div aria-hidden className="h-20 md:h-24" />}

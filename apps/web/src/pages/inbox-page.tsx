@@ -1,5 +1,5 @@
-import { Tray } from "@phosphor-icons/react";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MagnifyingGlass, Tray } from "@phosphor-icons/react";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -11,10 +11,12 @@ import { IconSticker } from "@/components/ui/sticker";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { deleteCaptures, getCaptureCounts, listCaptures, type CaptureSort } from "@/features/captures/capture-api";
 import { ApiError } from "@/lib/api-client";
+import { CaptureSearchField } from "@/features/captures/capture-search-field";
 import { CaptureSortControl } from "@/features/captures/capture-sort-control";
 import { CaptureSelectionBar } from "@/features/captures/capture-selection-bar";
 import { CaptureTile } from "@/features/captures/capture-tile";
 import { TextCaptureDialog } from "@/features/captures/text-capture-dialog";
+import { useCaptureSearch } from "@/features/captures/use-capture-search";
 import { useCaptureSelection } from "@/features/captures/use-capture-selection";
 import { useCaptureSelectionChrome } from "@/components/shell/capture-selection-mode";
 import { UploadQueue } from "@/features/captures/upload-queue";
@@ -28,16 +30,16 @@ import type { CaptureStatus } from "@/types/api";
 const statuses: Array<{ value: CaptureStatus; label: string }> = [{ value: "inbox", label: "Inbox" }, { value: "in_progress", label: "In progress" }, { value: "curated", label: "Curated" }, { value: "archived", label: "Archived" }];
 
 type SavedPosition = { captureId: string; scrollY: number };
-const positionKey = (value: CaptureStatus, sort: CaptureSort) => `wordkeep:inbox-position:${value}:${sort}`;
+const positionKey = (value: CaptureStatus, sort: CaptureSort, query: string) => `wordkeep:inbox-position:${value}:${sort}:${query}`;
 
-function saveInboxPosition(value: CaptureStatus, sort: CaptureSort, captureId: string) {
-  try { window.sessionStorage.setItem(positionKey(value, sort), JSON.stringify({ captureId, scrollY: window.scrollY } satisfies SavedPosition)); }
+function saveInboxPosition(value: CaptureStatus, sort: CaptureSort, query: string, captureId: string) {
+  try { window.sessionStorage.setItem(positionKey(value, sort, query), JSON.stringify({ captureId, scrollY: window.scrollY } satisfies SavedPosition)); }
   catch { /* private mode: skip position recall */ }
 }
 
-function readInboxPosition(value: CaptureStatus, sort: CaptureSort): SavedPosition | null {
+function readInboxPosition(value: CaptureStatus, sort: CaptureSort, query: string): SavedPosition | null {
   try {
-    const raw = window.sessionStorage.getItem(positionKey(value, sort));
+    const raw = window.sessionStorage.getItem(positionKey(value, sort, query));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<SavedPosition>;
     return typeof parsed.captureId === "string" && typeof parsed.scrollY === "number" ? { captureId: parsed.captureId, scrollY: parsed.scrollY } : null;
@@ -52,6 +54,8 @@ function isListChangedError(error: unknown): boolean {
 
 export function InboxPage() {
   const [params, setParams] = useSearchParams();
+  const captureSearch = useCaptureSearch();
+  const searchValue = captureSearch.search;
   const { selecting, selected, begin, start, toggle, cancel } = useCaptureSelection();
   const [confirmDelete, setConfirmDelete] = useState(false); const client = useQueryClient();
   useCaptureSelectionChrome(selecting);
@@ -63,12 +67,12 @@ export function InboxPage() {
   const rawSeed = params.get("seed")?.trim();
   const seed = sort === "random" ? rawSeed || undefined : undefined;
   const [refreshToken, setRefreshToken] = useState(0);
-  const captures = useInfiniteQuery({ queryKey: ["captures", status, sort, seed ?? "", refreshToken], queryFn: ({ pageParam }) => listCaptures({ status, sort, ...(seed ? { seed } : {}), ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined });
+  const captures = useInfiniteQuery({ queryKey: ["captures", status, sort, seed ?? "", searchValue, refreshToken], queryFn: ({ pageParam }) => listCaptures({ status, sort, ...(seed ? { seed } : {}), ...(searchValue ? { query: searchValue } : {}), ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined, placeholderData: keepPreviousData });
   const items = captures.data?.pages.flatMap(page => page.captures) ?? [];
-  const counts = useQuery({ queryKey: ["capture-counts"], queryFn: () => getCaptureCounts(), staleTime: 30_000 });
+  const counts = useQuery({ queryKey: ["capture-counts", searchValue], queryFn: () => getCaptureCounts(searchValue ? { query: searchValue } : undefined), staleTime: 30_000 });
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const restoredFor = useRef<string | null>(null);
-  const restoreKey = `${status}:${sort}`;
+  const restoreKey = `${status}:${sort}:${searchValue}`;
   useEffect(() => {
     if (seed === undefined && sort === "random") {
       const next = new URLSearchParams(params);
@@ -78,16 +82,17 @@ export function InboxPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sort, seed]);
   useEffect(() => {
-    // A status tab swap changes which rows are on screen, so a selection made
-    // under the old tab must not survive into the new one.
+    // A status tab swap or a new context search changes which rows are on
+    // screen, so a selection made under the old view must not survive.
     cancel();
-  }, [status, cancel]);
+  }, [status, searchValue, cancel]);
   const setStatus = (value: string) => {
     cancel();
     const next = new URLSearchParams();
     if (value !== "inbox") next.set("status", value);
     if (sort !== "default") next.set("sort", sort);
     if (sort === "random" && seed) next.set("seed", seed);
+    if (captureSearch.query.trim()) next.set("q", captureSearch.query.trim());
     setParams(next);
   };
   const setSort = (value: CaptureSort) => {
@@ -95,18 +100,20 @@ export function InboxPage() {
     if (value === "default") { next.delete("sort"); next.delete("seed"); }
     else if (value === "random") { next.set("sort", "random"); next.set("seed", crypto.randomUUID()); }
     else { next.set("sort", value); next.delete("seed"); }
+    if (captureSearch.query.trim()) next.set("q", captureSearch.query.trim());
     setParams(next);
   };
   const reshuffle = () => {
     const next = new URLSearchParams(params);
     next.set("sort", "random");
     next.set("seed", crypto.randomUUID());
+    if (captureSearch.query.trim()) next.set("q", captureSearch.query.trim());
     setParams(next);
   };
   useEffect(() => {
     if (captures.isPending || captures.isError || restoredFor.current === restoreKey) return;
     restoredFor.current = restoreKey;
-    const saved = readInboxPosition(status, sort);
+    const saved = readInboxPosition(status, sort, searchValue);
     if (!saved) return;
     if (items.some(item => item.id === saved.captureId)) {
       setHighlightId(saved.captureId);
@@ -117,6 +124,10 @@ export function InboxPage() {
     window.scrollTo(0, saved.scrollY);
   }, [captures.isPending, captures.isError, status, sort, restoreKey, items]);
   const deletion = useMutation({ mutationFn: () => deleteCaptures(selected), onSuccess: async data => { cancel(); setConfirmDelete(false); toast.success(data.deletedCount === 1 ? "Capture deleted." : `${data.deletedCount} captures deleted.`); await Promise.all([client.invalidateQueries({ queryKey: ["captures"] }), client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["capture-counts"] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]); }, onError: error => toast.error(error.message) });
+  const searchBusy = captureSearch.active && (captureSearch.busy || captures.isFetching || counts.isFetching);
+  const searchResultCount = captureSearch.active && counts.data ? counts.data.byStatus[status] : undefined;
+  const searchSummary = searchResultCount !== undefined ? `${searchResultCount} ${searchResultCount === 1 ? "match" : "matches"} for “${searchValue}”` : undefined;
+  const tileSearch = `?from=inbox&status=${status}${sort !== "default" ? `&sort=${sort}` : ""}${seed ? `&seed=${encodeURIComponent(seed)}` : ""}${searchValue ? `&q=${encodeURIComponent(searchValue)}` : ""}`;
 
   return <main className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <section className="flex flex-col gap-6 border-b-2 border-ink pb-8 md:flex-row md:items-end md:justify-between md:gap-8 md:pb-9">
@@ -125,14 +136,19 @@ export function InboxPage() {
     </section>
     <SubtitleImportProgress />
     <VideoImportProgress />
-    <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between md:py-7">
-      <Tabs value={status} onValueChange={setStatus} className="w-full sm:w-auto"><TabsList className="flex w-full sm:inline-flex sm:w-auto">{statuses.map(item => <TabsTrigger key={item.value} value={item.value} className={`flex-1 sm:flex-none ${item.value === "inbox" ? "data-[state=active]:bg-sticker-pink" : item.value === "in_progress" ? "data-[state=active]:bg-sticker-yellow" : item.value === "curated" ? "data-[state=active]:bg-sticker-lime" : "data-[state=active]:bg-sticker-purple"}`}>{item.label}{counts.data ? ` · ${counts.data.byStatus[item.value]}` : ""}</TabsTrigger>)}</TabsList></Tabs>
-      <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center"><CaptureSortControl sort={sort} onSortChange={setSort} onReshuffle={reshuffle} /><Button variant="secondary" className="w-full sm:w-auto" title="Select several captures. You can also hold any capture." onClick={() => { if (selecting) cancel(); else begin(); }}>{selecting ? "Cancel selection" : "Select"}</Button></div>
+    <div className="flex flex-col gap-4 py-5 md:py-7">
+      <CaptureSearchField id="inbox-search" className="w-full max-w-md" query={captureSearch.query} onQueryChange={captureSearch.setQuery} onClear={captureSearch.clear} busy={searchBusy} {...(searchSummary ? { summary: searchSummary } : {})} />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <Tabs value={status} onValueChange={setStatus} className="w-full sm:w-auto"><TabsList className="flex w-full sm:inline-flex sm:w-auto">{statuses.map(item => <TabsTrigger key={item.value} value={item.value} className={`flex-1 sm:flex-none ${item.value === "inbox" ? "data-[state=active]:bg-sticker-pink" : item.value === "in_progress" ? "data-[state=active]:bg-sticker-yellow" : item.value === "curated" ? "data-[state=active]:bg-sticker-lime" : "data-[state=active]:bg-sticker-purple"}`}>{item.label}{counts.data ? ` · ${counts.data.byStatus[item.value]}` : ""}</TabsTrigger>)}</TabsList></Tabs>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center"><CaptureSortControl sort={sort} onSortChange={setSort} onReshuffle={reshuffle} /><Button variant="secondary" className="w-full sm:w-auto" title="Select several captures. You can also hold any capture." onClick={() => { if (selecting) cancel(); else begin(); }}>{selecting ? "Cancel selection" : "Select"}</Button></div>
+      </div>
     </div>
     {captures.isPending && <div className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{[1, 2, 3, 4, 5, 6, 7, 8].map(item => <Skeleton key={item} className="aspect-[16/10] rounded-2xl border-2 border-ink/20" />)}</div>}
     {captures.isError && items.length === 0 && <div className="space-y-4"><Alert>{!online || isNetworkError(captures.error) ? "You appear to be offline. The inbox needs internet — shared files and text already on this device stay safe on the Share page." : isListChangedError(captures.error) ? "The inbox list changed. Refresh to see the latest." : captures.error.message}</Alert><Button variant="secondary" onClick={() => { if (isListChangedError(captures.error)) { setRefreshToken(token => token + 1); return; } void captures.refetch(); }}>{isListChangedError(captures.error) ? "Refresh list" : "Try again"}</Button></div>}
-    {!captures.isPending && !captures.isError && items.length === 0 && <section className="grid min-h-80 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="pink" size="lg" className="mx-auto"><Tray size={30} weight="bold" /></IconSticker><h2 className="mt-5 text-2xl font-black tracking-tight">Nothing waiting here.</h2><p className="mt-2 text-muted-foreground">Add a screenshot or a passage of text and let it wait without pressure.</p></div></section>}
-    {items.length > 0 && <section className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} highlighted={highlightId === capture.id} search={`?from=inbox&status=${status}${sort !== "default" ? `&sort=${sort}` : ""}${seed ? `&seed=${encodeURIComponent(seed)}` : ""}`} onOpen={() => saveInboxPosition(status, sort, capture.id)} onStartSelection={() => start(capture.id)} onToggle={() => toggle(capture.id)} />)}</section>}
+    {!captures.isPending && !captures.isError && items.length === 0 && (captureSearch.active
+      ? <section className="grid min-h-80 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="cyan" size="lg" className="mx-auto"><MagnifyingGlass size={30} weight="bold" /></IconSticker><h2 className="mt-5 text-2xl font-black tracking-tight">No captures match “{searchValue}”.</h2><p className="mt-2 text-muted-foreground">Try a different phrase from the original context.</p><Button variant="secondary" className="mt-6" onClick={captureSearch.clear}>Clear search</Button></div></section>
+      : <section className="grid min-h-80 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="pink" size="lg" className="mx-auto"><Tray size={30} weight="bold" /></IconSticker><h2 className="mt-5 text-2xl font-black tracking-tight">Nothing waiting here.</h2><p className="mt-2 text-muted-foreground">Add a screenshot or a passage of text and let it wait without pressure.</p></div></section>)}
+    {items.length > 0 && <section className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} highlighted={highlightId === capture.id} search={tileSearch} onOpen={() => saveInboxPosition(status, sort, searchValue, capture.id)} onStartSelection={() => start(capture.id)} onToggle={() => toggle(capture.id)} />)}</section>}
     {(captures.hasNextPage || captures.isFetchNextPageError || (captures.isError && items.length > 0)) && <div className="mt-10 flex flex-col items-center gap-3 md:mt-14">{(captures.isFetchNextPageError || (captures.isError && items.length > 0)) && (isListChangedError(captures.error) ? <Alert>The inbox list changed while you were browsing. Refresh to see the latest.</Alert> : <Alert>{!online || isNetworkError(captures.error) ? "You appear to be offline. The inbox needs internet — shared files and text already on this device stay safe on the Share page." : captures.error.message}</Alert>)}{captures.hasNextPage && <Button variant="secondary" className="w-full sm:w-auto" onClick={() => { if (isListChangedError(captures.error)) { setRefreshToken(token => token + 1); return; } void captures.fetchNextPage(); }} disabled={captures.isFetchingNextPage}>{captures.isFetchingNextPage ? "Loading…" : isListChangedError(captures.error) ? "Refresh list" : captures.isFetchNextPageError || captures.isError ? "Try again" : "Load more encounters"}</Button>}</div>}
     {selecting && <div aria-hidden className="h-20 md:h-24" />}
     {selecting && <CaptureSelectionBar count={selected.length} pending={deletion.isPending} onDelete={() => setConfirmDelete(true)} onCancel={cancel} />}

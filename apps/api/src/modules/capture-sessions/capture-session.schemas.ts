@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { captureStatusValues } from "../../db/schema";
+import { CAPTURE_SEARCH_MAX_LENGTH } from "../captures/capture-search";
 
 const nullableText = (maximum: number) => z.string().trim().max(maximum).nullable();
 export const captureSessionInputSchema = z.strictObject({
@@ -25,4 +26,5 @@ export const sessionCaptureListSchema = z.strictObject({
   cursor: z.string().min(1).optional(),
   sort: z.enum(["default", "oldest", "newest", "random"]).default("default"),
   seed: z.string().trim().min(1).max(100).optional(),
+  query: z.string().trim().min(1).max(CAPTURE_SEARCH_MAX_LENGTH).optional(),
 });

@@ -162,6 +162,20 @@
       "when": 1793515126637,
       "tag": "0022_conscious_jean_grey",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1793518422912,
+      "tag": "0023_enable_pg_trgm",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1793518438789,
+      "tag": "0024_capture_context_trgm_index",
+      "breakpoints": true
     }
   ]
 }

@@ -18,6 +18,7 @@ import { CaptureDetailsSheet, CaptureDetailsSummary, hasCaptureDetails } from "@
 import { captureDetailsSchema, type CaptureDetailsValues } from "@/features/captures/capture-details-schema";
 import { CaptureStage } from "@/features/captures/capture-stage";
 import { mergeOcrContext } from "@/features/captures/context-text";
+import { CAPTURE_SEARCH_MAX_LENGTH, CAPTURE_SEARCH_MIN_LENGTH } from "@/features/captures/use-capture-search";
 import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
 import { OcrCropDialog, type OcrApplyMode, type OcrDialogMode } from "@/features/captures/ocr-crop-dialog";
 import { downloadImageFile, fetchCaptureImageFile, fileShareSupport, shareImageFile } from "@/features/captures/share-image";
@@ -70,17 +71,20 @@ export function CapturePage() {
   const navSort = rawNavSort === "oldest" || rawNavSort === "newest" || rawNavSort === "random" ? rawNavSort : "default";
   const rawNavSeed = params.get("seed")?.trim();
   const navSeed = navSort === "random" ? rawNavSeed || undefined : undefined;
+  const rawNavQuery = (params.get("q") ?? "").trim().slice(0, CAPTURE_SEARCH_MAX_LENGTH);
+  const navQuery = rawNavQuery.length >= CAPTURE_SEARCH_MIN_LENGTH ? rawNavQuery : undefined;
   const navSortSuffix = `${navSort !== "default" ? `&sort=${navSort}` : ""}${navSeed ? `&seed=${encodeURIComponent(navSeed)}` : ""}`;
+  const navQuerySuffix = navQuery ? `&q=${encodeURIComponent(navQuery)}` : "";
   const navList = useInfiniteQuery({
-    queryKey: navFromSession ? ["captures", "session", navSessionId, navSessionStatus, navSort, navSeed ?? ""] : ["captures", navStatus, navSort, navSeed ?? ""],
+    queryKey: navFromSession ? ["captures", "session", navSessionId, navSessionStatus, navSort, navSeed ?? "", navQuery ?? ""] : ["captures", navStatus, navSort, navSeed ?? "", navQuery ?? ""],
     queryFn: ({ pageParam }) => navFromSession
-      ? listSessionCaptures({ sessionId: navSessionId, status: navSessionStatus, sort: navSort, ...(navSeed ? { seed: navSeed } : {}), ...(pageParam ? { cursor: pageParam } : {}) })
-      : listCaptures({ status: navStatus, sort: navSort, ...(navSeed ? { seed: navSeed } : {}), ...(pageParam ? { cursor: pageParam } : {}) }),
+      ? listSessionCaptures({ sessionId: navSessionId, status: navSessionStatus, sort: navSort, ...(navSeed ? { seed: navSeed } : {}), ...(navQuery ? { query: navQuery } : {}), ...(pageParam ? { cursor: pageParam } : {}) })
+      : listCaptures({ status: navStatus, sort: navSort, ...(navSeed ? { seed: navSeed } : {}), ...(navQuery ? { query: navQuery } : {}), ...(pageParam ? { cursor: pageParam } : {}) }),
     initialPageParam: "",
     getNextPageParam: page => page.nextCursor ?? undefined,
     enabled: navEnabled && Boolean(captureId),
   });
-  const navContextKey = navFromSession ? `session:${navSessionId}:${navSessionStatus}:${navSort}:${navSeed ?? ""}` : `inbox:${navStatus}:${navSort}:${navSeed ?? ""}`;
+  const navContextKey = navFromSession ? `session:${navSessionId}:${navSessionStatus}:${navSort}:${navSeed ?? ""}:${navQuery ?? ""}` : `inbox:${navStatus}:${navSort}:${navSeed ?? ""}:${navQuery ?? ""}`;
   const freshNavItems = uniqueCaptures(navList.data?.pages.flatMap(page => page.captures) ?? []);
   const [pinnedNav, setPinnedNav] = useState<{ key: string; items: Capture[] }>({ key: navContextKey, items: [] });
   useEffect(() => {
@@ -109,9 +113,9 @@ export function CapturePage() {
   const navIndex = navItems.findIndex(item => item.id === captureId);
   const [pendingStep, setPendingStep] = useState<1 | -1 | null>(null);
   const fromMoments = from === "moments" || from === "explore";
-  const contextSearch = fromMoments ? `?from=moments&sort=${params.get("sort") ?? "random"}${params.get("seed") ? `&seed=${encodeURIComponent(params.get("seed")!)}` : ""}&captureId=${params.get("captureId") ?? captureId}` : navFromSession ? `?from=session&sessionId=${navSessionId}${navSessionStatus !== "all" ? `&status=${navSessionStatus}` : ""}${navSortSuffix}` : `?from=inbox&status=${navStatus}${navSortSuffix}`;
+  const contextSearch = fromMoments ? `?from=moments&sort=${params.get("sort") ?? "random"}${params.get("seed") ? `&seed=${encodeURIComponent(params.get("seed")!)}` : ""}&captureId=${params.get("captureId") ?? captureId}` : navFromSession ? `?from=session&sessionId=${navSessionId}${navSessionStatus !== "all" ? `&status=${navSessionStatus}` : ""}${navSortSuffix}${navQuerySuffix}` : `?from=inbox&status=${navStatus}${navSortSuffix}${navQuerySuffix}`;
   const momentsParams = new URLSearchParams({ sort: params.get("sort") ?? "random", ...(params.get("seed") ? { seed: params.get("seed")! } : {}) });
-  const backTo = fromMoments ? `/moments?${momentsParams}#moment-${params.get("captureId") ?? captureId}` : navFromSession ? `/sessions/${navSessionId}${navSessionStatus !== "all" || navSort !== "default" || navSeed ? `?${new URLSearchParams({ ...(navSessionStatus !== "all" ? { status: navSessionStatus } : {}), ...(navSort !== "default" ? { sort: navSort } : {}), ...(navSeed ? { seed: navSeed } : {}) })}` : ""}` : navFromInbox && (navStatus !== "inbox" || navSort !== "default" || navSeed) ? `/inbox?${new URLSearchParams({ ...(navStatus !== "inbox" ? { status: navStatus } : {}), ...(navSort !== "default" ? { sort: navSort } : {}), ...(navSeed ? { seed: navSeed } : {}) })}` : "/inbox";
+  const backTo = fromMoments ? `/moments?${momentsParams}#moment-${params.get("captureId") ?? captureId}` : navFromSession ? `/sessions/${navSessionId}${navSessionStatus !== "all" || navSort !== "default" || navSeed || navQuery ? `?${new URLSearchParams({ ...(navSessionStatus !== "all" ? { status: navSessionStatus } : {}), ...(navSort !== "default" ? { sort: navSort } : {}), ...(navSeed ? { seed: navSeed } : {}), ...(navQuery ? { q: navQuery } : {}) })}` : ""}` : navFromInbox && (navStatus !== "inbox" || navSort !== "default" || navSeed || navQuery) ? `/inbox?${new URLSearchParams({ ...(navStatus !== "inbox" ? { status: navStatus } : {}), ...(navSort !== "default" ? { sort: navSort } : {}), ...(navSeed ? { seed: navSeed } : {}), ...(navQuery ? { q: navQuery } : {}) })}` : "/inbox";
   const goBack = () => {
     if (fromMoments) void navigate(backTo);
     else if (typeof window !== "undefined" && typeof window.history.state?.idx === "number" && window.history.state.idx > 0) navigate(-1);

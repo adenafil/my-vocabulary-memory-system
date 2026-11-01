@@ -3,18 +3,20 @@ import type { Capture, CaptureStatus, ExploreCapture } from "@/types/api";
 
 export type CaptureSort = "default" | "oldest" | "newest" | "random";
 
-export function listCaptures(input: { status: CaptureStatus; cursor?: string; captureSessionId?: string | null; sort?: CaptureSort; seed?: string }) {
+export function listCaptures(input: { status: CaptureStatus; cursor?: string; captureSessionId?: string | null; sort?: CaptureSort; seed?: string; query?: string }) {
   const query = new URLSearchParams({ status: input.status, limit: "20" });
   if (input.sort && input.sort !== "default") query.set("sort", input.sort);
   if (input.seed) query.set("seed", input.seed);
+  if (input.query) query.set("query", input.query);
   if (input.cursor) query.set("cursor", input.cursor);
   if (input.captureSessionId !== undefined) query.set("captureSessionId", input.captureSessionId ?? "none");
   return api<{ captures: Capture[]; nextCursor: string | null }>(`/api/v1/captures?${query}`);
 }
 
-export function getCaptureCounts(input?: { captureSessionId?: string }) {
+export function getCaptureCounts(input?: { captureSessionId?: string; query?: string }) {
   const query = new URLSearchParams();
   if (input?.captureSessionId) query.set("captureSessionId", input.captureSessionId);
+  if (input?.query) query.set("query", input.query);
   const suffix = query.size > 0 ? `?${query}` : "";
   return api<{ total: number; byStatus: Record<CaptureStatus, number> }>(`/api/v1/captures/counts${suffix}`);
 }
@@ -32,10 +34,11 @@ export function listExploreCaptures(input: { cursor?: string; limit?: number; so
   return api<{ captures: ExploreCapture[]; nextCursor: string | null }>(`/api/v1/captures/explore?${query}`);
 }
 
-export function listSessionCaptures(input: { sessionId: string; status?: CaptureStatus | "all"; cursor?: string; sort?: CaptureSort; seed?: string }) {
+export function listSessionCaptures(input: { sessionId: string; status?: CaptureStatus | "all"; cursor?: string; sort?: CaptureSort; seed?: string; query?: string }) {
   const query = new URLSearchParams({ status: input.status ?? "all", limit: "20" });
   if (input.sort && input.sort !== "default") query.set("sort", input.sort);
   if (input.seed) query.set("seed", input.seed);
+  if (input.query) query.set("query", input.query);
   if (input.cursor) query.set("cursor", input.cursor);
   return api<{ captures: Capture[]; nextCursor: string | null }>(`/api/v1/capture-sessions/${input.sessionId}/captures?${query}`);
 }

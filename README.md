@@ -155,8 +155,8 @@ The API currently exposes health, authentication, and capture endpoints:
 - `POST /api/v1/captures` with one authenticated multipart `image` file
 - `POST /api/v1/captures/text` with a pasted `textContent` and optional source metadata
 - `POST /api/v1/captures/text/batch` with a `batchId` and ordered `chunks` of split text
-- `GET /api/v1/captures` with optional `status`, `limit`, and opaque `cursor`
-- `GET /api/v1/captures/counts` with optional `captureSessionId`
+- `GET /api/v1/captures` with optional `status`, `limit`, opaque `cursor`, and `query` (context-text word search)
+- `GET /api/v1/captures/counts` with optional `captureSessionId` and `query` so tab totals follow the active search
 - `GET /api/v1/captures/:captureId`
 - `PATCH /api/v1/captures/:captureId`
 - `DELETE /api/v1/captures/:captureId`
@@ -168,7 +168,7 @@ The API currently exposes health, authentication, and capture endpoints:
 - `PATCH /api/v1/capture-sessions/:sessionId`
 - `PATCH /api/v1/capture-sessions/:sessionId/pin` with `{ "pinned": true|false }`
 - `DELETE /api/v1/capture-sessions/:sessionId`
-- `GET /api/v1/capture-sessions/:sessionId/captures`
+- `GET /api/v1/capture-sessions/:sessionId/captures` with optional `status`, `sort`, and `query` (context-text word search)
 - `POST /api/v1/capture-upload-batches`
 - `GET /api/v1/me/preferences`
 - `PATCH /api/v1/me/preferences`

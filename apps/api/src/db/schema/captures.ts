@@ -63,7 +63,7 @@ export const captures = pgTable(
     index("captures_status_idx").on(table.status),
     index("captures_uploaded_at_idx").on(table.uploadedAt),
     index("captures_encountered_at_idx").on(table.encounteredAt),
-    index("captures_context_text_idx").on(table.contextText),
+    index("captures_context_text_trgm_idx").using("gin", table.contextText.op("gin_trgm_ops")),
     index("captures_ocr_status_idx").on(table.ocrStatus, table.uploadedAt, table.id),
     index("captures_text_content_idx").on(table.textContent),
     index("captures_session_id_idx").on(table.captureSessionId),

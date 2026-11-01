@@ -6,6 +6,7 @@ import type { ObjectStorage } from "../../infrastructure/storage/object-storage"
 import { captureObjectKey } from "../../infrastructure/storage/storage-keys";
 import { decodeCaptureCursor, encodeCaptureCursor, INBOX_DEFAULT_CURSOR_VERSION } from "./capture-cursor";
 import { deleteMediaObjects } from "./media-deletion";
+import { normalizeCaptureSearch } from "./capture-search";
 import type {
   CaptureRepository,
   CaptureSort,
@@ -255,15 +256,17 @@ export class CaptureService {
     };
   }
 
-  async list(input: { status?: CaptureStatus; limit: number; cursor?: string; captureSessionId?: string | null; sort?: CaptureSort; seed?: string }) {
+  async list(input: { status?: CaptureStatus; limit: number; cursor?: string; captureSessionId?: string | null; sort?: CaptureSort; seed?: string; query?: string }) {
     const sort = input.sort ?? "default";
     const seed = input.seed?.trim() ? input.seed.trim() : undefined;
+    const query = normalizeCaptureSearch(input.query);
     if (sort === "random" && !seed) throw new AppError("SORT_SEED_REQUIRED", "A seed is required for random order.", 400);
     const cursor = input.cursor ? decodeCaptureCursor(input.cursor) : undefined;
     if (cursor) {
       const cursorSort = cursor.sort ?? "default";
       if (cursorSort !== sort) throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [{ path: "cursor", message: "Cursor does not match the requested sort order." }]);
       if (sort === "random" && cursor.seed !== seed) throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [{ path: "cursor", message: "Cursor does not match the requested seed." }]);
+      if (cursor.query !== query) throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [{ path: "cursor", message: "Cursor does not match the requested context search." }]);
       // Pre-story-order Inbox cursors carried only uploadedAt+id, even when
       // the cursor row belonged to a batch. The new default groups by batch
       // time and orders by batch id/position, so such a cursor would be read
@@ -283,6 +286,7 @@ export class CaptureService {
       ...(input.captureSessionId !== undefined ? { captureSessionId: input.captureSessionId } : {}),
       sort,
       ...(seed ? { seed } : {}),
+      ...(query ? { query } : {}),
     });
     const hasNextPage = records.length > input.limit;
     const page = records.slice(0, input.limit);
@@ -298,13 +302,16 @@ export class CaptureService {
         // `v` marks the story-order cursor so pre-deployment cursors (which
         // carried neither batch field for Inbox pages) are rejected instead
         // of skipping the rest of a batch.
-        ? encodeCaptureCursor({ uploadedAt: lastCapture.uploadedAt, id: lastCapture.id, ...(isInboxDefault ? { v: INBOX_DEFAULT_CURSOR_VERSION } : {}), ...(lastCapture.uploadBatchId ? { uploadBatchId: lastCapture.uploadBatchId } : {}), ...(lastCapture.batchCreatedAt ? { batchCreatedAt: lastCapture.batchCreatedAt } : {}), ...(lastCapture.batchPosition != null ? { batchPosition: lastCapture.batchPosition } : {}), ...(sort !== "default" ? { sort } : {}), ...(seed ? { seed } : {}) })
+        ? encodeCaptureCursor({ uploadedAt: lastCapture.uploadedAt, id: lastCapture.id, ...(isInboxDefault ? { v: INBOX_DEFAULT_CURSOR_VERSION } : {}), ...(lastCapture.uploadBatchId ? { uploadBatchId: lastCapture.uploadBatchId } : {}), ...(lastCapture.batchCreatedAt ? { batchCreatedAt: lastCapture.batchCreatedAt } : {}), ...(lastCapture.batchPosition != null ? { batchPosition: lastCapture.batchPosition } : {}), ...(sort !== "default" ? { sort } : {}), ...(seed ? { seed } : {}), ...(query ? { query } : {}) })
         : null,
     };
   }
 
-  async counts(input?: { captureSessionId?: string | null }) {
-    const byStatus = await this.repository.countByStatus(input);
+  async counts(input?: { captureSessionId?: string | null; query?: string }) {
+    const query = normalizeCaptureSearch(input?.query);
+    const byStatus = await this.repository.countByStatus(input
+      ? { ...(input.captureSessionId !== undefined ? { captureSessionId: input.captureSessionId } : {}), ...(query ? { query } : {}) }
+      : undefined);
     return { byStatus, total: Object.values(byStatus).reduce((sum, count) => sum + count, 0) };
   }
 

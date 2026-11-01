@@ -22,7 +22,7 @@ export function createCaptureRoutes(captureService: CaptureService, ocrService?:
     if (!result.success) return validationErrorResponse(result, context as never);
   }), async (context) => {
     const query = context.req.valid("query");
-    return context.json(await captureService.list({ status: query.status, limit: query.limit, ...(query.cursor ? { cursor: query.cursor } : {}), ...(query.captureSessionId !== undefined ? { captureSessionId: query.captureSessionId === "none" ? null : query.captureSessionId } : {}), sort: query.sort, ...(query.seed ? { seed: query.seed } : {}) }));
+    return context.json(await captureService.list({ status: query.status, limit: query.limit, ...(query.cursor ? { cursor: query.cursor } : {}), ...(query.captureSessionId !== undefined ? { captureSessionId: query.captureSessionId === "none" ? null : query.captureSessionId } : {}), sort: query.sort, ...(query.seed ? { seed: query.seed } : {}), ...(query.query ? { query: query.query } : {}) }));
   });
 
   routes.patch("/session", requireSession, zValidator("json", setCaptureSessionSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }), async (context) => {
@@ -83,9 +83,12 @@ export function createCaptureRoutes(captureService: CaptureService, ocrService?:
     async (context) => {
       const query = context.req.valid("query");
       return context.json(await captureService.counts(
-        query.captureSessionId === undefined
+        query.captureSessionId === undefined && query.query === undefined
           ? undefined
-          : { captureSessionId: query.captureSessionId === "none" ? null : query.captureSessionId },
+          : {
+            ...(query.captureSessionId !== undefined ? { captureSessionId: query.captureSessionId === "none" ? null : query.captureSessionId } : {}),
+            ...(query.query ? { query: query.query } : {}),
+          },
       ));
     },
   );
