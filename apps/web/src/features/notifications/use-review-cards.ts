@@ -171,7 +171,7 @@ export function useReviewCards() {
         if (!didRepair) return;
         void queryClient.invalidateQueries({ queryKey: ["notifications"] });
         void queryClient.invalidateQueries({ queryKey: ["push-subscription"] });
-        toast.success("This device was re-registered after the server's push key changed.");
+        toast.success("This device was re-registered after the server's push key changed.", { id: "review-card-setting" });
       })
       .catch(() => undefined);
   }, [state?.supported, state?.settings.enabled, state?.vapidPublicKey, queryClient]);
@@ -180,14 +180,14 @@ export function useReviewCards() {
     mutationFn: (input: NotificationSettingsInput) => updateNotificationSettings(input),
     onSuccess: (next, input) => {
       queryClient.setQueryData(["notifications"], next);
-      if (input.enabled === true) toast.success("Review cards are on for this device.");
-      if (input.enabled === false) toast.success("Review cards are off on every device.");
-      if (input.quietHours !== undefined) toast.success(input.quietHours ? "Quiet hours saved." : "Quiet hours removed.");
-      if (input.intervalMinutes !== undefined) toast.success(`Card interval set to ${input.intervalMinutes} minutes.`);
-      if (input.showImage !== undefined) toast.success(input.showImage ? "Cards will show the capture image." : "Cards will stay text-only.");
-      if (input.vagueNotifications !== undefined) toast.success(input.vagueNotifications ? "Cards will hide the term until you open them." : "Cards will show the term.");
+      if (input.enabled === true) toast.success("Review cards are on for this device.", { id: "review-card-setting" });
+      if (input.enabled === false) toast.success("Review cards are off on every device.", { id: "review-card-setting" });
+      if (input.quietHours !== undefined) toast.success(input.quietHours ? "Quiet hours saved." : "Quiet hours removed.", { id: "review-card-setting" });
+      if (input.intervalMinutes !== undefined) toast.success(`Card interval set to ${input.intervalMinutes} minutes.`, { id: "review-card-setting" });
+      if (input.showImage !== undefined) toast.success(input.showImage ? "Cards will show the capture image." : "Cards will stay text-only.", { id: "review-card-setting" });
+      if (input.vagueNotifications !== undefined) toast.success(input.vagueNotifications ? "Cards will hide the term until you open them." : "Cards will show the term.", { id: "review-card-setting" });
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "The setting could not be saved."),
+    onError: (error) => toast.error(error instanceof Error ? error.message : "The setting could not be saved.", { id: "review-card-setting" }),
   });
 
   const enableDevice = useMutation({

@@ -253,7 +253,7 @@ describe("quick review page", () => {
       recognition: "familiar",
       note: null,
     }));
-    await waitFor(() => expect(vi.mocked(toast.success)).toHaveBeenCalledWith(expect.stringContaining("Marked familiar")));
+    await waitFor(() => expect(vi.mocked(toast.success)).toHaveBeenCalledWith(expect.stringContaining("Marked familiar"), { id: "quick-review" }));
     expect(navigateMock).toHaveBeenCalledWith("/review", { replace: true });
   });
 

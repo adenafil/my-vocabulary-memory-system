@@ -31,5 +31,8 @@
     "video:cleanup": "bun --filter @vocabulary-memory/api video:cleanup",
     "video:inspect": "bun --filter @vocabulary-memory/api video:inspect",
     "video:frame-test": "bun --filter @vocabulary-memory/api video:frame-test"
+  },
+  "patchedDependencies": {
+    "sonner@2.0.8": "patches/sonner@2.0.8.patch"
   }
 }

@@ -32,6 +32,8 @@ import type { Capture, CaptureStatus } from "@/types/api";
 
 const navStatuses: CaptureStatus[] = ["inbox", "in_progress", "curated", "archived"];
 const sessionNavStatuses = ["all", "inbox", "in_progress", "curated", "archived"] as const;
+const CAPTURE_SHARE_TOAST_ID = "capture-share";
+const CAPTURE_COPY_TOAST_ID = "capture-copy";
 type SessionNavStatus = (typeof sessionNavStatuses)[number];
 
 export function CapturePage() {
@@ -198,11 +200,11 @@ export function CapturePage() {
     try {
       await copyTextToClipboard(buildAiAnalysisPrompt(capture));
       setPromptCopied(true);
-      toast.success(capture.kind === "text" ? "Analysis prompt copied. Paste it in your AI chat." : "Analysis prompt copied. Attach the screenshot in your AI chat.");
+      toast.success(capture.kind === "text" ? "Analysis prompt copied. Paste it in your AI chat." : "Analysis prompt copied. Attach the screenshot in your AI chat.", { id: CAPTURE_COPY_TOAST_ID });
       if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
       copyTimer.current = window.setTimeout(() => setPromptCopied(false), 2000);
     } catch {
-      toast.error("Could not copy the prompt.");
+      toast.error("Could not copy the prompt.", { id: CAPTURE_COPY_TOAST_ID });
     }
   };
   const openSubtitleExtraction = () => {
@@ -226,14 +228,14 @@ export function CapturePage() {
     try {
       await copyTextToClipboard(buildAiAnalysisPrompt(capture, { ocrText: text }));
     } catch {
-      toast.error("Could not copy the prompt. The extracted text is still here — try again.");
+      toast.error("Could not copy the prompt. The extracted text is still here — try again.", { id: CAPTURE_COPY_TOAST_ID });
       return false;
     }
 
     const merged = mergeOcrContext(form.getValues("contextText"), text);
     const shouldSave = merged.action !== "unchanged" || Boolean(form.formState.dirtyFields.contextText);
     if (!shouldSave) {
-      toast.success("AI prompt copied. Context already has this subtitle.");
+      toast.success("AI prompt copied. Context already has this subtitle.", { id: CAPTURE_COPY_TOAST_ID });
       return true;
     }
 
@@ -255,10 +257,10 @@ export function CapturePage() {
         ? "AI prompt copied. Subtitle appended and saved to Context."
         : merged.action === "fill"
           ? "AI prompt copied. Subtitle saved to Context."
-          : "AI prompt copied. Context already matched the subtitle and is now saved.");
+          : "AI prompt copied. Context already matched the subtitle and is now saved.", { id: CAPTURE_COPY_TOAST_ID });
       return true;
     } catch {
-      toast.error("AI prompt copied, but Context couldn't be saved. Open Curation details to review and save.");
+      toast.error("AI prompt copied, but Context couldn't be saved. Open Curation details to review and save.", { id: CAPTURE_COPY_TOAST_ID });
       return true;
     }
   };
@@ -273,11 +275,11 @@ export function CapturePage() {
         if (outcome === "shared") {
           preparedShare.current = null;
           setSharePhase("idle");
-          toast.success("Image shared. Paste the copied prompt in your AI chat.");
+          toast.success("Image shared. Paste the copied prompt in your AI chat.", { id: CAPTURE_SHARE_TOAST_ID });
         }
       } catch {
         if (activeCaptureId.current !== currentId) return;
-        toast.error("Could not open the share sheet.");
+        toast.error("Could not open the share sheet.", { id: CAPTURE_SHARE_TOAST_ID });
       }
       return;
     }
@@ -288,7 +290,7 @@ export function CapturePage() {
       if (fileShareSupport(file) !== "shareable") {
         downloadImageFile(file);
         setSharePhase("idle");
-        toast.success("Sharing isn't supported here — the image was downloaded instead.");
+        toast.success("Sharing isn't supported here — the image was downloaded instead.", { id: CAPTURE_SHARE_TOAST_ID });
         return;
       }
       try {
@@ -297,7 +299,7 @@ export function CapturePage() {
         if (outcome === "shared") {
           preparedShare.current = null;
           setSharePhase("idle");
-          toast.success("Image shared. Paste the copied prompt in your AI chat.");
+          toast.success("Image shared. Paste the copied prompt in your AI chat.", { id: CAPTURE_SHARE_TOAST_ID });
         } else {
           setSharePhase("idle");
         }
@@ -306,7 +308,7 @@ export function CapturePage() {
         if (error instanceof DOMException && error.name === "NotAllowedError") {
           preparedShare.current = { captureId: currentId, file };
           setSharePhase("ready");
-          toast.success("Image ready — tap Share image again to open the share sheet.");
+          toast.success("Image ready — tap Share image again to open the share sheet.", { id: CAPTURE_SHARE_TOAST_ID });
         } else {
           throw error;
         }
@@ -315,7 +317,7 @@ export function CapturePage() {
       if (activeCaptureId.current !== currentId) return;
       preparedShare.current = null;
       setSharePhase("idle");
-      toast.error("Could not prepare the image. Try again.");
+      toast.error("Could not prepare the image. Try again.", { id: CAPTURE_SHARE_TOAST_ID });
     }
   };
   const shareText = async () => {
@@ -326,13 +328,13 @@ export function CapturePage() {
       const outcome = await shareTextContent(buildAiAnalysisPrompt(capture));
       if (activeCaptureId.current !== currentId) return;
       if (outcome === "shared") {
-        toast.success("Text shared. Send it in your AI chat.");
+        toast.success("Text shared. Send it in your AI chat.", { id: CAPTURE_SHARE_TOAST_ID });
       } else if (outcome === "copied") {
-        toast.success("Sharing isn't supported here — the prompt was copied instead.");
+        toast.success("Sharing isn't supported here — the prompt was copied instead.", { id: CAPTURE_SHARE_TOAST_ID });
       }
     } catch {
       if (activeCaptureId.current !== currentId) return;
-      toast.error("Could not open the share sheet.");
+      toast.error("Could not open the share sheet.", { id: CAPTURE_SHARE_TOAST_ID });
     } finally {
       setTextSharePending(false);
     }

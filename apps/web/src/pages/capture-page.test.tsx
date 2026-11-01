@@ -501,7 +501,7 @@ describe("capture page session navigation", () => {
     expect(copied).toContain("Shameless");
     expect(await screen.findByRole("button", { name: /copied/i })).toBeInTheDocument();
     await waitFor(() => {
-      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Analysis prompt copied. Attach the screenshot in your AI chat.");
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Analysis prompt copied. Attach the screenshot in your AI chat.", { id: "capture-copy" });
     });
   });
 
@@ -554,7 +554,7 @@ describe("capture page session navigation", () => {
     const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
     await waitFor(() => expect(context).toHaveValue("Towel and robe upstairs. Go.\nIsn't that swell?"));
     await waitFor(() => {
-      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("AI prompt copied. Subtitle appended and saved to Context.");
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("AI prompt copied. Subtitle appended and saved to Context.", { id: "capture-copy" });
     });
     expect(screen.queryByText("Draft has unsaved changes")).not.toBeInTheDocument();
   });
@@ -576,7 +576,7 @@ describe("capture page session navigation", () => {
     const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
     await waitFor(() => expect(context).toHaveValue("Isn't that swell?"));
     await waitFor(() => {
-      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("AI prompt copied. Subtitle saved to Context.");
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("AI prompt copied. Subtitle saved to Context.", { id: "capture-copy" });
     });
     expect(screen.queryByText("Draft has unsaved changes")).not.toBeInTheDocument();
   });
@@ -594,7 +594,7 @@ describe("capture page session navigation", () => {
     const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
     await waitFor(() => expect(context).toHaveValue("Isn't that swell?"));
     await waitFor(() => {
-      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("AI prompt copied. Context already has this subtitle.");
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("AI prompt copied. Context already has this subtitle.", { id: "capture-copy" });
     });
     expect(mockedUpdate).not.toHaveBeenCalled();
   });
@@ -609,7 +609,7 @@ describe("capture page session navigation", () => {
     await copyOcrPromptFromDialog(user);
 
     await waitFor(() => {
-      expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Could not copy the prompt. The extracted text is still here — try again.");
+      expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Could not copy the prompt. The extracted text is still here — try again.", { id: "capture-copy" });
     });
     expect(mockedUpdate).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -634,7 +634,7 @@ describe("capture page session navigation", () => {
     const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
     await waitFor(() => expect(context).toHaveValue("Isn't that swell?"));
     await waitFor(() => {
-      expect(vi.mocked(toast.error)).toHaveBeenCalledWith("AI prompt copied, but Context couldn't be saved. Open Curation details to review and save.");
+      expect(vi.mocked(toast.error)).toHaveBeenCalledWith("AI prompt copied, but Context couldn't be saved. Open Curation details to review and save.", { id: "capture-copy" });
     });
     expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
   });
@@ -968,7 +968,7 @@ describe("capture page share image", () => {
       expect(files).toHaveLength(1);
       expect(files[0]).toBeInstanceOf(File);
       expect(files[0]?.name).toContain("cap-inbox-2");
-      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Image shared. Paste the copied prompt in your AI chat.");
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Image shared. Paste the copied prompt in your AI chat.", { id: "capture-share" });
     } finally {
       delete (navigator as unknown as Record<string, unknown>).share;
     }
@@ -1026,7 +1026,7 @@ describe("capture page share image", () => {
       await user.click(await screen.findByRole("button", { name: /share image/i }));
 
       await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
-      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Sharing isn't supported here — the image was downloaded instead.");
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Sharing isn't supported here — the image was downloaded instead.", { id: "capture-share" });
     } finally {
       URL.createObjectURL = originalCreate;
       // Keep a revoke function in place: the download helper revokes asynchronously after this test restores globals.
@@ -1046,7 +1046,7 @@ describe("capture page share image", () => {
     await user.click(await screen.findByRole("button", { name: /share image/i }));
 
     await waitFor(() => {
-      expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Could not prepare the image. Try again.");
+      expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Could not prepare the image. Try again.", { id: "capture-share" });
     });
     expect(await screen.findByRole("button", { name: /share image/i })).toBeInTheDocument();
   });
@@ -1112,7 +1112,7 @@ describe("capture page share text", () => {
       expect(payload.text).toContain("3. Tingkat Keyakinan dan Verifikasi Kamus");
       expect(payload.text).not.toContain("screenshot");
       expect(payload.text).not.toContain("OCR");
-      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Text shared. Send it in your AI chat.");
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Text shared. Send it in your AI chat.", { id: "capture-share" });
     } finally {
       delete (navigator as unknown as Record<string, unknown>).share;
     }
@@ -1131,7 +1131,7 @@ describe("capture page share text", () => {
 
       await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
       expect(writeText.mock.calls[0]?.[0] as string).toContain("I had to shell out for a new laptop.");
-      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Sharing isn't supported here — the prompt was copied instead.");
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Sharing isn't supported here — the prompt was copied instead.", { id: "capture-share" });
     } finally {
       delete (navigator as unknown as Record<string, unknown>).clipboard;
     }

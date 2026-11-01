@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { cn } from "@/lib/utils";
 
 // Matches Tailwind's `md` breakpoint used for the bottom nav (`md:hidden`):
 // below 768px the workspace nav is a fixed bottom bar, so bottom-anchored
@@ -30,7 +31,9 @@ function getMobileToastServerSnapshot() {
   return false;
 }
 
-export function Toaster(props: ToasterProps) {
+export function Toaster({ toastOptions, ...props }: ToasterProps) {
   const isMobile = useSyncExternalStore(subscribeToMobileToastLayout, getMobileToastLayoutSnapshot, getMobileToastServerSnapshot);
-  return <Sonner position={isMobile ? "top-center" : "bottom-right"} offset={{ top: TOP_TOAST_OFFSET }} mobileOffset={{ top: TOP_TOAST_OFFSET }} toastOptions={{ classNames: { toast: "!rounded-[var(--radius-control)] !border-[length:var(--line-width)] !border-border !bg-card !text-foreground !shadow-hard", title: "!font-heading !font-bold", description: "!text-muted-foreground" } }} {...props} />;
+  // The local Sonner patch resets swipe and interaction state on pointercancel; remove it once upstream ships the fix.
+  // `toastOptions` is pulled out of `props` so the spread below cannot replace the merged defaults.
+  return <Sonner position={isMobile ? "top-center" : "bottom-right"} closeButton={isMobile} offset={{ top: TOP_TOAST_OFFSET }} mobileOffset={{ top: TOP_TOAST_OFFSET }} toastOptions={{ ...toastOptions, classNames: { ...toastOptions?.classNames, toast: cn("pointer-events-auto !rounded-[var(--radius-control)] !border-[length:var(--line-width)] !border-border !bg-card !text-foreground !shadow-hard", toastOptions?.classNames?.toast), title: cn("!font-heading !font-bold", toastOptions?.classNames?.title), description: cn("!text-muted-foreground", toastOptions?.classNames?.description), closeButton: cn("before:absolute before:-inset-2 before:content-['']", toastOptions?.classNames?.closeButton) } }} {...props} />;
 }

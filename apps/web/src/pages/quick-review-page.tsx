@@ -55,7 +55,7 @@ export function QuickReviewPage() {
   const save = useMutation({
     mutationFn: (recognition: Recognition) => createReview(termId, { encounterId, recognition, note: null }),
     onSuccess: async (_review, recognition) => {
-      toast.success(`Marked ${recognition}. This card will rest for now.`);
+      toast.success(`Marked ${recognition}. This card will rest for now.`, { id: "quick-review" });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["review-progress"] }),
         queryClient.invalidateQueries({ queryKey: ["stats-overview"] }),
@@ -66,7 +66,7 @@ export function QuickReviewPage() {
       ]);
       navigate("/review", { replace: true });
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "The review could not be saved."),
+    onError: (error) => toast.error(error instanceof Error ? error.message : "The review could not be saved.", { id: "quick-review" }),
   });
 
   if (termQuery.isPending) {

@@ -48,9 +48,9 @@ export function SessionsPage() {
     mutationFn: ({ id, pinned }: { id: string; pinned: boolean }) => setSessionPinned(id, pinned),
     onSuccess: async (_session, variables) => {
       await client.invalidateQueries({ queryKey: ["sessions"] });
-      toast.success(variables.pinned ? "Session pinned." : "Session unpinned.");
+      toast.success(variables.pinned ? "Session pinned." : "Session unpinned.", { id: "session-pin" });
     },
-    onError: error => toast.error(error.message),
+    onError: error => toast.error(error.message, { id: "session-pin" }),
   });
   const togglePin = (session: CaptureSession) => pin.mutate({ id: session.id, pinned: !session.pinnedAt });
 

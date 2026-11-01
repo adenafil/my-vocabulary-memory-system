@@ -22,7 +22,7 @@ export function NotificationBridge() {
       if (typeof data.termId === "string") {
         void queryClient.invalidateQueries({ queryKey: ["term-detail", data.termId] });
       }
-      toast.success(`Review saved from your lock screen${typeof data.recognition === "string" ? ` — ${data.recognition}` : ""}.`);
+      toast.success(`Review saved from your lock screen${typeof data.recognition === "string" ? ` — ${data.recognition}` : ""}.`, { id: `lock-screen-review-${typeof data.termId === "string" ? data.termId : "unknown"}` });
     };
     navigator.serviceWorker.addEventListener("message", onMessage);
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);

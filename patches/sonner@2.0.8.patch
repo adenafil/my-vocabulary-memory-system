@@ -1,0 +1,60 @@
+diff --git a/dist/index.js b/dist/index.js
+index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..fb242b299cba1fb8c4729400405da337a9150fd8 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -748,6 +748,15 @@ const Toast = (props)=>{
+             setSwipeDirection(null);
+             pointerStartRef.current = null;
+         },
++        onPointerCancel: ()=>{
++            if (swipeOut || !dismissible) return;
++            pointerStartRef.current = null;
++            toastRef.current == null ? void 0 : toastRef.current.style.setProperty('--swipe-amount-x', '0px');
++            toastRef.current == null ? void 0 : toastRef.current.style.setProperty('--swipe-amount-y', '0px');
++            setIsSwiped(false);
++            setSwiping(false);
++            setSwipeDirection(null);
++        },
+         onPointerDown: (event)=>{
+             if (event.button === 2) return; // Return early on right click
+             if (disabled || !dismissible) return;
+@@ -1208,7 +1217,8 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+                 if (isNotDismissible) return;
+                 setInteracting(true);
+             },
+-            onPointerUp: ()=>setInteracting(false)
++            onPointerUp: ()=>setInteracting(false),
++            onPointerCancel: ()=>setInteracting(false)
+         }, filteredToasts.filter((toast)=>!toast.position && index === 0 || toast.position === position).map((toast, index)=>{
+             var _toastOptions_duration, _toastOptions_closeButton;
+             return /*#__PURE__*/ React__default.default.createElement(Toast, {
+diff --git a/dist/index.mjs b/dist/index.mjs
+index c124f821a68f7070647a5a04441d0caa53689662..5d488f8ad48a99dc9df6e3d21bd0861b1bb6e316 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -741,6 +741,15 @@ const Toast = (props)=>{
+             setSwipeDirection(null);
+             pointerStartRef.current = null;
+         },
++        onPointerCancel: ()=>{
++            if (swipeOut || !dismissible) return;
++            pointerStartRef.current = null;
++            toastRef.current == null ? void 0 : toastRef.current.style.setProperty('--swipe-amount-x', '0px');
++            toastRef.current == null ? void 0 : toastRef.current.style.setProperty('--swipe-amount-y', '0px');
++            setIsSwiped(false);
++            setSwiping(false);
++            setSwipeDirection(null);
++        },
+         onPointerDown: (event)=>{
+             if (event.button === 2) return; // Return early on right click
+             if (disabled || !dismissible) return;
+@@ -1201,7 +1210,8 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+                 if (isNotDismissible) return;
+                 setInteracting(true);
+             },
+-            onPointerUp: ()=>setInteracting(false)
++            onPointerUp: ()=>setInteracting(false),
++            onPointerCancel: ()=>setInteracting(false)
+         }, filteredToasts.filter((toast)=>!toast.position && index === 0 || toast.position === position).map((toast, index)=>{
+             var _toastOptions_duration, _toastOptions_closeButton;
+             return /*#__PURE__*/ React.createElement(Toast, {
