@@ -84,7 +84,12 @@ if (asJson) {
     console.log("  none");
   } else {
     for (const track of probe.subtitleTracks) {
-      console.log(`  [${track.index}] ${track.codec}${track.language ? ` · ${track.language}` : ""}${track.title ? ` · ${track.title}` : ""} · ${track.textBased ? "text" : "image"}`);
+      const flags = [
+        track.textBased ? "text" : "image",
+        track.default ? "default" : null,
+        track.forced ? "forced" : null,
+      ].filter(Boolean).join(" · ");
+      console.log(`  [${track.index}] ${track.codec}${track.language ? ` · ${track.language}` : ""}${track.title ? ` · ${track.title}` : ""} · ${flags}`);
     }
   }
   if (extracted) {

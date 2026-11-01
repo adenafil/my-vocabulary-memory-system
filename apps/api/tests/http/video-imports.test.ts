@@ -42,8 +42,8 @@ const probe: VideoProbe = {
   isHdr: false,
   hasAudio: true,
   subtitleTracks: [
-    { index: 2, codec: "subrip", language: "eng", title: "English", textBased: true },
-    { index: 3, codec: "hdmv_pgs_subtitle", language: "ind", title: null, textBased: false },
+    { index: 2, codec: "subrip", language: "eng", title: "English", textBased: true, forced: false, default: true },
+    { index: 3, codec: "hdmv_pgs_subtitle", language: "ind", title: null, textBased: false, forced: false, default: false },
   ],
 };
 
@@ -209,6 +209,30 @@ describe("video import API", () => {
     const duplicate = await createImport();
     expect(duplicate.status).toBe(409);
     expect(await duplicate.json()).toMatchObject({ error: { code: "VIDEO_IMPORT_ACTIVE" } });
+  });
+
+  test("skips forced tracks when auto-selecting and rejects forced-only files", async () => {
+    currentProbe = {
+      ...probe,
+      subtitleTracks: [
+        { index: 2, codec: "subrip", language: "eng", title: "English (Forced)", textBased: true, forced: true, default: true },
+        { index: 3, codec: "subrip", language: "eng", title: "English", textBased: true, forced: false, default: false },
+      ],
+    };
+    const response = await createImport();
+    expect(response.status).toBe(201);
+    const body = await response.json() as ImportBody;
+    expect(body.import.subtitleTrackIndex).toBe(3);
+
+    currentProbe = {
+      ...probe,
+      subtitleTracks: [
+        { index: 2, codec: "subrip", language: "eng", title: "English (Forced)", textBased: true, forced: true, default: true },
+      ],
+    };
+    const forcedOnly = await createImport({ filename: "idle.mp4" });
+    expect(forcedOnly.status).toBe(400);
+    expect(await forcedOnly.json()).toMatchObject({ error: { code: "SUBTITLE_TRACK_FORCED_ONLY" } });
   });
 
   test("rejects HDR, oversized, missing, and image-based tracks", async () => {

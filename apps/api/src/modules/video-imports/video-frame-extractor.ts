@@ -4,6 +4,8 @@ export type VideoSubtitleTrack = {
   language: string | null;
   title: string | null;
   textBased: boolean;
+  forced: boolean;
+  default: boolean;
 };
 
 export type VideoProbe = {
@@ -30,9 +32,29 @@ const TEXT_SUBTITLE_CODECS = new Set([
 ]);
 
 const HDR_TRANSFERS = new Set(["smpte2084", "arib-std-b67"]);
+const FORCED_TITLE_PATTERN = /\b(forced|signs?|songs?)\b/i;
 
 export function isTextSubtitleCodec(codec: string): boolean {
   return TEXT_SUBTITLE_CODECS.has(codec.toLowerCase());
+}
+
+/**
+ * A forced track only translates signs, songs, or foreign dialogue. Some
+ * releases forget the disposition flag but still say "Forced" in the title,
+ * so both signals count.
+ */
+export function isForcedSubtitleTrack(track: VideoSubtitleTrack): boolean {
+  return track.forced || (track.title !== null && FORCED_TITLE_PATTERN.test(track.title));
+}
+
+export function isEnglishSubtitleTrack(track: VideoSubtitleTrack): boolean {
+  const language = track.language?.trim().toLowerCase();
+  if (!language) return false;
+  return language === "en"
+    || language === "eng"
+    || language === "english"
+    || language.startsWith("en-")
+    || language.startsWith("en_");
 }
 
 type FfprobeStream = {
@@ -45,6 +67,7 @@ type FfprobeStream = {
   color_transfer?: string;
   color_primaries?: string;
   tags?: { language?: string; title?: string };
+  disposition?: { default?: number; forced?: number };
 };
 
 type FfprobeOutput = {
@@ -65,7 +88,7 @@ export async function probeVideo(filePath: string, timeoutMs = 15_000): Promise<
     [
       "-v", "error",
       "-show_entries",
-      "format=duration:stream=index,codec_type,codec_name,width,height,pix_fmt,color_transfer,color_primaries:stream_tags=language,title",
+      "format=duration:stream=index,codec_type,codec_name,width,height,pix_fmt,color_transfer,color_primaries:stream_tags=language,title:stream_disposition=default,forced",
       "-of", "json",
       filePath,
     ],
@@ -87,6 +110,8 @@ export async function probeVideo(filePath: string, timeoutMs = 15_000): Promise<
         language: stream.tags?.language?.trim() || null,
         title: stream.tags?.title?.trim() || null,
         textBased: isTextSubtitleCodec(codec),
+        forced: stream.disposition?.forced === 1,
+        default: stream.disposition?.default === 1,
       };
     });
 
@@ -116,9 +141,21 @@ export function pickSubtitleTrack(probe: VideoProbe, requestedIndex?: number): V
   if (requestedIndex !== undefined) {
     return probe.subtitleTracks.find((track) => track.index === requestedIndex) ?? null;
   }
-  return probe.subtitleTracks.find((track) => track.language === "eng" && track.textBased)
-    ?? probe.subtitleTracks.find((track) => track.textBased)
-    ?? null;
+
+  const candidates = probe.subtitleTracks.filter(
+    (track) => track.textBased && !isForcedSubtitleTrack(track),
+  );
+  // An explicit index may point at a forced track, but automatic selection
+  // refuses to turn a full film into a handful of signs and songs.
+  if (candidates.length === 0) return null;
+  return [...candidates].sort((left, right) => {
+    const score = trackPreferenceScore(right) - trackPreferenceScore(left);
+    return score !== 0 ? score : left.index - right.index;
+  })[0] ?? null;
+}
+
+function trackPreferenceScore(track: VideoSubtitleTrack): number {
+  return (isEnglishSubtitleTrack(track) ? 4 : 0) + (track.default ? 2 : 0);
 }
 
 export async function extractSubtitleTrack(filePath: string, trackIndex: number, timeoutMs = 120_000): Promise<string> {

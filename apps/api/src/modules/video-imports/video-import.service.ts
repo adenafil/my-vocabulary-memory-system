@@ -12,6 +12,7 @@ import {
 } from "../subtitle-imports/subtitle-parser";
 import { VideoInboxError, type VideoInbox, type VideoSourceStore } from "./video-file-inbox";
 import {
+  isForcedSubtitleTrack,
   pickSubtitleTrack,
   probeVideo,
   type VideoProbe,
@@ -70,6 +71,8 @@ export type CreateRemoteVideoImportInput = {
   deviceName: string;
   offsetMs?: number;
   burnSubtitle?: boolean;
+  subtitleTrackIndex?: number | null;
+  subtitleLanguage?: string | null;
   subtitleFilename?: string | null;
   srt: Uint8Array;
 };
@@ -188,9 +191,15 @@ export class VideoImportService {
         ? pickSubtitleTrack(probe)
         : pickSubtitleTrack(probe, input.trackIndex);
       if (!track) {
+        const forcedOnly = (input.trackIndex === null || input.trackIndex === undefined)
+          && probe.subtitleTracks.some(
+            (candidate) => candidate.textBased && isForcedSubtitleTrack(candidate),
+          );
         throw new AppError(
-          "SUBTITLE_TRACK_NOT_FOUND",
-          "The selected subtitle track was not found.",
+          forcedOnly ? "SUBTITLE_TRACK_FORCED_ONLY" : "SUBTITLE_TRACK_NOT_FOUND",
+          forcedOnly
+            ? "Only forced or partial subtitle tracks were found. Upload a full SRT instead."
+            : "The selected subtitle track was not found.",
           400,
         );
       }
@@ -400,6 +409,8 @@ export class VideoImportService {
 
     const offsetMs = input.offsetMs ?? 0;
     const cues = this.parseUploadCues(input.srt, offsetMs);
+    const subtitleTrackIndex = input.subtitleTrackIndex ?? null;
+    const subtitleLanguage = input.subtitleLanguage?.trim() || null;
     const importId = crypto.randomUUID();
     try {
       await this.dependencies.repository.create({
@@ -412,9 +423,9 @@ export class VideoImportService {
         sourceFilename: filename,
         sourceSizeBytes: input.sourceSizeBytes,
         sourceTitle: input.sourceTitle?.trim() || null,
-        subtitleSource: "upload",
-        subtitleTrackIndex: null,
-        subtitleLanguage: null,
+        subtitleSource: subtitleTrackIndex === null ? "upload" : "embedded",
+        subtitleTrackIndex,
+        subtitleLanguage,
         subtitleFilename: srtFilename(input.subtitleFilename ?? null),
         offsetMs,
         burnSubtitle: input.burnSubtitle ?? true,

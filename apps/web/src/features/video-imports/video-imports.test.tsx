@@ -68,8 +68,8 @@ const probe: VideoProbe = {
   isHdr: false,
   hasAudio: true,
   subtitleTracks: [
-    { index: 2, codec: "subrip", language: "eng", title: "English", textBased: true },
-    { index: 3, codec: "hdmv_pgs_subtitle", language: "ind", title: null, textBased: false },
+    { index: 2, codec: "subrip", language: "eng", title: "English", textBased: true, forced: false, default: true },
+    { index: 3, codec: "hdmv_pgs_subtitle", language: "ind", title: null, textBased: false, forced: false, default: false },
   ],
 };
 
@@ -140,6 +140,56 @@ describe("video import dialog", () => {
       sourceTitle: "La boum 1980",
     })));
     expect(toast.success).toHaveBeenCalledWith("Frames queued. Use Run now to start, or wait for the nightly worker.");
+  });
+
+  test("skips a forced track and queues a hardsubbed video without burning", async () => {
+    const user = userEvent.setup();
+    const forcedProbe: VideoProbe = {
+      ...probe,
+      subtitleTracks: [
+        { index: 2, codec: "subrip", language: "eng", title: "English (Forced)", textBased: true, forced: true, default: true },
+        { index: 3, codec: "subrip", language: "eng", title: "English", textBased: true, forced: false, default: false },
+      ],
+    };
+    mockedListFiles.mockResolvedValue({ files: [files[0]!] });
+    mockedInspect.mockResolvedValue({ video: forcedProbe });
+    mockedCreate.mockResolvedValue({ import: { ...activeImport, status: "queued", totalCues: 0, processedCues: 0 } });
+    renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
+
+    await user.click(screen.getByRole("button", { name: /import video/i }));
+    await user.click(await screen.findByRole("combobox", { name: /video file/i }));
+    await user.click(await screen.findByRole("option", { name: /La\.boum\.1980\.mkv/ }));
+    await screen.findByText("1196 × 720");
+
+    await user.click(screen.getByRole("checkbox", { name: /already has subtitles burned in/i }));
+    await user.click(screen.getByRole("button", { name: /queue import/i }));
+
+    await waitFor(() => expect(mockedCreate).toHaveBeenCalledWith(expect.objectContaining({
+      filename: "La.boum.1980.mkv",
+      trackIndex: 3,
+      burnSubtitle: false,
+    })));
+  });
+
+  test("warns and disables queueing when every text track is forced", async () => {
+    const user = userEvent.setup();
+    mockedListFiles.mockResolvedValue({ files: [files[0]!] });
+    mockedInspect.mockResolvedValue({
+      video: {
+        ...probe,
+        subtitleTracks: [
+          { index: 2, codec: "subrip", language: "eng", title: "English (Forced)", textBased: true, forced: true, default: true },
+        ],
+      },
+    });
+    renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
+
+    await user.click(screen.getByRole("button", { name: /import video/i }));
+    await user.click(await screen.findByRole("combobox", { name: /video file/i }));
+    await user.click(await screen.findByRole("option", { name: /La\.boum\.1980\.mkv/ }));
+
+    expect(await screen.findByText(/only has forced or partial text tracks/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /queue import/i })).toBeDisabled();
   });
 
   test("blocks an HDR video and disables queueing", async () => {

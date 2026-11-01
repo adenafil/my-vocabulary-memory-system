@@ -78,10 +78,14 @@ them. The import never creates Terms, meanings, or encounters.
 
 A remote Video import follows the same cue and Frame rules, but the film stays
 on the owner's phone. The owner's Termux client extracts each frame and uploads
-it; the API burns the subtitle and stores the frame. A remote import is owned by
-the API key that created it, is driven only by that client, and is ignored by
-the server worker and its source-cleanup queries. Its source filename is not a
-file in the server drop folder.
+it; the API burns the subtitle and stores the frame. Automatic track selection
+skips forced or partial tracks, which only cover signs and foreign dialogue,
+and prefers a full English or default text track; an explicit track from the
+phone always wins. The import stores that track index and language so progress
+and summaries can show which subtitles produced the cues. A remote import is
+owned by the API key that created it, is driven only by that client, and is
+ignored by the server worker and its source-cleanup queries. Its source filename
+is not a file in the server drop folder.
 
 ## Context
 

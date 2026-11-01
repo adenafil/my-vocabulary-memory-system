@@ -124,7 +124,7 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
             <div className="h-full bg-sticker-lime transition-[width]" style={{ width: `${percent}%` }} />
           </div>
           <p className="mt-2 min-w-0 text-xs text-muted-foreground">
-            {item.sessionName ?? "No Session"} · {statusCopy(item, createdFrames)}
+            {item.sessionName ?? "No Session"} · {subtitleLabel(item)} · {statusCopy(item, createdFrames)}
           </p>
           {item.errorMessage && !active && <p className="mt-2 break-words text-xs font-semibold text-destructive">{item.errorMessage}</p>}
           {active && <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -173,6 +173,15 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
       })}
     </div>
   </section>;
+}
+
+function subtitleLabel(item: VideoImport): string {
+  if (item.subtitleSource === "embedded") {
+    return `Track ${item.subtitleTrackIndex ?? "?"}`
+      + (item.subtitleLanguage ? ` · ${item.subtitleLanguage}` : "")
+      + (item.totalCues > 0 ? ` · ${item.totalCues.toLocaleString("en-US")} cues` : "");
+  }
+  return item.subtitleFilename ?? "Uploaded SRT";
 }
 
 function statusLabel(item: VideoImport): string {

@@ -426,9 +426,10 @@ the SFTP and drop-folder steps.
 
 The import accepts SDR video up to 1080p and text subtitle tracks such as
 SubRip, ASS, and WebVTT. Image-based tracks such as PGS need an uploaded SRT
-instead. The dialog picks the embedded English track by default and also
-supports a manual sync offset and a **Burn subtitle into frame** toggle for
-files that are already hardsubbed.
+instead. The dialog skips forced and partial tracks, prefers a full English or
+default text track, warns when the file only has forced tracks, and offers a
+hardsub checkbox for films that already show their subtitles. A manual sync
+offset is also available.
 
 ```sh
 bun run video:import
@@ -485,7 +486,38 @@ the phone.
    export WORDKEEP_API_KEY=wk_...
    ```
 
-4. Start an import. The simplest form sends the frames to the Inbox:
+4. List the subtitle tracks before a long run. This command runs entirely on the
+   phone and needs no API key:
+
+   ```sh
+   node termux-video-import.mjs tracks "/storage/emulated/0/Movies/La.boum.1980.mkv"
+   ```
+
+   The output shows every track with its language, codec, flags, cue count, and
+   first and last cue:
+
+   ```text
+   Subtitle tracks:
+     [2] eng · subrip · "English (Forced)" · text, forced
+         12 cues · 00:12:04 → 01:28:51  ⚠ sparse/partial
+     [3] eng · subrip · "English" · text, default
+         1,204 cues · 00:00:42 → 01:38:07
+     [4] ind · hdmv_pgs_subtitle · image
+         image-based; use --srt <file>
+
+   Recommended: track 3 · eng · "English" · 1,204 cues
+     node termux-video-import.mjs import "La.boum.1980.mkv" --track 3
+   ```
+
+   A full film normally has hundreds or thousands of cues spread across its
+   runtime. A forced track only translates signs, songs, and foreign dialogue,
+   so it has very few cues and often starts late. `tracks` skips those tracks
+   when it recommends one, and `import` does the same: it prefers a full
+   English or default text track and never auto-selects a forced or partial
+   track. `--track <index>` always wins, even for a forced track. Add `--json`
+   for machine-readable output.
+
+5. Start an import. The simplest form sends the frames to the Inbox:
 
    ```sh
    node termux-video-import.mjs import "/storage/emulated/0/Movies/La.boum.1980.mkv"
@@ -516,12 +548,14 @@ the phone.
    The response contains `sessions[].id`. If the UUID does not exist, the API
    returns `404 CAPTURE_SESSION_NOT_FOUND`.
 
-   The script probes the file, picks the English text track (or the first text
-   track), extracts the SRT, and creates the import. It then samples one frame
-   per cue with the same two-stage seek as the server worker, converts the frame
-   to WebP, and uploads it.
+   The script probes the file, picks the best full text track, extracts the
+   SRT, and prints the selected track, cue count, and first and last cue before
+   it uploads anything. It then samples one frame per cue with the same
+   two-stage seek as the server worker, converts the frame to WebP, and uploads
+   it. If the track looks forced or sparse, stop with Ctrl+C, run `tracks`, and
+   retry with `--track <index>` or `--srt <file>`.
 
-5. Resume, inspect, or cancel at any time:
+6. Resume, inspect, or cancel at any time:
 
    ```sh
    node termux-video-import.mjs resume "/storage/emulated/0/Movies/La.boum.1980.mkv"
@@ -542,9 +576,10 @@ the phone.
 | --- | --- |
 | `--session <uuid>` | Put the frames in an existing Session. Omit it to send them to the Inbox. |
 | `--srt <file>` | Use an external SRT instead of an embedded subtitle track. |
-| `--track <index>` | Use a specific subtitle stream. The index is the ffprobe stream index, not the position in the subtitle list. |
+| `--track <index>` | Use a specific subtitle stream. The index is the ffprobe stream index, not the position in the subtitle list. Run `tracks` to see the indexes. |
 | `--offset-ms <n>` | Shift all cue timings by `n` milliseconds. Negative values make subtitles earlier. |
-| `--no-burn` | Do not burn subtitles onto the frames. Use it for hardsubbed films. |
+| `--hardsub` | The film already has burned-in subtitles. Same as `--no-burn`; cue timings still come from an embedded text track or `--srt`. |
+| `--no-burn` | Do not burn subtitles onto the frames. Alias for `--hardsub`. |
 | `--title <text>` | Source title stored with the import and shown on the frames. |
 | `--device-name <name>` | Device label stored on the server. Defaults to the hostname. |
 | `--pace-ms <n>` | Pause between frames. Defaults to 250 ms; use `0` for a fast run. |
@@ -553,12 +588,13 @@ the phone.
 | `--state-dir <dir>` | Where to store resume state. Defaults to `~/.wordkeep/video-imports`. |
 | `--import <id>` | Use an import id when the state file is missing. |
 | `--remove-frames` | With `cancel`, also delete the frames that were already uploaded. |
+| `--json` | With `tracks`, print machine-readable JSON. |
 | `--api-base <url>` | API origin. Overrides `WORDKEEP_API_BASE`. |
 | `--api-key <token>` | API key. Overrides `WORDKEEP_API_KEY`. |
 
 The create-time options (`--session`, `--srt`, `--track`, `--offset-ms`,
-`--no-burn`, and `--title`) only apply when the script creates a new import.
-`resume` uses the cues and settings already stored on the server.
+`--hardsub`, `--no-burn`, and `--title`) only apply when the script creates a
+new import. `resume` uses the cues and settings already stored on the server.
 
 Remote imports share the inbox limits: SDR only, up to 1080p, text subtitle
 tracks, and 10,000 cues. Each frame is capped at 8 MB, and a 1280px WebP is
@@ -569,6 +605,15 @@ If a command fails, check these common messages:
 
 - `No text subtitle track was found` — the film has no text subtitles. Pass
   `--srt FILE`.
+- `Only forced or partial subtitle tracks were found` or
+  `SUBTITLE_TRACK_FORCED_ONLY` — the film only has forced or partial text
+  tracks. Run `tracks` to compare cue counts, then pass `--track <index>` to use
+  one anyway or `--srt FILE` with full subtitles.
+- `Subtitle track N was not found` — the index is wrong. Run `tracks` to see the
+  real ffprobe stream indexes.
+- `This track looks forced/partial` or `This subtitle looks sparse` — a warning
+  shown before upload. Stop with Ctrl+C, run `tracks`, and retry with a fuller
+  track or `--srt FILE`.
 - `HDR video is not supported yet` — convert the film to SDR first.
 - `exceeds the 1080p limit` — downscale the film to 1080p or lower.
 - `401 UNAUTHORIZED` — the API key is missing, revoked, or expired. Create a new

@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { SessionCombobox } from "@/features/sessions/session-combobox";
-import type { VideoProbe } from "@/types/api";
+import type { VideoProbe, VideoSubtitleTrack } from "@/types/api";
 import { createVideoImport, inspectVideo, listVideoFiles } from "./video-import-api";
 
 const MAX_WIDTH = 1_920;
@@ -46,12 +46,18 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
   const tooLarge = probe ? probe.width > MAX_WIDTH || probe.height > MAX_HEIGHT : false;
   const blocked = hdr || tooLarge || selectedFile?.inUse === true;
   const textTracks = probe?.subtitleTracks.filter((track) => track.textBased) ?? [];
+  const fullTextTracks = textTracks.filter((track) => !isForcedLike(track));
+  const selectedTrack = textTracks.find((track) => track.index === trackIndex) ?? null;
+  const forcedTrackSelected = selectedTrack !== null && isForcedLike(selectedTrack);
 
   useEffect(() => {
     if (!probe) return;
-    const preferred = probe.subtitleTracks.find(
-      (track) => track.textBased && track.language?.toLowerCase().startsWith("en"),
-    ) ?? probe.subtitleTracks.find((track) => track.textBased);
+    const preferred = probe.subtitleTracks
+      .filter((track) => track.textBased && !isForcedLike(track))
+      .sort((left, right) => {
+        const score = trackPreferenceScore(right) - trackPreferenceScore(left);
+        return score !== 0 ? score : left.index - right.index;
+      })[0];
     setTrackIndex(preferred?.index ?? null);
   }, [probe]);
 
@@ -167,16 +173,22 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
         </fieldset>
 
         {probe && subtitleSource === "embedded" && <div className="space-y-2">
-          <HelpLabel htmlFor="video-track" label="subtitle track" help="Text tracks from the file. English is selected first. Image-based tracks such as PGS need an SRT upload instead.">Embedded track</HelpLabel>
+          <HelpLabel htmlFor="video-track" label="subtitle track" help="Text tracks from the file. Forced and partial tracks are skipped automatically; English or the default full track is picked first. Image-based tracks such as PGS need an SRT upload instead.">Embedded track</HelpLabel>
           <Select value={trackIndex === null ? "" : String(trackIndex)} onValueChange={(value) => setTrackIndex(Number(value))}>
-            <SelectTrigger id="video-track"><SelectValue placeholder="No text subtitle track" /></SelectTrigger>
+            <SelectTrigger id="video-track"><SelectValue placeholder="No full text subtitle track" /></SelectTrigger>
             <SelectContent>
               {probe.subtitleTracks.map((track) => <SelectItem key={track.index} value={String(track.index)} disabled={!track.textBased}>
-                #{track.index} · {track.language ?? "unknown"} · {track.codec}{track.title ? ` · ${track.title}` : ""}{track.textBased ? "" : " · image only"}
+                {trackLabel(track)}
               </SelectItem>)}
             </SelectContent>
           </Select>
           {textTracks.length === 0 && <p className="text-sm text-muted-foreground">This file has no text subtitle track. Switch to Upload SRT.</p>}
+          {textTracks.length > 0 && fullTextTracks.length === 0 && (
+            <Alert><WarningCircle weight="bold" className="mr-2 inline" /> This file only has forced or partial text tracks. Upload a full SRT instead.</Alert>
+          )}
+          {forcedTrackSelected && (
+            <Alert><WarningCircle weight="bold" className="mr-2 inline" /> This track looks forced or partial. It usually covers only signs and foreign dialogue. Pick a fuller track or upload a full SRT.</Alert>
+          )}
         </div>}
 
         {subtitleSource === "upload" && <div className="space-y-2">
@@ -196,9 +208,9 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
           </div>
         </div>
 
-        <label htmlFor="video-burn-subtitle" className="flex items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
-          <input id="video-burn-subtitle" type="checkbox" checked={burnSubtitle} onChange={(event) => setBurnSubtitle(event.target.checked)} className="mt-1 size-4 accent-current" />
-          <span><span className="font-bold">Burn subtitle into frame</span><span className="mt-0.5 block text-xs text-muted-foreground">Turn this off only for already hardsubbed videos, so the text is not drawn twice.</span></span>
+        <label htmlFor="video-hardsub" className="flex items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
+          <input id="video-hardsub" type="checkbox" checked={!burnSubtitle} onChange={(event) => setBurnSubtitle(!event.target.checked)} className="mt-1 size-4 accent-current" />
+          <span><span className="font-bold">The video already has subtitles burned in (hardsub)</span><span className="mt-0.5 block text-xs text-muted-foreground">Skip drawing the subtitle again. A text track or SRT is still needed for cue timings.</span></span>
         </label>
 
         {!captureSessionId && <div className="space-y-2">
@@ -217,6 +229,34 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
       </form>
     </SheetContent>
   </Sheet>;
+}
+
+const FORCED_TITLE_PATTERN = /\b(forced|signs?|songs?)\b/i;
+
+function isForcedLike(track: VideoSubtitleTrack): boolean {
+  return track.forced || (track.title !== null && FORCED_TITLE_PATTERN.test(track.title));
+}
+
+function isEnglishTrack(track: VideoSubtitleTrack): boolean {
+  const language = track.language?.trim().toLowerCase();
+  if (!language) return false;
+  return language === "en"
+    || language === "eng"
+    || language === "english"
+    || language.startsWith("en-")
+    || language.startsWith("en_");
+}
+
+function trackPreferenceScore(track: VideoSubtitleTrack): number {
+  return (isEnglishTrack(track) ? 4 : 0) + (track.default ? 2 : 0);
+}
+
+function trackLabel(track: VideoSubtitleTrack): string {
+  return `#${track.index} · ${track.language ?? "unknown"} · ${track.codec}`
+    + (track.title ? ` · ${track.title}` : "")
+    + (isForcedLike(track) ? " · forced/partial" : "")
+    + (track.default ? " · default" : "")
+    + (track.textBased ? "" : " · image only");
 }
 
 function formatDuration(milliseconds: number): string {

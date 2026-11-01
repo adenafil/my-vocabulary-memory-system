@@ -160,6 +160,15 @@ describe("remote video imports", () => {
     expect(otherStart.status).toBe(404);
   });
 
+  test("stores the subtitle track chosen on the phone", async () => {
+    const created = await createImport({ subtitleTrackIndex: "3", subtitleLanguage: "eng" });
+    expect(created).toMatchObject({
+      subtitleSource: "embedded",
+      subtitleTrackIndex: 3,
+      subtitleLanguage: "eng",
+    });
+  });
+
   test("streams cues, burns subtitles server-side, and completes as frames arrive", async () => {
     const created = await createImport();
     const started = await post(`/api/v1/remote/video-imports/${created.id}/start`);
@@ -375,6 +384,8 @@ type RemoteImport = {
   sourceKind: string;
   deviceName: string | null;
   subtitleSource: string;
+  subtitleTrackIndex: number | null;
+  subtitleLanguage: string | null;
   totalCues: number;
   processedCues: number;
   failedCues: number;
@@ -411,6 +422,8 @@ async function createRemote(
   if (overrides.captureSessionId) data.set("captureSessionId", overrides.captureSessionId);
   if (overrides.offsetMs) data.set("offsetMs", overrides.offsetMs);
   if (overrides.burnSubtitle) data.set("burnSubtitle", overrides.burnSubtitle);
+  if (overrides.subtitleTrackIndex) data.set("subtitleTrackIndex", overrides.subtitleTrackIndex);
+  if (overrides.subtitleLanguage) data.set("subtitleLanguage", overrides.subtitleLanguage);
   data.set("srt", new File([overrides.srt ?? sampleSrt], "film.srt", { type: "application/x-subrip" }));
 
   return await app.request("/api/v1/remote/video-imports", {

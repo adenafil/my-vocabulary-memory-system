@@ -511,6 +511,18 @@ phone drives them through the remote API.
    export WORDKEEP_API_KEY=wk_...
    ```
 
+   Before the first long run, list the subtitle tracks. This command runs on the
+   phone and needs no API key:
+
+   ```sh
+   node termux-video-import.mjs tracks "/storage/emulated/0/Movies/FILM.mkv"
+   ```
+
+   The output shows the cue count, first cue, and last cue for every text track,
+   marks forced or sparse tracks, and prints the recommended `--track` index. A
+   full film normally has hundreds or thousands of cues across its runtime;
+   forced tracks only translate signs, songs, and foreign dialogue.
+
 3. Start an import. Without `--session`, the frames go to the Inbox:
 
    ```sh
@@ -541,12 +553,14 @@ phone drives them through the remote API.
 
    If the UUID does not exist, the API returns `404 CAPTURE_SESSION_NOT_FOUND`.
 
-   The script probes the file, extracts an English (or first) text subtitle
-   track, and uploads one frame per cue. Use `--srt FILE` for an external
-   subtitle, `--track N` for a specific text track, `--offset-ms` for a sync
-   correction, `--title` for the source title, and `--no-burn` for hardsubbed
-   films. These create-time options are ignored by `resume`, which uses the
-   settings already stored on the server.
+   The script probes the file, skips forced and partial tracks, prefers a full
+   English or default text track, extracts the SRT, and prints the selected
+   track, cue count, and first and last cue before it uploads anything. Use
+   `--srt FILE` for an external subtitle, `--track N` for a specific text track,
+   `--offset-ms` for a sync correction, `--title` for the source title, and
+   `--hardsub` (or its alias `--no-burn`) for hardsubbed films. These
+   create-time options are ignored by `resume`, which uses the settings already
+   stored on the server.
 
 4. Resume, inspect, or cancel:
 
@@ -564,8 +578,9 @@ phone drives them through the remote API.
 
 5. Watch progress from the phone or the web app. A remote import has the same
    limits as an inbox import: SDR, 1080p, text subtitles, 10,000 cues. Frames
-   are capped at 8 MB each. Canceling with `--remove-frames` deletes the frames
-   already uploaded.
+   are capped at 8 MB each. The web progress row shows the subtitle track,
+   language, and cue count chosen on the phone. Canceling with `--remove-frames`
+   deletes the frames already uploaded.
 
 If the phone loses its state file, `--import <id>` works with `status` and
 `cancel`; for `resume`, pass the video path plus `--import <id>`.

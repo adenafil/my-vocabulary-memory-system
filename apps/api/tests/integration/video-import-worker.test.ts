@@ -48,7 +48,7 @@ function probe(): VideoProbe {
     isHdr: false,
     hasAudio: true,
     subtitleTracks: [
-      { index: 2, codec: "subrip", language: "eng", title: null, textBased: true },
+      { index: 2, codec: "subrip", language: "eng", title: null, textBased: true, forced: false, default: true },
     ],
   };
 }

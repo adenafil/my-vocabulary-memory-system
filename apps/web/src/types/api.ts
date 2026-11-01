@@ -493,6 +493,8 @@ export type VideoSubtitleTrack = {
   language: string | null;
   title: string | null;
   textBased: boolean;
+  forced: boolean;
+  default: boolean;
 };
 
 export type VideoFile = {

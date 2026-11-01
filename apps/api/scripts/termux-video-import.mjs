@@ -13,12 +13,14 @@
  *   node termux-video-import.mjs import "/storage/emulated/0/Movies/film.mkv"
  *
  * Commands:
+ *   tracks <video>   List subtitle tracks with cue counts
  *   import <video>   Create an import (or continue the saved one)
  *   resume [video]   Continue a saved import, retrying failed cues
  *   status [video]   Show progress
  *   cancel [video]   Cancel the import
  *
  * Use --import <id> with resume/status/cancel when the state file is gone.
+ * `tracks` runs entirely on the phone and needs no API credentials.
  */
 
 import { spawn } from "node:child_process";
@@ -28,13 +30,15 @@ import { homedir, hostname } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-const COMMANDS = new Set(["import", "resume", "status", "cancel"]);
+const COMMANDS = new Set(["tracks", "import", "resume", "status", "cancel"]);
 const MAX_SOURCE_BYTES = 64 * 1024 * 1024 * 1024;
 const MAX_SUBTITLE_BYTES = 10 * 1024 * 1024;
 const MAX_FRAME_BYTES = 8 * 1024 * 1024;
 const MAX_SOURCE_WIDTH = 1_920;
 const MAX_SOURCE_HEIGHT = 1_080;
 const HDR_TRANSFERS = new Set(["smpte2084", "arib-std-b67"]);
+const FORCED_TITLE_PATTERN = /\b(forced|signs?|songs?)\b/i;
+const SRT_TIMESTAMP_LINE = /^\s*((?:\d{1,3}:)?\d{1,2}:\d{2}[,.]\d{1,3})\s*-->\s*((?:\d{1,3}:)?\d{1,2}:\d{2}[,.]\d{1,3})(?:\s+.*)?$/;
 const TEXT_SUBTITLE_CODECS = new Set([
   "subrip",
   "srt",
@@ -50,6 +54,7 @@ let CURRENT = {};
 const HELP = `WordKeep Termux video importer
 
 Usage:
+  node termux-video-import.mjs tracks <video> [--json]
   node termux-video-import.mjs import <video> [options]
   node termux-video-import.mjs resume [video] [options]
   node termux-video-import.mjs status [video] [options]
@@ -65,17 +70,23 @@ Options:
   --srt <file>         Use an external SRT instead of an embedded track
   --track <index>      Subtitle stream index to extract
   --offset-ms <n>      Shift subtitle timings by n milliseconds
+  --hardsub            Video already has burned-in subtitles (same as --no-burn)
   --no-burn            Do not burn subtitles onto the frames
   --pace-ms <n>        Pause between frames (default: 250)
   --state-dir <dir>    Where resume state is stored
   --fresh              Start a new import even if one is saved
   --no-retry           With resume: leave failed cues alone
   --remove-frames      With cancel: also delete the frames already uploaded
+  --json               With tracks: print machine-readable JSON
   -h, --help           Show this help
 
-Create-time options (--session, --srt, --track, --offset-ms, --no-burn, and
---title) apply only when a new import is created. resume uses the settings
-already stored on the server.
+tracks needs no API credentials. It probes the film and reports the cue
+count, first cue, and last cue for every text subtitle track, then recommends
+the best full track.
+
+Create-time options (--session, --srt, --track, --offset-ms, --hardsub,
+--no-burn, and --title) apply only when a new import is created. resume uses
+the settings already stored on the server.
 
 Environment:
   WORDKEEP_API_BASE, WORDKEEP_API_KEY, WORDKEEP_DEVICE_NAME, WORDKEEP_STATE_DIR
@@ -99,12 +110,14 @@ async function main() {
       track: { type: "string" },
       "offset-ms": { type: "string" },
       "no-burn": { type: "boolean" },
+      hardsub: { type: "boolean" },
       "pace-ms": { type: "string" },
       "state-dir": { type: "string" },
       import: { type: "string" },
       fresh: { type: "boolean" },
       "no-retry": { type: "boolean" },
       "remove-frames": { type: "boolean" },
+      json: { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -118,6 +131,14 @@ async function main() {
   if (!command || !COMMANDS.has(command)) {
     console.log(HELP);
     process.exitCode = 1;
+    return;
+  }
+
+  if (command === "tracks") {
+    if (!videoArgument) {
+      throw new Error("Usage: node termux-video-import.mjs tracks <video>");
+    }
+    await runTracks(resolve(videoArgument), { json: Boolean(values.json) });
     return;
   }
 
@@ -212,7 +233,7 @@ function readOptions(values) {
     title,
     session,
     srt: values.srt ? resolve(values.srt) : undefined,
-    burnSubtitle: !values["no-burn"],
+    burnSubtitle: !(values["no-burn"] || values.hardsub),
     stateDir: resolve(values["state-dir"] ?? process.env.WORDKEEP_STATE_DIR ?? join(homedir(), ".wordkeep", "video-imports")),
     noRetry: Boolean(values["no-retry"]),
     fresh: Boolean(values.fresh),
@@ -254,10 +275,11 @@ async function runImport(videoPath, options) {
   const probe = await probeVideo(videoPath);
   ensureSupportedVideo(probe);
 
-  const { bytes: srtBytes, filename: srtName } = await readSubtitles(videoPath, probe, options);
+  const subtitles = await readSubtitles(videoPath, probe, options);
   const clientRequestId = clientRequestIdFor(videoPath, info, options);
 
   console.log(`Probed ${probe.width}x${probe.height} ${probe.videoCodec}, ${formatDuration(probe.durationMs)}.`);
+  printSubtitlePreview(subtitles, probe, options);
   console.log(`Uploading subtitles and creating the import...`);
 
   const form = new FormData();
@@ -269,7 +291,11 @@ async function runImport(videoPath, options) {
   if (!options.burnSubtitle) form.set("burnSubtitle", "false");
   if (options.session) form.set("captureSessionId", options.session);
   if (options.title) form.set("sourceTitle", options.title);
-  form.append("srt", new Blob([srtBytes], { type: "application/x-subrip" }), srtName);
+  if (subtitles.track) {
+    form.set("subtitleTrackIndex", String(subtitles.track.index));
+    if (subtitles.track.language) form.set("subtitleLanguage", subtitles.track.language);
+  }
+  form.append("srt", new Blob([subtitles.bytes], { type: "application/x-subrip" }), subtitles.filename);
 
   const created = (await withRetry(
     () => api("", { method: "POST", body: form, timeoutMs: 120_000 }),
@@ -282,10 +308,126 @@ async function runImport(videoPath, options) {
     videoPath,
     videoSize: info.size,
     deviceName: options.deviceName,
+    subtitleTrackIndex: subtitles.track?.index ?? null,
+    subtitleLanguage: subtitles.track?.language ?? null,
+    burnSubtitle: options.burnSubtitle,
     createdAt: new Date().toISOString(),
   }, options.stateDir);
 
   await processImport(created, videoPath, options);
+}
+
+async function runTracks(videoPath, { json }) {
+  const info = await stat(videoPath).catch(() => null);
+  if (!info?.isFile()) throw new Error(`Video not found: ${videoPath}`);
+
+  const probe = await probeVideo(videoPath);
+  const tracks = [];
+  for (const track of probe.subtitleTracks) {
+    const entry = {
+      ...track,
+      forcedLike: isForcedLike(track),
+      cueCount: null,
+      firstStartMs: null,
+      lastStartMs: null,
+      error: null,
+    };
+    if (track.textBased) {
+      try {
+        const text = await extractSubtitleText(videoPath, track.index);
+        const summary = summarizeSubtitleText(text);
+        entry.cueCount = summary.cueCount;
+        entry.firstStartMs = summary.firstStartMs;
+        entry.lastStartMs = summary.lastStartMs;
+      } catch (error) {
+        entry.error = error instanceof Error ? error.message : String(error);
+      }
+    }
+    tracks.push(entry);
+  }
+
+  const recommended = pickSubtitleTrack(probe);
+  const fullest = tracks
+    .filter((track) => track.textBased && !track.forcedLike && (track.cueCount ?? 0) > 0)
+    .sort((left, right) => (right.cueCount ?? 0) - (left.cueCount ?? 0) || left.index - right.index)[0] ?? null;
+
+  if (json) {
+    console.log(JSON.stringify({
+      file: basename(videoPath),
+      durationMs: probe.durationMs,
+      width: probe.width,
+      height: probe.height,
+      videoCodec: probe.videoCodec,
+      isHdr: probe.isHdr,
+      recommendedTrackIndex: recommended?.index ?? null,
+      fullestTrackIndex: fullest?.index ?? null,
+      tracks,
+    }, null, 2));
+    return;
+  }
+
+  console.log(`Film:     ${basename(videoPath)}`);
+  console.log(
+    `Duration: ${formatTime(probe.durationMs)} · ${probe.width}x${probe.height} ${probe.videoCodec}`
+    + (probe.isHdr ? " · HDR" : ""),
+  );
+  console.log("");
+
+  if (probe.subtitleTracks.length === 0) {
+    console.log("No subtitle tracks were found. Pass --srt <file> with a full subtitle file.");
+    return;
+  }
+
+  console.log("Subtitle tracks:");
+  for (const track of tracks) {
+    const flags = [
+      track.textBased ? "text" : "image",
+      track.default ? "default" : null,
+      track.forced ? "forced" : null,
+      track.forcedLike && !track.forced ? "forced title" : null,
+    ].filter(Boolean).join(", ");
+    console.log(
+      `  [${track.index}] ${track.language ?? "unknown"} · ${track.codec}`
+      + (track.title ? ` · "${track.title}"` : "")
+      + ` · ${flags}`,
+    );
+
+    if (!track.textBased) {
+      console.log("      image-based; use --srt <file>");
+    } else if (track.error) {
+      console.log(`      could not read: ${track.error}`);
+    } else if ((track.cueCount ?? 0) === 0) {
+      console.log("      no usable cues");
+    } else {
+      const warning = track.forcedLike || isSparseSubtitle(track, probe.durationMs)
+        ? "  ⚠ sparse/partial"
+        : "";
+      console.log(
+        `      ${formatCueCount(track.cueCount)} cues · ${formatTime(track.firstStartMs)} → ${formatTime(track.lastStartMs)}${warning}`,
+      );
+    }
+  }
+
+  console.log("");
+  if (recommended) {
+    const recommendedSummary = tracks.find((track) => track.index === recommended.index);
+    console.log(
+      `Recommended: track ${recommended.index}`
+      + (recommended.language ? ` · ${recommended.language}` : "")
+      + (recommended.title ? ` · "${recommended.title}"` : "")
+      + (recommendedSummary?.cueCount ? ` · ${formatCueCount(recommendedSummary.cueCount)} cues` : ""),
+    );
+    if (fullest && fullest.index !== recommended.index && (fullest.cueCount ?? 0) > (recommendedSummary?.cueCount ?? 0)) {
+      console.log(
+        `Fuller track: track ${fullest.index} · ${formatCueCount(fullest.cueCount)} cues. `
+        + `Use --track ${fullest.index} if track ${recommended.index} is incomplete.`,
+      );
+    }
+    console.log(`  node termux-video-import.mjs import "${basename(videoPath)}" --track ${recommended.index}`);
+  } else {
+    console.log("No full text track was found; only forced or partial tracks are available.");
+    console.log("Use --srt <file> with a full subtitle file, or pass --track <index> to use a forced track anyway.");
+  }
 }
 
 async function runResume(videoPath, options, explicitId) {
@@ -437,7 +579,7 @@ async function probeVideo(videoPath) {
   const { stdout } = await run(ffprobePath(), [
     "-v", "error",
     "-show_entries",
-    "format=duration:stream=index,codec_type,codec_name,width,height,pix_fmt,color_transfer,color_primaries:stream_tags=language,title",
+    "format=duration:stream=index,codec_type,codec_name,width,height,pix_fmt,color_transfer,color_primaries:stream_tags=language,title:stream_disposition=default,forced",
     "-of", "json",
     videoPath,
   ], { timeoutMs: 15_000, maxBytes: 8 * 1024 * 1024 });
@@ -472,6 +614,8 @@ async function probeVideo(videoPath) {
           language: stream.tags?.language?.trim() || null,
           title: stream.tags?.title?.trim() || null,
           textBased: TEXT_SUBTITLE_CODECS.has(codec),
+          forced: stream.disposition?.forced === 1,
+          default: stream.disposition?.default === 1,
         };
       }),
   };
@@ -490,42 +634,149 @@ async function readSubtitles(videoPath, probe, options) {
     if (!bytes) throw new Error(`Subtitle file not found: ${options.srt}`);
     if (bytes.byteLength === 0) throw new Error("The subtitle file is empty.");
     if (bytes.byteLength > MAX_SUBTITLE_BYTES) throw new Error("The subtitle file is larger than 10 MB.");
-    return { bytes, filename: basename(options.srt) };
+    const summary = summarizeSubtitleText(bytes.toString("utf8"));
+    if (summary.cueCount === 0) throw new Error("The subtitle file has no usable cues.");
+    return {
+      bytes,
+      filename: basename(options.srt),
+      track: null,
+      summary,
+    };
   }
 
-  const track = options.track === undefined
-    ? probe.subtitleTracks.find((candidate) => candidate.language === "eng" && candidate.textBased)
-      ?? probe.subtitleTracks.find((candidate) => candidate.textBased)
-      ?? null
-    : probe.subtitleTracks.find((candidate) => candidate.index === options.track) ?? null;
-
+  const track = pickSubtitleTrack(probe, options.track);
   if (!track) {
+    const forcedOnly = probe.subtitleTracks.some(
+      (candidate) => candidate.textBased && isForcedLike(candidate),
+    );
     throw new Error(
       options.track === undefined
-        ? "No text subtitle track was found. Pass --srt <file>."
-        : `Subtitle track ${options.track} was not found.`,
+        ? forcedOnly
+          ? "Only forced or partial subtitle tracks were found. Run `tracks` to compare, pass --track <index> to use one anyway, or pass --srt <file> for full subtitles."
+          : "No text subtitle track was found. Pass --srt <file>."
+        : `Subtitle track ${options.track} was not found. Run \`tracks\` to list them.`,
     );
   }
   if (!track.textBased) {
     throw new Error(`Track ${track.index} is ${track.codec}; pass --srt <file> instead.`);
   }
 
+  const text = await extractSubtitleText(videoPath, track.index);
+  const summary = summarizeSubtitleText(text);
+  if (summary.cueCount === 0) {
+    throw new Error(`Subtitle track ${track.index} produced no usable cues. Pass --srt <file>.`);
+  }
+
+  return {
+    bytes: Buffer.from(text, "utf8"),
+    filename: `${basename(videoPath).replace(/\.[^.]+$/, "")}.srt`,
+    track,
+    summary,
+  };
+}
+
+async function extractSubtitleText(videoPath, trackIndex) {
   const { stdout } = await run(ffmpegPath(), [
     "-v", "error",
     "-i", videoPath,
-    "-map", `0:${track.index}`,
+    "-map", `0:${trackIndex}`,
     "-c:s", "srt",
     "-f", "srt",
     "pipe:1",
   ], { timeoutMs: 120_000, maxBytes: 12 * 1024 * 1024 });
 
   const text = stdout.toString("utf8").replace(/^\uFEFF/, "");
-  if (!text.trim()) throw new Error(`Subtitle track ${track.index} produced no text.`);
+  if (!text.trim()) throw new Error(`Subtitle track ${trackIndex} produced no text.`);
+  return text;
+}
 
-  return {
-    bytes: Buffer.from(text, "utf8"),
-    filename: `${basename(videoPath).replace(/\.[^.]+$/, "")}.srt`,
-  };
+function pickSubtitleTrack(probe, requestedIndex) {
+  if (requestedIndex !== undefined) {
+    return probe.subtitleTracks.find((track) => track.index === requestedIndex) ?? null;
+  }
+
+  const candidates = probe.subtitleTracks.filter(
+    (track) => track.textBased && !isForcedLike(track),
+  );
+  if (candidates.length === 0) return null;
+  return [...candidates].sort((left, right) => {
+    const score = trackPreferenceScore(right) - trackPreferenceScore(left);
+    return score !== 0 ? score : left.index - right.index;
+  })[0] ?? null;
+}
+
+function trackPreferenceScore(track) {
+  return (isEnglishTrack(track) ? 4 : 0) + (track.default ? 2 : 0);
+}
+
+function isEnglishTrack(track) {
+  const language = track.language?.trim().toLowerCase();
+  if (!language) return false;
+  return language === "en"
+    || language === "eng"
+    || language === "english"
+    || language.startsWith("en-")
+    || language.startsWith("en_");
+}
+
+function isForcedLike(track) {
+  return track.forced || (track.title !== null && FORCED_TITLE_PATTERN.test(track.title));
+}
+
+function isSparseSubtitle(summary, durationMs) {
+  if (summary.cueCount === 0) return true;
+  if (summary.cueCount < 10) return true;
+  const durationMinutes = durationMs / 60_000;
+  if (durationMinutes < 20) return false;
+  if (summary.cueCount < durationMinutes) return true;
+  if (summary.firstStartMs !== null && summary.firstStartMs > 5 * 60_000) return true;
+  if (summary.lastStartMs !== null && summary.lastStartMs < durationMs - 10 * 60_000) return true;
+  return false;
+}
+
+function summarizeSubtitleText(content) {
+  const normalized = content.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  const blocks = normalized.split(/\n{2,}/);
+  let cueCount = 0;
+  let firstStartMs = null;
+  let lastStartMs = null;
+
+  for (const block of blocks) {
+    if (!block.trim()) continue;
+    const lines = block.split("\n");
+    const timestampIndex = lines.findIndex((line) => SRT_TIMESTAMP_LINE.test(line));
+    if (timestampIndex < 0) continue;
+    const match = SRT_TIMESTAMP_LINE.exec(lines[timestampIndex]);
+    if (!match) continue;
+    const startMs = parseSrtTimestamp(match[1]);
+    const endMs = parseSrtTimestamp(match[2]);
+    if (startMs === null || endMs === null || endMs < startMs) continue;
+
+    const text = lines.slice(timestampIndex + 1).join("\n")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/?[a-zA-Z][^>]*>/g, "")
+      .replace(/\{\\[^}]*\}/g, "")
+      .replace(/\u00a0/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!text) continue;
+
+    cueCount += 1;
+    if (firstStartMs === null || startMs < firstStartMs) firstStartMs = startMs;
+    if (lastStartMs === null || startMs > lastStartMs) lastStartMs = startMs;
+  }
+
+  return { cueCount, firstStartMs, lastStartMs };
+}
+
+function parseSrtTimestamp(value) {
+  const match = /^(?:(\d{1,3}):)?(\d{1,2}):(\d{2})[,.](\d{1,3})$/.exec(value.trim());
+  if (!match) return null;
+  const hours = Number(match[1] ?? 0);
+  const minutes = Number(match[2]);
+  const seconds = Number(match[3]);
+  const fraction = Number(match[4].padEnd(3, "0"));
+  return ((hours * 60 + minutes) * 60 + seconds) * 1_000 + fraction;
 }
 
 /**
@@ -630,17 +881,67 @@ async function printFailures(importId) {
   if (page.nextPosition !== null) console.log("  ... more failed cues");
 }
 
+function printSubtitlePreview(subtitles, probe, options) {
+  const { track, summary } = subtitles;
+  if (track) {
+    console.log(
+      `Subtitle: track ${track.index} · ${track.language ?? "unknown"}`
+      + (track.title ? ` · "${track.title}"` : "")
+      + ` · ${formatCueCount(summary.cueCount)} cues`
+      + ` · ${formatTime(summary.firstStartMs)} → ${formatTime(summary.lastStartMs)}`,
+    );
+  } else {
+    console.log(
+      `Subtitle: ${subtitles.filename} · ${formatCueCount(summary.cueCount)} cues`
+      + ` · ${formatTime(summary.firstStartMs)} → ${formatTime(summary.lastStartMs)}`,
+    );
+  }
+
+  if (!options.burnSubtitle) {
+    console.log("Hardsub mode: the subtitle supplies cue timings only and is not burned again.");
+  }
+
+  if (track && isForcedLike(track)) {
+    console.warn("⚠ This track looks forced/partial. It usually covers only signs and foreign dialogue.");
+    console.warn("  Run `tracks` to compare cue counts, or pass --track <index> with a fuller track.");
+  } else if (isSparseSubtitle(summary, probe.durationMs)) {
+    console.warn("⚠ This subtitle looks sparse or starts late. Run `tracks` to compare tracks, or pass --srt <file>.");
+  }
+}
+
 function printSummary(record) {
   console.log("");
   console.log(`Import ${record.id}`);
-  console.log(`  Film:   ${record.sourceFilename}`);
-  console.log(`  Status: ${record.status}`);
+  console.log(`  Film:     ${record.sourceFilename}`);
+  console.log(`  Status:   ${record.status}`);
   console.log(
-    `  Frames: ${record.processedCues}/${record.totalCues}`
+    `  Frames:   ${record.processedCues}/${record.totalCues}`
     + (record.failedCues > 0 ? ` (${record.failedCues} failed)` : ""),
   );
-  console.log(`  Device: ${record.deviceName ?? "server"}`);
-  if (record.errorMessage) console.log(`  Error:  ${record.errorMessage}`);
+  const subtitle = describeSubtitle(record);
+  if (subtitle) console.log(`  Subtitle: ${subtitle}`);
+  console.log(`  Burn:     ${record.burnSubtitle ? "on" : "off (hardsub)"}`);
+  if (record.offsetMs) console.log(`  Offset:   ${record.offsetMs} ms`);
+  console.log(`  Session:  ${record.captureSessionId ?? "Inbox"}`);
+  console.log(`  Device:   ${record.deviceName ?? "server"}`);
+  if (record.errorMessage) console.log(`  Error:    ${record.errorMessage}`);
+}
+
+function describeSubtitle(record) {
+  if (record.subtitleSource === "embedded") {
+    return `track ${record.subtitleTrackIndex ?? "?"}`
+      + (record.subtitleLanguage ? ` · ${record.subtitleLanguage}` : "")
+      + (record.totalCues > 0 ? ` · ${formatCueCount(record.totalCues)} cues` : "");
+  }
+  if (record.subtitleFilename) {
+    return record.subtitleFilename
+      + (record.totalCues > 0 ? ` · ${formatCueCount(record.totalCues)} cues` : "");
+  }
+  return record.totalCues > 0 ? `${formatCueCount(record.totalCues)} cues` : null;
+}
+
+function formatCueCount(value) {
+  return Number(value ?? 0).toLocaleString("en-US");
 }
 
 function formatTime(milliseconds) {

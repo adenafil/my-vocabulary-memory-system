@@ -21,6 +21,8 @@ export const createRemoteVideoImportFormSchema = z.strictObject({
   captureSessionId: z.uuid().optional(),
   offsetMs: z.coerce.number().int().min(-3_600_000).max(3_600_000).optional(),
   burnSubtitle: z.enum(["true", "false"]).optional(),
+  subtitleTrackIndex: z.coerce.number().int().min(0).optional(),
+  subtitleLanguage: z.string().trim().max(35).optional(),
 });
 
 export const remoteCueListQuerySchema = z.strictObject({

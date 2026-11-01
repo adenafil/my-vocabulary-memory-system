@@ -50,6 +50,8 @@ export function createRemoteVideoImportRoutes(service: VideoImportService) {
       captureSessionId: optionalString(body.captureSessionId),
       offsetMs: optionalString(body.offsetMs),
       burnSubtitle: optionalString(body.burnSubtitle),
+      subtitleTrackIndex: optionalString(body.subtitleTrackIndex),
+      subtitleLanguage: optionalString(body.subtitleLanguage),
     };
     const parsed = createRemoteVideoImportFormSchema.safeParse(withoutUndefined(raw));
     if (!parsed.success) {
@@ -79,6 +81,8 @@ export function createRemoteVideoImportRoutes(service: VideoImportService) {
       deviceName: parsed.data.deviceName,
       offsetMs: parsed.data.offsetMs ?? 0,
       burnSubtitle: parsed.data.burnSubtitle === undefined ? true : parsed.data.burnSubtitle === "true",
+      subtitleTrackIndex: parsed.data.subtitleTrackIndex ?? null,
+      subtitleLanguage: parsed.data.subtitleLanguage ?? null,
       subtitleFilename: srt.name || null,
       srt: new Uint8Array(await srt.arrayBuffer()),
     });
