@@ -6,6 +6,8 @@ import { requestContext, type AppVariables } from "./http/request-context";
 import { requestLogger } from "./http/request-logger";
 import { createAuthRoutes } from "./modules/auth/auth.routes";
 import { sessionMiddleware } from "./modules/auth/auth.middleware";
+import { createApiKeyRoutes } from "./modules/auth/api-key.routes";
+import type { ApiKeyService } from "./modules/auth/api-key.service";
 import type { AuthService } from "./modules/auth/auth.service";
 import { createCaptureRoutes } from "./modules/captures/capture.routes";
 import type { CaptureService } from "./modules/captures/capture.service";
@@ -33,11 +35,13 @@ import type { SearchService } from "./modules/search/search.service";
 import { createSubtitleImportRoutes } from "./modules/subtitle-imports/subtitle-import.routes";
 import type { SubtitleImportService } from "./modules/subtitle-imports/subtitle-import.service";
 import { createVideoFileRoutes, createVideoImportRoutes } from "./modules/video-imports/video-import.routes";
+import { createRemoteVideoImportRoutes } from "./modules/video-imports/video-import.remote.routes";
 import type { VideoImportService } from "./modules/video-imports/video-import.service";
 
 export type AppDependencies = {
   config: AppConfig;
   authService: AuthService;
+  apiKeyService?: ApiKeyService;
   captureService?: CaptureService;
   ocrService?: OcrService;
   termService?: TermService;
@@ -61,10 +65,13 @@ export function createApp(dependencies: AppDependencies) {
   app.use("*", requestContext);
   app.use("*", requestLogger(dependencies.writeLog));
   app.use("*", secureHeaders());
-  app.use("/api/*", sessionMiddleware(dependencies.authService, dependencies.config));
+  app.use("/api/*", sessionMiddleware(dependencies.authService, dependencies.config, dependencies.apiKeyService));
 
   app.route("/health", createHealthRoutes(dependencies.readiness));
   app.route("/api/v1/auth", createAuthRoutes(dependencies.authService, dependencies.config));
+  if (dependencies.apiKeyService) {
+    app.route("/api/v1/api-keys", createApiKeyRoutes(dependencies.apiKeyService));
+  }
   if (dependencies.captureService) {
     app.route("/api/v1/captures", createCaptureRoutes(dependencies.captureService, dependencies.ocrService));
   }
@@ -82,6 +89,7 @@ export function createApp(dependencies: AppDependencies) {
   if (dependencies.videoImportService) {
     app.route("/api/v1/video-files", createVideoFileRoutes(dependencies.videoImportService));
     app.route("/api/v1/video-imports", createVideoImportRoutes(dependencies.videoImportService));
+    app.route("/api/v1/remote/video-imports", createRemoteVideoImportRoutes(dependencies.videoImportService));
   }
   if (dependencies.termService) app.route("/api/v1/terms", createTermRoutes(dependencies.termService));
   if (dependencies.encounterService) {

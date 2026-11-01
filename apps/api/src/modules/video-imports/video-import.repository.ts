@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import {
   captureSessions,
@@ -8,6 +8,7 @@ import {
   videoCues,
   videoImports,
   videoImportStatusValues,
+  videoSourceKindValues,
   videoSubtitleSourceValues,
 } from "../../db/schema";
 import { imagePolicy } from "../../infrastructure/image/image-policy";
@@ -17,6 +18,7 @@ type VideoImportTransaction = Parameters<Parameters<Database["transaction"]>[0]>
 export type VideoImportStatus = (typeof videoImportStatusValues)[number];
 export type VideoCueStatus = (typeof videoCueStatusValues)[number];
 export type VideoSubtitleSource = (typeof videoSubtitleSourceValues)[number];
+export type VideoSourceKind = (typeof videoSourceKindValues)[number];
 export type VideoImportRecord = typeof videoImports.$inferSelect;
 export type VideoCueRecord = typeof videoCues.$inferSelect;
 export type VideoImportView = VideoImportRecord & { sessionName: string | null };
@@ -32,6 +34,10 @@ export type NewVideoCue = {
 export type CreateVideoImportInput = {
   id: string;
   captureSessionId: string | null;
+  userId?: string | null;
+  sourceKind?: VideoSourceKind;
+  deviceName?: string | null;
+  clientRequestId?: string | null;
   sourceFilename: string;
   sourceSizeBytes: number;
   sourceTitle: string | null;
@@ -42,6 +48,18 @@ export type CreateVideoImportInput = {
   offsetMs: number;
   burnSubtitle: boolean;
   cues?: NewVideoCue[];
+};
+
+export type VideoCueListInput = {
+  importId: string;
+  status: "pending" | "failed" | "all";
+  afterPosition: number;
+  limit: number;
+};
+
+export type VideoCueListPage = {
+  cues: VideoCueRecord[];
+  nextPosition: number | null;
 };
 
 export type ClaimedVideoCue = {
@@ -67,8 +85,9 @@ export type RecordVideoCueResult =
 export interface VideoImportRepository {
   create(input: CreateVideoImportInput): Promise<VideoImportView>;
   findById(id: string): Promise<VideoImportView | null>;
-  listActive(input?: { captureSessionId?: string }): Promise<VideoImportView[]>;
-  listRecent(input?: { captureSessionId?: string; hours?: number }): Promise<VideoImportView[]>;
+  findByClientRequestId(userId: string, clientRequestId: string): Promise<VideoImportView | null>;
+  listActive(input?: { captureSessionId?: string; userId?: string }): Promise<VideoImportView[]>;
+  listRecent(input?: { captureSessionId?: string; userId?: string; hours?: number }): Promise<VideoImportView[]>;
   listCaptureIds(id: string): Promise<string[]>;
   listStaleSources(olderThan: Date): Promise<VideoImportRecord[]>;
   findNextActive(input?: { requestedOnly?: boolean }): Promise<VideoImportRecord | null>;
@@ -76,6 +95,10 @@ export interface VideoImportRepository {
   resetInterruptedCues(): Promise<number>;
   claimNextCue(id: string): Promise<ClaimedVideoCue | "inactive" | "done">;
   captureExists(cueId: string): Promise<boolean>;
+  findCue(importId: string, cueId: string): Promise<VideoCueRecord | null>;
+  listCues(input: VideoCueListInput): Promise<VideoCueListPage>;
+  markProcessing(id: string): Promise<VideoImportView | null>;
+  touchActivity(id: string): Promise<void>;
   recordCapture(input: RecordVideoCaptureInput): Promise<RecordVideoCueResult>;
   recordExistingCapture(importId: string, cueId: string): Promise<RecordVideoCueResult>;
   recordCueFailure(importId: string, cueId: string, message: string): Promise<RecordVideoCueResult>;
@@ -84,7 +107,7 @@ export interface VideoImportRepository {
   markSourceDeleted(id: string): Promise<void>;
   cancel(id: string): Promise<VideoImportView | null>;
   requestRun(id: string): Promise<VideoImportView | null>;
-  resetFailedCues(id: string): Promise<VideoImportView | null>;
+  resetFailedCues(id: string, mode?: "server" | "remote"): Promise<VideoImportView | null>;
 }
 
 const ACTIVE_STATUSES: VideoImportStatus[] = ["queued", "preparing", "processing"];
@@ -93,6 +116,11 @@ const importViewSelection = {
   id: videoImports.id,
   captureSessionId: videoImports.captureSessionId,
   uploadBatchId: videoImports.uploadBatchId,
+  userId: videoImports.userId,
+  sourceKind: videoImports.sourceKind,
+  deviceName: videoImports.deviceName,
+  clientRequestId: videoImports.clientRequestId,
+  lastActivityAt: videoImports.lastActivityAt,
   sourceFilename: videoImports.sourceFilename,
   sourceSizeBytes: videoImports.sourceSizeBytes,
   sourceTitle: videoImports.sourceTitle,
@@ -137,6 +165,11 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
         id: input.id,
         captureSessionId: input.captureSessionId,
         uploadBatchId,
+        userId: input.userId ?? null,
+        sourceKind: input.sourceKind ?? "server_inbox",
+        deviceName: input.deviceName ?? null,
+        clientRequestId: input.clientRequestId ?? null,
+        lastActivityAt: input.sourceKind === "device_remote" ? new Date() : null,
         sourceFilename: input.sourceFilename,
         sourceSizeBytes: input.sourceSizeBytes,
         sourceTitle: input.sourceTitle,
@@ -169,7 +202,20 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
     return record ?? null;
   }
 
-  async listActive(input?: { captureSessionId?: string }): Promise<VideoImportView[]> {
+  async findByClientRequestId(userId: string, clientRequestId: string): Promise<VideoImportView | null> {
+    const [record] = await this.db
+      .select(importViewSelection)
+      .from(videoImports)
+      .leftJoin(captureSessions, eq(videoImports.captureSessionId, captureSessions.id))
+      .where(and(
+        eq(videoImports.userId, userId),
+        eq(videoImports.clientRequestId, clientRequestId),
+      ))
+      .limit(1);
+    return record ?? null;
+  }
+
+  async listActive(input?: { captureSessionId?: string; userId?: string }): Promise<VideoImportView[]> {
     return this.db
       .select(importViewSelection)
       .from(videoImports)
@@ -177,11 +223,12 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
       .where(and(
         inArray(videoImports.status, ACTIVE_STATUSES),
         input?.captureSessionId ? eq(videoImports.captureSessionId, input.captureSessionId) : undefined,
+        input?.userId ? ownedBy(input.userId) : undefined,
       ))
       .orderBy(asc(videoImports.createdAt), asc(videoImports.id));
   }
 
-  async listRecent(input?: { captureSessionId?: string; hours?: number }): Promise<VideoImportView[]> {
+  async listRecent(input?: { captureSessionId?: string; userId?: string; hours?: number }): Promise<VideoImportView[]> {
     const since = new Date(Date.now() - (input?.hours ?? 24) * 3_600_000);
     return this.db
       .select(importViewSelection)
@@ -193,6 +240,7 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
           gte(videoImports.updatedAt, since),
         ),
         input?.captureSessionId ? eq(videoImports.captureSessionId, input.captureSessionId) : undefined,
+        input?.userId ? ownedBy(input.userId) : undefined,
       ))
       .orderBy(asc(videoImports.createdAt), asc(videoImports.id));
   }
@@ -214,6 +262,7 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
       .from(videoImports)
       .where(and(
         inArray(videoImports.status, ["completed", "failed", "canceled"]),
+        eq(videoImports.sourceKind, "server_inbox"),
         gte(videoImports.failedCues, 1),
         isNull(videoImports.sourceDeletedAt),
         lt(videoImports.updatedAt, olderThan),
@@ -228,6 +277,7 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
       .from(videoImports)
       .where(and(
         inArray(videoImports.status, ACTIVE_STATUSES),
+        eq(videoImports.sourceKind, "server_inbox"),
         input?.requestedOnly ? isNotNull(videoImports.runRequestedAt) : undefined,
       ))
       // Requested imports jump the queue for the nightly worker too, but keep
@@ -286,7 +336,10 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
     const activeImportIds = this.db
       .select({ id: videoImports.id })
       .from(videoImports)
-      .where(inArray(videoImports.status, ACTIVE_STATUSES));
+      .where(and(
+        inArray(videoImports.status, ACTIVE_STATUSES),
+        eq(videoImports.sourceKind, "server_inbox"),
+      ));
     const reset = await this.db
       .update(videoCues)
       .set({ status: "pending", updatedAt: new Date() })
@@ -358,6 +411,61 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
       .where(eq(captures.id, cueId))
       .limit(1);
     return Boolean(capture);
+  }
+
+  async findCue(importId: string, cueId: string): Promise<VideoCueRecord | null> {
+    const [cue] = await this.db
+      .select()
+      .from(videoCues)
+      .where(and(eq(videoCues.id, cueId), eq(videoCues.videoImportId, importId)))
+      .limit(1);
+    return cue ?? null;
+  }
+
+  async listCues(input: VideoCueListInput): Promise<VideoCueListPage> {
+    const rows = await this.db
+      .select()
+      .from(videoCues)
+      .where(and(
+        eq(videoCues.videoImportId, input.importId),
+        gt(videoCues.position, input.afterPosition),
+        input.status === "all" ? undefined : eq(videoCues.status, input.status),
+      ))
+      .orderBy(asc(videoCues.position))
+      .limit(input.limit + 1);
+    const page = rows.slice(0, input.limit);
+    return {
+      cues: page,
+      nextPosition: rows.length > input.limit ? (page[page.length - 1]?.position ?? null) : null,
+    };
+  }
+
+  async markProcessing(id: string): Promise<VideoImportView | null> {
+    const now = new Date();
+    const [updated] = await this.db
+      .update(videoImports)
+      .set({
+        status: "processing",
+        startedAt: sql`coalesce(${videoImports.startedAt}, ${now})`,
+        lastActivityAt: now,
+        updatedAt: now,
+      })
+      .where(and(
+        eq(videoImports.id, id),
+        eq(videoImports.sourceKind, "device_remote"),
+        inArray(videoImports.status, ACTIVE_STATUSES),
+      ))
+      .returning({ id: videoImports.id });
+    if (!updated) return null;
+    return this.findById(id);
+  }
+
+  async touchActivity(id: string): Promise<void> {
+    const now = new Date();
+    await this.db
+      .update(videoImports)
+      .set({ lastActivityAt: now, updatedAt: now })
+      .where(eq(videoImports.id, id));
   }
 
   async recordCapture(input: RecordVideoCaptureInput): Promise<RecordVideoCueResult> {
@@ -531,7 +639,7 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
     return this.findById(id);
   }
 
-  async resetFailedCues(id: string): Promise<VideoImportView | null> {
+  async resetFailedCues(id: string, mode: "server" | "remote" = "server"): Promise<VideoImportView | null> {
     await this.db.transaction(async (tx) => {
       const [record] = await tx
         .select()
@@ -562,10 +670,12 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
           processedCues: completed + failed + skipped,
           failedCues: failed,
           skippedCues: skipped,
-          status: "processing",
+          // A remote retry is picked up by the phone's next cue listing, so the
+          // import goes back to `queued` instead of pretending a worker owns it.
+          status: mode === "remote" ? "queued" : "processing",
           errorMessage: null,
           completedAt: null,
-          runRequestedAt: now,
+          runRequestedAt: mode === "remote" ? null : now,
           updatedAt: now,
         })
         .where(eq(videoImports.id, id));
@@ -638,4 +748,12 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
       .where(eq(videoImports.id, record.id));
     return { status: "recorded", importCompleted, processedCues, totalCues: record.totalCues };
   }
+}
+
+/**
+ * Imports created before ownership existed have `user_id = null`. They stay
+ * visible to every signed-in account, which matches the previous behaviour.
+ */
+function ownedBy(userId: string) {
+  return or(eq(videoImports.userId, userId), isNull(videoImports.userId));
 }

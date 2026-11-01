@@ -12,7 +12,13 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { captureSessions, captureUploadBatches } from "./capture-sessions";
-import { videoCueStatusEnum, videoImportStatusEnum, videoSubtitleSourceEnum } from "./enums";
+import { users } from "./users";
+import {
+  videoCueStatusEnum,
+  videoImportStatusEnum,
+  videoSourceKindEnum,
+  videoSubtitleSourceEnum,
+} from "./enums";
 
 export const videoImports = pgTable(
   "video_imports",
@@ -24,6 +30,15 @@ export const videoImports = pgTable(
     uploadBatchId: uuid("upload_batch_id").references(() => captureUploadBatches.id, {
       onDelete: "set null",
     }),
+    // Remote imports are owned by the API key that created them. Server-side
+    // imports leave this null and keep the original shared-inbox behaviour.
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    sourceKind: videoSourceKindEnum("source_kind").notNull().default("server_inbox"),
+    /** Human label of the phone that pushed the frames, e.g. "Pixel 7". */
+    deviceName: text("device_name"),
+    /** Stable client-supplied idempotency key for remote creates. */
+    clientRequestId: text("client_request_id"),
+    lastActivityAt: timestamp("last_activity_at", { withTimezone: true }),
     // Basename only. The file itself stays in VIDEO_INBOX_DIR and is deleted
     // after a clean run.
     sourceFilename: text("source_filename").notNull(),
@@ -63,12 +78,21 @@ export const videoImports = pgTable(
     ),
     index("video_imports_status_created_at_idx").on(table.status, table.createdAt),
     index("video_imports_capture_session_id_idx").on(table.captureSessionId),
+    index("video_imports_user_id_idx").on(table.userId),
     index("video_imports_source_filename_created_at_idx").on(table.sourceFilename, table.createdAt),
     // A film can only have one import in flight. Completed and failed imports
     // stay out of the index so the same file can be imported again later.
+    // Remote imports are scoped to the owner and keyed by device too, because
+    // two accounts or two phones may hold a file with the same basename.
     uniqueIndex("video_imports_active_source_unique")
       .on(table.sourceFilename)
-      .where(sql`${table.status} in ('queued', 'preparing', 'processing')`),
+      .where(sql`${table.status} in ('queued', 'preparing', 'processing') and ${table.sourceKind} = 'server_inbox'`),
+    uniqueIndex("video_imports_active_remote_unique")
+      .on(table.userId, table.sourceFilename, table.deviceName)
+      .where(sql`${table.status} in ('queued', 'preparing', 'processing') and ${table.sourceKind} = 'device_remote'`),
+    uniqueIndex("video_imports_client_request_unique")
+      .on(table.userId, table.clientRequestId)
+      .where(sql`${table.clientRequestId} is not null`),
   ],
 );
 

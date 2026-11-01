@@ -183,6 +183,13 @@
       "when": 1793532081711,
       "tag": "0025_capture_text_content_trgm_index",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1793540047042,
+      "tag": "0026_fair_goliath",
+      "breakpoints": true
     }
   ]
 }

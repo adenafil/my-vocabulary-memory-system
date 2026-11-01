@@ -43,8 +43,12 @@ export function createVideoImportRoutes(service: VideoImportService) {
     if (!result.success) return validationErrorResponse(result, context as never);
   }), async (context) => {
     const query = context.req.valid("query");
+    const userId = context.get("user")?.id;
     return context.json({
-      imports: await service.list(query.captureSessionId ? { captureSessionId: query.captureSessionId } : undefined),
+      imports: await service.list({
+        ...(query.captureSessionId ? { captureSessionId: query.captureSessionId } : {}),
+        ...(userId ? { userId } : {}),
+      }),
     });
   });
 
@@ -90,6 +94,7 @@ export function createVideoImportRoutes(service: VideoImportService) {
 
     const subtitleImport = await service.create({
       filename: parsed.data.filename,
+      userId: context.get("user")?.id ?? null,
       captureSessionId: parsed.data.captureSessionId ?? null,
       sourceTitle: parsed.data.sourceTitle ?? null,
       subtitleSource: parsed.data.subtitleSource,

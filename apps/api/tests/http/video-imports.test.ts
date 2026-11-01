@@ -244,7 +244,13 @@ describe("video import API", () => {
       offsetMs: 250,
       subtitleTrackIndex: null,
     });
-    expect(imports.cues.get(body.import.id)).toEqual([
+    expect(imports.cues.get(body.import.id)?.map(({ id, position, startMs, endMs, text }) => ({
+      id,
+      position,
+      startMs,
+      endMs,
+      text,
+    }))).toEqual([
       { id: expect.any(String), position: 0, startMs: 1_250, endMs: 3_750, text: "I'm Marie." },
       { id: expect.any(String), position: 1, startMs: 4_250, endMs: 6_250, text: "Hello & welcome." },
     ]);

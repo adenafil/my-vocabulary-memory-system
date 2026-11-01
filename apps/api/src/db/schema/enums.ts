@@ -32,6 +32,8 @@ export const videoCueStatusValues = [
   "skipped",
 ] as const;
 export const videoSubtitleSourceValues = ["embedded", "upload"] as const;
+export const videoSourceKindValues = ["server_inbox", "device_remote"] as const;
+export const apiKeyScopeValues = ["video_import"] as const;
 
 export const captureStatusEnum = pgEnum("capture_status", captureStatusValues);
 export const captureKindEnum = pgEnum("capture_kind", captureKindValues);
@@ -43,3 +45,5 @@ export const subtitleCueStatusEnum = pgEnum("subtitle_cue_status", subtitleCueSt
 export const videoImportStatusEnum = pgEnum("video_import_status", videoImportStatusValues);
 export const videoCueStatusEnum = pgEnum("video_cue_status", videoCueStatusValues);
 export const videoSubtitleSourceEnum = pgEnum("video_subtitle_source", videoSubtitleSourceValues);
+export const videoSourceKindEnum = pgEnum("video_source_kind", videoSourceKindValues);
+export const apiKeyScopeEnum = pgEnum("api_key_scope", apiKeyScopeValues);

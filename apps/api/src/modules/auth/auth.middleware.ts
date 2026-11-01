@@ -1,13 +1,17 @@
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import type { AppConfig } from "../../config/env";
-import { UnauthorizedError } from "../../http/errors";
+import { ForbiddenError, UnauthorizedError } from "../../http/errors";
 import type { AppVariables } from "../../http/request-context";
+import type { ApiKeyService } from "./api-key.service";
 import type { AuthService } from "./auth.service";
 import { readSessionCookie } from "./session-cookie";
 
+type AuthConfig = Pick<AppConfig, "NODE_ENV" | "SESSION_COOKIE_NAME" | "SESSION_TTL_SECONDS">;
+
 export function sessionMiddleware(
   authService: AuthService,
-  config: Pick<AppConfig, "NODE_ENV" | "SESSION_COOKIE_NAME" | "SESSION_TTL_SECONDS">,
+  config: AuthConfig,
+  apiKeyService?: ApiKeyService,
 ): MiddlewareHandler<{ Variables: AppVariables }> {
   return async (context, next) => {
     const token = readSessionCookie(context, config);
@@ -16,15 +20,59 @@ export function sessionMiddleware(
       if (user) {
         context.set("user", user);
         context.set("sessionToken", token);
+        context.set("authKind", "session");
+        await next();
+        return;
+      }
+      // A stale cookie must not shadow a valid API key on the remote routes.
+    }
+
+    const apiKey = readApiKeyHeader(context);
+    if (apiKey && apiKeyService) {
+      const authenticated = await apiKeyService.authenticate(apiKey);
+      if (authenticated) {
+        context.set("user", { id: authenticated.userId, username: authenticated.username });
+        context.set("authKind", "api_key");
+        context.set("apiKeyScopes", authenticated.scopes);
       }
     }
     await next();
   };
 }
 
+/**
+ * Browser routes stay cookie-only. An API key must never be able to manage
+ * keys, delete captures, or read the archive.
+ */
 export const requireSession: MiddlewareHandler<{ Variables: AppVariables }> = async (context, next) => {
-  if (!context.get("user")) {
+  if (!context.get("user") || context.get("authKind") !== "session") {
     throw new UnauthorizedError();
   }
   await next();
 };
+
+export function requireApiKeyScope(scope: string): MiddlewareHandler<{ Variables: AppVariables }> {
+  return async (context, next) => {
+    if (!context.get("user")) {
+      throw new UnauthorizedError();
+    }
+    if (context.get("authKind") !== "api_key") {
+      throw new ForbiddenError("This endpoint requires an API key.");
+    }
+    if (!context.get("apiKeyScopes").includes(scope)) {
+      throw new ForbiddenError(`This API key is missing the ${scope} scope.`);
+    }
+    await next();
+  };
+}
+
+function readApiKeyHeader(context: Context<{ Variables: AppVariables }>): string | null {
+  const header = context.req.header("x-api-key")?.trim();
+  if (header) return header;
+
+  const authorization = context.req.header("authorization")?.trim();
+  if (authorization?.toLowerCase().startsWith("bearer ")) {
+    return authorization.slice("bearer ".length).trim() || null;
+  }
+  return null;
+}

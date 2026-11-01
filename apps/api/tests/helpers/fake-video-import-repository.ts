@@ -16,6 +16,11 @@ function recordView(overrides: Partial<VideoImportView> = {}): VideoImportView {
     id: crypto.randomUUID(),
     captureSessionId: null,
     uploadBatchId: null,
+    userId: null,
+    sourceKind: "server_inbox",
+    deviceName: null,
+    clientRequestId: null,
+    lastActivityAt: null,
     sourceFilename: "film.mkv",
     sourceSizeBytes: 1_000,
     sourceTitle: null,
@@ -60,14 +65,21 @@ function cueRecord(cue: NewVideoCue, importId: string): VideoCueRecord {
   };
 }
 
+const ACTIVE_STATUSES = ["queued", "preparing", "processing"] as const;
+
+function isActive(status: string): boolean {
+  return (ACTIVE_STATUSES as readonly string[]).includes(status);
+}
+
 /**
  * In-memory stand-in for the HTTP tests. Only the operations used by the
  * service are implemented; the worker has its own integration test.
  */
 export class FakeVideoImportRepository implements VideoImportRepository {
   readonly imports = new Map<string, VideoImportView>();
-  readonly cues = new Map<string, NewVideoCue[]>();
+  readonly cues = new Map<string, VideoCueRecord[]>();
   readonly captureIds = new Map<string, string[]>();
+  readonly captures = new Set<string>();
 
   seed(overrides: Partial<VideoImportView> = {}): VideoImportView {
     const record = recordView(overrides);
@@ -79,6 +91,11 @@ export class FakeVideoImportRepository implements VideoImportRepository {
     const record = recordView({
       id: input.id,
       captureSessionId: input.captureSessionId,
+      userId: input.userId ?? null,
+      sourceKind: input.sourceKind ?? "server_inbox",
+      deviceName: input.deviceName ?? null,
+      clientRequestId: input.clientRequestId ?? null,
+      lastActivityAt: input.sourceKind === "device_remote" ? new Date() : null,
       uploadBatchId: input.cues && input.cues.length > 0 ? crypto.randomUUID() : null,
       sourceFilename: input.sourceFilename,
       sourceSizeBytes: input.sourceSizeBytes,
@@ -92,7 +109,7 @@ export class FakeVideoImportRepository implements VideoImportRepository {
       totalCues: input.cues?.length ?? 0,
     });
     this.imports.set(record.id, record);
-    if (input.cues) this.cues.set(record.id, input.cues);
+    if (input.cues) this.cues.set(record.id, input.cues.map((cue) => cueRecord(cue, record.id)));
     return record;
   }
 
@@ -100,16 +117,24 @@ export class FakeVideoImportRepository implements VideoImportRepository {
     return this.imports.get(id) ?? null;
   }
 
-  async listActive(input?: { captureSessionId?: string }): Promise<VideoImportView[]> {
+  async findByClientRequestId(userId: string, clientRequestId: string): Promise<VideoImportView | null> {
+    return [...this.imports.values()].find(
+      (record) => record.userId === userId && record.clientRequestId === clientRequestId,
+    ) ?? null;
+  }
+
+  async listActive(input?: { captureSessionId?: string; userId?: string }): Promise<VideoImportView[]> {
     return [...this.imports.values()].filter((record) =>
-      ["queued", "preparing", "processing"].includes(record.status) &&
-      (!input?.captureSessionId || record.captureSessionId === input.captureSessionId),
+      isActive(record.status) &&
+      (!input?.captureSessionId || record.captureSessionId === input.captureSessionId) &&
+      (!input?.userId || record.userId === input.userId || record.userId === null),
     );
   }
 
-  async listRecent(input?: { captureSessionId?: string; hours?: number }): Promise<VideoImportView[]> {
-    return [...this.imports.values()].filter(
-      (record) => !input?.captureSessionId || record.captureSessionId === input.captureSessionId,
+  async listRecent(input?: { captureSessionId?: string; userId?: string; hours?: number }): Promise<VideoImportView[]> {
+    return [...this.imports.values()].filter((record) =>
+      (!input?.captureSessionId || record.captureSessionId === input.captureSessionId) &&
+      (!input?.userId || record.userId === input.userId || record.userId === null),
     );
   }
 
@@ -119,6 +144,7 @@ export class FakeVideoImportRepository implements VideoImportRepository {
 
   async listStaleSources(olderThan: Date): Promise<VideoImportRecord[]> {
     return [...this.imports.values()].filter((record) =>
+      record.sourceKind === "server_inbox" &&
       ["completed", "failed", "canceled"].includes(record.status) &&
       record.failedCues > 0 &&
       record.sourceDeletedAt === null &&
@@ -126,42 +152,11 @@ export class FakeVideoImportRepository implements VideoImportRepository {
     );
   }
 
-  async cancel(id: string): Promise<VideoImportView | null> {
-    const record = this.imports.get(id);
-    if (!record || !["queued", "preparing", "processing"].includes(record.status)) return record ?? null;
-    const updated = { ...record, status: "canceled" as const, updatedAt: new Date() };
-    this.imports.set(id, updated);
-    return updated;
-  }
-
-  async requestRun(id: string): Promise<VideoImportView | null> {
-    const record = this.imports.get(id);
-    if (!record || !["queued", "preparing", "processing"].includes(record.status)) return null;
-    const updated = { ...record, runRequestedAt: new Date(), updatedAt: new Date() };
-    this.imports.set(id, updated);
-    return updated;
-  }
-
-  async resetFailedCues(id: string): Promise<VideoImportView | null> {
-    const record = this.imports.get(id);
-    if (!record) return null;
-    const updated = {
-      ...record,
-      status: "processing" as const,
-      failedCues: 0,
-      completedAt: null,
-      runRequestedAt: new Date(),
-      updatedAt: new Date(),
-    };
-    this.imports.set(id, updated);
-    return updated;
-  }
-
   async findNextActive(input?: { requestedOnly?: boolean }): Promise<VideoImportRecord | null> {
     const active = await this.listActive();
-    const candidates = input?.requestedOnly
-      ? active.filter((record) => record.runRequestedAt !== null)
-      : active;
+    const candidates = active
+      .filter((record) => record.sourceKind === "server_inbox")
+      .filter((record) => !input?.requestedOnly || record.runRequestedAt !== null);
     return candidates
       .sort((left, right) => {
         const requested = Number(left.runRequestedAt === null) - Number(right.runRequestedAt === null);
@@ -169,10 +164,53 @@ export class FakeVideoImportRepository implements VideoImportRepository {
       })[0] ?? null;
   }
 
+  async cancel(id: string): Promise<VideoImportView | null> {
+    const record = this.imports.get(id);
+    if (!record || !isActive(record.status)) return record ?? null;
+    const updated = { ...record, status: "canceled" as const, updatedAt: new Date() };
+    this.imports.set(id, updated);
+    return updated;
+  }
+
+  async requestRun(id: string): Promise<VideoImportView | null> {
+    const record = this.imports.get(id);
+    if (!record || !isActive(record.status)) return null;
+    const updated = { ...record, runRequestedAt: new Date(), updatedAt: new Date() };
+    this.imports.set(id, updated);
+    return updated;
+  }
+
+  async resetFailedCues(id: string, mode: "server" | "remote" = "server"): Promise<VideoImportView | null> {
+    const record = this.imports.get(id);
+    if (!record) return null;
+    const cues = this.cues.get(id) ?? [];
+    for (const cue of cues) {
+      if (cue.status === "failed") {
+        cue.status = "pending";
+        cue.attempts = 0;
+        cue.errorMessage = null;
+        cue.completedAt = null;
+        cue.updatedAt = new Date();
+      }
+    }
+    const updated = {
+      ...record,
+      status: mode === "remote" ? "queued" as const : "processing" as const,
+      processedCues: cues.filter((cue) => cue.status === "completed" || cue.status === "skipped").length,
+      failedCues: 0,
+      skippedCues: cues.filter((cue) => cue.status === "skipped").length,
+      completedAt: null,
+      runRequestedAt: mode === "remote" ? null : new Date(),
+      updatedAt: new Date(),
+    };
+    this.imports.set(id, updated);
+    return updated;
+  }
+
   async prepare(id: string, cues: NewVideoCue[]): Promise<{ status: "prepared"; totalCues: number } | { status: "inactive" }> {
     const record = this.imports.get(id);
     if (!record) return { status: "inactive" };
-    this.cues.set(id, cues);
+    this.cues.set(id, cues.map((cue) => cueRecord(cue, id)));
     this.imports.set(id, {
       ...record,
       status: "processing",
@@ -190,24 +228,134 @@ export class FakeVideoImportRepository implements VideoImportRepository {
     return "done";
   }
 
-  async captureExists(_cueId: string): Promise<boolean> {
-    return false;
+  async captureExists(cueId: string): Promise<boolean> {
+    return this.captures.has(cueId);
   }
 
-  async recordCapture(_input: RecordVideoCaptureInput): Promise<RecordVideoCueResult> {
-    return { status: "inactive" };
+  async findCue(importId: string, cueId: string): Promise<VideoCueRecord | null> {
+    return this.cues.get(importId)?.find((cue) => cue.id === cueId) ?? null;
   }
 
-  async recordExistingCapture(_importId: string, _cueId: string): Promise<RecordVideoCueResult> {
-    return { status: "inactive" };
+  async listCues(input: {
+    importId: string;
+    status: "pending" | "failed" | "all";
+    afterPosition: number;
+    limit: number;
+  }): Promise<{ cues: VideoCueRecord[]; nextPosition: number | null }> {
+    const rows = (this.cues.get(input.importId) ?? [])
+      .filter((cue) => cue.position > input.afterPosition)
+      .filter((cue) => input.status === "all" || cue.status === input.status)
+      .sort((left, right) => left.position - right.position);
+    const page = rows.slice(0, input.limit);
+    return {
+      cues: page,
+      nextPosition: rows.length > input.limit ? (page[page.length - 1]?.position ?? null) : null,
+    };
   }
 
-  async recordCueFailure(_importId: string, _cueId: string, _message: string): Promise<RecordVideoCueResult> {
-    return { status: "inactive" };
+  async markProcessing(id: string): Promise<VideoImportView | null> {
+    const record = this.imports.get(id);
+    if (!record || record.sourceKind !== "device_remote" || !isActive(record.status)) return null;
+    const now = new Date();
+    const updated = {
+      ...record,
+      status: "processing" as const,
+      startedAt: record.startedAt ?? now,
+      lastActivityAt: now,
+      updatedAt: now,
+    };
+    this.imports.set(id, updated);
+    return updated;
+  }
+
+  async touchActivity(id: string): Promise<void> {
+    const record = this.imports.get(id);
+    if (!record) return;
+    const now = new Date();
+    this.imports.set(id, { ...record, lastActivityAt: now, updatedAt: now });
+  }
+
+  async recordCapture(input: RecordVideoCaptureInput): Promise<RecordVideoCueResult> {
+    const record = this.imports.get(input.importId);
+    const cue = this.cues.get(input.importId)?.find((item) => item.id === input.cueId);
+    if (!record || !cue) return { status: "inactive" };
+    if (cue.status === "completed") {
+      return {
+        status: "duplicate",
+        importCompleted: record.status === "completed",
+        processedCues: record.processedCues,
+        totalCues: record.totalCues,
+      };
+    }
+    if (record.status !== "processing") return { status: "inactive" };
+
+    this.captures.add(cue.id);
+    return this.finishCue(record, cue, "completed");
+  }
+
+  async recordExistingCapture(importId: string, cueId: string): Promise<RecordVideoCueResult> {
+    const record = this.imports.get(importId);
+    const cue = this.cues.get(importId)?.find((item) => item.id === cueId);
+    if (!record || !cue) return { status: "inactive" };
+    if (cue.status === "completed") {
+      return {
+        status: "duplicate",
+        importCompleted: record.status === "completed",
+        processedCues: record.processedCues,
+        totalCues: record.totalCues,
+      };
+    }
+    if (record.status !== "processing") return { status: "inactive" };
+    return this.finishCue(record, cue, "completed");
+  }
+
+  async recordCueFailure(importId: string, cueId: string, message: string): Promise<RecordVideoCueResult> {
+    const record = this.imports.get(importId);
+    const cue = this.cues.get(importId)?.find((item) => item.id === cueId);
+    if (!record || !cue) return { status: "inactive" };
+    if (cue.status === "completed" || cue.status === "failed") {
+      return {
+        status: "duplicate",
+        importCompleted: record.status === "completed",
+        processedCues: record.processedCues,
+        totalCues: record.totalCues,
+      };
+    }
+    if (record.status !== "processing") return { status: "inactive" };
+
+    const now = new Date();
+    cue.status = "failed";
+    cue.errorMessage = message;
+    cue.updatedAt = now;
+    const processedCues = record.processedCues + 1;
+    const importCompleted = processedCues >= record.totalCues;
+    this.imports.set(importId, {
+      ...record,
+      processedCues,
+      failedCues: record.failedCues + 1,
+      status: importCompleted ? "completed" : "processing",
+      completedAt: importCompleted ? now : null,
+      updatedAt: now,
+    });
+    return { status: "recorded", importCompleted, processedCues, totalCues: record.totalCues };
   }
 
   async finalize(id: string): Promise<VideoImportRecord | null> {
-    return this.imports.get(id) ?? null;
+    const record = this.imports.get(id);
+    if (!record) return null;
+    if (record.status !== "processing" && record.status !== "queued") return record;
+    const remaining = (this.cues.get(id) ?? []).filter(
+      (cue) => cue.status === "pending" || cue.status === "processing",
+    );
+    if (remaining.length > 0) return record;
+    const updated = {
+      ...record,
+      status: "completed" as const,
+      completedAt: record.completedAt ?? new Date(),
+      updatedAt: new Date(),
+    };
+    this.imports.set(id, updated);
+    return updated;
   }
 
   async markFailed(id: string, message: string): Promise<void> {
@@ -218,6 +366,29 @@ export class FakeVideoImportRepository implements VideoImportRepository {
   async markSourceDeleted(id: string): Promise<void> {
     const record = this.imports.get(id);
     if (record) this.imports.set(id, { ...record, sourceDeletedAt: new Date() });
+  }
+
+  private finishCue(
+    record: VideoImportView,
+    cue: VideoCueRecord,
+    status: "completed" | "skipped",
+  ): RecordVideoCueResult {
+    const now = new Date();
+    cue.status = status;
+    cue.errorMessage = null;
+    cue.completedAt = now;
+    cue.updatedAt = now;
+    const processedCues = record.processedCues + 1;
+    const importCompleted = processedCues >= record.totalCues;
+    this.imports.set(record.id, {
+      ...record,
+      processedCues,
+      skippedCues: status === "skipped" ? record.skippedCues + 1 : record.skippedCues,
+      status: importCompleted ? "completed" : "processing",
+      completedAt: importCompleted ? now : null,
+      updatedAt: now,
+    });
+    return { status: "recorded", importCompleted, processedCues, totalCues: record.totalCues };
   }
 }
 

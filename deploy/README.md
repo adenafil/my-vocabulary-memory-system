@@ -482,6 +482,47 @@ Keep these limits in mind:
 - Only the cron worker writes to or deletes from the drop folder. The API unit
   mounts it read-only.
 
+### Import without uploading the film (Termux)
+
+When the phone should keep the film, skip SFTP entirely. The Termux client
+extracts one WebP frame per cue on the phone and uploads only those frames; the
+API burns the subtitle overlay and stores the result as ordinary captures. The
+`video:import` cron ignores these imports because they are `device_remote`; the
+phone drives them through the remote API.
+
+1. Create a personal API key as the service user:
+
+   ```sh
+   cd /opt/wordkeep/apps/api
+   sudo -u wordkeep /usr/local/bin/bun --env-file=../../.env \
+     scripts/create-api-key.ts --username=YOUR_NAME --label="Pixel 7"
+   ```
+
+   The token is printed once and stored only as a SHA-256 hash. List keys with
+   `GET /api/v1/api-keys` or revoke one with `DELETE /api/v1/api-keys/:keyId`
+   while signed in to the web app.
+
+2. In Termux, install Node and FFmpeg, then copy
+   `apps/api/scripts/termux-video-import.mjs` to the phone:
+
+   ```sh
+   pkg install nodejs ffmpeg
+   export WORDKEEP_API_BASE=https://api.example.com
+   export WORDKEEP_API_KEY=wk_...
+   node termux-video-import.mjs import "/storage/emulated/0/Movies/FILM.mkv" \
+     --session <capture-session-uuid>
+   ```
+
+   Use `--srt FILE` for an external subtitle, `--track N` for a specific text
+   track, and `--offset-ms` for a sync correction. `resume`, `status`, and
+   `cancel` use the saved state in `~/.wordkeep/video-imports`; `--import <id>`
+   works without it. The client keeps a wake lock while it runs.
+
+3. Watch progress from the phone or the web app. A remote import has the same
+   limits as an inbox import: SDR, 1080p, text subtitles, 10,000 cues. Frames
+   are capped at 8 MB each. Canceling with `--remove-frames` deletes the frames
+   already uploaded.
+
 Before queueing a full film, probe it and render a small frame sample:
 
 ```sh

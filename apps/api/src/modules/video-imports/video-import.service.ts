@@ -1,4 +1,7 @@
 import { AppError } from "../../http/errors";
+import { detectImageMimeType } from "../../infrastructure/image/image-signature";
+import { captureObjectKey } from "../../infrastructure/storage/storage-keys";
+import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
 import type { CaptureSessionRepository } from "../capture-sessions/capture-session.repository";
 import type { CaptureService } from "../captures/capture.service";
 import {
@@ -13,12 +16,15 @@ import {
   probeVideo,
   type VideoProbe,
 } from "./video-frame-extractor";
+import { renderVideoFrame } from "./video-frame-renderer";
 import {
   applyCueOffset,
   normalizeSubtitleText,
+  sampleTimeMs,
 } from "./video-subtitle";
 import type {
   NewVideoCue,
+  VideoCueStatus,
   VideoImportRepository,
   VideoImportStatus,
   VideoImportView,
@@ -28,6 +34,9 @@ import type {
 const ACTIVE_STATUSES: ReadonlySet<VideoImportStatus> = new Set(["queued", "preparing", "processing"]);
 const MAX_VIDEO_WIDTH = 1_920;
 const MAX_VIDEO_HEIGHT = 1_080;
+export const MAX_REMOTE_FRAME_BYTES = 8 * 1024 * 1024;
+const REMOTE_FRAME_MAX_DIMENSION = 1_280;
+const REMOTE_FRAME_QUALITY = 80;
 
 export type VideoFileView = {
   filename: string;
@@ -38,6 +47,7 @@ export type VideoFileView = {
 
 export type CreateVideoImportInput = {
   filename: string;
+  userId?: string | null;
   captureSessionId?: string | null;
   sourceTitle?: string | null;
   subtitleSource: VideoSubtitleSource;
@@ -50,6 +60,49 @@ export type CreateVideoImportInput = {
   } | null;
 };
 
+export type CreateRemoteVideoImportInput = {
+  userId: string;
+  clientRequestId: string;
+  filename: string;
+  sourceSizeBytes: number;
+  sourceTitle?: string | null;
+  captureSessionId?: string | null;
+  deviceName: string;
+  offsetMs?: number;
+  burnSubtitle?: boolean;
+  subtitleFilename?: string | null;
+  srt: Uint8Array;
+};
+
+export type RemoteCueView = {
+  id: string;
+  position: number;
+  startMs: number;
+  endMs: number;
+  sampleTimeMs: number;
+  text: string;
+  status: VideoCueStatus;
+  errorMessage: string | null;
+};
+
+export type RemoteCueQuery = {
+  status: "pending" | "failed" | "all";
+  afterPosition: number;
+  limit: number;
+};
+
+export type RemoteFrameInput = {
+  userId: string;
+  importId: string;
+  cueId: string;
+  bytes: Uint8Array;
+};
+
+export type RemoteFrameResult = {
+  status: "recorded" | "duplicate";
+  import: VideoImportView;
+};
+
 export type CancelVideoImportInput = {
   removeFrames?: boolean | undefined;
 };
@@ -59,14 +112,18 @@ type VideoImportServiceDependencies = {
   sessions: Pick<CaptureSessionRepository, "findById">;
   inbox: VideoInbox | VideoSourceStore;
   captures: Pick<CaptureService, "deleteMany">;
+  storage?: Pick<ObjectStorage, "put" | "delete">;
   probe?: typeof probeVideo;
+  renderFrame?: typeof renderVideoFrame;
 };
 
 export class VideoImportService {
   private readonly probe: typeof probeVideo;
+  private readonly renderFrame: typeof renderVideoFrame;
 
   constructor(private readonly dependencies: VideoImportServiceDependencies) {
     this.probe = dependencies.probe ?? probeVideo;
+    this.renderFrame = dependencies.renderFrame ?? renderVideoFrame;
   }
 
   async listFiles(): Promise<VideoFileView[]> {
@@ -75,7 +132,9 @@ export class VideoImportService {
       this.dependencies.inbox.list(),
       this.dependencies.repository.listActive(),
     ]);
-    const inUse = new Set(active.map((record) => record.sourceFilename));
+    const inUse = new Set(
+      active.filter((record) => record.sourceKind === "server_inbox").map((record) => record.sourceFilename),
+    );
     return files.map((file) => ({
       filename: file.filename,
       sizeBytes: file.sizeBytes,
@@ -93,7 +152,9 @@ export class VideoImportService {
   async create(input: CreateVideoImportInput): Promise<VideoImportView> {
     const source = await this.resolveSource(input.filename);
     const active = await this.dependencies.repository.listActive();
-    if (active.some((record) => record.sourceFilename === source.filename)) {
+    if (active.some((record) =>
+      record.sourceKind === "server_inbox" && record.sourceFilename === source.filename
+    )) {
       throw new AppError(
         "VIDEO_IMPORT_ACTIVE",
         "This video already has an import in progress.",
@@ -149,6 +210,7 @@ export class VideoImportService {
       await this.dependencies.repository.create({
         id: importId,
         captureSessionId,
+        userId: input.userId ?? null,
         sourceFilename: source.filename,
         sourceSizeBytes: source.sizeBytes,
         sourceTitle,
@@ -176,7 +238,7 @@ export class VideoImportService {
     return created;
   }
 
-  list(input?: { captureSessionId?: string }): Promise<VideoImportView[]> {
+  list(input?: { captureSessionId?: string; userId?: string }): Promise<VideoImportView[]> {
     return this.dependencies.repository.listRecent(input);
   }
 
@@ -212,8 +274,34 @@ export class VideoImportService {
       throw new AppError("VIDEO_IMPORT_NO_FAILED_CUES", "There are no failed cues to retry.", 409);
     }
 
+    // A remote import has no inbox source; the phone will pick the retried
+    // cues up from its next listing. The owner check happens on the remote
+    // route before this runs.
+    if (record.sourceKind === "device_remote") {
+      const active = await this.dependencies.repository.listActive(
+        record.userId ? { userId: record.userId } : undefined,
+      );
+      if (active.some((item) =>
+        item.id !== id
+        && item.sourceKind === "device_remote"
+        && item.sourceFilename === record.sourceFilename
+        && item.deviceName === record.deviceName
+      )) {
+        throw new AppError(
+          "VIDEO_IMPORT_ACTIVE",
+          "This video already has an import in progress.",
+          409,
+        );
+      }
+      return this.resetFailedCues(id, "remote");
+    }
+
     const active = await this.dependencies.repository.listActive();
-    if (active.some((item) => item.id !== id && item.sourceFilename === record.sourceFilename)) {
+    if (active.some((item) =>
+      item.id !== id
+      && item.sourceKind === "server_inbox"
+      && item.sourceFilename === record.sourceFilename
+    )) {
       throw new AppError(
         "VIDEO_IMPORT_ACTIVE",
         "This video already has an import in progress.",
@@ -234,11 +322,338 @@ export class VideoImportService {
       throw error;
     }
 
-    const retried = await this.dependencies.repository.resetFailedCues(id);
-    if (!retried) {
-      throw new AppError("VIDEO_IMPORT_NOT_RETRYABLE", "This video import cannot be retried.", 409);
+    return this.resetFailedCues(id, "server");
+  }
+
+  /**
+   * Resetting the cues makes the import active again, so the unique index can
+   * still reject a retry that raced with another import of the same film.
+   */
+  private async resetFailedCues(
+    id: string,
+    mode: "server" | "remote",
+  ): Promise<VideoImportView> {
+    try {
+      const retried = await this.dependencies.repository.resetFailedCues(id, mode);
+      if (!retried) {
+        throw new AppError("VIDEO_IMPORT_NOT_RETRYABLE", "This video import cannot be retried.", 409);
+      }
+      return retried;
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      if (isActiveSourceConflict(error)) {
+        throw new AppError(
+          "VIDEO_IMPORT_ACTIVE",
+          "This video already has an import in progress.",
+          409,
+        );
+      }
+      throw error;
     }
-    return retried;
+  }
+
+  /**
+   * Creates an import whose video never leaves the phone. The client sends the
+   * subtitle file up front, so the server can hand out cue timestamps and burn
+   * the same overlay it would for an inbox import.
+   */
+  async createRemote(input: CreateRemoteVideoImportInput): Promise<VideoImportView> {
+    const clientRequestId = input.clientRequestId.trim();
+    const deviceName = input.deviceName.trim();
+    const filename = safeFilename(input.filename);
+    if (!clientRequestId || !deviceName) {
+      throw new AppError(
+        "VIDEO_REMOTE_METADATA_REQUIRED",
+        "clientRequestId and deviceName are required.",
+        400,
+      );
+    }
+    if (!filename) {
+      throw new AppError("VIDEO_FILENAME_INVALID", "A video filename is required.", 400);
+    }
+
+    // The phone retries a create when the response was lost; the idempotency
+    // key makes that safe.
+    const existing = await this.dependencies.repository.findByClientRequestId(
+      input.userId,
+      clientRequestId,
+    );
+    if (existing) return existing;
+
+    const captureSessionId = input.captureSessionId?.trim() || null;
+    if (captureSessionId && !(await this.dependencies.sessions.findById(captureSessionId))) {
+      throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);
+    }
+
+    const active = await this.dependencies.repository.listActive({ userId: input.userId });
+    if (active.some((record) =>
+      record.sourceKind === "device_remote"
+      && record.sourceFilename === filename
+      && record.deviceName === deviceName
+    )) {
+      throw new AppError(
+        "VIDEO_IMPORT_ACTIVE",
+        "This video already has an import in progress on this device.",
+        409,
+      );
+    }
+
+    const offsetMs = input.offsetMs ?? 0;
+    const cues = this.parseUploadCues(input.srt, offsetMs);
+    const importId = crypto.randomUUID();
+    try {
+      await this.dependencies.repository.create({
+        id: importId,
+        captureSessionId,
+        userId: input.userId,
+        sourceKind: "device_remote",
+        deviceName,
+        clientRequestId,
+        sourceFilename: filename,
+        sourceSizeBytes: input.sourceSizeBytes,
+        sourceTitle: input.sourceTitle?.trim() || null,
+        subtitleSource: "upload",
+        subtitleTrackIndex: null,
+        subtitleLanguage: null,
+        subtitleFilename: srtFilename(input.subtitleFilename ?? null),
+        offsetMs,
+        burnSubtitle: input.burnSubtitle ?? true,
+        cues,
+      });
+    } catch (error) {
+      if (isUniqueViolationOn(error, "video_imports_client_request_unique")) {
+        const duplicate = await this.dependencies.repository.findByClientRequestId(
+          input.userId,
+          clientRequestId,
+        );
+        if (duplicate) return duplicate;
+      }
+      if (isUniqueViolationOn(error, "video_imports_active_remote_unique")) {
+        throw new AppError(
+          "VIDEO_IMPORT_ACTIVE",
+          "This video already has an import in progress on this device.",
+          409,
+        );
+      }
+      throw error;
+    }
+
+    const created = await this.dependencies.repository.findById(importId);
+    if (!created) throw new Error("Video import could not be read after creation.");
+    return created;
+  }
+
+  async getRemote(userId: string, id: string): Promise<VideoImportView> {
+    return this.assertRemoteOwner(userId, id);
+  }
+
+  async startRemote(userId: string, id: string): Promise<VideoImportView> {
+    const record = await this.assertRemoteOwner(userId, id);
+    if (record.status === "processing") {
+      await this.dependencies.repository.touchActivity(id);
+      return record;
+    }
+    if (record.status !== "queued" && record.status !== "preparing") {
+      throw new AppError("VIDEO_IMPORT_NOT_ACTIVE", "This video import is no longer running.", 409);
+    }
+    const started = await this.dependencies.repository.markProcessing(id);
+    if (!started) {
+      throw new AppError("VIDEO_IMPORT_NOT_ACTIVE", "This video import is no longer running.", 409);
+    }
+    return started;
+  }
+
+  async listRemoteCues(
+    userId: string,
+    id: string,
+    query: RemoteCueQuery,
+  ): Promise<{ cues: RemoteCueView[]; nextPosition: number | null }> {
+    await this.assertRemoteOwner(userId, id);
+    const page = await this.dependencies.repository.listCues({
+      importId: id,
+      status: query.status,
+      afterPosition: query.afterPosition,
+      limit: query.limit,
+    });
+    return {
+      cues: page.cues.map((cue) => ({
+        id: cue.id,
+        position: cue.position,
+        startMs: cue.startMs,
+        endMs: cue.endMs,
+        sampleTimeMs: sampleTimeMs(cue.startMs, cue.endMs),
+        text: cue.text,
+        status: cue.status,
+        errorMessage: cue.errorMessage,
+      })),
+      nextPosition: page.nextPosition,
+    };
+  }
+
+  /**
+   * Stores one frame the phone extracted. The server burns the subtitle so the
+   * output is byte-for-byte the same style as an inbox import.
+   */
+  async recordRemoteFrame(input: RemoteFrameInput): Promise<RemoteFrameResult> {
+    const record = await this.assertRemoteOwner(input.userId, input.importId);
+    if (input.bytes.byteLength === 0) {
+      throw new AppError("VIDEO_FRAME_EMPTY", "The frame is empty.", 400);
+    }
+    if (input.bytes.byteLength > MAX_REMOTE_FRAME_BYTES) {
+      throw new AppError("VIDEO_FRAME_TOO_LARGE", "The frame exceeds the 8 MB limit.", 413);
+    }
+    if (detectImageMimeType(input.bytes) !== "image/webp") {
+      throw new AppError("VIDEO_FRAME_TYPE_UNSUPPORTED", "Frames must be WebP images.", 400);
+    }
+
+    const cue = await this.dependencies.repository.findCue(record.id, input.cueId);
+    if (!cue) {
+      throw new AppError("VIDEO_CUE_NOT_FOUND", "Video cue was not found.", 404);
+    }
+
+    // Re-uploading a finished cue must not overwrite the capture that already
+    // points at this object key. This check comes before the status check so a
+    // lost response for the final frame retries as a duplicate instead of a
+    // spurious "not active" error after the import auto-completed.
+    if (await this.dependencies.repository.captureExists(cue.id)) {
+      return { status: "duplicate", import: record };
+    }
+
+    if (record.status !== "processing") {
+      throw new AppError(
+        "VIDEO_IMPORT_NOT_ACTIVE",
+        "Start the import before uploading frames.",
+        409,
+      );
+    }
+
+    const storage = this.requireStorage();
+    let rendered: Awaited<ReturnType<typeof renderVideoFrame>>;
+    try {
+      rendered = await this.renderFrame(input.bytes, {
+        subtitleText: record.burnSubtitle ? cue.text : null,
+        maximumDimension: REMOTE_FRAME_MAX_DIMENSION,
+        quality: REMOTE_FRAME_QUALITY,
+      });
+    } catch {
+      throw new AppError("VIDEO_FRAME_INVALID", "The frame could not be decoded.", 400);
+    }
+
+    const objectKey = captureObjectKey(cue.id);
+    await storage.put(objectKey, rendered.bytes, {
+      contentType: rendered.mimeType,
+      contentLength: rendered.bytes.byteLength,
+    });
+
+    const result = await this.dependencies.repository.recordCapture({
+      importId: record.id,
+      cueId: cue.id,
+      objectKey,
+      originalFilename: frameFilename(record.sourceFilename, cue.position),
+      byteSize: rendered.bytes.byteLength,
+      width: rendered.width,
+      height: rendered.height,
+    });
+    if (result.status === "inactive") {
+      await this.deleteFrameQuietly(storage, objectKey);
+      throw new AppError(
+        "VIDEO_IMPORT_NOT_ACTIVE",
+        "This video import is no longer running.",
+        409,
+      );
+    }
+
+    await this.dependencies.repository.touchActivity(record.id);
+    const updated = await this.dependencies.repository.findById(record.id);
+    return {
+      status: result.status === "duplicate" ? "duplicate" : "recorded",
+      import: updated ?? record,
+    };
+  }
+
+  async failRemoteCue(
+    userId: string,
+    id: string,
+    cueId: string,
+    message: string,
+  ): Promise<VideoImportView> {
+    const record = await this.assertRemoteOwner(userId, id);
+    if (record.status !== "processing") {
+      if (record.status === "completed" || record.status === "canceled" || record.status === "failed") {
+        return record;
+      }
+      throw new AppError("VIDEO_IMPORT_NOT_ACTIVE", "This video import is no longer running.", 409);
+    }
+    if (!(await this.dependencies.repository.findCue(id, cueId))) {
+      throw new AppError("VIDEO_CUE_NOT_FOUND", "Video cue was not found.", 404);
+    }
+
+    const result = await this.dependencies.repository.recordCueFailure(id, cueId, message);
+    if (result.status === "inactive") {
+      throw new AppError("VIDEO_IMPORT_NOT_ACTIVE", "This video import is no longer running.", 409);
+    }
+    await this.dependencies.repository.touchActivity(id);
+    return (await this.dependencies.repository.findById(id)) ?? record;
+  }
+
+  /**
+   * Idempotent settle call. Cues normally complete the import as they finish;
+   * this covers a phone that ran out of work between two status polls.
+   */
+  async completeRemote(userId: string, id: string): Promise<VideoImportView> {
+    const record = await this.assertRemoteOwner(userId, id);
+    if (!ACTIVE_STATUSES.has(record.status)) return record;
+    await this.dependencies.repository.finalize(id);
+    return (await this.dependencies.repository.findById(id)) ?? record;
+  }
+
+  async cancelRemote(
+    userId: string,
+    id: string,
+    input: CancelVideoImportInput = {},
+  ): Promise<VideoImportView> {
+    const record = await this.assertRemoteOwner(userId, id);
+    if (record.status === "canceled") return record;
+    if (!ACTIVE_STATUSES.has(record.status)) {
+      throw new AppError("VIDEO_IMPORT_NOT_ACTIVE", "This video import is no longer running.", 409);
+    }
+    return this.cancel(id, input);
+  }
+
+  async retryRemote(userId: string, id: string): Promise<VideoImportView> {
+    await this.assertRemoteOwner(userId, id);
+    return this.retry(id);
+  }
+
+  private async assertRemoteOwner(userId: string, id: string): Promise<VideoImportView> {
+    const record = await this.dependencies.repository.findById(id);
+    if (!record || record.sourceKind !== "device_remote" || record.userId !== userId) {
+      throw new AppError("VIDEO_IMPORT_NOT_FOUND", "Video import was not found.", 404);
+    }
+    return record;
+  }
+
+  private requireStorage(): Pick<ObjectStorage, "put" | "delete"> {
+    if (!this.dependencies.storage) {
+      throw new AppError(
+        "VIDEO_STORAGE_UNAVAILABLE",
+        "Frame storage is not configured on this server.",
+        503,
+      );
+    }
+    return this.dependencies.storage;
+  }
+
+  private async deleteFrameQuietly(
+    storage: Pick<ObjectStorage, "put" | "delete">,
+    objectKey: string,
+  ): Promise<void> {
+    try {
+      await storage.delete(objectKey);
+    } catch {
+      // The import is already inactive; a stray object is cleaned up by the
+      // media deletion job in a later pass.
+    }
   }
 
   async requestRun(id: string): Promise<VideoImportView> {
@@ -361,9 +776,25 @@ function srtFilename(value: string | null): string {
   return (basename || "subtitles.srt").slice(0, 500);
 }
 
-function isActiveSourceConflict(error: unknown): boolean {
+function safeFilename(value: string): string {
+  return (value.split(/[\\/]/).pop() ?? "").trim().slice(0, 500);
+}
+
+function frameFilename(sourceFilename: string, position: number): string {
+  const base = sourceFilename.replace(/\.[^.]+$/, "");
+  return `${base}-${(position + 1).toString().padStart(4, "0")}.webp`;
+}
+
+function isUniqueViolationOn(error: unknown, constraint: string): boolean {
   if (!error || typeof error !== "object") return false;
   const code = "code" in error ? String(error.code) : "";
+  const constraintName = "constraint" in error ? String(error.constraint) : "";
   const message = "message" in error ? String(error.message) : String(error);
-  return code === "23505" || message.includes("video_imports_active_source_unique");
+  return (code === "23505" || message.includes("duplicate key"))
+    && (constraintName === constraint || message.includes(constraint));
+}
+
+function isActiveSourceConflict(error: unknown): boolean {
+  return isUniqueViolationOn(error, "video_imports_active_source_unique")
+    || isUniqueViolationOn(error, "video_imports_active_remote_unique");
 }

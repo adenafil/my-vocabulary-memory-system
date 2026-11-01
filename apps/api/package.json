@@ -15,6 +15,7 @@
     "user:bootstrap": "bun --env-file=../../.env scripts/bootstrap-user.ts",
     "user:create": "bun --env-file=../../.env scripts/create-user.ts",
     "user:reset-password": "bun --env-file=../../.env scripts/reset-password.ts",
+    "api-key:create": "bun --env-file=../../.env scripts/create-api-key.ts",
     "connections:check": "bun --env-file=../../.env scripts/check-connections.ts",
     "media:cleanup": "bun --env-file=../../.env scripts/cleanup-media.ts",
     "media:optimize": "bun --env-file=../../.env scripts/media-optimize.ts",

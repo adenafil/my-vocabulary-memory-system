@@ -2,6 +2,8 @@ import { createApp } from "./app";
 import { getConfig } from "./config/env";
 import { createDatabase } from "./db/client";
 import { DrizzleAuthRepository } from "./modules/auth/auth.repository";
+import { DrizzleApiKeyRepository } from "./modules/auth/api-key.repository";
+import { ApiKeyService } from "./modules/auth/api-key.service";
 import { AuthService } from "./modules/auth/auth.service";
 import { PostgresReadinessCheck } from "./modules/health/postgres-readiness";
 import { S3ObjectStorage } from "./infrastructure/storage/s3-object-storage";
@@ -40,6 +42,7 @@ const authService = new AuthService(
   new DrizzleAuthRepository(database.db),
   config.SESSION_TTL_SECONDS,
 );
+const apiKeyService = new ApiKeyService(new DrizzleApiKeyRepository(database.db));
 const captureRepository = new DrizzleCaptureRepository(database.db);
 const termRepository = new DrizzleTermRepository(database.db);
 const encounterRepository = new DrizzleEncounterRepository(database.db);
@@ -70,6 +73,7 @@ const videoImportService = new VideoImportService({
   sessions: captureSessionRepository,
   inbox: new VideoInbox(config.VIDEO_INBOX_DIR, config.VIDEO_MAX_BYTES),
   captures: captureService,
+  storage: objectStorage,
 });
 const ocrService = new OcrService({ repository: captureRepository, storage: objectStorage });
 const searchService = new SearchService(new DrizzleSearchRepository(database.db));
@@ -101,6 +105,7 @@ const notificationService = new NotificationService({
 const app = createApp({
   config,
   authService,
+  apiKeyService,
   captureService,
   ocrService,
   termService,

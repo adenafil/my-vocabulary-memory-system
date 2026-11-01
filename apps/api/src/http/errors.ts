@@ -26,3 +26,9 @@ export class InvalidCredentialsError extends AppError {
     super("INVALID_CREDENTIALS", "Username or password is incorrect.", 401);
   }
 }
+
+export class ForbiddenError extends AppError {
+  constructor(message = "You do not have access to this resource.") {
+    super("FORBIDDEN", message, 403);
+  }
+}

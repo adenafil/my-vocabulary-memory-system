@@ -213,6 +213,22 @@ The API currently exposes health, authentication, and capture endpoints:
   `{ "removeFrames": true }` body
 - `POST /api/v1/video-imports/:importId/retry` re-queues failed cues while the
   source video is still in the drop folder
+- `POST /api/v1/api-keys` creates a personal API key for non-browser clients;
+  the token is returned once and only its SHA-256 hash is stored
+- `GET /api/v1/api-keys` lists the caller's keys without the secret
+- `DELETE /api/v1/api-keys/:keyId` revokes a key immediately
+- `POST /api/v1/remote/video-imports` (API key, `video_import` scope) creates an
+  import whose film stays on the phone; the multipart body carries
+  `clientRequestId`, `filename`, `sourceSizeBytes`, `deviceName`, and an `srt`
+  file
+- `GET /api/v1/remote/video-imports/:importId`,
+  `POST /api/v1/remote/video-imports/:importId/start`,
+  `GET /api/v1/remote/video-imports/:importId/cues`,
+  `POST /api/v1/remote/video-imports/:importId/cues/:cueId/frame`,
+  `POST /api/v1/remote/video-imports/:importId/cues/:cueId/fail`,
+  `POST /api/v1/remote/video-imports/:importId/complete`,
+  `POST /api/v1/remote/video-imports/:importId/cancel`, and
+  `POST /api/v1/remote/video-imports/:importId/retry` drive the Termux client
 
 `POST /api/v1/reviews/next` accepts `recognition`, `excludedTermIds`, and
 `includeRecent` in its JSON body. A term appears at most once during the current
@@ -434,6 +450,66 @@ In production the shipped cron in `deploy/cron/wordkeep-video-import` runs the
 requested imports every minute and the nightly batch at 01:00 with `flock`,
 `nice`, and `ionice`; see `deploy/README.md` for the drop-folder permissions and
 setup.
+
+### Import a film straight from the phone (Termux)
+
+The SFTP flow keeps a copy of the film on the VPS. When mobile quota or server
+disk makes that unattractive, the Termux client extracts frames on the phone and
+uploads only the WebP frames. The server still burns the subtitle overlay, so
+the result is identical to a server-side import.
+
+1. Create a personal API key on the API host:
+
+   ```sh
+   cd apps/api
+   bun run api-key:create --username=YOUR_NAME --label="Pixel 7"
+   ```
+
+   The token is printed once. It has the `video_import` scope, can only reach
+   the remote import endpoints, and is stored as a SHA-256 hash. Revoke it with
+   `DELETE /api/v1/api-keys/:keyId`.
+
+2. Install the tools in Termux and copy the script from the repo:
+
+   ```sh
+   pkg install nodejs ffmpeg
+   # from your computer:
+   scp apps/api/scripts/termux-video-import.mjs phone:/storage/emulated/0/Download/
+   ```
+
+3. Point the client at the API and start an import:
+
+   ```sh
+   export WORDKEEP_API_BASE=https://api.example.com
+   export WORDKEEP_API_KEY=wk_...
+   node termux-video-import.mjs import "/storage/emulated/0/Movies/La.boum.1980.mkv" \
+     --session <capture-session-uuid>
+   ```
+
+   The script probes the file, picks the English text track (or the first text
+   track), extracts the SRT, and creates the import. It then samples one frame
+   per cue with the same two-stage seek as the server worker, converts the frame
+   to WebP, and uploads it. `--srt FILE` uses an external subtitle, `--track N`
+   picks a track, `--offset-ms` shifts timing, and `--no-burn` leaves
+   hardsubbed films alone.
+
+4. Resume, inspect, or cancel at any time:
+
+   ```sh
+   node termux-video-import.mjs resume "/storage/emulated/0/Movies/La.boum.1980.mkv"
+   node termux-video-import.mjs status "/storage/emulated/0/Movies/La.boum.1980.mkv"
+   node termux-video-import.mjs cancel "/storage/emulated/0/Movies/La.boum.1980.mkv" --remove-frames
+   ```
+
+   Progress is stored under `~/.wordkeep/video-imports`; `resume` retries failed
+   cues, and `--import <id>` works when the state file is gone. The client keeps
+   a Termux wake lock while it runs. The film is never uploaded, so the phone can
+   keep or delete it afterwards.
+
+Remote imports share the inbox limits: SDR only, up to 1080p, text subtitle
+tracks, and 10,000 cues. Each frame is capped at 8 MB, and a 1280px WebP is
+normally a few hundred kilobytes. The server renders the overlay with the
+bundled Roboto font.
 
 The capture list defaults to `status=inbox` and `limit=20`, orders results from
 newest to oldest, and returns a `nextCursor` when another page exists. Each list
