@@ -7,9 +7,9 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { HelpLabel } from "@/components/ui/field-help";
 import { Input } from "@/components/ui/input";
+import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { emptyToNull, fromDateTimeLocalValue, toDateTimeLocalValue } from "@/lib/utils";
 import type { CaptureSession } from "@/types/api";
@@ -67,20 +67,24 @@ export function SessionEditDialog({ session }: { session: CaptureSession }) {
     if (next) form.reset(defaultsFor(session));
   };
 
-  return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogTrigger asChild><Button variant="ivory" size="sm" aria-label={`Edit ${session.name || session.sourceTitle || "session"}`}><PencilSimple /> Edit</Button></DialogTrigger>
-    <DialogContent>
-      <DialogHeader><DialogTitle>Edit session</DialogTitle><DialogDescription>Fix the name or source details. Captures stay in this session — only the shared metadata changes.</DialogDescription></DialogHeader>
-      <form className="grid gap-5 sm:grid-cols-2" onSubmit={form.handleSubmit(values => mutation.mutate(values))}>
+  return <Sheet open={open} onOpenChange={onOpenChange}>
+    <SheetTrigger asChild><Button variant="ivory" size="sm" aria-label={`Edit ${session.name || session.sourceTitle || "session"}`}><PencilSimple /> Edit</Button></SheetTrigger>
+    <SheetContent>
+      <SheetHeader><SheetTitle>Edit session</SheetTitle><SheetDescription>Fix the name or source details. Captures stay in this session — only the shared metadata changes.</SheetDescription></SheetHeader>
+      <form className="flex min-h-0 flex-1 flex-col" onSubmit={form.handleSubmit(values => mutation.mutate(values))}>
+        <SheetBody className="grid content-start gap-5 sm:grid-cols-2">
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor={`session-name-${session.id}`} label="session name" help="A short name for this session, for example the episode or chapter you worked through.">Session name</HelpLabel><Input id={`session-name-${session.id}`} {...form.register("name")} />{form.formState.errors.name && <p className="text-sm font-semibold text-destructive">{form.formState.errors.name.message}</p>}</div>
         <div className="space-y-2"><HelpLabel htmlFor={`session-type-${session.id}`} label="source type" help="What kind of source this is — film, series, article, book, conversation, and so on.">Source type</HelpLabel><Input id={`session-type-${session.id}`} {...form.register("sourceType")} />{form.formState.errors.sourceType && <p className="text-sm font-semibold text-destructive">{form.formState.errors.sourceType.message}</p>}</div>
         <div className="space-y-2"><HelpLabel htmlFor={`session-title-${session.id}`} label="source title" help="The title of the source, for example the series or book name.">Source title</HelpLabel><Input id={`session-title-${session.id}`} {...form.register("sourceTitle")} />{form.formState.errors.sourceTitle && <p className="text-sm font-semibold text-destructive">{form.formState.errors.sourceTitle.message}</p>}</div>
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor={`session-detail-${session.id}`} label="episode, chapter, or detail" help="Which part of the source this session covers, or a short synopsis.">Episode, chapter, or detail</HelpLabel><Textarea id={`session-detail-${session.id}`} rows={3} {...form.register("sourceDetail")} />{form.formState.errors.sourceDetail && <p className="text-sm font-semibold text-destructive">{form.formState.errors.sourceDetail.message}</p>}</div>
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor={`session-url-${session.id}`} label="source url" help="A link back to the source, if there is one.">Source URL</HelpLabel><Input id={`session-url-${session.id}`} type="url" {...form.register("sourceUrl")} />{form.formState.errors.sourceUrl && <p className="text-sm font-semibold text-destructive">{form.formState.errors.sourceUrl.message}</p>}</div>
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor={`session-encountered-${session.id}`} label="encountered at" help="When this session happened, if you know it. Captures without their own date inherit this value.">Encountered at</HelpLabel><Input id={`session-encountered-${session.id}`} type="datetime-local" {...form.register("encounteredAt")} /></div>
-        {mutation.isError && <Alert className="sm:col-span-2">{mutation.error.message}</Alert>}
-        <div className="flex justify-end gap-3 sm:col-span-2"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? "Saving…" : "Save changes"}</Button></div>
+        </SheetBody>
+        <SheetFooter>
+          {mutation.isError && <Alert className="mb-3">{mutation.error.message}</Alert>}
+          <div className="flex justify-end gap-3"><SheetClose asChild><Button type="button" variant="ghost">Cancel</Button></SheetClose><Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? "Saving…" : "Save changes"}</Button></div>
+        </SheetFooter>
       </form>
-    </DialogContent>
-  </Dialog>;
+    </SheetContent>
+  </Sheet>;
 }

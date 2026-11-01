@@ -7,11 +7,11 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
 import { HelpLabel } from "@/components/ui/field-help";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { emptyToNull } from "@/lib/utils";
 import type { Recognition, Term } from "@/types/api";
 import { createEncounter, createTerm, searchTerms } from "./term-api";
@@ -106,12 +106,12 @@ export function TermDialog({ captureId }: { captureId: string }) {
     }
   };
 
-  return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogTrigger asChild><Button><Plus weight="bold" /> Add term</Button></DialogTrigger>
-    <DialogContent className="flex max-h-[92dvh] w-[calc(100%-1rem)] flex-col overflow-hidden p-5 sm:w-[min(880px,calc(100%-2rem))] sm:p-8">
-      <DialogHeader className="shrink-0"><DialogTitle>Link a term</DialogTitle><DialogDescription>Choose an existing canonical term, or create one before recording how it appeared here.</DialogDescription></DialogHeader>
-      {/* Keep the focus ring visible on both sides of this scroll container. */}
-      <form className="grid min-h-0 flex-1 grid-cols-1 content-start gap-5 overflow-y-auto px-1 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden sm:grid-cols-2 [&>*]:min-w-0" onSubmit={form.handleSubmit(values => mutation.mutate(values))}>
+  return <Sheet open={open} onOpenChange={onOpenChange}>
+    <SheetTrigger asChild><Button><Plus weight="bold" /> Add term</Button></SheetTrigger>
+    <SheetContent className="sm:w-[min(720px,calc(100%-2rem))]">
+      <SheetHeader><SheetTitle>Link a term</SheetTitle><SheetDescription>Choose an existing canonical term, or create one before recording how it appeared here.</SheetDescription></SheetHeader>
+      <form className="flex min-h-0 flex-1 flex-col" onSubmit={form.handleSubmit(values => mutation.mutate(values))}>
+        <SheetBody className="grid grid-cols-1 content-start gap-5 sm:grid-cols-2 [&>*]:min-w-0">
         <div className="space-y-2 sm:col-span-2" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setSearchOpen(false); }}><HelpLabel htmlFor="canonicalForm" label="canonical term" help="The base form you want to remember — for example shell out for shelled out. Search your archive first, or create a new term.">Canonical term</HelpLabel>
           {selectedTerm ? <div className="flex min-h-14 flex-wrap items-center gap-3 rounded-xl border-2 border-ink bg-sticker-yellow/25 px-3 py-2" data-testid="selected-canonical-term"><span className="grid size-8 shrink-0 place-items-center rounded-lg border-2 border-sticker-ink bg-sticker-lime text-sticker-ink shadow-hard-sm"><Check weight="bold" /></span><div className="min-w-0 flex-1"><strong className="break-words line-clamp-2">{selectedTerm.canonicalForm}</strong><span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{selectedTerm.partOfSpeech || "Unspecified"} · Existing term</span></div><Button type="button" variant="ghost" size="sm" className="w-full sm:w-auto" onClick={changeTerm}>Change</Button></div> : <>
             <div className="relative"><MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="canonicalForm" role="combobox" aria-autocomplete="list" aria-expanded={showSearchPanel} aria-controls={showSearchPanel ? resultsId : undefined} aria-activedescendant={activeResultIndex >= 0 ? `${resultsId}-${activeResultIndex}` : undefined} className="pl-10 pr-10" autoComplete="off" placeholder="Search or enter a canonical term" {...form.register("canonicalForm", { onChange: () => { setSelectedTerm(null); setSearchOpen(true); } })} onFocus={() => setSearchOpen(true)} onKeyDown={onSearchKeyDown} />{trimmedQuery && <button type="button" className="absolute right-1 top-1 grid size-9 place-items-center text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40" aria-label="Clear canonical term" onClick={() => { form.setValue("canonicalForm", "", { shouldValidate: true }); setSearchOpen(true); document.getElementById("canonicalForm")?.focus(); }}><X weight="bold" /></button>}</div>
@@ -133,9 +133,12 @@ export function TermDialog({ captureId }: { captureId: string }) {
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="meaningInContext" label="meaning in this context" help="What the term means right here, in this specific moment — not its general dictionary meaning. Markdown is supported: **bold**, *italic*, lists, and links. Line breaks are kept.">Meaning in this context</HelpLabel><MarkdownTextarea id="meaningInContext" previewValue={form.watch("meaningInContext")} {...form.register("meaningInContext")} /></div>
         <div className="space-y-2"><HelpLabel label="recognition" help="How well you knew the term before looking it up. Unknown means you did not know it yet.">Recognition</HelpLabel><Select value={form.watch("recognition")} onValueChange={value => form.setValue("recognition", value as Values["recognition"])}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="unknown">Unknown</SelectItem><SelectItem value="familiar">Familiar</SelectItem><SelectItem value="uncertain">Uncertain</SelectItem><SelectItem value="known">Known</SelectItem></SelectContent></Select></div>
         <div className="space-y-2"><HelpLabel htmlFor="termNote" label="encounter note" help="Anything worth remembering about this single encounter — tone, surprise, or confusion. Not the meaning itself. Markdown is supported, and line breaks are kept.">Encounter note</HelpLabel><MarkdownTextarea id="termNote" rows={4} previewValue={form.watch("note")} {...form.register("note")} /></div>
-        {mutation.isError && <Alert className="sm:col-span-2">{mutation.error.message}</Alert>}
-        <div className="sticky bottom-0 flex flex-wrap justify-end gap-3 bg-background pb-1 pt-3 sm:col-span-2"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? "Linking…" : selectedTerm ? "Link existing term" : "Create and link term"}</Button></div>
+        </SheetBody>
+        <SheetFooter>
+          {mutation.isError && <Alert className="mb-3">{mutation.error.message}</Alert>}
+          <div className="flex flex-wrap justify-end gap-3"><SheetClose asChild><Button type="button" variant="ghost">Cancel</Button></SheetClose><Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? "Linking…" : selectedTerm ? "Link existing term" : "Create and link term"}</Button></div>
+        </SheetFooter>
       </form>
-    </DialogContent>
-  </Dialog>;
+    </SheetContent>
+  </Sheet>;
 }

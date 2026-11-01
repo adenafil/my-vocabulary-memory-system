@@ -129,6 +129,19 @@ describe("term dialog", () => {
     expect(screen.getByRole("button", { name: /link existing term/i })).toBeInTheDocument();
   });
 
+  test("returns focus to the Add term trigger when the sheet closes", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    const trigger = screen.getByRole("button", { name: /add term/i });
+    await user.click(trigger);
+    expect(await screen.findByRole("dialog", { name: "Link a term" })).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Link a term" })).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+  });
+
   test("previews Markdown and submits the untouched source", async () => {
     mockedCreateTerm.mockResolvedValue({ term: { id: "term-1", canonicalForm: "carry away", partOfSpeech: "" } } as never);
     mockedCreateEncounter.mockResolvedValue({ encounter: { id: "encounter-1" } } as never);

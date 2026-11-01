@@ -7,11 +7,11 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
 import { HelpLabel } from "@/components/ui/field-help";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { emptyToNull } from "@/lib/utils";
 import type { Term } from "@/types/api";
 import { ApiError } from "@/lib/api-client";
@@ -55,17 +55,21 @@ export function TermEditDialog({ term }: { term: Term }) {
     if (next) form.reset({ canonicalForm: term.canonicalForm, partOfSpeech: term.partOfSpeech, generalNote: term.generalNote ?? "" });
   };
 
-  return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogTrigger asChild><Button variant="secondary" size="sm"><PencilSimple /> Edit term</Button></DialogTrigger>
-    <DialogContent>
-      <DialogHeader><DialogTitle>Edit term</DialogTitle><DialogDescription>Renaming or reclassifying keeps every encounter — the timeline follows the term. Moving onto an existing form and part of speech is rejected; use “Merge term” on this page to combine duplicates instead.</DialogDescription></DialogHeader>
-      <form className="grid gap-5 sm:grid-cols-2" onSubmit={form.handleSubmit(values => mutation.mutate(values))}>
+  return <Sheet open={open} onOpenChange={onOpenChange}>
+    <SheetTrigger asChild><Button variant="secondary" size="sm"><PencilSimple /> Edit term</Button></SheetTrigger>
+    <SheetContent>
+      <SheetHeader><SheetTitle>Edit term</SheetTitle><SheetDescription>Renaming or reclassifying keeps every encounter — the timeline follows the term. Moving onto an existing form and part of speech is rejected; use “Merge term” on this page to combine duplicates instead.</SheetDescription></SheetHeader>
+      <form className="flex min-h-0 flex-1 flex-col" onSubmit={form.handleSubmit(values => mutation.mutate(values))}>
+        <SheetBody className="grid content-start gap-5 sm:grid-cols-2">
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="edit-canonical" label="canonical term" help="The base form you want to remember. Renaming updates how it displays everywhere.">Canonical term</HelpLabel><Input id="edit-canonical" {...form.register("canonicalForm")} />{form.formState.errors.canonicalForm && <p className="text-sm font-semibold text-destructive">{form.formState.errors.canonicalForm.message}</p>}</div>
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="edit-pos" label="part of speech" help="Pick the grammar role. Each spelling plus part of speech is its own timeline.">Part of speech</HelpLabel><Select value={form.watch("partOfSpeech") || "unspecified"} onValueChange={value => form.setValue("partOfSpeech", value === "unspecified" ? "" : value)}><SelectTrigger id="edit-pos"><SelectValue placeholder="Not specified" /></SelectTrigger><SelectContent><SelectItem value="unspecified">Not specified</SelectItem>{partOfSpeechOptions.map(option => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select></div>
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="edit-note" label="general note" help="A note about the term in general, shown on its timeline — separate from per-encounter meanings and notes. Markdown is supported: **bold**, *italic*, lists, and links. Line breaks are kept.">General note</HelpLabel><MarkdownTextarea id="edit-note" previewValue={form.watch("generalNote")} {...form.register("generalNote")} /></div>
-        {mutation.isError && <Alert className="sm:col-span-2">{mutation.error.message}{mutation.error instanceof ApiError && mutation.error.code === "TERM_ALREADY_EXISTS" ? " To combine their histories, close this and use “Merge term” on this page." : ""}</Alert>}
-        <div className="flex flex-wrap justify-end gap-3 sm:col-span-2"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? "Saving…" : "Save changes"}</Button></div>
+        </SheetBody>
+        <SheetFooter>
+          {mutation.isError && <Alert className="mb-3">{mutation.error.message}{mutation.error instanceof ApiError && mutation.error.code === "TERM_ALREADY_EXISTS" ? " To combine their histories, close this and use “Merge term” on this page." : ""}</Alert>}
+          <div className="flex flex-wrap justify-end gap-3"><SheetClose asChild><Button type="button" variant="ghost">Cancel</Button></SheetClose><Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? "Saving…" : "Save changes"}</Button></div>
+        </SheetFooter>
       </form>
-    </DialogContent>
-  </Dialog>;
+    </SheetContent>
+  </Sheet>;
 }

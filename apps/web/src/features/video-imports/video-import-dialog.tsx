@@ -5,10 +5,10 @@ import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { HelpLabel } from "@/components/ui/field-help";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { SessionCombobox } from "@/features/sessions/session-combobox";
 import type { VideoProbe } from "@/types/api";
 import { createVideoImport, inspectVideo, listVideoFiles } from "./video-import-api";
@@ -108,16 +108,17 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
     (subtitleSource === "embedded" ? trackIndex !== null : Boolean(srt)) &&
     !mutation.isPending;
 
-  return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogTrigger asChild><Button variant="secondary" className="w-full sm:w-auto"><FilmStrip weight="bold" /> Import video</Button></DialogTrigger>
-    <DialogContent className="w-[min(720px,calc(100%-2rem))]">
-      <DialogHeader>
-        <DialogTitle>Import a video</DialogTitle>
-        <DialogDescription>
+  return <Sheet open={open} onOpenChange={onOpenChange}>
+    <SheetTrigger asChild><Button variant="secondary" className="w-full sm:w-auto"><FilmStrip weight="bold" /> Import video</Button></SheetTrigger>
+    <SheetContent className="sm:w-[min(720px,calc(100%-2rem))]">
+      <SheetHeader>
+        <SheetTitle>Import a video</SheetTitle>
+        <SheetDescription>
           Each subtitle cue becomes one still in your Inbox. The video is deleted after a clean run.
-        </DialogDescription>
-      </DialogHeader>
-      <form noValidate className="grid gap-5" onSubmit={(event) => { event.preventDefault(); mutation.mutate(); }}>
+        </SheetDescription>
+      </SheetHeader>
+      <form noValidate className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => { event.preventDefault(); mutation.mutate(); }}>
+        <SheetBody className="grid content-start gap-5">
         <div className="space-y-2">
           <HelpLabel htmlFor="video-file" label="video file" help="Videos waiting in the server's drop folder. Upload the film over SFTP first, then pick it here.">Video file</HelpLabel>
           <Select value={filename} onValueChange={chooseFile} disabled={files.isPending || (files.data?.files.length ?? 0) === 0}>
@@ -205,14 +206,17 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
           <SessionCombobox value={sessionId} onChange={setSessionId} />
         </div>}
 
-        {mutation.isError && <Alert>{mutation.error.message}</Alert>}
-        <div className="flex justify-end gap-3">
-          <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button type="submit" disabled={!canSubmit}>{mutation.isPending ? "Queueing…" : "Queue import"}</Button>
-        </div>
+        </SheetBody>
+        <SheetFooter>
+          {mutation.isError && <Alert className="mb-3">{mutation.error.message}</Alert>}
+          <div className="flex justify-end gap-3">
+            <SheetClose asChild><Button type="button" variant="ghost">Cancel</Button></SheetClose>
+            <Button type="submit" disabled={!canSubmit}>{mutation.isPending ? "Queueing…" : "Queue import"}</Button>
+          </div>
+        </SheetFooter>
       </form>
-    </DialogContent>
-  </Dialog>;
+    </SheetContent>
+  </Sheet>;
 }
 
 function formatDuration(milliseconds: number): string {

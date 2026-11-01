@@ -7,11 +7,11 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
 import { HelpLabel } from "@/components/ui/field-help";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { emptyToNull } from "@/lib/utils";
 import type { Encounter, Recognition, Term } from "@/types/api";
 import { searchTerms, updateEncounter } from "./term-api";
@@ -97,14 +97,12 @@ export function EncounterEditDialog({ captureId, encounter }: { captureId: strin
     }
   };
 
-  return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogTrigger asChild><Button variant="ghost" size="icon" aria-label={`Edit ${encounter.term.canonicalForm}`}><PencilSimple /></Button></DialogTrigger>
-    <DialogContent className="flex max-h-[90dvh] w-[min(620px,calc(100%-2rem))] flex-col overflow-hidden p-0 max-sm:inset-x-2 max-sm:top-[max(0.5rem,env(safe-area-inset-top))] max-sm:bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-sm:max-h-none max-sm:w-auto max-sm:translate-x-0 max-sm:translate-y-0">
-      <div className="shrink-0 border-b-2 border-ink bg-card px-5 pb-4 pt-5 sm:px-6 sm:pt-6">
-        <DialogHeader className="mb-0"><DialogTitle>Edit encounter</DialogTitle><DialogDescription>Update how this moment is recorded. Changing the term moves only this encounter — the canonical term itself stays unchanged.</DialogDescription></DialogHeader>
-      </div>
+  return <Sheet open={open} onOpenChange={onOpenChange}>
+    <SheetTrigger asChild><Button variant="ghost" size="icon" aria-label={`Edit ${encounter.term.canonicalForm}`}><PencilSimple /></Button></SheetTrigger>
+    <SheetContent className="sm:w-[min(720px,calc(100%-2rem))]">
+      <SheetHeader><SheetTitle>Edit encounter</SheetTitle><SheetDescription>Update how this moment is recorded. Changing the term moves only this encounter — the canonical term itself stays unchanged.</SheetDescription></SheetHeader>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={form.handleSubmit(values => mutation.mutate(values))}>
-        <div data-testid="encounter-edit-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden sm:px-6">
+        <SheetBody data-testid="encounter-edit-scroll" className="py-5">
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 [&>*]:min-w-0">
             <div className="space-y-2 sm:col-span-2">
               <HelpLabel htmlFor={`term-${encounter.id}`} label="term" help="The canonical term this moment belongs to. Pick another term to fix a wrong link — only this encounter moves.">Term</HelpLabel>
@@ -134,12 +132,12 @@ export function EncounterEditDialog({ captureId, encounter }: { captureId: strin
             <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor={`meaning-${encounter.id}`} label="meaning in this context" help="What the term means right here, in this specific moment — not its general dictionary meaning. Markdown is supported: **bold**, *italic*, lists, and links. Line breaks are kept.">Meaning in this context</HelpLabel><MarkdownTextarea id={`meaning-${encounter.id}`} previewValue={form.watch("meaningInContext")} {...form.register("meaningInContext")} /></div>
             <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor={`note-${encounter.id}`} label="encounter note" help="Anything worth remembering about this single encounter — tone, surprise, or confusion. Not the meaning itself. Markdown is supported, and line breaks are kept.">Encounter note</HelpLabel><MarkdownTextarea id={`note-${encounter.id}`} rows={4} previewValue={form.watch("note")} {...form.register("note")} /></div>
           </div>
-        </div>
-        <div className="shrink-0 border-t-2 border-ink bg-card px-5 pb-4 pt-4 sm:px-6 sm:pb-5">
+        </SheetBody>
+        <SheetFooter>
           {mutation.isError && <Alert className="mb-3">{mutation.error.message}</Alert>}
-          <div className="flex flex-wrap justify-end gap-3"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" className="max-w-full" disabled={mutation.isPending}>{mutation.isPending ? "Saving…" : termChanged ? <>Move to <span className="min-w-0 truncate">{`“${selectedTerm.canonicalForm}”`}</span></> : "Save changes"}</Button></div>
-        </div>
+          <div className="flex flex-wrap justify-end gap-3"><SheetClose asChild><Button type="button" variant="ghost">Cancel</Button></SheetClose><Button type="submit" className="max-w-full" disabled={mutation.isPending}>{mutation.isPending ? "Saving…" : termChanged ? <>Move to <span className="min-w-0 truncate">{`“${selectedTerm.canonicalForm}”`}</span></> : "Save changes"}</Button></div>
+        </SheetFooter>
       </form>
-    </DialogContent>
-  </Dialog>;
+    </SheetContent>
+  </Sheet>;
 }

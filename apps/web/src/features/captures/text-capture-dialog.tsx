@@ -7,9 +7,9 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { HelpLabel } from "@/components/ui/field-help";
+import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { emptyToNull } from "@/lib/utils";
@@ -243,14 +243,15 @@ export function TextCaptureDialog({ captureSessionId = null }: { captureSessionI
   const mutation = mode === "single" ? singleMutation : batchMutation;
   const saving = mutation.isPending;
 
-  return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogTrigger asChild><Button variant="secondary" className="w-full sm:w-auto"><TextAlignLeft weight="bold" /> Add text</Button></DialogTrigger>
-    <DialogContent className={mode === "split" ? "sm:w-[min(760px,calc(100%-2rem))]" : undefined}>
-      <DialogHeader>
-        <DialogTitle>{mode === "split" ? "Split a page into cards" : "Save a text"}</DialogTitle>
-        <DialogDescription>{mode === "split" ? "Paste a page, split it by sentence or paragraph, then keep only the cards worth saving. Each card joins the same inbox and curation flow as a screenshot." : "Paste a headline, quote, or passage you can copy — no screenshot needed. It joins the same inbox and curation flow as screenshots."}</DialogDescription>
-      </DialogHeader>
-      <form noValidate className="grid gap-5" onSubmit={onSubmit}>
+  return <Sheet open={open} onOpenChange={onOpenChange}>
+    <SheetTrigger asChild><Button variant="secondary" className="w-full sm:w-auto"><TextAlignLeft weight="bold" /> Add text</Button></SheetTrigger>
+    <SheetContent className={mode === "split" ? "sm:w-[min(760px,calc(100%-2rem))]" : undefined}>
+      <SheetHeader>
+        <SheetTitle>{mode === "split" ? "Split a page into cards" : "Save a text"}</SheetTitle>
+        <SheetDescription>{mode === "split" ? "Paste a page, split it by sentence or paragraph, then keep only the cards worth saving. Each card joins the same inbox and curation flow as a screenshot." : "Paste a headline, quote, or passage you can copy — no screenshot needed. It joins the same inbox and curation flow as screenshots."}</SheetDescription>
+      </SheetHeader>
+      <form noValidate className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+        <SheetBody className="grid content-start gap-5">
         <Tabs value={mode} onValueChange={switchMode} className="w-full">
           <TabsList className="flex w-full" aria-label="Text capture mode">
             <TabsTrigger type="button" value="single" className="flex-1">One card</TabsTrigger>
@@ -280,7 +281,7 @@ export function TextCaptureDialog({ captureSessionId = null }: { captureSessionI
                 <p className="text-sm font-bold">{includedCount} of {cards.length} card{cards.length === 1 ? "" : "s"} selected</p>
                 {isStale && <p className="text-xs text-muted-foreground">Page text changed. Split again to refresh the cards.</p>}
               </div>
-              <div className="grid max-h-[46vh] gap-3 overflow-y-auto pr-1">
+              <div className="grid gap-3">
                 {cards.map((card, index) => <div key={card.id} className={`rounded-xl border-2 border-ink p-3 transition-opacity ${card.included ? "bg-card" : "bg-muted/50 opacity-60"}`}>
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.1em]">
@@ -304,13 +305,16 @@ export function TextCaptureDialog({ captureSessionId = null }: { captureSessionI
           <div className="space-y-2"><HelpLabel htmlFor="text-source-title" label="source title" help="The title of the source, for example the article headline or book name.">Source title</HelpLabel><Input id="text-source-title" placeholder="Football news" {...form.register("sourceTitle")} /></div>
         </div>
         <div className="space-y-2"><HelpLabel htmlFor="text-source-url" label="source URL" help="Optional link back to the source. It applies to every card in a split.">Source URL</HelpLabel><Input id="text-source-url" type="url" placeholder="https://…" {...form.register("sourceUrl")} />{form.formState.errors.sourceUrl && <p className="text-sm font-semibold text-destructive">{form.formState.errors.sourceUrl.message}</p>}</div>
-        {splitError && <Alert>{splitError}</Alert>}
-        {mutation.isError && <Alert>{mutation.error.message}</Alert>}
-        <div className="flex justify-end gap-3">
-          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button type="submit" disabled={saving}>{saving ? "Saving…" : mode === "split" ? `Save ${includedCount} card${includedCount === 1 ? "" : "s"}` : "Save text"}</Button>
-        </div>
+        </SheetBody>
+        <SheetFooter>
+          {splitError && <Alert className="mb-3">{splitError}</Alert>}
+          {mutation.isError && <Alert className="mb-3">{mutation.error.message}</Alert>}
+          <div className="flex justify-end gap-3">
+            <SheetClose asChild><Button type="button" variant="ghost">Cancel</Button></SheetClose>
+            <Button type="submit" disabled={saving}>{saving ? "Saving…" : mode === "split" ? `Save ${includedCount} card${includedCount === 1 ? "" : "s"}` : "Save text"}</Button>
+          </div>
+        </SheetFooter>
       </form>
-    </DialogContent>
-  </Dialog>;
+    </SheetContent>
+  </Sheet>;
 }

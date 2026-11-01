@@ -4,9 +4,9 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { HelpLabel } from "@/components/ui/field-help";
 import { Input } from "@/components/ui/input";
+import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { SessionCombobox } from "@/features/sessions/session-combobox";
 import { uploadSubtitleFile } from "./subtitle-import-api";
 
@@ -41,14 +41,15 @@ export function SubtitleImportDialog({ captureSessionId }: { captureSessionId?: 
     }
   };
 
-  return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogTrigger asChild><Button variant="secondary" className="w-full sm:w-auto"><Subtitles weight="bold" /> Import SRT</Button></DialogTrigger>
-    <DialogContent>
-      <DialogHeader>
-        <DialogTitle>Import subtitles</DialogTitle>
-        <DialogDescription>Upload an SRT file. One subtitle cue becomes one text Capture, inserted in cue order by the background worker at about 30 cues per minute.</DialogDescription>
-      </DialogHeader>
-      <form noValidate className="grid gap-5" onSubmit={(event) => { event.preventDefault(); mutation.mutate(); }}>
+  return <Sheet open={open} onOpenChange={onOpenChange}>
+    <SheetTrigger asChild><Button variant="secondary" className="w-full sm:w-auto"><Subtitles weight="bold" /> Import SRT</Button></SheetTrigger>
+    <SheetContent>
+      <SheetHeader>
+        <SheetTitle>Import subtitles</SheetTitle>
+        <SheetDescription>Upload an SRT file. One subtitle cue becomes one text Capture, inserted in cue order by the background worker at about 30 cues per minute.</SheetDescription>
+      </SheetHeader>
+      <form noValidate className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => { event.preventDefault(); mutation.mutate(); }}>
+        <SheetBody className="grid content-start gap-5">
         <div className="space-y-2">
           <HelpLabel htmlFor="subtitle-file" label="SRT file" help="A UTF-8 SubRip (.srt) file. Cue numbers are ignored; each cue's timestamps are kept. Up to 10 MB.">File</HelpLabel>
           <Input
@@ -66,12 +67,15 @@ export function SubtitleImportDialog({ captureSessionId }: { captureSessionId?: 
           <SessionCombobox value={sessionId} onChange={setSessionId} />
         </div>}
         <p className="text-sm leading-relaxed text-muted-foreground">Watermarks and sound cues stay in by default. Filtering them reliably is hard, and deleting a stray cue later is safer than dropping real dialogue.</p>
-        {mutation.isError && <Alert>{mutation.error.message}</Alert>}
-        <div className="flex justify-end gap-3">
-          <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button type="submit" disabled={!file || mutation.isPending}>{mutation.isPending ? "Reading subtitles…" : "Queue import"}</Button>
-        </div>
+        </SheetBody>
+        <SheetFooter>
+          {mutation.isError && <Alert className="mb-3">{mutation.error.message}</Alert>}
+          <div className="flex justify-end gap-3">
+            <SheetClose asChild><Button type="button" variant="ghost">Cancel</Button></SheetClose>
+            <Button type="submit" disabled={!file || mutation.isPending}>{mutation.isPending ? "Reading subtitles…" : "Queue import"}</Button>
+          </div>
+        </SheetFooter>
       </form>
-    </DialogContent>
-  </Dialog>;
+    </SheetContent>
+  </Sheet>;
 }

@@ -130,10 +130,11 @@ export function CapturePage() {
     }
   }, [pendingStep, navIndex, navItems, navigate, contextSearch]);
   useEffect(() => {
-    if (!navEnabled || viewerOpen || detailsOpen) return;
+    if (!navEnabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       const target = event.target;
       if (target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable || target.closest('[role="tablist"]'))) return;
       event.preventDefault();

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { HelpLabel } from "@/components/ui/field-help";
 import { Input } from "@/components/ui/input";
 import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
-import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { Capture } from "@/types/api";
@@ -54,13 +54,13 @@ export function CaptureDetailsSheet(props: {
 }) {
   const { capture, form, open, onOpenChange, contextDraft, pending, errorMessage, onSave, onExtractFromScreenshot, returnFocus } = props;
   return <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetContent onCloseAutoFocus={event => { event.preventDefault(); returnFocus?.current?.focus(); }}>
-      <SheetHeader className="shrink-0 border-b-2 border-ink bg-card px-5 pb-4 pt-5 sm:px-6 sm:pt-6">
+    <SheetContent closeLabel="Close details" onCloseAutoFocus={event => { event.preventDefault(); returnFocus?.current?.focus(); }}>
+      <SheetHeader>
         <SheetTitle>Curation details</SheetTitle>
         <SheetDescription>Optional context, source, and notes for this capture. Only this capture is changed.</SheetDescription>
       </SheetHeader>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSave}>
-        <div className="grid min-h-0 flex-1 content-start gap-6 overflow-y-auto px-5 py-6 sm:px-6">
+        <SheetBody className="grid content-start gap-6">
           {capture.kind === "text" && <div className="space-y-2"><HelpLabel htmlFor="textContent" label="text" help="The saved passage itself. It must not be empty.">Text</HelpLabel><Textarea id="textContent" rows={6} placeholder="The passage you saved" {...form.register("textContent")} /></div>}
 
           <div className="space-y-2">
@@ -114,9 +114,9 @@ export function CaptureDetailsSheet(props: {
           </div>
 
           <div className="space-y-2"><HelpLabel htmlFor="personalNote" label="personal note" help="Anything you want to remember about this whole screenshot, as opposed to one specific term.">Personal note</HelpLabel><MarkdownTextarea id="personalNote" previewValue={form.watch("personalNote")} {...form.register("personalNote")} /></div>
-        </div>
+        </SheetBody>
 
-        <div className="shrink-0 border-t-2 border-ink bg-card px-5 py-4 sm:px-6">
+        <SheetFooter>
           {errorMessage !== null && <Alert className="mb-3">{errorMessage}</Alert>}
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p aria-live="polite" className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{pending ? "Saving…" : form.formState.isDirty ? "Unsaved changes" : "No unsaved changes"}</p>
@@ -125,7 +125,7 @@ export function CaptureDetailsSheet(props: {
               <Button type="submit" disabled={pending}><FloppyDisk weight="bold" /> Save changes</Button>
             </div>
           </div>
-        </div>
+        </SheetFooter>
       </form>
     </SheetContent>
   </Sheet>;

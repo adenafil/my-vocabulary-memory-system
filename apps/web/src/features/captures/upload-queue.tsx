@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { IconSticker } from "@/components/ui/sticker";
 import { isNetworkError } from "@/features/pwa/use-online-status";
 import { resolvePositionSlots } from "@/features/share/share-store";
@@ -224,10 +224,11 @@ export function UploadQueue({ captureSessionId = null, label = "Add screenshots"
   const retryableFailed = items.filter(item => item.status === "failed" && !item.invalid).length;
   const pending = items.filter(item => item.status === "waiting" || item.status === "uploading").length;
 
-  return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger asChild><Button className="w-full sm:w-auto"><UploadSimple weight="bold" /> {label}</Button></DialogTrigger>
-    <DialogContent>
-      <DialogHeader><DialogTitle>Upload encounters</DialogTitle><DialogDescription>Select up to 200 screenshots. Check the story order, then start the upload. Wordkeep uploads three at a time, keeps every file independent, and locks the order once upload starts.</DialogDescription></DialogHeader>
+  return <Sheet open={open} onOpenChange={setOpen}>
+    <SheetTrigger asChild><Button className="w-full sm:w-auto"><UploadSimple weight="bold" /> {label}</Button></SheetTrigger>
+    <SheetContent>
+      <SheetHeader><SheetTitle>Upload encounters</SheetTitle><SheetDescription>Select up to 200 screenshots. Check the story order, then start the upload. Wordkeep uploads three at a time, keeps every file independent, and locks the order once upload starts.</SheetDescription></SheetHeader>
+      <SheetBody>
       <button type="button" disabled={processing} className={`grid min-h-40 w-full place-items-center rounded-2xl border-2 border-dashed p-6 text-center transition-colors disabled:cursor-wait disabled:opacity-55 ${dragging ? "border-ink bg-sticker-yellow/30" : "border-ink bg-muted/50 hover:bg-secondary"}`} onClick={() => inputRef.current?.click()} onDragOver={event => { event.preventDefault(); if (!processing) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={event => { event.preventDefault(); setDragging(false); addFiles([...event.dataTransfer.files]); }}>
         <span className="block"><IconSticker tone="yellow" size="lg" className="mx-auto"><UploadSimple size={26} weight="bold" /></IconSticker><strong className="mt-3 block">Drop screenshots or browse</strong><small className="mt-1 block text-muted-foreground">JPEG, PNG, or WebP · up to 20 MiB</small></span>
       </button>
@@ -241,10 +242,16 @@ export function UploadQueue({ captureSessionId = null, label = "Add screenshots"
       {retryableFailed > 0 && !processing && (
         <div className="mt-4"><Button variant="secondary" className="w-full sm:w-auto" onClick={startAll}><Play weight="bold" /> Retry {retryableFailed} failed</Button></div>
       )}
-      {items.length > 0 && <div className="mt-5 max-h-72 divide-y-2 divide-ink overflow-y-auto rounded-2xl border-2 border-ink bg-card">
+      {items.length > 0 && <div className="mt-5 divide-y-2 divide-ink rounded-2xl border-2 border-ink bg-card">
         {sortQueueItems(items).map(item => <div key={item.id} className="flex items-center gap-3 p-3"><span className="grid size-7 shrink-0 place-items-center rounded-md border-2 border-sticker-ink bg-sticker-yellow font-mono text-[11px] font-black text-sticker-ink shadow-hard-sm" title={`Position ${item.position + 1}`}>{item.position + 1}</span><FileImage className="shrink-0" weight="bold" /><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{item.file.name}</p><p className={`truncate font-mono text-[10px] uppercase tracking-wider ${item.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}>{item.message ?? item.status}</p></div>{!processing && (item.status === "waiting" || item.status === "failed") && !item.invalid && !items.some(entry => entry.groupId === item.groupId && (entry.status === "saved" || entry.status === "duplicate" || entry.batchId)) && <span className="flex shrink-0 gap-1"><Button variant="ghost" size="icon" onClick={() => move(item, -1)} aria-label={`Move ${item.file.name} earlier`}><ArrowUp /></Button><Button variant="ghost" size="icon" onClick={() => move(item, 1)} aria-label={`Move ${item.file.name} later`}><ArrowDown /></Button></span>}{item.status === "uploading" && <IconSticker tone="yellow" size="sm"><ArrowClockwise className="animate-spin" size={14} weight="bold" /></IconSticker>}{item.status === "saved" && <IconSticker tone="lime" size="sm"><Check size={14} weight="bold" /></IconSticker>}{item.status === "duplicate" && <>{item.duplicateOf && <Button asChild variant="ghost" size="sm"><Link to={`/captures/${item.duplicateOf}`}>Original</Link></Button>}<IconSticker tone="ivory" size="sm"><Copy size={14} weight="bold" /></IconSticker></>}{item.status === "failed" && <><IconSticker tone="pink" size="sm"><Warning size={14} weight="fill" /></IconSticker>{!item.invalid && <Button variant="ghost" size="icon" disabled={processing} onClick={() => void retry(item)} aria-label={`Retry ${item.file.name}`}><ArrowClockwise /></Button>}</>}{item.status !== "uploading" && <Button variant="ghost" size="icon" disabled={processing} onClick={() => setItems(current => current.filter(entry => entry.id !== item.id))} aria-label={`Remove ${item.file.name}`}><Trash /></Button>}</div>)}
       </div>}
-      {items.length > 0 && <div className="mt-4 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] font-bold uppercase tracking-wider"><span>{items.length} files</span><span>{saved} saved{duplicates > 0 && ` · ${duplicates} duplicate`} · {failed} failed</span>{duplicates > 0 && <Button variant="ghost" size="sm" disabled={processing} onClick={() => setItems(current => current.filter(entry => entry.status !== "duplicate"))}>Dismiss duplicates</Button>}</div>}
-    </DialogContent>
-  </Dialog>;
+      </SheetBody>
+      <SheetFooter>
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {items.length > 0 && <div className="mr-auto flex flex-wrap items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider"><span>{items.length} files</span><span>{saved} saved{duplicates > 0 && ` · ${duplicates} duplicate`} · {failed} failed</span>{duplicates > 0 && <Button variant="ghost" size="sm" disabled={processing} onClick={() => setItems(current => current.filter(entry => entry.status !== "duplicate"))}>Dismiss duplicates</Button>}</div>}
+          <SheetClose asChild><Button variant="secondary">Close</Button></SheetClose>
+        </div>
+      </SheetFooter>
+    </SheetContent>
+  </Sheet>;
 }

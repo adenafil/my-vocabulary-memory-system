@@ -5,9 +5,9 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { HelpLabel } from "@/components/ui/field-help";
+import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { listTermReviews } from "@/features/reviews/review-api";
 import { markdownToPlainText } from "@/lib/markdown";
 import type { Term } from "@/types/api";
@@ -93,12 +93,11 @@ export function TermMergeDialog({ term, encounterCount }: { term: Term; encounte
     }
   };
 
-  return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogTrigger asChild><Button variant="secondary" size="sm"><ArrowsMerge /> Merge term</Button></DialogTrigger>
-    <DialogContent className="flex max-h-[90dvh] flex-col">
-      <DialogHeader className="shrink-0"><DialogTitle>Merge “{term.canonicalForm}”</DialogTitle><DialogDescription>Move every encounter and review onto another term, then delete this one. Use this to clean up duplicates — to fix a single capture, edit that encounter instead.</DialogDescription></DialogHeader>
-      {/* Keep the focus ring visible on both sides of this scroll container. */}
-      <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto px-1 [&>*]:min-w-0">
+  return <Sheet open={open} onOpenChange={onOpenChange}>
+    <SheetTrigger asChild><Button variant="secondary" size="sm"><ArrowsMerge /> Merge term</Button></SheetTrigger>
+    <SheetContent className="sm:w-[min(720px,calc(100%-2rem))]">
+      <SheetHeader><SheetTitle>Merge “{term.canonicalForm}”</SheetTitle><SheetDescription>Move every encounter and review onto another term, then delete this one. Use this to clean up duplicates — to fix a single capture, edit that encounter instead.</SheetDescription></SheetHeader>
+      <SheetBody className="grid content-start gap-5 [&>*]:min-w-0">
         <div className="space-y-2">
           <HelpLabel htmlFor="merge-target" label="merge into" help="Search your archive for the term that should keep the history.">Merge into</HelpLabel>
           <div className="relative"><MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="merge-target" className="pl-10" autoComplete="off" placeholder="Search terms" value={query} onChange={event => setQuery(event.target.value)} /></div>
@@ -130,9 +129,11 @@ export function TermMergeDialog({ term, encounterCount }: { term: Term; encounte
             </>}
         </div>}
 
-        {mutation.isError && <Alert>{mutation.error.message}</Alert>}
-      </div>
-      <div className="flex shrink-0 flex-wrap justify-end gap-3 pt-5"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="button" variant="destructive" className="max-w-full" disabled={!target || targetDetail.isPending || targetDetail.isError || !sourceReviews.data || mutation.isPending} onClick={() => mutation.mutate()}>{mutation.isPending ? "Merging…" : target ? <>Merge into <span className="min-w-0 truncate">{`“${target.canonicalForm}”`}</span></> : "Merge"}</Button></div>
-    </DialogContent>
-  </Dialog>;
+      </SheetBody>
+      <SheetFooter>
+        {mutation.isError && <Alert className="mb-3">{mutation.error.message}</Alert>}
+        <div className="flex flex-wrap justify-end gap-3"><SheetClose asChild><Button type="button" variant="ghost">Cancel</Button></SheetClose><Button type="button" variant="destructive" className="max-w-full" disabled={!target || targetDetail.isPending || targetDetail.isError || !sourceReviews.data || mutation.isPending} onClick={() => mutation.mutate()}>{mutation.isPending ? "Merging…" : target ? <>Merge into <span className="min-w-0 truncate">{`“${target.canonicalForm}”`}</span></> : "Merge"}</Button></div>
+      </SheetFooter>
+    </SheetContent>
+  </Sheet>;
 }

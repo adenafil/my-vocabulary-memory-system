@@ -313,6 +313,43 @@ describe("capture page session navigation", () => {
     });
   });
 
+  test("suspends arrow-key navigation while a form sheet is open", async () => {
+    const mockNavigate = setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
+
+    await screen.findByLabelText("Next capture");
+    await user.click(screen.getByRole("button", { name: /add term/i }));
+    expect(await screen.findByRole("dialog", { name: "Link a term" })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Link a term" })).not.toBeInTheDocument());
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox");
+    });
+  });
+
+  test("suspends arrow-key navigation while a confirmation dialog is open", async () => {
+    const mockNavigate = setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
+
+    await screen.findByLabelText("Next capture");
+    await user.click(screen.getByRole("button", { name: "Delete capture" }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  });
+
   test("moves focus into the viewer and restores it on close", async () => {
     setupMocks();
     const user = userEvent.setup();
