@@ -152,6 +152,17 @@ function renderCaptureWithClient(initialEntry: string) {
   return { router, queryClient };
 }
 
+async function openCaptureDetails(user = userEvent.setup()) {
+  const trigger = await screen.findByRole("button", { name: /^(edit|add) details$/i });
+  await user.click(trigger);
+  return screen.findByRole("dialog", { name: "Curation details" });
+}
+
+async function closeCaptureDetails(user = userEvent.setup()) {
+  await user.click(screen.getByRole("button", { name: "Close details" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Curation details" })).not.toBeInTheDocument());
+}
+
 describe("capture page session navigation", () => {
   test("uses the originating session status even when the capture is absent from the unfiltered first page", async () => {
     setupMocks();
@@ -462,6 +473,7 @@ describe("capture page session navigation", () => {
       expect(mockedUpdate).toHaveBeenCalledWith("cap-inbox-2", { contextText: "Towel and robe upstairs. Go.\nIsn't that swell?" });
     });
 
+    await openCaptureDetails(user);
     const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
     await waitFor(() => expect(context).toHaveValue("Towel and robe upstairs. Go.\nIsn't that swell?"));
     await waitFor(() => {
@@ -483,6 +495,7 @@ describe("capture page session navigation", () => {
     await waitFor(() => {
       expect(mockedUpdate).toHaveBeenCalledWith("cap-inbox-2", { contextText: "Isn't that swell?" });
     });
+    await openCaptureDetails(user);
     const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
     await waitFor(() => expect(context).toHaveValue("Isn't that swell?"));
     await waitFor(() => {
@@ -500,6 +513,7 @@ describe("capture page session navigation", () => {
 
     await copyOcrPromptFromDialog(user);
 
+    await openCaptureDetails(user);
     const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
     await waitFor(() => expect(context).toHaveValue("Isn't that swell?"));
     await waitFor(() => {
@@ -517,13 +531,16 @@ describe("capture page session navigation", () => {
 
     await copyOcrPromptFromDialog(user);
 
-    const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
-    expect(context).toHaveValue("Existing context.");
     await waitFor(() => {
       expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Could not copy the prompt. The extracted text is still here — try again.");
     });
     expect(mockedUpdate).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await openCaptureDetails(user);
+    const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
+    expect(context).toHaveValue("Existing context.");
   });
 
   test("keeps the OCR subtitle in Context and dirty when the automatic save fails", async () => {
@@ -536,10 +553,11 @@ describe("capture page session navigation", () => {
 
     await copyOcrPromptFromDialog(user);
 
+    await openCaptureDetails(user);
     const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
     await waitFor(() => expect(context).toHaveValue("Isn't that swell?"));
     await waitFor(() => {
-      expect(vi.mocked(toast.error)).toHaveBeenCalledWith("AI prompt copied, but Context couldn't be saved. It's still in the form — save it manually.");
+      expect(vi.mocked(toast.error)).toHaveBeenCalledWith("AI prompt copied, but Context couldn't be saved. Open Curation details to review and save.");
     });
     expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
   });
@@ -552,15 +570,19 @@ describe("capture page session navigation", () => {
     renderCapture("/captures/cap-inbox-2");
     const user = userEvent.setup();
 
+    await openCaptureDetails(user);
     const translation = await screen.findByPlaceholderText("Your translation, in your own words");
     await user.type(translation, "Rahasia.");
+    await closeCaptureDetails(user);
 
     await copyOcrPromptFromDialog(user);
 
     await waitFor(() => {
       expect(mockedUpdate).toHaveBeenCalledWith("cap-inbox-2", { contextText: "Isn't that swell?" });
     });
-    await waitFor(() => expect(translation).toHaveValue("Rahasia."));
+    await openCaptureDetails(user);
+    const reopenedTranslation = await screen.findByPlaceholderText("Your translation, in your own words");
+    await waitFor(() => expect(reopenedTranslation).toHaveValue("Rahasia."));
     expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
   });
 
@@ -577,6 +599,7 @@ describe("capture page session navigation", () => {
     const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2");
 
+    await openCaptureDetails(user);
     const contextTabs = await screen.findByRole("tablist", { name: "Editing mode for contextText" });
     await user.click(within(contextTabs).getByRole("tab", { name: "Preview" }));
     const contextPreview = document.getElementById("contextText-preview-panel");
@@ -602,6 +625,7 @@ describe("capture page session navigation", () => {
     renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
 
     await screen.findByLabelText("Next capture");
+    await openCaptureDetails(user);
     const contextTabs = screen.getByRole("tablist", { name: "Editing mode for contextText" });
     within(contextTabs).getByRole("tab", { name: "Write" }).focus();
     await user.keyboard("{ArrowRight}");
@@ -610,30 +634,27 @@ describe("capture page session navigation", () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
-  test("opens Curation details when copying an OCR prompt into a hidden form", async () => {
-    window.localStorage.setItem("capture-form-open", "0");
-    try {
-      setupMocks();
-      mockedGet.mockResolvedValue({ capture: { ...inbox2, contextText: null } } as never);
-      stubAutoSave("Isn't that swell?");
-      stubClipboard();
-      renderCapture("/captures/cap-inbox-2");
-      const user = userEvent.setup();
+  test("keeps Curation details closed when copying an OCR prompt", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({ capture: { ...inbox2, contextText: null } } as never);
+    stubAutoSave("Isn't that swell?");
+    stubClipboard();
+    renderCapture("/captures/cap-inbox-2");
+    const user = userEvent.setup();
 
-      await screen.findByText("What happened here?");
-      expect(screen.getByRole("button", { name: /^show$/i })).toBeInTheDocument();
+    await screen.findByText("What happened here?");
+    expect(screen.getByRole("button", { name: /^add details$/i })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Curation details" })).not.toBeInTheDocument();
 
-      await copyOcrPromptFromDialog(user);
+    await copyOcrPromptFromDialog(user);
 
-      expect(await screen.findByRole("button", { name: /^hide$/i })).toBeInTheDocument();
-      const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
-      await waitFor(() => expect(context).toHaveValue("Isn't that swell?"));
-      await waitFor(() => {
-        expect(mockedUpdate).toHaveBeenCalledWith("cap-inbox-2", { contextText: "Isn't that swell?" });
-      });
-    } finally {
-      window.localStorage.removeItem("capture-form-open");
-    }
+    expect(screen.queryByRole("dialog", { name: "Curation details" })).not.toBeInTheDocument();
+    await openCaptureDetails(user);
+    const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
+    await waitFor(() => expect(context).toHaveValue("Isn't that swell?"));
+    await waitFor(() => {
+      expect(mockedUpdate).toHaveBeenCalledWith("cap-inbox-2", { contextText: "Isn't that swell?" });
+    });
   });
 });
 
@@ -746,8 +767,10 @@ describe("capture page stage visibility", () => {
     const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2");
 
+    await openCaptureDetails(user);
     const translation = await screen.findByPlaceholderText("Your translation, in your own words");
     await user.type(translation, "Rahasia.");
+    await closeCaptureDetails(user);
     expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Hide capture" }));
@@ -1070,12 +1093,14 @@ describe("capture page share text", () => {
 describe("capture page save bar", () => {
   test("stays hidden until the capture has unsaved details", async () => {
     setupMocks();
+    const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2");
 
     await screen.findByText("What happened here?");
+    await openCaptureDetails(user);
     expect(screen.queryByRole("button", { name: "Save details" })).not.toBeInTheDocument();
-
     fireEvent.change(screen.getByPlaceholderText("The sentence or surrounding dialogue"), { target: { value: "A new context" } });
+    await closeCaptureDetails(user);
     expect(await screen.findByRole("button", { name: "Save details" })).toBeInTheDocument();
   });
 
@@ -1093,8 +1118,10 @@ describe("capture page save bar", () => {
     const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2");
 
+    await openCaptureDetails(user);
     const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
     fireEvent.change(context, { target: { value: "A new context" } });
+    await closeCaptureDetails(user);
     await user.click(screen.getByRole("button", { name: "Save details" }));
 
     await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith(
@@ -1111,7 +1138,9 @@ describe("capture page save bar", () => {
     renderCapture("/captures/cap-inbox-2");
 
     await screen.findByText("What happened here?");
+    await openCaptureDetails(user);
     fireEvent.change(screen.getByPlaceholderText("The sentence or surrounding dialogue"), { target: { value: "A new context" } });
+    await closeCaptureDetails(user);
     await user.click(screen.getByRole("button", { name: "Save details" }));
 
     expect(await screen.findByText("Saving…")).toBeInTheDocument();
@@ -1127,7 +1156,9 @@ describe("capture page save bar", () => {
     renderCapture("/captures/cap-inbox-2");
 
     await screen.findByText("What happened here?");
+    await openCaptureDetails(user);
     fireEvent.change(screen.getByPlaceholderText("The sentence or surrounding dialogue"), { target: { value: "A new context" } });
+    await closeCaptureDetails(user);
     await user.click(screen.getByRole("button", { name: "Save details" }));
 
     expect(await screen.findByText("Save failed — try again")).toBeInTheDocument();
@@ -1140,7 +1171,9 @@ describe("capture page save bar", () => {
     renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
 
     await screen.findByText("What happened here?");
+    await openCaptureDetails(user);
     fireEvent.change(screen.getByPlaceholderText("The sentence or surrounding dialogue"), { target: { value: "A new context" } });
+    await closeCaptureDetails(user);
     await user.click(screen.getByRole("button", { name: "Mark curated" }));
 
     expect(await screen.findByText("Network error")).toBeInTheDocument();
@@ -1184,8 +1217,10 @@ describe("capture page save bar", () => {
 
     await router.navigate("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
     await waitFor(() => expect(router.state.location.pathname).toBe("/captures/cap-inbox-2"));
+    await openCaptureDetails(user);
     const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
     fireEvent.change(context, { target: { value: "Unsaved context on capture two" } });
+    await closeCaptureDetails(user);
 
     expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
 
@@ -1193,13 +1228,13 @@ describe("capture page save bar", () => {
 
     await waitFor(() => expect(screen.getByRole("button", { name: "Save details" })).toBeEnabled());
     expect(screen.getByRole("status")).toHaveTextContent("Draft has unsaved changes");
-    expect(context).toHaveValue("Unsaved context on capture two");
+    await openCaptureDetails(user);
+    expect(await screen.findByPlaceholderText("The sentence or surrounding dialogue")).toHaveValue("Unsaved context on capture two");
   });
 });
 
 describe("capture page mark curated action", () => {
   test("shows Mark curated for inbox captures and hides it once curated", async () => {
-    window.localStorage.removeItem("capture-form-open");
     setupMocks();
     mockedGet.mockResolvedValue({ capture: inbox2 } as never);
     renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
@@ -1217,7 +1252,6 @@ describe("capture page mark curated action", () => {
   });
 
   test("shows Mark curated for in-progress and archived captures", async () => {
-    window.localStorage.removeItem("capture-form-open");
     for (const status of ["in_progress", "archived"] as const) {
       setupMocks();
       mockedGet.mockResolvedValue({ capture: { ...inbox2, status } } as never);
@@ -1231,8 +1265,7 @@ describe("capture page mark curated action", () => {
     }
   });
 
-  test("keeps a single Mark curated action visible when curation details are hidden", async () => {
-    window.localStorage.removeItem("capture-form-open");
+  test("keeps a single Mark curated action when curation details open and close", async () => {
     setupMocks();
     const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
@@ -1240,22 +1273,22 @@ describe("capture page mark curated action", () => {
     await screen.findByText("What happened here?");
     expect(screen.getAllByRole("button", { name: "Mark curated" })).toHaveLength(1);
 
-    await user.click(screen.getByRole("button", { name: /hide/i }));
-    expect(screen.getByRole("button", { name: /show/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Mark curated" })).toBeInTheDocument();
+    await openCaptureDetails(user);
+    await closeCaptureDetails(user);
+    expect(screen.getByRole("button", { name: /^(edit|add) details$/i })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Mark curated" })).toHaveLength(1);
-    window.localStorage.removeItem("capture-form-open");
   });
 
   test("sends curated status together with unsaved form values", async () => {
-    window.localStorage.removeItem("capture-form-open");
     setupMocks();
     mockedUpdate.mockResolvedValue({ capture: { ...inbox2, status: "curated" as const } } as never);
     const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
 
+    await openCaptureDetails(user);
     const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
     fireEvent.change(context, { target: { value: "Unsaved context" } });
+    await closeCaptureDetails(user);
     await user.click(screen.getByRole("button", { name: "Mark curated" }));
 
     await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith(
@@ -1268,7 +1301,6 @@ describe("capture page mark curated action", () => {
   });
 
   test("disables the action while saving and allows retry after failure", async () => {
-    window.localStorage.removeItem("capture-form-open");
     setupMocks();
     let resolveSave!: (value: unknown) => void;
     mockedUpdate.mockReturnValueOnce(new Promise(resolve => { resolveSave = resolve as (value: unknown) => void; }) as never);
@@ -1290,46 +1322,59 @@ describe("capture page mark curated action", () => {
     expect(screen.getByRole("button", { name: "Mark curated" })).not.toBeDisabled();
   });
 
-  test("surfaces the save error next to the action when the form is hidden", async () => {
+  test("surfaces the save error next to the action when details are closed", async () => {
     setupMocks();
-    window.localStorage.setItem("capture-form-open", "0");
     mockedUpdate.mockRejectedValueOnce(new Error("Network error"));
     const user = userEvent.setup();
-    try {
-      renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
 
-      await screen.findByText("What happened here?");
-      expect(screen.getByRole("button", { name: /show/i })).toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "Mark curated" }));
+    await screen.findByText("What happened here?");
+    expect(screen.getByRole("button", { name: "Add details" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Mark curated" }));
 
-      expect(await screen.findByText("Network error")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Mark curated" })).not.toBeDisabled();
-    } finally {
-      window.localStorage.removeItem("capture-form-open");
-    }
+    expect(await screen.findByText("Network error")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark curated" })).not.toBeDisabled();
   });
 
-  test("opens the hidden form with the validation error when Mark curated is invalid", async () => {
-    window.localStorage.removeItem("capture-form-open");
+  test("opens Curation details with the validation error when Mark curated is invalid", async () => {
     setupMocks();
-    window.localStorage.setItem("capture-form-open", "0");
     const user = userEvent.setup();
-    try {
-      renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
 
-      await screen.findByText("What happened here?");
-      expect(screen.getByRole("button", { name: /show/i })).toBeInTheDocument();
+    await screen.findByText("What happened here?");
+    await openCaptureDetails(user);
+    const sourceUrl = await screen.findByPlaceholderText("https://…");
+    fireEvent.change(sourceUrl, { target: { value: "not-a-url" } });
+    await closeCaptureDetails(user);
+    await user.click(screen.getByRole("button", { name: "Mark curated" }));
 
-      const sourceUrl = await screen.findByPlaceholderText("https://…");
-      fireEvent.change(sourceUrl, { target: { value: "not-a-url" } });
-      await user.click(screen.getByRole("button", { name: "Mark curated" }));
+    expect(await screen.findByRole("dialog", { name: "Curation details" })).toBeInTheDocument();
+    expect(await screen.findByText("Enter a valid URL.")).toBeInTheDocument();
+    expect(mockedUpdate).not.toHaveBeenCalled();
+  });
+});
 
-      expect(await screen.findByRole("button", { name: /hide/i })).toBeInTheDocument();
-      expect(await screen.findByText("Enter a valid URL.")).toBeInTheDocument();
-      expect(mockedUpdate).not.toHaveBeenCalled();
-    } finally {
-      window.localStorage.removeItem("capture-form-open");
-    }
+describe("capture page curation details sheet", () => {
+  test("returns focus to the details button when the sheet closes", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByText("What happened here?");
+    await openCaptureDetails(user);
+    await closeCaptureDetails(user);
+
+    expect(screen.getByRole("button", { name: /^(edit|add) details$/i })).toHaveFocus();
+  });
+
+  test("shows a source URL on the page and counts it as existing details", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({ capture: { ...inbox2, sourceUrl: "https://example.com/notes" } } as never);
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByText("What happened here?");
+    expect(screen.getByRole("button", { name: "Edit details" })).toBeInTheDocument();
+    expect(screen.getByText("https://example.com/notes")).toBeInTheDocument();
   });
 });
 
@@ -1403,9 +1448,11 @@ describe("capture page encounter forms", () => {
 describe("capture page subtitle extraction", () => {
   test("offers text extraction from the screenshot for image captures", async () => {
     setupMocks();
+    const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-1");
 
     await screen.findByText("What happened here?");
+    await openCaptureDetails(user);
     expect(await screen.findByRole("button", { name: /extract from screenshot/i })).toBeInTheDocument();
   });
 
@@ -1442,8 +1489,10 @@ describe("capture page subtitle extraction", () => {
         subtitleEndMs: 166_120,
       },
     } as never);
+    const user = userEvent.setup();
     renderCapture("/captures/cap-subtitle-frame");
 
+    await openCaptureDetails(user);
     expect(await screen.findByText("From subtitle")).toBeInTheDocument();
     expect(screen.getByText("00:02:45–00:02:46")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /extract from screenshot/i })).not.toBeInTheDocument();

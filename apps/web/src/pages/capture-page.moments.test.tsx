@@ -67,7 +67,9 @@ test("Back returns to the originating Moment when session storage is blocked", a
 test("cancelling Back with unsaved changes does not leave a Moments return marker", async () => {
   const router = renderFromMoments();
   const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: /add details/i }));
   await user.type(await screen.findByLabelText("Context"), "Unsaved note");
+  await user.click(screen.getByRole("button", { name: "Close details" }));
   await user.click(screen.getByRole("button", { name: "Back" }));
   await user.click(await screen.findByRole("button", { name: "Keep editing" }));
   expect(router.state.location.pathname).toBe("/captures/capture-1");

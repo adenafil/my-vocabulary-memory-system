@@ -1,24 +1,21 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CaretDown, CheckCircle, FloppyDisk, LinkSimple, MagicWand, NotePencil, Subtitles, Trash } from "@phosphor-icons/react";
+import { CheckCircle, FloppyDisk, NotePencil, PencilSimple, Subtitles, Trash } from "@phosphor-icons/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
-import { z } from "zod";
 import { Alert } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
 import { HelpLabel } from "@/components/ui/field-help";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
-import { Textarea } from "@/components/ui/textarea";
 import { deleteCapture, getCapture, listCaptures, listSessionCaptures, setCaptureSession, uniqueCaptures, updateCapture } from "@/features/captures/capture-api";
 import { buildAiAnalysisPrompt, copyTextToClipboard } from "@/features/captures/ai-prompt";
+import { CaptureDetailsSheet, CaptureDetailsSummary, hasCaptureDetails } from "@/features/captures/capture-details-sheet";
+import { captureDetailsSchema, type CaptureDetailsValues } from "@/features/captures/capture-details-schema";
 import { CaptureStage } from "@/features/captures/capture-stage";
 import { mergeOcrContext } from "@/features/captures/context-text";
 import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
@@ -32,9 +29,6 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import { emptyToNull, formatDate, formatSubtitleRange, fromDateTimeLocalValue, toDateTimeLocalValue } from "@/lib/utils";
 import type { Capture, CaptureStatus } from "@/types/api";
 
-const formSchema = z.object({ textContent: z.string().max(10_000), contextText: z.string().max(10_000), translation: z.string().max(10_000), personalNote: z.string().max(10_000), sourceType: z.string().max(100), sourceTitle: z.string().max(500), sourceDetail: z.string().max(1_000), sourceUrl: z.union([z.literal(""), z.url("Enter a valid URL.")]), encounteredAt: z.string() });
-type FormValues = z.infer<typeof formSchema>;
-
 const navStatuses: CaptureStatus[] = ["inbox", "in_progress", "curated", "archived"];
 const sessionNavStatuses = ["all", "inbox", "in_progress", "curated", "archived"] as const;
 type SessionNavStatus = (typeof sessionNavStatuses)[number];
@@ -47,26 +41,12 @@ export function CapturePage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const isMobileStage = useMediaQuery("(max-width: 1023.98px)");
-  const [formOpen, setFormOpen] = useState(() => {
-    try { return window.localStorage.getItem("capture-form-open") !== "0"; }
-    catch { return true; }
-  });
-  const toggleForm = () => setFormOpen(open => {
-    try { window.localStorage.setItem("capture-form-open", open ? "0" : "1"); }
-    catch { /* private mode: keep in-memory only */ }
-    return !open;
-  });
-  const openCurationForm = () => {
-    setFormOpen(previous => {
-      if (!previous) {
-        try { window.localStorage.setItem("capture-form-open", "1"); }
-        catch { /* private mode: keep in-memory only */ }
-      }
-      return true;
-    });
-  };
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const openDetails = () => setDetailsOpen(true);
+  useEffect(() => { setDetailsOpen(false); }, [captureId]);
   const [viewerOpen, setViewerOpen] = useState(false);
   const viewerTrigger = useRef<HTMLElement | null>(null);
+  const detailsTrigger = useRef<HTMLButtonElement | null>(null);
   const openViewer = (trigger: HTMLElement) => { viewerTrigger.current = trigger; setViewerOpen(true); };
   const [promptCopied, setPromptCopied] = useState(false);
   const [ocrOpen, setOcrOpen] = useState(false);
@@ -150,7 +130,7 @@ export function CapturePage() {
     }
   }, [pendingStep, navIndex, navItems, navigate, contextSearch]);
   useEffect(() => {
-    if (!navEnabled || viewerOpen) return;
+    if (!navEnabled || viewerOpen || detailsOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
@@ -163,7 +143,7 @@ export function CapturePage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   });
   const captureQuery = useQuery({ queryKey: ["capture", captureId], queryFn: () => getCapture(captureId), enabled: Boolean(captureId) });
-  const form = useForm<FormValues>({ resolver: zodResolver(formSchema), defaultValues: { textContent: "", contextText: "", translation: "", personalNote: "", sourceType: "", sourceTitle: "", sourceDetail: "", sourceUrl: "", encounteredAt: "" } });
+  const form = useForm<CaptureDetailsValues>({ resolver: zodResolver(captureDetailsSchema), defaultValues: { textContent: "", contextText: "", translation: "", personalNote: "", sourceType: "", sourceTitle: "", sourceDetail: "", sourceUrl: "", encounteredAt: "" } });
   const contextDraft = form.watch("contextText");
   const capture = captureQuery.data?.capture;
   const hydratedCaptureId = useRef<string | null>(null);
@@ -177,7 +157,7 @@ export function CapturePage() {
   const blocker = useBlocker(form.formState.isDirty);
 
   const mutation = useMutation({
-    mutationFn: ({ values, status, captureId: targetId }: { values: FormValues; status?: CaptureStatus; captureId: string }) => updateCapture(targetId, {
+    mutationFn: ({ values, status, captureId: targetId }: { values: CaptureDetailsValues; status?: CaptureStatus; captureId: string }) => updateCapture(targetId, {
       ...(status ? { status } : {}), ...(capture?.kind === "text" ? { textContent: emptyToNull(values.textContent) } : {}), contextText: emptyToNull(values.contextText), translation: emptyToNull(values.translation), personalNote: emptyToNull(values.personalNote), sourceType: emptyToNull(values.sourceType), sourceTitle: emptyToNull(values.sourceTitle), sourceDetail: emptyToNull(values.sourceDetail), sourceUrl: emptyToNull(values.sourceUrl), encounteredAt: values.encounteredAt ? fromDateTimeLocalValue(values.encounteredAt, capture?.sourceOverrides.encounteredAt) : null,
     }),
     onSuccess: async (data, variables) => { await queryClient.invalidateQueries({ queryKey: ["capture", variables.captureId] }); await queryClient.invalidateQueries({ queryKey: ["captures"] }); await queryClient.invalidateQueries({ queryKey: ["capture-counts"] }); await queryClient.invalidateQueries({ queryKey: ["stats-activity"] }); if (variables.captureId === activeCaptureId.current) form.reset(form.getValues()); toast.success(!variables.status && capture?.status === "inbox" && data.capture.status === "in_progress" ? "Saved. Moved to in progress." : variables.status === "curated" ? "Capture marked as curated." : "Capture saved."); },
@@ -190,8 +170,9 @@ export function CapturePage() {
   const detailsSavePending = mutation.isPending && !mutation.variables?.status;
   const detailsSaveError = mutation.variables && !mutation.variables.status ? saveErrorMessage : null;
   const showSaveBar = form.formState.isDirty || detailsSavePending || detailsSaveError !== null;
-  const handleSave = form.handleSubmit(values => mutation.mutate({ values, captureId }), () => { openCurationForm(); });
-  const handleMarkCurated = form.handleSubmit(values => mutation.mutate({ values, status: "curated", captureId }), () => { openCurationForm(); });
+  const handleSave = form.handleSubmit(values => mutation.mutate({ values, captureId }), () => { openDetails(); });
+  const handleSaveFromSheet = form.handleSubmit(values => mutation.mutate({ values, captureId }, { onSuccess: () => setDetailsOpen(false) }));
+  const handleMarkCurated = form.handleSubmit(values => mutation.mutate({ values, status: "curated", captureId }), () => { openDetails(); });
   const statusMutation = useMutation({
     mutationFn: (status: CaptureStatus) => updateCapture(captureId, { status }),
     onSuccess: async data => {
@@ -253,7 +234,6 @@ export function CapturePage() {
 
     const value = merged.value.trim();
     form.setValue("contextText", value, { shouldDirty: true, shouldValidate: true });
-    openCurationForm();
 
     const currentId = capture.id;
     try {
@@ -273,7 +253,7 @@ export function CapturePage() {
           : "AI prompt copied. Context already matched the subtitle and is now saved.");
       return true;
     } catch {
-      toast.error("AI prompt copied, but Context couldn't be saved. It's still in the form — save it manually.");
+      toast.error("AI prompt copied, but Context couldn't be saved. Open Curation details to review and save.");
       return true;
     }
   };
@@ -356,6 +336,8 @@ export function CapturePage() {
   if (captureQuery.isPending) return <main className="grid min-h-[calc(100dvh-80px)] lg:grid-cols-2"><Skeleton className="min-h-[55dvh]" /><div className="space-y-6 p-8"><Skeleton className="h-16 w-3/4" /><Skeleton className="h-32" /><Skeleton className="h-32" /></div></main>;
   if (captureQuery.isError || !capture) return <main className="mx-auto max-w-3xl p-8"><Alert>{captureQuery.error?.message ?? "Capture not found."}</Alert></main>;
 
+  const hasDetails = hasCaptureDetails(capture);
+
   return <main className="block min-h-[calc(100dvh-80px)] w-full min-w-0 overflow-x-clip lg:grid lg:grid-cols-[minmax(0,1.03fr)_minmax(0,0.97fr)]">
     <CaptureStage
       capture={capture}
@@ -378,58 +360,15 @@ export function CapturePage() {
     />
 
     <section className={`min-w-0 px-5 pt-5 md:px-9 md:pt-9 xl:px-14 xl:pt-14 ${showSaveBar ? "pb-44 md:pb-36" : "pb-5 md:pb-9 xl:pb-14"}`}>
-      <header className="flex min-w-0 flex-col gap-6 border-b-2 border-ink pb-8 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><h1 className="mt-4 text-[clamp(2.5rem,5vw,4.6rem)] font-black leading-[0.92] tracking-[-0.04em]">What happened here?</h1><p className="mt-3 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Added {formatDate(capture.uploadedAt, { dateStyle: "medium", timeStyle: "short" })}</p>{capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg border-2 border-ink/20 bg-muted/50 px-2 py-1 font-mono text-[11px] tracking-[0.08em] text-muted-foreground"><Subtitles weight="bold" /> {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}</p>}</div><div className="min-w-40"><HelpLabel label="capture status" help="Where this capture sits in your workflow: inbox, in progress, curated, or archived. Editing an inbox capture — fields, Session, or linked terms — moves it to in progress automatically.">Status</HelpLabel><Select value={capture.status} onValueChange={value => statusMutation.mutate(value as CaptureStatus)} disabled={statusMutation.isPending}><SelectTrigger className="mt-2"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="inbox">Inbox</SelectItem><SelectItem value="in_progress">In progress</SelectItem><SelectItem value="curated">Curated</SelectItem><SelectItem value="archived">Archived</SelectItem></SelectContent></Select>{capture.status !== "curated" && <Button type="button" className="mt-3 w-full" disabled={mutation.isPending} onClick={handleMarkCurated}><CheckCircle weight="bold" /> Mark curated</Button>}{saveErrorMessage !== null && capture.status !== "curated" && !formOpen && <p className="mt-2 text-sm font-semibold text-destructive">{saveErrorMessage}</p>}</div></header>
-      <div className="mt-8 flex items-center justify-between gap-3 border-b-2 border-ink pb-4"><div><h2 className="text-xl font-black tracking-[-0.03em]">Curation details</h2><p className="mt-1 text-sm text-muted-foreground">Optional context, source, and notes for this capture.</p></div><Button type="button" variant="secondary" size="sm" onClick={toggleForm} aria-expanded={formOpen}>{formOpen ? "Hide" : "Show"} <CaretDown weight="bold" className={formOpen ? "rotate-180 transition-transform" : "transition-transform"} /></Button></div>
-      <div className={formOpen ? "min-w-0" : "hidden"}><div className="mt-8 min-w-0 space-y-2"><HelpLabel label="session" help="Group this capture with one activity or source. Moving adopts that Session's source info; detaching keeps the current values on this capture.">Session</HelpLabel><SessionCombobox value={capture.captureSessionId} valueLabel={capture.sessionName} onChange={value => sessionMutation.mutate(value)} disabled={sessionMutation.isPending} /><p className="min-w-0 break-words text-xs text-muted-foreground">Moving adopts the destination Session metadata. Detaching preserves the current effective source fields.</p></div>
-      <form className="grid min-w-0 gap-6 py-9 sm:grid-cols-2 [&>*]:min-w-0" onSubmit={handleSave}>
-        {capture.kind === "text" && <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="textContent" label="text" help="The saved passage itself. It must not be empty.">Text</HelpLabel><Textarea id="textContent" rows={6} placeholder="The passage you saved" {...form.register("textContent")} /></div>}
-        <div className="space-y-2 sm:col-span-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <HelpLabel htmlFor="contextText" label="context" help="The sentence or dialogue around the term in this capture. Write what you saw or heard, in the original language, or extract it from the screenshot.">Context</HelpLabel>
-              {capture.contextSource === "ocr" && (
-                <Badge variant="secondary" className="font-mono text-[10px] uppercase tracking-[0.08em]" title="This Context was read from the screenshot by OCR. Edit it to make it yours.">
-                  Auto-extracted
-                </Badge>
-              )}
-              {capture.contextSource === "subtitle" && (
-                <Badge variant="secondary" className="font-mono text-[10px] uppercase tracking-[0.08em]" title="This Context is the subtitle cue burned into the frame.">
-                  From subtitle
-                </Badge>
-              )}
-            </div>
-            {capture.kind === "image" && capture.imageUrl && capture.contextSource !== "subtitle" && (
-              <Button type="button" variant="secondary" size="sm" onClick={openSubtitleExtraction}>
-                <MagicWand weight="bold" /> Extract from screenshot
-              </Button>
-            )}
-          </div>
-          <MarkdownTextarea id="contextText" placeholder="The sentence or surrounding dialogue" previewValue={contextDraft} {...form.register("contextText")} />
-          {capture.kind === "image" && capture.ocrStatus === "suggested" && capture.ocrText && !contextDraft?.trim() && (
-            <div className="rounded-xl border-2 border-dashed border-ink/40 bg-muted/40 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
-                  OCR suggestion{capture.ocrConfidence !== null ? ` · ${capture.ocrConfidence}% confidence` : ""}
-                </p>
-                <Button type="button" variant="secondary" size="sm" onClick={() => form.setValue("contextText", capture.ocrText ?? "", { shouldDirty: true, shouldValidate: true })}>
-                  Use suggestion
-                </Button>
-              </div>
-              <p className="mt-2 whitespace-pre-wrap break-words text-sm italic text-muted-foreground">{capture.ocrText}</p>
-            </div>
-          )}
+      <header className="flex min-w-0 flex-col gap-6 border-b-2 border-ink pb-8 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><h1 className="mt-4 text-[clamp(2.5rem,5vw,4.6rem)] font-black leading-[0.92] tracking-[-0.04em]">What happened here?</h1><p className="mt-3 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Added {formatDate(capture.uploadedAt, { dateStyle: "medium", timeStyle: "short" })}</p>{capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg border-2 border-ink/20 bg-muted/50 px-2 py-1 font-mono text-[11px] tracking-[0.08em] text-muted-foreground"><Subtitles weight="bold" /> {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}</p>}</div><div className="min-w-40"><HelpLabel label="capture status" help="Where this capture sits in your workflow: inbox, in progress, curated, or archived. Editing an inbox capture — fields, Session, or linked terms — moves it to in progress automatically.">Status</HelpLabel><Select value={capture.status} onValueChange={value => statusMutation.mutate(value as CaptureStatus)} disabled={statusMutation.isPending}><SelectTrigger className="mt-2"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="inbox">Inbox</SelectItem><SelectItem value="in_progress">In progress</SelectItem><SelectItem value="curated">Curated</SelectItem><SelectItem value="archived">Archived</SelectItem></SelectContent></Select>{capture.status !== "curated" && <Button type="button" className="mt-3 w-full" disabled={mutation.isPending} onClick={handleMarkCurated}><CheckCircle weight="bold" /> Mark curated</Button>}{saveErrorMessage !== null && capture.status !== "curated" && !detailsOpen && <p className="mt-2 text-sm font-semibold text-destructive">{saveErrorMessage}</p>}</div></header>
+      <section className="mt-8 border-b-2 border-ink pb-6" aria-labelledby="curation-details-title">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0"><h2 id="curation-details-title" className="text-xl font-black tracking-[-0.03em]">Curation details</h2><p className="mt-1 text-sm text-muted-foreground">Optional context, source, and notes for this capture.</p></div>
+          <Button ref={detailsTrigger} type="button" variant="secondary" size="sm" className="shrink-0 self-start" onClick={openDetails} aria-haspopup="dialog"><PencilSimple weight="bold" /> {hasDetails ? "Edit details" : "Add details"}</Button>
         </div>
-        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="translation" label="translation" help="Your own translation of the context above. Keep it in your own words; nothing is filled in automatically.">Translation</HelpLabel><MarkdownTextarea id="translation" placeholder="Your translation, in your own words" previewValue={form.watch("translation")} {...form.register("translation")} /></div>
-        {capture.captureSessionId && <p className="min-w-0 break-words sm:col-span-2 rounded-xl border-2 border-ink bg-sticker-cyan/20 p-3 text-sm text-muted-foreground">These fields are capture-specific overrides. Blank fields inherit from <strong className="break-words">{capture.sessionName || "the Session"}</strong>.</p>}
-        <div className="space-y-2"><HelpLabel htmlFor="sourceType" label="source type" help="What kind of source this is — film, series, article, book, conversation, and so on. Blank inherits the Session value.">Source type</HelpLabel><Input id="sourceType" placeholder={capture.sourceType || "Film, article, conversation…"} {...form.register("sourceType")} /></div>
-        <div className="space-y-2"><HelpLabel htmlFor="sourceTitle" label="source title" help="The title of the source, for example the series or book name. Blank inherits the Session value.">Source title</HelpLabel><Input id="sourceTitle" placeholder={capture.sourceTitle ?? undefined} {...form.register("sourceTitle")} /></div>
-        <div className="space-y-2"><HelpLabel htmlFor="sourceDetail" label="source detail" help="Episode, chapter, timestamp, or any detail locating the moment. Blank inherits the Session value.">Source detail</HelpLabel><Input id="sourceDetail" placeholder="Episode, timestamp, chapter…" {...form.register("sourceDetail")} /></div>
-        <div className="space-y-2"><HelpLabel htmlFor="encounteredAt" label="encountered at" help="When you encountered this moment, if you know it. Blank inherits the Session value.">Encountered at</HelpLabel><Input id="encounteredAt" type="datetime-local" {...form.register("encounteredAt")} /></div>
-        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="sourceUrl" label="source URL" help="Optional link to the source. Blank inherits the Session value.">Source URL</HelpLabel><div className="relative"><LinkSimple className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="sourceUrl" type="url" className="pl-10" placeholder="https://…" {...form.register("sourceUrl")} /></div>{form.formState.errors.sourceUrl && <p className="text-sm font-semibold text-destructive">{form.formState.errors.sourceUrl.message}</p>}</div>
-        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="personalNote" label="personal note" help="Anything you want to remember about this whole screenshot, as opposed to one specific term.">Personal note</HelpLabel><MarkdownTextarea id="personalNote" previewValue={form.watch("personalNote")} {...form.register("personalNote")} /></div>
-        {saveErrorMessage !== null && formOpen && <Alert className="sm:col-span-2">{saveErrorMessage}</Alert>}
-        <div className="flex flex-col-reverse gap-3 sm:col-span-2 sm:flex-row sm:justify-end"><Button type="submit" variant="secondary" disabled={mutation.isPending}><FloppyDisk weight="bold" /> Save changes</Button></div>
-      </form></div>
+        <div className="mt-6 min-w-0 space-y-2"><HelpLabel label="session" help="Group this capture with one activity or source. Moving adopts that Session's source info; detaching keeps the current values on this capture.">Session</HelpLabel><SessionCombobox value={capture.captureSessionId} valueLabel={capture.sessionName} onChange={value => sessionMutation.mutate(value)} disabled={sessionMutation.isPending} /><p className="min-w-0 break-words text-xs text-muted-foreground">Moving adopts the destination Session metadata. Detaching preserves the current effective source fields.</p></div>
+        <div className="mt-6"><CaptureDetailsSummary capture={capture} /></div>
+      </section>
       <section className="border-t-2 border-ink pt-9"><div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-end"><div><Sticker tone="purple"><NotePencil weight="bold" /> Terms in this moment</Sticker><h2 className="mt-4 text-3xl font-black tracking-[-0.035em]">Language worth keeping.</h2><p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">Link this moment to a canonical term while preserving the exact form and meaning you encountered.</p></div><TermDialog captureId={captureId} /></div><div className="mt-7"><EncounterList captureId={captureId} encounters={capture.encounters ?? []} /></div></section>
       <section className="mt-10 border-t-2 border-destructive pt-6"><AlertDialog><AlertDialogTrigger asChild><Button variant="destructive"><Trash /> Delete capture</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete this capture permanently?</AlertDialogTitle><AlertDialogDescription>This removes the {capture.kind === "text" ? "text" : "image"}, notes, source overrides, and {capture.encounters?.length ?? 0} linked encounters. Canonical terms remain available.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={deleteMutation.isPending} onClick={() => deleteMutation.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></section>
       {showSaveBar && <div className="fixed left-3 right-3 bottom-[calc(92px_+_env(safe-area-inset-bottom))] z-20 flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-card px-3 py-2 shadow-hard-lg md:bottom-[calc(16px_+_env(safe-area-inset-bottom))] lg:bottom-5 lg:left-[calc(50.75%+2.25rem)] lg:right-9 xl:left-[calc(50.75%+3.5rem)] xl:right-14"><span role="status" className="min-w-0 truncate font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{detailsSavePending ? "Saving…" : detailsSaveError !== null ? "Save failed — try again" : "Draft has unsaved changes"}</span><Button size="sm" className="shrink-0" disabled={mutation.isPending} onClick={handleSave}><FloppyDisk /> Save details</Button></div>}
@@ -448,5 +387,17 @@ export function CapturePage() {
         onCopyPrompt={copyOcrPrompt}
       />
     )}
+    <CaptureDetailsSheet
+      capture={capture}
+      form={form}
+      open={detailsOpen}
+      onOpenChange={setDetailsOpen}
+      contextDraft={contextDraft}
+      pending={detailsSavePending}
+      errorMessage={detailsSaveError}
+      onSave={handleSaveFromSheet}
+      onExtractFromScreenshot={openSubtitleExtraction}
+      returnFocus={detailsTrigger}
+    />
   </main>;
 }

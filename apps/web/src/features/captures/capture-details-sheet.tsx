@@ -1,0 +1,132 @@
+import { FloppyDisk, MagicWand } from "@phosphor-icons/react";
+import type { UseFormReturn } from "react-hook-form";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { HelpLabel } from "@/components/ui/field-help";
+import { Input } from "@/components/ui/input";
+import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+import type { Capture } from "@/types/api";
+import type { CaptureDetailsValues } from "./capture-details-schema";
+
+type SummaryRow = { label: string; value: string; className?: string };
+
+export function hasCaptureDetails(capture: Capture) {
+  return Boolean(capture.contextText || capture.translation || capture.personalNote || capture.sourceType || capture.sourceTitle || capture.sourceDetail || capture.sourceUrl);
+}
+
+export function CaptureDetailsSummary({ capture }: { capture: Capture }) {
+  const source = [capture.sourceType, capture.sourceTitle, capture.sourceDetail].filter(Boolean).join(" · ");
+  const rows = [
+    capture.contextText ? { label: "Context", value: capture.contextText, className: "line-clamp-3" } : null,
+    capture.translation ? { label: "Translation", value: capture.translation, className: "line-clamp-2" } : null,
+    source ? { label: "Source", value: source } : null,
+    capture.sourceUrl ? { label: "Link", value: capture.sourceUrl, className: "break-all" } : null,
+    capture.personalNote ? { label: "Note", value: capture.personalNote, className: "line-clamp-2" } : null,
+  ].filter((row): row is SummaryRow => row !== null);
+
+  if (!hasCaptureDetails(capture)) return <p className="text-sm leading-relaxed text-muted-foreground">No context, translation, or source yet. Add details when you are ready.</p>;
+
+  return <dl className="grid gap-x-5 gap-y-3 border-l-2 border-ink/15 pl-4 text-sm sm:grid-cols-[5.5rem_minmax(0,1fr)]">
+    {rows.map(row => (
+      <div key={row.label} className="contents">
+        <dt className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground sm:pt-1">{row.label}</dt>
+        <dd className={cn("min-w-0 whitespace-pre-line break-words text-muted-foreground", row.className)}>{row.value}</dd>
+      </div>
+    ))}
+  </dl>;
+}
+
+export function CaptureDetailsSheet(props: {
+  capture: Capture;
+  form: UseFormReturn<CaptureDetailsValues>;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  contextDraft: string;
+  pending: boolean;
+  errorMessage: string | null;
+  onSave: (event: React.FormEvent<HTMLFormElement>) => void;
+  onExtractFromScreenshot: () => void;
+  returnFocus?: React.RefObject<HTMLElement | null>;
+}) {
+  const { capture, form, open, onOpenChange, contextDraft, pending, errorMessage, onSave, onExtractFromScreenshot, returnFocus } = props;
+  return <Sheet open={open} onOpenChange={onOpenChange}>
+    <SheetContent onCloseAutoFocus={event => { event.preventDefault(); returnFocus?.current?.focus(); }}>
+      <SheetHeader className="shrink-0 border-b-2 border-ink bg-card px-5 pb-4 pt-5 sm:px-6 sm:pt-6">
+        <SheetTitle>Curation details</SheetTitle>
+        <SheetDescription>Optional context, source, and notes for this capture. Only this capture is changed.</SheetDescription>
+      </SheetHeader>
+      <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSave}>
+        <div className="grid min-h-0 flex-1 content-start gap-6 overflow-y-auto px-5 py-6 sm:px-6">
+          {capture.kind === "text" && <div className="space-y-2"><HelpLabel htmlFor="textContent" label="text" help="The saved passage itself. It must not be empty.">Text</HelpLabel><Textarea id="textContent" rows={6} placeholder="The passage you saved" {...form.register("textContent")} /></div>}
+
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <HelpLabel htmlFor="contextText" label="context" help="The sentence or dialogue around the term in this capture. Write what you saw or heard, in the original language, or extract it from the screenshot.">Context</HelpLabel>
+                {capture.contextSource === "ocr" && (
+                  <Badge variant="secondary" className="font-mono text-[10px] uppercase tracking-[0.08em]" title="This Context was read from the screenshot by OCR. Edit it to make it yours.">
+                    Auto-extracted
+                  </Badge>
+                )}
+                {capture.contextSource === "subtitle" && (
+                  <Badge variant="secondary" className="font-mono text-[10px] uppercase tracking-[0.08em]" title="This Context is the subtitle cue burned into the frame.">
+                    From subtitle
+                  </Badge>
+                )}
+              </div>
+              {capture.kind === "image" && capture.imageUrl && capture.contextSource !== "subtitle" && (
+                <Button type="button" variant="secondary" size="sm" onClick={onExtractFromScreenshot}>
+                  <MagicWand weight="bold" /> Extract from screenshot
+                </Button>
+              )}
+            </div>
+            <MarkdownTextarea id="contextText" placeholder="The sentence or surrounding dialogue" previewValue={contextDraft} {...form.register("contextText")} />
+            {capture.kind === "image" && capture.ocrStatus === "suggested" && capture.ocrText && !contextDraft?.trim() && (
+              <div className="rounded-xl border-2 border-dashed border-ink/40 bg-muted/40 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                    OCR suggestion{capture.ocrConfidence !== null ? ` · ${capture.ocrConfidence}% confidence` : ""}
+                  </p>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => form.setValue("contextText", capture.ocrText ?? "", { shouldDirty: true, shouldValidate: true })}>
+                    Use suggestion
+                  </Button>
+                </div>
+                <p className="mt-2 whitespace-pre-wrap break-words text-sm italic text-muted-foreground">{capture.ocrText}</p>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2"><HelpLabel htmlFor="translation" label="translation" help="Your own translation of the context above. Keep it in your own words; nothing is filled in automatically.">Translation</HelpLabel><MarkdownTextarea id="translation" placeholder="Your translation, in your own words" previewValue={form.watch("translation")} {...form.register("translation")} /></div>
+
+          {capture.captureSessionId && <p className="min-w-0 break-words rounded-xl border-2 border-ink bg-sticker-cyan/20 p-3 text-sm text-muted-foreground">These fields are capture-specific overrides. Blank fields inherit from <strong className="break-words">{capture.sessionName || "the Session"}</strong>.</p>}
+
+          <div className="space-y-5 border-t-2 border-ink/10 pt-5">
+            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Source &amp; moment</p>
+            <div className="space-y-2"><HelpLabel htmlFor="sourceType" label="source type" help="What kind of source this is — film, series, article, book, conversation, and so on. Blank inherits the Session value.">Source type</HelpLabel><Input id="sourceType" placeholder={capture.sourceType || "Film, article, conversation…"} {...form.register("sourceType")} /></div>
+            <div className="space-y-2"><HelpLabel htmlFor="sourceTitle" label="source title" help="The title of the source, for example the series or book name. Blank inherits the Session value.">Source title</HelpLabel><Input id="sourceTitle" placeholder={capture.sourceTitle ?? undefined} {...form.register("sourceTitle")} /></div>
+            <div className="space-y-2"><HelpLabel htmlFor="sourceDetail" label="source detail" help="Episode, chapter, timestamp, or any detail locating the moment. Blank inherits the Session value.">Source detail</HelpLabel><Input id="sourceDetail" placeholder="Episode, timestamp, chapter…" {...form.register("sourceDetail")} /></div>
+            <div className="space-y-2"><HelpLabel htmlFor="encounteredAt" label="encountered at" help="When you encountered this moment, if you know it. Blank inherits the Session value.">Encountered at</HelpLabel><Input id="encounteredAt" type="datetime-local" {...form.register("encounteredAt")} /></div>
+            <div className="space-y-2"><HelpLabel htmlFor="sourceUrl" label="source URL" help="Optional link to the source. Blank inherits the Session value.">Source URL</HelpLabel><Input id="sourceUrl" type="url" placeholder="https://…" {...form.register("sourceUrl")} />{form.formState.errors.sourceUrl && <p className="text-sm font-semibold text-destructive">{form.formState.errors.sourceUrl.message}</p>}</div>
+          </div>
+
+          <div className="space-y-2"><HelpLabel htmlFor="personalNote" label="personal note" help="Anything you want to remember about this whole screenshot, as opposed to one specific term.">Personal note</HelpLabel><MarkdownTextarea id="personalNote" previewValue={form.watch("personalNote")} {...form.register("personalNote")} /></div>
+        </div>
+
+        <div className="shrink-0 border-t-2 border-ink bg-card px-5 py-4 sm:px-6">
+          {errorMessage !== null && <Alert className="mb-3">{errorMessage}</Alert>}
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p aria-live="polite" className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{pending ? "Saving…" : form.formState.isDirty ? "Unsaved changes" : "No unsaved changes"}</p>
+            <div className="flex flex-col-reverse gap-3 sm:flex-row">
+              <SheetClose asChild><Button type="button" variant="secondary">Close</Button></SheetClose>
+              <Button type="submit" disabled={pending}><FloppyDisk weight="bold" /> Save changes</Button>
+            </div>
+          </div>
+        </div>
+      </form>
+    </SheetContent>
+  </Sheet>;
+}
