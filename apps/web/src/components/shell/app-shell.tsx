@@ -78,9 +78,6 @@ function AppShellFrame({ isMomentRoute }: { isMomentRoute: boolean }) {
         <div className="ml-auto flex items-center gap-0.5 sm:gap-1 md:ml-0">
           <Button variant="ghost" size="icon" className="app-action hidden md:inline-flex" onClick={openHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Question weight="bold" /></Button>
           <InstallButton />
-          <Button asChild variant="ghost" size="icon" className="app-action" aria-label="Settings" title="Settings">
-            <Link to="/settings"><GearSix weight="bold" /></Link>
-          </Button>
           <Popover open={accountOpen} onOpenChange={setAccountOpen}>
             <PopoverTrigger asChild>
               <Button variant="ghost" size="icon" className="app-action" aria-label="Account" title="Account"><UserCircle weight="bold" /></Button>

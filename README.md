@@ -462,9 +462,9 @@ uploads only the WebP frames. The server still burns the subtitle overlay, so
 the result is identical to a server-side import. The film itself never leaves
 the phone.
 
-1. Create a personal API key. In the web app, open **Settings** from the header
-   gear and choose the **General** tab, then **Termux API keys**, then
-   **Create key**. The token is shown once; copy it straight away.
+1. Create a personal API key. In the web app, open the account menu in the top
+   right, choose **Settings**, then the **General** tab, **Termux API keys**,
+   and **Create key**. The token is shown once; copy it straight away.
 
    If you cannot open the web app, create the key on the API host instead:
 
@@ -758,10 +758,11 @@ sky, coral, butter, and mint with rounded surfaces and gentle depth), **Editoria
 of warm black, amber light, cream subtitles, and a velvet-red signal, with a
 sun-faded matinee print for its light register), and **Midnight** (soft charcoal,
 generous rounded surfaces, one lime action with a moonlight focus, and a cool
-first-light register) — each in light and dark. **Settings** (the header gear)
-gathers review goal and spacing, review cards, appearance, pronunciation voice,
-install, start page, and Termux API keys into four tabs. The **Appearance** tab
-switches skin and register; the choice is saved on the device. The first load
+first-light register) — each in light and dark. **Settings** (in the account
+menu) gathers review goal and spacing, review cards, appearance, pronunciation
+voice, install, start page, and Termux API keys into four tabs. The
+**Appearance** tab switches skin and register; the choice is saved on the device.
+The first load
 after the Sakura release moves an old Studio default to Sakura once; an explicit
 pick afterwards is kept. It
 supports login, optional Capture Sessions, concurrent multi-file upload, single

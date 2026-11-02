@@ -77,13 +77,13 @@ test("keeps desktop workspace navigation available on Moments", () => {
   expect(screen.getByText("/moments page")).toBeInTheDocument();
 });
 
-test("orders primary navigation and links to Settings from the header", () => {
+test("orders primary navigation without a standalone Settings button", () => {
   const header = renderShell("/inbox");
   const nav = within(header).getByRole("navigation", { name: "Workspace" });
 
   expect(within(nav).getAllByRole("link").map(link => link.textContent)).toEqual(["Sessions", "Inbox", "Terms", "Review", "Stats"]);
   expect(within(nav).getByRole("link", { name: "Inbox" })).toHaveAttribute("aria-current", "page");
-  expect(within(header).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+  expect(within(header).queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
   expect(within(header).queryByRole("button", { name: /Review cards/ })).not.toBeInTheDocument();
   expect(within(header).queryByText(/Default:/i)).not.toBeInTheDocument();
   expect(within(header).getByText("Your words, your pace.")).toBeInTheDocument();
