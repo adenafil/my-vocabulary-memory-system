@@ -148,15 +148,15 @@ export function SessionPage() {
         <SessionEditDialog session={value} />
         <AlertDialog>
           <AlertDialogTrigger asChild><Button variant="destructive" size="sm"><Trash /> Delete Session</Button></AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
+          <AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:w-[min(620px,calc(100%-2rem))]">
+            <AlertDialogHeader className="space-y-3">
               <AlertDialogTitle>What should happen to the captures?</AlertDialogTitle>
               <AlertDialogDescription>Keep them as loose captures and preserve effective source metadata, or permanently delete the Session and every capture inside it.</AlertDialogDescription>
             </AlertDialogHeader>
-            <AlertDialogFooter className="flex-wrap">
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <Button variant="secondary" onClick={() => remove.mutate("detach")}>Keep captures</Button>
-              <AlertDialogAction onClick={() => remove.mutate("delete")}>Delete everything</AlertDialogAction>
+            <AlertDialogFooter className="mt-8 flex-col gap-4 sm:flex-row">
+              <AlertDialogCancel className="w-full sm:w-auto sm:flex-1">Cancel</AlertDialogCancel>
+              <Button className="w-full sm:w-auto sm:flex-1" variant="secondary" onClick={() => remove.mutate("detach")}>Keep captures</Button>
+              <AlertDialogAction className="w-full sm:w-auto sm:flex-1" onClick={() => remove.mutate("delete")}>Delete everything</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
