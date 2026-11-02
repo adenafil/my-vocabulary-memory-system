@@ -47,26 +47,30 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   });
   const interactionProps = onStartSelection ? longPress : {};
 
-  const content = <>
-    <div className={`relative aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink ${selected ? "ring-4 ring-ring/60" : ""} shadow-hard`}>
-      {capture.kind === "text"
-        ? <div className="grid h-full place-items-center bg-sticker-ivory p-5 text-left text-sticker-ink"><div className="min-w-0"><Sticker tone="cyan"><TextAlignLeft weight="bold" /> Text</Sticker><p className="mt-3 line-clamp-4 text-sm font-bold leading-snug">{textExcerpt(capture.textContent, 220)}</p></div></div>
-        : capture.imageUrl ? <img src={capture.imageUrl} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" /> : <div className="grid h-full place-items-center bg-muted text-muted-foreground"><ImageSquare size={40} /></div>}
-      {selecting && <span aria-hidden className={`absolute left-2 top-2 z-10 grid size-7 place-items-center rounded-full border-2 border-ink shadow-hard-sm ${selected ? "bg-sticker-pink text-sticker-ink" : "bg-card text-muted-foreground"}`}>{selected && <Check size={14} weight="bold" />}</span>}
-      <Sticker tone={selected ? "pink" : captureStatusTone(capture.status)} className="absolute right-2 top-2">{selected ? "Selected" : captureStatusLabel[capture.status]}</Sticker>
-    </div>
-    <div className={`min-w-0 py-4 ${showReadAloud ? "pr-12" : ""}`}>
-      <p className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{sessionLabel}{formatDate(capture.uploadedAt)}</p>
-      <h2 className="mt-1 truncate text-base font-bold tracking-[-0.02em]">{title}</h2>
-    </div>
-  </>;
+  const media = <div className={`relative aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink ${selected ? "ring-4 ring-ring/60" : ""} shadow-hard`}>
+    {capture.kind === "text"
+      ? <div className="grid h-full place-items-center bg-sticker-ivory p-5 text-left text-sticker-ink"><div className="min-w-0"><Sticker tone="cyan"><TextAlignLeft weight="bold" /> Text</Sticker><p className="mt-3 line-clamp-4 text-sm font-bold leading-snug">{textExcerpt(capture.textContent, 220)}</p></div></div>
+      : capture.imageUrl ? <img src={capture.imageUrl} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" /> : <div className="grid h-full place-items-center bg-muted text-muted-foreground"><ImageSquare size={40} /></div>}
+    {selecting && <span aria-hidden className={`absolute left-2 top-2 z-10 grid size-7 place-items-center rounded-full border-2 border-ink shadow-hard-sm ${selected ? "bg-sticker-pink text-sticker-ink" : "bg-card text-muted-foreground"}`}>{selected && <Check size={14} weight="bold" />}</span>}
+    <Sticker tone={selected ? "pink" : captureStatusTone(capture.status)} className="absolute right-2 top-2">{selected ? "Selected" : captureStatusLabel[capture.status]}</Sticker>
+  </div>;
+
+  const caption = <div className={`min-w-0 py-4 ${showReadAloud ? "pr-12" : ""}`}>
+    <p className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{sessionLabel}{formatDate(capture.uploadedAt)}</p>
+    <h2 className="mt-1 truncate text-base font-bold tracking-[-0.02em]">{title}</h2>
+  </div>;
 
   if (selecting) {
-    return <button type="button" {...interactionProps} id={`capture-${capture.id}`} onClick={onToggle} aria-pressed={selected} className={`group block w-full min-w-0 select-none touch-manipulation rounded-xl border-t-2 pt-3 text-left transition-colors [-webkit-touch-callout:none] ${selected ? "border-ink bg-sticker-pink/15" : highlighted ? "border-ink bg-sticker-yellow/25" : "border-ink hover:bg-secondary/60"}`}>{content}</button>;
+    // Like a phone gallery: only the media toggles the capture. The caption and
+    // the rest of the page are dismissal targets, handled by the page.
+    return <div {...interactionProps} id={`capture-${capture.id}`} className={`group block w-full min-w-0 select-none touch-manipulation rounded-xl border-t-2 pt-3 text-left transition-colors [-webkit-touch-callout:none] ${selected ? "border-ink bg-sticker-pink/15" : highlighted ? "border-ink bg-sticker-yellow/25" : "border-ink hover:bg-secondary/60"}`}>
+      <button type="button" onClick={onToggle} aria-pressed={selected} aria-label={`${selected ? "Deselect" : "Select"} ${title}`} className="block w-full min-w-0 rounded-2xl text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/60">{media}</button>
+      {caption}
+    </div>;
   }
 
   return <div className="group relative w-full min-w-0">
-    <Link {...interactionProps} to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onClick={onOpen} className={`block w-full min-w-0 select-none touch-manipulation rounded-xl border-t-2 pt-3 transition-colors [-webkit-touch-callout:none] ${highlighted ? "border-ink bg-sticker-yellow/25" : "border-ink hover:bg-secondary/60"}`}>{content}</Link>
+    <Link {...interactionProps} to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onClick={onOpen} className={`block w-full min-w-0 select-none touch-manipulation rounded-xl border-t-2 pt-3 transition-colors [-webkit-touch-callout:none] ${highlighted ? "border-ink bg-sticker-yellow/25" : "border-ink hover:bg-secondary/60"}`}>{media}{caption}</Link>
     {showReadAloud && <CompactReadAloudButton text={readAloudText} className="absolute bottom-2 right-0 z-10" />}
   </div>;
 }

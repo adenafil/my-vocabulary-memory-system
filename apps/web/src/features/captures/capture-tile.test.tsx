@@ -222,3 +222,22 @@ describe("capture tile", () => {
     expect(screen.getByRole("button", { name: "Pause reading" })).toBeInTheDocument();
   });
 });
+
+describe("capture tile selection", () => {
+  test("toggles the selection from the media area only", async () => {
+    const onToggle = vi.fn();
+    render(<CaptureTile capture={{ ...textCapture, contextText: "Title context" }} selecting selected={false} onToggle={onToggle} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Select Title context" }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole("heading", { name: "Title context" }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  test("marks the media toggle as pressed while selected", () => {
+    render(<CaptureTile capture={{ ...textCapture, contextText: "Title context" }} selecting selected onToggle={() => {}} />);
+
+    expect(screen.getByRole("button", { name: "Deselect Title context" })).toHaveAttribute("aria-pressed", "true");
+  });
+});

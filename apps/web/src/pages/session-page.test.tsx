@@ -339,4 +339,17 @@ describe("session page capture selection", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  test("leaves selection mode when the page outside a capture image is tapped", async () => {
+    setupMocks();
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderSession("/sessions/session-1");
+    await screen.findByText(/captures/i);
+
+    fireEvent.pointerDown(document.querySelector('a[id="capture-cap-1"]')!, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    await screen.findByRole("toolbar", { name: "Capture selection" }, { timeout: 1500 });
+
+    await user.click(screen.getByRole("heading", { level: 2, name: "cap-1.jpeg" }));
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Capture selection" })).not.toBeInTheDocument());
+  });
 });

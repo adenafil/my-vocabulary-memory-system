@@ -209,11 +209,52 @@ describe("inbox page capture selection", () => {
     fireEvent.pointerDown(links[0]!, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
     const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" }, { timeout: 1500 });
 
-    await user.click(document.getElementById("capture-cap-2")!);
+    await user.click(within(document.getElementById("capture-cap-2")!).getByRole("button", { name: "Select hello" }));
     expect(within(toolbar).getByRole("status")).toHaveAccessibleName("2 selected");
 
     await user.click(within(toolbar).getByRole("button", { name: "Delete 2 selected captures" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText("Permanently delete 2 captures?")).toBeInTheDocument();
+  });
+
+  test("leaves selection mode when the page outside a capture image is tapped", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    const link = await screen.findByRole("link", { name: /hello/i });
+    fireEvent.pointerDown(link, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    await screen.findByRole("toolbar", { name: "Capture selection" }, { timeout: 1500 });
+
+    await user.click(screen.getByRole("heading", { level: 2, name: "hello" }));
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Capture selection" })).not.toBeInTheDocument());
+  });
+
+  test("does not leave selection mode when a hold release lands on the caption", async () => {
+    setupMocks();
+    renderInbox("/inbox");
+
+    const link = await screen.findByRole("link", { name: /hello/i });
+    fireEvent.pointerDown(link, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" }, { timeout: 1500 });
+
+    // The click that tails the long press must be swallowed, not treated as a
+    // dismissal tap on the caption.
+    fireEvent.click(screen.getByRole("heading", { level: 2, name: "hello" }), { detail: 1 });
+    expect(toolbar).toBeInTheDocument();
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName("1 selected");
+  });
+
+  test("keeps selection mode when the selection bar itself is tapped", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    const link = await screen.findByRole("link", { name: /hello/i });
+    fireEvent.pointerDown(link, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" }, { timeout: 1500 });
+
+    await user.click(within(toolbar).getByRole("status"));
+    expect(screen.getByRole("toolbar", { name: "Capture selection" })).toBeInTheDocument();
   });
 });

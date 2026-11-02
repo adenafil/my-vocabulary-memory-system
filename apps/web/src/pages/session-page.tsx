@@ -17,6 +17,7 @@ import { CaptureTile } from "@/features/captures/capture-tile";
 import { TextCaptureDialog } from "@/features/captures/text-capture-dialog";
 import { useCaptureSearch } from "@/features/captures/use-capture-search";
 import { useCaptureSelection } from "@/features/captures/use-capture-selection";
+import { useCaptureSelectionDismiss } from "@/features/captures/use-capture-selection-dismiss";
 import { useCaptureSelectionChrome } from "@/components/shell/capture-selection-mode";
 import { UploadQueue } from "@/features/captures/upload-queue";
 import { deleteSession, getSession } from "@/features/sessions/session-api";
@@ -70,6 +71,7 @@ export function SessionPage() {
   const { selecting, selected, begin, start, toggle, cancel } = useCaptureSelection();
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   useCaptureSelectionChrome(selecting);
+  const dismissSelection = useCaptureSelectionDismiss(selecting, cancel);
   const session = useQuery({ queryKey: ["session-detail", sessionId], queryFn: () => getSession(sessionId), enabled: Boolean(sessionId) });
   const counts = useQuery({ queryKey: ["capture-counts", "session", sessionId, searchValue], queryFn: () => getCaptureCounts({ captureSessionId: sessionId, ...(searchValue ? { query: searchValue } : {}) }), enabled: Boolean(sessionId), staleTime: 30_000 });
   const captures = useInfiniteQuery({ queryKey: ["captures", "session", sessionId, filter, sort, seed ?? "", searchValue], queryFn: ({ pageParam }) => listSessionCaptures({ sessionId, status: filter, sort, ...(seed ? { seed } : {}), ...(searchValue ? { query: searchValue } : {}), ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined, enabled: Boolean(sessionId), placeholderData: keepPreviousData });
@@ -139,7 +141,7 @@ export function SessionPage() {
   const searchSummary = searchValue && searchCount !== null ? `${searchCount} ${searchCount === 1 ? "match" : "matches"} for “${searchValue}”` : undefined;
   const tileSearch = `?from=session&sessionId=${sessionId}${filter !== "all" ? `&status=${filter}` : ""}${sort !== "default" ? `&sort=${sort}` : ""}${seed ? `&seed=${encodeURIComponent(seed)}` : ""}${searchValue ? `&q=${encodeURIComponent(searchValue)}` : ""}`;
 
-  return <main className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16">
+  return <main onClick={dismissSelection} className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <Button asChild variant="ghost"><Link to="/sessions"><ArrowLeft /> Sessions</Link></Button>
       <div className="flex flex-wrap items-center gap-2">
