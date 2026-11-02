@@ -1,4 +1,4 @@
-import { ArrowLeft, MagnifyingGlass, Trash } from "@phosphor-icons/react";
+import { ArrowLeft, Eye, Trash } from "@phosphor-icons/react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -167,6 +167,7 @@ export function SessionPage() {
         {source.synopsis && <p className="mt-3 text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base">{source.synopsis}</p>}
       </div>
       <div className="mt-6 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
+        <Button asChild><Link to={`/review?session=${value.id}`}><Eye weight="bold" /> Review Session</Link></Button>
         <UploadQueue captureSessionId={sessionId} />
         <VideoImportDialog captureSessionId={sessionId} />
         <SubtitleImportDialog captureSessionId={sessionId} />

@@ -16,6 +16,8 @@ import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { createReview, createReviewSeed, getReviewProgress, nextReviewCandidate } from "@/features/reviews/review-api";
+import { getSession } from "@/features/sessions/session-api";
+import { sessionSourceParts } from "@/features/sessions/session-display";
 import { markdownToPlainText } from "@/lib/markdown";
 import { emptyToNull, formatDate } from "@/lib/utils";
 import type { Recognition, ReviewNextResponse, ReviewRecognitionFilter, ReviewUnavailableReason } from "@/types/api";
@@ -29,24 +31,33 @@ function parseInitial(params: URLSearchParams): ReviewRecognitionFilter[] {
   return raw.split(",").map(part => part.trim()).filter((part): part is ReviewRecognitionFilter => (filterOptions as string[]).includes(part));
 }
 
-function ReviewEmptyState({ reason, onIncludeRecent, onClearFilters }: { reason: ReviewUnavailableReason; onIncludeRecent: () => void; onClearFilters: () => void }) {
+function ReviewEmptyState({ reason, onIncludeRecent, onClearFilters, captureSessionId }: { reason: ReviewUnavailableReason; onIncludeRecent: () => void; onClearFilters: () => void; captureSessionId?: string | null }) {
+  const scoped = Boolean(captureSessionId);
   let content: ReactNode;
   if (reason === "all_recent") {
-    content = <><h2 className="mt-4 text-2xl font-black">Resting, not forgotten.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">Every matching term is inside its review spacing after a recent review. You can include those terms again if you want to keep going.</p><div className="mt-5 flex flex-wrap justify-center gap-2"><Button onClick={onIncludeRecent}><Shuffle /> Include recently reviewed terms</Button><Button asChild variant="secondary"><Link to="/terms">Browse terms</Link></Button></div></>;
+    content = <><h2 className="mt-4 text-2xl font-black">Resting, not forgotten.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">{scoped ? "Every matching term in this Session is inside its review spacing after a recent review. You can include those terms again if you want to keep going." : "Every matching term is inside its review spacing after a recent review. You can include those terms again if you want to keep going."}</p><div className="mt-5 flex flex-wrap justify-center gap-2"><Button onClick={onIncludeRecent}><Shuffle /> Include recently reviewed terms</Button><Button asChild variant="secondary"><Link to={scoped ? `/sessions/${captureSessionId}` : "/terms"}>{scoped ? "Back to Session" : "Browse terms"}</Link></Button></div></>;
   } else if (reason === "all_seen") {
-    content = <><h2 className="mt-4 text-2xl font-black">End of this review round.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">You have seen every matching term in this session. Return later or choose another recognition filter.</p><Button asChild variant="secondary" className="mt-5"><Link to="/terms">Browse terms</Link></Button></>;
+    content = <><h2 className="mt-4 text-2xl font-black">End of this review round.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">You have seen every matching term in this round. Return later or choose another recognition filter.</p><Button asChild variant="secondary" className="mt-5"><Link to={scoped ? `/sessions/${captureSessionId}` : "/terms"}>{scoped ? "Back to Session" : "Browse terms"}</Link></Button></>;
   } else if (reason === "no_matches") {
-    content = <><h2 className="mt-4 text-2xl font-black">No terms match this filter.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">Try clearing the recognition filter to see terms with other recognition states.</p><div className="mt-5 flex flex-wrap justify-center gap-2"><Button onClick={onClearFilters}>Clear filters</Button><Button asChild variant="secondary"><Link to="/terms">Browse terms</Link></Button></div></>;
+    content = <><h2 className="mt-4 text-2xl font-black">No terms match this filter.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">Try clearing the recognition filter to see terms with other recognition states.</p><div className="mt-5 flex flex-wrap justify-center gap-2"><Button onClick={onClearFilters}>Clear filters</Button><Button asChild variant="secondary"><Link to={scoped ? `/sessions/${captureSessionId}` : "/terms"}>{scoped ? "Back to Session" : "Browse terms"}</Link></Button></div></>;
   } else {
-    content = <><h2 className="mt-4 text-2xl font-black">Nothing to review.</h2><p className="mt-2 text-muted-foreground">Link a term to a capture first — moments without encounters stay out of review.</p><Button asChild variant="secondary" className="mt-5"><Link to="/terms">Browse terms</Link></Button></>;
+    content = scoped
+      ? <><h2 className="mt-4 text-2xl font-black">Nothing to review in this Session.</h2><p className="mt-2 text-muted-foreground">Curate a capture in this Session and link a term to it first.</p><Button asChild variant="secondary" className="mt-5"><Link to={`/sessions/${captureSessionId}`}>Back to Session</Link></Button></>
+      : <><h2 className="mt-4 text-2xl font-black">Nothing to review.</h2><p className="mt-2 text-muted-foreground">Link a term to a capture first — moments without encounters stay out of review.</p><Button asChild variant="secondary" className="mt-5"><Link to="/terms">Browse terms</Link></Button></>;
   }
   return <div className="grid min-h-64 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="lime" size="lg" className="mx-auto"><Shuffle size={30} weight="bold" /></IconSticker>{content}</div></div>;
 }
 
 export function ReviewPage() {
+  const [params] = useSearchParams();
+  const captureSessionId = params.get("session")?.trim() || null;
+  return <ReviewRunner key={captureSessionId ?? "all"} captureSessionId={captureSessionId} />;
+}
+
+function ReviewRunner({ captureSessionId }: { captureSessionId: string | null }) {
   const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState<ReviewRecognitionFilter[]>(() => parseInitial(params));
-  const [includeRecent, setIncludeRecent] = useState(false);
+  const [includeRecent, setIncludeRecent] = useState(() => params.get("includeRecent") === "1");
   const [requestVersion, setRequestVersion] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
@@ -58,7 +69,7 @@ export function ReviewPage() {
   // displaying a card never fetches the next one before an explicit advance.
   // renderedKeyRef tracks the latest key so responses from abandoned requests
   // (for example after a filter change) never consume session state.
-  const [sessionId] = useState(() => crypto.randomUUID());
+  const [reviewRoundId] = useState(() => crypto.randomUUID());
   // One shuffle seed per review session, mirroring the Moments random feed.
   // The seed stays fixed while filters change so the backend walks a stable
   // shuffled order; a remount starts a new session with a fresh shuffle.
@@ -70,7 +81,7 @@ export function ReviewPage() {
   const currentTermId = useRef<string | null>(null);
   const queryClient = useQueryClient();
 
-  const queryKey = ["review-next", sessionId, reviewSeed, selected, includeRecent, requestVersion] as const;
+  const queryKey = ["review-next", captureSessionId ?? "all", reviewRoundId, reviewSeed, selected, includeRecent, requestVersion] as const;
   const cacheKey = JSON.stringify(queryKey);
   renderedKeyRef.current = cacheKey;
   const fetchCandidate = async () => {
@@ -83,11 +94,10 @@ export function ReviewPage() {
         excludedTermIds: [...seenTermIds.current],
         includeRecent,
         seed: reviewSeed,
+        ...(captureSessionId ? { captureSessionId } : {}),
       });
       // The page may have moved on while this request was in flight. Its term
-      // was never displayed, so it must not enter session state.
-      // The page may have moved on while this request was in flight. Its term
-      // was never displayed, so it must not enter session state.
+      // was never displayed, so it must not enter review round state.
       if (startedKey !== renderedKeyRef.current) return result;
       const termId = result.candidate?.term.id;
       if (!termId || !seenTermIds.current.has(termId)) {
@@ -105,6 +115,14 @@ export function ReviewPage() {
     queryFn: fetchCandidate,
   });
   const progress = useQuery({ queryKey: ["review-progress"], queryFn: getReviewProgress, staleTime: 30_000 });
+  const sessionQuery = useQuery({
+    queryKey: ["session-detail", captureSessionId],
+    queryFn: () => getSession(captureSessionId!),
+    enabled: Boolean(captureSessionId),
+    staleTime: 30_000,
+  });
+  const scopedSession = sessionQuery.data?.session;
+  const sessionName = scopedSession ? sessionSourceParts(scopedSession).heading || "Untitled Session" : "this Session";
   const item = candidate.data?.candidate;
   useEffect(() => {
     const termId = item?.term.id ?? null;
@@ -156,24 +174,55 @@ export function ReviewPage() {
   const imageUrl = item?.encounter.capture.imageUrl ?? null;
   const imageAlt = markdownToPlainText(item?.encounter.capture.contextText ?? "") || "Saved screenshot";
 
+  const updateParams = (mutate: (next: URLSearchParams) => void, replace = false) => {
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      mutate(next);
+      return next;
+    }, { replace });
+  };
   const changeFilters = (next: ReviewRecognitionFilter[]) => {
     advanceReview(item?.term.id);
     setSelected(next);
-    setParams(next.length ? { recognition: next.join(",") } : {});
+    updateParams(nextParams => {
+      if (next.length) nextParams.set("recognition", next.join(","));
+      else nextParams.delete("recognition");
+    });
+  };
+  const changeCooldown = (ignore: boolean) => {
+    setIncludeRecent(ignore);
+    updateParams(nextParams => {
+      if (ignore) nextParams.set("includeRecent", "1");
+      else nextParams.delete("includeRecent");
+    }, true);
   };
   const toggle = (value: ReviewRecognitionFilter) => {
     changeFilters(selected.includes(value) ? selected.filter(item => item !== value) : [...selected, value]);
   };
+  const allTermsParams = new URLSearchParams(params);
+  allTermsParams.delete("session");
+  allTermsParams.delete("includeRecent");
+  const allTermsTo = `/review${allTermsParams.size > 0 ? `?${allTermsParams.toString()}` : ""}`;
 
   return <main className="mx-auto w-full max-w-[900px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <section className="border-b-2 border-ink pb-8">
+      {captureSessionId && <>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <Sticker tone="cyan">Session review</Sticker>
+          <Link to={`/sessions/${captureSessionId}`} className="min-w-0 break-words text-sm font-bold underline decoration-2 underline-offset-4 hover:text-foreground">{sessionQuery.isPending ? "Loading Session…" : sessionName}</Link>
+          <Link to={allTermsTo} className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground underline decoration-2 underline-offset-4 hover:text-foreground">Review all terms</Link>
+        </div>
+        {sessionQuery.isError && <Alert className="mt-4">This Session could not be loaded. You can still review all terms.</Alert>}
+      </>}
       <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em]">Meet an old friend.</h1>
-      <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Guess the meaning before revealing the answer. Each term appears once per review session, and a saved review starts its rest period.</p>
+      <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Guess the meaning before revealing the answer. Each term appears once per review round, and a saved review starts its rest period.</p>
       <div className="mt-4 flex flex-wrap items-center gap-2" aria-label="Review progress">
         {progress.data && <>
           <Sticker tone={progress.data.goalMet ? "lime" : "yellow"}>{progress.data.today.toLocaleString()} / {progress.data.goal.toLocaleString()} today</Sticker>
-          <Sticker tone="cyan">{progress.data.eligible.toLocaleString()} waiting</Sticker>
-          <Sticker tone="purple">{progress.data.neverReviewed.toLocaleString()} never reviewed</Sticker>
+          {!captureSessionId && <>
+            <Sticker tone="cyan">{progress.data.eligible.toLocaleString()} waiting</Sticker>
+            <Sticker tone="purple">{progress.data.neverReviewed.toLocaleString()} never reviewed</Sticker>
+          </>}
           <Link to="/stats" className="self-center font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground underline decoration-2 underline-offset-4 hover:text-foreground">Review health</Link>
         </>}
       </div>
@@ -181,12 +230,18 @@ export function ReviewPage() {
         {filterOptions.map(value => <Button key={value} variant={!selected.includes(value) ? "secondary" : value === "unknown" ? "destructive" : value === "familiar" ? "cyan" : value === "known" ? "lime" : "default"} size="sm" onClick={() => toggle(value)} aria-pressed={selected.includes(value)}>{value}</Button>)}
         {selected.length > 0 ? <Button variant="ghost" size="sm" onClick={() => changeFilters([])}>Clear</Button> : <Sticker tone="paper" className="self-center">All states included</Sticker>}
       </div>
+      {captureSessionId && <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Review cooldown">
+        <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Cooldown</span>
+        <Button size="sm" variant={!includeRecent ? "default" : "secondary"} aria-pressed={!includeRecent} onClick={() => changeCooldown(false)}>Respect cooldown</Button>
+        <Button size="sm" variant={includeRecent ? "default" : "secondary"} aria-pressed={includeRecent} onClick={() => changeCooldown(true)}>Ignore cooldown</Button>
+        {progress.data && <span className="text-xs text-muted-foreground">Terms normally rest for {progress.data.intervalDays} {progress.data.intervalDays === 1 ? "day" : "days"}.</span>}
+      </div>}
     </section>
 
     <section className="mt-8">
       {candidate.isPending ? <Skeleton className="h-96 rounded-2xl border-2 border-ink/20" />
         : candidate.isError ? <Alert>{candidate.error.message}</Alert>
-          : !item ? <ReviewEmptyState reason={candidate.data?.reason ?? "no_rated_encounters"} onIncludeRecent={() => setIncludeRecent(true)} onClearFilters={() => changeFilters([])} />
+          : !item ? <ReviewEmptyState reason={candidate.data?.reason ?? "no_rated_encounters"} onIncludeRecent={() => changeCooldown(true)} onClearFilters={() => changeFilters([])} captureSessionId={captureSessionId} />
             : <article key={item.encounter.id} className="overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-hard">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink p-4">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><p className="min-w-0 break-words text-2xl font-black tracking-[-0.03em]"><Link to={`/terms/${item.term.id}`} className="underline decoration-sticker-purple decoration-2 underline-offset-4 hover:bg-sticker-purple hover:text-sticker-ink">{item.term.canonicalForm}</Link></p><PronounceButton text={item.term.canonicalForm} /><Badge variant={item.term.partOfSpeech ? "secondary" : "outline"}>{item.term.partOfSpeech || "Unspecified"}</Badge></div>

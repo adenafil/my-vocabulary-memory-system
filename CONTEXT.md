@@ -135,10 +135,17 @@ or term encounter frequency. Reviews are counted in the Recent activity
 summary by `term_reviews.createdAt`.
 
 Review candidate selection is per Term, not per Encounter. A Term appears at
-most once during one open Review page session, whether the user rates it or
-skips it. A saved Review places that Term in review spacing based on its
-latest `term_reviews.createdAt`. The spacing can be explicitly overridden for a
-request, but Terms already seen in the current session remain excluded.
+most once during one review round, whether the user rates it or skips it. A
+saved Review places that Term in review spacing based on its latest
+`term_reviews.createdAt`. The spacing can be explicitly overridden for a
+request, but Terms already seen in the current round remain excluded.
+
+A Session-scoped review starts from an open Capture Session and includes only
+Terms with an Encounter in that Session. The latest Encounter inside the
+Session supplies the recognition that selects the card, and the displayed
+Encounter also comes from that Session. Review spacing stays global: a scoped
+review respects cooldown by default, and the user can explicitly ignore it for
+the round. Reviews saved from either scope are ordinary Reviews.
 
 ## Review spacing
 

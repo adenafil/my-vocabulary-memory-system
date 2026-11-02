@@ -78,13 +78,13 @@ integrationTest("builds review candidates from the latest encounter and review s
     ]);
     await db.insert(schema.termReviews).values([
       { id: ids.recentReview, termId: ids.recentTerm, encounterId: ids.recentEncounter, recognition: "known", createdAt: new Date(now.getTime() - 60 * 60 * 1_000) },
-      { id: ids.oldReview, termId: ids.oldTerm, encounterId: ids.oldEncounter, recognition: "known", createdAt: new Date(now.getTime() - 72 * 60 * 60 * 1_000) },
+      { id: ids.oldReview, termId: ids.oldTerm, encounterId: ids.oldEncounter, recognition: "known", createdAt: new Date(now.getTime() - 8 * 24 * 60 * 60 * 1_000) },
     ]);
 
     const states = await repository.listReviewableTerms();
     expect(states.find(state => state.termId === ids.recentTerm)).toMatchObject({ recognition: "known", lastReviewedAt: new Date(now.getTime() - 60 * 60 * 1_000) });
     expect(states.find(state => state.termId === ids.availableTerm)).toMatchObject({ recognition: "familiar", lastReviewedAt: null });
-    expect(states.find(state => state.termId === ids.oldTerm)).toMatchObject({ recognition: "uncertain", lastReviewedAt: new Date(now.getTime() - 72 * 60 * 60 * 1_000) });
+    expect(states.find(state => state.termId === ids.oldTerm)).toMatchObject({ recognition: "uncertain", lastReviewedAt: new Date(now.getTime() - 8 * 24 * 60 * 60 * 1_000) });
     expect(states.find(state => state.termId === ids.freshTerm)).toMatchObject({ recognition: "unknown", lastReviewedAt: null });
 
     const fixtureTermIds: string[] = [ids.recentTerm, ids.availableTerm, ids.oldTerm, ids.freshTerm];
@@ -145,6 +145,82 @@ integrationTest("breaks recognition ties by encounter id when timestamps match",
     await db.delete(schema.encounters).where(inArray(schema.encounters.id, [ids.earlierEncounter, ids.laterEncounter]));
     await db.delete(schema.captures).where(inArray(schema.captures.id, [ids.capture]));
     await db.delete(schema.terms).where(inArray(schema.terms.id, [ids.term]));
+    await client.close();
+  }
+});
+
+integrationTest("scopes review candidates to one capture session", async () => {
+  if (!testDatabaseUrl) return;
+
+  const databaseName = new URL(testDatabaseUrl).pathname.slice(1).toLocaleLowerCase("en-US");
+  if (!databaseName.includes("test")) throw new Error("TEST_DATABASE_URL must target a database whose name contains 'test'.");
+
+  const client = new SQL({ url: testDatabaseUrl, max: 1 });
+  const db = drizzle({ client, schema });
+  const repository = new DrizzleReviewRepository(db);
+  const storage = new FakeObjectStorage();
+  const service = new ReviewService(
+    repository,
+    new DrizzleTermRepository(db),
+    new DrizzleEncounterRepository(db),
+    storage,
+    60,
+    () => new Date("2026-09-24T10:00:00.000Z"),
+  );
+  const now = new Date("2026-09-24T10:00:00.000Z");
+  const ids = {
+    session: crypto.randomUUID(),
+    otherSession: crypto.randomUUID(),
+    insideCapture: crypto.randomUUID(),
+    outsideCapture: crypto.randomUUID(),
+    insideTerm: crypto.randomUUID(),
+    outsideTerm: crypto.randomUUID(),
+    earlierInsideEncounter: crypto.randomUUID(),
+    latestInsideEncounter: crypto.randomUUID(),
+    outsideEncounter: crypto.randomUUID(),
+  } as const;
+
+  try {
+    await migrate(db, { migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)) });
+    await db.insert(schema.captureSessions).values([
+      { id: ids.session, name: "Inside Session" },
+      { id: ids.otherSession, name: "Other Session" },
+    ]);
+    await db.insert(schema.captures).values([
+      { id: ids.insideCapture, kind: "image", objectKey: `review-candidate/${ids.insideCapture}.webp`, contentHash: `review-candidate-scope-${ids.insideCapture}`, captureSessionId: ids.session },
+      { id: ids.outsideCapture, kind: "image", objectKey: `review-candidate/${ids.outsideCapture}.webp`, contentHash: `review-candidate-scope-${ids.outsideCapture}`, captureSessionId: ids.otherSession },
+    ]);
+    for (const captureId of [ids.insideCapture, ids.outsideCapture]) {
+      const capture = await db.select().from(schema.captures).where(inArray(schema.captures.id, [captureId])).then(rows => rows[0]!);
+      await storage.put(capture.objectKey!, new Uint8Array(), { contentType: "image/webp" });
+    }
+    await db.insert(schema.terms).values([
+      { id: ids.insideTerm, canonicalForm: "inside term", normalizedForm: "inside term" },
+      { id: ids.outsideTerm, canonicalForm: "outside term", normalizedForm: "outside term" },
+    ]);
+    await db.insert(schema.encounters).values([
+      { id: ids.earlierInsideEncounter, captureId: ids.insideCapture, termId: ids.insideTerm, recognition: "unknown", createdAt: new Date(now.getTime() - 2_000) },
+      { id: ids.latestInsideEncounter, captureId: ids.insideCapture, termId: ids.insideTerm, recognition: "uncertain", createdAt: now },
+      { id: ids.outsideEncounter, captureId: ids.outsideCapture, termId: ids.outsideTerm, recognition: "known", createdAt: now },
+    ]);
+
+    const states = await repository.listReviewableTerms({ captureSessionId: ids.session });
+    expect(states.find(state => state.termId === ids.insideTerm)).toMatchObject({ recognition: "uncertain", lastReviewedAt: null });
+    expect(states.some(state => state.termId === ids.outsideTerm)).toBe(false);
+
+    const unavailableTermIds = (await repository.listReviewableTerms())
+      .map(state => state.termId)
+      .filter(termId => termId !== ids.insideTerm);
+    const candidate = await service.next({ recognitions: ["uncertain"], captureSessionId: ids.session, excludedTermIds: unavailableTermIds });
+    expect(candidate.candidate?.term.id).toBe(ids.insideTerm);
+    expect(candidate.candidate?.encounter.id).toBe(ids.latestInsideEncounter);
+    expect(candidate.candidate?.encounter.recognition).toBe("uncertain");
+    expect((await service.next({ recognitions: ["known"], captureSessionId: ids.session, excludedTermIds: unavailableTermIds })).reason).toBe("no_matches");
+  } finally {
+    await db.delete(schema.encounters).where(inArray(schema.encounters.id, [ids.earlierInsideEncounter, ids.latestInsideEncounter, ids.outsideEncounter]));
+    await db.delete(schema.captures).where(inArray(schema.captures.id, [ids.insideCapture, ids.outsideCapture]));
+    await db.delete(schema.terms).where(inArray(schema.terms.id, [ids.insideTerm, ids.outsideTerm]));
+    await db.delete(schema.captureSessions).where(inArray(schema.captureSessions.id, [ids.session, ids.otherSession]));
     await client.close();
   }
 });

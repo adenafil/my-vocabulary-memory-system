@@ -187,7 +187,8 @@ The API currently exposes health, authentication, and capture endpoints:
 - `GET /api/v1/reviews/next` serves one random rated encounter, optionally
   filtered by latest recognition
 - `POST /api/v1/reviews/next` serves a candidate with session exclusions and an
-  explicit `includeRecent` override in its JSON body
+  explicit `includeRecent` override in its JSON body; an optional
+  `captureSessionId` limits candidates to Terms encountered in that Session
 - `POST /api/v1/terms/:termId/reviews` records a deliberate review without touching encounter history
 - `GET /api/v1/terms/:termId/reviews` lists a term's reviews, newest first
 - `POST /api/v1/captures/:captureId/encounters`
@@ -230,14 +231,18 @@ The API currently exposes health, authentication, and capture endpoints:
   `POST /api/v1/remote/video-imports/:importId/cancel`, and
   `POST /api/v1/remote/video-imports/:importId/retry` drive the Termux client
 
-`POST /api/v1/reviews/next` accepts `recognition`, `excludedTermIds`, and
-`includeRecent` in its JSON body. A term appears at most once during the current
-Review page session. A saved review also starts that term's review spacing,
-which defaults to seven days and is configurable from 1 to 365 days in Settings;
-Skip only excludes it for the current session. Changing the spacing applies to
-every term immediately, counted from its latest review. If all matching terms
-are still resting, the response explains that state and the UI can explicitly
-include recent reviews without repeating terms already seen in the session.
+`POST /api/v1/reviews/next` accepts `recognition`, `excludedTermIds`,
+`includeRecent`, and an optional `captureSessionId` in its JSON body. A term
+appears at most once during the current review round. A saved review also starts
+that term's review spacing, which defaults to seven days and is configurable
+from 1 to 365 days in Settings; Skip only excludes it for the current round.
+When `captureSessionId` is present, candidates come from Terms encountered in
+that Session, the latest Encounter inside that Session supplies the recognition,
+and the displayed Encounter comes from that Session. Spacing stays global, so a
+scoped review can still ignore it with `includeRecent`. Changing the spacing applies to every term
+immediately, counted from its latest review. If all matching terms are still
+resting, the response explains that state and the UI can explicitly include
+recent reviews without repeating terms already seen in the round.
 
 There is no signup, OAuth, JWT, public password-reset, automatic translation,
 automatic tagging or term extraction, or AI processing endpoint. Password
@@ -770,10 +775,12 @@ text or split-text capture, capture filtering and selection, permanent deletion,
 draft curation, explicit status changes, term search and creation, encounter
 creation or removal, chronological
 term timelines, cross-encounter search, deliberate reviews kept separate from
-natural history, and personal statistics. Review shows each term once per page
-session and keeps a saved
-review out of the random pool for its configured review spacing (seven days by
-default); the empty state explains when a recent-review override is available. You can use **Sessions** to group one
+natural history, and personal statistics. Review shows each term once per review
+round and keeps a saved review out of the random pool for its configured review
+spacing (seven days by default); the empty state explains when a recent-review
+override is available. A Session can be reviewed from its detail page with only
+the Terms encountered there, and that scoped round can respect or ignore the
+global spacing. You can use **Sessions** to group one
 source or **Inbox** to work across every Session, and select either as the
 default landing page. Pin a Session to keep a daily book or long-running
 source above newer Sessions without touching its updated time, and search the

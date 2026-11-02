@@ -41,8 +41,8 @@ export type ReviewProgressCounts = {
 export interface ReviewRepository {
   create(input: NewTermReview): Promise<TermReviewRecord>;
   listByTerm(termId: string): Promise<ReviewWithContext[]>;
-  listReviewableTerms(): Promise<ReviewableTermSummary[]>;
-  randomEncounter(termId: string, recognition: Recognition, seed?: string): Promise<NextReviewCandidate | null>;
+  listReviewableTerms(input?: { captureSessionId?: string }): Promise<ReviewableTermSummary[]>;
+  randomEncounter(termId: string, recognition: Recognition, seed?: string, captureSessionId?: string): Promise<NextReviewCandidate | null>;
   progressCounts(input: { dayStart: Date; dayEnd: Date; cutoff: Date }): Promise<ReviewProgressCounts>;
 }
 
@@ -79,12 +79,20 @@ export class DrizzleReviewRepository implements ReviewRepository {
     });
   }
 
-  async listReviewableTerms(): Promise<ReviewableTermSummary[]> {
-    const [latestEncounters, reviews] = await Promise.all([
-      this.db
+  async listReviewableTerms(input: { captureSessionId?: string } = {}): Promise<ReviewableTermSummary[]> {
+    const latestEncounters = input.captureSessionId
+      ? this.db
         .selectDistinctOn([encounters.termId], { termId: encounters.termId, recognition: encounters.recognition })
         .from(encounters)
-        .orderBy(encounters.termId, desc(encounters.createdAt), desc(encounters.id)),
+        .innerJoin(captures, eq(encounters.captureId, captures.id))
+        .where(eq(captures.captureSessionId, input.captureSessionId))
+        .orderBy(encounters.termId, desc(encounters.createdAt), desc(encounters.id))
+      : this.db
+        .selectDistinctOn([encounters.termId], { termId: encounters.termId, recognition: encounters.recognition })
+        .from(encounters)
+        .orderBy(encounters.termId, desc(encounters.createdAt), desc(encounters.id));
+    const [latestEncounterRows, reviews] = await Promise.all([
+      latestEncounters,
       this.db
         .selectDistinctOn([termReviews.termId], { termId: termReviews.termId, createdAt: termReviews.createdAt })
         .from(termReviews)
@@ -92,12 +100,12 @@ export class DrizzleReviewRepository implements ReviewRepository {
     ]);
 
     const latestReviewAt = new Map(reviews.map(row => [row.termId, row.createdAt]));
-    return latestEncounters.map(row =>
+    return latestEncounterRows.map(row =>
       ({ termId: row.termId, recognition: row.recognition, lastReviewedAt: latestReviewAt.get(row.termId) ?? null }),
     );
   }
 
-  async randomEncounter(termId: string, recognition: Recognition, seed?: string): Promise<NextReviewCandidate | null> {
+  async randomEncounter(termId: string, recognition: Recognition, seed?: string, captureSessionId?: string): Promise<NextReviewCandidate | null> {
     const trimmedSeed = seed?.trim() || undefined;
     const [row] = await this.db
       .select({
@@ -122,6 +130,7 @@ export class DrizzleReviewRepository implements ReviewRepository {
       .where(and(
         eq(encounters.termId, termId),
         eq(encounters.recognition, recognition),
+        captureSessionId ? eq(captures.captureSessionId, captureSessionId) : undefined,
       ))
       .orderBy(
         ...(trimmedSeed

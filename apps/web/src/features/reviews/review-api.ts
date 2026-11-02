@@ -6,6 +6,7 @@ export type NextReviewOptions = {
   excludedTermIds: string[];
   includeRecent: boolean;
   seed: string;
+  captureSessionId?: string;
 };
 
 export function createReviewSeed(): string {
@@ -22,6 +23,7 @@ export function nextReviewCandidate(input: NextReviewOptions) {
       excludedTermIds: input.excludedTermIds,
       includeRecent: input.includeRecent,
       seed: input.seed,
+      ...(input.captureSessionId ? { captureSessionId: input.captureSessionId } : {}),
     }),
   });
 }

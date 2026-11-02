@@ -28,6 +28,7 @@ export type NextReviewInput = {
   excludedTermIds?: string[] | undefined;
   includeRecent?: boolean | undefined;
   seed?: string | undefined;
+  captureSessionId?: string | undefined;
 };
 
 export type ReviewRecognitionFilter = Recognition;
@@ -88,7 +89,9 @@ export class ReviewService {
   }
 
   async next(input: NextReviewInput = {}, intervalDays = DEFAULT_REVIEW_INTERVAL_DAYS) {
-    const states = await this.repository.listReviewableTerms();
+    const states = await this.repository.listReviewableTerms(
+      input.captureSessionId ? { captureSessionId: input.captureSessionId } : {},
+    );
     if (states.length === 0) return emptyReview("no_rated_encounters");
     const recognitions = input.recognitions?.length ? new Set<ReviewRecognitionFilter>(input.recognitions) : null;
     const matching = states.filter(state => !recognitions || recognitions.has(state.recognition));
@@ -117,7 +120,7 @@ export class ReviewService {
       const selected = seed
         ? remaining.shift()!
         : remaining.splice(Math.floor(Math.random() * remaining.length), 1)[0]!;
-      candidate = await this.repository.randomEncounter(selected.termId, selected.recognition, seed);
+      candidate = await this.repository.randomEncounter(selected.termId, selected.recognition, seed, input.captureSessionId);
     }
     if (!candidate) return emptyReview("no_rated_encounters");
 

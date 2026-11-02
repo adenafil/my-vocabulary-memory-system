@@ -134,6 +134,16 @@ describe("session page edit", () => {
   });
 });
 
+describe("session page review", () => {
+  test("links to a review scoped to the Session", async () => {
+    setupMocks();
+    renderSession("/sessions/session-1");
+
+    await screen.findByText(/captures/i);
+    expect(screen.getByRole("link", { name: /review session/i })).toHaveAttribute("href", "/review?session=session-1");
+  });
+});
+
 describe("session page long copy", () => {
   test("renders a long synopsis as prose without repeating the title in the metadata", async () => {
     const synopsis = "In the wake of her mother's tragic death, French teenager Junie transfers to a different high school.";

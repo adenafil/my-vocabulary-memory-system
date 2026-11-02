@@ -23,4 +23,5 @@ export const nextReviewRequestSchema = z.strictObject({
   excludedTermIds: z.array(z.uuid()).max(10_000).default([]),
   includeRecent: z.boolean().default(false),
   seed: z.string().trim().min(1).max(100).optional(),
+  captureSessionId: z.uuid().optional(),
 });

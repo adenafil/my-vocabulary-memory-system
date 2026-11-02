@@ -27,17 +27,18 @@ class FakeReviewRepository implements ReviewRepository {
       return { ...review, term: { id: term.id, canonicalForm: term.canonicalForm, partOfSpeech: term.partOfSpeech }, encounter: encounter ? { id: encounter.id, surfaceForm: encounter.surfaceForm, meaningInContext: encounter.meaningInContext, recognition: encounter.recognition, createdAt: encounter.createdAt } : null };
     });
   }
-  async listReviewableTerms(): Promise<ReviewableTermSummary[]> {
+  async listReviewableTerms(input: { captureSessionId?: string } = {}): Promise<ReviewableTermSummary[]> {
     const latestRecognition = new Map<string, ReviewableTermSummary>();
     const latestReview = new Map<string, Date>();
     for (const encounter of [...this.encounters.encounters.values()].sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime() || (left.id < right.id ? -1 : 1))) {
+      if (input.captureSessionId && this.captures.captures.get(encounter.captureId)?.captureSessionId !== input.captureSessionId) continue;
       latestRecognition.set(encounter.termId, { termId: encounter.termId, recognition: encounter.recognition, lastReviewedAt: null });
     }
     for (const review of [...this.reviews].sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime() || (left.id < right.id ? -1 : 1))) latestReview.set(review.termId, review.createdAt);
     return [...latestRecognition.values()].map(value => ({ ...value, lastReviewedAt: latestReview.get(value.termId) ?? null }));
   }
-  async randomEncounter(termId: string, recognition: ReviewableTermSummary["recognition"], seed?: string): Promise<NextReviewCandidate | null> {
-    const matches = [...this.encounters.encounters.values()].filter(value => value.termId === termId && value.recognition === recognition);
+  async randomEncounter(termId: string, recognition: ReviewableTermSummary["recognition"], seed?: string, captureSessionId?: string): Promise<NextReviewCandidate | null> {
+    const matches = [...this.encounters.encounters.values()].filter(value => value.termId === termId && value.recognition === recognition && (!captureSessionId || this.captures.captures.get(value.captureId)?.captureSessionId === captureSessionId));
     if (matches.length === 0) return null;
     const trimmedSeed = seed?.trim() || undefined;
     const encounter = trimmedSeed
@@ -122,13 +123,17 @@ beforeEach(() => {
   preferences.value = { defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7 };
 });
 
-async function seedEncounter(recognition: "unknown" | "familiar" | "uncertain" | "known" = "uncertain", canonicalForm = "run into") {
-  const term = await terms.create({ id: crypto.randomUUID(), canonicalForm, normalizedForm: canonicalForm.toLocaleLowerCase("en-US"), partOfSpeech: "", generalNote: null });
-  const capture = await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: `display-${crypto.randomUUID()}.webp`, originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: `hash-${crypto.randomUUID()}` });
+async function seedEncounterForTerm(term: Awaited<ReturnType<typeof terms.create>>, recognition: "unknown" | "familiar" | "uncertain" | "known", captureSessionId?: string) {
+  const capture = await captures.create({ id: crypto.randomUUID(), kind: "image", textContent: null, objectKey: `display-${crypto.randomUUID()}.webp`, originalFilename: null, mimeType: "image/webp", byteSize: 20, width: 100, height: 100, contentHash: `hash-${crypto.randomUUID()}`, ...(captureSessionId ? { captureSessionId } : {}) });
   const stored = captures.captures.get(capture.id)!;
   if (stored.objectKey) storage.objects.set(stored.objectKey, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
   const encounter = await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: term.id, surfaceForm: "ran into", meaningInContext: "bertemu", recognition, note: null });
-  return { term, encounter };
+  return { term, encounter, capture };
+}
+
+async function seedEncounter(recognition: "unknown" | "familiar" | "uncertain" | "known" = "uncertain", canonicalForm = "run into", captureSessionId?: string) {
+  const term = await terms.create({ id: crypto.randomUUID(), canonicalForm, normalizedForm: canonicalForm.toLocaleLowerCase("en-US"), partOfSpeech: "", generalNote: null });
+  return seedEncounterForTerm(term, recognition, captureSessionId);
 }
 
 describe("review API", () => {
@@ -179,6 +184,91 @@ describe("review API", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ candidate: { term: { id: available.term.id } }, reason: null });
+  });
+
+  test("limits review candidates to terms encountered in the requested Session", async () => {
+    const sessionId = crypto.randomUUID();
+    await seedEncounter("uncertain", "outside term");
+    const inside = await seedEncounter("uncertain", "inside term", sessionId);
+
+    const response = await app.request("/api/v1/reviews/next", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ recognition: ["uncertain"], captureSessionId: sessionId }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      candidate: { term: { id: inside.term.id }, encounter: { id: inside.encounter.id } },
+      reason: null,
+    });
+  });
+
+  test("uses the latest recognition and encounter inside the requested Session", async () => {
+    const sessionA = crypto.randomUUID();
+    const sessionB = crypto.randomUUID();
+    const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: "run into", normalizedForm: "run into", partOfSpeech: "", generalNote: null });
+    const insideA = await seedEncounterForTerm(term, "unknown", sessionA);
+    insideA.encounter.createdAt = new Date("2026-09-20T10:00:00.000Z");
+    const insideB = await seedEncounterForTerm(term, "known", sessionB);
+    insideB.encounter.createdAt = new Date("2026-09-21T10:00:00.000Z");
+
+    const scoped = await app.request("/api/v1/reviews/next", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ recognition: ["unknown"], captureSessionId: sessionA }),
+    });
+    expect(await scoped.json()).toMatchObject({
+      candidate: { term: { id: term.id }, encounter: { id: insideA.encounter.id, recognition: "unknown" } },
+      reason: null,
+    });
+
+    const latestOutsideScope = await app.request("/api/v1/reviews/next", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ recognition: ["known"], captureSessionId: sessionA }),
+    });
+    expect(await latestOutsideScope.json()).toEqual({ candidate: null, reason: "no_matches" });
+  });
+
+  test("applies the recent-review cooldown inside a Session unless overridden", async () => {
+    const sessionId = crypto.randomUUID();
+    const term = await seedEncounter("uncertain", "session term", sessionId);
+    await reviewRepository.create({ id: crypto.randomUUID(), termId: term.term.id, encounterId: term.encounter.id, recognition: "known", note: null });
+
+    const blocked = await app.request("/api/v1/reviews/next", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ recognition: ["uncertain"], captureSessionId: sessionId, includeRecent: false }),
+    });
+    expect(await blocked.json()).toEqual({ candidate: null, reason: "all_recent" });
+
+    const included = await app.request("/api/v1/reviews/next", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ recognition: ["uncertain"], captureSessionId: sessionId, includeRecent: true }),
+    });
+    expect(await included.json()).toMatchObject({ candidate: { term: { id: term.term.id } }, reason: null });
+  });
+
+  test("reports an empty requested Session without leaking other terms", async () => {
+    await seedEncounter("uncertain", "other term");
+
+    const response = await app.request("/api/v1/reviews/next", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ recognition: ["uncertain"], captureSessionId: crypto.randomUUID() }),
+    });
+    expect(await response.json()).toEqual({ candidate: null, reason: "no_rated_encounters" });
+  });
+
+  test("rejects a malformed capture session id", async () => {
+    const response = await app.request("/api/v1/reviews/next", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ recognition: ["uncertain"], captureSessionId: "not-a-uuid" }),
+    });
+    expect(response.status).toBe(400);
   });
 
   test("walks a stable seeded shuffle instead of redrawing every card", async () => {

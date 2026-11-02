@@ -14,7 +14,28 @@ vi.mock("@/features/reviews/review-api", async (importOriginal) => {
     ...actual,
     nextReviewCandidate: vi.fn(),
     createReview: vi.fn(),
-    getReviewProgress: vi.fn(async () => ({ today: 12, goal: 60, eligible: 1011, neverReviewed: 700, progressPercent: 20, goalMet: false })),
+    getReviewProgress: vi.fn(async () => ({ today: 12, goal: 60, eligible: 1011, neverReviewed: 700, intervalDays: 7, progressPercent: 20, goalMet: false })),
+  };
+});
+
+vi.mock("@/features/sessions/session-api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/sessions/session-api")>();
+  return {
+    ...actual,
+    getSession: vi.fn(async () => ({
+      session: {
+        id: "session-1",
+        name: "La Boum",
+        sourceType: "film",
+        sourceTitle: null,
+        sourceDetail: null,
+        sourceUrl: null,
+        encounteredAt: null,
+        pinnedAt: null,
+        createdAt: "2026-09-19T12:00:00.000Z",
+        updatedAt: "2026-09-19T12:00:00.000Z",
+      },
+    })),
   };
 });
 
@@ -83,10 +104,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderReview(client?: QueryClient) {
+function renderReview(client?: QueryClient, initialEntry = "/review") {
   vi.stubGlobal("AbortController", transferableAbortController().constructor);
   const queryClient = client ?? new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const router = createMemoryRouter([{ path: "/review", Component: ReviewPage }], { initialEntries: ["/review"] });
+  const router = createMemoryRouter([{ path: "/review", Component: ReviewPage }], { initialEntries: [initialEntry] });
   render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
   return queryClient;
 }
@@ -464,6 +485,69 @@ describe("review page", () => {
     await user.click(screen.getByRole("button", { name: /include recently reviewed terms/i }));
 
     await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: [], includeRecent: true, seed: expect.any(String) }));
+  });
+
+  test("scopes the review to a Session and hides global queue badges", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    renderReview(undefined, "/review?session=session-1");
+
+    await screen.findByText("shell out");
+    expect(screen.getByText("La Boum")).toBeInTheDocument();
+    expect(mockedNext).toHaveBeenLastCalledWith({
+      recognitions: [],
+      excludedTermIds: [],
+      includeRecent: false,
+      seed: expect.any(String),
+      captureSessionId: "session-1",
+    });
+    expect(screen.getByText("12 / 60 today")).toBeInTheDocument();
+    expect(screen.queryByText(/waiting/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/never reviewed/i)).not.toBeInTheDocument();
+  });
+
+  test("lets a Session review ignore the cooldown", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    const user = userEvent.setup();
+    renderReview(undefined, "/review?session=session-1");
+
+    await screen.findByText("shell out");
+    const cooldown = screen.getByRole("group", { name: "Review cooldown" });
+    await user.click(within(cooldown).getByRole("button", { name: "Ignore cooldown" }));
+
+    expect(within(cooldown).getByRole("button", { name: "Ignore cooldown" })).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({
+      recognitions: [],
+      excludedTermIds: ["term-1"],
+      includeRecent: true,
+      seed: expect.any(String),
+      captureSessionId: "session-1",
+    }));
+  });
+
+  test("uses Session-specific empty-state copy", async () => {
+    mockedNext.mockResolvedValue({ candidate: null, reason: "no_rated_encounters" } as never);
+    renderReview(undefined, "/review?session=session-1");
+
+    expect(await screen.findByText("Nothing to review in this Session.")).toBeInTheDocument();
+    expect(screen.getByText(/curate a capture in this session/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to Session" })).toHaveAttribute("href", "/sessions/session-1");
+  });
+
+  test("returns from a Session review to the global round", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    const user = userEvent.setup();
+    renderReview(undefined, "/review?session=session-1");
+
+    await screen.findByText("shell out");
+    await user.click(screen.getByRole("link", { name: "Review all terms" }));
+
+    await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({
+      recognitions: [],
+      excludedTermIds: [],
+      includeRecent: false,
+      seed: expect.any(String),
+    }));
+    expect(screen.queryByText("La Boum")).not.toBeInTheDocument();
   });
 
   test("explains when no encounter exists yet", async () => {

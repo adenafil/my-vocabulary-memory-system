@@ -55,6 +55,7 @@ export function createReviewRoutes(service: ReviewService, preferences?: Prefere
         excludedTermIds: input.excludedTermIds,
         includeRecent: input.includeRecent,
         seed: input.seed,
+        captureSessionId: input.captureSessionId,
       }, stored?.reviewIntervalDays ?? DEFAULT_REVIEW_INTERVAL_DAYS));
     },
   );
