@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, CaretDown, Check, Copy, ImageBroken, Scan, ShareNetwork } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type TouchEvent as ReactTouchEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import type { Capture } from "@/types/api";
@@ -72,6 +72,43 @@ export function CaptureStage({ capture, isMobile, promptCopied, sharePhase, text
     setDetailsOpen(open);
   };
 
+  /**
+   * A light horizontal swipe on the media viewport is a shortcut for the
+   * previous/next buttons. The axis lock keeps vertical reading and the image
+   * zoom button untouched, and a short suppression window stops the swipe from
+   * also firing the image's click-to-enlarge action.
+   */
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
+  const suppressMediaClick = useRef(false);
+  const suppressClickTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (suppressClickTimer.current !== null) window.clearTimeout(suppressClickTimer.current); }, []);
+  const handleSwipeStart = (event: ReactTouchEvent<HTMLDivElement>) => {
+    suppressMediaClick.current = false;
+    if (!navEnabled || event.touches.length !== 1) { swipeStart.current = null; return; }
+    const touch = event.touches[0]!;
+    swipeStart.current = { x: touch.clientX, y: touch.clientY };
+  };
+  const handleSwipeEnd = (event: ReactTouchEvent<HTMLDivElement>) => {
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    if (!start || !navEnabled || event.changedTouches.length !== 1) return;
+    const touch = event.changedTouches[0]!;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 56 || Math.abs(dx) <= Math.abs(dy) * 1.25) return;
+    suppressMediaClick.current = true;
+    if (suppressClickTimer.current !== null) window.clearTimeout(suppressClickTimer.current);
+    suppressClickTimer.current = window.setTimeout(() => { suppressMediaClick.current = false; }, 400);
+    if (dx < 0) onNext(); else onPrevious();
+  };
+  const handleMediaClickCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!suppressMediaClick.current) return;
+    suppressMediaClick.current = false;
+    if (suppressClickTimer.current !== null) window.clearTimeout(suppressClickTimer.current);
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
   return <section onFocus={event => { lastStageFocus.current = event.target; }} className="capture-stage sticky top-[var(--header-offset)] z-10 flex max-h-[clamp(240px,60dvh,560px)] min-w-0 flex-col bg-stage text-white before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-stage before:content-[''] lg:sticky lg:top-[80px] lg:z-auto lg:h-[calc(100dvh-80px)] lg:max-h-none lg:min-h-[55dvh] lg:p-8 lg:before:hidden xl:p-12">
     {detailsHidden
       ? <div className="flex items-center justify-end px-4 py-3 lg:px-0">
@@ -89,9 +126,16 @@ export function CaptureStage({ capture, isMobile, promptCopied, sharePhase, text
             {isMobile && <Button ref={hideButton} type="button" variant="ghost" size="iconSm" className="border-white/35 text-white hover:bg-white/10" onClick={() => setDetails(false)} aria-expanded="true" aria-label="Hide capture"><CaretDown weight="bold" className="rotate-180" /></Button>}
           </div>
         </div>
-        {capture.kind === "text"
-          ? <div className="grid min-h-0 flex-auto place-items-center overflow-y-auto px-4 py-4 lg:px-0 lg:py-6">
-            <figure className="flex max-h-full w-full flex-col overflow-hidden rounded-2xl border-2 border-sticker-ink bg-sticker-ivory p-6 text-sticker-ink shadow-hard-lg md:p-8">
+        <div
+          data-testid="capture-swipe-area"
+          className="grid min-h-0 flex-auto touch-pan-y place-items-center overflow-y-auto px-4 py-4 lg:px-0 lg:py-6"
+          onTouchStart={handleSwipeStart}
+          onTouchEnd={handleSwipeEnd}
+          onTouchCancel={() => { swipeStart.current = null; suppressMediaClick.current = false; }}
+          onClickCapture={handleMediaClickCapture}
+        >
+          {capture.kind === "text"
+            ? <figure className="flex max-h-full w-full flex-col overflow-hidden rounded-2xl border-2 border-sticker-ink bg-sticker-ivory p-6 text-sticker-ink shadow-hard-lg md:p-8">
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
                 <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-current/60">Text capture</p>
                 <ReadAloudButton text={capture.textContent} />
@@ -100,16 +144,16 @@ export function CaptureStage({ capture, isMobile, promptCopied, sharePhase, text
                 <blockquote className="whitespace-pre-wrap text-lg leading-relaxed md:text-xl">{capture.textContent}</blockquote>
               </div>
             </figure>
-          </div>
-          : <div className="grid min-h-0 flex-auto place-items-center px-4 py-4 lg:px-0 lg:py-6">
-            {capture.imageUrl
-              ? <button type="button" className="flex max-h-full min-h-0 w-full cursor-zoom-in flex-col items-center justify-center" aria-label="Enlarge screenshot" onClick={event => onOpenViewer(event.currentTarget)}>
-                <span className="capture-stage-shot" style={{ aspectRatio: capture.width && capture.height ? `${capture.width} / ${capture.height}` : undefined }}>
-                  <img src={capture.imageUrl} alt="Screenshot being curated" decoding="async" fetchPriority="high" className="min-h-0 max-h-full max-w-full border-2 border-white/30 object-contain shadow-[6px_6px_0_rgba(255,255,255,0.08)] lg:shadow-[10px_10px_0_rgba(255,255,255,0.08)]" />
-                </span>
-              </button>
-              : <ImageBroken size={52} className="text-white/55" />}
-          </div>}
+            : <div className="grid min-h-0 w-full place-items-center">
+              {capture.imageUrl
+                ? <button type="button" className="flex max-h-full min-h-0 w-full cursor-zoom-in flex-col items-center justify-center" aria-label="Enlarge screenshot" onClick={event => onOpenViewer(event.currentTarget)}>
+                  <span className="capture-stage-shot" style={{ aspectRatio: capture.width && capture.height ? `${capture.width} / ${capture.height}` : undefined }}>
+                    <img src={capture.imageUrl} alt="Screenshot being curated" decoding="async" fetchPriority="high" className="min-h-0 max-h-full max-w-full border-2 border-white/30 object-contain shadow-[6px_6px_0_rgba(255,255,255,0.08)] lg:shadow-[10px_10px_0_rgba(255,255,255,0.08)]" />
+                  </span>
+                </button>
+                : <ImageBroken size={52} className="text-white/55" />}
+            </div>}
+        </div>
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 lg:px-0">
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onCopyPrompt} aria-live="polite">{promptCopied ? <><Check weight="bold" /> Copied</> : <><Copy weight="bold" /> Copy AI prompt</>}</Button>

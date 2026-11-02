@@ -175,7 +175,7 @@ describe("capture page session navigation", () => {
 
     expect(screen.getByLabelText("Previous capture")).toBeInTheDocument();
     expect(screen.getByLabelText("Next capture")).toBeInTheDocument();
-    expect(screen.getByText("2 / 2+")).toBeInTheDocument();
+    expect(screen.getByText("2 / 3")).toBeInTheDocument();
     expect(screen.getByLabelText("Previous capture")).not.toBeDisabled();
     expect(screen.getByLabelText("Next capture")).not.toBeDisabled();
   });
@@ -300,7 +300,7 @@ describe("capture page session navigation", () => {
     const user = userEvent.setup();
 
     await screen.findByLabelText("Next capture");
-    expect(screen.getByText("2 / 2+")).toBeInTheDocument();
+    expect(screen.getByText("2 / 3")).toBeInTheDocument();
 
     moved = true;
     await queryClient.invalidateQueries({ queryKey: ["captures"] });
@@ -1294,6 +1294,9 @@ describe("capture page save bar", () => {
 
     await router.navigate("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
     await waitFor(() => expect(router.state.location.pathname).toBe("/captures/cap-inbox-2"));
+    // The list placeholder renders the next capture immediately. Wait for its
+    // media to commit so the click below cannot land on the previous page.
+    await waitFor(() => expect(screen.getByAltText("Screenshot being curated")).toHaveAttribute("src", "https://cdn.example/cap-inbox-2-display.webp"));
     await openCaptureDetails(user);
     const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
     fireEvent.change(context, { target: { value: "Unsaved context on capture two" } });
@@ -1616,5 +1619,124 @@ describe("capture page read aloud", () => {
 
     await screen.findByText("What happened here?");
     expect(screen.queryByRole("button", { name: "Read aloud" })).not.toBeInTheDocument();
+  });
+});
+
+describe("capture page prefetch navigation", () => {
+  function makeTextCapture(id: string, textContent: string): Capture {
+    return { ...inbox1, id, kind: "text", textContent, mimeType: null, byteSize: null, width: null, height: null, imageUrl: null, encounters: [] } as Capture;
+  }
+
+  test("renders a neighboring capture from the list while its detail is still loading", async () => {
+    vi.stubGlobal("AbortController", transferableAbortController().constructor);
+    setupMocks();
+    const first = makeTextCapture("cap-first", "First passage.");
+    const second = makeTextCapture("cap-second", "Second passage.");
+    mockedSessionList.mockResolvedValue({ captures: [first, second], nextCursor: null } as never);
+    mockedGet.mockImplementation((id: string) => {
+      if (id === first.id) return Promise.resolve({ capture: first } as never);
+      if (id === second.id) return new Promise(() => undefined) as never;
+      return Promise.resolve({ capture: inbox2 } as never);
+    });
+    const { router } = renderCaptureWithClient(`/captures/${first.id}?from=session&sessionId=session-1&status=inbox`);
+
+    await screen.findByText("First passage.");
+    await router.navigate(`/captures/${second.id}?from=session&sessionId=session-1&status=inbox`);
+
+    expect(await screen.findByText("Second passage.")).toBeInTheDocument();
+  });
+
+  test("prefetches both neighboring captures after the current detail settles", async () => {
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
+
+    await screen.findByText("What happened here?");
+    await waitFor(() => expect(mockedGet).toHaveBeenCalledWith("cap-inbox-1"));
+    await waitFor(() => expect(mockedGet).toHaveBeenCalledWith("cap-inbox-3"));
+  });
+
+  test("prefetches the next list page when the current capture is close to the end", async () => {
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
+
+    await waitFor(() => expect(mockedSessionList).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "session-1", status: "inbox", cursor: "cursor-2" })));
+  });
+
+  test("swipes horizontally to move between captures", async () => {
+    const mockNavigate = setupMocks();
+    renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
+    const area = await screen.findByTestId("capture-swipe-area");
+
+    fireEvent.touchStart(area, { touches: [{ clientX: 220, clientY: 80 }] });
+    fireEvent.touchEnd(area, { changedTouches: [{ clientX: 120, clientY: 84 }] });
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox"));
+
+    fireEvent.touchStart(area, { touches: [{ clientX: 120, clientY: 80 }] });
+    fireEvent.touchEnd(area, { changedTouches: [{ clientX: 220, clientY: 84 }] });
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-1?from=session&sessionId=session-1&status=inbox"));
+  });
+
+  test("ignores a mostly vertical drag", async () => {
+    const mockNavigate = setupMocks();
+    renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
+    const area = await screen.findByTestId("capture-swipe-area");
+
+    fireEvent.touchStart(area, { touches: [{ clientX: 200, clientY: 80 }] });
+    fireEvent.touchEnd(area, { changedTouches: [{ clientX: 170, clientY: 200 }] });
+
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  test("does not open the image viewer when the swipe ends over the screenshot", async () => {
+    const mockNavigate = setupMocks();
+    renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
+    const area = await screen.findByTestId("capture-swipe-area");
+
+    fireEvent.touchStart(area, { touches: [{ clientX: 220, clientY: 80 }] });
+    fireEvent.touchEnd(area, { changedTouches: [{ clientX: 120, clientY: 84 }] });
+    expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox");
+
+    fireEvent.click(screen.getByRole("button", { name: "Enlarge screenshot" }));
+    expect(screen.queryByRole("dialog", { name: "Image detail viewer" })).not.toBeInTheDocument();
+  });
+});
+
+describe("capture page detail loading", () => {
+  test("shows the detail error instead of the partial list row when the detail request fails", async () => {
+    setupMocks();
+    mockedGet.mockImplementation(async (id: string) => {
+      if (id === inbox2.id) throw new Error("Detail unavailable");
+      return { capture: id === inbox3.id ? inbox3 : inbox1 } as never;
+    });
+    renderCapture(`/captures/${inbox2.id}?from=session&sessionId=session-1&status=inbox`);
+
+    expect(await screen.findByText("Detail unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("What happened here?")).not.toBeInTheDocument();
+  });
+
+  test("stops reusing a list image URL once its presign is older than the reuse window", async () => {
+    vi.stubGlobal("AbortController", transferableAbortController().constructor);
+    setupMocks();
+    let now = 1_800_000_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const detailUrl = "https://cdn.example/cap-inbox-2-display.webp?X-Amz-Signature=detail";
+    mockedSessionList.mockResolvedValue({ captures: [inbox1, inbox2], nextCursor: null } as never);
+    mockedGet.mockImplementation(async (id: string) => {
+      if (id === inbox2.id) return { capture: { ...inbox2, imageUrl: detailUrl } } as never;
+      return { capture: inbox1 } as never;
+    });
+    const { router, queryClient } = renderCaptureWithClient(`/captures/${inbox1.id}?from=session&sessionId=session-1&status=inbox`);
+
+    await waitFor(() => expect(screen.getByAltText("Screenshot being curated")).toHaveAttribute("src", inbox1.imageUrl));
+
+    now += 11 * 60_000;
+    // A list refetch (save, status change, window focus) moves the infinite
+    // query's timestamp. It must not make this capture's older URL look young.
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: ["captures"] }); });
+    await router.navigate(`/captures/${inbox2.id}?from=session&sessionId=session-1&status=inbox`);
+
+    await waitFor(() => expect(screen.getByAltText("Screenshot being curated")).toHaveAttribute("src", detailUrl));
   });
 });

@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CheckCircle, FloppyDisk, NotePencil, PencilSimple, Subtitles, Trash } from "@phosphor-icons/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -17,6 +17,7 @@ import { buildAiAnalysisPrompt, copyTextToClipboard } from "@/features/captures/
 import { CaptureDetailsSheet, CaptureDetailsSummary, hasCaptureDetails } from "@/features/captures/capture-details-sheet";
 import { captureDetailsSchema, type CaptureDetailsValues } from "@/features/captures/capture-details-schema";
 import { CaptureStage } from "@/features/captures/capture-stage";
+import { CAPTURE_DETAIL_STALE_TIME, captureDetailQueryKey, captureImageObjectPath, preferCaptureImageUrl, preloadCaptureImage, prefetchCaptureDetail, useListImageSeenAt } from "@/features/captures/capture-prefetch";
 import { mergeOcrContext } from "@/features/captures/context-text";
 import { CAPTURE_SEARCH_MAX_LENGTH, CAPTURE_SEARCH_MIN_LENGTH } from "@/features/captures/use-capture-search";
 import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
@@ -87,7 +88,7 @@ export function CapturePage() {
     enabled: navEnabled && Boolean(captureId),
   });
   const navContextKey = navFromSession ? `session:${navSessionId}:${navSessionStatus}:${navSort}:${navSeed ?? ""}:${navQuery ?? ""}` : `inbox:${navStatus}:${navSort}:${navSeed ?? ""}:${navQuery ?? ""}`;
-  const freshNavItems = uniqueCaptures(navList.data?.pages.flatMap(page => page.captures) ?? []);
+  const freshNavItems = useMemo(() => uniqueCaptures(navList.data?.pages.flatMap(page => page.captures) ?? []), [navList.data]);
   const [pinnedNav, setPinnedNav] = useState<{ key: string; items: Capture[] }>({ key: navContextKey, items: [] });
   useEffect(() => {
     setPinnedNav(current => (current.key === navContextKey ? current : { key: navContextKey, items: [] }));
@@ -111,8 +112,14 @@ export function CapturePage() {
   }, [freshNavItems, captureId, navContextKey, navEnabled]);
   const freshContainsCurrent = freshNavItems.some(item => item.id === captureId);
   const pinnedContainsCurrent = pinnedNav.key === navContextKey && pinnedNav.items.some(item => item.id === captureId);
-  const navItems = freshContainsCurrent ? freshNavItems : pinnedContainsCurrent ? uniqueCaptures([...pinnedNav.items, ...freshNavItems.filter(item => !pinnedNav.items.some(pinned => pinned.id === item.id))]) : freshNavItems;
+  const navItems = useMemo(() => freshContainsCurrent ? freshNavItems : pinnedContainsCurrent ? uniqueCaptures([...pinnedNav.items, ...freshNavItems.filter(item => !pinnedNav.items.some(pinned => pinned.id === item.id))]) : freshNavItems, [freshContainsCurrent, freshNavItems, pinnedContainsCurrent, pinnedNav.items]);
   const navIndex = navItems.findIndex(item => item.id === captureId);
+  const navItem = navIndex >= 0 ? navItems[navIndex] : undefined;
+  const capturePlaceholder = useMemo(() => navItem ? { capture: navItem } : undefined, [navItem]);
+  const navNeighbors = useMemo(() => {
+    if (!navEnabled || navIndex < 0) return [];
+    return [navItems[navIndex - 1], navItems[navIndex + 1]].filter((item): item is Capture => Boolean(item));
+  }, [navEnabled, navIndex, navItems]);
   const [pendingStep, setPendingStep] = useState<1 | -1 | null>(null);
   const fromMoments = from === "moments" || from === "explore";
   const contextSearch = fromMoments ? `?from=moments&sort=${params.get("sort") ?? "random"}${params.get("seed") ? `&seed=${encodeURIComponent(params.get("seed")!)}` : ""}&captureId=${params.get("captureId") ?? captureId}` : navFromSession ? `?from=session&sessionId=${navSessionId}${navSessionStatus !== "all" ? `&status=${navSessionStatus}` : ""}${navSortSuffix}${navQuerySuffix}` : `?from=inbox&status=${navStatus}${navSortSuffix}${navQuerySuffix}`;
@@ -149,17 +156,50 @@ export function CapturePage() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   });
-  const captureQuery = useQuery({ queryKey: ["capture", captureId], queryFn: () => getCapture(captureId), enabled: Boolean(captureId) });
+  const captureQuery = useQuery({
+    queryKey: captureDetailQueryKey(captureId),
+    queryFn: () => getCapture(captureId),
+    enabled: Boolean(captureId),
+    ...(capturePlaceholder ? { placeholderData: capturePlaceholder } : {}),
+    staleTime: CAPTURE_DETAIL_STALE_TIME,
+  });
+  const captureDetail = captureQuery.data?.capture;
+  const listImageSeenAt = useListImageSeenAt(navItems, navList.dataUpdatedAt);
+  const capture = useMemo(
+    () => captureDetail ? preferCaptureImageUrl(captureDetail, navItem, navItem?.imageUrl ? listImageSeenAt.get(navItem.imageUrl) ?? 0 : 0) : navItem,
+    [captureDetail, listImageSeenAt, navItem],
+  );
   const form = useForm<CaptureDetailsValues>({ resolver: zodResolver(captureDetailsSchema), defaultValues: { textContent: "", contextText: "", translation: "", personalNote: "", sourceType: "", sourceTitle: "", sourceDetail: "", sourceUrl: "", encounteredAt: "" } });
   const contextDraft = form.watch("contextText");
-  const capture = captureQuery.data?.capture;
   const hydratedCaptureId = useRef<string | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!capture) return;
     const sameCapture = hydratedCaptureId.current === capture.id;
     hydratedCaptureId.current = capture.id;
     form.reset({ textContent: capture.kind === "text" ? capture.textContent : "", contextText: capture.contextText ?? "", translation: capture.translation ?? "", personalNote: capture.personalNote ?? "", sourceType: capture.sourceOverrides.sourceType ?? "", sourceTitle: capture.sourceOverrides.sourceTitle ?? "", sourceDetail: capture.sourceOverrides.sourceDetail ?? "", sourceUrl: capture.sourceOverrides.sourceUrl ?? "", encounteredAt: capture.sourceOverrides.encounteredAt ? toDateTimeLocalValue(capture.sourceOverrides.encounteredAt) : "" }, { keepDirtyValues: sameCapture });
   }, [capture, form]);
+  const prefetchingCaptures = useRef(new Set<string>());
+  useEffect(() => {
+    if (!navEnabled || captureQuery.isPending || captureQuery.isPlaceholderData) return;
+    for (const neighbor of navNeighbors) {
+      if (prefetchingCaptures.current.has(neighbor.id)) continue;
+      prefetchingCaptures.current.add(neighbor.id);
+      void preloadCaptureImage(neighbor.imageUrl);
+      void prefetchCaptureDetail(queryClient, neighbor.id).then(detail => {
+        prefetchingCaptures.current.delete(neighbor.id);
+        if (!detail?.imageUrl) return;
+        if (!neighbor.imageUrl || captureImageObjectPath(neighbor.imageUrl) !== captureImageObjectPath(detail.imageUrl)) {
+          void preloadCaptureImage(detail.imageUrl);
+        }
+      });
+    }
+  }, [captureQuery.isPending, captureQuery.isPlaceholderData, navEnabled, navNeighbors, queryClient]);
+  useEffect(() => {
+    if (!navEnabled || navIndex < 0 || navIndex < navItems.length - 3) return;
+    if (captureQuery.isPending || captureQuery.isPlaceholderData) return;
+    if (!navList.hasNextPage || navList.isFetchingNextPage) return;
+    void navList.fetchNextPage();
+  }, [captureQuery.isPending, captureQuery.isPlaceholderData, navEnabled, navIndex, navItems.length, navList]);
   useEffect(() => { const onBeforeUnload = (event: BeforeUnloadEvent) => { if (form.formState.isDirty) event.preventDefault(); }; window.addEventListener("beforeunload", onBeforeUnload); return () => window.removeEventListener("beforeunload", onBeforeUnload); }, [form.formState.isDirty]);
   const blocker = useBlocker(form.formState.isDirty);
 
@@ -341,9 +381,12 @@ export function CapturePage() {
   };
 
   if (captureQuery.isPending) return <main className="grid min-h-[calc(100dvh-80px)] lg:grid-cols-2"><Skeleton className="min-h-[55dvh]" /><div className="space-y-6 p-8"><Skeleton className="h-16 w-3/4" /><Skeleton className="h-32" /><Skeleton className="h-32" /></div></main>;
+  // A failed detail request must not fall back to the partial list row and pass
+  // it off as the whole capture.
   if (captureQuery.isError || !capture) return <main className="mx-auto max-w-3xl p-8"><Alert>{captureQuery.error?.message ?? "Capture not found."}</Alert></main>;
 
   const hasDetails = hasCaptureDetails(capture);
+  const encountersLoading = capture.encounters === undefined && !captureQuery.isError;
 
   return <main className="block min-h-[calc(100dvh-80px)] w-full min-w-0 overflow-x-clip lg:grid lg:grid-cols-[minmax(0,1.03fr)_minmax(0,0.97fr)]">
     <CaptureStage
@@ -376,7 +419,7 @@ export function CapturePage() {
         <div className="mt-6 min-w-0 space-y-2"><HelpLabel label="session" help="Group this capture with one activity or source. Moving adopts that Session's source info; detaching keeps the current values on this capture.">Session</HelpLabel><SessionCombobox value={capture.captureSessionId} valueLabel={capture.sessionName} onChange={value => sessionMutation.mutate(value)} disabled={sessionMutation.isPending} /><p className="min-w-0 break-words text-xs text-muted-foreground">Moving adopts the destination Session metadata. Detaching preserves the current effective source fields.</p></div>
         <div className="mt-6"><CaptureDetailsSummary capture={capture} /></div>
       </section>
-      <section className="border-t-2 border-ink pt-9"><div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-end"><div><Sticker tone="purple"><NotePencil weight="bold" /> Terms in this moment</Sticker><h2 className="mt-4 text-3xl font-black tracking-[-0.035em]">Language worth keeping.</h2><p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">Link this moment to a canonical term while preserving the exact form and meaning you encountered.</p></div><TermDialog captureId={captureId} /></div><div className="mt-7"><EncounterList captureId={captureId} encounters={capture.encounters ?? []} /></div></section>
+      <section className="border-t-2 border-ink pt-9"><div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-end"><div><Sticker tone="purple"><NotePencil weight="bold" /> Terms in this moment</Sticker><h2 className="mt-4 text-3xl font-black tracking-[-0.035em]">Language worth keeping.</h2><p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">Link this moment to a canonical term while preserving the exact form and meaning you encountered.</p></div><TermDialog captureId={captureId} /></div><div className="mt-7">{encountersLoading ? <div role="status" aria-label="Loading linked terms" className="grid gap-3 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8"><Skeleton className="mx-auto h-4 w-52" /><Skeleton className="mx-auto h-3 w-36" /></div> : <EncounterList captureId={captureId} encounters={capture.encounters ?? []} />}</div></section>
       <section className="mt-10 border-t-2 border-destructive pt-6"><AlertDialog><AlertDialogTrigger asChild><Button variant="destructive"><Trash /> Delete capture</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete this capture permanently?</AlertDialogTitle><AlertDialogDescription>This removes the {capture.kind === "text" ? "text" : "image"}, notes, source overrides, and {capture.encounters?.length ?? 0} linked encounters. Canonical terms remain available.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={deleteMutation.isPending} onClick={() => deleteMutation.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></section>
       {showSaveBar && <div className="fixed left-3 right-3 bottom-[calc(92px_+_env(safe-area-inset-bottom))] z-20 flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-card px-3 py-2 shadow-hard-lg md:bottom-[calc(16px_+_env(safe-area-inset-bottom))] lg:bottom-5 lg:left-[calc(50.75%+2.25rem)] lg:right-9 xl:left-[calc(50.75%+3.5rem)] xl:right-14"><span role="status" className="min-w-0 truncate font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{detailsSavePending ? "Saving…" : detailsSaveError !== null ? "Save failed — try again" : "Draft has unsaved changes"}</span><Button size="sm" className="shrink-0" disabled={mutation.isPending} onClick={handleSave}><FloppyDisk /> Save details</Button></div>}
     </section>
