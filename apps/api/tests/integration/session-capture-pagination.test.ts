@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 import { decodeCaptureCursor, encodeCaptureCursor } from "../../src/modules/captures/capture-cursor";
 import { DrizzleCaptureRepository, type CaptureCursor, type CaptureStatus } from "../../src/modules/captures/capture.repository";
@@ -61,9 +60,7 @@ integrationTest("paginates session captures without duplicates across batch and 
   const uploadedAt = new Date("2099-09-19T12:00:00.000Z");
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     await db.insert(schema.captureSessions).values({ id: sessionId, name: "Pagination session" });
     await db.insert(schema.captureUploadBatches).values([
       { id: batchOneId, captureSessionId: sessionId, expectedCount: batchOneIds.length },

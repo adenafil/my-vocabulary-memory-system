@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import type { Capture } from "@/types/api";
 import type { CaptureDetailsValues } from "./capture-details-schema";
 
-type SummaryRow = { label: string; value: string; className?: string };
+type SummaryRow = { label: string; value: string; className?: string; href?: string };
 
 export function hasCaptureDetails(capture: Capture) {
   return Boolean(capture.contextText || capture.translation || capture.personalNote || capture.sourceType || capture.sourceTitle || capture.sourceDetail || capture.sourceUrl);
@@ -24,7 +24,7 @@ export function CaptureDetailsSummary({ capture }: { capture: Capture }) {
     capture.contextText ? { label: "Context", value: capture.contextText, className: "line-clamp-3" } : null,
     capture.translation ? { label: "Translation", value: capture.translation, className: "line-clamp-2" } : null,
     source ? { label: "Source", value: source } : null,
-    capture.sourceUrl ? { label: "Link", value: capture.sourceUrl, className: "break-all" } : null,
+    capture.sourceUrl ? { label: "Link", value: capture.sourceUrl, className: "break-all", href: capture.sourceUrl } : null,
     capture.personalNote ? { label: "Note", value: capture.personalNote, className: "line-clamp-2" } : null,
   ].filter((row): row is SummaryRow => row !== null);
 
@@ -34,7 +34,11 @@ export function CaptureDetailsSummary({ capture }: { capture: Capture }) {
     {rows.map(row => (
       <div key={row.label} className="contents">
         <dt className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground sm:pt-1">{row.label}</dt>
-        <dd className={cn("min-w-0 whitespace-pre-line break-words text-muted-foreground", row.className)}>{row.value}</dd>
+        <dd className={cn("min-w-0 whitespace-pre-line break-words text-muted-foreground", row.className)}>
+          {row.href
+            ? <a href={row.href} target="_blank" rel="noreferrer" className="font-semibold underline decoration-2 underline-offset-2 hover:text-foreground">{row.value}</a>
+            : row.value}
+        </dd>
       </div>
     ))}
   </dl>;
@@ -77,13 +81,23 @@ export function CaptureDetailsSheet(props: {
                     From subtitle
                   </Badge>
                 )}
+                {capture.contextSource === "subtitle_auto" && (
+                  <Badge variant="destructive" className="font-mono text-[10px] uppercase tracking-[0.08em]" title="This Context comes from YouTube's auto-generated captions. Check the wording against the linked timestamp; it can be wrong.">
+                    Auto caption
+                  </Badge>
+                )}
               </div>
-              {capture.kind === "image" && capture.imageUrl && capture.contextSource !== "subtitle" && (
+              {capture.kind === "image" && capture.imageUrl && capture.contextSource !== "subtitle" && capture.contextSource !== "subtitle_auto" && (
                 <Button type="button" variant="secondary" size="sm" onClick={onExtractFromScreenshot}>
                   <MagicWand weight="bold" /> Extract from screenshot
                 </Button>
               )}
             </div>
+            {capture.contextSource === "subtitle_auto" && (
+              <p className="rounded-lg border-2 border-sticker-yellow bg-sticker-yellow/30 px-3 py-2 text-xs font-semibold text-sticker-ink">
+                Auto-generated caption. Play the linked YouTube moment before trusting unusual words or punctuation.
+              </p>
+            )}
             <MarkdownTextarea id="contextText" placeholder="The sentence or surrounding dialogue" previewValue={contextDraft} {...form.register("contextText")} />
             {capture.kind === "image" && capture.ocrStatus === "suggested" && capture.ocrText && !contextDraft?.trim() && (
               <div className="rounded-xl border-2 border-dashed border-ink/40 bg-muted/40 p-3">

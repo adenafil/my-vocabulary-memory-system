@@ -17,6 +17,7 @@ import {
   videoCueStatusEnum,
   videoImportStatusEnum,
   videoSourceKindEnum,
+  videoSubtitleOriginEnum,
   videoSubtitleSourceEnum,
 } from "./enums";
 
@@ -42,12 +43,23 @@ export const videoImports = pgTable(
     // Basename only. The file itself stays in VIDEO_INBOX_DIR and is deleted
     // after a clean run.
     sourceFilename: text("source_filename").notNull(),
-    sourceSizeBytes: bigint("source_size_bytes", { mode: "number" }).notNull(),
+    /** Nullable until a YouTube download reports the real size; 0 means "not downloaded yet". */
+    sourceSizeBytes: bigint("source_size_bytes", { mode: "number" }).notNull().default(0),
     sourceTitle: text("source_title"),
+    /** Canonical watch URL for youtube_url imports. */
+    sourceUrl: text("source_url"),
+    /** The validated 11-character id; always filled for youtube_url imports. */
+    sourceVideoId: text("source_video_id"),
+    sourceChannel: text("source_channel"),
+    sourceDurationMs: integer("source_duration_ms"),
+    downloadedAt: timestamp("downloaded_at", { withTimezone: true }),
     subtitleSource: videoSubtitleSourceEnum("subtitle_source").notNull(),
     subtitleTrackIndex: integer("subtitle_track_index"),
     subtitleLanguage: text("subtitle_language"),
     subtitleFilename: text("subtitle_filename"),
+    /** Manual (`manual`) versus YouTube's ASR (`auto`); null for local files and uploads. */
+    subtitleOrigin: videoSubtitleOriginEnum("subtitle_origin"),
+    subtitleTranslated: boolean("subtitle_translated").notNull().default(false),
     status: videoImportStatusEnum("status").notNull().default("queued"),
     totalCues: integer("total_cues").notNull().default(0),
     processedCues: integer("processed_cues").notNull().default(0),
@@ -71,10 +83,18 @@ export const videoImports = pgTable(
       "video_imports_counts_check",
       sql`${table.totalCues} >= 0 AND ${table.processedCues} >= 0 AND ${table.processedCues} <= ${table.totalCues} AND ${table.failedCues} >= 0 AND ${table.skippedCues} >= 0 AND ${table.failedCues} + ${table.skippedCues} <= ${table.processedCues}`,
     ),
-    check("video_imports_source_size_check", sql`${table.sourceSizeBytes} > 0`),
+    check("video_imports_source_size_check", sql`${table.sourceSizeBytes} >= 0`),
     check(
       "video_imports_subtitle_track_check",
       sql`${table.subtitleTrackIndex} IS NULL OR ${table.subtitleTrackIndex} >= 0`,
+    ),
+    check(
+      "video_imports_youtube_source_check",
+      sql`${table.sourceKind} <> 'youtube_url' OR (${table.sourceVideoId} IS NOT NULL AND ${table.sourceUrl} IS NOT NULL)`,
+    ),
+    check(
+      "video_imports_youtube_duration_check",
+      sql`${table.sourceDurationMs} IS NULL OR ${table.sourceDurationMs} > 0`,
     ),
     index("video_imports_status_created_at_idx").on(table.status, table.createdAt),
     index("video_imports_capture_session_id_idx").on(table.captureSessionId),
@@ -90,6 +110,10 @@ export const videoImports = pgTable(
     uniqueIndex("video_imports_active_remote_unique")
       .on(table.userId, table.sourceFilename, table.deviceName)
       .where(sql`${table.status} in ('queued', 'preparing', 'processing') and ${table.sourceKind} = 'device_remote'`),
+    // One active import per YouTube video, regardless of who queued it.
+    uniqueIndex("video_imports_active_youtube_unique")
+      .on(table.sourceVideoId)
+      .where(sql`${table.status} in ('queued', 'preparing', 'processing') and ${table.sourceKind} = 'youtube_url'`),
     uniqueIndex("video_imports_client_request_unique")
       .on(table.userId, table.clientRequestId)
       .where(sql`${table.clientRequestId} is not null`),

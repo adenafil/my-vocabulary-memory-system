@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 
 const testDatabaseUrl = Bun.env.TEST_DATABASE_URL;
@@ -19,11 +18,10 @@ integrationTest("initial migration enforces domain and authentication constraint
 
   const client = new SQL({ url: testDatabaseUrl, max: 1 });
   const db = drizzle({ client, schema });
-  const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 
   try {
-    await migrate(db, { migrationsFolder });
-    await migrate(db, { migrationsFolder });
+    await runMigrations(db);
+    await runMigrations(db);
     await client`truncate table encounters, captures, terms, sessions, users cascade`;
 
     const userId = crypto.randomUUID();

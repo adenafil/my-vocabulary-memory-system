@@ -21,6 +21,10 @@ ports 80 and 443.
 | `/etc/caddy/Caddyfile.proxied` | Cloudflare-proxied variant |
 | `/var/log/wordkeep/` | API, OCR backfill, subtitle import, video import, media-cleanup, r2-sync, and db-backup logs |
 | `/var/lib/wordkeep/video-inbox` | Drop folder for films waiting for a video frame worker |
+| `/var/lib/wordkeep/youtube-downloads` | Temporary YouTube downloads owned by the video worker |
+| `/var/lib/wordkeep/youtube-downloads/cookies.txt` | Master Netscape cookie jar uploaded from Settings (`wordkeep:wordkeep`, `600`) |
+| `/var/lib/wordkeep/deno-cache` | Persistent Deno cache used by yt-dlp challenges |
+| `/var/lib/wordkeep/yt-dlp-cache` | Persistent yt-dlp cache for player metadata |
 
 Install Bun 1.4.4 at `/usr/local/bin/bun`. Do not point systemd at a Bun binary
 inside `/home`, because the unit uses `ProtectHome=true`.
@@ -65,6 +69,86 @@ ffmpeg -version
 The subtitle overlay uses the bundled Roboto variable font in
 `apps/api/assets/fonts/`, so no system font package is required. The worker's
 cron `PATH` must include `/usr/bin` for FFmpeg.
+
+YouTube imports additionally need `yt-dlp` and Deno. yt-dlp uses Deno to run
+YouTube's JavaScript player challenges; without it, format discovery and
+caption downloads can fail with an unavailable-format or sign-in error. Install
+both as root-owned binaries outside `/home` because the API unit uses
+`ProtectHome=true`:
+
+```sh
+# Deno
+curl -fsSL https://deno.land/install.sh | sh
+sudo install -m 755 "$HOME/.deno/bin/deno" /usr/local/bin/deno
+rm -rf "$HOME/.deno"
+deno --version
+
+# yt-dlp standalone release, so YouTube changes are picked up without pip
+sudo curl -fsSL -o /usr/local/bin/yt-dlp \
+  https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp
+sudo chmod 755 /usr/local/bin/yt-dlp
+yt-dlp --version
+```
+
+Keep yt-dlp current. YouTube changes its player frequently; rerun the download
+command above and restart the API after confirming the new version works on a
+test link. The cron worker picks up the new binary on its next run.
+
+Create the download and cache directories. The cookie jar is created by the
+application when the owner uploads it; do not copy it onto the host by hand:
+
+```sh
+sudo install -d -o wordkeep -g wordkeep -m 750 /var/lib/wordkeep/youtube-downloads
+sudo install -d -o wordkeep -g wordkeep -m 750 /var/lib/wordkeep/deno-cache
+sudo install -d -o wordkeep -g wordkeep -m 750 /var/lib/wordkeep/yt-dlp-cache
+```
+
+Sign in to youtube.com in a dedicated browser profile, export the cookies in
+Netscape format (for example with the **Get cookies.txt LOCALLY** extension),
+then open **Settings -> General -> YouTube cookies** in Wordkeep and upload the
+file. The API replaces the app-managed jar atomically at mode `600` and shows
+only its timestamp and size. Cookie values are never returned by the status API
+or written to logs. Upload and removal require the normal browser session; they
+are not available to `video_import` API keys.
+
+The API and worker never hand the master cookie file to yt-dlp directly; each
+run copies it into a private working directory with mode `600`, because yt-dlp
+may rewrite the jar. Upload a fresh export when YouTube starts asking the server
+to confirm it is not a bot. A missing or expired jar surfaces as
+`YOUTUBE_AUTH_REQUIRED` in the import dialog with a link back to the settings
+card.
+
+Set the YouTube values in `/etc/wordkeep/api.env` (the values below match the
+shipped defaults):
+
+```sh
+YTDLP_PATH=/usr/local/bin/yt-dlp
+YOUTUBE_WORK_DIR=/var/lib/wordkeep/youtube-downloads
+YOUTUBE_TEMP_DIR=/tmp/wordkeep-youtube
+YOUTUBE_COOKIES_PATH=/var/lib/wordkeep/youtube-downloads/cookies.txt
+YOUTUBE_DENO_DIR=/var/lib/wordkeep/deno-cache
+YOUTUBE_CACHE_DIR=/var/lib/wordkeep/yt-dlp-cache
+YOUTUBE_MAX_DURATION_MINUTES=120
+YOUTUBE_MAX_BYTES=2147483648
+YOUTUBE_MAX_HEIGHT=720
+YOUTUBE_JS_RUNTIME=deno
+```
+
+`YOUTUBE_COOKIES_PATH` is the one master jar the API replaces and the worker
+reads. Keep it inside a directory writable by `wordkeep`. If you override it
+(some hosts prefer `/etc/wordkeep/youtube-cookies.txt`), make that directory
+writable by the service user as well; otherwise uploads return
+`YOUTUBE_COOKIES_READ_ONLY` and the jar has to be refreshed manually. The
+shipped unit already grants write access to
+`/var/lib/wordkeep/youtube-downloads`.
+
+The API unit keeps `PrivateTmp=true` and `ProtectSystem=strict`, so API
+inspections use their own `/tmp/wordkeep-youtube` and a temporary Deno/cache
+directory. The host directories above are for the cron worker, which runs
+without the systemd sandbox. `YOUTUBE_WORK_DIR` must be writable by `wordkeep`
+and is also mounted writable into the API unit so canceling an import can
+remove an old work folder. Restart the API after changing this unit or the
+environment, then reload the cron entries if you changed their schedule.
 
 ## DNS and TLS modes
 
@@ -482,6 +566,66 @@ Keep these limits in mind:
 - Only the cron worker writes to or deletes from the drop folder. The API unit
   mounts it read-only.
 
+### Import from YouTube
+
+The same **Import video** dialog accepts a YouTube watch URL. Paste a canonical
+link and the API asks yt-dlp for the title, channel, duration, and English
+caption tracks, writes a small caption preview, and queues the import. The
+worker downloads the selected subtitles first, then a video-only 720p stream;
+each cue becomes one image Capture in the Inbox or the chosen Session. After a
+clean run it deletes the downloaded video and its work folder. The source video
+is never kept in `VIDEO_INBOX_DIR`, and the browser never uploads it.
+
+The dialog offers these choices:
+
+- **Creator captions** are preferred automatically. They come from the video
+  owner and are marked as manual in the import record.
+- **Auto-generated captions** are used when a video has no creator track, or
+  when you explicitly choose them. They carry an `Auto-generated captions`
+  badge in the capture tile and details sheet, and every frame stores
+  `context_source = subtitle_auto`. The details link points at the exact
+  YouTube timestamp for the cue, so the owner can check the wording against the
+  source. Auto captions are cleaned conservatively: sound-only cues are skipped
+  and rolling duplicate lines from YouTube's automatic captions are collapsed;
+  wording is never rewritten.
+- Auto-translated English tracks are not supported in v1. A video whose only
+  English option is a translation fails clearly instead of importing machine
+  translations. A video with no English captions at all also fails during
+  inspection, before the worker downloads the video.
+
+Limits and behavior:
+
+- Only YouTube watch, share, Shorts, live, embed, and `youtu.be` URLs that
+  resolve to one 11-character video id are accepted. Playlists, active live
+  streams, private, age-restricted, and region-blocked videos are rejected.
+  Raw user input is never passed to yt-dlp; the worker only sees the canonical
+  `https://www.youtube.com/watch?v=<id>` URL.
+- Videos must be SDR and at most `YOUTUBE_MAX_DURATION_MINUTES` (120 by
+  default). The worker downloads at most `YOUTUBE_MAX_HEIGHT` (720p) and
+  `YOUTUBE_MAX_BYTES` (2 GB by default), with no audio track.
+- Only one active import per YouTube video is allowed. Completed imports can be
+  repeated later.
+- The API inspection runs inside the systemd sandbox and uses
+  `YOUTUBE_TEMP_DIR`; it never writes to `YOUTUBE_WORK_DIR`. The worker owns
+  long downloads and creates one folder per import under `YOUTUBE_WORK_DIR`.
+- A failed cue keeps the downloaded video and work folder for the existing
+  48-hour retry window. **Retry failed** reuses the kept download instead of
+  downloading it again. If the failure happened before any cue existed, retry
+  queues a fresh download. **Cancel** also removes the work folder.
+- The 07:00 cleanup pass deletes work folders older than 48 hours. Completed
+  imports are deleted immediately after a clean run. The persistent Deno and
+  yt-dlp caches are never cleaned by the application, so keep an eye on their
+  size if you import many videos.
+
+The equivalent API routes are `GET /api/v1/video-files/youtube?url=...` for
+inspection and `POST /api/v1/video-imports/youtube` to queue an import. Both
+require the normal browser session cookie. The inspect response includes the
+video metadata, available English tracks, the selected track, and a few cleaned
+cue samples so the dialog can warn about auto captions before queueing. The
+cookie jar is managed through browser-session-only
+`GET/PUT/DELETE /api/v1/youtube/cookies` (the PUT body is multipart with a
+`file` field); these routes are not available to `video_import` API keys.
+
 ### Import without uploading the film (Termux)
 
 When the phone should keep the film, skip SFTP entirely. The Termux client
@@ -634,7 +778,12 @@ import for up to five hours. Both use `flock`, `nice`, and `ionice` so the API,
 PostgreSQL, and RustFS stay responsive, and the nightly line waits up to 60
 seconds for the lock so the quick every-minute check cannot take its window. A
 film of about 1,000 cues takes 20–25 minutes. A third pass at 07:00 deletes
-source videos kept for failed cues after 48 hours. Monitor it with:
+source videos kept for failed cues after 48 hours, including YouTube work
+folders under `YOUTUBE_WORK_DIR`. Completed YouTube imports delete their own
+download as soon as the last cue succeeds. The worker also uses the persistent
+`YOUTUBE_DENO_DIR` and `YOUTUBE_CACHE_DIR` between runs; the API inspections use
+temporary copies because systemd gives the API a private `/tmp`. Monitor it
+with:
 
 ```sh
 sudo tail -f /var/log/wordkeep/video-import.log

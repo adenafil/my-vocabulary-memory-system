@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import { FakeObjectStorage } from "../helpers/fake-object-storage";
 import * as schema from "../../src/db/schema";
 import { DrizzleEncounterRepository } from "../../src/modules/encounters/encounter.repository";
@@ -52,7 +51,7 @@ integrationTest("builds review candidates from the latest encounter and review s
   } as const;
 
   try {
-    await migrate(db, { migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)) });
+    await runMigrations(db);
     await db.insert(schema.captures).values([
       { id: ids.recentCapture, kind: "image", objectKey: `review-candidate/${ids.recentCapture}.webp`, contentHash: `review-candidate-${ids.recentCapture}` },
       { id: ids.availableCapture, kind: "image", objectKey: `review-candidate/${ids.availableCapture}.webp`, contentHash: `review-candidate-${ids.availableCapture}` },
@@ -127,7 +126,7 @@ integrationTest("breaks recognition ties by encounter id when timestamps match",
   } as const;
 
   try {
-    await migrate(db, { migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)) });
+    await runMigrations(db);
     await db.insert(schema.captures).values([
       { id: ids.capture, kind: "image", objectKey: `review-candidate/${ids.capture}.webp`, contentHash: `review-candidate-tie-${ids.capture}` },
     ]);
@@ -181,7 +180,7 @@ integrationTest("scopes review candidates to one capture session", async () => {
   } as const;
 
   try {
-    await migrate(db, { migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)) });
+    await runMigrations(db);
     await db.insert(schema.captureSessions).values([
       { id: ids.session, name: "Inside Session" },
       { id: ids.otherSession, name: "Other Session" },

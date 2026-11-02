@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 import { DrizzleStatsRepository } from "../../src/modules/stats/stats.repository";
 import { StatsService } from "../../src/modules/stats/stats.service";
@@ -43,9 +42,7 @@ integrationTest("pages term stats through the database without loading the whole
   } as const;
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
 
     await db.insert(schema.captures).values([
       {

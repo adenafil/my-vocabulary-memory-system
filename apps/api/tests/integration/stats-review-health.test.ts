@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 import { DAY_MS, startOfAppDay } from "../../src/lib/app-day";
 import { DrizzleEncounterRepository } from "../../src/modules/encounters/encounter.repository";
@@ -60,9 +59,7 @@ integrationTest("aggregates the review queue, pace, spacing, and leakage", async
   } as const;
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
 
     const before = await stats.reviewHealth(60, 3, now);
     const progressBefore = await reviews.progress(60, 3, now);
@@ -153,9 +150,7 @@ integrationTest("counts same-day repeats on the WIB calendar instead of the UTC 
   } as const;
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
 
     const before = await stats.reviewHealth(60, 3, now);
 

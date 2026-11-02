@@ -21,16 +21,25 @@ import type {
   NewVideoCue,
   VideoImportRecord,
   VideoImportRepository,
+  VideoImportStatus,
 } from "./video-import.repository";
+import { YouTubeError, type YouTubeSource } from "./youtube-client";
 
 const MAX_VIDEO_WIDTH = 1_920;
 const MAX_VIDEO_HEIGHT = 1_080;
+const ACTIVE_IMPORT_STATUSES: ReadonlySet<VideoImportStatus> = new Set([
+  "queued",
+  "preparing",
+  "processing",
+]);
+const DEFAULT_CANCEL_POLL_MS = 5_000;
 
 export type VideoImportWorkerDependencies = {
   repository: VideoImportRepository;
   storage: Pick<ObjectStorage, "put" | "delete">;
   inbox: VideoSourceStore;
   deletionJobs: Pick<CaptureRepository, "createDeletionJobs">;
+  youtube?: YouTubeSource;
   probe?: typeof probeVideo;
   extractSubtitle?: typeof extractSubtitleTrack;
   extractFrame?: typeof extractFramePng;
@@ -47,6 +56,8 @@ export type VideoImportWorkerOptions = {
   importId?: string;
   /** Only process imports marked by the owner's Run now request. */
   requestedOnly?: boolean;
+  /** How often to check for a cancel while yt-dlp is downloading. */
+  cancelPollMs?: number;
   now?: () => number;
   sleep?: (milliseconds: number) => Promise<void>;
   onProgress?: (event: VideoImportProgress) => void;
@@ -135,6 +146,9 @@ export class VideoImportWorker {
       if (outcome.status === "canceled") {
         this.log(`Import ${record.id} was canceled.`);
       }
+      if (outcome.status !== "completed") {
+        await this.discardCanceledYouTubeSource(record);
+      }
       if (outcome.status === "stopped") {
         stoppedByRuntime = true;
         break;
@@ -148,24 +162,57 @@ export class VideoImportWorker {
   private async processImport(record: VideoImportRecord, deadline: number | null): Promise<ImportOutcome> {
     let prepared = record;
     if (record.totalCues === 0) {
-      if (record.subtitleSource !== "embedded") {
+      if (record.subtitleSource === "youtube") {
+        // Watch the row while yt-dlp runs so a cancel stops the download
+        // instead of letting it finish against an import nobody owns.
+        const controller = new AbortController();
+        const stopWatching = this.watchForCancel(record.id, controller);
+        try {
+          const youtube = this.requireYouTube();
+          const downloaded = await youtube.prepare(record, { signal: controller.signal });
+          // A cancel can still land between the download finishing and this
+          // write. Do not stamp the download onto a canceled row or build cues
+          // for an import nobody owns; the caller removes the work folder.
+          const recorded = await this.dependencies.repository.markDownloaded(record.id, {
+            filename: downloaded.filename,
+            sizeBytes: downloaded.sizeBytes,
+          });
+          if (!recorded) return { status: "canceled", processed: 0, failed: 0 };
+          const result = await this.dependencies.repository.prepare(record.id, downloaded.cues);
+          if (result.status === "inactive") return { status: "canceled", processed: 0, failed: 0 };
+          this.log(`Prepared ${result.totalCues} cues from YouTube captions.`);
+        } catch (error) {
+          if (error instanceof YouTubeError && error.code === "YOUTUBE_CANCELED") {
+            return { status: "canceled", processed: 0, failed: 0 };
+          }
+          const message = describeError(error);
+          await this.dependencies.repository.markFailed(record.id, message);
+          return { status: "failed", processed: 0, failed: 0, message };
+        } finally {
+          stopWatching();
+        }
+        const refreshed = await this.dependencies.repository.findById(record.id);
+        if (!refreshed) return { status: "failed", processed: 0, failed: 0, message: "Import disappeared." };
+        prepared = refreshed;
+      } else if (record.subtitleSource !== "embedded") {
         const message = "VIDEO_IMPORT_NO_CUES: The import has no subtitle cues.";
         await this.dependencies.repository.markFailed(record.id, message);
         return { status: "failed", processed: 0, failed: 0, message };
+      } else {
+        try {
+          const cues = await this.buildCues(record);
+          const result = await this.dependencies.repository.prepare(record.id, cues);
+          if (result.status === "inactive") return { status: "canceled", processed: 0, failed: 0 };
+          this.log(`Prepared ${result.totalCues} cues.`);
+        } catch (error) {
+          const message = describeError(error);
+          await this.dependencies.repository.markFailed(record.id, message);
+          return { status: "failed", processed: 0, failed: 0, message };
+        }
+        const refreshed = await this.dependencies.repository.findById(record.id);
+        if (!refreshed) return { status: "failed", processed: 0, failed: 0, message: "Import disappeared." };
+        prepared = refreshed;
       }
-      try {
-        const cues = await this.buildCues(record);
-        const result = await this.dependencies.repository.prepare(record.id, cues);
-        if (result.status === "inactive") return { status: "canceled", processed: 0, failed: 0 };
-        this.log(`Prepared ${result.totalCues} cues.`);
-      } catch (error) {
-        const message = describeError(error);
-        await this.dependencies.repository.markFailed(record.id, message);
-        return { status: "failed", processed: 0, failed: 0, message };
-      }
-      const refreshed = await this.dependencies.repository.findById(record.id);
-      if (!refreshed) return { status: "failed", processed: 0, failed: 0, message: "Import disappeared." };
-      prepared = refreshed;
     }
 
     let processed = 0;
@@ -243,7 +290,9 @@ export class VideoImportWorker {
     record: VideoImportRecord,
     cue: { id: string; position: number; startMs: number; endMs: number; text: string },
   ): Promise<{ objectKey: string; byteSize: number; width: number; height: number }> {
-    const source = await this.dependencies.inbox.resolve(record.sourceFilename);
+    const source = record.sourceKind === "youtube_url"
+      ? await this.requireYouTube().resolveVideo(record)
+      : await this.dependencies.inbox.resolve(record.sourceFilename);
     const sampleMs = sampleTimeMs(cue.startMs, cue.endMs);
     let frame: Awaited<ReturnType<typeof renderVideoFrame>>;
     try {
@@ -333,11 +382,76 @@ export class VideoImportWorker {
   private async cleanupSourceIfDone(record: VideoImportRecord): Promise<void> {
     if (record.failedCues > 0 || this.options.keepSource) return;
     try {
-      await this.dependencies.inbox.delete(record.sourceFilename);
+      if (record.sourceKind === "youtube_url") {
+        await this.requireYouTube().delete(record.id);
+      } else {
+        await this.dependencies.inbox.delete(record.sourceFilename);
+      }
       await this.dependencies.repository.markSourceDeleted(record.id);
     } catch (error) {
       this.log(`Could not delete ${record.sourceFilename}: ${describeError(error)}`);
     }
+  }
+
+  /**
+   * A cancel can land while yt-dlp is still preparing the import. The API
+   * deletes the work folder and marks the source deleted, but the download
+   * running in this worker can recreate the folder afterwards. Stale-source
+   * cleanup skips rows that are already marked deleted, so remove the folder
+   * here or it outlives the import.
+   */
+  private async discardCanceledYouTubeSource(record: VideoImportRecord): Promise<void> {
+    if (record.sourceKind !== "youtube_url") return;
+    try {
+      const current = await this.dependencies.repository.findById(record.id);
+      if (current && current.status !== "canceled") return;
+      await this.requireYouTube().delete(record.id);
+      await this.dependencies.repository.markSourceDeleted(record.id);
+    } catch (error) {
+      this.log(`Could not delete YouTube work folder for ${record.id}: ${describeError(error)}`);
+    }
+  }
+
+  /**
+   * Polls the import while a download runs and aborts when the row is gone or
+   * no longer active. The API cannot reach into this process to stop yt-dlp,
+   * so the worker has to notice the cancel itself.
+   */
+  private watchForCancel(importId: string, controller: AbortController): () => void {
+    const intervalMs = Math.max(250, this.options.cancelPollMs ?? DEFAULT_CANCEL_POLL_MS);
+    let stopped = false;
+    let checking = false;
+    const timer = setInterval(() => {
+      if (checking) return;
+      checking = true;
+      void this.dependencies.repository
+        .findById(importId)
+        .then((current) => {
+          if (stopped) return;
+          if (!current || !ACTIVE_IMPORT_STATUSES.has(current.status)) controller.abort();
+        })
+        .catch(() => {
+          // A failed poll must not abort a healthy download; the next tick retries.
+        })
+        .finally(() => {
+          checking = false;
+        });
+    }, intervalMs);
+
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }
+
+  private requireYouTube(): YouTubeSource {
+    if (!this.dependencies.youtube) {
+      throw new YouTubeError(
+        "YOUTUBE_NOT_CONFIGURED",
+        "YouTube imports are not configured on this worker.",
+      );
+    }
+    return this.dependencies.youtube;
   }
 
   private async deleteObjectQuietly(objectKey: string): Promise<void> {
@@ -365,6 +479,7 @@ function frameFilename(sourceFilename: string, position: number): string {
 
 function describeError(error: unknown): string {
   if (error instanceof VideoInboxError) return `${error.code}: ${error.message}`;
+  if (error instanceof YouTubeError) return `${error.code}: ${error.message}`;
   if (error instanceof Error) return error.message.slice(0, 4_000);
   return String(error).slice(0, 4_000);
 }

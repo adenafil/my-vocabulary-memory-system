@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 
 const testDatabaseUrl = Bun.env.TEST_DATABASE_URL;
@@ -32,9 +31,7 @@ integrationTest("video cue links to one image capture and survives capture delet
   const sourceFilename = uniqueFilename("la-boum");
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     await db.insert(schema.captureSessions).values({ id: sessionId, name: "Video session" });
     await db.insert(schema.captureUploadBatches).values({
       id: batchId,
@@ -159,9 +156,7 @@ integrationTest("one active import per source file and session deletion detaches
   const sourceFilename = uniqueFilename("active-import");
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     await db.insert(schema.captureSessions).values({ id: sessionId });
     await db.insert(schema.captureUploadBatches).values({
       id: batchId,
@@ -265,15 +260,13 @@ integrationTest("video import and cue checks reject invalid rows", async () => {
   const sourceFilename = uniqueFilename("constraints");
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     await expect(
       (async () => {
         await db.insert(schema.videoImports).values({
           id: crypto.randomUUID(),
           sourceFilename,
-          sourceSizeBytes: 0,
+          sourceSizeBytes: -1,
           subtitleSource: "embedded",
         });
       })(),
@@ -323,3 +316,104 @@ integrationTest("video import and cue checks reject invalid rows", async () => {
     await client.close();
   }
 });
+
+integrationTest("YouTube imports require provenance and allow one active import per video", async () => {
+  const client = new SQL({ url: requireTestDatabase(), max: 1 });
+  const db = drizzle({ client, schema });
+  const firstImportId = crypto.randomUUID();
+  const secondImportId = crypto.randomUUID();
+  const videoId = crypto.randomUUID().replace(/-/g, "").slice(0, 11);
+  const sourceFilename = `${videoId}.mp4`;
+
+  try {
+    await runMigrations(db);
+    await expect(
+      (async () => {
+        await db.insert(schema.videoImports).values({
+          id: crypto.randomUUID(),
+          sourceKind: "youtube_url",
+          sourceFilename,
+          subtitleSource: "youtube",
+          subtitleOrigin: "auto",
+        });
+      })(),
+    ).rejects.toBeTruthy();
+
+    await expect(
+      (async () => {
+        await db.insert(schema.videoImports).values({
+          id: crypto.randomUUID(),
+          sourceKind: "youtube_url",
+          sourceFilename,
+          sourceUrl: `https://www.youtube.com/watch?v=${videoId}`,
+          sourceVideoId: videoId,
+          sourceDurationMs: 0,
+          subtitleSource: "youtube",
+          subtitleOrigin: "auto",
+        });
+      })(),
+    ).rejects.toBeTruthy();
+
+    // source_size_bytes defaults to 0 until the worker downloads the video.
+    await db.insert(schema.videoImports).values({
+      id: firstImportId,
+      sourceKind: "youtube_url",
+      sourceFilename,
+      sourceUrl: `https://www.youtube.com/watch?v=${videoId}`,
+      sourceVideoId: videoId,
+      sourceChannel: "A channel",
+      sourceDurationMs: 60_000,
+      subtitleSource: "youtube",
+      subtitleLanguage: "en",
+      subtitleOrigin: "auto",
+      subtitleTranslated: false,
+      status: "queued",
+    });
+    const [created] = await db
+      .select()
+      .from(schema.videoImports)
+      .where(eq(schema.videoImports.id, firstImportId));
+    expect(created).toMatchObject({
+      sourceKind: "youtube_url",
+      sourceSizeBytes: 0,
+      subtitleOrigin: "auto",
+      subtitleTranslated: false,
+    });
+
+    await expect(
+      (async () => {
+        await db.insert(schema.videoImports).values({
+          id: secondImportId,
+          sourceKind: "youtube_url",
+          sourceFilename,
+          sourceUrl: `https://www.youtube.com/watch?v=${videoId}`,
+          sourceVideoId: videoId,
+          subtitleSource: "youtube",
+          subtitleOrigin: "auto",
+          status: "processing",
+        });
+      })(),
+    ).rejects.toBeTruthy();
+
+    // Once the first import stops, the same video can be imported again.
+    await db
+      .update(schema.videoImports)
+      .set({ status: "completed", completedAt: new Date() })
+      .where(eq(schema.videoImports.id, firstImportId));
+    await db.insert(schema.videoImports).values({
+      id: secondImportId,
+      sourceKind: "youtube_url",
+      sourceFilename,
+      sourceUrl: `https://www.youtube.com/watch?v=${videoId}`,
+      sourceVideoId: videoId,
+      subtitleSource: "youtube",
+      subtitleOrigin: "auto",
+      status: "queued",
+    });
+  } finally {
+    await db
+      .delete(schema.videoImports)
+      .where(inArray(schema.videoImports.id, [firstImportId, secondImportId]));
+    await client.close();
+  }
+}, 30_000);

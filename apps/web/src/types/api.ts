@@ -13,7 +13,7 @@ export type Term = {
 };
 
 export type CaptureKind = "image" | "text";
-export type CaptureContextSource = "manual" | "ocr" | "subtitle";
+export type CaptureContextSource = "manual" | "ocr" | "subtitle" | "subtitle_auto";
 export type CaptureOcrStatus =
   | "pending"
   | "applied"
@@ -523,17 +523,59 @@ export type VideoProbe = {
   subtitleTracks: VideoSubtitleTrack[];
 };
 
+export type YouTubeCaptionOrigin = "manual" | "auto";
+
+export type YouTubeCaptionTrack = {
+  language: string;
+  name: string | null;
+  origin: YouTubeCaptionOrigin;
+  formats: string[];
+};
+
+export type YouTubeCookieStatus = {
+  configured: boolean;
+  writable: boolean;
+  updatedAt: string | null;
+  sizeBytes: number | null;
+};
+
+export type YouTubeInspection = {
+  video: {
+    videoId: string;
+    url: string;
+    title: string;
+    channel: string | null;
+    durationMs: number;
+    publishedAt: string | null;
+    isLive: boolean;
+  };
+  tracks: YouTubeCaptionTrack[];
+  selectedTrack: YouTubeCaptionTrack;
+  cueCount: number;
+  sampleCues: Array<{ position: number; startMs: number; endMs: number; text: string }>;
+  soundCueCount: number;
+  duplicateCueCount: number;
+};
+
 export type VideoImport = {
   id: string;
   captureSessionId: string | null;
   uploadBatchId: string | null;
+  sourceKind: "server_inbox" | "device_remote" | "youtube_url";
   sourceFilename: string;
   sourceSizeBytes: number;
   sourceTitle: string | null;
-  subtitleSource: "embedded" | "upload";
+  sourceUrl: string | null;
+  sourceVideoId: string | null;
+  sourceChannel: string | null;
+  sourceDurationMs: number | null;
+  downloadedAt: string | null;
+  subtitleSource: "embedded" | "upload" | "youtube";
   subtitleTrackIndex: number | null;
   subtitleLanguage: string | null;
   subtitleFilename: string | null;
+  subtitleOrigin: "manual" | "auto" | null;
+  subtitleTranslated: boolean;
   status: VideoImportStatus;
   totalCues: number;
   processedCues: number;

@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 import { DrizzleCaptureRepository } from "../../src/modules/captures/capture.repository";
 
@@ -26,9 +25,7 @@ integrationTest("enforces text and image capture invariants at the database leve
   } as const;
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
 
     const created = await repository.create({
       id: ids.text,

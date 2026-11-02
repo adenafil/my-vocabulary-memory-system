@@ -27,3 +27,22 @@ export const createVideoImportFormSchema = z.strictObject({
 export const cancelVideoImportSchema = z.strictObject({
   removeFrames: z.boolean().optional(),
 });
+
+export const youtubeUrlSchema = z.string().trim().min(1).max(2_000);
+
+const youtubeCaptionPreference = {
+  language: z.string().trim().min(1).max(50).optional(),
+  origin: z.enum(["manual", "auto"]).optional(),
+};
+
+export const inspectYouTubeQuerySchema = z.strictObject({
+  url: youtubeUrlSchema,
+  ...youtubeCaptionPreference,
+});
+
+export const createYouTubeImportSchema = z.strictObject({
+  url: youtubeUrlSchema,
+  ...youtubeCaptionPreference,
+  captureSessionId: z.uuid().optional(),
+  createSession: z.boolean().optional(),
+});

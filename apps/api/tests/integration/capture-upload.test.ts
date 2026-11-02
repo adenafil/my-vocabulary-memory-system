@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 import { SharpImageProcessor } from "../../src/infrastructure/image/sharp-image-processor";
 import { S3ObjectStorage } from "../../src/infrastructure/storage/s3-object-storage";
@@ -52,9 +51,7 @@ integrationTest("processes the screenshot fixture through test PostgreSQL and pr
   let objectKey: string | undefined;
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     const file = Bun.file("tests/fixtures/contoh.jpeg");
     const capture = await service.upload({
       bytes: new Uint8Array(await file.arrayBuffer()),

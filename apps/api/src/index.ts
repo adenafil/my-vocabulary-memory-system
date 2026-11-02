@@ -35,6 +35,8 @@ import { SubtitleImportService } from "./modules/subtitle-imports/subtitle-impor
 import { VideoInbox } from "./modules/video-imports/video-file-inbox";
 import { DrizzleVideoImportRepository } from "./modules/video-imports/video-import.repository";
 import { VideoImportService } from "./modules/video-imports/video-import.service";
+import { YouTubeClient } from "./modules/video-imports/youtube-client";
+import { YouTubeCookieStore } from "./modules/video-imports/youtube-cookie-store";
 
 const config = getConfig();
 const database = createDatabase(config);
@@ -68,12 +70,29 @@ const subtitleImportService = new SubtitleImportService(
   new DrizzleSubtitleImportRepository(database.db),
   captureSessionRepository,
 );
+const youtubeCookies = new YouTubeCookieStore(config.YOUTUBE_COOKIES_PATH);
 const videoImportService = new VideoImportService({
   repository: new DrizzleVideoImportRepository(database.db),
   sessions: captureSessionRepository,
   inbox: new VideoInbox(config.VIDEO_INBOX_DIR, config.VIDEO_MAX_BYTES),
   captures: captureService,
   storage: objectStorage,
+  youtubeCookies,
+  youtube: new YouTubeClient({
+    ytdlpPath: config.YTDLP_PATH,
+    cookiesPath: config.YOUTUBE_COOKIES_PATH,
+    workDir: config.YOUTUBE_WORK_DIR,
+    tempDir: config.YOUTUBE_TEMP_DIR,
+    // The API service runs with ProtectSystem=strict, so its yt-dlp cache and
+    // Deno directory must live inside the writable per-inspection temp folder.
+    // Only the cron worker uses the persistent YOUTUBE_DENO_DIR/CACHE_DIR.
+    denoDir: null,
+    cacheDir: null,
+    maxHeight: config.YOUTUBE_MAX_HEIGHT,
+    maxDurationMs: config.YOUTUBE_MAX_DURATION_MINUTES * 60_000,
+    maxBytes: config.YOUTUBE_MAX_BYTES,
+    jsRuntime: config.YOUTUBE_JS_RUNTIME || null,
+  }),
 });
 const ocrService = new OcrService({ repository: captureRepository, storage: objectStorage });
 const searchService = new SearchService(new DrizzleSearchRepository(database.db));

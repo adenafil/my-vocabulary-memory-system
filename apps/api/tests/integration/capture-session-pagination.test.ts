@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 import { decodeSessionListCursor, encodeSessionListCursor, type SessionListCursor } from "../../src/modules/capture-sessions/capture-session-cursor";
 import { DrizzleCaptureSessionRepository } from "../../src/modules/capture-sessions/capture-session.repository";
@@ -57,9 +56,7 @@ integrationTest("paginates sessions without duplicates or skips across milliseco
   ];
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     await db.insert(schema.captureSessions).values(ids.map((id, index) => ({ id, name: `Pagination session ${index}` })));
     for (const [index, id] of ids.entries()) {
       await db.execute(sql`UPDATE "capture_sessions" SET "updated_at" = ${timestamps[index]!}::timestamptz WHERE "id" = ${id}`);
@@ -158,9 +155,7 @@ integrationTest("searches sessions by relevance and keeps LIKE wildcards literal
   const captureId = crypto.randomUUID();
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     await db.insert(schema.captureSessions).values([
       { id: ids.exact, name: `Shameless ${marker}` },
       { id: ids.prefix, name: `Shameless ${marker} · S01E02` },

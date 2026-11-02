@@ -29,8 +29,17 @@ import type {
   VideoImportRepository,
   VideoImportStatus,
   VideoImportView,
+  VideoSubtitleOrigin,
   VideoSubtitleSource,
 } from "./video-import.repository";
+import { YouTubeError, type YouTubeInspection, type YouTubeSource } from "./youtube-client";
+import { pickEnglishCaptionTrack } from "./youtube-captions";
+import {
+  YouTubeCookieError,
+  type YouTubeCookieStatus,
+  type YouTubeCookieStore,
+} from "./youtube-cookie-store";
+import { YouTubeUrlError } from "./youtube-url";
 
 const ACTIVE_STATUSES: ReadonlySet<VideoImportStatus> = new Set(["queued", "preparing", "processing"]);
 const MAX_VIDEO_WIDTH = 1_920;
@@ -59,6 +68,18 @@ export type CreateVideoImportInput = {
     bytes: Uint8Array;
     originalFilename: string | null;
   } | null;
+};
+
+export type InspectYouTubeInput = {
+  url: string;
+  language?: string | null;
+  origin?: VideoSubtitleOrigin | null;
+};
+
+export type CreateYouTubeImportInput = InspectYouTubeInput & {
+  userId?: string | null;
+  captureSessionId?: string | null;
+  createSession?: boolean;
 };
 
 export type CreateRemoteVideoImportInput = {
@@ -112,12 +133,14 @@ export type CancelVideoImportInput = {
 
 type VideoImportServiceDependencies = {
   repository: VideoImportRepository;
-  sessions: Pick<CaptureSessionRepository, "findById">;
+  sessions: Pick<CaptureSessionRepository, "findById"> & Partial<Pick<CaptureSessionRepository, "create" | "delete">>;
   inbox: VideoInbox | VideoSourceStore;
   captures: Pick<CaptureService, "deleteMany">;
   storage?: Pick<ObjectStorage, "put" | "delete">;
   probe?: typeof probeVideo;
   renderFrame?: typeof renderVideoFrame;
+  youtube?: YouTubeSource;
+  youtubeCookies?: YouTubeCookieStore;
 };
 
 export class VideoImportService {
@@ -251,6 +274,156 @@ export class VideoImportService {
     return this.dependencies.repository.listRecent(input);
   }
 
+  async inspectYouTube(input: InspectYouTubeInput): Promise<YouTubeInspection> {
+    const youtube = this.requireYouTube();
+    try {
+      return await youtube.inspect(input.url, {
+        language: input.language ?? null,
+        origin: input.origin ?? null,
+      });
+    } catch (error) {
+      throw mapYouTubeError(error);
+    }
+  }
+
+  async youtubeCookieStatus(): Promise<YouTubeCookieStatus> {
+    const store = this.requireYouTubeCookies();
+    try {
+      return await store.status();
+    } catch (error) {
+      throw mapYouTubeCookieError(error);
+    }
+  }
+
+  /**
+   * Replaces the shared yt-dlp cookie jar. The API keeps only status metadata;
+   * cookie values are never sent back to the browser or written to a log.
+   */
+  async uploadYouTubeCookies(bytes: Uint8Array): Promise<YouTubeCookieStatus> {
+    const store = this.requireYouTubeCookies();
+    try {
+      return await store.save(bytes);
+    } catch (error) {
+      throw mapYouTubeCookieError(error);
+    }
+  }
+
+  async clearYouTubeCookies(): Promise<YouTubeCookieStatus> {
+    const store = this.requireYouTubeCookies();
+    try {
+      return await store.clear();
+    } catch (error) {
+      throw mapYouTubeCookieError(error);
+    }
+  }
+
+  /**
+   * Queues a YouTube import. It deliberately does not download the film here:
+   * the scheduled worker owns that long-running work and deletes it afterwards.
+   */
+  async createYouTube(input: CreateYouTubeImportInput): Promise<VideoImportView> {
+    const youtube = this.requireYouTube();
+    let lookup;
+    try {
+      lookup = await youtube.lookup(input.url);
+    } catch (error) {
+      throw mapYouTubeError(error);
+    }
+
+    const track = pickEnglishCaptionTrack(lookup.tracks, {
+      language: input.language ?? null,
+      origin: input.origin ?? null,
+    });
+    if (!track) {
+      throw new AppError(
+        "YOUTUBE_SUBTITLES_UNAVAILABLE",
+        input.origin === "auto"
+          ? "This video has no original English auto-generated captions."
+          : "This video has no English captions.",
+        400,
+      );
+    }
+
+    const requestedSessionId = input.captureSessionId?.trim() || null;
+    if (requestedSessionId && !(await this.dependencies.sessions.findById(requestedSessionId))) {
+      throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);
+    }
+
+    const active = await this.dependencies.repository.listActive();
+    if (active.some((record) =>
+      record.sourceKind === "youtube_url" && record.sourceVideoId === lookup.video.videoId
+    )) {
+      throw new AppError(
+        "VIDEO_IMPORT_ACTIVE",
+        "This YouTube video already has an import in progress.",
+        409,
+      );
+    }
+
+    let captureSessionId = requestedSessionId;
+    let createdSessionId: string | null = null;
+    if (!captureSessionId && input.createSession) {
+      const create = this.dependencies.sessions.create;
+      if (!create) {
+        throw new AppError(
+          "CAPTURE_SESSION_UNAVAILABLE",
+          "Session creation is not available on this server.",
+          503,
+        );
+      }
+      const session = await create.call(this.dependencies.sessions, {
+        id: crypto.randomUUID(),
+        name: lookup.video.title,
+        sourceType: "YouTube",
+        sourceTitle: lookup.video.title,
+        sourceDetail: lookup.video.channel,
+        sourceUrl: lookup.video.url,
+        encounteredAt: lookup.video.publishedAt ? new Date(lookup.video.publishedAt) : null,
+      });
+      createdSessionId = session.id;
+      captureSessionId = session.id;
+    }
+
+    const importId = crypto.randomUUID();
+    try {
+      await this.dependencies.repository.create({
+        id: importId,
+        captureSessionId,
+        userId: input.userId ?? null,
+        sourceKind: "youtube_url",
+        sourceFilename: `${lookup.video.videoId}.mp4`,
+        sourceSizeBytes: 0,
+        sourceTitle: lookup.video.title,
+        sourceUrl: lookup.video.url,
+        sourceVideoId: lookup.video.videoId,
+        sourceChannel: lookup.video.channel,
+        sourceDurationMs: lookup.video.durationMs,
+        subtitleSource: "youtube",
+        subtitleTrackIndex: null,
+        subtitleLanguage: track.language,
+        subtitleFilename: null,
+        subtitleOrigin: track.origin,
+        subtitleTranslated: false,
+        offsetMs: 0,
+        burnSubtitle: true,
+      });
+    } catch (error) {
+      if (createdSessionId) await this.discardCreatedSession(createdSessionId, importId);
+      if (isUniqueViolationOn(error, "video_imports_active_youtube_unique")) {
+        throw new AppError(
+          "VIDEO_IMPORT_ACTIVE",
+          "This YouTube video already has an import in progress.",
+          409,
+        );
+      }
+      throw error;
+    }
+
+    const created = await this.dependencies.repository.findById(importId);
+    if (!created) throw new Error("Video import could not be read after creation.");
+    return created;
+  }
+
   async get(id: string): Promise<VideoImportView> {
     const record = await this.dependencies.repository.findById(id);
     if (!record) throw new AppError("VIDEO_IMPORT_NOT_FOUND", "Video import was not found.", 404);
@@ -265,6 +438,9 @@ export class VideoImportService {
 
     const canceled = await this.dependencies.repository.cancel(id);
     if (!canceled) throw new AppError("VIDEO_IMPORT_NOT_FOUND", "Video import was not found.", 404);
+    if (canceled.sourceKind === "youtube_url") {
+      await this.deleteYouTubeSource(id);
+    }
     if (input.removeFrames) {
       // Cancel first so the worker cannot add another frame while the delete
       // runs. Any frame committed before the cancel is still picked up here.
@@ -279,6 +455,17 @@ export class VideoImportService {
     if (record.status !== "completed" && record.status !== "failed") {
       throw new AppError("VIDEO_IMPORT_ACTIVE", "This video import is still running.", 409);
     }
+
+    // YouTube can fail before a single cue exists (captions, download, probe),
+    // so its retry does not require failed cues or a source on disk.
+    if (record.sourceKind === "youtube_url") {
+      const retried = await this.dependencies.repository.retryYouTube(id);
+      if (!retried) {
+        throw new AppError("VIDEO_IMPORT_NOT_RETRYABLE", "This video import cannot be retried.", 409);
+      }
+      return retried;
+    }
+
     if (record.failedCues === 0) {
       throw new AppError("VIDEO_IMPORT_NO_FAILED_CUES", "There are no failed cues to retry.", 409);
     }
@@ -644,6 +831,57 @@ export class VideoImportService {
     return record;
   }
 
+  private requireYouTube(): YouTubeSource {
+    if (!this.dependencies.youtube) {
+      throw new AppError(
+        "YOUTUBE_NOT_CONFIGURED",
+        "YouTube imports are not configured on this server.",
+        503,
+      );
+    }
+    return this.dependencies.youtube;
+  }
+
+  private requireYouTubeCookies(): YouTubeCookieStore {
+    if (!this.dependencies.youtubeCookies) {
+      throw new AppError(
+        "YOUTUBE_COOKIES_NOT_CONFIGURED",
+        "YouTube cookies are not configured on this server.",
+        503,
+      );
+    }
+    return this.dependencies.youtubeCookies;
+  }
+
+  private async deleteYouTubeSource(id: string): Promise<void> {
+    const youtube = this.dependencies.youtube;
+    if (!youtube) return;
+    try {
+      await youtube.delete(id);
+      await this.dependencies.repository.markSourceDeleted(id);
+    } catch {
+      // The cancel succeeded; a leftover work folder is removed by the
+      // scheduled source cleanup after it ages out.
+    }
+  }
+
+  /**
+   * The Session is inserted before the import row so the import can reference
+   * it. If the insert loses the active-YouTube race or otherwise fails, remove
+   * the empty Session instead of leaving it behind. The import write is
+   * transactional, so a failed insert leaves no row; if a row is still there,
+   * the commit succeeded and its Session must stay. Cleanup is best effort:
+   * the original failure is what the caller needs to see.
+   */
+  private async discardCreatedSession(sessionId: string, importId: string): Promise<void> {
+    try {
+      if (await this.dependencies.repository.findById(importId)) return;
+      await this.dependencies.sessions.delete?.(sessionId, "detach");
+    } catch {
+      // A stray empty Session is less important than the original error.
+    }
+  }
+
   private requireStorage(): Pick<ObjectStorage, "put" | "delete"> {
     if (!this.dependencies.storage) {
       throw new AppError(
@@ -674,8 +912,9 @@ export class VideoImportService {
     }
 
     // A processing import is already owned by a worker, so the request is a
-    // no-op. A queued one needs its source before the on-demand cron can start.
-    if (record.status !== "processing") {
+    // no-op. A queued one needs its source before the on-demand cron can
+    // start, except for YouTube, where the worker downloads it itself.
+    if (record.status !== "processing" && record.sourceKind !== "youtube_url") {
       try {
         await this.dependencies.inbox.resolve(record.sourceFilename);
       } catch (error) {
@@ -807,5 +1046,68 @@ function isUniqueViolationOn(error: unknown, constraint: string): boolean {
 
 function isActiveSourceConflict(error: unknown): boolean {
   return isUniqueViolationOn(error, "video_imports_active_source_unique")
-    || isUniqueViolationOn(error, "video_imports_active_remote_unique");
+    || isUniqueViolationOn(error, "video_imports_active_remote_unique")
+    || isUniqueViolationOn(error, "video_imports_active_youtube_unique");
+}
+
+const YOUTUBE_ERROR_STATUS: Record<string, 400 | 401 | 403 | 404 | 409 | 413 | 429 | 500 | 503> = {
+  YOUTUBE_NOT_CONFIGURED: 503,
+  YOUTUBE_URL_INVALID: 400,
+  YOUTUBE_PLAYLIST_UNSUPPORTED: 400,
+  YOUTUBE_LIVE_URL_UNSUPPORTED: 400,
+  YOUTUBE_LIVE_UNSUPPORTED: 400,
+  YOUTUBE_UNAVAILABLE: 404,
+  YOUTUBE_AUTH_REQUIRED: 503,
+  YOUTUBE_TOO_LONG: 400,
+  YOUTUBE_DURATION_UNKNOWN: 400,
+  YOUTUBE_SUBTITLES_UNAVAILABLE: 400,
+  YOUTUBE_CAPTION_TRACK_NOT_FOUND: 400,
+  YOUTUBE_FORMAT_UNAVAILABLE: 400,
+  YOUTUBE_DOWNLOAD_TOO_LARGE: 413,
+  YOUTUBE_DOWNLOAD_FAILED: 503,
+  YOUTUBE_PROBE_FAILED: 400,
+  YOUTUBE_TIMEOUT: 503,
+};
+
+function mapYouTubeCookieError(error: unknown): AppError {
+  if (error instanceof YouTubeCookieError) {
+    const status = error.code === "YOUTUBE_COOKIES_INVALID"
+      ? 400
+      : error.code === "YOUTUBE_COOKIES_TOO_LARGE"
+        ? 413
+        : error.code === "YOUTUBE_COOKIES_READ_ONLY"
+          ? 409
+          : error.code === "YOUTUBE_COOKIES_NOT_CONFIGURED"
+            ? 503
+            : 500;
+    return new AppError(error.code, error.message, status);
+  }
+  if (error instanceof AppError) return error;
+  return new AppError(
+    "YOUTUBE_COOKIES_IO",
+    "The YouTube cookie file could not be updated.",
+    500,
+  );
+}
+
+function mapYouTubeError(error: unknown): AppError {
+  if (error instanceof YouTubeUrlError) {
+    return new AppError(error.code, error.message, 400);
+  }
+  if (error instanceof YouTubeError) {
+    return new AppError(
+      error.code,
+      error.message,
+      YOUTUBE_ERROR_STATUS[error.code] ?? 400,
+    );
+  }
+  if (error instanceof Error && error.message.startsWith("YOUTUBE_TOO_MANY_CUES")) {
+    return new AppError("YOUTUBE_TOO_MANY_CUES", error.message.replace(/^YOUTUBE_TOO_MANY_CUES:\s*/, ""), 400);
+  }
+  if (error instanceof AppError) return error;
+  return new AppError(
+    "YOUTUBE_INSPECTION_FAILED",
+    error instanceof Error ? error.message : "The YouTube video could not be inspected.",
+    503,
+  );
 }

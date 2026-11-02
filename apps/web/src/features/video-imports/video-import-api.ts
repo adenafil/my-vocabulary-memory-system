@@ -1,5 +1,5 @@
 import { api } from "@/lib/api-client";
-import type { VideoFile, VideoImport, VideoProbe } from "@/types/api";
+import type { VideoFile, VideoImport, VideoProbe, YouTubeCookieStatus, YouTubeInspection } from "@/types/api";
 
 export function listVideoFiles() {
   return api<{ files: VideoFile[] }>("/api/v1/video-files");
@@ -8,6 +8,60 @@ export function listVideoFiles() {
 export function inspectVideo(filename: string) {
   const query = new URLSearchParams({ filename });
   return api<{ video: VideoProbe }>(`/api/v1/video-files/tracks?${query}`);
+}
+
+export type YouTubeTrackPreference = {
+  origin: "manual" | "auto";
+  language: string;
+} | null;
+
+export function inspectYouTube(url: string, preferred: YouTubeTrackPreference = null) {
+  const query = new URLSearchParams({ url });
+  if (preferred) {
+    query.set("origin", preferred.origin);
+    query.set("language", preferred.language);
+  }
+  return api<{ youtube: YouTubeInspection }>(`/api/v1/video-files/youtube?${query}`);
+}
+
+export function getYouTubeCookies() {
+  return api<{ cookies: YouTubeCookieStatus }>("/api/v1/youtube/cookies");
+}
+
+export function uploadYouTubeCookies(file: File) {
+  const body = new FormData();
+  body.set("file", file);
+  return api<{ cookies: YouTubeCookieStatus }>("/api/v1/youtube/cookies", {
+    method: "PUT",
+    body,
+  });
+}
+
+export function clearYouTubeCookies() {
+  return api<{ cookies: YouTubeCookieStatus }>("/api/v1/youtube/cookies", {
+    method: "DELETE",
+  });
+}
+
+export type CreateYouTubeImportInput = {
+  url: string;
+  captureSessionId?: string | null;
+  createSession?: boolean;
+  language?: string | null;
+  origin?: "manual" | "auto" | null;
+};
+
+export function createYouTubeImport(input: CreateYouTubeImportInput) {
+  return api<{ import: VideoImport }>("/api/v1/video-imports/youtube", {
+    method: "POST",
+    body: JSON.stringify({
+      url: input.url,
+      ...(input.captureSessionId ? { captureSessionId: input.captureSessionId } : {}),
+      ...(input.createSession ? { createSession: true } : {}),
+      ...(input.language ? { language: input.language } : {}),
+      ...(input.origin ? { origin: input.origin } : {}),
+    }),
+  });
 }
 
 export type CreateVideoImportInput = {

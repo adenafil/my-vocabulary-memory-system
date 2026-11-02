@@ -1,5 +1,6 @@
-import { Bell, BookOpenText, ChartBar, DownloadSimple, Eye, GearSix, Key, Palette, SpeakerHigh, Stack, Tray } from "@phosphor-icons/react";
+import { Bell, BookOpenText, ChartBar, DownloadSimple, Eye, GearSix, Key, Palette, SpeakerHigh, Stack, Tray, YoutubeLogo } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
+import { useSearchParams } from "react-router";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,6 +14,7 @@ import { ZoomLockSetting } from "@/features/preferences/zoom-lock-setting";
 import { useInstallPrompt } from "@/features/pwa/install-prompt";
 import { VoiceSettings } from "@/features/speech/voice-picker";
 import { AppearancePanel } from "@/features/theme/appearance-dialog";
+import { YouTubeCookieSettings } from "@/features/video-imports/youtube-cookie-settings";
 import { cn } from "@/lib/utils";
 import type { DefaultWorkspace } from "@/types/api";
 
@@ -91,7 +93,19 @@ function InstallSetting() {
 
 const settingsTabClass = "w-full min-h-14 justify-start gap-2 rounded-2xl border-ink bg-card px-3 text-left text-[13px] text-foreground data-[state=inactive]:hover:bg-secondary sm:px-4 sm:text-sm md:min-h-12";
 
+const SETTINGS_TABS = ["review", "notifications", "appearance", "general"] as const;
+type SettingsTab = (typeof SETTINGS_TABS)[number];
+
+function settingsTabFromParam(value: string | null): SettingsTab {
+  return value !== null && (SETTINGS_TABS as readonly string[]).includes(value)
+    ? value as SettingsTab
+    : "review";
+}
+
 export function SettingsPage() {
+  const [params] = useSearchParams();
+  const initialTab = settingsTabFromParam(params.get("tab"));
+
   return <main className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <header className="border-b-2 border-ink pb-8">
       <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground"><GearSix weight="bold" aria-hidden /> Settings</div>
@@ -99,7 +113,7 @@ export function SettingsPage() {
       <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Review rhythm, cards, appearance, and the tools that connect Wordkeep to your devices — all in one place.</p>
     </header>
 
-    <Tabs defaultValue="review" orientation="vertical" className="mt-8 grid gap-6 md:grid-cols-[220px_minmax(0,1fr)] md:items-start">
+    <Tabs defaultValue={initialTab} orientation="vertical" className="mt-8 grid gap-6 md:grid-cols-[220px_minmax(0,1fr)] md:items-start">
       <TabsList aria-label="Settings sections" className="grid w-full grid-cols-2 gap-2 overflow-visible rounded-none border-0 bg-transparent p-0 shadow-none md:flex md:flex-col md:gap-1.5">
         <TabsTrigger value="review" className={settingsTabClass}><Eye weight="bold" aria-hidden /> Review</TabsTrigger>
         <TabsTrigger value="notifications" className={settingsTabClass}><Bell weight="bold" aria-hidden /> Notifications</TabsTrigger>
@@ -132,6 +146,9 @@ export function SettingsPage() {
         <SettingsCard title="Termux API keys" eyebrow="General" icon={<Key weight="bold" aria-hidden className="size-3.5" />} id="api-keys-title">
           <p className="text-sm leading-relaxed text-muted-foreground">Keys let the Termux video importer upload frames without a browser session. Each key can only use the video import API.</p>
           <div className="mt-4"><ApiKeysSettings /></div>
+        </SettingsCard>
+        <SettingsCard title="YouTube cookies" eyebrow="Video imports" icon={<YoutubeLogo weight="bold" aria-hidden className="size-3.5" />} id="youtube-cookies-title">
+          <YouTubeCookieSettings />
         </SettingsCard>
       </TabsContent>
     </Tabs>

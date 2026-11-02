@@ -9,6 +9,7 @@ import {
   videoImports,
   videoImportStatusValues,
   videoSourceKindValues,
+  videoSubtitleOriginValues,
   videoSubtitleSourceValues,
 } from "../../db/schema";
 import { imagePolicy } from "../../infrastructure/image/image-policy";
@@ -18,6 +19,7 @@ type VideoImportTransaction = Parameters<Parameters<Database["transaction"]>[0]>
 export type VideoImportStatus = (typeof videoImportStatusValues)[number];
 export type VideoCueStatus = (typeof videoCueStatusValues)[number];
 export type VideoSubtitleSource = (typeof videoSubtitleSourceValues)[number];
+export type VideoSubtitleOrigin = (typeof videoSubtitleOriginValues)[number];
 export type VideoSourceKind = (typeof videoSourceKindValues)[number];
 export type VideoImportRecord = typeof videoImports.$inferSelect;
 export type VideoCueRecord = typeof videoCues.$inferSelect;
@@ -41,10 +43,16 @@ export type CreateVideoImportInput = {
   sourceFilename: string;
   sourceSizeBytes: number;
   sourceTitle: string | null;
+  sourceUrl?: string | null;
+  sourceVideoId?: string | null;
+  sourceChannel?: string | null;
+  sourceDurationMs?: number | null;
   subtitleSource: VideoSubtitleSource;
   subtitleTrackIndex: number | null;
   subtitleLanguage: string | null;
   subtitleFilename: string | null;
+  subtitleOrigin?: VideoSubtitleOrigin | null;
+  subtitleTranslated?: boolean;
   offsetMs: number;
   burnSubtitle: boolean;
   cues?: NewVideoCue[];
@@ -92,6 +100,15 @@ export interface VideoImportRepository {
   listStaleSources(olderThan: Date): Promise<VideoImportRecord[]>;
   findNextActive(input?: { requestedOnly?: boolean }): Promise<VideoImportRecord | null>;
   prepare(id: string, cues: NewVideoCue[]): Promise<{ status: "prepared"; totalCues: number } | { status: "inactive" }>;
+  /**
+   * Records the finished download on an import that is still active. Returns
+   * false when the import was canceled or deleted while yt-dlp was running, so
+   * the worker can stop before preparing cues for an import nobody owns.
+   */
+  markDownloaded(
+    id: string,
+    input: { filename: string; sizeBytes: number; downloadedAt?: Date },
+  ): Promise<boolean>;
   resetInterruptedCues(): Promise<number>;
   claimNextCue(id: string): Promise<ClaimedVideoCue | "inactive" | "done">;
   captureExists(cueId: string): Promise<boolean>;
@@ -108,6 +125,7 @@ export interface VideoImportRepository {
   cancel(id: string): Promise<VideoImportView | null>;
   requestRun(id: string): Promise<VideoImportView | null>;
   resetFailedCues(id: string, mode?: "server" | "remote"): Promise<VideoImportView | null>;
+  retryYouTube(id: string): Promise<VideoImportView | null>;
 }
 
 const ACTIVE_STATUSES: VideoImportStatus[] = ["queued", "preparing", "processing"];
@@ -124,10 +142,17 @@ const importViewSelection = {
   sourceFilename: videoImports.sourceFilename,
   sourceSizeBytes: videoImports.sourceSizeBytes,
   sourceTitle: videoImports.sourceTitle,
+  sourceUrl: videoImports.sourceUrl,
+  sourceVideoId: videoImports.sourceVideoId,
+  sourceChannel: videoImports.sourceChannel,
+  sourceDurationMs: videoImports.sourceDurationMs,
+  downloadedAt: videoImports.downloadedAt,
   subtitleSource: videoImports.subtitleSource,
   subtitleTrackIndex: videoImports.subtitleTrackIndex,
   subtitleLanguage: videoImports.subtitleLanguage,
   subtitleFilename: videoImports.subtitleFilename,
+  subtitleOrigin: videoImports.subtitleOrigin,
+  subtitleTranslated: videoImports.subtitleTranslated,
   status: videoImports.status,
   totalCues: videoImports.totalCues,
   processedCues: videoImports.processedCues,
@@ -173,10 +198,16 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
         sourceFilename: input.sourceFilename,
         sourceSizeBytes: input.sourceSizeBytes,
         sourceTitle: input.sourceTitle,
+        sourceUrl: input.sourceUrl ?? null,
+        sourceVideoId: input.sourceVideoId ?? null,
+        sourceChannel: input.sourceChannel ?? null,
+        sourceDurationMs: input.sourceDurationMs ?? null,
         subtitleSource: input.subtitleSource,
         subtitleTrackIndex: input.subtitleTrackIndex,
         subtitleLanguage: input.subtitleLanguage,
         subtitleFilename: input.subtitleFilename,
+        subtitleOrigin: input.subtitleOrigin ?? null,
+        subtitleTranslated: input.subtitleTranslated ?? false,
         offsetMs: input.offsetMs,
         burnSubtitle: input.burnSubtitle,
         totalCues: cues.length,
@@ -256,19 +287,32 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
 
   async listStaleSources(olderThan: Date): Promise<VideoImportRecord[]> {
     const active = await this.listActive();
-    const activeNames = new Set(active.map((record) => record.sourceFilename));
+    const activeNames = new Set(
+      active
+        .filter((record) => record.sourceKind === "server_inbox")
+        .map((record) => record.sourceFilename),
+    );
     const rows = await this.db
       .select()
       .from(videoImports)
       .where(and(
         inArray(videoImports.status, ["completed", "failed", "canceled"]),
-        eq(videoImports.sourceKind, "server_inbox"),
-        gte(videoImports.failedCues, 1),
+        or(
+          and(
+            eq(videoImports.sourceKind, "server_inbox"),
+            gte(videoImports.failedCues, 1),
+          ),
+          // YouTube sources live in a per-import folder and must never linger
+          // after an import is finished, even when it failed before any cue ran.
+          eq(videoImports.sourceKind, "youtube_url"),
+        ),
         isNull(videoImports.sourceDeletedAt),
         lt(videoImports.updatedAt, olderThan),
       ))
       .orderBy(asc(videoImports.updatedAt));
-    return rows.filter((record) => !activeNames.has(record.sourceFilename));
+    return rows.filter((record) =>
+      record.sourceKind !== "server_inbox" || !activeNames.has(record.sourceFilename)
+    );
   }
 
   async findNextActive(input?: { requestedOnly?: boolean }): Promise<VideoImportRecord | null> {
@@ -277,7 +321,7 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
       .from(videoImports)
       .where(and(
         inArray(videoImports.status, ACTIVE_STATUSES),
-        eq(videoImports.sourceKind, "server_inbox"),
+        inArray(videoImports.sourceKind, ["server_inbox", "youtube_url"]),
         input?.requestedOnly ? isNotNull(videoImports.runRequestedAt) : undefined,
       ))
       // Requested imports jump the queue for the nightly worker too, but keep
@@ -332,13 +376,31 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
     });
   }
 
+  async markDownloaded(
+    id: string,
+    input: { filename: string; sizeBytes: number; downloadedAt?: Date },
+  ): Promise<boolean> {
+    const now = input.downloadedAt ?? new Date();
+    const updated = await this.db
+      .update(videoImports)
+      .set({
+        sourceFilename: input.filename,
+        sourceSizeBytes: input.sizeBytes,
+        downloadedAt: now,
+        updatedAt: now,
+      })
+      .where(and(eq(videoImports.id, id), inArray(videoImports.status, ACTIVE_STATUSES)))
+      .returning({ id: videoImports.id });
+    return updated.length > 0;
+  }
+
   async resetInterruptedCues(): Promise<number> {
     const activeImportIds = this.db
       .select({ id: videoImports.id })
       .from(videoImports)
       .where(and(
         inArray(videoImports.status, ACTIVE_STATUSES),
-        eq(videoImports.sourceKind, "server_inbox"),
+        inArray(videoImports.sourceKind, ["server_inbox", "youtube_url"]),
       ));
     const reset = await this.db
       .update(videoCues)
@@ -483,6 +545,8 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
       }
       if (record.status !== "processing") return { status: "inactive" };
 
+      const sourceKind = record.sourceKind;
+      const isYouTube = sourceKind === "youtube_url";
       await tx
         .insert(captures)
         .values({
@@ -504,11 +568,13 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
           mediaVersion: imagePolicy.mediaVersion,
           contentHash: null,
           contextText: cue.text,
-          contextSource: "subtitle",
+          contextSource: isYouTube && record.subtitleOrigin === "auto" ? "subtitle_auto" : "subtitle",
           ocrStatus: "not_applicable",
           ocrText: null,
-          sourceType: "film",
+          sourceType: isYouTube ? "YouTube" : "film",
           sourceTitle: record.sourceTitle,
+          sourceDetail: isYouTube ? record.sourceChannel : null,
+          sourceUrl: isYouTube ? youtubeTimestampUrl(record, cue.startMs) : null,
         })
         .onConflictDoNothing({ target: captures.id });
 
@@ -639,8 +705,7 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
     return this.findById(id);
   }
 
-  async resetFailedCues(id: string, mode: "server" | "remote" = "server"): Promise<VideoImportView | null> {
-    await this.db.transaction(async (tx) => {
+  async resetFailedCues(id: string, mode: "server" | "remote" = "server"): Promise<VideoImportView | null> {    await this.db.transaction(async (tx) => {
       const [record] = await tx
         .select()
         .from(videoImports)
@@ -676,6 +741,60 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
           errorMessage: null,
           completedAt: null,
           runRequestedAt: mode === "remote" ? null : now,
+          updatedAt: now,
+        })
+        .where(eq(videoImports.id, id));
+    });
+    return this.findById(id);
+  }
+
+  /**
+   * A YouTube import can fail before any cue exists (download, captions, probe),
+   * so its retry cannot depend on `failed_cues > 0`. Reset whatever failed and
+   * put the import back in the queue; the worker re-downloads when needed.
+   */
+  async retryYouTube(id: string): Promise<VideoImportView | null> {
+    await this.db.transaction(async (tx) => {
+      const [record] = await tx
+        .select()
+        .from(videoImports)
+        .where(eq(videoImports.id, id))
+        .for("update")
+        .limit(1);
+      if (
+        !record
+        || record.sourceKind !== "youtube_url"
+        || (record.status !== "completed" && record.status !== "failed")
+      ) {
+        return;
+      }
+
+      const now = new Date();
+      await tx
+        .update(videoCues)
+        .set({ status: "pending", attempts: 0, errorMessage: null, updatedAt: now })
+        .where(and(eq(videoCues.videoImportId, id), eq(videoCues.status, "failed")));
+
+      const grouped = await tx
+        .select({ status: videoCues.status, total: count() })
+        .from(videoCues)
+        .where(eq(videoCues.videoImportId, id))
+        .groupBy(videoCues.status);
+      const totalFor = (status: VideoCueStatus) => grouped.find((row) => row.status === status)?.total ?? 0;
+      const failed = totalFor("failed");
+      const skipped = totalFor("skipped");
+      const completed = totalFor("completed");
+      await tx
+        .update(videoImports)
+        .set({
+          processedCues: completed + failed + skipped,
+          failedCues: failed,
+          skippedCues: skipped,
+          status: "queued",
+          errorMessage: null,
+          completedAt: null,
+          sourceDeletedAt: null,
+          runRequestedAt: now,
           updatedAt: now,
         })
         .where(eq(videoImports.id, id));
@@ -756,4 +875,10 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
  */
 function ownedBy(userId: string) {
   return or(eq(videoImports.userId, userId), isNull(videoImports.userId));
+}
+
+function youtubeTimestampUrl(record: VideoImportRecord, startMs: number): string | null {
+  if (!record.sourceVideoId) return record.sourceUrl;
+  const seconds = Math.max(0, Math.floor(startMs / 1_000));
+  return `https://www.youtube.com/watch?v=${record.sourceVideoId}&t=${seconds}s`;
 }

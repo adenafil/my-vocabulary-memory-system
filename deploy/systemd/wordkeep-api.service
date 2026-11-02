@@ -19,8 +19,11 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=/opt/wordkeep /var/log/wordkeep
-# The API only lists and probes videos; the cron worker owns writes and deletes.
-# A leading dash keeps the unit startable before the drop folder exists.
+# The API lists and probes local videos read-only; the cron worker owns downloads
+# and deletes. Canceling a YouTube import removes its old work folder, so the
+# API needs write access there too. A leading dash keeps the unit startable
+# before the sandbox paths exist.
+ReadWritePaths=-/var/lib/wordkeep/youtube-downloads
 ReadOnlyPaths=-/var/lib/wordkeep/video-inbox
 
 # Logs

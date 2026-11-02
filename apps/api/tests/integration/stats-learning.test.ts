@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 import { startOfAppDay, toAppDateString } from "../../src/lib/app-day";
 import { DrizzleStatsRepository } from "../../src/modules/stats/stats.repository";
@@ -48,7 +47,7 @@ integrationTest("aggregates the weekly recap, forecast, movement, and hours", as
   } as const;
 
   try {
-    await migrate(db, { migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)) });
+    await runMigrations(db);
 
     const before = await service.learning(now, 3);
 

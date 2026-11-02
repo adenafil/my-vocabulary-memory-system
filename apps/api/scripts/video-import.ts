@@ -5,6 +5,7 @@ import { DrizzleCaptureRepository } from "../src/modules/captures/capture.reposi
 import { VideoInbox, VideoInboxError } from "../src/modules/video-imports/video-file-inbox";
 import { DrizzleVideoImportRepository } from "../src/modules/video-imports/video-import.repository";
 import { VideoImportWorker } from "../src/modules/video-imports/video-import.worker";
+import { YouTubeClient } from "../src/modules/video-imports/youtube-client";
 import {
   extractSubtitleTrack,
   pickSubtitleTrack,
@@ -96,6 +97,18 @@ const config = getConfig();
 const database = createDatabase(config);
 const repository = new DrizzleVideoImportRepository(database.db);
 const inbox = new VideoInbox(config.VIDEO_INBOX_DIR, config.VIDEO_MAX_BYTES);
+const youtube = new YouTubeClient({
+  ytdlpPath: config.YTDLP_PATH,
+  cookiesPath: config.YOUTUBE_COOKIES_PATH,
+  workDir: config.YOUTUBE_WORK_DIR,
+  tempDir: config.YOUTUBE_TEMP_DIR,
+  denoDir: config.YOUTUBE_DENO_DIR ?? null,
+  cacheDir: config.YOUTUBE_CACHE_DIR ?? null,
+  maxHeight: config.YOUTUBE_MAX_HEIGHT,
+  maxDurationMs: config.YOUTUBE_MAX_DURATION_MINUTES * 60_000,
+  maxBytes: config.YOUTUBE_MAX_BYTES,
+  jsRuntime: config.YOUTUBE_JS_RUNTIME || null,
+});
 
 try {
   if (retryFailed) {
@@ -103,9 +116,14 @@ try {
       console.error("--retry-failed requires --id.");
       usage();
     }
-    const reset = await repository.resetFailedCues(importId);
+    const existing = await repository.findById(importId);
+    const reset = existing?.sourceKind === "youtube_url"
+      ? await repository.retryYouTube(importId)
+      : await repository.resetFailedCues(importId);
     if (!reset) {
       console.log(`Import ${importId} was not found or is still active.`);
+    } else if (reset.sourceKind === "youtube_url") {
+      console.log(`Requeued YouTube import ${importId}; ${reset.failedCues} failed cues will run again.`);
     } else {
       console.log(`Reset ${reset.failedCues} failed cues; ${reset.sourceFilename} stays in the inbox.`);
     }
@@ -117,6 +135,17 @@ try {
     let deleted = 0;
     let missing = 0;
     for (const record of stale) {
+      if (record.sourceKind === "youtube_url") {
+        try {
+          await youtube.delete(record.id);
+          await repository.markSourceDeleted(record.id);
+          deleted += 1;
+          console.log(`Deleted YouTube work folder for import ${record.id}.`);
+        } catch (error) {
+          console.error(`Could not delete YouTube work folder for ${record.id}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        continue;
+      }
       try {
         await inbox.delete(record.sourceFilename);
         await repository.markSourceDeleted(record.id);
@@ -137,6 +166,14 @@ try {
     const record = importId ? await repository.findById(importId) : await repository.findNextActive();
     if (!record) {
       console.log("No active video import.");
+    } else if (record.sourceKind === "youtube_url") {
+      console.log(`YouTube:    ${record.sourceUrl ?? record.sourceVideoId}`);
+      console.log(`Title:      ${record.sourceTitle ?? "unknown"}`);
+      console.log(`Channel:    ${record.sourceChannel ?? "unknown"}`);
+      console.log(`Duration:   ${record.sourceDurationMs ? formatTimecode(record.sourceDurationMs) : "unknown"}`);
+      console.log(`Import:     ${record.status} · ${record.subtitleLanguage ?? "en"} · ${record.subtitleOrigin ?? "manual"} captions`);
+      console.log(`Cues:       ${record.totalCues > 0 ? record.totalCues : "not prepared yet"}`);
+      console.log("Dry run: nothing was downloaded or written.");
     } else {
       const source = await inbox.resolve(record.sourceFilename);
       const probe = await probeVideo(source.path);
@@ -174,6 +211,7 @@ try {
         storage: new S3ObjectStorage(config),
         inbox,
         deletionJobs: new DrizzleCaptureRepository(database.db),
+        youtube,
       },
       {
         limit,

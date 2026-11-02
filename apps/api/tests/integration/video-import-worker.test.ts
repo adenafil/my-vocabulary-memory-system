@@ -2,14 +2,14 @@ import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { asc, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 import type { VideoSourceStore } from "../../src/modules/video-imports/video-file-inbox";
 import { DrizzleVideoImportRepository } from "../../src/modules/video-imports/video-import.repository";
 import { VideoImportWorker } from "../../src/modules/video-imports/video-import.worker";
 import type { RenderVideoFrameOptions } from "../../src/modules/video-imports/video-frame-renderer";
 import type { VideoProbe } from "../../src/modules/video-imports/video-frame-extractor";
+import type { YouTubeSource } from "../../src/modules/video-imports/youtube-client";
 
 const testDatabaseUrl = Bun.env.TEST_DATABASE_URL;
 const integrationTest = testDatabaseUrl ? test : test.skip;
@@ -132,9 +132,7 @@ integrationTest("worker turns each subtitle cue into one image capture and keeps
   let importId: string | null = null;
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     importId = await createImport(repository, marker);
     const worker = new VideoImportWorker(
       { repository, ...fakes },
@@ -224,9 +222,7 @@ integrationTest("worker records a failed cue, keeps the source, and continues", 
   let importId: string | null = null;
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     importId = await createImport(repository, marker);
     const report = await new VideoImportWorker(
       { repository, ...fakes },
@@ -283,9 +279,7 @@ integrationTest("worker queues a frame object when a canceled capture's delete f
   let importId: string | null = null;
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     importId = await createImport(repository, marker);
     // Simulate the import being canceled after the frame was written but
     // before its capture row could be committed.
@@ -329,9 +323,7 @@ integrationTest("requested-only worker ignores imports that were not requested",
   let idleId: string | null = null;
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     requestedId = await createImport(repository, requestedMarker);
     idleId = await createImport(repository, idleMarker);
     await repository.requestRun(requestedId);
@@ -358,6 +350,79 @@ integrationTest("requested-only worker ignores imports that were not requested",
   }
 });
 
+integrationTest("worker removes a YouTube folder recreated after the import was canceled", async () => {
+  const client = new SQL({ url: requireTestDatabase(), max: 1 });
+  const db = drizzle({ client, schema });
+  const repository = new DrizzleVideoImportRepository(db);
+  const importId = crypto.randomUUID();
+  const videoId = crypto.randomUUID().replace(/-/g, "").slice(0, 11);
+  const deletedFolders: string[] = [];
+  const fakes = fakeDependencies();
+
+  try {
+    await runMigrations(db);
+    await repository.create({
+      id: importId,
+      captureSessionId: null,
+      sourceKind: "youtube_url",
+      sourceFilename: `${videoId}.mp4`,
+      sourceSizeBytes: 0,
+      sourceTitle: "Canceled download",
+      sourceUrl: `https://www.youtube.com/watch?v=${videoId}`,
+      sourceVideoId: videoId,
+      sourceChannel: "A channel",
+      sourceDurationMs: 60_000,
+      subtitleSource: "youtube",
+      subtitleTrackIndex: null,
+      subtitleLanguage: "en",
+      subtitleFilename: null,
+      subtitleOrigin: "auto",
+      offsetMs: 0,
+      burnSubtitle: true,
+    });
+
+    const youtube: YouTubeSource = {
+      inspect: async () => { throw new Error("inspect is not used by the worker."); },
+      lookup: async () => { throw new Error("lookup is not used by the worker."); },
+      prepare: async (record) => {
+        // The API cancels while the download is still running: it removes the
+        // work folder and marks the source deleted, then this prepare call
+        // recreates the folder and finishes the download.
+        await repository.cancel(record.id);
+        await repository.markSourceDeleted(record.id);
+        return {
+          path: `/tmp/${record.id}/${videoId}.mp4`,
+          filename: `${videoId}.mp4`,
+          sizeBytes: 128,
+          cues: [{ id: crypto.randomUUID(), position: 0, startMs: 1_000, endMs: 2_000, text: "Bonjour" }],
+          subtitleLanguage: "en",
+          subtitleOrigin: "auto",
+          subtitleTranslated: false,
+        };
+      },
+      resolveVideo: async () => { throw new Error("resolveVideo is not used by this test."); },
+      delete: async (id) => { deletedFolders.push(id); },
+    };
+
+    const report = await new VideoImportWorker(
+      { repository, ...fakes, youtube },
+      { limit: 1, paceMs: 0, onLog: () => {} },
+    ).run();
+
+    expect(report).toMatchObject({
+      processedCues: 0,
+      completedImports: 0,
+      failedImports: 0,
+    });
+    expect(deletedFolders).toEqual([importId]);
+    expect(await repository.findById(importId)).toMatchObject({ status: "canceled" });
+    expect(fakes.deleted).toEqual([]);
+  } finally {
+    await db.delete(schema.videoImports).where(eq(schema.videoImports.id, importId));
+    await client.close();
+  }
+});
+
 integrationTest("worker prepares cues from an embedded English track", async () => {
   const client = new SQL({ url: requireTestDatabase(), max: 1 });
   const db = drizzle({ client, schema });
@@ -366,9 +431,7 @@ integrationTest("worker prepares cues from an embedded English track", async () 
   let importId: string | null = null;
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     importId = await createImport(repository, marker);
     const prepared = await repository.prepare(importId, [
       { id: crypto.randomUUID(), position: 0, startMs: 1_000, endMs: 2_000, text: "A" },

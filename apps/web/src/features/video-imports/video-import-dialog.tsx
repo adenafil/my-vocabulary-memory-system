@@ -1,6 +1,7 @@
-import { FilmStrip, WarningCircle } from "@phosphor-icons/react";
+import { FilmStrip, WarningCircle, YoutubeLogo } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -10,14 +11,18 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { SessionCombobox } from "@/features/sessions/session-combobox";
-import type { VideoProbe, VideoSubtitleTrack } from "@/types/api";
-import { createVideoImport, inspectVideo, listVideoFiles } from "./video-import-api";
+import type { VideoProbe, VideoSubtitleTrack, YouTubeCaptionTrack, YouTubeInspection } from "@/types/api";
+import { formatSubtitleTime } from "@/lib/utils";
+import { createVideoImport, createYouTubeImport, inspectVideo, inspectYouTube, listVideoFiles } from "./video-import-api";
 
 const MAX_WIDTH = 1_920;
 const MAX_HEIGHT = 1_080;
 
+type SourceMode = "file" | "youtube";
+
 export function VideoImportDialog({ captureSessionId }: { captureSessionId?: string }) {
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<SourceMode>("file");
   const [filename, setFilename] = useState("");
   const [subtitleSource, setSubtitleSource] = useState<"embedded" | "upload">("embedded");
   const [trackIndex, setTrackIndex] = useState<number | null>(null);
@@ -25,22 +30,34 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
   const [burnSubtitle, setBurnSubtitle] = useState(true);
   const [sourceTitle, setSourceTitle] = useState("");
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [createSession, setCreateSession] = useState(false);
   const [srt, setSrt] = useState<File | null>(null);
+  const [youtubeInput, setYoutubeInput] = useState("");
+  const [youtubeUrl, setYoutubeUrl] = useState("");
+  const [youtubeTrack, setYoutubeTrack] = useState<{ origin: "manual" | "auto"; language: string } | null>(null);
   const queryClient = useQueryClient();
 
   const files = useQuery({
     queryKey: ["video-files"],
     queryFn: listVideoFiles,
-    enabled: open,
+    enabled: open && mode === "file",
     staleTime: 10_000,
   });
   const video = useQuery({
     queryKey: ["video-probe", filename],
     queryFn: () => inspectVideo(filename),
-    enabled: open && Boolean(filename),
+    enabled: open && mode === "file" && Boolean(filename),
     staleTime: 60_000,
   });
+  const youtube = useQuery({
+    queryKey: ["youtube-inspect", youtubeUrl, youtubeTrack?.origin ?? null, youtubeTrack?.language ?? null],
+    queryFn: () => inspectYouTube(youtubeUrl, youtubeTrack),
+    enabled: open && mode === "youtube" && Boolean(youtubeUrl),
+    staleTime: 60_000,
+    retry: false,
+  });
   const probe: VideoProbe | null = video.data?.video ?? null;
+  const inspection: YouTubeInspection | null = youtube.data?.youtube ?? null;
   const selectedFile = files.data?.files.find((file) => file.filename === filename) ?? null;
   const hdr = probe?.isHdr ?? false;
   const tooLarge = probe ? probe.width > MAX_WIDTH || probe.height > MAX_HEIGHT : false;
@@ -49,6 +66,9 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
   const fullTextTracks = textTracks.filter((track) => !isForcedLike(track));
   const selectedTrack = textTracks.find((track) => track.index === trackIndex) ?? null;
   const forcedTrackSelected = selectedTrack !== null && isForcedLike(selectedTrack);
+  const selectedYouTubeTrack = inspection
+    ? findYouTubeTrack(inspection, youtubeTrack) ?? inspection.selectedTrack
+    : null;
 
   useEffect(() => {
     if (!probe) return;
@@ -62,20 +82,36 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
   }, [probe]);
 
   const mutation = useMutation({
-    mutationFn: () => createVideoImport({
-      filename,
-      captureSessionId: captureSessionId ?? sessionId,
-      sourceTitle,
-      subtitleSource,
-      trackIndex: subtitleSource === "embedded" ? trackIndex : null,
-      offsetMs: Number.parseInt(offsetMs || "0", 10) || 0,
-      burnSubtitle,
-      srt: subtitleSource === "upload" ? srt : null,
-    }),
+    mutationFn: () => mode === "youtube"
+      ? createYouTubeImport({
+          url: youtubeUrl,
+          captureSessionId: captureSessionId ?? sessionId,
+          createSession: !captureSessionId && !sessionId && createSession,
+          language: selectedYouTubeTrack?.language ?? null,
+          origin: selectedYouTubeTrack?.origin ?? null,
+        })
+      : createVideoImport({
+          filename,
+          captureSessionId: captureSessionId ?? sessionId,
+          sourceTitle,
+          subtitleSource,
+          trackIndex: subtitleSource === "embedded" ? trackIndex : null,
+          offsetMs: Number.parseInt(offsetMs || "0", 10) || 0,
+          burnSubtitle,
+          srt: subtitleSource === "upload" ? srt : null,
+        }),
     onSuccess: async (result) => {
       await queryClient.invalidateQueries({ queryKey: ["video-imports"] });
       await queryClient.invalidateQueries({ queryKey: ["video-files"] });
       setOpen(false);
+      if (mode === "youtube") {
+        toast.success(
+          result.import.totalCues > 0
+            ? `${result.import.totalCues} caption cues queued. Use Run now to start, or wait for the nightly worker.`
+            : "YouTube video queued. Use Run now to start, or wait for the nightly worker.",
+        );
+        return;
+      }
       toast.success(
         result.import.totalCues > 0
           ? `${result.import.totalCues} cues queued. Use Run now to start, or wait for the nightly worker.`
@@ -86,6 +122,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
 
   const reset = () => {
     mutation.reset();
+    setMode("file");
     setFilename("");
     setSubtitleSource("embedded");
     setTrackIndex(null);
@@ -93,7 +130,11 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
     setBurnSubtitle(true);
     setSourceTitle("");
     setSessionId(null);
+    setCreateSession(false);
     setSrt(null);
+    setYoutubeInput("");
+    setYoutubeUrl("");
+    setYoutubeTrack(null);
   };
 
   const onOpenChange = (next: boolean) => {
@@ -109,10 +150,35 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
     mutation.reset();
   };
 
-  const canSubmit = Boolean(filename) &&
-    !blocked &&
-    (subtitleSource === "embedded" ? trackIndex !== null : Boolean(srt)) &&
-    !mutation.isPending;
+  const checkYouTube = () => {
+    const value = youtubeInput.trim();
+    if (!value) return;
+    setYoutubeTrack(null);
+    setYoutubeUrl(value);
+    mutation.reset();
+  };
+
+  // Editing the link after a check leaves the old inspection behind otherwise,
+  // so the preview and the queued URL could describe different videos.
+  const changeYouTubeInput = (value: string) => {
+    setYoutubeInput(value);
+    if (youtubeUrl && value.trim() !== youtubeUrl) {
+      setYoutubeUrl("");
+      setYoutubeTrack(null);
+      mutation.reset();
+    }
+  };
+
+  const canSubmit = mode === "youtube"
+    ? Boolean(youtubeUrl)
+      && youtubeInput.trim() === youtubeUrl
+      && Boolean(inspection)
+      && !youtube.isPending
+      && !mutation.isPending
+    : Boolean(filename) &&
+      !blocked &&
+      (subtitleSource === "embedded" ? trackIndex !== null : Boolean(srt)) &&
+      !mutation.isPending;
 
   return <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetTrigger asChild><Button variant="secondary" className="w-full sm:w-auto"><FilmStrip weight="bold" /> Import video</Button></SheetTrigger>
@@ -125,6 +191,21 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
       </SheetHeader>
       <form noValidate className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => { event.preventDefault(); mutation.mutate(); }}>
         <SheetBody className="grid content-start gap-5">
+        <fieldset className="grid gap-2">
+          <legend className="mb-1 text-sm font-bold">Where is the video?</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
+              <input type="radio" name="video-source" value="file" checked={mode === "file"} onChange={() => { setMode("file"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
+              <span><span className="flex items-center gap-1.5 font-bold"><FilmStrip weight="bold" /> Server file</span><span className="mt-0.5 block text-xs text-muted-foreground">A film already in the drop folder.</span></span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
+              <input type="radio" name="video-source" value="youtube" checked={mode === "youtube"} onChange={() => { setMode("youtube"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
+              <span><span className="flex items-center gap-1.5 font-bold"><YoutubeLogo weight="bold" /> YouTube URL</span><span className="mt-0.5 block text-xs text-muted-foreground">Downloaded by the server, then deleted.</span></span>
+            </label>
+          </div>
+        </fieldset>
+
+        {mode === "file" && <>
         <div className="space-y-2">
           <HelpLabel htmlFor="video-file" label="video file" help="Videos waiting in the server's drop folder. Upload the film over SFTP first, then pick it here.">Video file</HelpLabel>
           <Select value={filename} onValueChange={chooseFile} disabled={files.isPending || (files.data?.files.length ?? 0) === 0}>
@@ -212,10 +293,99 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
           <input id="video-hardsub" type="checkbox" checked={!burnSubtitle} onChange={(event) => setBurnSubtitle(!event.target.checked)} className="mt-1 size-4 accent-current" />
           <span><span className="font-bold">The video already has subtitles burned in (hardsub)</span><span className="mt-0.5 block text-xs text-muted-foreground">Skip drawing the subtitle again. A text track or SRT is still needed for cue timings.</span></span>
         </label>
+        </>}
+
+        {mode === "youtube" && <>
+          <div className="space-y-2">
+            <HelpLabel htmlFor="youtube-url" label="youtube url" help="A single YouTube video link. Playlists, live streams, and private videos are rejected. English captions are required.">YouTube URL</HelpLabel>
+            <div className="flex gap-2">
+              <Input
+                id="youtube-url"
+                value={youtubeInput}
+                onChange={(event) => changeYouTubeInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    checkYouTube();
+                  }
+                }}
+                placeholder="https://www.youtube.com/watch?v=…"
+                autoComplete="off"
+              />
+              <Button type="button" variant="secondary" disabled={!youtubeInput.trim() || youtube.isFetching} onClick={checkYouTube}>
+                {youtube.isFetching ? "Checking…" : "Check video"}
+              </Button>
+            </div>
+          </div>
+
+          {youtube.isError && <Alert>
+            <WarningCircle weight="bold" className="mr-2 inline" />
+            {youtube.error.message}
+            {isYouTubeCookieError(youtube.error) && <Link to="/settings?tab=general" className="mt-2 block font-bold underline underline-offset-4">Open Settings → General to upload fresh YouTube cookies</Link>}
+          </Alert>}
+          {youtube.isFetching && !inspection && <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">Reading video and captions…</p>}
+
+          {inspection && <div className="space-y-3 rounded-xl border-2 border-ink/20 bg-muted/40 p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="outline">{formatDuration(inspection.video.durationMs)}</Badge>
+              <Badge variant="secondary">720p max</Badge>
+              <Badge variant={selectedYouTubeTrack?.origin === "auto" ? "destructive" : "outline"}>
+                {selectedYouTubeTrack?.origin === "auto" ? "Auto-generated captions" : "Creator captions"}
+              </Badge>
+            </div>
+            <div><p className="font-semibold leading-snug">{inspection.video.title}</p><p className="text-xs text-muted-foreground">{inspection.video.channel ?? "Unknown channel"} · {inspection.cueCount.toLocaleString("en-US")} usable cues</p></div>
+            <div className="space-y-2">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Caption track</p>
+              {inspection.tracks.map((track) => <label key={`${track.origin}:${track.language}`} className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/15 bg-card p-3 text-sm">
+                <input
+                  type="radio"
+                  name="youtube-track"
+                  checked={selectedYouTubeTrack?.origin === track.origin && selectedYouTubeTrack.language === track.language}
+                  onChange={() => setYoutubeTrack({ origin: track.origin, language: track.language })}
+                  className="mt-1 size-4 accent-current"
+                />
+                <span>
+                  <span className="font-bold">{track.origin === "manual" ? "Creator captions" : "Auto-generated captions"} · {track.language}</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                    {track.origin === "manual"
+                      ? "Written or reviewed by the channel owner."
+                      : "Recognised by YouTube. Words and punctuation can be wrong."}
+                    {track.name ? ` · ${track.name}` : ""}
+                  </span>
+                </span>
+              </label>)}
+            </div>
+          </div>}
+
+          {selectedYouTubeTrack?.origin === "auto" && <Alert>
+            <WarningCircle weight="bold" className="mr-2 inline" />
+            These captions are auto-generated. The frames are marked <strong>Automatic captions</strong> and link back to the exact YouTube timestamp so you can check the wording. Repeated rolling text and sound-only cues are removed; wording is never rewritten.
+          </Alert>}
+
+          {inspection && inspection.sampleCues.length > 0 && <div className="space-y-2">
+            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Sample cues after cleanup</p>
+            <ul className="grid gap-2">
+              {inspection.sampleCues.map((cue) => <li key={cue.position} className="rounded-xl border-2 border-ink/15 bg-card p-3 text-sm">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{formatSubtitleTime(cue.startMs)}</p>
+                <p className="mt-1 break-words">{cue.text}</p>
+              </li>)}
+            </ul>
+            {(inspection.soundCueCount > 0 || inspection.duplicateCueCount > 0) && <p className="text-xs text-muted-foreground">
+              Cleanup skipped {inspection.soundCueCount} sound-only cue{inspection.soundCueCount === 1 ? "" : "s"}
+              {inspection.duplicateCueCount > 0 ? ` and removed ${inspection.duplicateCueCount} rolling duplicate${inspection.duplicateCueCount === 1 ? "" : "s"}` : ""}.
+            </p>}
+          </div>}
+
+          <p className="text-xs text-muted-foreground">The server downloads video-only 720p, writes one still per cue, then deletes the download after a clean run. The source stays for 48 hours if any cue fails so you can retry.</p>
+        </>}
 
         {!captureSessionId && <div className="space-y-2">
           <HelpLabel label="session" help="Optional. Leave as No Session to send these frames to the ungrouped Inbox. Choosing a Session keeps the whole film together there.">Session (optional)</HelpLabel>
           <SessionCombobox value={sessionId} onChange={setSessionId} />
+          {mode === "youtube" && !sessionId && <label className="flex items-start gap-3 rounded-xl border-2 border-ink/15 bg-muted/30 p-3 text-sm">
+            <input type="checkbox" checked={createSession} onChange={(event) => setCreateSession(event.target.checked)} className="mt-1 size-4 accent-current" />
+            <span><span className="font-bold">Create a Session for this video</span><span className="mt-0.5 block text-xs text-muted-foreground">Uses the YouTube title, channel, and link as the Session source.</span></span>
+          </label>}
         </div>}
 
         </SheetBody>
@@ -229,6 +399,14 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
       </form>
     </SheetContent>
   </Sheet>;
+}
+
+function isYouTubeCookieError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("code" in error)) return false;
+  const code = (error as { code?: unknown }).code;
+  return code === "YOUTUBE_AUTH_REQUIRED"
+    || code === "YOUTUBE_NOT_CONFIGURED"
+    || code === "YOUTUBE_COOKIES_NOT_CONFIGURED";
 }
 
 const FORCED_TITLE_PATTERN = /\b(forced|signs?|songs?)\b/i;
@@ -257,6 +435,16 @@ function trackLabel(track: VideoSubtitleTrack): string {
     + (isForcedLike(track) ? " · forced/partial" : "")
     + (track.default ? " · default" : "")
     + (track.textBased ? "" : " · image only");
+}
+
+function findYouTubeTrack(
+  inspection: YouTubeInspection,
+  preference: { origin: "manual" | "auto"; language: string } | null,
+): YouTubeCaptionTrack | null {
+  if (!preference) return null;
+  return inspection.tracks.find((track) =>
+    track.origin === preference.origin && track.language === preference.language
+  ) ?? null;
 }
 
 function formatDuration(milliseconds: number): string {

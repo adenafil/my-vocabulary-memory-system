@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 import { DrizzleCaptureRepository } from "../../src/modules/captures/capture.repository";
 import { DrizzleSubtitleImportRepository } from "../../src/modules/subtitle-imports/subtitle-import.repository";
@@ -32,9 +31,7 @@ integrationTest("imports subtitle cues gradually, in order, and idempotently", a
   const retryCueId = crypto.randomUUID();
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     await db.insert(schema.captureSessions).values({ id: sessionId, name: "Subtitle session" });
 
     await subtitleRepository.create({

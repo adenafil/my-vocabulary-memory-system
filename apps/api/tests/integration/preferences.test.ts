@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 
 const testDatabaseUrl = Bun.env.TEST_DATABASE_URL;
@@ -22,9 +21,7 @@ integrationTest("stores every workspace as a start page preference", async () =>
   const username = `preferences-${userId}`;
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     await db.insert(schema.users).values({ id: userId, username, passwordHash: "test-hash" });
 
     for (const defaultWorkspace of ["sessions", "inbox", "terms", "review", "stats"] as const) {

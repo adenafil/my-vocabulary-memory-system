@@ -197,6 +197,20 @@
       "when": 1793608997165,
       "tag": "0027_powerful_slayback",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1793632517370,
+      "tag": "0028_known_stone_men",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1793632544652,
+      "tag": "0029_sparkling_hannibal_king",
+      "breakpoints": true
     }
   ]
 }

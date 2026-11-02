@@ -24,10 +24,17 @@ function recordView(overrides: Partial<VideoImportView> = {}): VideoImportView {
     sourceFilename: "film.mkv",
     sourceSizeBytes: 1_000,
     sourceTitle: null,
+    sourceUrl: null,
+    sourceVideoId: null,
+    sourceChannel: null,
+    sourceDurationMs: null,
+    downloadedAt: null,
     subtitleSource: "embedded",
     subtitleTrackIndex: 2,
     subtitleLanguage: "eng",
     subtitleFilename: null,
+    subtitleOrigin: null,
+    subtitleTranslated: false,
     status: "queued",
     totalCues: 0,
     processedCues: 0,
@@ -100,10 +107,16 @@ export class FakeVideoImportRepository implements VideoImportRepository {
       sourceFilename: input.sourceFilename,
       sourceSizeBytes: input.sourceSizeBytes,
       sourceTitle: input.sourceTitle,
+      sourceUrl: input.sourceUrl ?? null,
+      sourceVideoId: input.sourceVideoId ?? null,
+      sourceChannel: input.sourceChannel ?? null,
+      sourceDurationMs: input.sourceDurationMs ?? null,
       subtitleSource: input.subtitleSource,
       subtitleTrackIndex: input.subtitleTrackIndex,
       subtitleLanguage: input.subtitleLanguage,
       subtitleFilename: input.subtitleFilename,
+      subtitleOrigin: input.subtitleOrigin ?? null,
+      subtitleTranslated: input.subtitleTranslated ?? false,
       offsetMs: input.offsetMs,
       burnSubtitle: input.burnSubtitle,
       totalCues: input.cues?.length ?? 0,
@@ -144,18 +157,17 @@ export class FakeVideoImportRepository implements VideoImportRepository {
 
   async listStaleSources(olderThan: Date): Promise<VideoImportRecord[]> {
     return [...this.imports.values()].filter((record) =>
-      record.sourceKind === "server_inbox" &&
       ["completed", "failed", "canceled"].includes(record.status) &&
-      record.failedCues > 0 &&
       record.sourceDeletedAt === null &&
-      record.updatedAt < olderThan,
+      record.updatedAt < olderThan &&
+      (record.sourceKind === "youtube_url" || (record.sourceKind === "server_inbox" && record.failedCues > 0)),
     );
   }
 
   async findNextActive(input?: { requestedOnly?: boolean }): Promise<VideoImportRecord | null> {
     const active = await this.listActive();
     const candidates = active
-      .filter((record) => record.sourceKind === "server_inbox")
+      .filter((record) => record.sourceKind === "server_inbox" || record.sourceKind === "youtube_url")
       .filter((record) => !input?.requestedOnly || record.runRequestedAt !== null);
     return candidates
       .sort((left, right) => {
@@ -201,6 +213,52 @@ export class FakeVideoImportRepository implements VideoImportRepository {
       skippedCues: cues.filter((cue) => cue.status === "skipped").length,
       completedAt: null,
       runRequestedAt: mode === "remote" ? null : new Date(),
+      updatedAt: new Date(),
+    };
+    this.imports.set(id, updated);
+    return updated;
+  }
+
+  async markDownloaded(
+    id: string,
+    input: { filename: string; sizeBytes: number; downloadedAt?: Date },
+  ): Promise<boolean> {
+    const record = this.imports.get(id);
+    if (!record || !isActive(record.status)) return false;
+    const now = input.downloadedAt ?? new Date();
+    this.imports.set(id, {
+      ...record,
+      sourceFilename: input.filename,
+      sourceSizeBytes: input.sizeBytes,
+      downloadedAt: now,
+      updatedAt: now,
+    });
+    return true;
+  }
+
+  async retryYouTube(id: string): Promise<VideoImportView | null> {
+    const record = this.imports.get(id);
+    if (!record || record.sourceKind !== "youtube_url") return null;
+    if (record.status !== "completed" && record.status !== "failed") return null;
+    const cues = this.cues.get(id) ?? [];
+    for (const cue of cues) {
+      if (cue.status === "failed") {
+        cue.status = "pending";
+        cue.attempts = 0;
+        cue.errorMessage = null;
+        cue.completedAt = null;
+        cue.updatedAt = new Date();
+      }
+    }
+    const updated = {
+      ...record,
+      status: "queued" as const,
+      failedCues: 0,
+      processedCues: cues.filter((cue) => cue.status === "completed" || cue.status === "skipped").length,
+      skippedCues: cues.filter((cue) => cue.status === "skipped").length,
+      completedAt: null,
+      sourceDeletedAt: null,
+      runRequestedAt: new Date(),
       updatedAt: new Date(),
     };
     this.imports.set(id, updated);

@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 import type { ObjectStorage } from "../../src/infrastructure/storage/object-storage";
 import { CaptureService } from "../../src/modules/captures/capture.service";
@@ -58,9 +57,7 @@ integrationTest("cancel with removeFrames deletes its captures and their objects
   });
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     await db.insert(schema.captureSessions).values({ id: sessionId, name: "La Boum" });
     await db.insert(schema.captureUploadBatches).values({
       id: batchId,
@@ -142,9 +139,7 @@ integrationTest("stale source cleanup lists old failed imports once and skips ac
   const old = new Date(Date.now() - 72 * 3_600_000);
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     await db.insert(schema.videoImports).values([
       {
         id: staleId,

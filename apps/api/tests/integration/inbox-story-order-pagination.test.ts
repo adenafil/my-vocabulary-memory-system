@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 import { decodeCaptureCursor, encodeCaptureCursor, INBOX_DEFAULT_CURSOR_VERSION } from "../../src/modules/captures/capture-cursor";
 import { DrizzleCaptureRepository, type CaptureCursor } from "../../src/modules/captures/capture.repository";
@@ -65,9 +64,7 @@ integrationTest("paginates inbox story order without interleaving same-milliseco
   const batchBase = new Date("2099-01-01T00:00:00.000Z");
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     await db.insert(schema.captureUploadBatches).values([
       { id: batchOneId, captureSessionId: null, expectedCount: perBatch },
       { id: batchTwoId, captureSessionId: null, expectedCount: perBatch },
@@ -187,9 +184,7 @@ integrationTest("detaching a session keeps the uploaded screenshot story order",
   const uploadOffsets = [1_000, 3_000, 2_000];
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     await db.insert(schema.captureSessions).values({ id: sessionId, name: "Detach story order" });
     await db.insert(schema.captureUploadBatches).values({ id: batchId, captureSessionId: sessionId, expectedCount: ids.length });
     await db.execute(sql`UPDATE "capture_upload_batches" SET "created_at" = '2099-03-01 00:00:00.000000+00' WHERE "id" = ${batchId}`);

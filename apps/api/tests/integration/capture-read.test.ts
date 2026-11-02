@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 import { DrizzleCaptureRepository } from "../../src/modules/captures/capture.repository";
 
@@ -28,9 +27,7 @@ integrationTest("filters context text and text-capture passages by every word an
   const uploadedAt = new Date("2099-09-20T12:00:00.000Z");
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     await db.insert(schema.captures).values([
       {
         id: ids[0],
@@ -112,9 +109,7 @@ integrationTest("paginates captures deterministically by uploaded time and id", 
   const uploadedAt = new Date("2099-09-19T12:00:00.000Z");
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     await db.insert(schema.captures).values(ids.map((id, index) => ({
       id,
       status: index === 0 ? "archived" as const : "inbox" as const,

@@ -34,7 +34,7 @@ import { createSearchRoutes } from "./modules/search/search.routes";
 import type { SearchService } from "./modules/search/search.service";
 import { createSubtitleImportRoutes } from "./modules/subtitle-imports/subtitle-import.routes";
 import type { SubtitleImportService } from "./modules/subtitle-imports/subtitle-import.service";
-import { createVideoFileRoutes, createVideoImportRoutes } from "./modules/video-imports/video-import.routes";
+import { createVideoFileRoutes, createVideoImportRoutes, createYouTubeCookieRoutes } from "./modules/video-imports/video-import.routes";
 import { createRemoteVideoImportRoutes } from "./modules/video-imports/video-import.remote.routes";
 import type { VideoImportService } from "./modules/video-imports/video-import.service";
 
@@ -89,6 +89,7 @@ export function createApp(dependencies: AppDependencies) {
   if (dependencies.videoImportService) {
     app.route("/api/v1/video-files", createVideoFileRoutes(dependencies.videoImportService));
     app.route("/api/v1/video-imports", createVideoImportRoutes(dependencies.videoImportService));
+    app.route("/api/v1/youtube/cookies", createYouTubeCookieRoutes(dependencies.videoImportService));
     app.route("/api/v1/remote/video-imports", createRemoteVideoImportRoutes(dependencies.videoImportService));
   }
   if (dependencies.termService) app.route("/api/v1/terms", createTermRoutes(dependencies.termService));

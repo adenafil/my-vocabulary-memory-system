@@ -204,6 +204,16 @@ The API currently exposes health, authentication, and capture endpoints:
   modification time, and whether an import is active
 - `GET /api/v1/video-files/tracks?filename=...` probes one video and returns its
   duration, resolution, HDR flag, audio, and subtitle tracks
+- `GET /api/v1/video-files/youtube?url=...` inspects a YouTube watch URL and
+  returns its metadata, English caption tracks, selected track, and cleaned cue
+  samples
+- `POST /api/v1/video-imports/youtube` queues a YouTube import with a canonical
+  `url`, optional `origin` (`manual` or `auto`), `language`, `offsetMs`,
+  `burnSubtitle`, `captureSessionId`, or `createSession`
+- `GET /api/v1/youtube/cookies` reports whether the shared cookie jar is
+  configured, writable, and when it was replaced; it never returns values
+- `PUT /api/v1/youtube/cookies` with a multipart `file` replaces the jar
+- `DELETE /api/v1/youtube/cookies` removes it
 - `POST /api/v1/video-imports` with an authenticated multipart `filename` and
   `subtitleSource`, plus an optional embedded `trackIndex`, uploaded `srt`,
   `offsetMs`, `burnSubtitle`, `sourceTitle`, or `captureSessionId`
@@ -458,6 +468,31 @@ In production the shipped cron in `deploy/cron/wordkeep-video-import` runs the
 requested imports every minute and the nightly batch at 01:00 with `flock`,
 `nice`, and `ionice`; see `deploy/README.md` for the drop-folder permissions and
 setup.
+
+### Import from YouTube
+
+The same dialog accepts a YouTube link. Paste a watch, share, or Shorts URL and
+the API inspects it with yt-dlp, previews the English captions, and queues the
+import. The worker downloads the subtitles and a video-only 720p stream, turns
+each cue into one image Capture, and deletes the download after a clean run.
+Creator captions are preferred. When a video only has auto-generated captions,
+the import shows a warning, marks every frame with the `subtitle_auto` context
+source, and adds an auto-caption badge in the tile and details sheet. Each frame
+also links to the exact YouTube timestamp. Auto-translated English tracks are
+not imported in v1.
+
+If YouTube asks the server to prove it is not a bot, open **Settings -> General
+-> YouTube cookies** and upload a fresh Netscape `cookies.txt` exported from a
+signed-in browser profile. The jar is stored on the server at mode `0600`,
+replaced atomically, and never shown again. The import dialog links straight to
+that card when authentication is required.
+
+YouTube imports are limited to 120 minutes, 2 GB, and 720p SDR, and only one
+active import per video is allowed. A failed cue keeps the download for the
+usual 48-hour retry window; retrying reuses it instead of downloading again.
+Playlists, live streams, and private or age-restricted videos are rejected with
+a clear error. See [the deployment runbook](deploy/README.md#import-from-youtube)
+for yt-dlp, Deno, cookies, directory, and environment setup.
 
 ### Import a film straight from the phone (Termux)
 
@@ -826,6 +861,21 @@ Create a Cloudflare Pages project with `apps/web` as its root directory. Use
 `bun run build` as the build command and `dist` as the output directory. The
 checked-in `_redirects` file serves `index.html` for direct visits to React
 routes such as `/captures/:captureId`.
+
+The checked-in `apps/web/wrangler.toml` already names the Pages project
+(`my-vocabulary-memory-system`) and points at `./dist`, so a command-line deploy
+does not need either path repeated:
+
+```sh
+cd apps/web
+bun run build
+bunx wrangler login          # once per machine; opens a browser
+bunx wrangler pages deploy
+```
+
+For a machine without a browser, set `CLOUDFLARE_API_TOKEN` to a token with
+Cloudflare Pages edit permission and run the same deploy command. Never commit
+the token or put it in `wrangler.toml`.
 
 Set `API_ORIGIN` in the Pages production and preview environments to
 `https://api.wordkeep.my.id`. Do not prefix the value with credentials or

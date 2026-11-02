@@ -5,11 +5,13 @@ import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { toast } from "sonner";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { VideoFile, VideoImport, VideoProbe } from "@/types/api";
+import type { VideoFile, VideoImport, VideoProbe, YouTubeCaptionTrack, YouTubeInspection } from "@/types/api";
 import {
   cancelVideoImport,
   createVideoImport,
+  createYouTubeImport,
   inspectVideo,
+  inspectYouTube,
   listVideoFiles,
   listVideoImports,
   retryVideoImport,
@@ -21,7 +23,9 @@ import { VideoImportProgress } from "./video-import-progress";
 vi.mock("./video-import-api", () => ({
   cancelVideoImport: vi.fn(),
   createVideoImport: vi.fn(),
+  createYouTubeImport: vi.fn(),
   inspectVideo: vi.fn(),
+  inspectYouTube: vi.fn(),
   listVideoFiles: vi.fn(),
   listVideoImports: vi.fn(),
   retryVideoImport: vi.fn(),
@@ -32,6 +36,8 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: v
 const mockedListFiles = vi.mocked(listVideoFiles);
 const mockedInspect = vi.mocked(inspectVideo);
 const mockedCreate = vi.mocked(createVideoImport);
+const mockedInspectYouTube = vi.mocked(inspectYouTube);
+const mockedCreateYouTube = vi.mocked(createYouTubeImport);
 const mockedListImports = vi.mocked(listVideoImports);
 const mockedCancel = vi.mocked(cancelVideoImport);
 const mockedRetry = vi.mocked(retryVideoImport);
@@ -77,13 +83,21 @@ const activeImport: VideoImport = {
   id: "import-1",
   captureSessionId: "session-1",
   uploadBatchId: "batch-1",
+  sourceKind: "server_inbox",
   sourceFilename: "La.boum.1980.mkv",
   sourceSizeBytes: 1_048_576,
   sourceTitle: "La Boum",
+  sourceUrl: null,
+  sourceVideoId: null,
+  sourceChannel: null,
+  sourceDurationMs: null,
+  downloadedAt: null,
   subtitleSource: "embedded",
   subtitleTrackIndex: 2,
   subtitleLanguage: "eng",
   subtitleFilename: null,
+  subtitleOrigin: null,
+  subtitleTranslated: false,
   status: "processing",
   totalCues: 1_012,
   processedCues: 120,
@@ -99,6 +113,31 @@ const activeImport: VideoImport = {
   sourceDeletedAt: null,
   runRequestedAt: null,
   sessionName: "La Boum",
+};
+
+const youtubeTrack: YouTubeCaptionTrack = {
+  language: "en",
+  name: "English",
+  origin: "manual",
+  formats: ["srt"],
+};
+
+const youtubeInspection: YouTubeInspection = {
+  video: {
+    videoId: "dQw4w9WgXcQ",
+    url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    title: "A French film scene",
+    channel: "Cinema Clips",
+    durationMs: 754_500,
+    publishedAt: null,
+    isLive: false,
+  },
+  tracks: [youtubeTrack],
+  selectedTrack: youtubeTrack,
+  cueCount: 12,
+  sampleCues: [{ position: 0, startMs: 0, endMs: 2_000, text: "Bonjour." }],
+  soundCueCount: 0,
+  duplicateCueCount: 0,
 };
 
 function renderWithClient(element: ReactNode) {
@@ -231,6 +270,64 @@ describe("video import dialog", () => {
       srt,
     })));
     expect(toast.success).toHaveBeenCalledWith("1 cues queued. Use Run now to start, or wait for the nightly worker.");
+  });
+
+  test("clears a checked YouTube video when the link changes", async () => {
+    const user = userEvent.setup();
+    mockedListFiles.mockResolvedValue({ files: [] });
+    mockedInspectYouTube.mockResolvedValue({ youtube: youtubeInspection });
+    mockedCreateYouTube.mockResolvedValue({
+      import: {
+        ...activeImport,
+        id: "youtube-import",
+        sourceKind: "youtube_url",
+        sourceFilename: "dQw4w9WgXcQ.mp4",
+        sourceVideoId: "dQw4w9WgXcQ",
+        sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        subtitleSource: "youtube",
+        subtitleOrigin: "manual",
+        totalCues: 12,
+        processedCues: 0,
+        status: "queued",
+      },
+    });
+    renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
+
+    await user.click(screen.getByRole("button", { name: /import video/i }));
+    await user.click(screen.getByRole("radio", { name: /youtube url/i }));
+
+    const input = screen.getByRole("textbox", { name: /youtube url/i });
+    await user.type(input, "https://youtu.be/dQw4w9WgXcQ");
+    await user.click(screen.getByRole("button", { name: /check video/i }));
+
+    expect(await screen.findByText("A French film scene")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /queue import/i })).toBeEnabled();
+
+    await user.clear(input);
+    await user.type(input, "https://youtu.be/abcdefghijk");
+
+    expect(screen.queryByText("A French film scene")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /queue import/i })).toBeDisabled();
+
+    mockedInspectYouTube.mockResolvedValue({
+      youtube: {
+        ...youtubeInspection,
+        video: {
+          ...youtubeInspection.video,
+          videoId: "abcdefghijk",
+          url: "https://www.youtube.com/watch?v=abcdefghijk",
+          title: "Second film",
+        },
+      },
+    });
+    await user.click(screen.getByRole("button", { name: /check video/i }));
+    expect(await screen.findByText("Second film")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /queue import/i }));
+    await waitFor(() => expect(mockedCreateYouTube).toHaveBeenCalledWith(expect.objectContaining({
+      url: "https://youtu.be/abcdefghijk",
+      captureSessionId: "session-1",
+    })));
   });
 });
 

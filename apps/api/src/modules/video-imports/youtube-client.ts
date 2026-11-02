@@ -1,0 +1,707 @@
+import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import type { NewVideoCue, VideoImportRecord } from "./video-import.repository";
+import {
+  cleanYouTubeCaptions,
+  collectEnglishCaptionTracks,
+  pickEnglishCaptionTrack,
+  type RawYouTubeCaptionMap,
+  type YouTubeCaptionOrigin,
+  type YouTubeCaptionTrack,
+} from "./youtube-captions";
+import { isYouTubeVideoId, parseYouTubeUrl } from "./youtube-url";
+
+const VIDEO_EXTENSIONS = new Set([".mkv", ".mp4", ".m4v", ".mov", ".avi", ".webm"]);
+
+export type YouTubeErrorCode =
+  | "YOUTUBE_NOT_CONFIGURED"
+  | "YOUTUBE_URL_INVALID"
+  | "YOUTUBE_PLAYLIST_UNSUPPORTED"
+  | "YOUTUBE_LIVE_URL_UNSUPPORTED"
+  | "YOUTUBE_LIVE_UNSUPPORTED"
+  | "YOUTUBE_UNAVAILABLE"
+  | "YOUTUBE_AUTH_REQUIRED"
+  | "YOUTUBE_TOO_LONG"
+  | "YOUTUBE_DURATION_UNKNOWN"
+  | "YOUTUBE_SUBTITLES_UNAVAILABLE"
+  | "YOUTUBE_CAPTION_TRACK_NOT_FOUND"
+  | "YOUTUBE_FORMAT_UNAVAILABLE"
+  | "YOUTUBE_DOWNLOAD_TOO_LARGE"
+  | "YOUTUBE_DOWNLOAD_FAILED"
+  | "YOUTUBE_PROBE_FAILED"
+  | "YOUTUBE_TIMEOUT"
+  | "YOUTUBE_CANCELED";
+
+export class YouTubeError extends Error {
+  constructor(readonly code: YouTubeErrorCode, message: string) {
+    super(message);
+    this.name = "YouTubeError";
+  }
+}
+
+export type YouTubeVideoMetadata = {
+  videoId: string;
+  url: string;
+  title: string;
+  channel: string | null;
+  durationMs: number;
+  publishedAt: string | null;
+  isLive: boolean;
+};
+
+export type YouTubeLookup = {
+  video: YouTubeVideoMetadata;
+  tracks: YouTubeCaptionTrack[];
+};
+
+export type YouTubePreviewCue = {
+  position: number;
+  startMs: number;
+  endMs: number;
+  text: string;
+};
+
+export type YouTubeInspection = YouTubeLookup & {
+  selectedTrack: YouTubeCaptionTrack;
+  cueCount: number;
+  sampleCues: YouTubePreviewCue[];
+  soundCueCount: number;
+  duplicateCueCount: number;
+};
+
+export type YouTubePreparedSource = {
+  path: string;
+  filename: string;
+  sizeBytes: number;
+  cues: NewVideoCue[];
+  subtitleLanguage: string;
+  subtitleOrigin: YouTubeCaptionOrigin;
+  subtitleTranslated: boolean;
+};
+
+export interface YouTubeSource {
+  inspect(url: string, preferred?: { language?: string | null; origin?: YouTubeCaptionOrigin | null }): Promise<YouTubeInspection>;
+  lookup(url: string): Promise<YouTubeLookup>;
+  prepare(
+    record: VideoImportRecord,
+    options?: { signal?: AbortSignal },
+  ): Promise<YouTubePreparedSource>;
+  resolveVideo(record: VideoImportRecord): Promise<{ path: string; filename: string; sizeBytes: number }>;
+  delete(importId: string): Promise<void>;
+}
+
+export type YouTubeCommandResult = {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+  timedOut: boolean;
+  aborted?: boolean;
+};
+
+export type YouTubeCommandInput = {
+  command: string;
+  args: string[];
+  env: Record<string, string | undefined>;
+  cwd: string;
+  timeoutMs: number;
+  signal?: AbortSignal;
+};
+
+export type YouTubeCommandRunner = (input: YouTubeCommandInput) => Promise<YouTubeCommandResult>;
+
+export type YouTubeClientOptions = {
+  ytdlpPath: string;
+  cookiesPath?: string | null;
+  workDir: string;
+  tempDir?: string | null;
+  denoDir?: string | null;
+  cacheDir?: string | null;
+  maxHeight: number;
+  maxDurationMs: number;
+  maxBytes: number;
+  jsRuntime?: string | null;
+  run?: YouTubeCommandRunner;
+};
+
+type RawMetadata = {
+  id?: string;
+  title?: string;
+  channel?: string;
+  uploader?: string;
+  upload_date?: string;
+  duration?: number;
+  is_live?: boolean;
+  live_status?: string;
+  subtitles?: RawYouTubeCaptionMap;
+  automatic_captions?: RawYouTubeCaptionMap;
+};
+
+type CommandContext = {
+  root: string;
+  home: string;
+  cookiePath: string | null;
+  cacheDir: string;
+  keepRoot: boolean;
+};
+
+export class YouTubeClient implements YouTubeSource {
+  private readonly run: YouTubeCommandRunner;
+
+  constructor(private readonly options: YouTubeClientOptions) {
+    this.run = options.run ?? runProcess;
+  }
+
+  async lookup(url: string): Promise<YouTubeLookup> {
+    const parsed = parseYouTubeUrl(url);
+    const context = await this.createContext();
+    try {
+      const result = await this.execute(
+        this.metadataArgs(parsed.canonicalUrl, context),
+        context,
+        90_000,
+      );
+      if (result.exitCode !== 0) throw this.failure(result, "read the video");
+      const metadata = parseMetadata(result.stdout, parsed.videoId);
+      const video = this.toMetadata(parsed.videoId, parsed.canonicalUrl, metadata);
+      return {
+        video,
+        tracks: collectEnglishCaptionTracks(metadata.subtitles, metadata.automatic_captions),
+      };
+    } finally {
+      await this.dispose(context);
+    }
+  }
+
+  async inspect(
+    url: string,
+    preferred?: { language?: string | null; origin?: YouTubeCaptionOrigin | null },
+  ): Promise<YouTubeInspection> {
+    const lookup = await this.lookup(url);
+    const selectedTrack = pickEnglishCaptionTrack(lookup.tracks, preferred);
+    if (!selectedTrack) {
+      const requested = preferred?.origin === "auto"
+        ? "original English auto-generated captions"
+        : "English captions";
+      throw new YouTubeError(
+        "YOUTUBE_SUBTITLES_UNAVAILABLE",
+        `This video has no ${requested}.`,
+      );
+    }
+
+    const context = await this.createContext();
+    try {
+      const srt = await this.downloadSubtitle(context, lookup.video.videoId, selectedTrack);
+      const cleaned = cleanYouTubeCaptions(srt, selectedTrack.origin);
+      if (cleaned.cues.length === 0) {
+        throw new YouTubeError(
+          "YOUTUBE_SUBTITLES_UNAVAILABLE",
+          "The English caption track has no usable cues after cleanup.",
+        );
+      }
+      return {
+        ...lookup,
+        selectedTrack,
+        cueCount: cleaned.cues.length,
+        sampleCues: cleaned.cues.slice(0, 5).map((cue) => ({
+          position: cue.position,
+          startMs: cue.startMs,
+          endMs: cue.endMs,
+          text: cue.text,
+        })),
+        soundCueCount: cleaned.soundCueCount,
+        duplicateCueCount: cleaned.duplicateCueCount,
+      };
+    } finally {
+      await this.dispose(context);
+    }
+  }
+
+  /**
+   * Subtitles are fetched before the video, so a video without usable English
+   * captions fails without spending bandwidth on a download.
+   */
+  async prepare(
+    record: VideoImportRecord,
+    options?: { signal?: AbortSignal },
+  ): Promise<YouTubePreparedSource> {
+    if (!record.sourceVideoId || !isYouTubeVideoId(record.sourceVideoId)) {
+      throw new YouTubeError("YOUTUBE_URL_INVALID", "The import does not have a valid YouTube video id.");
+    }
+    const signal = options?.signal;
+    throwIfCanceled(signal);
+    const origin = record.subtitleOrigin ?? "manual";
+    const language = record.subtitleLanguage ?? "en";
+    const context = await this.createContext(this.importDirectory(record.id), true);
+    try {
+      const captionPath = join(context.root, "caption.srt");
+      const srt = await this.readExisting(captionPath)
+        ?? await this.downloadSubtitleInto(context, record.sourceVideoId, {
+          language,
+          name: null,
+          origin,
+          formats: [],
+        }, captionPath, signal);
+      throwIfCanceled(signal);
+      const cleaned = cleanYouTubeCaptions(srt, origin);
+      if (cleaned.cues.length === 0) {
+        throw new YouTubeError(
+          "YOUTUBE_SUBTITLES_UNAVAILABLE",
+          "The selected caption track has no usable cues after cleanup.",
+        );
+      }
+
+      const video = await this.ensureVideo(context, record.sourceVideoId, signal);
+      return {
+        ...video,
+        cues: cleaned.cues.map((cue) => ({
+          id: crypto.randomUUID(),
+          position: cue.position,
+          startMs: cue.startMs,
+          endMs: cue.endMs,
+          text: cue.text,
+        })),
+        subtitleLanguage: language,
+        subtitleOrigin: origin,
+        subtitleTranslated: false,
+      };
+    } finally {
+      await this.dispose(context);
+    }
+  }
+
+  async resolveVideo(record: VideoImportRecord): Promise<{ path: string; filename: string; sizeBytes: number }> {
+    if (!record.sourceVideoId || !isYouTubeVideoId(record.sourceVideoId)) {
+      throw new YouTubeError("YOUTUBE_URL_INVALID", "The import does not have a valid YouTube video id.");
+    }
+    const context = await this.createContext(this.importDirectory(record.id), true);
+    try {
+      return await this.ensureVideo(context, record.sourceVideoId);
+    } finally {
+      await this.dispose(context);
+    }
+  }
+
+  async delete(importId: string): Promise<void> {
+    await rm(this.importDirectory(importId), { recursive: true, force: true });
+  }
+
+  private async ensureVideo(
+    context: CommandContext,
+    videoId: string,
+    signal?: AbortSignal,
+  ): Promise<{ path: string; filename: string; sizeBytes: number }> {
+    throwIfCanceled(signal);
+    const existing = await findVideo(context.root);
+    if (existing) return existing;
+
+    for (const entry of await readdir(context.root).catch(() => [] as string[])) {
+      if (entry.endsWith(".part") || entry.endsWith(".ytdl")) {
+        await rm(join(context.root, entry), { force: true });
+      }
+    }
+
+    const result = await this.execute(
+      this.videoArgs(videoId, context),
+      context,
+      30 * 60_000,
+      signal,
+    );
+    throwIfCanceled(signal);
+    if (result.exitCode !== 0) throw this.failure(result, "download the video");
+
+    const downloaded = await findVideo(context.root);
+    if (!downloaded) {
+      throw new YouTubeError("YOUTUBE_DOWNLOAD_FAILED", "The video download finished without a video file.");
+    }
+    if (downloaded.sizeBytes > this.options.maxBytes) {
+      await rm(downloaded.path, { force: true });
+      throw new YouTubeError(
+        "YOUTUBE_DOWNLOAD_TOO_LARGE",
+        `The downloaded video is larger than the ${Math.round(this.options.maxBytes / 1024 ** 3)} GiB limit.`,
+      );
+    }
+    return downloaded;
+  }
+
+  private async downloadSubtitle(
+    context: CommandContext,
+    videoId: string,
+    track: YouTubeCaptionTrack,
+  ): Promise<string> {
+    const path = join(context.root, "caption.srt");
+    return this.downloadSubtitleInto(context, videoId, track, path);
+  }
+
+  private async downloadSubtitleInto(
+    context: CommandContext,
+    videoId: string,
+    track: YouTubeCaptionTrack,
+    targetPath: string,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    const result = await this.execute(
+      this.subtitleArgs(videoId, track, context),
+      context,
+      120_000,
+      signal,
+    );
+    throwIfCanceled(signal);
+    if (result.exitCode !== 0) {
+      throw this.failure(result, "download the English captions", "YOUTUBE_SUBTITLES_UNAVAILABLE");
+    }
+
+    const entries = await readdir(context.root);
+    const candidates = entries.filter((entry) => entry.toLocaleLowerCase("en-US").endsWith(".srt"));
+    const exact = candidates.find((entry) =>
+      entry.toLocaleLowerCase("en-US") === `${videoId}.${track.language}`.toLocaleLowerCase("en-US") + ".srt"
+    );
+    const suffix = candidates.find((entry) =>
+      entry.toLocaleLowerCase("en-US").endsWith(`.${track.language.toLocaleLowerCase("en-US")}.srt`)
+    );
+    const chosen = exact ?? suffix ?? (candidates.length === 1 ? candidates[0] : undefined);
+    if (!chosen) {
+      throw new YouTubeError(
+        "YOUTUBE_SUBTITLES_UNAVAILABLE",
+        "yt-dlp did not produce an SRT file for the selected English track.",
+      );
+    }
+
+    const downloadedPath = join(context.root, chosen);
+    const content = await readFile(downloadedPath, "utf8");
+    if (downloadedPath !== targetPath) {
+      await rename(downloadedPath, targetPath);
+      for (const entry of candidates) {
+        if (entry !== chosen) await rm(join(context.root, entry), { force: true });
+      }
+    }
+    if (!content.trim()) {
+      throw new YouTubeError("YOUTUBE_SUBTITLES_UNAVAILABLE", "The selected caption track is empty.");
+    }
+    return content;
+  }
+
+  private async readExisting(path: string): Promise<string | null> {
+    try {
+      const content = await readFile(path, "utf8");
+      return content.trim() ? content : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private metadataArgs(url: string, context: CommandContext): string[] {
+    return [
+      ...this.commonArgs(context),
+      "--dump-single-json",
+      "--skip-download",
+      url,
+    ];
+  }
+
+  private subtitleArgs(
+    videoId: string,
+    track: YouTubeCaptionTrack,
+    context: CommandContext,
+  ): string[] {
+    const url = `https://www.youtube.com/watch?v=${videoId}`;
+    return [
+      ...this.commonArgs(context),
+      "--skip-download",
+      track.origin === "auto" ? "--write-auto-subs" : "--write-subs",
+      "--sub-langs",
+      `^${escapeRegExp(track.language)}$`,
+      "--sub-format",
+      "srt/vtt/best",
+      "--convert-subs",
+      "srt",
+      "-P",
+      `subtitle:${context.root}`,
+      "-o",
+      "%(id)s.%(ext)s",
+      url,
+    ];
+  }
+
+  private videoArgs(videoId: string, context: CommandContext): string[] {
+    const url = `https://www.youtube.com/watch?v=${videoId}`;
+    const height = Math.max(144, Math.floor(this.options.maxHeight));
+    return [
+      ...this.commonArgs(context),
+      "-f",
+      `bv*[height<=${height}]`,
+      "-S",
+      `res:${height},codec:h264`,
+      "--max-filesize",
+      String(this.options.maxBytes),
+      "-P",
+      context.root,
+      "-o",
+      "%(id)s.%(ext)s",
+      url,
+    ];
+  }
+
+  private commonArgs(context: CommandContext): string[] {
+    const args = [
+      "--ignore-config",
+      "--no-playlist",
+      "--no-progress",
+      "--no-color",
+      "--socket-timeout",
+      "20",
+      "--retries",
+      "3",
+      "--fragment-retries",
+      "3",
+      "--cache-dir",
+      context.cacheDir,
+    ];
+    if (this.options.jsRuntime) {
+      args.push("--js-runtimes", this.options.jsRuntime);
+    }
+    if (context.cookiePath) {
+      args.push("--cookies", context.cookiePath);
+    }
+    return args;
+  }
+
+  private async execute(
+    args: string[],
+    context: CommandContext,
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ): Promise<YouTubeCommandResult> {
+    const result = await this.run({
+      command: this.options.ytdlpPath,
+      args,
+      env: this.environment(context),
+      cwd: context.root,
+      timeoutMs,
+      ...(signal ? { signal } : {}),
+    });
+    if (result.aborted) {
+      throw new YouTubeError("YOUTUBE_CANCELED", "The YouTube import was canceled.");
+    }
+    return result;
+  }
+
+  private environment(context: CommandContext): Record<string, string | undefined> {
+    return {
+      ...Bun.env,
+      HOME: context.home,
+      DENO_DIR: this.options.denoDir ?? join(context.home, ".deno"),
+      XDG_CACHE_HOME: join(context.home, ".cache"),
+      PATH: Bun.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
+    };
+  }
+
+  private async createContext(root?: string, keepRoot = false): Promise<CommandContext> {
+    const target = root ?? await mkdtemp(join(await this.ensureDirectory(this.options.tempDir ?? join(tmpdir(), "wordkeep-youtube")), "inspect-"));
+    await mkdir(target, { recursive: true });
+    const home = join(target, "home");
+    await mkdir(home, { recursive: true });
+    const cookiePath = await this.copyCookies(target);
+    const cacheDir = this.options.cacheDir ?? join(target, "cache");
+    await mkdir(cacheDir, { recursive: true });
+    return {
+      root: target,
+      home,
+      cookiePath,
+      cacheDir,
+      keepRoot,
+    };
+  }
+
+  private async dispose(context: CommandContext): Promise<void> {
+    if (context.keepRoot) return;
+    await rm(context.root, { recursive: true, force: true });
+  }
+
+  private async copyCookies(root: string): Promise<string | null> {
+    const source = this.options.cookiesPath?.trim();
+    if (!source) return null;
+    const target = join(root, "cookies.txt");
+    try {
+      await copyFile(source, target);
+      await chmod(target, 0o600);
+      return target;
+    } catch {
+      throw new YouTubeError(
+        "YOUTUBE_NOT_CONFIGURED",
+        "The YouTube cookie file could not be read. Check YOUTUBE_COOKIES_PATH.",
+      );
+    }
+  }
+
+  private async ensureDirectory(path: string): Promise<string> {
+    await mkdir(path, { recursive: true });
+    return path;
+  }
+
+  private importDirectory(importId: string): string {
+    return join(this.options.workDir, importId);
+  }
+
+  private toMetadata(videoId: string, url: string, metadata: RawMetadata): YouTubeVideoMetadata {
+    if (metadata.is_live || metadata.live_status === "is_live" || metadata.live_status === "is_upcoming") {
+      throw new YouTubeError(
+        "YOUTUBE_LIVE_UNSUPPORTED",
+        "Live videos are not supported. Wait until the stream has ended and try again.",
+      );
+    }
+
+    const durationSeconds = Number(metadata.duration);
+    if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+      throw new YouTubeError("YOUTUBE_DURATION_UNKNOWN", "The video duration could not be read.");
+    }
+    const durationMs = Math.round(durationSeconds * 1_000);
+    if (durationMs > this.options.maxDurationMs) {
+      throw new YouTubeError(
+        "YOUTUBE_TOO_LONG",
+        `The video is ${formatDuration(durationMs)}; the limit is ${formatDuration(this.options.maxDurationMs)}.`,
+      );
+    }
+
+    return {
+      videoId,
+      url,
+      title: metadata.title?.trim() || `YouTube video ${videoId}`,
+      channel: metadata.channel?.trim() || metadata.uploader?.trim() || null,
+      durationMs,
+      publishedAt: parseUploadDate(metadata.upload_date),
+      isLive: false,
+    };
+  }
+
+  private failure(
+    result: YouTubeCommandResult,
+    action: string,
+    fallbackCode: YouTubeErrorCode = "YOUTUBE_DOWNLOAD_FAILED",
+  ): YouTubeError {
+    if (result.timedOut) {
+      return new YouTubeError("YOUTUBE_TIMEOUT", `yt-dlp timed out while trying to ${action}.`);
+    }
+    const stderr = `${result.stderr}\n${result.stdout}`.toLocaleLowerCase("en-US");
+    if (stderr.includes("private video") || stderr.includes("video is private")) {
+      return new YouTubeError("YOUTUBE_UNAVAILABLE", "This video is private and cannot be imported.");
+    }
+    if (stderr.includes("sign in to confirm") || stderr.includes("confirm you’re not a bot") || stderr.includes("confirm you're not a bot")) {
+      return new YouTubeError(
+        "YOUTUBE_AUTH_REQUIRED",
+        "YouTube asked for a sign-in check. Refresh the cookie file and try again.",
+      );
+    }
+    if (stderr.includes("live event") || stderr.includes("is live")) {
+      return new YouTubeError("YOUTUBE_LIVE_UNSUPPORTED", "Live videos are not supported.");
+    }
+    if (stderr.includes("requested format is not available") || stderr.includes("no video formats found")) {
+      return new YouTubeError(
+        "YOUTUBE_FORMAT_UNAVAILABLE",
+        "No video-only stream up to the configured height was available.",
+      );
+    }
+    if (stderr.includes("no subtitles") || stderr.includes("there are no subtitles") || stderr.includes("unable to download video subtitles")) {
+      return new YouTubeError("YOUTUBE_SUBTITLES_UNAVAILABLE", "This video has no English captions.");
+    }
+    if (stderr.includes("video unavailable") || stderr.includes("this video is unavailable") || stderr.includes("not available")) {
+      return new YouTubeError("YOUTUBE_UNAVAILABLE", "This video is unavailable.");
+    }
+    return new YouTubeError(fallbackCode, `yt-dlp could not ${action}.`);
+  }
+}
+
+function parseMetadata(stdout: string, expectedId: string): RawMetadata {
+  let parsed: RawMetadata;
+  try {
+    parsed = JSON.parse(stdout) as RawMetadata;
+  } catch {
+    throw new YouTubeError("YOUTUBE_UNAVAILABLE", "YouTube returned an unreadable metadata response.");
+  }
+  if (!parsed.id || parsed.id !== expectedId) {
+    throw new YouTubeError("YOUTUBE_UNAVAILABLE", "YouTube returned metadata for a different video.");
+  }
+  return parsed;
+}
+
+function parseUploadDate(value: string | undefined): string | null {
+  if (!value || !/^\d{8}$/.test(value)) return null;
+  const date = `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}T00:00:00.000Z`;
+  return Number.isNaN(Date.parse(date)) ? null : date;
+}
+
+async function findVideo(directory: string): Promise<{ path: string; filename: string; sizeBytes: number } | null> {
+  let entries;
+  try {
+    entries = await readdir(directory);
+  } catch {
+    return null;
+  }
+  const candidates = entries.filter((entry) => {
+    const lower = entry.toLocaleLowerCase("en-US");
+    if (lower.endsWith(".part") || entry.startsWith(".")) return false;
+    const dot = lower.lastIndexOf(".");
+    return dot > 0 && VIDEO_EXTENSIONS.has(lower.slice(dot));
+  });
+  for (const entry of candidates) {
+    const path = join(directory, entry);
+    const details = await stat(path).catch(() => null);
+    if (details?.isFile() && details.size > 0) {
+      return { path, filename: entry, sizeBytes: details.size };
+    }
+  }
+  return null;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function formatDuration(milliseconds: number): string {
+  const totalMinutes = Math.round(milliseconds / 60_000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+}
+
+async function runProcess(input: YouTubeCommandInput): Promise<YouTubeCommandResult> {
+  if (input.signal?.aborted) {
+    return { stdout: "", stderr: "", exitCode: 0, timedOut: false, aborted: true };
+  }
+
+  const proc = Bun.spawn([input.command, ...input.args], {
+    cwd: input.cwd,
+    env: input.env,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  let timedOut = false;
+  let aborted = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    proc.kill();
+  }, input.timeoutMs);
+  const onAbort = () => {
+    aborted = true;
+    proc.kill();
+  };
+  input.signal?.addEventListener("abort", onAbort, { once: true });
+
+  try {
+    const [stdout, stderr] = await Promise.all([
+      new Response(proc.stdout as ReadableStream<Uint8Array>).text(),
+      new Response(proc.stderr as ReadableStream<Uint8Array>).text(),
+    ]);
+    const exitCode = await proc.exited;
+    return { stdout, stderr, exitCode, timedOut, aborted };
+  } finally {
+    clearTimeout(timer);
+    input.signal?.removeEventListener("abort", onAbort);
+  }
+}
+
+function throwIfCanceled(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) {
+    throw new YouTubeError("YOUTUBE_CANCELED", "The YouTube import was canceled.");
+  }
+}

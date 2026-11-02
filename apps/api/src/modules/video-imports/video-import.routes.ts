@@ -7,9 +7,12 @@ import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
 import { MAX_SUBTITLE_FILE_BYTES } from "../subtitle-imports/subtitle-parser";
 import type { VideoImportService } from "./video-import.service";
+import { MAX_YOUTUBE_COOKIE_BYTES } from "./youtube-cookie-store";
 import {
   cancelVideoImportSchema,
   createVideoImportFormSchema,
+  createYouTubeImportSchema,
+  inspectYouTubeQuerySchema,
   videoFileTracksQuerySchema,
   videoImportIdSchema,
   videoImportListQuerySchema,
@@ -30,6 +33,74 @@ export function createVideoFileRoutes(service: VideoImportService) {
   }), async (context) => {
     const { filename } = context.req.valid("query");
     return context.json({ video: await service.inspect(filename) });
+  });
+
+  routes.get("/youtube", zValidator("query", inspectYouTubeQuerySchema, (result, context) => {
+    if (!result.success) return validationErrorResponse(result, context as never);
+  }), async (context) => {
+    const query = context.req.valid("query");
+    return context.json({ youtube: await service.inspectYouTube({
+      url: query.url,
+      language: query.language ?? null,
+      origin: query.origin ?? null,
+    }) });
+  });
+
+  return routes;
+}
+
+export function createYouTubeCookieRoutes(service: VideoImportService) {
+  const routes = new Hono<{ Variables: AppVariables }>();
+  routes.use("*", requireSession);
+
+  routes.get("/", async (context) => {
+    return context.json({ cookies: await service.youtubeCookieStatus() });
+  });
+
+  routes.put("/", bodyLimit({
+    maxSize: MAX_YOUTUBE_COOKIE_BYTES + 64 * 1024,
+    onError: () => {
+      throw new AppError(
+        "YOUTUBE_COOKIES_TOO_LARGE",
+        `The cookie file exceeds the ${MAX_YOUTUBE_COOKIE_BYTES / 1024} KB limit.`,
+        413,
+      );
+    },
+  }), async (context) => {
+    let body: Record<string, string | File>;
+    try {
+      body = await context.req.parseBody({ all: false });
+    } catch {
+      throw new AppError(
+        "YOUTUBE_COOKIES_FILE_REQUIRED",
+        "Upload the cookie file as multipart form data in the file field.",
+        400,
+      );
+    }
+
+    const file = body.file;
+    if (!(file instanceof File)) {
+      throw new AppError(
+        "YOUTUBE_COOKIES_FILE_REQUIRED",
+        "Upload the cookie file as multipart form data in the file field.",
+        400,
+      );
+    }
+    if (file.size > MAX_YOUTUBE_COOKIE_BYTES) {
+      throw new AppError(
+        "YOUTUBE_COOKIES_TOO_LARGE",
+        `The cookie file exceeds the ${MAX_YOUTUBE_COOKIE_BYTES / 1024} KB limit.`,
+        413,
+      );
+    }
+
+    return context.json({
+      cookies: await service.uploadYouTubeCookies(new Uint8Array(await file.arrayBuffer())),
+    });
+  });
+
+  routes.delete("/", async (context) => {
+    return context.json({ cookies: await service.clearYouTubeCookies() });
   });
 
   return routes;
@@ -109,6 +180,22 @@ export function createVideoImportRoutes(service: VideoImportService) {
         : null,
     });
     return context.json({ import: subtitleImport }, 201);
+  });
+
+  routes.post("/youtube", zValidator("json", createYouTubeImportSchema, (result, context) => {
+    if (!result.success) return validationErrorResponse(result, context as never);
+  }), async (context) => {
+    const body = context.req.valid("json");
+    return context.json({
+      import: await service.createYouTube({
+        url: body.url,
+        userId: context.get("user")?.id ?? null,
+        captureSessionId: body.captureSessionId ?? null,
+        createSession: body.createSession === true,
+        language: body.language ?? null,
+        origin: body.origin ?? null,
+      }),
+    }, 201);
   });
 
   routes.get("/:importId", zValidator("param", videoImportIdSchema, (result, context) => {

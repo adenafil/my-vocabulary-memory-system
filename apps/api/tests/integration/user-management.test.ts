@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 import { DrizzleAuthRepository } from "../../src/modules/auth/auth.repository";
 import { resetUserPassword } from "../../src/modules/auth/user-management";
@@ -27,9 +26,7 @@ integrationTest("resets a stored password and revokes the user's sessions", asyn
   const otherUsername = `reset-other-${otherId}`;
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     await db.insert(schema.users).values([
       { id: targetId, username: targetUsername, passwordHash: "old-target-hash" },
       { id: otherId, username: otherUsername, passwordHash: "other-hash" },

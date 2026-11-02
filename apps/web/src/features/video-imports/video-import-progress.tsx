@@ -71,7 +71,11 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
     try {
       await retryVideoImport(item.id);
       await queryClient.invalidateQueries({ queryKey });
-      toast.success("Failed cues are queued again. The worker will pick them up shortly.");
+      toast.success(
+        item.sourceKind === "youtube_url"
+          ? "The YouTube import is queued again. The worker will pick it up shortly."
+          : "Failed cues are queued again. The worker will pick them up shortly.",
+      );
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "The failed cues could not be retried.");
     } finally {
@@ -111,7 +115,9 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
       {imports.map((item) => {
         const percent = item.totalCues > 0 ? Math.min(100, Math.round((item.processedCues / item.totalCues) * 100)) : 0;
         const active = ACTIVE_STATUSES.has(item.status);
-        const retryable = item.failedCues > 0 && !item.sourceDeletedAt && (item.status === "completed" || item.status === "failed");
+        const retryable = (item.failedCues > 0 || item.sourceKind === "youtube_url")
+          && (item.status === "completed" || item.status === "failed")
+          && (item.sourceKind === "youtube_url" || !item.sourceDeletedAt);
         const createdFrames = Math.max(0, item.processedCues - item.failedCues - item.skippedCues);
         return <div key={item.id} className="min-w-0 rounded-xl border-2 border-ink/20 bg-muted/40 p-3">
           <div className="flex min-w-0 items-baseline justify-between gap-2">
@@ -159,13 +165,15 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
           {!active && <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <p className="min-w-0 text-xs text-muted-foreground">
               {item.failedCues > 0
-                ? `${item.failedCues} failed · ${item.sourceDeletedAt ? "source already deleted" : "source kept for retry"}`
-                : `${createdFrames} frame${createdFrames === 1 ? "" : "s"} in ${destinationName(item)}`}
+                ? `${item.failedCues} failed · ${sourceStateCopy(item)}`
+                : item.sourceKind === "youtube_url" && item.status === "failed"
+                  ? "Download or caption check failed · retry downloads again"
+                  : `${createdFrames} frame${createdFrames === 1 ? "" : "s"} in ${destinationName(item)}`}
             </p>
             <div className="flex shrink-0 gap-2">
               <Button asChild type="button" variant="ghost" size="sm"><Link to={destinationPath(item)}>{destinationAction(item)}</Link></Button>
               {retryable && <Button type="button" variant="secondary" size="sm" disabled={pendingId === item.id} onClick={() => void retry(item)}>
-                {pendingId === item.id ? "Retrying…" : "Retry failed"}
+                {pendingId === item.id ? "Retrying…" : item.failedCues > 0 ? "Retry failed" : "Retry import"}
               </Button>}
             </div>
           </div>}
@@ -176,12 +184,24 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
 }
 
 function subtitleLabel(item: VideoImport): string {
+  if (item.subtitleSource === "youtube") {
+    return `YouTube · ${item.subtitleOrigin === "auto" ? "auto-generated" : "creator"} captions`
+      + (item.subtitleLanguage ? ` · ${item.subtitleLanguage}` : "")
+      + (item.totalCues > 0 ? ` · ${item.totalCues.toLocaleString("en-US")} cues` : "");
+  }
   if (item.subtitleSource === "embedded") {
     return `Track ${item.subtitleTrackIndex ?? "?"}`
       + (item.subtitleLanguage ? ` · ${item.subtitleLanguage}` : "")
       + (item.totalCues > 0 ? ` · ${item.totalCues.toLocaleString("en-US")} cues` : "");
   }
   return item.subtitleFilename ?? "Uploaded SRT";
+}
+
+function sourceStateCopy(item: VideoImport): string {
+  if (item.sourceKind === "youtube_url") {
+    return item.sourceDeletedAt ? "download cleaned up; retry downloads again" : "download kept for retry";
+  }
+  return item.sourceDeletedAt ? "source already deleted" : "source kept for retry";
 }
 
 function statusLabel(item: VideoImport): string {
@@ -199,11 +219,19 @@ function statusCopy(item: VideoImport, createdFrames: number): string {
   switch (item.status) {
     case "queued": return item.runRequestedAt !== null
       ? "Run requested. Starting as soon as the worker is free."
-      : "Waiting for the nightly run. Use Run now to start it sooner.";
-    case "preparing": return "Reading subtitles…";
-    case "processing": return "Extracting stills in order. The next run resumes if it stops.";
+      : item.sourceKind === "youtube_url"
+        ? "Waiting for the nightly run. Use Run now to download and start it sooner."
+        : "Waiting for the nightly run. Use Run now to start it sooner.";
+    case "preparing": return item.sourceKind === "youtube_url"
+      ? "Reading captions and downloading the video…"
+      : "Reading subtitles…";
+    case "processing": return item.sourceKind === "youtube_url"
+      ? "Extracting stills in order. The download is deleted after a clean run."
+      : "Extracting stills in order. The next run resumes if it stops.";
     case "completed": return `${createdFrames} frame${createdFrames === 1 ? "" : "s"} in ${destinationName(item)}${item.failedCues > 0 ? ` · ${item.failedCues} failed` : ""}.`;
-    case "failed": return "Import failed. Source kept for retry.";
+    case "failed": return item.sourceKind === "youtube_url"
+      ? "Import failed. Retry to check the captions and download again."
+      : "Import failed. Source kept for retry.";
     case "canceled": return `Stopped. ${createdFrames} frame${createdFrames === 1 ? "" : "s"} stay in ${destinationName(item)}.`;
   }
 }

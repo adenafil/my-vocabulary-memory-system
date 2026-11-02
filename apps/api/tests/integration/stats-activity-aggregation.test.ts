@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 import { DAY_MS, startOfAppDay, toAppDateString } from "../../src/lib/app-day";
 import { DrizzleStatsRepository } from "../../src/modules/stats/stats.repository";
@@ -42,9 +41,7 @@ integrationTest("aggregates terms and reviews into WIB activity buckets", async 
   } as const;
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
 
     const before = await service.activity({ days: 7 }, now);
 

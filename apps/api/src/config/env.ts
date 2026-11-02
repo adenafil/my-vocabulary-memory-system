@@ -44,6 +44,20 @@ export const envSchema = z
     VIDEO_FONT_PATH: z.string().min(1).optional(),
     FFMPEG_PATH: z.string().min(1).default("ffmpeg"),
     FFPROBE_PATH: z.string().min(1).default("ffprobe"),
+    /** YouTube imports download video-only 720p streams with yt-dlp. */
+    YTDLP_PATH: z.string().min(1).default("yt-dlp"),
+    YOUTUBE_WORK_DIR: z.string().min(1).default("/var/lib/wordkeep/youtube-downloads"),
+    /** Inspection runs inside the API sandbox, where only /tmp is writable. */
+    YOUTUBE_TEMP_DIR: z.string().min(1).default("/tmp/wordkeep-youtube"),
+    /** App-managed Netscape jar; the API writes uploads here at mode 0600. */
+    YOUTUBE_COOKIES_PATH: z.string().min(1).default("/var/lib/wordkeep/youtube-downloads/cookies.txt"),
+    YOUTUBE_DENO_DIR: z.string().min(1).optional(),
+    YOUTUBE_CACHE_DIR: z.string().min(1).optional(),
+    YOUTUBE_MAX_DURATION_MINUTES: z.coerce.number().int().min(1).max(600).default(120),
+    YOUTUBE_MAX_BYTES: z.coerce.number().int().positive().default(2 * 1024 * 1024 * 1024),
+    YOUTUBE_MAX_HEIGHT: z.coerce.number().int().min(144).max(1080).default(720),
+    /** yt-dlp uses Deno for YouTube's JS challenges; blank disables the flag. */
+    YOUTUBE_JS_RUNTIME: z.string().trim().default("deno"),
     /** Web Push is optional; leave both keys unset to run without review cards. */
     VAPID_PUBLIC_KEY: secret.optional(),
     VAPID_PRIVATE_KEY: secret.optional(),

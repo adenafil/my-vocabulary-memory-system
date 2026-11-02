@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { SQL } from "bun";
 import { inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
-import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { fileURLToPath } from "node:url";
+import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 import { DrizzleCaptureRepository } from "../../src/modules/captures/capture.repository";
 
@@ -28,9 +27,7 @@ integrationTest("selects and records OCR candidates atomically", async () => {
   const ids = [pendingId, manualId, failedId, textId, racedId] as const;
 
   try {
-    await migrate(db, {
-      migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
-    });
+    await runMigrations(db);
     await db.insert(schema.captures).values([
       {
         id: pendingId,
