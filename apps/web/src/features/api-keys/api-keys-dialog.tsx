@@ -36,10 +36,7 @@ type BadgeVariant = "default" | "secondary" | "outline" | "destructive";
 
 const DATE_FORMAT = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" });
 
-export function ApiKeysDialog({ open, onOpenChange }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
+export function ApiKeysSettings({ enabled = true }: { enabled?: boolean }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState("Termux");
   const [expiry, setExpiry] = useState<ExpiryValue>("never");
@@ -48,7 +45,7 @@ export function ApiKeysDialog({ open, onOpenChange }: {
   const keys = useQuery({
     queryKey: ["api-keys"],
     queryFn: listApiKeys,
-    enabled: open,
+    enabled,
   });
   const keyList = keys.data?.keys ?? [];
 
@@ -76,18 +73,115 @@ export function ApiKeysDialog({ open, onOpenChange }: {
     onError: (error) => toast.error(error.message),
   });
 
-  const handleOpenChange = (next: boolean) => {
-    if (!next) {
-      setCreatedToken(null);
-      setName("Termux");
-      setExpiry("never");
-      create.reset();
-      revoke.reset();
-    }
-    onOpenChange(next);
-  };
+  return <>
+    {createdToken !== null && <section aria-labelledby="new-api-key-token" className="rounded-2xl border-2 border-ink bg-sticker-lime/40 p-4">
+      <h3 id="new-api-key-token" className="flex items-center gap-2 text-lg font-black"><Key weight="bold" /> Copy this token now</h3>
+      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+        It is shown once. If you lose it, revoke the key and create a new one.
+      </p>
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start">
+        <code className="min-w-0 flex-1 break-all rounded-xl border-2 border-ink bg-card px-3 py-2 font-mono text-xs">{createdToken}</code>
+        <Button type="button" variant="secondary" onClick={() => void copyToken(createdToken)}><Copy weight="bold" /> Copy token</Button>
+      </div>
+      <p className="mt-3 text-xs font-bold uppercase tracking-[0.1em] text-muted-foreground">On the phone</p>
+      <code className="mt-1 block break-all rounded-xl border-2 border-ink bg-card px-3 py-2 font-mono text-xs">export WORDKEEP_API_KEY={createdToken}</code>
+      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+        Set <code className="font-mono">WORDKEEP_API_BASE</code> to your API origin, for example <code className="font-mono">https://api.example.com</code>.
+      </p>
+    </section>}
 
-  return <Dialog open={open} onOpenChange={handleOpenChange}>
+    <section className="mt-6">
+      <h3 className="text-lg font-black">Create a key</h3>
+      <form
+        className="mt-3 rounded-2xl border-2 border-dashed border-ink bg-muted/30 p-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (name.trim()) create.mutate();
+        }}
+      >
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          Use one key per device. A label like the phone name makes it easy to revoke later.
+        </p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+          <div className="space-y-1.5">
+            <Label htmlFor="api-key-name">Label</Label>
+            <Input
+              id="api-key-name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              maxLength={100}
+              placeholder="Pixel 7"
+              required
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="api-key-expiry">Expiry</Label>
+            <Select value={expiry} onValueChange={(value) => setExpiry(value as ExpiryValue)}>
+              <SelectTrigger id="api-key-expiry"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {EXPIRY_OPTIONS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        <Button type="submit" className="mt-3 w-full sm:w-auto" disabled={create.isPending || name.trim().length === 0}>
+          {create.isPending ? "Creating…" : "Create key"}
+        </Button>
+      </form>
+    </section>
+
+    <section className="mt-8">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-lg font-black">Your keys</h3>
+        {keys.isFetching && <span className="text-xs font-semibold text-muted-foreground">Refreshing…</span>}
+      </div>
+      {keys.isPending
+        ? <div className="mt-3 space-y-3"><Skeleton className="h-20 rounded-xl" /><Skeleton className="h-20 rounded-xl" /></div>
+        : keys.isError
+          ? <Alert className="mt-3">{keys.error.message}</Alert>
+          : keyList.length === 0
+            ? <p className="mt-3 rounded-xl border-2 border-dashed border-ink bg-muted/30 p-4 text-sm text-muted-foreground">No API keys yet. Create one above to connect Termux.</p>
+            : <ul className="mt-3 space-y-3">{keyList.map((key) => {
+              const status = keyStatus(key);
+              return <li key={key.id} className="rounded-xl border-2 border-ink/20 bg-muted/30 p-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="break-words font-bold">{key.name}</p>
+                      <Badge variant={status.variant}>{status.label}</Badge>
+                    </div>
+                    <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{key.prefix}…</p>
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{keyDetails(key)}</p>
+                  </div>
+                  {key.revokedAt === null && <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button variant="ghost" size="sm" className="text-destructive">Revoke</Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Revoke “{key.name}”?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          The Termux importer will stop working immediately. Frames already uploaded stay in your library.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Keep key</AlertDialogCancel>
+                        <AlertDialogAction onClick={() => revoke.mutate(key.id)} disabled={revoke.isPending}>Revoke key</AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>}
+                </div>
+              </li>;
+            })}</ul>}
+    </section>
+  </>;
+}
+
+export function ApiKeysDialog({ open, onOpenChange }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="sm:max-w-[640px]">
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2"><Key weight="bold" /> Termux API keys</DialogTitle>
@@ -96,107 +190,7 @@ export function ApiKeysDialog({ open, onOpenChange }: {
           Each key can only use the video import API.
         </DialogDescription>
       </DialogHeader>
-
-      {createdToken !== null && <section aria-labelledby="new-api-key-token" className="rounded-2xl border-2 border-ink bg-sticker-lime/40 p-4">
-        <h3 id="new-api-key-token" className="flex items-center gap-2 text-lg font-black"><Key weight="bold" /> Copy this token now</h3>
-        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-          It is shown once. If you lose it, revoke the key and create a new one.
-        </p>
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start">
-          <code className="min-w-0 flex-1 break-all rounded-xl border-2 border-ink bg-card px-3 py-2 font-mono text-xs">{createdToken}</code>
-          <Button type="button" variant="secondary" onClick={() => void copyToken(createdToken)}><Copy weight="bold" /> Copy token</Button>
-        </div>
-        <p className="mt-3 text-xs font-bold uppercase tracking-[0.1em] text-muted-foreground">On the phone</p>
-        <code className="mt-1 block break-all rounded-xl border-2 border-ink bg-card px-3 py-2 font-mono text-xs">export WORDKEEP_API_KEY={createdToken}</code>
-        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-          Set <code className="font-mono">WORDKEEP_API_BASE</code> to your API origin, for example <code className="font-mono">https://api.example.com</code>.
-        </p>
-      </section>}
-
-      <section className="mt-6">
-        <h3 className="text-lg font-black">Create a key</h3>
-        <form
-          className="mt-3 rounded-2xl border-2 border-dashed border-ink bg-muted/30 p-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (name.trim()) create.mutate();
-          }}
-        >
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            Use one key per device. A label like the phone name makes it easy to revoke later.
-          </p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
-            <div className="space-y-1.5">
-              <Label htmlFor="api-key-name">Label</Label>
-              <Input
-                id="api-key-name"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                maxLength={100}
-                placeholder="Pixel 7"
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="api-key-expiry">Expiry</Label>
-              <Select value={expiry} onValueChange={(value) => setExpiry(value as ExpiryValue)}>
-                <SelectTrigger id="api-key-expiry"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {EXPIRY_OPTIONS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <Button type="submit" className="mt-3 w-full sm:w-auto" disabled={create.isPending || name.trim().length === 0}>
-            {create.isPending ? "Creating…" : "Create key"}
-          </Button>
-        </form>
-      </section>
-
-      <section className="mt-8">
-        <div className="flex items-center justify-between gap-3">
-          <h3 className="text-lg font-black">Your keys</h3>
-          {keys.isFetching && <span className="text-xs font-semibold text-muted-foreground">Refreshing…</span>}
-        </div>
-        {keys.isPending
-          ? <div className="mt-3 space-y-3"><Skeleton className="h-20 rounded-xl" /><Skeleton className="h-20 rounded-xl" /></div>
-          : keys.isError
-            ? <Alert className="mt-3">{keys.error.message}</Alert>
-            : keyList.length === 0
-              ? <p className="mt-3 rounded-xl border-2 border-dashed border-ink bg-muted/30 p-4 text-sm text-muted-foreground">No API keys yet. Create one above to connect Termux.</p>
-              : <ul className="mt-3 space-y-3">{keyList.map((key) => {
-                const status = keyStatus(key);
-                return <li key={key.id} className="rounded-xl border-2 border-ink/20 bg-muted/30 p-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="break-words font-bold">{key.name}</p>
-                        <Badge variant={status.variant}>{status.label}</Badge>
-                      </div>
-                      <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{key.prefix}…</p>
-                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{keyDetails(key)}</p>
-                    </div>
-                    {key.revokedAt === null && <AlertDialog>
-                      <AlertDialogTrigger asChild>
-                        <Button variant="ghost" size="sm" className="text-destructive">Revoke</Button>
-                      </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>Revoke “{key.name}”?</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            The Termux importer will stop working immediately. Frames already uploaded stay in your library.
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>Keep key</AlertDialogCancel>
-                          <AlertDialogAction onClick={() => revoke.mutate(key.id)} disabled={revoke.isPending}>Revoke key</AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>}
-                  </div>
-                </li>;
-              })}</ul>}
-      </section>
+      <ApiKeysSettings key={open ? "open" : "closed"} enabled={open} />
     </DialogContent>
   </Dialog>;
 }

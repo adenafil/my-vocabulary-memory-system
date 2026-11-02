@@ -138,6 +138,7 @@ export type NotificationState = {
   settings: {
     enabled: boolean;
     intervalMinutes: number;
+    reviewIntervalDays: number;
     quietHours: { start: number; end: number } | null;
     showImage: boolean;
     vagueNotifications: boolean;
@@ -213,6 +214,7 @@ export type StatsActivityYears = {
 };
 
 export type StatsReviewHealth = {
+  intervalDays: number;
   queue: {
     reviewable: number;
     neverReviewed: number;
@@ -338,11 +340,13 @@ export type StatsLearning = {
   forecast: StatsDueForecast;
   movement: StatsMovement;
   hours: Array<{ hour: number; reviews: number }>;
+  intervalDays: number;
 };
 
 export type ReviewProgress = {
   today: number;
   goal: number;
+  intervalDays: number;
   eligible: number;
   neverReviewed: number;
   progressPercent: number;
@@ -352,6 +356,7 @@ export type DefaultWorkspace = "sessions" | "inbox" | "terms" | "review" | "stat
 export type UserPreferences = {
   defaultWorkspace: DefaultWorkspace;
   reviewDailyGoal: number;
+  reviewIntervalDays: number;
 };
 
 export type SearchHit = {

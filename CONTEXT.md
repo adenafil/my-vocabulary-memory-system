@@ -136,19 +136,45 @@ summary by `term_reviews.createdAt`.
 
 Review candidate selection is per Term, not per Encounter. A Term appears at
 most once during one open Review page session, whether the user rates it or
-skips it. A saved Review places that Term in a 72-hour cooldown based on its
-latest `term_reviews.createdAt`. The cooldown can be explicitly overridden, but
-Terms already seen in the current session remain excluded.
+skips it. A saved Review places that Term in review spacing based on its
+latest `term_reviews.createdAt`. The spacing can be explicitly overridden for a
+request, but Terms already seen in the current session remain excluded.
+
+## Review spacing
+
+The review spacing is the global rest period after a saved Review, stored in
+`users.reviewIntervalDays`. It defaults to 7 days and accepts 1–365 days,
+offered as 7/14/21/30-day presets plus a custom value. The setting is global,
+not per Term or per Review: changing it applies immediately to every Term,
+recalculated from its latest `term_reviews.createdAt`. A Term inside its
+spacing counts as in cooldown in Review health; a Term whose spacing has ended
+is eligible.
 
 ## Daily review goal
 
 The Daily review goal is the standing number of Reviews the user intends to
 complete per WIB day (Asia/Jakarta), stored in `users.reviewDailyGoal` and editable from
-Review health. It is a target, not a streak: the Review page compares today's
+the Review tab in Settings. It is a target, not a streak: the Review page compares today's
 completed Reviews against it, and Review health projects what each pace would
 do to the queue. The suggested goal tracks seven-day Term inflow with headroom
 to drain the backlog and is clamped to 30–120; the user may set anything from
 10 to 300.
+
+## Settings
+
+Settings is the dedicated `/settings` page reached from the header gear (and
+from the account popover). The bottom navigation stays at its five workspaces.
+Four tabs gather every preference that used to live in the header:
+
+- **Review** — the daily review goal and the global review spacing.
+- **Notifications** — review-card enablement, timing, quiet hours, image and
+  privacy options, device registration, pause, and test sends.
+- **Appearance** — skin, light/dark register, pronunciation voice, and install.
+- **General** — start page and Termux API keys.
+
+The header keeps Help, Install, Settings, and the account popover (Settings and
+Log out). Skin and voice choices stay device-local; preferences are stored on
+the user row.
 
 ## Review health
 
@@ -162,8 +188,9 @@ repeat the same Term on the same WIB day or within 45 minutes, plus the median
 seconds between Reviews inside a sitting).
 
 **Queue turnaround** is a model, not a measurement: at a steady rate of `R`
-Reviews per day, roughly `3R` Terms are resting in the 72-hour cooldown, so the
-whole reviewable queue cycles in `reviewable / R - 3` days. **Backlog** clears
+Reviews per day and a review spacing of `I` days, roughly `I × R` Terms are
+resting, so the whole reviewable queue cycles in `reviewable / R - I` days.
+**Backlog** clears
 only while `R` exceeds the seven-day new-Term inflow, in
 `neverReviewed / (R - inflowPerDay)` days; it is open-ended otherwise. The
 current row uses the seven-day review rate so its per-day figure is comparable

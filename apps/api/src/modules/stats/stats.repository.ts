@@ -108,7 +108,7 @@ export type StreakRun = {
   length: number;
 };
 
-/** When terms leave their 72-hour cooldown, plus the terms already waiting. */
+/** When terms leave their review spacing, plus the terms already waiting. */
 export type DueForecastCounts = {
   neverReviewed: number;
   overdue: number;
@@ -680,8 +680,8 @@ export class DrizzleStatsRepository implements StatsRepository {
   }
 
   /**
-   * Terms bucketed by the WIB day their 72-hour cooldown ends. Terms already
-   * past the cooldown (or never reviewed) are reported as ready now.
+   * Terms bucketed by the WIB day their review spacing ends. Terms already
+   * past the spacing (or never reviewed) are reported as ready now.
    */
   async dueForecast(input: { now: Date; cooldownHours: number; horizon: Date }): Promise<DueForecastCounts> {
     const [summary] = await this.rawRows<{ never_reviewed: number; overdue: number; due_today: number }>(sql`

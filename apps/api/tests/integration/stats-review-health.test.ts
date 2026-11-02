@@ -22,8 +22,8 @@ integrationTest("aggregates the review queue, pace, spacing, and leakage", async
   const databaseName = new URL(testDatabaseUrl).pathname.slice(1).toLocaleLowerCase("en-US");
   if (!databaseName.includes("test")) throw new Error("TEST_DATABASE_URL must target a database whose name contains 'test'.");
 
-  // A fixed midday anchor keeps the 72-hour boundary and the WIB day bucket
-  // independent of when the suite runs.
+  // A fixed midday anchor keeps the three-day spacing boundary and the WIB day
+  // bucket independent of when the suite runs.
   const now = new Date();
   now.setUTCHours(12, 0, 0, 0);
   const tenMinutesAgo = new Date(now.getTime() - 10 * 60 * 1_000);
@@ -64,8 +64,8 @@ integrationTest("aggregates the review queue, pace, spacing, and leakage", async
       migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
     });
 
-    const before = await stats.reviewHealth(60, now);
-    const progressBefore = await reviews.progress(60, now);
+    const before = await stats.reviewHealth(60, 3, now);
+    const progressBefore = await reviews.progress(60, 3, now);
 
     await db.insert(schema.captures).values({
       id: ids.capture,
@@ -99,7 +99,7 @@ integrationTest("aggregates the review queue, pace, spacing, and leakage", async
       { id: ids.repeatedReviewSecond, termId: ids.repeatedTerm, encounterId: ids.repeatedEncounter, recognition: "known", createdAt: now },
     ]);
 
-    const after = await stats.reviewHealth(60, now);
+    const after = await stats.reviewHealth(60, 3, now);
 
     expect(after.queue.reviewable - before.queue.reviewable).toBe(4);
     expect(after.queue.neverReviewed - before.queue.neverReviewed).toBe(1);
@@ -117,7 +117,7 @@ integrationTest("aggregates the review queue, pace, spacing, and leakage", async
     expect(after.leakage.sameSittingRepeats - before.leakage.sameSittingRepeats).toBe(1);
     expect(after.leakage.medianSecondsPerReview).not.toBeNull();
 
-    const progressAfter = await reviews.progress(60, now);
+    const progressAfter = await reviews.progress(60, 3, now);
     expect(progressAfter.today - progressBefore.today).toBe(3);
     expect(progressAfter.eligible - progressBefore.eligible).toBe(2);
     expect(progressAfter.neverReviewed - progressBefore.neverReviewed).toBe(1);
@@ -157,7 +157,7 @@ integrationTest("counts same-day repeats on the WIB calendar instead of the UTC 
       migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)),
     });
 
-    const before = await stats.reviewHealth(60, now);
+    const before = await stats.reviewHealth(60, 3, now);
 
     // Midnight WIB is 17:00 UTC the previous day. These two reviews are on
     // different UTC dates but on the same WIB date.
@@ -194,7 +194,7 @@ integrationTest("counts same-day repeats on the WIB calendar instead of the UTC 
       { id: ids.secondReview, termId: ids.term, encounterId: ids.encounter, recognition: "known", createdAt: secondAt },
     ]);
 
-    const after = await stats.reviewHealth(60, now);
+    const after = await stats.reviewHealth(60, 3, now);
     expect(after.leakage.sameDayRepeats - before.leakage.sameDayRepeats).toBe(1);
   } finally {
     await client`delete from term_reviews where id in (${ids.firstReview}, ${ids.secondReview})`;

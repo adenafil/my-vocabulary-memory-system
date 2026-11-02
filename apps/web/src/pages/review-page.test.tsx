@@ -455,12 +455,12 @@ describe("review page", () => {
     expect(screen.getByText("shell out")).toBeInTheDocument();
   });
 
-  test("explains the recent-review cooldown and allows an explicit override", async () => {
+  test("explains the recent-review spacing and allows an explicit override", async () => {
     mockedNext.mockResolvedValue({ candidate: null, reason: "all_recent" } as never);
     const user = userEvent.setup();
     renderReview();
 
-    expect(await screen.findByText(/72-hour cooldown/i)).toBeInTheDocument();
+    expect(await screen.findByText(/review spacing/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /include recently reviewed terms/i }));
 
     await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: [], includeRecent: true, seed: expect.any(String) }));

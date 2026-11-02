@@ -86,12 +86,14 @@ function statusCopy(state: NotificationState): ReviewCardsStatus {
         detail: next ? `Every waiting term has appeared today. The next card is due ${next} WIB.` : "Every waiting term has appeared today.",
         tone: "paper",
       };
-    case "resting":
+    case "resting": {
+      const days = state.settings.reviewIntervalDays;
       return {
         label: "Resting",
-        detail: "Every waiting term is inside its 72-hour cooldown after a review.",
+        detail: `Every waiting term is inside its ${days} ${days === 1 ? "day" : "days"} review spacing after a review.`,
         tone: "paper",
       };
+    }
     case "nothing_to_review":
       return {
         label: "Waiting for terms",

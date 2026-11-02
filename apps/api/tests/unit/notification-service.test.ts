@@ -191,8 +191,8 @@ class FakeReviewService {
     return { candidate: this.current, reason: this.current ? null : this.reason };
   }
 
-  async progress(goal: number) {
-    return { today: 0, goal, eligible: 1, neverReviewed: 1, progressPercent: 0, goalMet: false };
+  async progress(goal: number, intervalDays: number) {
+    return { today: 0, goal, intervalDays, eligible: 1, neverReviewed: 1, progressPercent: 0, goalMet: false };
   }
 }
 
@@ -215,7 +215,7 @@ function serviceFixture(nowValue: Date) {
   const service = new NotificationService({
     repository,
     reviewService: reviews as unknown as Pick<ReviewService, "next" | "progress">,
-    preferences: { get: async () => ({ defaultWorkspace: "sessions", reviewDailyGoal: 60 }) },
+    preferences: { get: async () => ({ defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7 }) },
     pushSender: sender,
     vapidPublicKey: "vapid-public-key",
     now: () => nowValue,
@@ -346,7 +346,7 @@ describe("NotificationService.tick", () => {
     const service = new NotificationService({
       repository,
       reviewService: reviews as unknown as Pick<ReviewService, "next" | "progress">,
-      preferences: { get: async () => ({ defaultWorkspace: "sessions", reviewDailyGoal: 60 }) },
+      preferences: { get: async () => ({ defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7 }) },
       pushSender: sender,
       vapidPublicKey: "vapid-public-key",
       now: () => now,
@@ -429,6 +429,7 @@ describe("NotificationService state", () => {
 
     expect(state.status.state).toBe("caught_up_today");
     expect(state.status.servedToday).toBe(1);
+    expect(state.settings.reviewIntervalDays).toBe(7);
   });
 
   test("reports resting when every term is in cooldown", async () => {

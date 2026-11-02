@@ -1,20 +1,20 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api } from "@/lib/api-client";
 import { StatsPage } from "./stats-page";
 
 vi.mock("@/lib/api-client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api-client")>();
   return {
     ...actual,
-    api: vi.fn(async () => ({ defaultWorkspace: "sessions", reviewDailyGoal: 80 })),
+    api: vi.fn(async () => ({ defaultWorkspace: "sessions", reviewDailyGoal: 80, reviewIntervalDays: 7 })),
   };
 });
 
 const health = {
+  intervalDays: 7,
   queue: {
     reviewable: 1108,
     neverReviewed: 700,
@@ -58,6 +58,7 @@ const health = {
 };
 
 const learning = {
+  intervalDays: 7,
   recap: {
     current: {
       startDate: "2026-10-19",
@@ -239,22 +240,16 @@ describe("stats page", () => {
     expect(screen.getByText(/recognition check, not a recall/)).toBeInTheDocument();
   });
 
-  test("saves a new daily goal", async () => {
+  test("shows the daily goal read-only and points to Settings", async () => {
     renderPage();
-    const input = await screen.findByLabelText("Reviews per day");
-    fireEvent.change(input, { target: { value: "80" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
-
-    await waitFor(() => expect(vi.mocked(api)).toHaveBeenCalledWith("/api/v1/me/preferences", {
-      method: "PATCH",
-      body: JSON.stringify({ reviewDailyGoal: 80 }),
-    }));
+    expect(await screen.findByText("20 / 60 reviews")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Adjust in Settings" })).toHaveAttribute("href", "/settings");
+    expect(screen.queryByLabelText("Reviews per day")).not.toBeInTheDocument();
   });
 
-  test("refuses a goal outside the supported range", async () => {
+  test("shows the configured review spacing", async () => {
     renderPage();
-    const input = await screen.findByLabelText("Reviews per day");
-    fireEvent.change(input, { target: { value: "5" } });
-    expect(screen.getByRole("button", { name: "Save goal" })).toBeDisabled();
+    expect(await screen.findByText("Reviewed in the last 7 days")).toBeInTheDocument();
+    expect(screen.getByText(/Scheduled by the 7-day review spacing/)).toBeInTheDocument();
   });
 });

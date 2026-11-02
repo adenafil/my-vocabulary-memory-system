@@ -1,0 +1,135 @@
+import { Bell, BookOpenText, ChartBar, DownloadSimple, Eye, GearSix, Key, Palette, SpeakerHigh, Stack, Tray } from "@phosphor-icons/react";
+import type { ReactNode } from "react";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ApiKeysSettings } from "@/features/api-keys/api-keys-dialog";
+import { ReviewCardsSettings } from "@/features/notifications/review-cards-settings";
+import { useReviewCards } from "@/features/notifications/use-review-cards";
+import { usePreferences, useUpdatePreferences } from "@/features/preferences/use-preferences";
+import { DailyGoalSetting, ReviewSpacingSetting } from "@/features/preferences/review-settings";
+import { useInstallPrompt } from "@/features/pwa/install-prompt";
+import { VoiceSettings } from "@/features/speech/voice-picker";
+import { AppearancePanel } from "@/features/theme/appearance-dialog";
+import { cn } from "@/lib/utils";
+import type { DefaultWorkspace } from "@/types/api";
+
+const startPages: Array<{ workspace: DefaultWorkspace; label: string; Icon: typeof Stack }> = [
+  { workspace: "sessions", label: "Sessions", Icon: Stack },
+  { workspace: "inbox", label: "Inbox", Icon: Tray },
+  { workspace: "terms", label: "Terms", Icon: BookOpenText },
+  { workspace: "review", label: "Review", Icon: Eye },
+  { workspace: "stats", label: "Stats", Icon: ChartBar },
+];
+
+function SettingsCard({ title, eyebrow, icon, children, id }: {
+  title: string;
+  eyebrow: string;
+  icon: ReactNode;
+  children: ReactNode;
+  id: string;
+}) {
+  return <section aria-labelledby={id} className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
+    <p className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{icon}{eyebrow}</p>
+    <h2 id={id} className="mt-1 text-xl font-black">{title}</h2>
+    <div className="mt-4">{children}</div>
+  </section>;
+}
+
+function StartPageSetting() {
+  const preferences = usePreferences();
+  const update = useUpdatePreferences();
+  const current = preferences.data?.defaultWorkspace ?? "sessions";
+
+  return <SettingsCard title="Start page" eyebrow="General" icon={<Stack weight="bold" aria-hidden className="size-3.5" />} id="start-page-title">
+    <p className="text-sm leading-relaxed text-muted-foreground">The workspace opened when you visit Wordkeep.</p>
+    <div role="group" aria-label="Start page" className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+      {startPages.map((page) => {
+        const active = current === page.workspace;
+        return <button
+          key={page.workspace}
+          type="button"
+          aria-pressed={active}
+          disabled={update.isPending}
+          onClick={() => { if (!active) update.mutate({ defaultWorkspace: page.workspace }); }}
+          className={cn(
+            "flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border-2 px-2 py-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-60",
+            active ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-ink bg-card hover:bg-secondary",
+          )}
+        >
+          <page.Icon size={20} weight={active ? "fill" : "bold"} aria-hidden />
+          {page.label}
+        </button>;
+      })}
+    </div>
+  </SettingsCard>;
+}
+
+function NotificationSettings() {
+  const cards = useReviewCards();
+
+  if (cards.stateQuery.isPending) return <Skeleton className="h-80 rounded-2xl" />;
+  if (cards.stateQuery.isError) return <Alert>{cards.stateQuery.error.message}</Alert>;
+  if (!cards.state?.supported) {
+    return <Alert>Review cards are not configured on this server yet. Ask the owner to add Web Push keys, then come back.</Alert>;
+  }
+
+  return <ReviewCardsSettings cards={cards} />;
+}
+
+function InstallSetting() {
+  const { prompt, install } = useInstallPrompt();
+  return <SettingsCard title="Install the app" eyebrow="Appearance" icon={<DownloadSimple weight="bold" aria-hidden className="size-3.5" />} id="install-app-title">
+    <p className="text-sm leading-relaxed text-muted-foreground">Install Wordkeep for a full-screen window and an icon on your home screen. The icon follows the skin and register you choose above.</p>
+    {prompt
+      ? <Button type="button" className="mt-3" onClick={() => void install()}><DownloadSimple weight="bold" /> Install Wordkeep</Button>
+      : <p className="mt-3 rounded-xl border-2 border-dashed border-ink bg-muted/40 p-3 text-xs leading-snug text-muted-foreground">Already installed, or this browser is not offering an install prompt right now. On iPhone, use Share → Add to Home Screen.</p>}
+  </SettingsCard>;
+}
+
+export function SettingsPage() {
+  return <main className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
+    <header className="border-b-2 border-ink pb-8">
+      <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground"><GearSix weight="bold" aria-hidden /> Settings</div>
+      <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em]">Make it yours.</h1>
+      <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Review rhythm, cards, appearance, and the tools that connect Wordkeep to your devices — all in one place.</p>
+    </header>
+
+    <Tabs defaultValue="review" className="mt-8">
+      <TabsList aria-label="Settings sections" className="w-full justify-start">
+        <TabsTrigger value="review"><Eye weight="bold" aria-hidden /> Review</TabsTrigger>
+        <TabsTrigger value="notifications"><Bell weight="bold" aria-hidden /> Notifications</TabsTrigger>
+        <TabsTrigger value="appearance"><Palette weight="bold" aria-hidden /> Appearance</TabsTrigger>
+        <TabsTrigger value="general"><Key weight="bold" aria-hidden /> General</TabsTrigger>
+      </TabsList>
+
+      <TabsContent value="review" className="space-y-6">
+        <DailyGoalSetting />
+        <ReviewSpacingSetting />
+      </TabsContent>
+
+      <TabsContent value="notifications">
+        <NotificationSettings />
+      </TabsContent>
+
+      <TabsContent value="appearance" className="space-y-6">
+        <SettingsCard title="Skin and register" eyebrow="Appearance" icon={<Palette weight="bold" aria-hidden className="size-3.5" />} id="appearance-title">
+          <AppearancePanel />
+        </SettingsCard>
+        <SettingsCard title="Pronunciation voice" eyebrow="Speech" icon={<SpeakerHigh weight="bold" aria-hidden className="size-3.5" />} id="voice-title">
+          <VoiceSettings />
+        </SettingsCard>
+        <InstallSetting />
+      </TabsContent>
+
+      <TabsContent value="general" className="space-y-6">
+        <StartPageSetting />
+        <SettingsCard title="Termux API keys" eyebrow="General" icon={<Key weight="bold" aria-hidden className="size-3.5" />} id="api-keys-title">
+          <p className="text-sm leading-relaxed text-muted-foreground">Keys let the Termux video importer upload frames without a browser session. Each key can only use the video import API.</p>
+          <div className="mt-4"><ApiKeysSettings /></div>
+        </SettingsCard>
+      </TabsContent>
+    </Tabs>
+  </main>;
+}

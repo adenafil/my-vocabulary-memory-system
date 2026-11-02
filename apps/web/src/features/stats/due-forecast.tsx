@@ -15,14 +15,15 @@ function monthDay(date: string): string {
   return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
 }
 
-export function DueForecastPanel({ forecast }: { forecast: StatsDueForecast }) {
+export function DueForecastPanel({ forecast, intervalDays }: { forecast: StatsDueForecast; intervalDays: number }) {
   const max = Math.max(1, ...forecast.days.map((day) => day.due));
   const horizonTotal = forecast.days.reduce((sum, day) => sum + day.due, 0);
+  const restLabel = intervalDays === 1 ? "1-day" : `${intervalDays}-day`;
 
   return <section aria-labelledby="due-forecast-title" className="flex h-full flex-col rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <p className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Scheduled by the 72-hour cooldown <StatsHint term="cooldown" /></p>
+        <p className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Scheduled by the {restLabel} review spacing <StatsHint term="cooldown" /></p>
         <h2 id="due-forecast-title" className="mt-1 text-2xl font-black">Coming due</h2>
       </div>
       <Sticker tone="cyan">

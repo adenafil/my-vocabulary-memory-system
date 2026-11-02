@@ -5,6 +5,8 @@ import {
   defaultWorkspaceValues,
   REVIEW_DAILY_GOAL_MAX,
   REVIEW_DAILY_GOAL_MIN,
+  REVIEW_INTERVAL_DAYS_MAX,
+  REVIEW_INTERVAL_DAYS_MIN,
 } from "../../db/schema";
 import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
@@ -14,6 +16,7 @@ import type { PreferenceRepository } from "./preference.repository";
 const updatePreferencesSchema = z.strictObject({
   defaultWorkspace: z.enum(defaultWorkspaceValues).optional(),
   reviewDailyGoal: z.number().int().min(REVIEW_DAILY_GOAL_MIN).max(REVIEW_DAILY_GOAL_MAX).optional(),
+  reviewIntervalDays: z.number().int().min(REVIEW_INTERVAL_DAYS_MIN).max(REVIEW_INTERVAL_DAYS_MAX).optional(),
 });
 
 export function createPreferenceRoutes(repository: PreferenceRepository) {

@@ -110,14 +110,14 @@ const reviewService = {
   async next() {
     return { candidate: null, reason: "all_recent" as const };
   },
-  async progress(goal: number) {
-    return { today: 0, goal, eligible: 0, neverReviewed: 0, progressPercent: 0, goalMet: false };
+  async progress(goal: number, intervalDays: number) {
+    return { today: 0, goal, intervalDays, eligible: 0, neverReviewed: 0, progressPercent: 0, goalMet: false };
   },
 };
 const notificationService = new NotificationService({
   repository: notificationRepository,
   reviewService: reviewService as unknown as Pick<ReviewService, "next" | "progress">,
-  preferences: { get: async () => ({ defaultWorkspace: "sessions", reviewDailyGoal: 60 }) },
+  preferences: { get: async () => ({ defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7 }) },
   pushSender,
   vapidPublicKey: "vapid-public-key",
 });

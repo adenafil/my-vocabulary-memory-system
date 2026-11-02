@@ -91,8 +91,12 @@ through a Pages Function proxy.
   `known`. Every Encounter carries one, and a skipped rating is stored as
   `unknown`.
 - Reviews are stored apart from encounters, cap one appearance per term per
-  review session, and hold a 72-hour cooldown that can be explicitly
-  overridden.
+  review session, and hold a global review spacing — 7 days by default,
+  configurable from 1 to 365 — that can be explicitly overridden per request.
+- Settings is a dedicated page behind the header gear: Review (daily goal and
+  spacing), Notifications (review cards), Appearance (skin, register, voice,
+  install), and General (start page, Termux API keys). The five bottom-nav
+  workspaces stay unchanged.
 - Statistics: learned (unknown → known), slipping, review health, and a quiet
   activity record over rolling 7/30/365-day windows, individual calendar
   years, or a custom multi-year range (captures, curation, terms, encounters,

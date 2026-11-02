@@ -4,6 +4,7 @@ import { AuthService } from "../../src/modules/auth/auth.service";
 import { StaticReadinessCheck } from "../../src/modules/health/health.service";
 import type { NewTermReview, TermReviewRecord } from "../../src/db/schema";
 import type { NextReviewCandidate, ReviewableTermSummary, ReviewRepository, ReviewWithContext } from "../../src/modules/reviews/review.repository";
+import type { PreferenceRepository, UserPreferences } from "../../src/modules/preferences/preference.repository";
 import { ReviewService, reviewSeedKey } from "../../src/modules/reviews/review.service";
 import { EncounterService } from "../../src/modules/encounters/encounter.service";
 import { TermService } from "../../src/modules/terms/term.service";
@@ -78,11 +79,36 @@ const reviewRepository = new FakeReviewRepository(terms, encounters, captures);
 terms.linkedEncounters = encounters;
 terms.linkedReviews = reviewRepository.reviews;
 encounters.reviewStore = reviewRepository.reviews;
+class FakePreferenceRepository {
+  value: UserPreferences = { defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7 };
+
+  async get(): Promise<UserPreferences> {
+    return this.value;
+  }
+
+  async update(
+    _userId: string,
+    input: {
+      defaultWorkspace?: UserPreferences["defaultWorkspace"] | undefined;
+      reviewDailyGoal?: number | undefined;
+      reviewIntervalDays?: number | undefined;
+    },
+  ): Promise<UserPreferences> {
+    this.value = {
+      ...this.value,
+      ...(input.defaultWorkspace !== undefined ? { defaultWorkspace: input.defaultWorkspace } : {}),
+      ...(input.reviewDailyGoal !== undefined ? { reviewDailyGoal: input.reviewDailyGoal } : {}),
+      ...(input.reviewIntervalDays !== undefined ? { reviewIntervalDays: input.reviewIntervalDays } : {}),
+    };
+    return this.value;
+  }
+}
+const preferences = new FakePreferenceRepository();
 const authService = new AuthService(authRepository, testConfig.SESSION_TTL_SECONDS);
 const reviewService = new ReviewService(reviewRepository, terms, encounters, storage, 60, () => reviewRepository.now);
 const termService = new TermService(terms);
 const encounterService = new EncounterService(encounters, captures, terms);
-const app = createApp({ config: testConfig, authService, readiness: new StaticReadinessCheck(), reviewService, termService, encounterService, writeLog: () => {} });
+const app = createApp({ config: testConfig, authService, readiness: new StaticReadinessCheck(), reviewService, termService, encounterService, preferenceRepository: preferences as unknown as PreferenceRepository, writeLog: () => {} });
 let cookie = "";
 
 beforeAll(async () => {
@@ -93,6 +119,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   captures.captures.clear(); terms.terms.clear(); encounters.encounters.clear(); reviewRepository.reviews.length = 0; storage.reset();
+  preferences.value = { defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7 };
 });
 
 async function seedEncounter(recognition: "unknown" | "familiar" | "uncertain" | "known" = "uncertain", canonicalForm = "run into") {
@@ -138,7 +165,7 @@ describe("review API", () => {
     expect(encounters.encounters.get(encounter.id)?.recognition).toBe("uncertain");
   });
 
-  test("excludes terms seen in the current session and terms reviewed within 72 hours", async () => {
+  test("excludes terms seen in the current session and terms still inside their review spacing", async () => {
     const recent = await seedEncounter("uncertain", "recent term");
     const seen = await seedEncounter("uncertain", "seen term");
     const available = await seedEncounter("uncertain", "available term");
@@ -275,7 +302,7 @@ describe("review API", () => {
     expect(await response.json()).toEqual({ candidate: null, reason: "no_matches" });
   });
 
-  test("allows a term again at the exact 72-hour boundary", async () => {
+  test("allows a term again at the exact seven-day boundary", async () => {
     const available = await seedEncounter("uncertain", "old review");
     await reviewRepository.create({
       id: crypto.randomUUID(),
@@ -283,11 +310,52 @@ describe("review API", () => {
       encounterId: available.encounter.id,
       recognition: "known",
       note: null,
-      createdAt: new Date(reviewRepository.now.getTime() - 72 * 60 * 60 * 1_000),
+      createdAt: new Date(reviewRepository.now.getTime() - 7 * 24 * 60 * 60 * 1_000),
     });
 
     const response = await app.request("/api/v1/reviews/next", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ recognition: [], excludedTermIds: [], includeRecent: false }) });
     expect(await response.json()).toMatchObject({ candidate: { term: { id: available.term.id } }, reason: null });
+  });
+
+  test("honors a shorter custom review spacing for progress and candidates", async () => {
+    const term = await seedEncounter("uncertain", "spaced term");
+    await reviewRepository.create({
+      id: crypto.randomUUID(),
+      termId: term.term.id,
+      encounterId: term.encounter.id,
+      recognition: "known",
+      note: null,
+      createdAt: new Date(reviewRepository.now.getTime() - 2 * 24 * 60 * 60 * 1_000),
+    });
+
+    const defaultProgress = await app.request("/api/v1/reviews/progress", { headers: { cookie } });
+    expect(await defaultProgress.json()).toMatchObject({ eligible: 0, intervalDays: 7 });
+
+    preferences.value = { ...preferences.value, reviewIntervalDays: 1 };
+
+    const shortenedProgress = await app.request("/api/v1/reviews/progress", { headers: { cookie } });
+    expect(await shortenedProgress.json()).toMatchObject({ eligible: 1, intervalDays: 1 });
+
+    const response = await app.request("/api/v1/reviews/next", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ recognition: ["uncertain"] }) });
+    expect(await response.json()).toMatchObject({ candidate: { term: { id: term.term.id } }, reason: null });
+  });
+
+  test("honors a longer custom review spacing and its exact boundary", async () => {
+    const stillResting = await seedEncounter("uncertain", "resting term");
+    const ready = await seedEncounter("uncertain", "ready term");
+    const daysAgo = (days: number) => new Date(reviewRepository.now.getTime() - days * 24 * 60 * 60 * 1_000);
+    await reviewRepository.create({ id: crypto.randomUUID(), termId: stillResting.term.id, encounterId: stillResting.encounter.id, recognition: "known", note: null, createdAt: daysAgo(9) });
+    await reviewRepository.create({ id: crypto.randomUUID(), termId: ready.term.id, encounterId: ready.encounter.id, recognition: "known", note: null, createdAt: daysAgo(14) });
+    preferences.value = { ...preferences.value, reviewIntervalDays: 14 };
+
+    const progress = await app.request("/api/v1/reviews/progress", { headers: { cookie } });
+    expect(await progress.json()).toMatchObject({ eligible: 1, intervalDays: 14 });
+
+    const response = await app.request("/api/v1/reviews/next", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ recognition: ["uncertain"], excludedTermIds: [stillResting.term.id] }) });
+    expect(await response.json()).toMatchObject({ candidate: { term: { id: ready.term.id } }, reason: null });
+
+    const blocked = await app.request("/api/v1/reviews/next", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ recognition: ["uncertain"], excludedTermIds: [ready.term.id] }) });
+    expect(await blocked.json()).toEqual({ candidate: null, reason: "all_recent" });
   });
 
   test("applies the recent-review cooldown to the legacy GET endpoint", async () => {

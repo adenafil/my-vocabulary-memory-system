@@ -171,7 +171,7 @@ The API currently exposes health, authentication, and capture endpoints:
 - `GET /api/v1/capture-sessions/:sessionId/captures` with optional `status`, `sort`, and `query` (word search over context and text-capture passages)
 - `POST /api/v1/capture-upload-batches`
 - `GET /api/v1/me/preferences`
-- `PATCH /api/v1/me/preferences`
+- `PATCH /api/v1/me/preferences` with `defaultWorkspace`, `reviewDailyGoal`, or `reviewIntervalDays` (1–365)
 - `GET /api/v1/terms`
 - `POST /api/v1/terms`
 - `GET /api/v1/terms/:termId` with the chronological encounter timeline, recognition sequence, and per-encounter capture media
@@ -232,10 +232,12 @@ The API currently exposes health, authentication, and capture endpoints:
 
 `POST /api/v1/reviews/next` accepts `recognition`, `excludedTermIds`, and
 `includeRecent` in its JSON body. A term appears at most once during the current
-Review page session. A saved review also places that term in a 72-hour cooldown;
-Skip only excludes it for the current session. If all matching terms are in the
-cooldown, the response explains that state and the UI can explicitly include
-recent reviews without repeating terms already seen in the session.
+Review page session. A saved review also starts that term's review spacing,
+which defaults to seven days and is configurable from 1 to 365 days in Settings;
+Skip only excludes it for the current session. Changing the spacing applies to
+every term immediately, counted from its latest review. If all matching terms
+are still resting, the response explains that state and the UI can explicitly
+include recent reviews without repeating terms already seen in the session.
 
 There is no signup, OAuth, JWT, public password-reset, automatic translation,
 automatic tagging or term extraction, or AI processing endpoint. Password
@@ -460,9 +462,9 @@ uploads only the WebP frames. The server still burns the subtitle overlay, so
 the result is identical to a server-side import. The film itself never leaves
 the phone.
 
-1. Create a personal API key. In the web app, open the account menu in the top
-   right and choose **Termux API keys**, then **Create key**. The token is shown
-   once; copy it straight away.
+1. Create a personal API key. In the web app, open **Settings** from the header
+   gear and choose the **General** tab, then **Termux API keys**, then
+   **Create key**. The token is shown once; copy it straight away.
 
    If you cannot open the web app, create the key on the API host instead:
 
@@ -756,10 +758,12 @@ sky, coral, butter, and mint with rounded surfaces and gentle depth), **Editoria
 of warm black, amber light, cream subtitles, and a velvet-red signal, with a
 sun-faded matinee print for its light register), and **Midnight** (soft charcoal,
 generous rounded surfaces, one lime action with a moonlight focus, and a cool
-first-light register) — each in light and dark. The **Appearance** control in
-the header opens a dialog to switch skin and register; the choice is saved on
-the device. The first load after the Sakura release moves an old Studio default
-to Sakura once; an explicit pick afterwards is kept. It
+first-light register) — each in light and dark. **Settings** (the header gear)
+gathers review goal and spacing, review cards, appearance, pronunciation voice,
+install, start page, and Termux API keys into four tabs. The **Appearance** tab
+switches skin and register; the choice is saved on the device. The first load
+after the Sakura release moves an old Studio default to Sakura once; an explicit
+pick afterwards is kept. It
 supports login, optional Capture Sessions, concurrent multi-file upload, single
 text or split-text capture, capture filtering and selection, permanent deletion,
 draft curation, explicit status changes, term search and creation, encounter
@@ -767,8 +771,8 @@ creation or removal, chronological
 term timelines, cross-encounter search, deliberate reviews kept separate from
 natural history, and personal statistics. Review shows each term once per page
 session and keeps a saved
-review out of the random pool for 72 hours; the empty state explains when a
-recent-review override is available. You can use **Sessions** to group one
+review out of the random pool for its configured review spacing (seven days by
+default); the empty state explains when a recent-review override is available. You can use **Sessions** to group one
 source or **Inbox** to work across every Session, and select either as the
 default landing page. Pin a Session to keep a daily book or long-running
 source above newer Sessions without touching its updated time, and search the

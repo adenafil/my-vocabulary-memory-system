@@ -32,7 +32,7 @@ function parseInitial(params: URLSearchParams): ReviewRecognitionFilter[] {
 function ReviewEmptyState({ reason, onIncludeRecent, onClearFilters }: { reason: ReviewUnavailableReason; onIncludeRecent: () => void; onClearFilters: () => void }) {
   let content: ReactNode;
   if (reason === "all_recent") {
-    content = <><h2 className="mt-4 text-2xl font-black">Resting, not forgotten.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">Every matching term is in its 72-hour cooldown after a recent review. You can include those terms again if you want to keep going.</p><div className="mt-5 flex flex-wrap justify-center gap-2"><Button onClick={onIncludeRecent}><Shuffle /> Include recently reviewed terms</Button><Button asChild variant="secondary"><Link to="/terms">Browse terms</Link></Button></div></>;
+    content = <><h2 className="mt-4 text-2xl font-black">Resting, not forgotten.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">Every matching term is inside its review spacing after a recent review. You can include those terms again if you want to keep going.</p><div className="mt-5 flex flex-wrap justify-center gap-2"><Button onClick={onIncludeRecent}><Shuffle /> Include recently reviewed terms</Button><Button asChild variant="secondary"><Link to="/terms">Browse terms</Link></Button></div></>;
   } else if (reason === "all_seen") {
     content = <><h2 className="mt-4 text-2xl font-black">End of this review round.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">You have seen every matching term in this session. Return later or choose another recognition filter.</p><Button asChild variant="secondary" className="mt-5"><Link to="/terms">Browse terms</Link></Button></>;
   } else if (reason === "no_matches") {
@@ -168,7 +168,7 @@ export function ReviewPage() {
   return <main className="mx-auto w-full max-w-[900px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <section className="border-b-2 border-ink pb-8">
       <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em]">Meet an old friend.</h1>
-      <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Guess the meaning before revealing the answer. Each term appears once per review session, and a saved review rests it for 72 hours.</p>
+      <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Guess the meaning before revealing the answer. Each term appears once per review session, and a saved review starts its rest period.</p>
       <div className="mt-4 flex flex-wrap items-center gap-2" aria-label="Review progress">
         {progress.data && <>
           <Sticker tone={progress.data.goalMet ? "lime" : "yellow"}>{progress.data.today.toLocaleString()} / {progress.data.goal.toLocaleString()} today</Sticker>

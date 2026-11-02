@@ -21,7 +21,7 @@ export function LearningSection() {
   return <section aria-label="Learning insights" className="mt-10 space-y-6">
     <WeeklyRecap current={data.recap.current} previous={data.recap.previous} streak={data.streak} />
     <div className="grid gap-6 lg:grid-cols-2">
-      <DueForecastPanel forecast={data.forecast} />
+      <DueForecastPanel forecast={data.forecast} intervalDays={data.intervalDays} />
       <ReviewHoursPanel hours={data.hours} />
     </div>
     <MovementPanel movement={data.movement} />

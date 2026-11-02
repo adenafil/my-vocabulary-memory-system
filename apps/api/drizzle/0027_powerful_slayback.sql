@@ -1,0 +1,2 @@
+ALTER TABLE "users" ADD COLUMN "review_interval_days" integer DEFAULT 7 NOT NULL;--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_review_interval_days_check" CHECK ("users"."review_interval_days" between 1 and 365);

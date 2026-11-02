@@ -1,23 +1,19 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { Link } from "react-router";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
 import { StatTile } from "@/features/stats/stat-tile";
 import { StatsHint } from "@/features/stats/stats-hint";
 import { getStatsReviewHealth } from "@/features/terms/term-api";
-import { api } from "@/lib/api-client";
 import { TONE_BG, type Tone } from "@/lib/tones";
-import type { Recognition, StatsReviewHealth, UserPreferences } from "@/types/api";
-
-const GOAL_MIN = 10;
-const GOAL_MAX = 300;
+import type { Recognition, StatsReviewHealth } from "@/types/api";
 
 const number = (value: number): string => value.toLocaleString();
+
+const dayLabel = (days: number): string => `${days} ${days === 1 ? "day" : "days"}`;
 
 const recognitionRow: Array<{ key: Recognition; label: string; tone: Tone }> = [
   { key: "unknown", label: "Unknown", tone: "red" },
@@ -51,46 +47,6 @@ function RecognitionBar({ health }: { health: StatsReviewHealth }) {
         <dd className="font-mono font-bold">{number(health.queue.eligibleByRecognition[row.key])}</dd>
       </div>)}
     </dl>
-  </div>;
-}
-
-function GoalEditor({ health }: { health: StatsReviewHealth }) {
-  const queryClient = useQueryClient();
-  const [draft, setDraft] = useState(String(health.pace.goal));
-
-  useEffect(() => setDraft(String(health.pace.goal)), [health.pace.goal]);
-
-  const save = useMutation({
-    mutationFn: (goal: number) => api<UserPreferences>("/api/v1/me/preferences", {
-      method: "PATCH",
-      body: JSON.stringify({ reviewDailyGoal: goal }),
-    }),
-    onSuccess: (data) => {
-      toast.success(`Daily review goal set to ${data.reviewDailyGoal}.`);
-      queryClient.setQueryData(["preferences"], data);
-      void queryClient.invalidateQueries({ queryKey: ["stats-review-health"] });
-      void queryClient.invalidateQueries({ queryKey: ["review-progress"] });
-    },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "The goal could not be saved."),
-  });
-
-  const parsed = Number(draft);
-  const valid = Number.isInteger(parsed) && parsed >= GOAL_MIN && parsed <= GOAL_MAX;
-  const suggested = health.projection.suggestedDailyReviews;
-
-  return <div className="mt-4 border-t-2 border-border pt-4">
-    <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); if (valid) save.mutate(parsed); }}>
-      <div>
-        <div className="flex items-center gap-1.5">
-          <label htmlFor="review-daily-goal" className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Reviews per day</label>
-          <StatsHint term="dailyGoal" />
-        </div>
-        <Input id="review-daily-goal" type="number" inputMode="numeric" min={GOAL_MIN} max={GOAL_MAX} step={1} value={draft} onChange={(event) => setDraft(event.target.value)} className="mt-1 w-28 font-mono text-lg font-bold" aria-describedby="review-daily-goal-help" />
-      </div>
-      <Button type="submit" disabled={!valid || save.isPending || parsed === health.pace.goal}>{save.isPending ? "Saving…" : "Save goal"}</Button>
-      {parsed !== suggested && <Button type="button" variant="secondary" onClick={() => setDraft(String(suggested))}>Use suggested {suggested}</Button>}
-    </form>
-    <p id="review-daily-goal-help" className="mt-2 text-xs leading-snug text-muted-foreground">Between {GOAL_MIN} and {GOAL_MAX}. The suggestion tracks a 7-day inflow of {health.pace.inflowPerDay.last7Days}/day with headroom to drain the backlog. Lower it once the backlog clears.</p>
   </div>;
 }
 
@@ -173,7 +129,7 @@ export function ReviewHealthSection() {
         </div>
         <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
           <StatTile label="Never reviewed" value={number(queue.neverReviewed)} term="neverReviewed" hint="No saved review yet" />
-          <StatTile label="In cooldown" value={number(queue.inCooldown)} term="cooldown" hint="Reviewed in the last 72h" />
+          <StatTile label="In cooldown" value={number(queue.inCooldown)} term="cooldown" hint={`Reviewed in the last ${dayLabel(value.intervalDays)}`} />
           <StatTile label="Eligible" value={number(queue.eligible)} term="eligible" hint="Available right now" />
         </dl>
         <RecognitionBar health={value} />
@@ -194,7 +150,12 @@ export function ReviewHealthSection() {
           <StatTile label="Average active day" value={`${value.pace.averagePerActiveDay}`} term="averageActiveDay" hint={`${number(value.pace.reviewsLast30Days)} reviews in 30 days`} />
           <StatTile label="New terms inflow" value={`${value.pace.inflowPerDay.last7Days}/day`} term="inflow" hint={`${value.pace.inflowPerDay.last30Days}/day over 30 days`} />
         </dl>
-        <GoalEditor health={value} />
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t-2 border-border pt-4">
+          <p className="flex items-center gap-1.5 text-xs leading-snug text-muted-foreground">
+            <StatsHint term="dailyGoal" /> Goal and review spacing live in Settings.
+          </p>
+          <Link to="/settings" className="text-sm font-bold underline decoration-2 underline-offset-4 hover:text-primary">Adjust in Settings</Link>
+        </div>
       </div>
     </div>
 
@@ -221,6 +182,6 @@ export function ReviewHealthSection() {
 
     <ProjectionTable health={value} />
 
-    <p className="mt-4 text-xs leading-snug text-muted-foreground">The goal is stored in your preferences. Captured terms enter the queue as soon as they are curated; deleting a capture updates every number here.</p>
+    <p className="mt-4 text-xs leading-snug text-muted-foreground">The daily goal and review spacing are stored in Settings. Captured terms enter the queue as soon as they are curated; deleting a capture updates every number here.</p>
   </section>;
 }

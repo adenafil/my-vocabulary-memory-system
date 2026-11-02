@@ -4,16 +4,10 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import type { PushAvailability } from "./push-client";
+import { availabilityHelp } from "./review-cards-settings";
 import { ReviewCardsSetupDialog } from "./review-cards-setup-dialog";
 import { SwitchRow } from "./review-cards-switch";
 import { useReviewCards } from "./use-review-cards";
-
-function availabilityHelp(availability: PushAvailability): string | null {
-  if (availability === "insecure") return "Review cards need HTTPS (or localhost) so the browser can reach the push service.";
-  if (availability === "unsupported") return "This browser cannot receive review cards. On iPhone, add Wordkeep to the Home Screen first.";
-  return null;
-}
 
 export function ReviewCardsMenu() {
   const cards = useReviewCards();

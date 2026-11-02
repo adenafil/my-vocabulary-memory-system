@@ -47,6 +47,7 @@ const disabled: NotificationState = {
   settings: {
     enabled: false,
     intervalMinutes: 5,
+    reviewIntervalDays: 7,
     quietHours: { start: 1_380, end: 360 },
     showImage: true,
     vagueNotifications: false,

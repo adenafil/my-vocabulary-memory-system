@@ -1,6 +1,6 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
-import { DEFAULT_REVIEW_DAILY_GOAL } from "../../db/schema";
+import { DEFAULT_REVIEW_DAILY_GOAL, DEFAULT_REVIEW_INTERVAL_DAYS } from "../../db/schema";
 import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
@@ -11,12 +11,19 @@ import type { StatsService } from "./stats.service";
 export function createStatsRoutes(service: StatsService, preferences?: PreferenceRepository) {
   const routes = new Hono<{ Variables: AppVariables }>();
   routes.get("/overview", requireSession, async (context) => context.json(await service.overview()));
-  routes.get("/learning", requireSession, async (context) => context.json(await service.learning()));
+  routes.get("/learning", requireSession, async (context) => {
+    const stored = preferences ? await preferences.get(context.get("user")!.id) : null;
+    return context.json(await service.learning(
+      new Date(),
+      stored?.reviewIntervalDays ?? DEFAULT_REVIEW_INTERVAL_DAYS,
+    ));
+  });
   routes.get("/review-health", requireSession, async (context) => {
-    const goal = preferences
-      ? (await preferences.get(context.get("user")!.id)).reviewDailyGoal
-      : DEFAULT_REVIEW_DAILY_GOAL;
-    return context.json(await service.reviewHealth(goal));
+    const stored = preferences ? await preferences.get(context.get("user")!.id) : null;
+    return context.json(await service.reviewHealth(
+      stored?.reviewDailyGoal ?? DEFAULT_REVIEW_DAILY_GOAL,
+      stored?.reviewIntervalDays ?? DEFAULT_REVIEW_INTERVAL_DAYS,
+    ));
   });
   routes.get("/activity/years", requireSession, async (context) => context.json(await service.activityYears()));
   routes.get("/activity", requireSession, zValidator("query", statsActivityQuerySchema, (result, context) => {

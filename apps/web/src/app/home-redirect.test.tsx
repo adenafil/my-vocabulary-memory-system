@@ -25,7 +25,7 @@ afterEach(() => {
 
 function renderHome(workspace?: DefaultWorkspace) {
   vi.stubGlobal("AbortController", transferableAbortController().constructor);
-  vi.mocked(api).mockResolvedValue((workspace ? { defaultWorkspace: workspace, reviewDailyGoal: 60 } : {}) as never);
+  vi.mocked(api).mockResolvedValue((workspace ? { defaultWorkspace: workspace, reviewDailyGoal: 60, reviewIntervalDays: 7 } : {}) as never);
   const router = createMemoryRouter([
     { path: "/", element: <HomeRedirect /> },
     ...destinations.map(destination => ({ path: destination.path, element: <p>{destination.label} page</p> })),

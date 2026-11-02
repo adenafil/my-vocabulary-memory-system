@@ -5,18 +5,16 @@ import { DAY_MS, startOfAppDay } from "../../lib/app-day";
 import type { EncounterRepository } from "../encounters/encounter.repository";
 import type { TermRepository } from "../terms/term.repository";
 import type { NextReviewCandidate, ReviewRepository } from "./review.repository";
-import type { recognitionValues } from "../../db/schema";
+import { DEFAULT_REVIEW_INTERVAL_DAYS, type recognitionValues } from "../../db/schema";
 
 type Recognition = (typeof recognitionValues)[number];
-
-export const REVIEW_COOLDOWN_HOURS = 72;
-export const REVIEW_COOLDOWN_MS = REVIEW_COOLDOWN_HOURS * 60 * 60 * 1_000;
 
 export type ReviewUnavailableReason = "no_rated_encounters" | "no_matches" | "all_seen" | "all_recent";
 
 export type ReviewProgress = {
   today: number;
   goal: number;
+  intervalDays: number;
   eligible: number;
   neverReviewed: number;
   progressPercent: number;
@@ -72,23 +70,24 @@ export class ReviewService {
   }
 
   /** Today's count against the standing goal, plus a quick read on the waiting queue. */
-  async progress(goal: number, now = this.now()): Promise<ReviewProgress> {
+  async progress(goal: number, intervalDays = DEFAULT_REVIEW_INTERVAL_DAYS, now = this.now()): Promise<ReviewProgress> {
     const dayStart = startOfAppDay(now);
     const dayEnd = new Date(dayStart.getTime() + DAY_MS);
     const counts = await this.repository.progressCounts({
       dayStart,
       dayEnd,
-      cutoff: new Date(now.getTime() - REVIEW_COOLDOWN_MS),
+      cutoff: new Date(now.getTime() - intervalDays * DAY_MS),
     });
     return {
       ...counts,
       goal,
+      intervalDays,
       progressPercent: goal > 0 ? Math.min(100, Math.round((counts.today / goal) * 100)) : 0,
       goalMet: goal > 0 && counts.today >= goal,
     };
   }
 
-  async next(input: NextReviewInput = {}) {
+  async next(input: NextReviewInput = {}, intervalDays = DEFAULT_REVIEW_INTERVAL_DAYS) {
     const states = await this.repository.listReviewableTerms();
     if (states.length === 0) return emptyReview("no_rated_encounters");
     const recognitions = input.recognitions?.length ? new Set<ReviewRecognitionFilter>(input.recognitions) : null;
@@ -99,7 +98,7 @@ export class ReviewService {
     const unseen = matching.filter(state => !excludedTermIds.has(state.termId));
     if (unseen.length === 0) return emptyReview("all_seen");
 
-    const reviewedAfter = new Date(this.now().getTime() - REVIEW_COOLDOWN_MS);
+    const reviewedAfter = new Date(this.now().getTime() - intervalDays * DAY_MS);
     const eligible = input.includeRecent
       ? unseen
       : unseen.filter(state => !state.lastReviewedAt || state.lastReviewedAt.getTime() <= reviewedAfter.getTime());

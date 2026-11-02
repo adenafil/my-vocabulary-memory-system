@@ -5,19 +5,13 @@ import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ThemeProvider } from "@/features/theme/theme-provider";
-import { api } from "@/lib/api-client";
-import type { DefaultWorkspace } from "@/types/api";
 import { AppShell } from "./app-shell";
 import { useCaptureSelectionChrome } from "./capture-selection-mode";
 
 vi.mock("@/features/pwa/install-button", () => ({ InstallButton: () => null }));
 vi.mock("@/features/pwa/install-banner", () => ({ InstallBanner: () => null }));
 vi.mock("@/features/pwa/offline-banner", () => ({ OfflineBanner: () => <p role="status">You are offline</p> }));
-vi.mock("@/features/notifications/review-cards-menu", () => ({
-  ReviewCardsMenu: () => <button type="button" aria-label="Review cards: On" />,
-}));
 vi.mock("@/features/shortcuts/shortcut-help-dialog", () => ({ ShortcutHelpDialog: () => null }));
-vi.mock("@/lib/api-client", () => ({ api: vi.fn() }));
 
 /** Radix measures its popper content with ResizeObserver, which jsdom lacks. */
 class MockResizeObserver {
@@ -49,11 +43,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderShell(path = "/inbox", defaultWorkspace: DefaultWorkspace = "sessions", element?: ReactNode) {
-  vi.mocked(api).mockImplementation(async (_path, init) => {
-    const request = init?.body ? JSON.parse(String(init.body)) as { defaultWorkspace?: DefaultWorkspace } : undefined;
-    return { defaultWorkspace: request?.defaultWorkspace ?? defaultWorkspace, reviewDailyGoal: 60 } as never;
-  });
+function renderShell(path = "/inbox", element?: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter([{
     Component: AppShell,
@@ -87,51 +77,28 @@ test("keeps desktop workspace navigation available on Moments", () => {
   expect(screen.getByText("/moments page")).toBeInTheDocument();
 });
 
-test("orders primary navigation and keeps the default-page toggle out of the bar", () => {
+test("orders primary navigation and links to Settings from the header", () => {
   const header = renderShell("/inbox");
   const nav = within(header).getByRole("navigation", { name: "Workspace" });
 
   expect(within(nav).getAllByRole("link").map(link => link.textContent)).toEqual(["Sessions", "Inbox", "Terms", "Review", "Stats"]);
   expect(within(nav).getByRole("link", { name: "Inbox" })).toHaveAttribute("aria-current", "page");
-  expect(within(header).getByRole("button", { name: "Review cards: On" })).toBeInTheDocument();
+  expect(within(header).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+  expect(within(header).queryByRole("button", { name: /Review cards/ })).not.toBeInTheDocument();
   expect(within(header).queryByText(/Default:/i)).not.toBeInTheDocument();
   expect(within(header).getByText("Your words, your pace.")).toBeInTheDocument();
 });
 
-test("offers every workspace as a start page and saves the chosen one", async () => {
+test("offers Settings and Log out in the account popover", async () => {
   vi.stubGlobal("ResizeObserver", MockResizeObserver);
   const header = renderShell("/inbox");
   const user = userEvent.setup();
 
-  await user.click(within(header).getByRole("button", { name: "Account and preferences" }));
+  await user.click(within(header).getByRole("button", { name: "Account" }));
 
-  const group = await screen.findByRole("group", { name: "Start page" });
-  expect(within(group).getAllByRole("button").map(button => button.textContent)).toEqual(["Sessions", "Inbox", "Terms", "Review", "Stats"]);
-  expect(within(group).getByRole("button", { name: "Sessions" })).toHaveAttribute("aria-pressed", "true");
-
-  await user.click(within(group).getByRole("button", { name: "Stats" }));
-
-  await waitFor(() => expect(vi.mocked(api)).toHaveBeenCalledWith("/api/v1/me/preferences", {
-    method: "PATCH",
-    body: JSON.stringify({ defaultWorkspace: "stats" }),
-  }));
-  expect(within(group).getByRole("button", { name: "Stats" })).toHaveAttribute("aria-pressed", "true");
-  expect(within(group).getByRole("button", { name: "Sessions" })).toHaveAttribute("aria-pressed", "false");
-  expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
-});
-
-test("opens the Termux API keys dialog from the account popover", async () => {
-  vi.stubGlobal("ResizeObserver", MockResizeObserver);
-  const header = renderShell("/inbox");
-  const user = userEvent.setup();
-
-  await user.click(within(header).getByRole("button", { name: "Account and preferences" }));
-  await user.click(await screen.findByRole("button", { name: "Termux API keys" }));
-
-  const dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByRole("heading", { name: "Termux API keys" })).toBeInTheDocument();
-  expect(within(dialog).getByRole("button", { name: "Create key" })).toBeInTheDocument();
-  expect(within(dialog).getByText(/No API keys yet/)).toBeInTheDocument();
+  const popover = await screen.findByRole("dialog");
+  expect(within(popover).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+  expect(within(popover).getByRole("button", { name: "Log out" })).toBeInTheDocument();
 });
 
 test("slides the shell chrome away while reading down and restores it on the way up", async () => {
@@ -176,7 +143,7 @@ test("keeps the shell chrome in place on the full-height Moments shell", async (
 });
 
 test("moves the workspace pill aside while a capture selection is active", async () => {
-  renderShell("/inbox", "sessions", <SelectionRoute />);
+  renderShell("/inbox", <SelectionRoute />);
   const bottomNav = getBottomNav();
 
   await waitFor(() => expect(bottomNav).toHaveAttribute("data-selection-hidden", "true"));

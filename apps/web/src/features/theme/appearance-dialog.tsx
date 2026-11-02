@@ -45,8 +45,91 @@ function SkinPreview({ skin, mode }: { skin: SkinDefinition; mode: ThemeMode }) 
   );
 }
 
+export function SkinGrid() {
+  const { skin, mode, setSkin } = useTheme();
+  return <div role="group" aria-label="Theme skin" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    {SKINS.map(definition => {
+      const Icon = SKIN_ICONS[definition.id];
+      const active = skin === definition.id;
+      return (
+        <button
+          key={definition.id}
+          type="button"
+          aria-pressed={active}
+          onClick={() => setSkin(definition.id)}
+          className={cn(
+            "rounded-2xl border-2 p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
+            active ? "border-sticker-ink bg-secondary" : "border-ink bg-card hover:bg-secondary/60",
+          )}
+        >
+          <SkinPreview skin={definition} mode={mode} />
+          <span className="mt-3 flex items-center gap-2">
+            <Icon size={16} weight="bold" aria-hidden />
+            <span className="text-sm font-black">{definition.name}</span>
+            {definition.id === DEFAULT_SKIN && <span className="rounded-full border border-border px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Default</span>}
+            <span className={cn("ml-auto grid size-5 place-items-center rounded-full border", active ? "border-sticker-ink bg-primary text-sticker-ink" : "border-border text-transparent")}>
+              <Check size={12} weight="bold" aria-hidden />
+            </span>
+          </span>
+          <span className="mt-1 block font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{definition.tagline}</span>
+          <span className="mt-1.5 block text-xs leading-relaxed text-muted-foreground">{definition.description}</span>
+        </button>
+      );
+    })}
+  </div>;
+}
+
+export function RegisterSettings() {
+  const { skin, mode, setMode } = useTheme();
+  return <>
+    <div role="group" aria-label="Color register" className="grid grid-cols-2 gap-2">
+      {(["light", "dark"] as const).map(option => {
+        const active = mode === option;
+        const Icon = option === "dark" ? Moon : Sun;
+        return (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={active}
+            onClick={() => setMode(option)}
+            className={cn(
+              "flex min-h-11 items-center justify-center gap-2 rounded-xl border-2 px-3 font-heading text-sm font-bold capitalize transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
+              active ? "border-sticker-ink bg-primary text-sticker-ink" : "border-ink bg-card hover:bg-secondary",
+            )}
+          >
+            <Icon size={16} weight="bold" aria-hidden />
+            {option}
+          </button>
+        );
+      })}
+    </div>
+    <p className="mt-3 font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">Stored on this device · switch any time</p>
+    <div className="mt-3 flex items-center gap-3 border-t border-border pt-3">
+      <img src={pwaIconPath(skin, mode, 192)} alt="" width={40} height={40} className="size-10 shrink-0 rounded-xl border border-border" />
+      <div className="min-w-0">
+        <p className="font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Install icon</p>
+        <p className="mt-0.5 text-xs leading-snug text-muted-foreground">Follows this skin when you install. An app already on your home screen keeps its old icon until you reinstall or re-add it.</p>
+      </div>
+    </div>
+  </>;
+}
+
+export function AppearancePanel() {
+  return <div className="space-y-6">
+    <section>
+      <h3 className="text-lg font-black">Skin</h3>
+      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Pick the visual language for the whole app.</p>
+      <div className="mt-3"><SkinGrid /></div>
+    </section>
+    <section>
+      <h3 className="text-lg font-black">Register</h3>
+      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Switch between the light and dark treatment of the current skin.</p>
+      <div className="mt-3"><RegisterSettings /></div>
+    </section>
+  </div>;
+}
+
 export function AppearanceDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { skin, mode, setSkin, setMode } = useTheme();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[90dvh] w-[min(1040px,calc(100%-2rem))] flex-col overflow-hidden p-0 max-sm:inset-x-2 max-sm:top-[max(0.5rem,env(safe-area-inset-top))] max-sm:bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-sm:max-h-none max-sm:w-auto max-sm:translate-x-0 max-sm:translate-y-0">
@@ -57,68 +140,11 @@ export function AppearanceDialog({ open, onOpenChange }: { open: boolean; onOpen
           </DialogHeader>
         </div>
         <div data-testid="appearance-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden sm:px-6">
-          <div role="group" aria-label="Theme skin" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {SKINS.map(definition => {
-              const Icon = SKIN_ICONS[definition.id];
-              const active = skin === definition.id;
-              return (
-                <button
-                  key={definition.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setSkin(definition.id)}
-                  className={cn(
-                    "rounded-2xl border-2 p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
-                    active ? "border-sticker-ink bg-secondary" : "border-ink bg-card hover:bg-secondary/60",
-                  )}
-                >
-                  <SkinPreview skin={definition} mode={mode} />
-                  <span className="mt-3 flex items-center gap-2">
-                    <Icon size={16} weight="bold" aria-hidden />
-                    <span className="text-sm font-black">{definition.name}</span>
-                    {definition.id === DEFAULT_SKIN && <span className="rounded-full border border-border px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Default</span>}
-                    <span className={cn("ml-auto grid size-5 place-items-center rounded-full border", active ? "border-sticker-ink bg-primary text-sticker-ink" : "border-border text-transparent")}>
-                      <Check size={12} weight="bold" aria-hidden />
-                    </span>
-                  </span>
-                  <span className="mt-1 block font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{definition.tagline}</span>
-                  <span className="mt-1.5 block text-xs leading-relaxed text-muted-foreground">{definition.description}</span>
-                </button>
-              );
-            })}
-          </div>
+          <SkinGrid />
         </div>
         <div className="shrink-0 border-t-2 border-ink bg-card px-5 pb-4 pt-4 sm:px-6 sm:pb-5">
           <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Register</p>
-          <div role="group" aria-label="Color register" className="mt-2 grid grid-cols-2 gap-2">
-            {(["light", "dark"] as const).map(option => {
-              const active = mode === option;
-              const Icon = option === "dark" ? Moon : Sun;
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setMode(option)}
-                  className={cn(
-                    "flex min-h-11 items-center justify-center gap-2 rounded-xl border-2 px-3 font-heading text-sm font-bold capitalize transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
-                    active ? "border-sticker-ink bg-primary text-sticker-ink" : "border-ink bg-card hover:bg-secondary",
-                  )}
-                >
-                  <Icon size={16} weight="bold" aria-hidden />
-                  {option}
-                </button>
-              );
-            })}
-          </div>
-          <p className="mt-3 font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">Stored on this device · switch any time</p>
-          <div className="mt-3 flex items-center gap-3 border-t border-border pt-3">
-            <img src={pwaIconPath(skin, mode, 192)} alt="" width={40} height={40} className="size-10 shrink-0 rounded-xl border border-border" />
-            <div className="min-w-0">
-              <p className="font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Install icon</p>
-              <p className="mt-0.5 text-xs leading-snug text-muted-foreground">Follows this skin when you install. An app already on your home screen keeps its old icon until you reinstall or re-add it.</p>
-            </div>
-          </div>
+          <RegisterSettings />
         </div>
       </DialogContent>
     </Dialog>

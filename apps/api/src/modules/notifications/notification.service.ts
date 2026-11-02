@@ -47,6 +47,7 @@ export type NotificationState = {
   settings: {
     enabled: boolean;
     intervalMinutes: number;
+    reviewIntervalDays: number;
     quietHours: { start: number; end: number } | null;
     showImage: boolean;
     vagueNotifications: boolean;
@@ -237,7 +238,7 @@ export class NotificationService {
     const enabledSubscriptions = subscriptions.filter((subscription) => subscription.enabled);
     const servedOn = toAppDateString(now);
     const [progress, servedToday] = await Promise.all([
-      this.dependencies.reviewService.progress(preferences.reviewDailyGoal, now),
+      this.dependencies.reviewService.progress(preferences.reviewDailyGoal, preferences.reviewIntervalDays, now),
       this.dependencies.repository.servedCountOn(userId, servedOn),
     ]);
 
@@ -258,7 +259,10 @@ export class NotificationService {
       nextSendAt = quiet ? quietEndAt(now, quiet).toISOString() : null;
     } else {
       const servedTermIds = await this.dependencies.repository.servedTermIdsOn(userId, servedOn);
-      const next = await this.dependencies.reviewService.next({ excludedTermIds: servedTermIds });
+      const next = await this.dependencies.reviewService.next(
+        { excludedTermIds: servedTermIds },
+        preferences.reviewIntervalDays,
+      );
       reason = next.reason;
       if (next.candidate) {
         state = "active";
@@ -278,6 +282,7 @@ export class NotificationService {
       settings: {
         enabled: settings.enabled,
         intervalMinutes: settings.intervalMinutes,
+        reviewIntervalDays: preferences.reviewIntervalDays,
         quietHours: quiet,
         showImage: settings.showImage,
         vagueNotifications: settings.vagueNotifications,
@@ -426,8 +431,14 @@ export class NotificationService {
       }
 
       const sentOn = toAppDateString(now);
-      const servedTermIds = await this.dependencies.repository.servedTermIdsOn(settings.userId, sentOn);
-      const next = await this.dependencies.reviewService.next({ excludedTermIds: servedTermIds });
+      const [servedTermIds, preferences] = await Promise.all([
+        this.dependencies.repository.servedTermIdsOn(settings.userId, sentOn),
+        this.dependencies.preferences.get(settings.userId),
+      ]);
+      const next = await this.dependencies.reviewService.next(
+        { excludedTermIds: servedTermIds },
+        preferences.reviewIntervalDays,
+      );
       if (!next.candidate) {
         result.skipped += 1;
         continue;

@@ -15,6 +15,7 @@ const TermsPage = lazy(() => import("@/pages/terms-page").then(module => ({ defa
 const ExplorePage = lazy(() => import("@/pages/explore-page").then(module => ({ default: module.ExplorePage })));
 const TermDetailPage = lazy(() => import("@/pages/term-detail-page").then(module => ({ default: module.TermDetailPage })));
 const StatsPage = lazy(() => import("@/pages/stats-page").then(module => ({ default: module.StatsPage })));
+const SettingsPage = lazy(() => import("@/pages/settings-page").then(module => ({ default: module.SettingsPage })));
 const ReviewPage = lazy(() => import("@/pages/review-page").then(module => ({ default: module.ReviewPage })));
 const QuickReviewPage = lazy(() => import("@/pages/quick-review-page").then(module => ({ default: module.QuickReviewPage })));
 const SharePage = lazy(() => import("@/pages/share-page").then(module => ({ default: module.SharePage })));
@@ -28,6 +29,6 @@ function ExploreRedirect() {
 
 export const router = createBrowserRouter([
   { path: "/login", element: suspended(<LoginPage />), errorElement: <ErrorPage /> },
-  { Component: ProtectedRoute, errorElement: <ErrorPage />, children: [{ Component: AppShell, children: [{ index: true, element: <HomeRedirect /> }, { path: "sessions", element: suspended(<SessionsPage />) }, { path: "sessions/:sessionId", element: suspended(<SessionPage />) }, { path: "inbox", element: suspended(<InboxPage />) }, { path: "moments", element: suspended(<ExplorePage />) }, { path: "explore", element: <ExploreRedirect /> }, { path: "terms", element: suspended(<TermsPage />) }, { path: "terms/:termId", element: suspended(<TermDetailPage />) }, { path: "stats", element: suspended(<StatsPage />) }, { path: "review", element: suspended(<ReviewPage />) }, { path: "review/quick/:termId/:encounterId", element: suspended(<QuickReviewPage />) }, { path: "captures/:captureId", element: suspended(<CapturePage />) }] }, { path: "share", element: suspended(<SharePage />) }] },
+  { Component: ProtectedRoute, errorElement: <ErrorPage />, children: [{ Component: AppShell, children: [{ index: true, element: <HomeRedirect /> }, { path: "sessions", element: suspended(<SessionsPage />) }, { path: "sessions/:sessionId", element: suspended(<SessionPage />) }, { path: "inbox", element: suspended(<InboxPage />) }, { path: "moments", element: suspended(<ExplorePage />) }, { path: "explore", element: <ExploreRedirect /> }, { path: "terms", element: suspended(<TermsPage />) }, { path: "terms/:termId", element: suspended(<TermDetailPage />) }, { path: "stats", element: suspended(<StatsPage />) }, { path: "settings", element: suspended(<SettingsPage />) }, { path: "review", element: suspended(<ReviewPage />) }, { path: "review/quick/:termId/:encounterId", element: suspended(<QuickReviewPage />) }, { path: "captures/:captureId", element: suspended(<CapturePage />) }] }, { path: "share", element: suspended(<SharePage />) }] },
   { path: "*", element: <ErrorPage notFound /> },
 ]);

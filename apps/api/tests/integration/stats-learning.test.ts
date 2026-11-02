@@ -50,7 +50,7 @@ integrationTest("aggregates the weekly recap, forecast, movement, and hours", as
   try {
     await migrate(db, { migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)) });
 
-    const before = await service.learning(now);
+    const before = await service.learning(now, 3);
 
     await db.insert(schema.captures).values({
       id: ids.capture,
@@ -88,7 +88,7 @@ integrationTest("aggregates the weekly recap, forecast, movement, and hours", as
       { id: ids.d1, termId: ids.termD, encounterId: ids.encD, recognition: "uncertain", createdAt: daysAgo(3, 10) },
     ]);
 
-    const after = await service.learning(now);
+    const after = await service.learning(now, 3);
 
     // Weekly recap: today's two reviews are always in the current week.
     const todayKey = toAppDateString(now);

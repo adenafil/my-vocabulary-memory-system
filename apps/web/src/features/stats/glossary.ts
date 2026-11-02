@@ -77,12 +77,12 @@ export const GLOSSARY = {
     body: "A term that reached Known at some point, but whose latest rating is no longer Known.",
   },
   cooldown: {
-    title: "72-hour cooldown",
-    body: "After a saved review, the same term rests for 72 hours before it can appear again. The rest protects memory from same-day repetition.",
+    title: "Review spacing",
+    body: "After a saved review, the same term rests before it can appear again. The rest is set in Settings and protects memory from same-day repetition.",
   },
   readyNow: {
     title: "Ready now",
-    body: "Terms you can review right now: never reviewed, plus terms whose 72-hour cooldown has ended.",
+    body: "Terms you can review right now: never reviewed, plus terms whose review spacing has ended.",
   },
   neverReviewed: {
     title: "Never reviewed",
@@ -90,15 +90,15 @@ export const GLOSSARY = {
   },
   overdue: {
     title: "Overdue",
-    body: "Terms whose cooldown has already ended and are still waiting. Overdue means waiting longer than planned, not forgotten.",
+    body: "Terms whose review spacing has already ended and are still waiting. Overdue means waiting longer than planned, not forgotten.",
   },
   eligible: {
     title: "Eligible",
-    body: "Reviewable terms outside the 72-hour cooldown — the ones the review screen can serve right now.",
+    body: "Reviewable terms outside their review spacing — the ones the review screen can serve right now.",
   },
   reviewable: {
     title: "Reviewable",
-    body: "Every curated term that can enter the queue: eligible now, plus those still in cooldown. It is the total queue size, not today's load.",
+    body: "Every curated term that can enter the queue: eligible now, plus those still resting after a review. It is the total queue size, not today's load.",
   },
   dailyGoal: {
     title: "Daily goal",
@@ -126,7 +126,7 @@ export const GLOSSARY = {
   },
   queueTurnover: {
     title: "Queue turnover",
-    body: "Days needed to review the whole queue once at this pace, after subtracting the 72-hour cooldown.",
+    body: "Days needed to review the whole queue once at this pace, after subtracting terms still inside their review spacing.",
   },
   backlogClears: {
     title: "Backlog clears",

@@ -190,6 +190,13 @@
       "when": 1793540047042,
       "tag": "0026_fair_goliath",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1793608997165,
+      "tag": "0027_powerful_slayback",
+      "breakpoints": true
     }
   ]
 }

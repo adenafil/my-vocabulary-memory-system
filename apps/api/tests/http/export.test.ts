@@ -16,7 +16,7 @@ class FakeExportRepository implements ExportRepository {
       captures: [],
       terms: [],
       encounters: [],
-      preferences: { defaultWorkspace: "sessions", reviewDailyGoal: 60 },
+      preferences: { defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7 },
     };
   }
 }
@@ -45,6 +45,6 @@ describe("export API", () => {
     expect(body.version).toBe(1);
     expect(body.exportedAt).toBeTruthy();
     expect(body.captures).toEqual([]);
-    expect(body.preferences).toEqual({ defaultWorkspace: "sessions", reviewDailyGoal: 60 });
+    expect(body.preferences).toEqual({ defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7 });
   });
 });

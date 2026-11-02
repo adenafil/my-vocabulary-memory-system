@@ -1,7 +1,6 @@
 import { AppError } from "../../http/errors";
-import { recognitionValues } from "../../db/schema";
+import { DEFAULT_REVIEW_INTERVAL_DAYS, recognitionValues } from "../../db/schema";
 import { DAY_MS, startOfAppDate, startOfAppDay, startOfAppWeek, toAppDateString } from "../../lib/app-day";
-import { REVIEW_COOLDOWN_HOURS } from "../reviews/review.service";
 import type { StatsRepository, TermAggregate, TermEncounterExcerpt } from "./stats.repository";
 import { decodeTermCursor, encodeTermCursor } from "./term-cursor";
 
@@ -38,8 +37,6 @@ export function isForgottenJourney(sequence: readonly Recognition[]): boolean {
   return sequence.length > 0 && sequence.includes("known") && sequence.at(-1) !== "known";
 }
 
-/** Days a saved review keeps its term out of the queue, derived from the review cooldown. */
-const COOLDOWN_DAYS = REVIEW_COOLDOWN_HOURS / 24;
 /** A review less than this long after a sitting's previous review counts as the same sitting. */
 export const SITTING_GAP_MINUTES = 45;
 /** A goal this much above the daily inflow drains the backlog while keeping the queue healthy. */
@@ -52,6 +49,7 @@ const HABIT_WINDOW_DAYS = 30;
 const RECOGNITION_RANK: Record<Recognition, number> = { unknown: 0, familiar: 1, uncertain: 2, known: 3 };
 
 export type ReviewHealth = {
+  intervalDays: number;
   queue: {
     reviewable: number;
     neverReviewed: number;
@@ -189,6 +187,7 @@ export type LearningStats = {
   forecast: DueForecast;
   movement: Movement;
   hours: Array<{ hour: number; reviews: number }>;
+  intervalDays: number;
 };
 
 function clamp(value: number, minimum: number, maximum: number): number {
@@ -432,15 +431,16 @@ export class StatsService {
    * Descriptive review health: what is waiting, how fast it is moving, how far
    * apart repeats land, and how much effort repeats the same term.
    *
-   * `turnaroundDays` follows from the cooldown: at a steady rate of R reviews a
-   * day, roughly 3R terms are resting, so the queue cycles in
-   * `reviewable / R - 3` days. It is a model, not a measurement.
+   * `turnaroundDays` follows from the review spacing: at a steady rate of R
+   * reviews a day, roughly `intervalDays * R` terms are resting, so the queue
+   * cycles in `reviewable / R - intervalDays` days. It is a model, not a
+   * measurement.
    */
-  async reviewHealth(goal: number, now = new Date()): Promise<ReviewHealth> {
+  async reviewHealth(goal: number, intervalDays = DEFAULT_REVIEW_INTERVAL_DAYS, now = new Date()): Promise<ReviewHealth> {
     const todayStart = startOfAppDay(now);
     const start7 = new Date(todayStart.getTime() - 6 * DAY_MS);
     const start30 = new Date(todayStart.getTime() - 29 * DAY_MS);
-    const cutoff = new Date(now.getTime() - REVIEW_COOLDOWN_HOURS * 60 * 60 * 1_000);
+    const cutoff = new Date(now.getTime() - intervalDays * DAY_MS);
 
     const [queue, pace, spacing, leakage] = await Promise.all([
       this.repository.reviewQueueSnapshot(cutoff),
@@ -461,7 +461,7 @@ export class StatsService {
     };
 
     const turnaroundDays = (rate: number): number | null => rate > 0
-      ? Math.max(0, round1(queue.reviewable / rate - COOLDOWN_DAYS))
+      ? Math.max(0, round1(queue.reviewable / rate - intervalDays))
       : null;
     const backlogDaysToClear = (rate: number): number | null => rate > inflowPerDay.last7Days
       ? round1(queue.neverReviewed / (rate - inflowPerDay.last7Days))
@@ -478,6 +478,7 @@ export class StatsService {
 
     const reviewedTerms = spacing.termsReviewedOnce + spacing.termsReviewedTwiceOrMore;
     return {
+      intervalDays,
       queue,
       pace: {
         ...pace,
@@ -517,7 +518,7 @@ export class StatsService {
    * when terms leave their cooldown, how ratings move on the ladder, and when
    * reviews actually happen.
    */
-  async learning(now = new Date()): Promise<LearningStats> {
+  async learning(now = new Date(), intervalDays = DEFAULT_REVIEW_INTERVAL_DAYS): Promise<LearningStats> {
     const todayStart = startOfAppDay(now);
     const weekStart = startOfAppWeek(now);
     const weekEnd = new Date(weekStart.getTime() + 7 * DAY_MS);
@@ -529,7 +530,7 @@ export class StatsService {
     const [counts, runs, forecastCounts, matrixRows, weeklyRows, hourRows] = await Promise.all([
       this.repository.recapCounts(previousStart, weekEnd, SITTING_GAP_MINUTES),
       this.repository.streakRuns(),
-      this.repository.dueForecast({ now, cooldownHours: REVIEW_COOLDOWN_HOURS, horizon }),
+      this.repository.dueForecast({ now, cooldownHours: intervalDays * 24, horizon }),
       this.repository.recognitionTransitions(),
       this.repository.weeklyTransitions(trendStart, weekEnd),
       this.repository.reviewHours(hoursStart),
@@ -699,6 +700,7 @@ export class StatsService {
         weeks,
       },
       hours: Array.from({ length: 24 }, (_, hour) => ({ hour, reviews: hoursByHour.get(hour) ?? 0 })),
+      intervalDays,
     };
   }
 }

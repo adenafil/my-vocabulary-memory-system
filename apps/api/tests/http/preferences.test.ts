@@ -11,7 +11,7 @@ import { FakeAuthRepository } from "../helpers/fake-auth-repository";
 import { testConfig } from "../helpers/test-config";
 
 class FakePreferenceRepository {
-  preferences: UserPreferences = { defaultWorkspace: "sessions", reviewDailyGoal: 60 };
+  preferences: UserPreferences = { defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7 };
 
   async get(): Promise<UserPreferences> {
     return this.preferences;
@@ -19,12 +19,17 @@ class FakePreferenceRepository {
 
   async update(
     _userId: string,
-    input: { defaultWorkspace?: DefaultWorkspace | undefined; reviewDailyGoal?: number | undefined },
+    input: {
+      defaultWorkspace?: DefaultWorkspace | undefined;
+      reviewDailyGoal?: number | undefined;
+      reviewIntervalDays?: number | undefined;
+    },
   ): Promise<UserPreferences> {
     this.preferences = {
       ...this.preferences,
       ...(input.defaultWorkspace !== undefined ? { defaultWorkspace: input.defaultWorkspace } : {}),
       ...(input.reviewDailyGoal !== undefined ? { reviewDailyGoal: input.reviewDailyGoal } : {}),
+      ...(input.reviewIntervalDays !== undefined ? { reviewIntervalDays: input.reviewIntervalDays } : {}),
     };
     return this.preferences;
   }
@@ -80,5 +85,25 @@ describe("preferences API", () => {
     });
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+  });
+
+  test("stores the review interval and rejects values outside 1–365 days", async () => {
+    const saved = await app.request("/api/v1/me/preferences", {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ reviewIntervalDays: 21 }),
+    });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ reviewIntervalDays: 21 });
+
+    for (const reviewIntervalDays of [0, 366]) {
+      const response = await app.request("/api/v1/me/preferences", {
+        method: "PATCH",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ reviewIntervalDays }),
+      });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+    }
   });
 });
