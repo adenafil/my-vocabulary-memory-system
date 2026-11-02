@@ -97,8 +97,10 @@ through a Pages Function proxy.
   encountered there and can respect or ignore the global spacing.
 - Settings is a dedicated page behind the account menu: Review (daily goal and
   spacing), Notifications (review cards), Appearance (skin, register, voice,
-  install), and General (start page, Termux API keys). The five bottom-nav
-  workspaces stay unchanged.
+  page zoom lock, install), and General (start page, Termux API keys). The page
+  zoom lock is device-local and best-effort: browser menu zoom, keyboard
+  shortcuts, and accessibility zoom still work. The five bottom-nav workspaces
+  stay unchanged.
 - Statistics: learned (unknown → known), slipping, review health, and a quiet
   activity record over rolling 7/30/365-day windows, individual calendar
   years, or a custom multi-year range (captures, curation, terms, encounters,

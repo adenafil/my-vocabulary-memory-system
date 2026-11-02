@@ -765,11 +765,12 @@ sun-faded matinee print for its light register), and **Midnight** (soft charcoal
 generous rounded surfaces, one lime action with a moonlight focus, and a cool
 first-light register) — each in light and dark. **Settings** (in the account
 menu) gathers review goal and spacing, review cards, appearance, pronunciation
-voice, install, start page, and Termux API keys into four sections. The
-**Appearance** section switches skin and register; the choice is saved on the
-device. The first load
-after the Sakura release moves an old Studio default to Sakura once; an explicit
-pick afterwards is kept. It
+voice, page zoom lock, install, start page, and Termux API keys into four
+sections. The **Appearance** section switches skin and register; the choice is
+saved on the device. It also carries a device-local, best-effort page zoom lock
+that stops pinch and Ctrl + scroll zoom where the browser allows it; browser
+menu zoom, keyboard shortcuts, and accessibility zoom still work. The first load after the Sakura release moves an
+old Studio default to Sakura once; an explicit pick afterwards is kept. It
 supports login, optional Capture Sessions, concurrent multi-file upload, single
 text or split-text capture, capture filtering and selection, permanent deletion,
 draft curation, explicit status changes, term search and creation, encounter

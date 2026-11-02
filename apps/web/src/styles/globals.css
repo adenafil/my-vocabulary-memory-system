@@ -903,6 +903,11 @@
 
 * { border-color: var(--border); }
 html { background: var(--background); color: var(--foreground); font-family: var(--font-sans); caret-color: var(--ring); scroll-padding-bottom: calc(128px + env(safe-area-inset-bottom)); scroll-padding-top: calc(68px + env(safe-area-inset-top)); }
+/* Best-effort pinch-zoom guard toggled from Settings → Appearance. It keeps
+   normal panning and scrolling; elements such as the image viewer can still
+   opt into their own touch handling with a more specific touch-action. */
+html[data-zoom-lock="on"],
+html[data-zoom-lock="on"] body { touch-action: pan-x pan-y; }
 @media (min-width: 768px) {
   html { scroll-padding-bottom: 0; scroll-padding-top: calc(76px + env(safe-area-inset-top)); }
 }

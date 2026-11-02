@@ -4,9 +4,9 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { SwitchRow } from "@/components/ui/switch-row";
 import { availabilityHelp } from "./review-cards-settings";
 import { ReviewCardsSetupDialog } from "./review-cards-setup-dialog";
-import { SwitchRow } from "./review-cards-switch";
 import { useReviewCards } from "./use-review-cards";
 
 export function ReviewCardsMenu() {

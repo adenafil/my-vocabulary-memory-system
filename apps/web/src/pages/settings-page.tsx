@@ -9,6 +9,7 @@ import { ReviewCardsSettings } from "@/features/notifications/review-cards-setti
 import { useReviewCards } from "@/features/notifications/use-review-cards";
 import { usePreferences, useUpdatePreferences } from "@/features/preferences/use-preferences";
 import { DailyGoalSetting, ReviewSpacingSetting } from "@/features/preferences/review-settings";
+import { ZoomLockSetting } from "@/features/preferences/zoom-lock-setting";
 import { useInstallPrompt } from "@/features/pwa/install-prompt";
 import { VoiceSettings } from "@/features/speech/voice-picker";
 import { AppearancePanel } from "@/features/theme/appearance-dialog";
@@ -122,6 +123,7 @@ export function SettingsPage() {
         <SettingsCard title="Pronunciation voice" eyebrow="Speech" icon={<SpeakerHigh weight="bold" aria-hidden className="size-3.5" />} id="voice-title">
           <VoiceSettings />
         </SettingsCard>
+        <ZoomLockSetting />
         <InstallSetting />
       </TabsContent>
 

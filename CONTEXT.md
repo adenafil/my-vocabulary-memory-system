@@ -177,12 +177,13 @@ the header:
 - **Review** — the daily review goal and the global review spacing.
 - **Notifications** — review-card enablement, timing, quiet hours, image and
   privacy options, device registration, pause, and test sends.
-- **Appearance** — skin, light/dark register, pronunciation voice, and install.
+- **Appearance** — skin, light/dark register, pronunciation voice, device-local
+  page zoom lock, and install.
 - **General** — start page and Termux API keys.
 
 The header keeps Help, Install, and the account popover (Settings and Log out).
-Skin and voice choices stay device-local; preferences are stored on the user
-row.
+Skin, voice, and page zoom lock choices stay device-local; review and start-page
+preferences are stored on the user row.
 
 ## Review health
 
