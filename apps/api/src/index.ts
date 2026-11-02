@@ -145,6 +145,9 @@ const server = Bun.serve({
   hostname: config.HOST,
   port: config.PORT,
   fetch: app.fetch,
+  // YouTube inspection runs yt-dlp synchronously and can stay silent for longer
+  // than Bun's 10 second default, which would reset the connection mid-request.
+  idleTimeout: 255,
   maxRequestBodySize: 25 * 1024 * 1024,
 });
 
