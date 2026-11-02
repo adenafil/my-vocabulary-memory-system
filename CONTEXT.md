@@ -163,8 +163,9 @@ to drain the backlog and is clamped to 30–120; the user may set anything from
 ## Settings
 
 Settings is the dedicated `/settings` page reached from the account popover.
-The bottom navigation stays at its five workspaces. Four tabs gather every
-preference that used to live in the header:
+The bottom navigation stays at its five workspaces. A vertical section rail on
+desktop and a 2×2 grid on mobile gather every preference that used to live in
+the header:
 
 - **Review** — the daily review goal and the global review spacing.
 - **Notifications** — review-card enablement, timing, quiet hours, image and

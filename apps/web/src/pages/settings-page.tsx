@@ -88,6 +88,8 @@ function InstallSetting() {
   </SettingsCard>;
 }
 
+const settingsTabClass = "w-full min-h-14 justify-start gap-2 rounded-2xl border-ink bg-card px-3 text-left text-[13px] text-foreground data-[state=inactive]:hover:bg-secondary sm:px-4 sm:text-sm md:min-h-12";
+
 export function SettingsPage() {
   return <main className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <header className="border-b-2 border-ink pb-8">
@@ -96,24 +98,24 @@ export function SettingsPage() {
       <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Review rhythm, cards, appearance, and the tools that connect Wordkeep to your devices — all in one place.</p>
     </header>
 
-    <Tabs defaultValue="review" className="mt-8">
-      <TabsList aria-label="Settings sections" className="w-full justify-start">
-        <TabsTrigger value="review"><Eye weight="bold" aria-hidden /> Review</TabsTrigger>
-        <TabsTrigger value="notifications"><Bell weight="bold" aria-hidden /> Notifications</TabsTrigger>
-        <TabsTrigger value="appearance"><Palette weight="bold" aria-hidden /> Appearance</TabsTrigger>
-        <TabsTrigger value="general"><Key weight="bold" aria-hidden /> General</TabsTrigger>
+    <Tabs defaultValue="review" orientation="vertical" className="mt-8 grid gap-6 md:grid-cols-[220px_minmax(0,1fr)] md:items-start">
+      <TabsList aria-label="Settings sections" className="grid w-full grid-cols-2 gap-2 overflow-visible rounded-none border-0 bg-transparent p-0 shadow-none md:flex md:flex-col md:gap-1.5">
+        <TabsTrigger value="review" className={settingsTabClass}><Eye weight="bold" aria-hidden /> Review</TabsTrigger>
+        <TabsTrigger value="notifications" className={settingsTabClass}><Bell weight="bold" aria-hidden /> Notifications</TabsTrigger>
+        <TabsTrigger value="appearance" className={settingsTabClass}><Palette weight="bold" aria-hidden /> Appearance</TabsTrigger>
+        <TabsTrigger value="general" className={settingsTabClass}><Key weight="bold" aria-hidden /> General</TabsTrigger>
       </TabsList>
 
-      <TabsContent value="review" className="space-y-6">
+      <TabsContent value="review" className="mt-0 min-w-0 space-y-6">
         <DailyGoalSetting />
         <ReviewSpacingSetting />
       </TabsContent>
 
-      <TabsContent value="notifications">
+      <TabsContent value="notifications" className="mt-0 min-w-0">
         <NotificationSettings />
       </TabsContent>
 
-      <TabsContent value="appearance" className="space-y-6">
+      <TabsContent value="appearance" className="mt-0 min-w-0 space-y-6">
         <SettingsCard title="Skin and register" eyebrow="Appearance" icon={<Palette weight="bold" aria-hidden className="size-3.5" />} id="appearance-title">
           <AppearancePanel />
         </SettingsCard>
@@ -123,7 +125,7 @@ export function SettingsPage() {
         <InstallSetting />
       </TabsContent>
 
-      <TabsContent value="general" className="space-y-6">
+      <TabsContent value="general" className="mt-0 min-w-0 space-y-6">
         <StartPageSetting />
         <SettingsCard title="Termux API keys" eyebrow="General" icon={<Key weight="bold" aria-hidden className="size-3.5" />} id="api-keys-title">
           <p className="text-sm leading-relaxed text-muted-foreground">Keys let the Termux video importer upload frames without a browser session. Each key can only use the video import API.</p>

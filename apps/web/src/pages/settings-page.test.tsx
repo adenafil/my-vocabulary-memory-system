@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
@@ -29,6 +29,14 @@ function renderPage() {
   const router = createMemoryRouter([{ path: "/settings", Component: SettingsPage }], { initialEntries: ["/settings"] });
   return render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
 }
+
+test("shows all four sections in a vertical settings rail", () => {
+  renderPage();
+
+  const rail = screen.getByRole("tablist", { name: "Settings sections" });
+  expect(rail).toHaveAttribute("aria-orientation", "vertical");
+  expect(within(rail).getAllByRole("tab").map(tab => tab.textContent?.trim())).toEqual(["Review", "Notifications", "Appearance", "General"]);
+});
 
 test("shows the review goal and spacing on the review tab", async () => {
   renderPage();
