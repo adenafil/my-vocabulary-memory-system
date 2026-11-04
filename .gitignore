@@ -4,6 +4,9 @@ coverage/
 *.tsbuildinfo
 .DS_Store
 
+# Local Wrangler state from `wrangler pages dev` and deploys.
+.wrangler/
+
 .env
 .env.*
 !.env.example
