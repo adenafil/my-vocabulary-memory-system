@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { IconSticker, Sticker } from "@/components/ui/sticker";
 import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
+import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
@@ -270,7 +271,8 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{ratingOptions.map(value => <Button key={value} variant={value === "unknown" ? "destructive" : value === "familiar" ? "cyan" : value === "uncertain" ? "default" : "lime"} disabled={isSavingCurrent} onClick={() => save.mutate({ termId: item.term.id, encounterId: item.encounter.id, recognition: value })}>{value}</Button>)}</div>
                 {isSavingCurrent && <p role="status" className="text-sm text-muted-foreground">Saving review…</p>}
-                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+                  <MomentPlayButton capture={item.encounter.capture} label="Hear it" />
                   <Button variant="ghost" disabled={isSavingCurrent} onClick={() => advanceReview()}><EyeSlash /> Skip without rating</Button>
                   <Button asChild variant="secondary"><Link to={`/captures/${item.encounter.capture.id}`}>Open capture <ArrowRight weight="bold" /></Link></Button>
                 </div>

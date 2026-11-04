@@ -27,7 +27,8 @@ export type NextReviewCandidate = {
   capture: Pick<
     typeof captures.$inferSelect,
     | "id" | "status" | "kind" | "textContent" | "objectKey" | "contextText"
-    | "sourceType" | "sourceTitle" | "sourceDetail" | "uploadedAt"
+    | "sourceType" | "sourceTitle" | "sourceDetail" | "sourceUrl"
+    | "subtitleStartMs" | "subtitleEndMs" | "uploadedAt"
   >;
 };
 
@@ -121,6 +122,9 @@ export class DrizzleReviewRepository implements ReviewRepository {
           sourceType: captures.sourceType,
           sourceTitle: captures.sourceTitle,
           sourceDetail: captures.sourceDetail,
+          sourceUrl: captures.sourceUrl,
+          subtitleStartMs: captures.subtitleStartMs,
+          subtitleEndMs: captures.subtitleEndMs,
           uploadedAt: captures.uploadedAt,
         },
       })

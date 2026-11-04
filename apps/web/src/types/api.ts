@@ -36,6 +36,9 @@ export type TimelineEncounterCapture = {
   sourceTitle: string | null;
   sourceDetail: string | null;
   sourceUrl: string | null;
+  /** Subtitle timing is optional because older cached term payloads predate it. */
+  subtitleStartMs?: number | null;
+  subtitleEndMs?: number | null;
   encounteredAt: string | null;
   uploadedAt: string;
   curatedAt: string | null;
@@ -97,6 +100,10 @@ export type ReviewCandidate = {
       sourceType: string | null;
       sourceTitle: string | null;
       sourceDetail: string | null;
+      /** Source playback fields are optional because older cached review payloads predate them. */
+      sourceUrl?: string | null;
+      subtitleStartMs?: number | null;
+      subtitleEndMs?: number | null;
       uploadedAt: string;
       imageUrl: string | null;
     };

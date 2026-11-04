@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CheckCircle, FloppyDisk, NotePencil, PencilSimple, Subtitles, Trash } from "@phosphor-icons/react";
+import { CheckCircle, FloppyDisk, NotePencil, PencilSimple, Subtitles, Trash, YoutubeLogo } from "@phosphor-icons/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -24,6 +24,8 @@ import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
 import { OcrCropDialog, type OcrApplyMode, type OcrDialogMode } from "@/features/captures/ocr-crop-dialog";
 import { downloadImageFile, fetchCaptureImageFile, fileShareSupport, shareImageFile } from "@/features/captures/share-image";
 import { shareTextContent } from "@/features/captures/share-text";
+import { resolveYouTubeMoment } from "@/features/captures/youtube-moment";
+import { YouTubeMomentPlayer } from "@/features/captures/youtube-moment-player";
 import { SessionCombobox } from "@/features/sessions/session-combobox";
 import { EncounterList } from "@/features/terms/encounter-list";
 import { TermDialog } from "@/features/terms/term-dialog";
@@ -169,6 +171,7 @@ export function CapturePage() {
     () => captureDetail ? preferCaptureImageUrl(captureDetail, navItem, navItem?.imageUrl ? listImageSeenAt.get(navItem.imageUrl) ?? 0 : 0) : navItem,
     [captureDetail, listImageSeenAt, navItem],
   );
+  const moment = useMemo(() => capture ? resolveYouTubeMoment(capture) : null, [capture]);
   const form = useForm<CaptureDetailsValues>({ resolver: zodResolver(captureDetailsSchema), defaultValues: { textContent: "", contextText: "", translation: "", personalNote: "", sourceType: "", sourceTitle: "", sourceDetail: "", sourceUrl: "", encounteredAt: "" } });
   const contextDraft = form.watch("contextText");
   const hydratedCaptureId = useRef<string | null>(null);
@@ -411,6 +414,14 @@ export function CapturePage() {
 
     <section className={`min-w-0 px-5 pt-5 md:px-9 md:pt-9 xl:px-14 xl:pt-14 ${showSaveBar ? "pb-44 md:pb-36" : "pb-5 md:pb-9 xl:pb-14"}`}>
       <header className="flex min-w-0 flex-col gap-6 border-b-2 border-ink pb-8 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><h1 className="mt-4 text-[clamp(2.5rem,5vw,4.6rem)] font-black leading-[0.92] tracking-[-0.04em]">What happened here?</h1><p className="mt-3 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Added {formatDate(capture.uploadedAt, { dateStyle: "medium", timeStyle: "short" })}</p>{capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg border-2 border-ink/20 bg-muted/50 px-2 py-1 font-mono text-[11px] tracking-[0.08em] text-muted-foreground"><Subtitles weight="bold" /> {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}</p>}</div><div className="min-w-40"><HelpLabel label="capture status" help="Where this capture sits in your workflow: inbox, in progress, curated, or archived. Editing an inbox capture — fields, Session, or linked terms — moves it to in progress automatically.">Status</HelpLabel><Select value={capture.status} onValueChange={value => statusMutation.mutate(value as CaptureStatus)} disabled={statusMutation.isPending}><SelectTrigger className="mt-2"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="inbox">Inbox</SelectItem><SelectItem value="in_progress">In progress</SelectItem><SelectItem value="curated">Curated</SelectItem><SelectItem value="archived">Archived</SelectItem></SelectContent></Select>{capture.status !== "curated" && <Button type="button" className="mt-3 w-full" disabled={mutation.isPending} onClick={handleMarkCurated}><CheckCircle weight="bold" /> Mark curated</Button>}{saveErrorMessage !== null && capture.status !== "curated" && !detailsOpen && <p className="mt-2 text-sm font-semibold text-destructive">{saveErrorMessage}</p>}</div></header>
+      {moment && <section className="mt-8 border-b-2 border-ink pb-8" aria-labelledby="moment-player-title">
+        <Sticker tone="pink"><YoutubeLogo weight="fill" /> YouTube moment</Sticker>
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0"><h2 id="moment-player-title" className="text-2xl font-black tracking-[-0.03em]">Hear this moment.</h2><p className="mt-1 max-w-xl text-sm leading-relaxed text-muted-foreground">Play the saved cue, loop it while you shadow the speaker, or slow it down.</p></div>
+          <span className="shrink-0 font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">{formatSubtitleRange(moment.startMs, moment.endMs)}</span>
+        </div>
+        <div className="mt-5"><YouTubeMomentPlayer key={capture.id} moment={moment} posterUrl={capture.imageUrl} title={capture.sourceTitle} channel={capture.sourceDetail} contextText={capture.contextText} /></div>
+      </section>}
       <section className="mt-8 border-b-2 border-ink pb-6" aria-labelledby="curation-details-title">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0"><h2 id="curation-details-title" className="text-xl font-black tracking-[-0.03em]">Curation details</h2><p className="mt-1 text-sm text-muted-foreground">Optional context, source, and notes for this capture.</p></div>

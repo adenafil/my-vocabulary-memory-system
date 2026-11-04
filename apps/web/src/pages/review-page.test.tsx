@@ -98,6 +98,27 @@ const textCandidate = {
   reason: null,
 };
 
+const youtubeCandidate = {
+  candidate: {
+    term: { id: "term-1", canonicalForm: "shell out", partOfSpeech: "phrasal verb" },
+    encounter: {
+      ...imageCandidate.candidate.encounter,
+      id: "encounter-youtube",
+      capture: {
+        ...imageCandidate.candidate.encounter.capture,
+        id: "capture-youtube",
+        sourceType: "video",
+        sourceTitle: "A useful scene",
+        sourceDetail: "A channel",
+        sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90s",
+        subtitleStartMs: 90_000,
+        subtitleEndMs: 91_500,
+      },
+    },
+  },
+  reason: null,
+};
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -174,6 +195,22 @@ describe("review page", () => {
     await screen.findByText("shell out");
     expect(screen.getByText("phrasal verb")).toBeInTheDocument();
     expect(screen.queryByText("membayar")).not.toBeInTheDocument();
+  });
+
+  test("offers the saved YouTube moment on a video capture", async () => {
+    mockedNext.mockResolvedValue(youtubeCandidate);
+    renderReview();
+
+    await screen.findByText("shell out");
+    expect(screen.getByRole("button", { name: "Hear it" })).toBeInTheDocument();
+  });
+
+  test("does not offer a YouTube moment on a non-video capture", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    renderReview();
+
+    await screen.findByText("shell out");
+    expect(screen.queryByRole("button", { name: "Hear it" })).not.toBeInTheDocument();
   });
 
   test("labels a term without a part of speech as Unspecified", async () => {

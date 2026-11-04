@@ -371,21 +371,34 @@ describe("timeline, search, and stats API", () => {
 
   test("returns a term timeline with recognition history and capture media", async () => {
     const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: "", generalNote: null });
-    const first = await seedCapture("curated", { contextText: "shelled out for pay-per-view" });
+    const first = await seedCapture("curated", {
+      contextText: "shelled out for pay-per-view",
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90s",
+      subtitleStartMs: 90_000,
+      subtitleEndMs: 91_500,
+    });
     const second = await seedCapture("curated", { contextText: "shell out for a new laptop" });
     await encounters.create({ id: crypto.randomUUID(), captureId: first.id, termId: term.id, surfaceForm: "shelled out", meaningInContext: "mengeluarkan uang", recognition: "unknown", note: null });
     await encounters.create({ id: crypto.randomUUID(), captureId: second.id, termId: term.id, surfaceForm: "shell out", meaningInContext: "membayar", recognition: "known", note: null });
 
     const response = await app.request(`/api/v1/terms/${term.id}`, { headers: { cookie } });
     expect(response.status).toBe(200);
-    const body = await response.json() as { term: TermRecord; encounterCount: number; firstSeen: string | null; lastSeen: string | null; recognitionSequence: string[]; encounters: Array<{ surfaceForm: string | null; capture: { contextText: string | null; imageUrl: string } }> };
+    const body = await response.json() as { term: TermRecord; encounterCount: number; firstSeen: string | null; lastSeen: string | null; recognitionSequence: string[]; encounters: Array<{ surfaceForm: string | null; capture: { contextText: string | null; imageUrl: string; sourceUrl: string | null; subtitleStartMs: number | null; subtitleEndMs: number | null } }> };
     expect(body.term.id).toBe(term.id);
     expect(body.encounterCount).toBe(2);
     expect(body.recognitionSequence).toEqual(["unknown", "known"]);
     expect(body.firstSeen).toBeTruthy();
     expect(body.lastSeen).toBeTruthy();
     expect(body.encounters).toHaveLength(2);
-    expect(body.encounters[0]).toMatchObject({ surfaceForm: "shelled out", capture: { contextText: "shelled out for pay-per-view" } });
+    expect(body.encounters[0]).toMatchObject({
+      surfaceForm: "shelled out",
+      capture: {
+        contextText: "shelled out for pay-per-view",
+        sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90s",
+        subtitleStartMs: 90_000,
+        subtitleEndMs: 91_500,
+      },
+    });
     expect(body.encounters[0]?.capture.imageUrl).toContain("ttl=60");
 
     const reversed = await app.request(`/api/v1/terms/${term.id}?order=desc`, { headers: { cookie } });

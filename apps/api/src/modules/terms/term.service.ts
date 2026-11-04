@@ -98,6 +98,8 @@ export class TermService {
         sourceTitle: encounter.capture.sourceTitle,
         sourceDetail: encounter.capture.sourceDetail,
         sourceUrl: encounter.capture.sourceUrl,
+        subtitleStartMs: encounter.capture.subtitleStartMs,
+        subtitleEndMs: encounter.capture.subtitleEndMs,
         encounteredAt: encounter.capture.encounteredAt,
         uploadedAt: encounter.capture.uploadedAt,
         curatedAt: encounter.capture.curatedAt,

@@ -227,6 +227,37 @@ describe("quick review page", () => {
     expect(screen.queryByRole("button", { name: "Open image viewer" })).not.toBeInTheDocument();
   });
 
+  test("offers the saved YouTube moment for a video capture", async () => {
+    mockedDetail.mockResolvedValue({
+      ...detail,
+      encounters: [
+        {
+          ...detail.encounters[0]!,
+          capture: {
+            ...detail.encounters[0]!.capture,
+            sourceType: "video",
+            sourceTitle: "A useful scene",
+            sourceDetail: "A channel",
+            sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90s",
+            subtitleStartMs: 90_000,
+            subtitleEndMs: 91_500,
+          },
+        },
+      ],
+    });
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: "Hear it" })).toBeInTheDocument();
+  });
+
+  test("does not offer the YouTube moment for a non-video capture", async () => {
+    mockedDetail.mockResolvedValue(detail);
+    renderPage();
+
+    await screen.findByText("run into");
+    expect(screen.queryByRole("button", { name: "Hear it" })).not.toBeInTheDocument();
+  });
+
   test("reveals the meaning and offers all four ratings", async () => {
     mockedDetail.mockResolvedValue(detail);
     const user = userEvent.setup();

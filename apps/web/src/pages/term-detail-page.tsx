@@ -8,6 +8,7 @@ import { MarkdownText } from "@/components/ui/markdown-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { RecognitionTrail } from "@/features/terms/recognition-trail";
@@ -84,7 +85,7 @@ export function TermDetailPage() {
               {encounter.capture.contextText && <div className="mt-3 flex min-w-0 items-start gap-2"><MarkdownText value={encounter.capture.contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /><PronounceButton text={markdownToPlainText(encounter.capture.contextText)} label="Play context sentence" className="shrink-0" /></div>}
               <p className="mt-3 truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{[encounter.capture.sourceType, encounter.capture.sourceTitle, encounter.capture.sourceDetail].filter(Boolean).join(" · ") || "No source recorded"}</p>
               {encounter.note && <div className="mt-3"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Encounter note</p><MarkdownText value={encounter.note} className="mt-1 text-sm text-muted-foreground" /></div>}
-              <Button asChild variant="secondary" size="sm" className="mt-4"><Link to={`/captures/${encounter.capture.id}`}>Open capture <ArrowRight weight="bold" /></Link></Button>
+              <div className="mt-4 flex flex-wrap items-center gap-2"><MomentPlayButton capture={encounter.capture} label="Hear it" /><Button asChild variant="secondary" size="sm"><Link to={`/captures/${encounter.capture.id}`}>Open capture <ArrowRight weight="bold" /></Link></Button></div>
             </div>
           </article>
         </li>)}

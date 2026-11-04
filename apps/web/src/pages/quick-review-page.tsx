@@ -10,6 +10,7 @@ import { MarkdownText } from "@/components/ui/markdown-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
 import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
+import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
 import { createReview } from "@/features/reviews/review-api";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
@@ -114,7 +115,7 @@ export function QuickReviewPage() {
           <Badge variant={termQuery.data.term.partOfSpeech ? "secondary" : "outline"}>{termQuery.data.term.partOfSpeech || "Unspecified"}</Badge>
           {encounter.recognition && <Badge variant="outline">Last: {encounter.recognition}</Badge>}
         </div>
-        {source && <p className="mt-3 text-sm font-semibold text-muted-foreground">{source}</p>}
+        {(source || capture.sourceUrl) && <div className="mt-3 flex flex-wrap items-center gap-2">{source && <p className="min-w-0 text-sm font-semibold text-muted-foreground">{source}</p>}<MomentPlayButton capture={capture} label="Hear it" variant="ghost" /></div>}
       </div>
 
       {capture.kind === "text"

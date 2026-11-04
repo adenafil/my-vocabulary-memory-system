@@ -1,0 +1,100 @@
+const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
+const DEFAULT_WINDOW_MS = 6_000;
+const MIN_WINDOW_MS = 1_500;
+const LEAD_PADDING_MS = 200;
+const TAIL_PADDING_MS = 500;
+
+export type YouTubeMomentSource = {
+  sourceUrl?: string | null | undefined;
+  subtitleStartMs?: number | null | undefined;
+  subtitleEndMs?: number | null | undefined;
+};
+
+export type YouTubeMoment = {
+  videoId: string;
+  startMs: number;
+  endMs: number;
+  /** True when the capture carries subtitle cue timing, not just a bare link. */
+  hasCueRange: boolean;
+};
+
+/** Reads a YouTube video id from watch, short, embed, live, or shorts URLs. */
+export function parseYouTubeVideoId(value: string | null | undefined): string | null {
+  if (!value) return null;
+
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+
+  const host = url.hostname.replace(/^www\./, "").replace(/^m\./, "").replace(/^music\./, "");
+  if (host === "youtu.be") {
+    const [id] = url.pathname.split("/").filter(Boolean);
+    return id && VIDEO_ID_PATTERN.test(id) ? id : null;
+  }
+
+  if (host !== "youtube.com" && host !== "youtube-nocookie.com") return null;
+
+  if (url.pathname === "/watch") {
+    const id = url.searchParams.get("v");
+    return id && VIDEO_ID_PATTERN.test(id) ? id : null;
+  }
+
+  const match = url.pathname.match(/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{11})(?:\/|$)/);
+  return match?.[1] ?? null;
+}
+
+/** Parses YouTube's `t` values: `90`, `90s`, `1m30s`, or `1h2m3s`. */
+export function parseYouTubeTime(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+  if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1_000;
+
+  const match = trimmed.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/i);
+  if (!match || (!match[1] && !match[2] && !match[3])) return null;
+
+  const hours = Number(match[1] ?? 0);
+  const minutes = Number(match[2] ?? 0);
+  const seconds = Number(match[3] ?? 0);
+  return ((hours * 3_600) + (minutes * 60) + seconds) * 1_000;
+}
+
+function timeFromUrl(value: string | null | undefined): number | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return parseYouTubeTime(url.searchParams.get("t") ?? url.searchParams.get("start"));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Turns a capture's effective source link and subtitle timing into a playable
+ * YouTube window. Returns null for non-YouTube sources.
+ */
+export function resolveYouTubeMoment(source: YouTubeMomentSource): YouTubeMoment | null {
+  const videoId = parseYouTubeVideoId(source.sourceUrl);
+  if (!videoId) return null;
+
+  const cueStart = source.subtitleStartMs ?? null;
+  const cueEnd = source.subtitleEndMs ?? null;
+  const hasCueRange = cueStart !== null;
+  const baseStart = hasCueRange ? cueStart : timeFromUrl(source.sourceUrl) ?? 0;
+  const baseEnd = hasCueRange && cueEnd !== null && cueEnd > baseStart
+    ? cueEnd
+    : baseStart + DEFAULT_WINDOW_MS;
+
+  const startMs = Math.max(0, baseStart - (hasCueRange ? LEAD_PADDING_MS : 0));
+  const endMs = Math.max(startMs + MIN_WINDOW_MS, baseEnd + (hasCueRange ? TAIL_PADDING_MS : 0));
+
+  return { videoId, startMs, endMs, hasCueRange };
+}
+
+/** A canonical watch URL that keeps working outside the embed. */
+export function youtubeMomentWatchUrl(moment: YouTubeMoment) {
+  return `https://www.youtube.com/watch?v=${moment.videoId}&t=${Math.floor(moment.startMs / 1_000)}s`;
+}

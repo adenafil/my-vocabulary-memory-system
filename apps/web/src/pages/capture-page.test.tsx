@@ -778,6 +778,41 @@ describe("capture page subtitle timing", () => {
   });
 });
 
+describe("capture page YouTube moment", () => {
+  test("shows a YouTube facade with the saved frame and cue range", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValueOnce({
+      capture: {
+        ...makeCapture("cap-youtube"),
+        sourceType: "video",
+        sourceTitle: "A useful scene",
+        sourceDetail: "A channel",
+        sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90s",
+        subtitleStartMs: 90_000,
+        subtitleEndMs: 91_500,
+        imageUrl: "https://cdn.example/youtube-frame.webp",
+      },
+    } as never);
+    renderCapture("/captures/cap-youtube");
+
+    expect(await screen.findByRole("heading", { name: "Hear this moment." })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Play this moment from 00:01:29–00:01:32" })).toBeInTheDocument();
+    const momentSection = screen.getByRole("heading", { name: "Hear this moment." }).closest("section")!;
+    expect(within(momentSection).getByText("A useful scene", { exact: false })).toBeInTheDocument();
+    expect(document.querySelector('img[src="https://cdn.example/youtube-frame.webp"]')).not.toBeNull();
+    expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  test("does not show a moment player for a non-YouTube capture", async () => {
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByRole("button", { name: "Back" });
+    expect(screen.queryByRole("heading", { name: "Hear this moment." })).not.toBeInTheDocument();
+    expect(document.querySelector("iframe")).toBeNull();
+  });
+});
+
 describe("capture page stage visibility", () => {
   const MOBILE_STAGE_QUERY = "(max-width: 1023.98px)";
 

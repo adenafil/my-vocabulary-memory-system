@@ -143,6 +143,9 @@ export class ReviewService {
             sourceType: candidate.capture.sourceType,
             sourceTitle: candidate.capture.sourceTitle,
             sourceDetail: candidate.capture.sourceDetail,
+            sourceUrl: candidate.capture.sourceUrl,
+            subtitleStartMs: candidate.capture.subtitleStartMs,
+            subtitleEndMs: candidate.capture.subtitleEndMs,
             uploadedAt: candidate.capture.uploadedAt,
             imageUrl: candidate.capture.objectKey
               ? await this.storage.createTemporaryReadUrl(candidate.capture.objectKey, this.temporaryUrlTtlSeconds)

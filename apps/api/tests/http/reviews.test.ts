@@ -46,7 +46,7 @@ class FakeReviewRepository implements ReviewRepository {
       : matches[0]!;
     const term = this.terms.terms.get(encounter.termId)!;
     const capture = this.captures.captures.get(encounter.captureId)!;
-    return { encounter, term: { id: term.id, canonicalForm: term.canonicalForm, partOfSpeech: term.partOfSpeech }, capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, objectKey: capture.objectKey, contextText: capture.contextText, sourceType: capture.sourceType, sourceTitle: capture.sourceTitle, sourceDetail: capture.sourceDetail, uploadedAt: capture.uploadedAt } };
+    return { encounter, term: { id: term.id, canonicalForm: term.canonicalForm, partOfSpeech: term.partOfSpeech }, capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, objectKey: capture.objectKey, contextText: capture.contextText, sourceType: capture.sourceType, sourceTitle: capture.sourceTitle, sourceDetail: capture.sourceDetail, sourceUrl: capture.sourceUrl, subtitleStartMs: capture.subtitleStartMs ?? null, subtitleEndMs: capture.subtitleEndMs ?? null, uploadedAt: capture.uploadedAt } };
   }
   async progressCounts(input: { dayStart: Date; dayEnd: Date; cutoff: Date }): Promise<{ today: number; eligible: number; neverReviewed: number }> {
     const reviewable = new Set([...this.encounters.encounters.values()].map(encounter => encounter.termId));
@@ -161,12 +161,24 @@ describe("review API", () => {
   });
 
   test("serves a random candidate without touching encounter history", async () => {
-    const { encounter } = await seedEncounter("uncertain");
+    const { encounter, capture } = await seedEncounter("uncertain");
+    const stored = captures.captures.get(capture.id)!;
+    captures.captures.set(capture.id, {
+      ...stored,
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90s",
+      subtitleStartMs: 90_000,
+      subtitleEndMs: 91_500,
+    });
     const response = await app.request("/api/v1/reviews/next?recognition=uncertain,familiar", { headers: { cookie } });
     expect(response.status).toBe(200);
-    const body = await response.json() as { candidate: { term: { canonicalForm: string }; encounter: { id: string; capture: { imageUrl: string | null } } } | null };
+    const body = await response.json() as { candidate: { term: { canonicalForm: string }; encounter: { id: string; capture: { imageUrl: string | null; sourceUrl: string | null; subtitleStartMs: number | null; subtitleEndMs: number | null } } } | null };
     expect(body.candidate?.term.canonicalForm).toBe("run into");
     expect(body.candidate?.encounter.capture.imageUrl).toContain("ttl=60");
+    expect(body.candidate?.encounter.capture).toMatchObject({
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90s",
+      subtitleStartMs: 90_000,
+      subtitleEndMs: 91_500,
+    });
     expect(encounters.encounters.get(encounter.id)?.recognition).toBe("uncertain");
   });
 

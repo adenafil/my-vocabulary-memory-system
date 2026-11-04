@@ -55,10 +55,12 @@ vi.mock("@/features/terms/term-api", () => ({
           contextText: "shell out for a laptop",
           translation: null,
           personalNote: null,
-          sourceType: null,
-          sourceTitle: null,
-          sourceDetail: null,
-          sourceUrl: null,
+          sourceType: "video",
+          sourceTitle: "A useful scene",
+          sourceDetail: "A channel",
+          sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90s",
+          subtitleStartMs: 90_000,
+          subtitleEndMs: 91_500,
           encounteredAt: null,
           uploadedAt: "2026-09-20T12:00:00.000Z",
           curatedAt: null,
@@ -213,5 +215,14 @@ describe("term detail page", () => {
 
     expect(speak).toHaveBeenCalledTimes(1);
     expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "shelled out for pay-per-view", lang: "en-US" });
+  });
+
+  test("offers the saved YouTube moment on a video capture", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/terms/:termId", Component: TermDetailPage }], { initialEntries: ["/terms/term-1"] });
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+
+    await screen.findByText("Encounters");
+    expect(screen.getByRole("button", { name: "Hear it" })).toBeInTheDocument();
   });
 });

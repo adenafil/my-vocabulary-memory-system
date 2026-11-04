@@ -1,0 +1,118 @@
+import { describe, expect, test } from "vitest";
+import { parseYouTubeTime, parseYouTubeVideoId, resolveYouTubeMoment, youtubeMomentWatchUrl } from "./youtube-moment";
+
+describe("parseYouTubeVideoId", () => {
+  test("reads every common YouTube URL shape", () => {
+    expect(parseYouTubeVideoId("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
+    expect(parseYouTubeVideoId("https://youtu.be/dQw4w9WgXcQ?t=42")).toBe("dQw4w9WgXcQ");
+    expect(parseYouTubeVideoId("https://www.youtube.com/shorts/dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
+    expect(parseYouTubeVideoId("https://www.youtube.com/embed/dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
+    expect(parseYouTubeVideoId("https://m.youtube.com/watch?v=dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
+    expect(parseYouTubeVideoId("https://music.youtube.com/watch?v=dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
+    expect(parseYouTubeVideoId("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
+  });
+
+  test("rejects other hosts and malformed ids", () => {
+    expect(parseYouTubeVideoId("https://example.com/watch?v=dQw4w9WgXcQ")).toBeNull();
+    expect(parseYouTubeVideoId("https://www.youtube.com/watch?v=too-short")).toBeNull();
+    expect(parseYouTubeVideoId("https://www.youtube.com/playlist?list=PL123")).toBeNull();
+    expect(parseYouTubeVideoId("not a url")).toBeNull();
+    expect(parseYouTubeVideoId(null)).toBeNull();
+    expect(parseYouTubeVideoId("")).toBeNull();
+  });
+});
+
+describe("parseYouTubeTime", () => {
+  test("understands seconds, suffixed seconds, and clock notation", () => {
+    expect(parseYouTubeTime("90")).toBe(90_000);
+    expect(parseYouTubeTime("90s")).toBe(90_000);
+    expect(parseYouTubeTime("1m30s")).toBe(90_000);
+    expect(parseYouTubeTime("1h2m3s")).toBe(3_723_000);
+    expect(parseYouTubeTime("0s")).toBe(0);
+  });
+
+  test("returns null for missing or malformed values", () => {
+    expect(parseYouTubeTime(null)).toBeNull();
+    expect(parseYouTubeTime("")).toBeNull();
+    expect(parseYouTubeTime("soon")).toBeNull();
+    expect(parseYouTubeTime("1m30")).toBeNull();
+  });
+});
+
+describe("resolveYouTubeMoment", () => {
+  test("pads a subtitle cue on both sides", () => {
+    const moment = resolveYouTubeMoment({
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=165s",
+      subtitleStartMs: 165_000,
+      subtitleEndMs: 166_000,
+    });
+
+    expect(moment).toEqual({
+      videoId: "dQw4w9WgXcQ",
+      startMs: 164_800,
+      endMs: 166_500,
+      hasCueRange: true,
+    });
+  });
+
+  test("never pads below zero", () => {
+    const moment = resolveYouTubeMoment({
+      sourceUrl: "https://youtu.be/dQw4w9WgXcQ",
+      subtitleStartMs: 0,
+      subtitleEndMs: 900,
+    });
+
+    expect(moment?.startMs).toBe(0);
+    expect(moment?.endMs).toBe(1_500);
+  });
+
+  test("falls back to the t parameter when there is no cue timing", () => {
+    const moment = resolveYouTubeMoment({
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m30s",
+      subtitleStartMs: null,
+      subtitleEndMs: null,
+    });
+
+    expect(moment).toEqual({
+      videoId: "dQw4w9WgXcQ",
+      startMs: 90_000,
+      endMs: 96_000,
+      hasCueRange: false,
+    });
+  });
+
+  test("uses a default six-second window from the start when nothing is known", () => {
+    const moment = resolveYouTubeMoment({
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    });
+
+    expect(moment?.startMs).toBe(0);
+    expect(moment?.endMs).toBe(6_000);
+  });
+
+  test("repairs an end that is not after the start", () => {
+    const moment = resolveYouTubeMoment({
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      subtitleStartMs: 10_000,
+      subtitleEndMs: 9_000,
+    });
+
+    expect(moment?.endMs).toBe(16_500);
+  });
+
+  test("returns null for non-YouTube sources", () => {
+    expect(resolveYouTubeMoment({ sourceUrl: "https://example.com/article" })).toBeNull();
+    expect(resolveYouTubeMoment({ sourceUrl: null, subtitleStartMs: 1_000 })).toBeNull();
+  });
+});
+
+describe("youtubeMomentWatchUrl", () => {
+  test("keeps the start second on the canonical watch URL", () => {
+    const moment = resolveYouTubeMoment({
+      sourceUrl: "https://youtu.be/dQw4w9WgXcQ",
+      subtitleStartMs: 165_800,
+      subtitleEndMs: 166_500,
+    });
+    expect(youtubeMomentWatchUrl(moment!)).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=165s");
+  });
+});
