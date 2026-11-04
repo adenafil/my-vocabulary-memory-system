@@ -1,13 +1,20 @@
 import { ArrowLeft, ArrowRight, CaretDown, Check, Copy, ImageBroken, Scan, ShareNetwork } from "@phosphor-icons/react";
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type TouchEvent as ReactTouchEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type TouchEvent as ReactTouchEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import type { Capture } from "@/types/api";
+import { readCaptureMediaViewPreference, writeCaptureMediaViewPreference } from "./capture-media-view";
+import type { YouTubeMoment } from "./youtube-moment";
+import { YouTubeMomentPlayer } from "./youtube-moment-player";
 
 export type SharePhase = "idle" | "preparing" | "ready";
 
+type MediaMode = "primary" | "video";
+
 type CaptureStageProps = {
   capture: Capture;
+  moment: YouTubeMoment | null;
+  momentPaused: boolean;
   isMobile: boolean;
   promptCopied: boolean;
   sharePhase: SharePhase;
@@ -26,6 +33,18 @@ type CaptureStageProps = {
   onOpenViewer: (trigger: HTMLElement) => void;
 };
 
+function hasPrimaryMedia(capture: Capture): boolean {
+  return capture.kind === "text" ? Boolean(capture.textContent?.trim()) : Boolean(capture.imageUrl);
+}
+
+function resolveInitialMediaMode(capture: Capture, moment: YouTubeMoment | null): MediaMode {
+  if (!moment) return "primary";
+  if (!hasPrimaryMedia(capture)) return "video";
+  // Text captures stay reading-first; the remembered choice is for image frames.
+  if (capture.kind !== "image") return "primary";
+  return readCaptureMediaViewPreference() === "video" ? "video" : "primary";
+}
+
 /**
  * The dark media stage and its route-level chrome. On mobile the Hide/Show
  * control in the top bar tucks the whole stage away, leaving a slim bar so the
@@ -35,7 +54,42 @@ type CaptureStageProps = {
  * control hands focus back to the stage, so a keyboard user is never dropped
  * onto the document.
  */
-export function CaptureStage({ capture, isMobile, promptCopied, sharePhase, textSharePending, navEnabled, navIndex, navItemCount, navHasNextPage, onBack, onPrevious, onNext, onCopyPrompt, onOpenOcr, onShareImage, onShareText, onOpenViewer }: CaptureStageProps) {
+export function CaptureStage({ capture, moment, momentPaused, isMobile, promptCopied, sharePhase, textSharePending, navEnabled, navIndex, navItemCount, navHasNextPage, onBack, onPrevious, onNext, onCopyPrompt, onOpenOcr, onShareImage, onShareText, onOpenViewer }: CaptureStageProps) {
+  const hasPrimary = hasPrimaryMedia(capture);
+  const momentKey = moment ? `${moment.videoId}:${moment.startMs}:${moment.endMs}` : "";
+  const initialMediaMode = useMemo(
+    () => resolveInitialMediaMode(capture, moment),
+    // The moment's values are the stable identity; its object is rebuilt on saves.
+    [capture.id, capture.kind, capture.imageUrl, capture.textContent, momentKey],
+  );
+  const [mediaChoice, setMediaChoice] = useState<{ captureId: string; mode: MediaMode } | null>(null);
+  const activeMediaMode: MediaMode = mediaChoice?.captureId === capture.id ? mediaChoice.mode : initialMediaMode;
+  const effectiveMediaMode: MediaMode = !moment ? "primary" : !hasPrimary ? "video" : activeMediaMode;
+  const canSwitchMedia = Boolean(moment) && hasPrimary;
+  const primaryMediaLabel = capture.kind === "text" ? "Text" : "Image";
+
+  const chooseMediaMode = (next: MediaMode) => {
+    setMediaChoice({ captureId: capture.id, mode: next });
+    if (capture.kind === "image" && moment) {
+      writeCaptureMediaViewPreference(next === "video" ? "video" : "image");
+    }
+  };
+
+  const handleMediaSwitchKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "ArrowUp" && event.key !== "ArrowDown" && event.key !== "Home" && event.key !== "End") return;
+    if (!canSwitchMedia) return;
+    event.preventDefault();
+    const next: MediaMode = event.key === "Home"
+      ? "primary"
+      : event.key === "End"
+        ? "video"
+        : effectiveMediaMode === "primary"
+          ? "video"
+          : "primary";
+    chooseMediaMode(next);
+    event.currentTarget.querySelector<HTMLButtonElement>(`[data-media-mode="${next}"]`)?.focus();
+  };
+
   const [detailsOpen, setDetailsOpen] = useState(true);
   const detailsHidden = isMobile && !detailsOpen;
   const showButton = useRef<HTMLButtonElement>(null);
@@ -128,41 +182,85 @@ export function CaptureStage({ capture, isMobile, promptCopied, sharePhase, text
         </div>
         <div
           data-testid="capture-swipe-area"
+          role="region"
+          aria-label="Capture media"
           className="grid min-h-0 flex-auto touch-pan-y place-items-center overflow-y-auto px-4 py-4 lg:px-0 lg:py-6"
           onTouchStart={handleSwipeStart}
           onTouchEnd={handleSwipeEnd}
           onTouchCancel={() => { swipeStart.current = null; suppressMediaClick.current = false; }}
           onClickCapture={handleMediaClickCapture}
         >
-          {capture.kind === "text"
-            ? <figure className="flex max-h-full w-full flex-col overflow-hidden rounded-2xl border-2 border-sticker-ink bg-sticker-ivory p-6 text-sticker-ink shadow-hard-lg md:p-8">
-              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-current/60">Text capture</p>
-                <ReadAloudButton text={capture.textContent} />
-              </div>
-              <div className="mt-3 min-h-0 overflow-y-auto">
-                <blockquote className="whitespace-pre-wrap text-lg leading-relaxed md:text-xl">{capture.textContent}</blockquote>
-              </div>
-            </figure>
-            : <div className="grid min-h-0 w-full place-items-center">
-              {capture.imageUrl
-                ? <button type="button" className="flex max-h-full min-h-0 w-full cursor-zoom-in flex-col items-center justify-center" aria-label="Enlarge screenshot" onClick={event => onOpenViewer(event.currentTarget)}>
-                  <span className="capture-stage-shot" style={{ aspectRatio: capture.width && capture.height ? `${capture.width} / ${capture.height}` : undefined }}>
-                    <img src={capture.imageUrl} alt="Screenshot being curated" decoding="async" fetchPriority="high" className="min-h-0 max-h-full max-w-full border-2 border-white/30 object-contain shadow-[6px_6px_0_rgba(255,255,255,0.08)] lg:shadow-[10px_10px_0_rgba(255,255,255,0.08)]" />
-                  </span>
-                </button>
-                : <ImageBroken size={52} className="text-white/55" />}
-            </div>}
+          {effectiveMediaMode === "video" && moment
+            ? <div className="w-full">
+              <YouTubeMomentPlayer
+                key={`${capture.id}:${momentKey}`}
+                moment={moment}
+                posterUrl={capture.imageUrl}
+                title={capture.sourceTitle}
+                channel={capture.sourceDetail}
+                paused={momentPaused}
+                variant="stage"
+              />
+            </div>
+            : capture.kind === "text"
+              ? <figure className="flex max-h-full w-full flex-col overflow-hidden rounded-2xl border-2 border-sticker-ink bg-sticker-ivory p-6 text-sticker-ink shadow-hard-lg md:p-8">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-current/60">Text capture</p>
+                  <ReadAloudButton text={capture.textContent} />
+                </div>
+                <div className="mt-3 min-h-0 overflow-y-auto">
+                  <blockquote className="whitespace-pre-wrap text-lg leading-relaxed md:text-xl">{capture.textContent}</blockquote>
+                </div>
+              </figure>
+              : <div className="grid min-h-0 w-full place-items-center">
+                {capture.imageUrl
+                  ? <button type="button" className="flex max-h-full min-h-0 w-full cursor-zoom-in flex-col items-center justify-center" aria-label="Enlarge screenshot" onClick={event => onOpenViewer(event.currentTarget)}>
+                    <span className="capture-stage-shot" style={{ aspectRatio: capture.width && capture.height ? `${capture.width} / ${capture.height}` : undefined }}>
+                      <img src={capture.imageUrl} alt="Screenshot being curated" decoding="async" fetchPriority="high" className="min-h-0 max-h-full max-w-full border-2 border-white/30 object-contain shadow-[6px_6px_0_rgba(255,255,255,0.08)] lg:shadow-[10px_10px_0_rgba(255,255,255,0.08)]" />
+                    </span>
+                  </button>
+                  : <ImageBroken size={52} className="text-white/55" />}
+              </div>}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 lg:px-0">
           <div className="flex flex-wrap items-center gap-2">
+            {canSwitchMedia && <div
+              role="radiogroup"
+              aria-label="Media view"
+              aria-orientation="horizontal"
+              className="relative inline-grid shrink-0 grid-cols-2 rounded-full border border-white/25 bg-white/10 p-0.5"
+              onKeyDown={handleMediaSwitchKeyDown}
+            >
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-full bg-sticker-ivory shadow-[1px_2px_0_rgba(0,0,0,0.28)] transition-transform duration-200 motion-reduce:transition-none ${effectiveMediaMode === "video" ? "translate-x-full" : "translate-x-0"}`}
+              />
+              <button
+                type="button"
+                role="radio"
+                aria-checked={effectiveMediaMode === "primary"}
+                tabIndex={effectiveMediaMode === "primary" ? 0 : -1}
+                data-media-mode="primary"
+                onClick={() => chooseMediaMode("primary")}
+                className={`relative z-10 h-9 rounded-full px-3.5 text-[11px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${effectiveMediaMode === "primary" ? "text-sticker-ink" : "text-white/70 hover:text-white"}`}
+              >{primaryMediaLabel}</button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={effectiveMediaMode === "video"}
+                tabIndex={effectiveMediaMode === "video" ? 0 : -1}
+                data-media-mode="video"
+                onClick={() => chooseMediaMode("video")}
+                className={`relative z-10 h-9 rounded-full px-3.5 text-[11px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${effectiveMediaMode === "video" ? "text-sticker-ink" : "text-white/70 hover:text-white"}`}
+              >Video</button>
+            </div>}
             <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onCopyPrompt} aria-live="polite">{promptCopied ? <><Check weight="bold" /> Copied</> : <><Copy weight="bold" /> Copy AI prompt</>}</Button>
             {capture.kind === "image" && capture.imageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onOpenOcr}><Scan weight="bold" /> Copy AI prompt + OCR</Button>}
             {capture.kind === "image" && capture.imageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onShareImage} disabled={sharePhase === "preparing"} aria-live="polite">{sharePhase === "preparing" ? "Preparing image…" : sharePhase === "ready" ? "Tap to share" : <><ShareNetwork weight="bold" /> Share image</>}</Button>}
             {capture.kind === "text" && capture.textContent && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onShareText} disabled={textSharePending} aria-live="polite"><ShareNetwork weight="bold" /> Share text</Button>}
           </div>
-          {!isMobile && ((capture.kind === "image" && capture.imageUrl) || (capture.kind === "text" && capture.textContent))
-            ? <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60">{capture.kind === "text" ? "Share the text to your AI chat — the prompt is included" : "Share the image for visual analysis, or use the OCR prompt without it"}</p>
+          {!isMobile && (moment || (capture.kind === "image" && capture.imageUrl) || (capture.kind === "text" && capture.textContent))
+            ? <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60">{effectiveMediaMode === "video" ? "Loop the cue while you shadow the speaker, or open YouTube for the full player" : capture.kind === "text" ? "Share the text to your AI chat — the prompt is included" : "Share the image for visual analysis, or use the OCR prompt without it"}</p>
             : null}
         </div>
       </>}

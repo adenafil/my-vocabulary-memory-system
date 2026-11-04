@@ -134,6 +134,61 @@ describe("YouTubeMomentPlayer", () => {
     expect(link).toHaveAttribute("href", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=164s");
   });
 
+  test("pauses on request without unmounting the cue", async () => {
+    const view = render(<YouTubeMomentPlayer moment={moment} autoActivate />);
+    await waitFor(() => expect(mockApi.player.playVideo).toHaveBeenCalled());
+
+    view.rerender(<YouTubeMomentPlayer moment={moment} autoActivate paused />);
+
+    await waitFor(() => expect(mockApi.player.pauseVideo).toHaveBeenCalled());
+    expect(mockApi.player.destroy).not.toHaveBeenCalled();
+  });
+
+  test("keeps a looping cue paused when the pause lands on the cue boundary", async () => {
+    const user = userEvent.setup();
+    const view = render(<YouTubeMomentPlayer moment={moment} autoActivate />);
+    await waitFor(() => expect(mockApi.state.onStateChange).not.toBeNull());
+
+    await user.click(screen.getByRole("button", { name: /Loop/i }));
+    await act(async () => {
+      mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
+    });
+
+    mockApi.player.getCurrentTime.mockReturnValue(166.4);
+    mockApi.player.playVideo.mockClear();
+    mockApi.player.seekTo.mockClear();
+
+    view.rerender(<YouTubeMomentPlayer moment={moment} autoActivate paused />);
+    await waitFor(() => expect(mockApi.player.pauseVideo).toHaveBeenCalled());
+
+    await act(async () => {
+      mockApi.state.onStateChange?.({ target: mockApi.player, data: 2 });
+    });
+
+    expect(mockApi.player.playVideo).not.toHaveBeenCalled();
+    expect(mockApi.player.seekTo).not.toHaveBeenCalled();
+  });
+
+  test("does not autoplay when it becomes ready paused", async () => {
+    render(<YouTubeMomentPlayer moment={moment} autoActivate paused />);
+
+    await waitFor(() => expect(mockApi.player.pauseVideo).toHaveBeenCalled());
+    expect(mockApi.player.playVideo).not.toHaveBeenCalled();
+  });
+
+  test("keeps the duplicated context out of the capture-stage variant", () => {
+    render(<YouTubeMomentPlayer moment={moment} contextText="It tuna jalapeno?" variant="stage" />);
+
+    expect(screen.queryByText("It tuna jalapeno?")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Play this moment from 00:02:44–00:02:46" })).toBeInTheDocument();
+  });
+
+  test("keeps the context in the standalone card variant", () => {
+    render(<YouTubeMomentPlayer moment={moment} contextText="It tuna jalapeno?" />);
+
+    expect(screen.getByText("It tuna jalapeno?")).toBeInTheDocument();
+  });
+
   test("destroys the player on unmount", async () => {
     const view = render(<YouTubeMomentPlayer moment={moment} autoActivate />);
     await waitFor(() => expect(mockApi.load).toHaveBeenCalled());

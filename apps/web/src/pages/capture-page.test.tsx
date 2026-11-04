@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ChromeVisibilityProvider } from "@/components/shell/chrome-visibility";
 import { extractCaptureText, getCapture, listCaptures, listSessionCaptures, setCaptureSession, updateCapture } from "@/features/captures/capture-api";
+import { CAPTURE_MEDIA_VIEW_STORAGE_KEY } from "@/features/captures/capture-media-view";
 import { getSession, listSessions } from "@/features/sessions/session-api";
 import { CapturePage } from "./capture-page";
 import type { Capture, CaptureSession } from "@/types/api";
@@ -133,6 +134,7 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  window.localStorage.clear();
 });
 
 function CapturePageWithChrome() {
@@ -779,8 +781,7 @@ describe("capture page subtitle timing", () => {
 });
 
 describe("capture page YouTube moment", () => {
-  test("shows a YouTube facade with the saved frame and cue range", async () => {
-    setupMocks();
+  function mockYouTubeCapture(overrides: Partial<Capture> = {}) {
     mockedGet.mockResolvedValueOnce({
       capture: {
         ...makeCapture("cap-youtube"),
@@ -791,23 +792,130 @@ describe("capture page YouTube moment", () => {
         subtitleStartMs: 90_000,
         subtitleEndMs: 91_500,
         imageUrl: "https://cdn.example/youtube-frame.webp",
+        ...overrides,
       },
     } as never);
+  }
+
+  test("opens image captures on the image with a media switch and no separate moment section", async () => {
+    setupMocks();
+    mockYouTubeCapture();
     renderCapture("/captures/cap-youtube");
 
-    expect(await screen.findByRole("heading", { name: "Hear this moment." })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Play this moment from 00:01:29–00:01:32" })).toBeInTheDocument();
-    const momentSection = screen.getByRole("heading", { name: "Hear this moment." }).closest("section")!;
-    expect(within(momentSection).getByText("A useful scene", { exact: false })).toBeInTheDocument();
-    expect(document.querySelector('img[src="https://cdn.example/youtube-frame.webp"]')).not.toBeNull();
+    expect(await screen.findByRole("radiogroup", { name: "Media view" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Image" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Video" })).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("button", { name: "Enlarge screenshot" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Hear this moment." })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Play this moment/ })).not.toBeInTheDocument();
     expect(document.querySelector("iframe")).toBeNull();
   });
 
-  test("does not show a moment player for a non-YouTube capture", async () => {
+  test("swaps the image for the stage player and keeps the image actions", async () => {
+    setupMocks();
+    mockYouTubeCapture();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-youtube");
+
+    await screen.findByRole("radiogroup", { name: "Media view" });
+    await user.click(screen.getByRole("radio", { name: "Video" }));
+
+    expect(screen.getByRole("radio", { name: "Video" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByRole("button", { name: "Enlarge screenshot" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Play this moment from 00:01:29–00:01:32" })).toBeInTheDocument();
+    const media = screen.getByRole("region", { name: "Capture media" });
+    expect(within(media).getByText(/A useful scene/)).toHaveTextContent("A channel");
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy AI prompt" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy AI prompt + OCR" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Share image" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "Image" }));
+
+    expect(screen.getByRole("button", { name: "Enlarge screenshot" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Play this moment/ })).not.toBeInTheDocument();
+  });
+
+  test("moves between media modes with the arrow keys without changing capture", async () => {
+    setupMocks();
+    mockYouTubeCapture();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-youtube");
+
+    const video = await screen.findByRole("radio", { name: "Video" });
+    await user.click(video);
+    await user.keyboard("{ArrowLeft}");
+
+    expect(screen.getByRole("radio", { name: "Image" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Image" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Enlarge screenshot" })).toBeInTheDocument();
+  });
+
+  test("remembers the last chosen media view for image captures", async () => {
+    setupMocks();
+    window.localStorage.setItem(CAPTURE_MEDIA_VIEW_STORAGE_KEY, "video");
+    mockYouTubeCapture();
+    renderCapture("/captures/cap-youtube");
+
+    expect(await screen.findByRole("radio", { name: "Video" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("button", { name: /Play this moment/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Enlarge screenshot" })).not.toBeInTheDocument();
+  });
+
+  test("stores the chosen view for the next capture", async () => {
+    setupMocks();
+    mockYouTubeCapture();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-youtube");
+
+    await screen.findByRole("radiogroup", { name: "Media view" });
+    await user.click(screen.getByRole("radio", { name: "Video" }));
+    expect(window.localStorage.getItem(CAPTURE_MEDIA_VIEW_STORAGE_KEY)).toBe("video");
+
+    await user.click(screen.getByRole("radio", { name: "Image" }));
+    expect(window.localStorage.getItem(CAPTURE_MEDIA_VIEW_STORAGE_KEY)).toBe("image");
+  });
+
+  test("keeps text captures text-first even when video was the last chosen view", async () => {
+    setupMocks();
+    window.localStorage.setItem(CAPTURE_MEDIA_VIEW_STORAGE_KEY, "video");
+    mockedGet.mockResolvedValueOnce({
+      capture: {
+        ...makeCapture("cap-subtitle-moment"),
+        kind: "text",
+        textContent: "I'm Marie.",
+        imageUrl: null,
+        sourceType: "video",
+        sourceTitle: "A useful scene",
+        sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        subtitleStartMs: 165_120,
+        subtitleEndMs: 166_120,
+      },
+    } as never);
+    renderCapture("/captures/cap-subtitle-moment");
+
+    expect(await screen.findByRole("radiogroup", { name: "Media view" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Text" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Video" })).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByText("I'm Marie.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Play this moment/ })).not.toBeInTheDocument();
+  });
+
+  test("shows the video alone when a capture has no image or text to switch back to", async () => {
+    setupMocks();
+    mockYouTubeCapture({ imageUrl: null });
+    renderCapture("/captures/cap-youtube");
+
+    expect(await screen.findByRole("button", { name: /Play this moment/ })).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Media view" })).not.toBeInTheDocument();
+  });
+
+  test("does not show a media switch for a non-YouTube capture", async () => {
     setupMocks();
     renderCapture("/captures/cap-inbox-2");
 
     await screen.findByRole("button", { name: "Back" });
+    expect(screen.queryByRole("radiogroup", { name: "Media view" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Hear this moment." })).not.toBeInTheDocument();
     expect(document.querySelector("iframe")).toBeNull();
   });

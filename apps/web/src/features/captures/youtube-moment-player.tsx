@@ -3,11 +3,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { MarkdownText } from "@/components/ui/markdown-text";
 import { Sticker } from "@/components/ui/sticker";
-import { formatSubtitleRange } from "@/lib/utils";
+import { cn, formatSubtitleRange } from "@/lib/utils";
 import { loadYouTubeIframeApi, type YouTubePlayer } from "./youtube-iframe-api";
 import { youtubeMomentWatchUrl, type YouTubeMoment } from "./youtube-moment";
 
 type PlayerStatus = "idle" | "loading" | "playing" | "paused" | "ended" | "error";
+
+export type YouTubeMomentPlayerVariant = "card" | "stage";
 
 type YouTubeMomentPlayerProps = {
   moment: YouTubeMoment;
@@ -17,6 +19,10 @@ type YouTubeMomentPlayerProps = {
   contextText?: string | null | undefined;
   /** Load the iframe immediately instead of waiting for the facade click. */
   autoActivate?: boolean | undefined;
+  /** Dark, compact chrome for the capture stage instead of the standalone card. */
+  variant?: YouTubeMomentPlayerVariant | undefined;
+  /** Pause an active player without unmounting it, so the cue keeps its view. */
+  paused?: boolean | undefined;
 };
 
 const SPEEDS = [0.75, 1] as const;
@@ -29,7 +35,10 @@ export function YouTubeMomentPlayer({
   channel,
   contextText,
   autoActivate = false,
+  variant = "card",
+  paused = false,
 }: YouTubeMomentPlayerProps) {
+  const isStage = variant === "stage";
   const [activated, setActivated] = useState(autoActivate);
   const [reloadKey, setReloadKey] = useState(0);
   const [status, setStatus] = useState<PlayerStatus>(autoActivate ? "loading" : "idle");
@@ -43,12 +52,14 @@ export function YouTubeMomentPlayer({
   const loopRef = useRef(loop);
   const rateRef = useRef(rate);
   const momentRef = useRef(moment);
+  const pausedRef = useRef(paused);
   const startedRef = useRef(false);
   const boundaryAtRef = useRef(0);
 
   loopRef.current = loop;
   rateRef.current = rate;
   momentRef.current = moment;
+  pausedRef.current = paused;
 
   const watchUrl = youtubeMomentWatchUrl(moment);
   const rangeLabel = formatSubtitleRange(moment.startMs, moment.endMs);
@@ -59,6 +70,14 @@ export function YouTubeMomentPlayer({
     const now = Date.now();
     if (now - boundaryAtRef.current < BOUNDARY_COOLDOWN_MS) return false;
     boundaryAtRef.current = now;
+
+    // Pausing at the cue boundary (for example when OCR opens over the stage)
+    // must not let a loop restart playback behind the dialog.
+    if (pausedRef.current) {
+      player.pauseVideo();
+      setStatus("paused");
+      return true;
+    }
 
     if (loopRef.current) {
       player.seekTo(momentRef.current.startMs / 1_000, true);
@@ -94,7 +113,12 @@ export function YouTubeMomentPlayer({
             playerRef.current = event.target;
             event.target.setPlaybackRate(rateRef.current);
             event.target.seekTo(momentRef.current.startMs / 1_000, true);
-            event.target.playVideo();
+            if (pausedRef.current) {
+              event.target.pauseVideo();
+              setStatus("paused");
+            } else {
+              event.target.playVideo();
+            }
           },
           onStateChange: (event) => {
             if (disposed) return;
@@ -141,6 +165,14 @@ export function YouTubeMomentPlayer({
       player?.destroy();
     };
   }, [activated, reloadKey, handleBoundary]);
+
+  useEffect(() => {
+    if (!paused) return;
+    const player = playerRef.current;
+    if (!player) return;
+    player.pauseVideo();
+    setStatus("paused");
+  }, [paused]);
 
   useEffect(() => {
     if (status !== "playing") return;
@@ -200,7 +232,12 @@ export function YouTubeMomentPlayer({
     return `https://www.youtube-nocookie.com/embed/${moment.videoId}?${params.toString()}`;
   })();
 
-  return <div className="overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-hard">
+  return <div className={cn(
+    "overflow-hidden rounded-2xl",
+    isStage
+      ? "border-2 border-white/30 bg-sticker-ink shadow-[6px_6px_0_rgba(255,255,255,0.08)]"
+      : "border-2 border-ink bg-card shadow-hard",
+  )}>
     <div className="relative aspect-video w-full overflow-hidden bg-sticker-ink">
       {activated
         ? <>
@@ -262,19 +299,25 @@ export function YouTubeMomentPlayer({
         </>}
     </div>
 
-    <div className="flex flex-wrap items-center gap-2 border-t-2 border-ink bg-card px-3 py-3">
-      <Button type="button" size="sm" variant="secondary" onClick={replay} disabled={!activated || status === "error"}>
+    <div className={cn(
+      "flex flex-wrap items-center gap-2 px-3 py-3",
+      isStage ? "border-t border-white/15 bg-black/25" : "border-t-2 border-ink bg-card",
+    )}>
+      <Button type="button" size="sm" variant={isStage ? "ghost" : "secondary"} className={isStage ? "border-white/30 text-white hover:border-white/50 hover:bg-white/10" : undefined} onClick={replay} disabled={!activated || status === "error"}>
         <ArrowClockwise weight="bold" /> Replay
       </Button>
-      <Button type="button" size="sm" variant={loop ? "pink" : "secondary"} aria-pressed={loop} onClick={toggleLoop} disabled={!activated || status === "error" || apiUnavailable}>
+      <Button type="button" size="sm" variant={loop ? "pink" : isStage ? "ghost" : "secondary"} className={isStage && !loop ? "border-white/30 text-white hover:border-white/50 hover:bg-white/10" : undefined} aria-pressed={loop} onClick={toggleLoop} disabled={!activated || status === "error" || apiUnavailable}>
         <Repeat weight="bold" /> {loop ? "Looping" : "Loop"}
       </Button>
       <div role="group" aria-label="Playback speed" className="flex items-center gap-1">
-        {SPEEDS.map(value => <Button key={value} type="button" size="sm" variant={rate === value ? "cyan" : "ghost"} aria-pressed={rate === value} onClick={() => changeRate(value)} disabled={!activated || status === "error" || apiUnavailable}>{value}×</Button>)}
+        {SPEEDS.map(value => <Button key={value} type="button" size="sm" variant={rate === value ? "cyan" : "ghost"} className={isStage && rate !== value ? "border-white/30 text-white hover:border-white/50 hover:bg-white/10" : undefined} aria-pressed={rate === value} onClick={() => changeRate(value)} disabled={!activated || status === "error" || apiUnavailable}>{value}×</Button>)}
       </div>
-      <a href={watchUrl} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] underline decoration-2 underline-offset-4 hover:text-foreground">Open on YouTube <ArrowSquareOut size={12} weight="bold" /></a>
+      <a href={watchUrl} target="_blank" rel="noreferrer" aria-label="Open on YouTube" className={cn("ml-auto inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] underline decoration-2 underline-offset-4", isStage ? "text-sticker-ivory/75 hover:text-sticker-ivory" : "hover:text-foreground")}>
+        <span className={isStage ? "hidden sm:inline" : undefined}>Open on YouTube</span>
+        <ArrowSquareOut size={12} weight="bold" />
+      </a>
     </div>
 
-    {contextText?.trim() && <div className="border-t-2 border-ink bg-sticker-ivory px-4 py-3 text-sticker-ink"><MarkdownText value={contextText} className="line-clamp-3 text-sm italic" /></div>}
+    {!isStage && contextText?.trim() && <div className="border-t-2 border-ink bg-sticker-ivory px-4 py-3 text-sticker-ink"><MarkdownText value={contextText} className="line-clamp-3 text-sm italic" /></div>}
   </div>;
 }
