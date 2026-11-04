@@ -267,13 +267,13 @@ export function YouTubeMomentPlayer({
               {needsGesture && (
                 <button type="button" onClick={replay} className="absolute inset-0 grid place-items-center bg-sticker-ink/55 text-sticker-ivory">
                   <span className="grid size-16 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-lg"><Play size={28} weight="fill" /></span>
-                  <span className="mt-3 font-mono text-[10px] font-bold uppercase tracking-[0.14em]">Tap to play</span>
+                  <span className="absolute left-1/2 top-[calc(50%+2.75rem)] -translate-x-1/2 whitespace-nowrap font-mono text-[10px] font-bold uppercase tracking-[0.14em]">Tap to play</span>
                 </button>
               )}
               {status === "ended" && (
                 <button type="button" onClick={replay} className="absolute inset-0 grid place-items-center bg-sticker-ink/55 text-sticker-ivory">
                   <span className="grid size-16 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-lg"><ArrowClockwise size={26} weight="bold" /></span>
-                  <span className="mt-3 font-mono text-[10px] font-bold uppercase tracking-[0.14em]">Replay moment</span>
+                  <span className="absolute left-1/2 top-[calc(50%+2.75rem)] -translate-x-1/2 whitespace-nowrap font-mono text-[10px] font-bold uppercase tracking-[0.14em]">Replay moment</span>
                 </button>
               )}
             </>}
