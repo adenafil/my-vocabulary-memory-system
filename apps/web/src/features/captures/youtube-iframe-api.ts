@@ -1,6 +1,16 @@
+export type YouTubePlaybackOptions = {
+  videoId: string;
+  startSeconds?: number;
+  endSeconds?: number;
+};
+
 export type YouTubePlayer = {
+  cueVideoById(options: YouTubePlaybackOptions): void;
   destroy(): void;
   getCurrentTime(): number;
+  getPlayerState?(): number;
+  getVideoData?(): { video_id?: string };
+  loadVideoById(options: YouTubePlaybackOptions): void;
   pauseVideo(): void;
   playVideo(): void;
   seekTo(seconds: number, allowSeekAhead: boolean): void;

@@ -193,7 +193,6 @@ export function CaptureStage({ capture, moment, momentPaused, isMobile, promptCo
           {effectiveMediaMode === "video" && moment
             ? <div className="w-full">
               <YouTubeMomentPlayer
-                key={`${capture.id}:${momentKey}`}
                 moment={moment}
                 posterUrl={capture.imageUrl}
                 title={capture.sourceTitle}

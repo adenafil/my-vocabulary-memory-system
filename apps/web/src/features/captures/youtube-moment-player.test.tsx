@@ -6,22 +6,34 @@ import type { YouTubeMoment } from "./youtube-moment";
 
 const mockApi = vi.hoisted(() => {
   const player = {
+    cueVideoById: vi.fn(),
     destroy: vi.fn(),
     getCurrentTime: vi.fn(() => 0),
+    getPlayerState: vi.fn(() => -1),
+    getVideoData: vi.fn(() => ({ video_id: state.videoId ?? undefined })),
+    loadVideoById: vi.fn(),
     pauseVideo: vi.fn(),
     playVideo: vi.fn(),
     seekTo: vi.fn(),
     setPlaybackRate: vi.fn(),
   };
   const state: {
+    videoId: string | null;
     onReady: ((event: { target: typeof player }) => void) | null;
     onStateChange: ((event: { target: typeof player; data: number }) => void) | null;
     onError: ((event: { target: typeof player; data: number }) => void) | null;
-  } = { onReady: null, onStateChange: null, onError: null };
+  } = { videoId: null, onReady: null, onStateChange: null, onError: null };
 
   class MockPlayer {
+    cueVideoById = player.cueVideoById;
     destroy = player.destroy;
     getCurrentTime = player.getCurrentTime;
+    getPlayerState = player.getPlayerState;
+    getVideoData = player.getVideoData;
+    loadVideoById = vi.fn((options: { videoId: string }) => {
+      state.videoId = options.videoId;
+      player.loadVideoById(options);
+    });
     pauseVideo = player.pauseVideo;
     playVideo = player.playVideo;
     seekTo = player.seekTo;
@@ -57,6 +69,9 @@ const moment: YouTubeMoment = {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  mockApi.player.getCurrentTime.mockReturnValue(0);
+  mockApi.player.getPlayerState.mockReturnValue(-1);
+  mockApi.state.videoId = null;
   mockApi.state.onReady = null;
   mockApi.state.onStateChange = null;
   mockApi.state.onError = null;
@@ -90,6 +105,100 @@ describe("YouTubeMomentPlayer", () => {
     await waitFor(() => expect(mockApi.load).toHaveBeenCalled());
     await waitFor(() => expect(mockApi.player.seekTo).toHaveBeenCalledWith(164.8, true));
     expect(mockApi.player.playVideo).toHaveBeenCalled();
+  });
+
+  test("keeps the player alive and seeks when the next cue uses the same video", async () => {
+    const view = render(<YouTubeMomentPlayer moment={moment} posterUrl="https://cdn.example/frame.webp" autoActivate />);
+    await waitFor(() => expect(mockApi.player.seekTo).toHaveBeenCalledWith(164.8, true));
+    await act(async () => {
+      mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
+    });
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    const iframe = document.querySelector("iframe");
+    expect(iframe).not.toBeNull();
+    const originalSrc = iframe?.getAttribute("src");
+    mockApi.player.playVideo.mockClear();
+
+    view.rerender(<YouTubeMomentPlayer moment={{ ...moment, startMs: 170_000, endMs: 172_000 }} posterUrl="https://cdn.example/frame.webp" autoActivate />);
+
+    await waitFor(() => expect(mockApi.player.seekTo).toHaveBeenLastCalledWith(170, true));
+    expect(mockApi.player.playVideo).toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading cue");
+    expect(document.querySelector('img[src="https://cdn.example/frame.webp"]')).not.toBeNull();
+    expect(document.querySelector("iframe")).toBe(iframe);
+    expect(iframe?.getAttribute("src")).toBe(originalSrc);
+    expect(mockApi.player.loadVideoById).not.toHaveBeenCalled();
+    expect(mockApi.player.destroy).not.toHaveBeenCalled();
+
+    await act(async () => {
+      mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
+    });
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(document.querySelector('img[src="https://cdn.example/frame.webp"]')).toBeNull();
+  });
+
+  test("clears the loading cue when a same-video seek starts without a state event", async () => {
+    const view = render(<YouTubeMomentPlayer moment={moment} posterUrl="https://cdn.example/frame.webp" autoActivate />);
+    await waitFor(() => expect(mockApi.player.seekTo).toHaveBeenCalledWith(164.8, true));
+    await act(async () => {
+      mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
+    });
+
+    mockApi.player.getPlayerState.mockReturnValue(1);
+    mockApi.player.getCurrentTime.mockReturnValue(170);
+    view.rerender(<YouTubeMomentPlayer moment={{ ...moment, startMs: 170_000, endMs: 172_000 }} posterUrl="https://cdn.example/frame.webp" autoActivate />);
+
+    await waitFor(() => expect(mockApi.player.seekTo).toHaveBeenLastCalledWith(170, true));
+    expect(screen.getByRole("status")).toHaveTextContent("Loading cue");
+    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+  });
+
+  test("swaps to a different video without recreating the iframe", async () => {
+    const view = render(<YouTubeMomentPlayer moment={moment} autoActivate />);
+    await waitFor(() => expect(mockApi.player.seekTo).toHaveBeenCalled());
+
+    const iframe = document.querySelector("iframe");
+    expect(iframe).not.toBeNull();
+
+    view.rerender(<YouTubeMomentPlayer moment={{ ...moment, videoId: "M7lc1UVf-VE", startMs: 10_000, endMs: 12_000 }} autoActivate />);
+
+    await waitFor(() => expect(mockApi.player.loadVideoById).toHaveBeenCalledWith({
+      videoId: "M7lc1UVf-VE",
+      startSeconds: 10,
+      endSeconds: 12,
+    }));
+    expect(document.querySelector("iframe")).toBe(iframe);
+    expect(mockApi.player.destroy).not.toHaveBeenCalled();
+  });
+
+  test("keeps the saved frame over the player until the cue starts playing", async () => {
+    render(<YouTubeMomentPlayer moment={moment} posterUrl="https://cdn.example/frame.webp" autoActivate />);
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Loading cue");
+    expect(document.querySelector('img[src="https://cdn.example/frame.webp"]')).not.toBeNull();
+
+    await act(async () => {
+      mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
+    });
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(document.querySelector('img[src="https://cdn.example/frame.webp"]')).toBeNull();
+  });
+
+  test("reloads the fallback iframe when the API is unavailable", async () => {
+    mockApi.load
+      .mockRejectedValueOnce(new Error("blocked"))
+      .mockRejectedValueOnce(new Error("blocked"));
+    const view = render(<YouTubeMomentPlayer moment={moment} autoActivate />);
+    await waitFor(() => expect(mockApi.load).toHaveBeenCalledTimes(2));
+
+    const iframe = document.querySelector("iframe");
+    expect(iframe?.getAttribute("src")).toContain("start=164");
+
+    view.rerender(<YouTubeMomentPlayer moment={{ ...moment, startMs: 200_000, endMs: 202_000 }} autoActivate />);
+
+    await waitFor(() => expect(iframe?.getAttribute("src")).toContain("start=200"));
   });
 
   test("loops back to the cue start when the loop is on", async () => {

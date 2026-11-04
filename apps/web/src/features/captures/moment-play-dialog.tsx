@@ -39,7 +39,6 @@ export function MomentPlayButton({ capture, label = "Play moment", variant = "se
         <DialogDescription>{capture.sourceTitle || capture.sourceDetail ? `${sourceLine} · ${cueCopy}` : cueCopy}</DialogDescription>
       </DialogHeader>
       <YouTubeMomentPlayer
-        key={`${moment.videoId}:${moment.startMs}:${moment.endMs}`}
         moment={moment}
         posterUrl={capture.imageUrl}
         title={capture.sourceTitle}

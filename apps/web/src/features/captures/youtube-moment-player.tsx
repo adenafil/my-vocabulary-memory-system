@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { MarkdownText } from "@/components/ui/markdown-text";
 import { Sticker } from "@/components/ui/sticker";
 import { cn, formatSubtitleRange } from "@/lib/utils";
-import { loadYouTubeIframeApi, type YouTubePlayer } from "./youtube-iframe-api";
+import { loadYouTubeIframeApi, type YouTubePlaybackOptions, type YouTubePlayer } from "./youtube-iframe-api";
 import { youtubeMomentWatchUrl, type YouTubeMoment } from "./youtube-moment";
 
 type PlayerStatus = "idle" | "loading" | "playing" | "paused" | "ended" | "error";
@@ -27,6 +27,34 @@ type YouTubeMomentPlayerProps = {
 
 const SPEEDS = [0.75, 1] as const;
 const BOUNDARY_COOLDOWN_MS = 450;
+/** A seek on the already-loaded video settles well inside this window. */
+const SAME_VIDEO_SEEK_GUARD_MS = 900;
+/** A different video needs to fetch metadata, buffer, and start. */
+const VIDEO_LOAD_GUARD_MS = 5_000;
+/** Give the browser a moment to report playback before offering a tap. */
+const GESTURE_GRACE_MS = 3_500;
+
+function buildEmbedUrl(moment: YouTubeMoment): string {
+  const params = new URLSearchParams({
+    autoplay: "1",
+    start: String(Math.floor(moment.startMs / 1_000)),
+    end: String(Math.ceil(moment.endMs / 1_000)),
+    playsinline: "1",
+    enablejsapi: "1",
+    rel: "0",
+    modestbranding: "1",
+    origin: window.location.origin,
+  });
+  return `https://www.youtube-nocookie.com/embed/${moment.videoId}?${params.toString()}`;
+}
+
+function playbackOptions(moment: YouTubeMoment): YouTubePlaybackOptions {
+  return {
+    videoId: moment.videoId,
+    startSeconds: moment.startMs / 1_000,
+    endSeconds: moment.endMs / 1_000,
+  };
+}
 
 export function YouTubeMomentPlayer({
   moment,
@@ -40,6 +68,10 @@ export function YouTubeMomentPlayer({
 }: YouTubeMomentPlayerProps) {
   const isStage = variant === "stage";
   const [activated, setActivated] = useState(autoActivate);
+  // Freeze the embed document once it exists. Loading a later cue through the
+  // iframe `src` would reload the whole player, which is exactly the delay this
+  // component avoids; subsequent cues go through the JS API instead.
+  const [iframeSrc, setIframeSrc] = useState<string | null>(() => autoActivate ? buildEmbedUrl(moment) : null);
   const [reloadKey, setReloadKey] = useState(0);
   const [status, setStatus] = useState<PlayerStatus>(autoActivate ? "loading" : "idle");
   const [loop, setLoop] = useState(false);
@@ -49,24 +81,91 @@ export function YouTubeMomentPlayer({
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
+  const playerReadyRef = useRef(false);
+  const loadedVideoIdRef = useRef<string | null>(autoActivate ? moment.videoId : null);
   const loopRef = useRef(loop);
   const rateRef = useRef(rate);
   const momentRef = useRef(moment);
   const pausedRef = useRef(paused);
+  const statusRef = useRef(status);
   const startedRef = useRef(false);
   const boundaryAtRef = useRef(0);
+  const boundaryReadyAtRef = useRef(0);
+  const gestureTimerRef = useRef<number | null>(null);
 
   loopRef.current = loop;
   rateRef.current = rate;
   momentRef.current = moment;
   pausedRef.current = paused;
+  statusRef.current = status;
 
+  const momentKey = `${moment.videoId}:${moment.startMs}:${moment.endMs}`;
   const watchUrl = youtubeMomentWatchUrl(moment);
   const rangeLabel = formatSubtitleRange(moment.startMs, moment.endMs);
 
-  const handleBoundary = useCallback(() => {
+  const clearGestureTimer = useCallback(() => {
+    if (gestureTimerRef.current === null) return;
+    window.clearTimeout(gestureTimerRef.current);
+    gestureTimerRef.current = null;
+  }, []);
+
+  const armGestureTimer = useCallback(() => {
+    clearGestureTimer();
+    startedRef.current = false;
+    gestureTimerRef.current = window.setTimeout(() => {
+      gestureTimerRef.current = null;
+      if (!startedRef.current) setNeedsGesture(true);
+    }, GESTURE_GRACE_MS);
+  }, [clearGestureTimer]);
+
+  const markPlaying = useCallback((player: YouTubePlayer) => {
+    startedRef.current = true;
+    clearGestureTimer();
+    setNeedsGesture(false);
+    // Let the reported clock settle before boundary automation runs.
+    boundaryReadyAtRef.current = Date.now() + SAME_VIDEO_SEEK_GUARD_MS;
+    player.setPlaybackRate(rateRef.current);
+    setStatus("playing");
+  }, [clearGestureTimer]);
+
+  /** Events can arrive from the video that was just replaced; ignore those. */
+  const eventMatchesCurrentVideo = useCallback(() => {
+    const player = playerRef.current;
+    if (!player?.getVideoData) return true;
+    try {
+      const videoId = player.getVideoData().video_id;
+      return !videoId || videoId === momentRef.current.videoId;
+    } catch {
+      return true;
+    }
+  }, []);
+
+  /**
+   * While a seek or video swap is settling, the player still reports the old
+   * `currentTime`. Ignore boundary automation until the clock is back near the
+   * new cue start; otherwise Next can immediately pause or loop the wrong
+   * moment when the previous cue sat close to the new one.
+   */
+  const boundaryIsReady = useCallback(() => {
+    if (Date.now() >= boundaryReadyAtRef.current) return true;
     const player = playerRef.current;
     if (!player) return false;
+    const current = momentRef.current;
+    const timeMs = player.getCurrentTime() * 1_000;
+    if (timeMs < current.startMs - 1_000 || timeMs > current.startMs + 1_500) return false;
+    boundaryReadyAtRef.current = 0;
+    return true;
+  }, []);
+
+  const handleBoundary = useCallback((force = false) => {
+    const player = playerRef.current;
+    if (!player) return false;
+    if (force) {
+      boundaryReadyAtRef.current = 0;
+    } else if (!boundaryIsReady()) {
+      return false;
+    }
+
     const now = Date.now();
     if (now - boundaryAtRef.current < BOUNDARY_COOLDOWN_MS) return false;
     boundaryAtRef.current = now;
@@ -80,6 +179,7 @@ export function YouTubeMomentPlayer({
     }
 
     if (loopRef.current) {
+      boundaryReadyAtRef.current = Date.now() + SAME_VIDEO_SEEK_GUARD_MS;
       player.seekTo(momentRef.current.startMs / 1_000, true);
       player.playVideo();
       setStatus("playing");
@@ -89,6 +189,12 @@ export function YouTubeMomentPlayer({
     player.pauseVideo();
     setStatus("ended");
     return false;
+  }, [boundaryIsReady]);
+
+  useEffect(() => {
+    // Warm the SDK while the facade is visible so the first deliberate play
+    // only waits for the video stream, not for the API script.
+    void loadYouTubeIframeApi().catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -98,34 +204,57 @@ export function YouTubeMomentPlayer({
 
     let disposed = false;
     let player: YouTubePlayer | null = null;
+    playerReadyRef.current = false;
     startedRef.current = false;
-
-    const gestureTimer = window.setTimeout(() => {
-      if (!disposed && !startedRef.current) setNeedsGesture(true);
-    }, 3_500);
+    clearGestureTimer();
 
     void loadYouTubeIframeApi().then((api) => {
       if (disposed) return;
+      // A previous attempt may have failed transiently; this player is the
+      // source of truth again now that the SDK is available.
+      setApiUnavailable(false);
       player = new api.Player(iframe, {
         events: {
           onReady: (event) => {
             if (disposed) return;
-            playerRef.current = event.target;
-            event.target.setPlaybackRate(rateRef.current);
-            event.target.seekTo(momentRef.current.startMs / 1_000, true);
+            const target = event.target;
+            const current = momentRef.current;
+            const previousVideoId = loadedVideoIdRef.current;
+            const sameVideo = previousVideoId === null || previousVideoId === current.videoId;
+            loadedVideoIdRef.current = current.videoId;
+            playerRef.current = target;
+            playerReadyRef.current = true;
+            boundaryReadyAtRef.current = Date.now() + (sameVideo ? SAME_VIDEO_SEEK_GUARD_MS : VIDEO_LOAD_GUARD_MS);
+
+            target.setPlaybackRate(rateRef.current);
+            if (sameVideo) {
+              target.seekTo(current.startMs / 1_000, true);
+            } else if (pausedRef.current) {
+              target.cueVideoById(playbackOptions(current));
+            } else {
+              target.loadVideoById(playbackOptions(current));
+            }
+
             if (pausedRef.current) {
-              event.target.pauseVideo();
+              target.pauseVideo();
               setStatus("paused");
             } else {
-              event.target.playVideo();
+              target.playVideo();
+              setStatus("loading");
+              armGestureTimer();
             }
           },
           onStateChange: (event) => {
-            if (disposed) return;
+            if (disposed || !eventMatchesCurrentVideo()) return;
             if (event.data === api.PlayerState.PLAYING) {
-              startedRef.current = true;
-              setNeedsGesture(false);
-              setStatus("playing");
+              if (pausedRef.current) {
+                clearGestureTimer();
+                setNeedsGesture(false);
+                event.target.pauseVideo();
+                setStatus("paused");
+                return;
+              }
+              markPlaying(event.target);
               return;
             }
             if (event.data === api.PlayerState.PAUSED) {
@@ -139,11 +268,13 @@ export function YouTubeMomentPlayer({
               }
               return;
             }
-            if (event.data === api.PlayerState.ENDED) handleBoundary();
+            if (event.data === api.PlayerState.ENDED) handleBoundary(true);
           },
           onError: () => {
             if (disposed) return;
-            playerRef.current = null;
+            // Keep the player object: a later cue on another video can still
+            // retry through it even when this video refuses to embed.
+            clearGestureTimer();
             setNeedsGesture(false);
             setStatus("error");
           },
@@ -153,18 +284,96 @@ export function YouTubeMomentPlayer({
     }).catch(() => {
       if (disposed) return;
       // The iframe still plays from its start/end parameters; only the custom
-      // looping and speed controls need the API.
+      // looping and speed controls need the API. Treat it as playing so the
+      // poster does not sit forever over a player we cannot observe.
       setApiUnavailable(true);
+      clearGestureTimer();
       setNeedsGesture(false);
+      setStatus("playing");
     });
 
     return () => {
       disposed = true;
-      window.clearTimeout(gestureTimer);
+      clearGestureTimer();
+      playerReadyRef.current = false;
       playerRef.current = null;
       player?.destroy();
     };
-  }, [activated, reloadKey, handleBoundary]);
+  }, [activated, reloadKey, armGestureTimer, clearGestureTimer, eventMatchesCurrentVideo, handleBoundary, markPlaying]);
+
+  /**
+   * Reuse the same player when the user moves between captures. A cue from the
+   * same YouTube video is just a seek; a cue from another video is a
+   * `loadVideoById` swap, not an iframe reload.
+   */
+  useEffect(() => {
+    if (!activated) return;
+    const current = momentRef.current;
+
+    if (apiUnavailable) {
+      setIframeSrc(buildEmbedUrl(current));
+      setStatus("playing");
+      setNeedsGesture(false);
+      return;
+    }
+
+    const player = playerRef.current;
+    if (!player || !playerReadyRef.current) return;
+
+    const sameVideo = loadedVideoIdRef.current === current.videoId;
+    if (sameVideo && statusRef.current === "error") return;
+
+    setNeedsGesture(false);
+    boundaryReadyAtRef.current = Date.now() + (sameVideo ? SAME_VIDEO_SEEK_GUARD_MS : VIDEO_LOAD_GUARD_MS);
+
+    if (sameVideo) {
+      player.setPlaybackRate(rateRef.current);
+      player.seekTo(current.startMs / 1_000, true);
+      if (pausedRef.current) {
+        player.pauseVideo();
+        setStatus("paused");
+      } else {
+        player.playVideo();
+        setStatus("loading");
+        armGestureTimer();
+      }
+      return;
+    }
+
+    loadedVideoIdRef.current = current.videoId;
+    if (pausedRef.current) {
+      player.cueVideoById(playbackOptions(current));
+      player.pauseVideo();
+      setStatus("paused");
+      return;
+    }
+
+    setStatus("loading");
+    player.loadVideoById(playbackOptions(current));
+    player.setPlaybackRate(rateRef.current);
+    armGestureTimer();
+  }, [activated, momentKey, apiUnavailable, armGestureTimer]);
+
+  /**
+   * A seek on the video that is already loaded can finish without emitting a
+   * state change. Poll the player as a fallback so the loading poster clears
+   * and boundary automation resumes even when the event never arrives.
+   */
+  useEffect(() => {
+    if (status !== "loading" || apiUnavailable) return;
+    const interval = window.setInterval(() => {
+      const player = playerRef.current;
+      if (!player || !playerReadyRef.current || pausedRef.current || !eventMatchesCurrentVideo()) return;
+      // 1 is YT.PlayerState.PLAYING. Check the clock too, so a state that has
+      // not caught up with the seek yet cannot clear the poster early.
+      if (player.getPlayerState?.() !== 1) return;
+      const current = momentRef.current;
+      const timeMs = player.getCurrentTime() * 1_000;
+      if (timeMs < current.startMs - 1_000 || timeMs > current.endMs) return;
+      markPlaying(player);
+    }, 250);
+    return () => window.clearInterval(interval);
+  }, [status, apiUnavailable, eventMatchesCurrentVideo, markPlaying]);
 
   useEffect(() => {
     if (!paused) return;
@@ -172,37 +381,44 @@ export function YouTubeMomentPlayer({
     if (!player) return;
     player.pauseVideo();
     setStatus("paused");
-  }, [paused]);
+    clearGestureTimer();
+  }, [paused, clearGestureTimer]);
 
   useEffect(() => {
     if (status !== "playing") return;
     const interval = window.setInterval(() => {
       const player = playerRef.current;
-      if (!player) return;
+      if (!player || !eventMatchesCurrentVideo()) return;
       if (player.getCurrentTime() * 1_000 >= momentRef.current.endMs - 120) handleBoundary();
     }, 250);
     return () => window.clearInterval(interval);
-  }, [status, handleBoundary]);
+  }, [status, eventMatchesCurrentVideo, handleBoundary]);
+
+  useEffect(() => () => clearGestureTimer(), [clearGestureTimer]);
 
   const activate = () => {
+    loadedVideoIdRef.current = momentRef.current.videoId;
+    setIframeSrc(buildEmbedUrl(momentRef.current));
     setStatus("loading");
     setActivated(true);
   };
 
   const replay = () => {
     const player = playerRef.current;
-    if (!player) {
+    if (!player || !playerReadyRef.current) {
       setNeedsGesture(false);
-      setStatus("loading");
+      setStatus(apiUnavailable ? "playing" : "loading");
+      setIframeSrc(buildEmbedUrl(momentRef.current));
       setReloadKey(value => value + 1);
-      setActivated(true);
       return;
     }
+    boundaryReadyAtRef.current = Date.now() + SAME_VIDEO_SEEK_GUARD_MS;
     player.setPlaybackRate(rateRef.current);
-    player.seekTo(moment.startMs / 1_000, true);
+    player.seekTo(momentRef.current.startMs / 1_000, true);
     player.playVideo();
     setStatus("playing");
     setNeedsGesture(false);
+    clearGestureTimer();
   };
 
   const toggleLoop = () => {
@@ -217,20 +433,6 @@ export function YouTubeMomentPlayer({
     rateRef.current = next;
     playerRef.current?.setPlaybackRate(next);
   };
-
-  const embedUrl = (() => {
-    const params = new URLSearchParams({
-      autoplay: "1",
-      start: String(Math.floor(moment.startMs / 1_000)),
-      end: String(Math.ceil(moment.endMs / 1_000)),
-      playsinline: "1",
-      enablejsapi: "1",
-      rel: "0",
-      modestbranding: "1",
-      origin: window.location.origin,
-    });
-    return `https://www.youtube-nocookie.com/embed/${moment.videoId}?${params.toString()}`;
-  })();
 
   return <div className={cn(
     "overflow-hidden rounded-2xl",
@@ -251,18 +453,29 @@ export function YouTubeMomentPlayer({
               <Button asChild variant="ivory" size="sm"><a href={watchUrl} target="_blank" rel="noreferrer">Open on YouTube <ArrowSquareOut weight="bold" /></a></Button>
             </div>
             : <>
-              <iframe
+              {iframeSrc && <iframe
                 key={reloadKey}
                 ref={iframeRef}
                 title={title ? `YouTube: ${title}` : "YouTube moment"}
-                src={embedUrl}
+                src={iframeSrc}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 referrerPolicy="strict-origin-when-cross-origin"
                 allowFullScreen
                 className="absolute inset-0 h-full w-full border-0"
-              />
+              />}
+              {/* The saved frame stands in while the next cue seeks or buffers,
+                  so Next never looks like a blank player. */}
+              {posterUrl && status === "loading" && <img
+                src={posterUrl}
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+              />}
               {status === "loading" && !needsGesture && (
-                <div className="pointer-events-none absolute inset-0 grid place-items-center bg-sticker-ink/70 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-sticker-ivory">Loading player…</div>
+                <div role="status" className="pointer-events-none absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-md border border-sticker-ivory/25 bg-sticker-ink/70 px-2 py-1 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-sticker-ivory/80">
+                  <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-sticker-yellow" />
+                  Loading cue…
+                </div>
               )}
               {needsGesture && (
                 <button type="button" onClick={replay} className="absolute inset-0 grid place-items-center bg-sticker-ink/55 text-sticker-ivory">
