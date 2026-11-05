@@ -42,6 +42,7 @@ function recordView(overrides: Partial<VideoImportView> = {}): VideoImportView {
     skippedCues: 0,
     offsetMs: 0,
     burnSubtitle: true,
+    captureFrames: true,
     errorMessage: null,
     createdAt: now,
     updatedAt: now,
@@ -119,6 +120,7 @@ export class FakeVideoImportRepository implements VideoImportRepository {
       subtitleTranslated: input.subtitleTranslated ?? false,
       offsetMs: input.offsetMs,
       burnSubtitle: input.burnSubtitle,
+      captureFrames: input.captureFrames ?? true,
       totalCues: input.cues?.length ?? 0,
     });
     this.imports.set(record.id, record);
@@ -276,6 +278,44 @@ export class FakeVideoImportRepository implements VideoImportRepository {
       uploadBatchId: crypto.randomUUID(),
     });
     return { status: "prepared", totalCues: cues.length };
+  }
+
+  async completeMomentImport(
+    id: string,
+  ): Promise<{ status: "completed"; totalCues: number; createdCount: number } | { status: "inactive" }> {
+    const record = this.imports.get(id);
+    if (!record) return { status: "inactive" };
+    if (record.status === "completed") {
+      return { status: "completed", totalCues: record.totalCues, createdCount: 0 };
+    }
+    if (!isActive(record.status) || record.sourceKind !== "youtube_url" || record.captureFrames) {
+      return { status: "inactive" };
+    }
+    const cues = this.cues.get(id) ?? [];
+    if (cues.length === 0) return { status: "inactive" };
+    let createdCount = 0;
+    const now = new Date();
+    for (const cue of cues) {
+      if (!this.captures.has(cue.id)) {
+        this.captures.add(cue.id);
+        createdCount += 1;
+      }
+      cue.status = "completed";
+      cue.errorMessage = null;
+      cue.completedAt = now;
+      cue.updatedAt = now;
+    }
+    this.imports.set(id, {
+      ...record,
+      status: "completed",
+      totalCues: cues.length,
+      processedCues: cues.length,
+      failedCues: 0,
+      skippedCues: 0,
+      completedAt: now,
+      updatedAt: now,
+    });
+    return { status: "completed", totalCues: cues.length, createdCount };
   }
 
   async resetInterruptedCues(): Promise<number> {

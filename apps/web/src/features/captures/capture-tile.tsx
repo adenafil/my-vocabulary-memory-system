@@ -1,4 +1,4 @@
-import { Check, ImageSquare, TextAlignLeft } from "@phosphor-icons/react";
+import { Check, ImageSquare, Play, TextAlignLeft } from "@phosphor-icons/react";
 import { Link } from "react-router";
 import { Sticker } from "@/components/ui/sticker";
 import { CompactReadAloudButton } from "@/features/speech/compact-read-aloud-button";
@@ -6,12 +6,18 @@ import { isSpeechSupported } from "@/features/speech/speech";
 import { markdownToPlainText } from "@/lib/markdown";
 import { captureStatusLabel, captureStatusTone } from "@/lib/tones";
 import { useLongPress } from "@/lib/use-long-press";
-import { formatDate } from "@/lib/utils";
+import { formatDate, formatSubtitleTime } from "@/lib/utils";
 import type { Capture } from "@/types/api";
 
 function textExcerpt(value: string, limit = 140) {
   const singleLine = value.replace(/\s+/g, " ").trim();
   return singleLine.length > limit ? `${singleLine.slice(0, limit).trimEnd()}…` : singleLine;
+}
+
+function momentFrameStatusLabel(status: "queued" | "processing" | "failed") {
+  if (status === "queued") return "Frame queued";
+  if (status === "processing") return "Rendering frame";
+  return "Frame failed";
 }
 
 type CaptureTileProps = {
@@ -28,9 +34,12 @@ type CaptureTileProps = {
 
 export function CaptureTile({ capture, selected, selecting, onToggle, onStartSelection, showSession = true, search = "", highlighted = false, onOpen }: CaptureTileProps) {
   const contextTitle = markdownToPlainText(capture.contextText ?? "");
+  const momentTimestamp = capture.kind === "moment" && capture.subtitleStartMs !== null
+    ? formatSubtitleTime(capture.subtitleStartMs)
+    : null;
   const title = capture.kind === "text"
     ? contextTitle || textExcerpt(capture.textContent) || "Uncurated encounter"
-    : contextTitle || capture.originalFilename || "Uncurated encounter";
+    : contextTitle || (capture.kind === "moment" ? "YouTube moment" : capture.originalFilename) || "Uncurated encounter";
   const sessionLabel = showSession ? `${capture.sessionName || "No Session"} · ` : "";
   // The control reads the context typed on the capture page, so it only shows
   // when that field has text.
@@ -50,10 +59,22 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   const media = <div className={`relative aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink ${selected ? "ring-4 ring-ring/60" : ""} shadow-hard`}>
     {capture.kind === "text"
       ? <div className="grid h-full place-items-center bg-sticker-ivory p-5 text-left text-sticker-ink"><div className="min-w-0"><Sticker tone="cyan"><TextAlignLeft weight="bold" /> Text</Sticker><p className="mt-3 line-clamp-4 text-sm font-bold leading-snug">{textExcerpt(capture.textContent, 220)}</p></div></div>
-      : capture.imageUrl ? <img src={capture.imageUrl} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" /> : <div className="grid h-full place-items-center bg-muted text-muted-foreground"><ImageSquare size={40} /></div>}
+      : capture.kind === "moment"
+        ? <div className="flex h-full flex-col justify-between bg-sticker-ink p-4 text-left text-sticker-ivory">
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <Sticker tone="yellow"><Play weight="fill" /> Moment</Sticker>
+              <span className="shrink-0 font-mono text-[11px] font-bold uppercase tracking-wider text-sticker-ivory/80">{momentTimestamp ?? "YouTube"}</span>
+            </div>
+            <div className="flex min-w-0 items-center gap-3">
+              <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-sticker-ivory bg-sticker-yellow text-sticker-ink"><Play size={18} weight="fill" /></span>
+              <p className="line-clamp-3 min-w-0 text-sm font-bold leading-snug">{textExcerpt(contextTitle || "Listen to this timestamped moment", 180)}</p>
+            </div>
+          </div>
+        : capture.imageUrl ? <img src={capture.imageUrl} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" /> : <div className="grid h-full place-items-center bg-muted text-muted-foreground"><ImageSquare size={40} /></div>}
     {selecting && <span aria-hidden className={`absolute left-2 top-2 z-10 grid size-7 place-items-center rounded-full border-2 border-ink shadow-hard-sm ${selected ? "bg-sticker-pink text-sticker-ink" : "bg-card text-muted-foreground"}`}>{selected && <Check size={14} weight="bold" />}</span>}
-    {!selecting && capture.contextSource === "subtitle_auto" && <Sticker tone="yellow" className="absolute left-2 top-2">Auto caption</Sticker>}
+    {!selecting && capture.kind !== "moment" && capture.contextSource === "subtitle_auto" && <Sticker tone="yellow" className="absolute left-2 top-2">Auto caption</Sticker>}
     {capture.kind === "image" && (capture.frameCount ?? 0) > 1 && <span className="absolute bottom-2 left-2" aria-label={`${capture.frameCount} frames in this capture`}><Sticker tone="cyan"><ImageSquare size={11} weight="bold" /> {capture.frameCount} frames</Sticker></span>}
+    {capture.kind === "moment" && capture.frameStatus && <span className="absolute bottom-2 left-2"><Sticker tone={capture.frameStatus === "failed" ? "pink" : "cyan"}>{momentFrameStatusLabel(capture.frameStatus)}</Sticker></span>}
     <Sticker tone={selected ? "pink" : captureStatusTone(capture.status)} className="absolute right-2 top-2">{selected ? "Selected" : captureStatusLabel[capture.status]}</Sticker>
   </div>;
 

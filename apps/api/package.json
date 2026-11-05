@@ -23,6 +23,7 @@
     "ocr:review": "bun --env-file=../../.env scripts/ocr-review.ts",
     "subtitle:import": "bun --env-file=../../.env scripts/subtitle-import.ts",
     "video:import": "bun --env-file=../../.env scripts/video-import.ts",
+    "video:frames": "bun --env-file=../../.env scripts/video-frames.ts",
     "video:cleanup": "bun --env-file=../../.env scripts/video-import.ts --cleanup-sources --source-max-age-hours 48",
     "video:inspect": "bun --env-file=../../.env scripts/video-inspect.ts",
     "video:frame-test": "bun --env-file=../../.env scripts/video-frame-test.ts"

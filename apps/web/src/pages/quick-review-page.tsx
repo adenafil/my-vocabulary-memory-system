@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
 import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
 import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
+import { MomentPreview } from "@/features/captures/moment-preview";
 import { createReview } from "@/features/reviews/review-api";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
@@ -123,7 +124,9 @@ export function QuickReviewPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-0"><Sticker tone="cyan">Text capture</Sticker><ReadAloudButton text={capture.textContent ?? ""} /></div>
           <blockquote className="max-h-64 overflow-y-auto whitespace-pre-wrap p-5 pt-3 text-sm leading-relaxed md:text-base">{capture.textContent}</blockquote>
         </div>
-        : image ? <div className="border-b-2 border-ink bg-muted">
+        : capture.kind === "moment"
+          ? <MomentPreview capture={capture} className="min-h-64 border-b-2 border-ink" />
+          : image ? <div className="border-b-2 border-ink bg-muted">
           <button type="button" aria-label="Open image viewer" className="group relative grid w-full cursor-zoom-in place-items-center overflow-hidden bg-muted" onClick={event => { viewerTrigger.current = event.currentTarget; setViewerOpen(true); }}>
             <img src={image} alt={imageAlt} className="max-h-72 w-full object-contain" />
             <Sticker tone="yellow" className="pointer-events-none absolute right-3 top-3 transition-opacity opacity-0 max-sm:opacity-100 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100"><MagnifyingGlassPlus size={14} weight="bold" /> Tap to zoom</Sticker>

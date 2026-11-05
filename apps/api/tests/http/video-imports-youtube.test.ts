@@ -132,6 +132,9 @@ const youtube: YouTubeSource = {
   async resolveVideo() {
     throw new Error("not used by HTTP tests");
   },
+  async downloadVideo() {
+    throw new Error("not used by HTTP tests");
+  },
   async delete(importId: string) {
     youtubeCalls.push({ action: "delete", value: importId });
   },

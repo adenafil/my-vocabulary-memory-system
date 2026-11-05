@@ -401,6 +401,7 @@ integrationTest("worker removes a YouTube folder recreated after the import was 
         };
       },
       resolveVideo: async () => { throw new Error("resolveVideo is not used by this test."); },
+      downloadVideo: async () => { throw new Error("downloadVideo is not used by this test."); },
       delete: async (id) => { deletedFolders.push(id); },
     };
 

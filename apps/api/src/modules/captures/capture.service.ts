@@ -383,6 +383,50 @@ export class CaptureService {
   }
 
   /**
+   * Queues one timestamp-only capture for frame generation. The actual
+   * download and ffmpeg work is owned by the `video:frames` worker.
+   */
+  async requestFrame(id: string) {
+    const capture = await this.repository.findById(id);
+    if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+    if (capture.kind !== "moment") {
+      throw new AppError(
+        "CAPTURE_NOT_MOMENT",
+        "Only a video moment without a frame can be generated.",
+        409,
+      );
+    }
+    if (!capture.sourceUrl?.trim()) {
+      throw new AppError("CAPTURE_MOMENT_SOURCE_MISSING", "This moment has no YouTube source.", 409);
+    }
+    await this.repository.requestFrames([id]);
+    return this.getById(id);
+  }
+
+  /**
+   * Queues several captures at once. Image and text captures are skipped so a
+   * mixed selection still works without failing the whole action.
+   */
+  async requestFrames(ids: string[]) {
+    const uniqueIds = [...new Set(ids)];
+    if (uniqueIds.length === 0) {
+      throw new AppError("CAPTURE_IDS_REQUIRED", "Choose at least one capture.", 400);
+    }
+    const records = await Promise.all(uniqueIds.map((id) => this.repository.findById(id)));
+    if (records.some((record) => !record)) {
+      throw new AppError("CAPTURE_NOT_FOUND", "One or more captures were not found.", 404);
+    }
+    const moments = records.filter((record): record is CaptureWithCuration =>
+      record !== null && record.kind === "moment" && Boolean(record.sourceUrl?.trim())
+    );
+    const requestedCount = await this.repository.requestFrames(moments.map((record) => record.id));
+    return {
+      requestedCount,
+      skippedCount: uniqueIds.length - moments.length,
+    };
+  }
+
+  /**
    * Fold adjacent video frames into one Capture. The target keeps its row and
    * image; source rows are removed after their frames, context, timestamps,
    * notes, and encounters move into the target inside one transaction.
@@ -613,6 +657,10 @@ type PublicCaptureBase = {
   subtitleEndMs: number | null;
   contextText: string | null;
   contextSource: CaptureWithCuration["contextSource"];
+  frameStatus: CaptureWithCuration["frameStatus"];
+  frameRequestedAt: Date | null;
+  frameAttemptedAt: Date | null;
+  frameError: string | null;
   ocrStatus: CaptureWithCuration["ocrStatus"];
   ocrText: string | null;
   ocrConfidence: number | null;
@@ -670,7 +718,17 @@ export type PublicTextCapture = PublicCaptureBase & {
   height: null;
 };
 
-export type PublicCapture = PublicImageCapture | PublicTextCapture;
+export type PublicMomentCapture = PublicCaptureBase & {
+  kind: "moment";
+  textContent: null;
+  imageUrl: null;
+  mimeType: null;
+  byteSize: null;
+  width: null;
+  height: null;
+};
+
+export type PublicCapture = PublicImageCapture | PublicTextCapture | PublicMomentCapture;
 
 function extensionForImageContentType(contentType: string): string {
   switch (contentType.toLowerCase().split(";")[0]?.trim()) {
@@ -704,6 +762,10 @@ function toPublicCapture(capture: CaptureWithCuration): PublicCapture {
     subtitleEndMs: capture.subtitleEndMs ?? null,
     contextText: capture.contextText,
     contextSource: capture.contextSource,
+    frameStatus: capture.frameStatus ?? null,
+    frameRequestedAt: capture.frameRequestedAt ?? null,
+    frameAttemptedAt: capture.frameAttemptedAt ?? null,
+    frameError: capture.frameError ?? null,
     ocrStatus: capture.ocrStatus,
     ocrText: capture.ocrText,
     ocrConfidence: capture.ocrConfidence,
@@ -721,7 +783,11 @@ function toPublicCapture(capture: CaptureWithCuration): PublicCapture {
     captureSessionId: capture.captureSessionId,
     sessionName: capture.sessionName,
     sourceOverrides: capture.sourceOverrides,
-    frameCount: capture.kind === "image" ? Math.max(1, capture.frameCount ?? 0) : 1,
+    frameCount: capture.kind === "image"
+      ? Math.max(1, capture.frameCount ?? 0)
+      : capture.kind === "moment"
+        ? 0
+        : 1,
   };
   if (capture.kind === "text") {
     return {
@@ -735,9 +801,21 @@ function toPublicCapture(capture: CaptureWithCuration): PublicCapture {
       height: null,
     };
   }
+  if (capture.kind === "moment") {
+    return {
+      ...base,
+      kind: "moment",
+      textContent: null,
+      imageUrl: null,
+      mimeType: null,
+      byteSize: null,
+      width: null,
+      height: null,
+    };
+  }
   return {
     ...base,
-    kind: capture.kind,
+    kind: "image",
     textContent: null,
     imageUrl: null,
     mimeType: capture.mimeType,

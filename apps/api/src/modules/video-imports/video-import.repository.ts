@@ -55,6 +55,7 @@ export type CreateVideoImportInput = {
   subtitleTranslated?: boolean;
   offsetMs: number;
   burnSubtitle: boolean;
+  captureFrames?: boolean;
   cues?: NewVideoCue[];
 };
 
@@ -109,6 +110,13 @@ export interface VideoImportRepository {
     id: string,
     input: { filename: string; sizeBytes: number; downloadedAt?: Date },
   ): Promise<boolean>;
+  /**
+   * Finishes a timestamp-only YouTube import: one `moment` capture per cue,
+   * no media download, no rendering. Idempotent so a retry can call it again.
+   */
+  completeMomentImport(
+    id: string,
+  ): Promise<{ status: "completed"; totalCues: number; createdCount: number } | { status: "inactive" }>;
   resetInterruptedCues(): Promise<number>;
   claimNextCue(id: string): Promise<ClaimedVideoCue | "inactive" | "done">;
   captureExists(cueId: string): Promise<boolean>;
@@ -160,6 +168,7 @@ const importViewSelection = {
   skippedCues: videoImports.skippedCues,
   offsetMs: videoImports.offsetMs,
   burnSubtitle: videoImports.burnSubtitle,
+  captureFrames: videoImports.captureFrames,
   errorMessage: videoImports.errorMessage,
   createdAt: videoImports.createdAt,
   updatedAt: videoImports.updatedAt,
@@ -210,6 +219,7 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
         subtitleTranslated: input.subtitleTranslated ?? false,
         offsetMs: input.offsetMs,
         burnSubtitle: input.burnSubtitle,
+        captureFrames: input.captureFrames ?? true,
         totalCues: cues.length,
       });
 
@@ -392,6 +402,106 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
       .where(and(eq(videoImports.id, id), inArray(videoImports.status, ACTIVE_STATUSES)))
       .returning({ id: videoImports.id });
     return updated.length > 0;
+  }
+
+  async completeMomentImport(
+    id: string,
+  ): Promise<{ status: "completed"; totalCues: number; createdCount: number } | { status: "inactive" }> {
+    return this.db.transaction(async (tx) => {
+      const [record] = await tx
+        .select()
+        .from(videoImports)
+        .where(eq(videoImports.id, id))
+        .for("update")
+        .limit(1);
+      if (!record) return { status: "inactive" as const };
+      if (record.status === "completed") {
+        return { status: "completed" as const, totalCues: record.totalCues, createdCount: 0 };
+      }
+      if (
+        record.status !== "queued"
+        && record.status !== "preparing"
+        && record.status !== "processing"
+      ) {
+        return { status: "inactive" as const };
+      }
+      if (record.sourceKind !== "youtube_url" || record.captureFrames) {
+        return { status: "inactive" as const };
+      }
+
+      const cues = await tx
+        .select()
+        .from(videoCues)
+        .where(eq(videoCues.videoImportId, id))
+        .orderBy(asc(videoCues.position))
+        .for("update");
+      if (cues.length === 0) return { status: "inactive" as const };
+
+      const now = new Date();
+      const momentCaptures = cues.map((cue) => ({
+        id: cue.id,
+        captureSessionId: record.captureSessionId,
+        uploadBatchId: record.uploadBatchId,
+        batchPosition: cue.position,
+        status: "inbox" as const,
+        kind: "moment" as const,
+        textContent: null,
+        subtitleStartMs: cue.startMs,
+        subtitleEndMs: cue.endMs,
+        objectKey: null,
+        originalFilename: null,
+        mimeType: null,
+        byteSize: null,
+        width: null,
+        height: null,
+        mediaVersion: 1,
+        contentHash: null,
+        contextText: cue.text,
+        contextSource: record.subtitleOrigin === "auto" ? "subtitle_auto" as const : "subtitle" as const,
+        ocrStatus: "not_applicable" as const,
+        ocrText: null,
+        sourceType: "YouTube",
+        sourceTitle: record.sourceTitle,
+        sourceDetail: record.sourceChannel,
+        sourceUrl: youtubeTimestampUrl(record, cue.startMs),
+      }));
+      // PostgreSQL rejects a single statement above 65,535 bind parameters.
+      // A long video can produce thousands of cues, so insert in chunks.
+      let createdCount = 0;
+      for (let index = 0; index < momentCaptures.length; index += 500) {
+        const inserted = await tx
+          .insert(captures)
+          .values(momentCaptures.slice(index, index + 500))
+          .onConflictDoNothing({ target: captures.id })
+          .returning({ id: captures.id });
+        createdCount += inserted.length;
+      }
+
+      await tx
+        .update(videoCues)
+        .set({ status: "completed", errorMessage: null, completedAt: now, updatedAt: now })
+        .where(and(
+          eq(videoCues.videoImportId, id),
+          inArray(videoCues.status, ["pending", "processing"]),
+        ));
+
+      await tx
+        .update(videoImports)
+        .set({
+          totalCues: cues.length,
+          processedCues: cues.length,
+          failedCues: 0,
+          skippedCues: 0,
+          status: "completed",
+          errorMessage: null,
+          startedAt: record.startedAt ?? now,
+          completedAt: record.completedAt ?? now,
+          updatedAt: now,
+        })
+        .where(eq(videoImports.id, id));
+
+      return { status: "completed" as const, totalCues: cues.length, createdCount };
+    });
   }
 
   async resetInterruptedCues(): Promise<number> {

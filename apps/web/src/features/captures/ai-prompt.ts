@@ -165,8 +165,42 @@ function buildTextAiAnalysisPrompt(capture: Capture): string {
   ].join("\n");
 }
 
+function buildMomentAiAnalysisPrompt(capture: Capture): string {
+  const notes = [
+    cleaned(capture.translation) ? `My translation draft:\n${capture.translation!.trim()}` : null,
+    cleaned(capture.personalNote) ? `My personal note:\n${capture.personalNote!.trim()}` : null,
+  ].filter((line): line is string => line !== null);
+
+  return [
+    "Analyze the English subtitle below. It was saved from a YouTube moment",
+    "without a still frame.",
+    "Explain the result in Indonesian. Keep the English words and phrases",
+    "being analyzed in their original form.",
+    "",
+    "Saved subtitle:",
+    cleaned(capture.contextText) ?? "None recorded.",
+    "",
+    "Grounding rules:",
+    "",
+    "1. Treat the saved subtitle as the exact source. Do not silently rewrite",
+    "   or complete it. Mark any ambiguous or uncertain parts.",
+    "2. Do not invent plot details, speakers, relationships, or background that",
+    "   cannot be established from the text.",
+    "",
+    ...archiveSectionLines,
+    "",
+    "Known source information:",
+    formatSourceLine(capture),
+    "",
+    "Existing translation or notes:",
+    notes.length > 0 ? notes.join("\n\n") : "None recorded yet.",
+    "",
+  ].join("\n");
+}
+
 export function buildAiAnalysisPrompt(capture: Capture, options: { ocrText?: string | null } = {}): string {
   if (capture.kind === "text") return buildTextAiAnalysisPrompt(capture);
+  if (capture.kind === "moment") return buildMomentAiAnalysisPrompt(capture);
   const ocrText = cleaned(options.ocrText);
   return ocrText ? buildImageOcrAiAnalysisPrompt(capture, ocrText) : buildImageAiAnalysisPrompt(capture);
 }

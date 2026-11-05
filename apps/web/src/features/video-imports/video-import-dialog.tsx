@@ -35,6 +35,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
   const [youtubeInput, setYoutubeInput] = useState("");
   const [youtubeUrl, setYoutubeUrl] = useState("");
   const [youtubeTrack, setYoutubeTrack] = useState<{ origin: "manual" | "auto"; language: string } | null>(null);
+  const [captureFrames, setCaptureFrames] = useState(true);
   const queryClient = useQueryClient();
 
   const files = useQuery({
@@ -89,6 +90,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
           createSession: !captureSessionId && !sessionId && createSession,
           language: selectedYouTubeTrack?.language ?? null,
           origin: selectedYouTubeTrack?.origin ?? null,
+          captureFrames,
         })
       : createVideoImport({
           filename,
@@ -107,7 +109,9 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
       if (mode === "youtube") {
         toast.success(
           result.import.totalCues > 0
-            ? `${result.import.totalCues} caption cues queued. Use Run now to start, or wait for the nightly worker.`
+            ? captureFrames
+              ? `${result.import.totalCues} caption cues queued. Use Run now to start, or wait for the nightly worker.`
+              : `${result.import.totalCues} timestamped moments queued. Generate stills later from any moment.`
             : "YouTube video queued. Use Run now to start, or wait for the nightly worker.",
         );
         return;
@@ -135,6 +139,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
     setYoutubeInput("");
     setYoutubeUrl("");
     setYoutubeTrack(null);
+    setCaptureFrames(true);
   };
 
   const onOpenChange = (next: boolean) => {
@@ -186,7 +191,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
       <SheetHeader>
         <SheetTitle>Import a video</SheetTitle>
         <SheetDescription>
-          Each subtitle cue becomes one still in your Inbox. The video is deleted after a clean run.
+          Each subtitle cue becomes one capture in your Inbox. YouTube imports can keep timestamps only and generate stills later.
         </SheetDescription>
       </SheetHeader>
       <form noValidate className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => { event.preventDefault(); mutation.mutate(); }}>
@@ -377,6 +382,18 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
           </div>}
 
           <p className="text-xs text-muted-foreground">The server downloads video-only 720p, writes one still per cue, then deletes the download after a clean run. The source stays for 48 hours if any cue fails so you can retry.</p>
+
+          <label htmlFor="youtube-capture-frames" className="flex items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
+            <input id="youtube-capture-frames" type="checkbox" checked={captureFrames} onChange={(event) => setCaptureFrames(event.target.checked)} className="mt-1 size-4 accent-current" />
+            <span>
+              <span className="font-bold">Create still frames now</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">
+                {captureFrames
+                  ? "One image per cue, with the caption burned in. Slower, but ready to review in the Inbox."
+                  : "Keep timestamps and captions only. Faster — generate a still from any moment whenever you need it."}
+              </span>
+            </span>
+          </label>
         </>}
 
         {!captureSessionId && <div className="space-y-2">

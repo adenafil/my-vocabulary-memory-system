@@ -81,6 +81,10 @@ function addCapture(overrides: Partial<CaptureRecord> = {}): CaptureRecord {
   };
   captureRepository.captures.set(id, {
     ...capture,
+    frameStatus: null,
+    frameRequestedAt: null,
+    frameAttemptedAt: null,
+    frameError: null,
     contextText: null,
     contextSource: null,
     ocrStatus: "pending",

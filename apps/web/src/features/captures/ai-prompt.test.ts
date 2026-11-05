@@ -110,6 +110,30 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).toContain("I had to shell out for a new laptop.");
   });
 
+  test("uses the saved subtitle for timestamp-only moments without asking for a screenshot", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture({
+      kind: "moment",
+      imageUrl: null,
+      mimeType: null,
+      byteSize: null,
+      width: null,
+      height: null,
+      contextText: "Va-t'en, espèce de crétin.",
+      sourceType: "YouTube",
+      sourceTitle: "A French film scene",
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=12s",
+      translation: "Get out of here, you idiot.",
+      personalNote: "Said while running away.",
+    } as Partial<Capture>));
+    expect(prompt).toContain("saved from a YouTube moment");
+    expect(prompt).toContain("Saved subtitle:\nVa-t'en, espèce de crétin.");
+    expect(prompt).toContain("Treat the saved subtitle as the exact source");
+    expect(prompt).toContain("Get out of here, you idiot.");
+    expect(prompt).toContain("Said while running away.");
+    expect(prompt).toContain("youtube.com/watch?v=dQw4w9WgXcQ&t=12s");
+    expect(prompt).not.toContain("screenshot");
+  });
+
   test("keeps the same three-section output across image, OCR, and text prompts", () => {
     const imagePrompt = buildAiAnalysisPrompt(makeCapture());
     const ocrPrompt = buildAiAnalysisPrompt(makeCapture(), { ocrText: "Isn't that swell?" });

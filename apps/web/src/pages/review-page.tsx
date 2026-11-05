@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { IconSticker, Sticker } from "@/components/ui/sticker";
 import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
 import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
+import { MomentPreview } from "@/features/captures/moment-preview";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
@@ -253,7 +254,9 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
                   <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-0"><Sticker tone="cyan">Text capture</Sticker><ReadAloudButton text={item.encounter.capture.textContent ?? ""} /></div>
                   <div className="max-h-[70vh] overflow-y-auto p-5 pt-3"><blockquote className="whitespace-pre-wrap text-base leading-relaxed md:text-lg">{item.encounter.capture.textContent}</blockquote></div>
                 </div>
-                : imageUrl ? <div className="border-b-2 border-ink bg-muted">
+                : item.encounter.capture.kind === "moment"
+                  ? <MomentPreview capture={item.encounter.capture} className="min-h-72 border-b-2 border-ink" />
+                  : imageUrl ? <div className="border-b-2 border-ink bg-muted">
                   <button type="button" aria-label="Open image viewer" className="group relative grid w-full cursor-zoom-in place-items-center overflow-hidden bg-muted" onClick={event => { viewerTrigger.current = event.currentTarget; setViewerOpen(true); }}>
                     <img src={imageUrl} alt={imageAlt} className="max-h-[70vh] w-full object-contain" />
                     <Sticker tone="yellow" className="pointer-events-none absolute right-3 top-3 transition-opacity opacity-0 max-sm:opacity-100 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100"><MagnifyingGlassPlus size={14} weight="bold" /> Tap to zoom</Sticker>

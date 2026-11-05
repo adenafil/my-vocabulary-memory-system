@@ -67,6 +67,12 @@ export const videoImports = pgTable(
     skippedCues: integer("skipped_cues").notNull().default(0),
     offsetMs: integer("offset_ms").notNull().default(0),
     burnSubtitle: boolean("burn_subtitle").notNull().default(true),
+    /**
+     * YouTube imports may skip video downloads and store timestamp-only
+     * `moment` captures. Still frames can be generated from the source later.
+     * Non-YouTube imports always render frames.
+     */
+    captureFrames: boolean("capture_frames").notNull().default(true),
     errorMessage: text("error_message"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

@@ -1,0 +1,1 @@
+ALTER TABLE "captures" ADD COLUMN "frame_attempt_id" uuid;

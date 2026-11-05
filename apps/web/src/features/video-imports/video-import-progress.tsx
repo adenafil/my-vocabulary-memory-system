@@ -168,7 +168,9 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
                 ? `${item.failedCues} failed · ${sourceStateCopy(item)}`
                 : item.sourceKind === "youtube_url" && item.status === "failed"
                   ? "Download or caption check failed · retry downloads again"
-                  : `${createdFrames} frame${createdFrames === 1 ? "" : "s"} in ${destinationName(item)}`}
+                  : isMomentImport(item)
+                    ? `${createdFrames} timestamped moment${createdFrames === 1 ? "" : "s"} in ${destinationName(item)}`
+                    : `${createdFrames} frame${createdFrames === 1 ? "" : "s"} in ${destinationName(item)}`}
             </p>
             <div className="flex shrink-0 gap-2">
               <Button asChild type="button" variant="ghost" size="sm"><Link to={destinationPath(item)}>{destinationAction(item)}</Link></Button>
@@ -187,7 +189,8 @@ function subtitleLabel(item: VideoImport): string {
   if (item.subtitleSource === "youtube") {
     return `YouTube · ${item.subtitleOrigin === "auto" ? "auto-generated" : "creator"} captions`
       + (item.subtitleLanguage ? ` · ${item.subtitleLanguage}` : "")
-      + (item.totalCues > 0 ? ` · ${item.totalCues.toLocaleString("en-US")} cues` : "");
+      + (item.totalCues > 0 ? ` · ${item.totalCues.toLocaleString("en-US")} cues` : "")
+      + (isMomentImport(item) ? " · timestamp only" : "");
   }
   if (item.subtitleSource === "embedded") {
     return `Track ${item.subtitleTrackIndex ?? "?"}`
@@ -220,20 +223,34 @@ function statusCopy(item: VideoImport, createdFrames: number): string {
     case "queued": return item.runRequestedAt !== null
       ? "Run requested. Starting as soon as the worker is free."
       : item.sourceKind === "youtube_url"
-        ? "Waiting for the nightly run. Use Run now to download and start it sooner."
+        ? isMomentImport(item)
+          ? "Waiting for the nightly run. Only captions will be read; no video download."
+          : "Waiting for the nightly run. Use Run now to download and start it sooner."
         : "Waiting for the nightly run. Use Run now to start it sooner.";
     case "preparing": return item.sourceKind === "youtube_url"
-      ? "Reading captions and downloading the video…"
+      ? isMomentImport(item)
+        ? "Reading captions only. No video download."
+        : "Reading captions and downloading the video…"
       : "Reading subtitles…";
     case "processing": return item.sourceKind === "youtube_url"
-      ? "Extracting stills in order. The download is deleted after a clean run."
+      ? isMomentImport(item)
+        ? "Writing timestamped moments. Stills can be generated later."
+        : "Extracting stills in order. The download is deleted after a clean run."
       : "Extracting stills in order. The next run resumes if it stops.";
-    case "completed": return `${createdFrames} frame${createdFrames === 1 ? "" : "s"} in ${destinationName(item)}${item.failedCues > 0 ? ` · ${item.failedCues} failed` : ""}.`;
+    case "completed": return isMomentImport(item)
+      ? `${createdFrames} timestamped moment${createdFrames === 1 ? "" : "s"} in ${destinationName(item)}${item.failedCues > 0 ? ` · ${item.failedCues} failed` : ""}.`
+      : `${createdFrames} frame${createdFrames === 1 ? "" : "s"} in ${destinationName(item)}${item.failedCues > 0 ? ` · ${item.failedCues} failed` : ""}.`;
     case "failed": return item.sourceKind === "youtube_url"
       ? "Import failed. Retry to check the captions and download again."
       : "Import failed. Source kept for retry.";
-    case "canceled": return `Stopped. ${createdFrames} frame${createdFrames === 1 ? "" : "s"} stay in ${destinationName(item)}.`;
+    case "canceled": return isMomentImport(item)
+      ? `Stopped. ${createdFrames} timestamped moment${createdFrames === 1 ? "" : "s"} stay in ${destinationName(item)}.`
+      : `Stopped. ${createdFrames} frame${createdFrames === 1 ? "" : "s"} stay in ${destinationName(item)}.`;
   }
+}
+
+function isMomentImport(item: VideoImport): boolean {
+  return item.sourceKind === "youtube_url" && !item.captureFrames;
 }
 
 function destinationName(item: VideoImport): string {

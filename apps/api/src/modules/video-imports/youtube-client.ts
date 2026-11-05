@@ -80,14 +80,34 @@ export type YouTubePreparedSource = {
   subtitleTranslated: boolean;
 };
 
+export type YouTubeFrameDownload = {
+  path: string;
+  filename: string;
+  sizeBytes: number;
+  /** Source-video time that corresponds to 00:00 in the downloaded file. */
+  offsetMs: number;
+  /** Removes the temporary work folder that owns `path`. */
+  cleanup: () => Promise<void>;
+};
+
+export type YouTubeFrameDownloadInput = {
+  videoId: string;
+  /** Download only a section around this range. Omit for the full video. */
+  startMs?: number | undefined;
+  endMs?: number | undefined;
+  signal?: AbortSignal | undefined;
+};
+
 export interface YouTubeSource {
   inspect(url: string, preferred?: { language?: string | null; origin?: YouTubeCaptionOrigin | null }): Promise<YouTubeInspection>;
   lookup(url: string): Promise<YouTubeLookup>;
   prepare(
     record: VideoImportRecord,
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; includeVideo?: boolean },
   ): Promise<YouTubePreparedSource>;
   resolveVideo(record: VideoImportRecord): Promise<{ path: string; filename: string; sizeBytes: number }>;
+  /** Re-downloads a video (or a section of it) to generate frames on demand. */
+  downloadVideo(input: YouTubeFrameDownloadInput): Promise<YouTubeFrameDownload>;
   delete(importId: string): Promise<void>;
 }
 
@@ -223,7 +243,7 @@ export class YouTubeClient implements YouTubeSource {
    */
   async prepare(
     record: VideoImportRecord,
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; includeVideo?: boolean },
   ): Promise<YouTubePreparedSource> {
     if (!record.sourceVideoId || !isYouTubeVideoId(record.sourceVideoId)) {
       throw new YouTubeError("YOUTUBE_URL_INVALID", "The import does not have a valid YouTube video id.");
@@ -251,16 +271,32 @@ export class YouTubeClient implements YouTubeSource {
         );
       }
 
+      const cues = cleaned.cues.map((cue) => ({
+        id: crypto.randomUUID(),
+        position: cue.position,
+        startMs: cue.startMs,
+        endMs: cue.endMs,
+        text: cue.text,
+      }));
+
+      // Timestamp-only imports stop here: no video download, no ffmpeg, no
+      // storage. The caller turns each cue into a `moment` capture instead.
+      if (options?.includeVideo === false) {
+        return {
+          path: "",
+          filename: "",
+          sizeBytes: 0,
+          cues,
+          subtitleLanguage: language,
+          subtitleOrigin: origin,
+          subtitleTranslated: false,
+        };
+      }
+
       const video = await this.ensureVideo(context, record.sourceVideoId, signal);
       return {
         ...video,
-        cues: cleaned.cues.map((cue) => ({
-          id: crypto.randomUUID(),
-          position: cue.position,
-          startMs: cue.startMs,
-          endMs: cue.endMs,
-          text: cue.text,
-        })),
+        cues,
         subtitleLanguage: language,
         subtitleOrigin: origin,
         subtitleTranslated: false,
@@ -286,13 +322,41 @@ export class YouTubeClient implements YouTubeSource {
     await rm(this.importDirectory(importId), { recursive: true, force: true });
   }
 
+  async downloadVideo(input: YouTubeFrameDownloadInput): Promise<YouTubeFrameDownload> {
+    if (!isYouTubeVideoId(input.videoId)) {
+      throw new YouTubeError("YOUTUBE_URL_INVALID", "The capture does not have a valid YouTube video id.");
+    }
+    const hasRange = input.startMs !== undefined
+      && input.endMs !== undefined
+      && input.endMs > input.startMs;
+    const rangeStartMs = hasRange ? Math.max(0, input.startMs!) : 0;
+    const context = await this.createContext();
+    try {
+      const video = await this.ensureVideo(
+        context,
+        input.videoId,
+        input.signal,
+        hasRange ? { startMs: rangeStartMs, endMs: input.endMs! } : undefined,
+      );
+      return {
+        ...video,
+        offsetMs: rangeStartMs,
+        cleanup: () => this.dispose(context),
+      };
+    } catch (error) {
+      await this.dispose(context).catch(() => {});
+      throw error;
+    }
+  }
+
   private async ensureVideo(
     context: CommandContext,
     videoId: string,
     signal?: AbortSignal,
+    range?: { startMs: number; endMs: number },
   ): Promise<{ path: string; filename: string; sizeBytes: number }> {
     throwIfCanceled(signal);
-    const existing = await findVideo(context.root);
+    const existing = range ? null : await findVideo(context.root);
     if (existing) return existing;
 
     for (const entry of await readdir(context.root).catch(() => [] as string[])) {
@@ -302,9 +366,9 @@ export class YouTubeClient implements YouTubeSource {
     }
 
     const result = await this.execute(
-      this.videoArgs(videoId, context),
+      this.videoArgs(videoId, context, range),
       context,
-      30 * 60_000,
+      range ? 15 * 60_000 : 30 * 60_000,
       signal,
     );
     throwIfCanceled(signal);
@@ -423,11 +487,23 @@ export class YouTubeClient implements YouTubeSource {
     ];
   }
 
-  private videoArgs(videoId: string, context: CommandContext): string[] {
+  private videoArgs(
+    videoId: string,
+    context: CommandContext,
+    range?: { startMs: number; endMs: number },
+  ): string[] {
     const url = `https://www.youtube.com/watch?v=${videoId}`;
     const height = Math.max(144, Math.floor(this.options.maxHeight));
+    const sectionArgs = range
+      ? [
+          "--download-sections",
+          `*${seconds(range.startMs)}-${seconds(range.endMs)}`,
+          "--force-keyframes-at-cuts",
+        ]
+      : [];
     return [
       ...this.commonArgs(context),
+      ...sectionArgs,
       "-f",
       `bv*[height<=${height}]`,
       "-S",
@@ -662,6 +738,10 @@ function formatDuration(milliseconds: number): string {
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
   return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+}
+
+function seconds(milliseconds: number): string {
+  return (Math.max(0, milliseconds) / 1_000).toFixed(3);
 }
 
 async function runProcess(input: YouTubeCommandInput): Promise<YouTubeCommandResult> {

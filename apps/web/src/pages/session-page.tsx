@@ -1,4 +1,4 @@
-import { ArrowLeft, Eye, Trash } from "@phosphor-icons/react";
+import { ArrowLeft, Eye, ImageSquare, Trash } from "@phosphor-icons/react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { deleteCaptures, getCaptureCounts, listSessionCaptures, setCaptureSession, uniqueCaptures, type CaptureSort } from "@/features/captures/capture-api";
+import { deleteCaptures, getCaptureCounts, listSessionCaptures, requestCaptureFrames, setCaptureSession, uniqueCaptures, type CaptureSort } from "@/features/captures/capture-api";
 import { CaptureSearchField } from "@/features/captures/capture-search-field";
 import { CaptureSortControl } from "@/features/captures/capture-sort-control";
 import { CaptureSelectionBar } from "@/features/captures/capture-selection-bar";
@@ -55,6 +55,12 @@ const CAPTURE_FILTER_EMPTY: Record<CaptureFilter, string> = {
   archived: "No archived captures in this Session.",
 };
 
+function hasQueuedFrames(pages: Array<{ captures: Array<{ kind: string; frameStatus?: string | null }> }> | undefined): boolean {
+  return pages?.some(page => page.captures.some(capture =>
+    capture.kind === "moment" && (capture.frameStatus === "queued" || capture.frameStatus === "processing")
+  )) ?? false;
+}
+
 export function SessionPage() {
   const { sessionId = "" } = useParams();
   const navigate = useNavigate();
@@ -74,11 +80,25 @@ export function SessionPage() {
   const dismissSelection = useCaptureSelectionDismiss(selecting, cancel);
   const session = useQuery({ queryKey: ["session-detail", sessionId], queryFn: () => getSession(sessionId), enabled: Boolean(sessionId) });
   const counts = useQuery({ queryKey: ["capture-counts", "session", sessionId, searchValue], queryFn: () => getCaptureCounts({ captureSessionId: sessionId, ...(searchValue ? { query: searchValue } : {}) }), enabled: Boolean(sessionId), staleTime: 30_000 });
-  const captures = useInfiniteQuery({ queryKey: ["captures", "session", sessionId, filter, sort, seed ?? "", searchValue], queryFn: ({ pageParam }) => listSessionCaptures({ sessionId, status: filter, sort, ...(seed ? { seed } : {}), ...(searchValue ? { query: searchValue } : {}), ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined, enabled: Boolean(sessionId), placeholderData: keepPreviousData });
+  const captures = useInfiniteQuery({ queryKey: ["captures", "session", sessionId, filter, sort, seed ?? "", searchValue], queryFn: ({ pageParam }) => listSessionCaptures({ sessionId, status: filter, sort, ...(seed ? { seed } : {}), ...(searchValue ? { query: searchValue } : {}), ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined, enabled: Boolean(sessionId), placeholderData: keepPreviousData, refetchInterval: query => hasQueuedFrames(query.state.data?.pages) ? 5_000 : false });
   const refresh = async () => Promise.all([client.invalidateQueries({ queryKey: ["captures"] }), client.invalidateQueries({ queryKey: ["capture-counts"] }), client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["session-detail", sessionId] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]);
   const remove = useMutation({ mutationFn: (disposition: "detach" | "delete") => deleteSession(sessionId, disposition), onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]); toast.success("Session deleted."); await navigate("/sessions"); } });
   const bulkDelete = useMutation({ mutationFn: () => deleteCaptures(selected), onSuccess: async data => { cancel(); setConfirmBulkDelete(false); await refresh(); toast.success(data.deletedCount === 1 ? "Capture deleted." : `${data.deletedCount} captures deleted.`); }, onError: error => toast.error(error.message) });
   const detach = useMutation({ mutationFn: () => setCaptureSession(selected, null, "preserve_current"), onSuccess: async () => { cancel(); await refresh(); toast.success("Selected captures detached."); }, onError: error => toast.error(error.message) });
+  const selectedMoments = (captures.data?.pages.flatMap(page => page.captures) ?? []).filter(item => selected.includes(item.id) && item.kind === "moment");
+  const frameRequests = useMutation({
+    mutationFn: () => requestCaptureFrames(selectedMoments.map(item => item.id)),
+    onSuccess: async data => {
+      cancel();
+      await refresh();
+      toast.success(
+        data.requestedCount === 0
+          ? "Those moments already have a frame queued or rendered."
+          : `${data.requestedCount} still frame${data.requestedCount === 1 ? "" : "s"} queued. The video worker will render them.`,
+      );
+    },
+    onError: error => toast.error(error.message),
+  });
   useEffect(() => {
     if (sort === "random" && !seed && sessionId) {
       const next = new URLSearchParams(params);
@@ -203,7 +223,7 @@ export function SessionPage() {
       {captures.hasNextPage && <Button className="mt-8" variant="secondary" disabled={captures.isFetchingNextPage} onClick={() => { if (!captures.isFetchingNextPage) void captures.fetchNextPage(); }}>{captures.isFetchingNextPage ? "Loading…" : "Load more"}</Button>}
     </section>
     {selecting && <div aria-hidden className="h-20 md:h-24" />}
-    {selecting && <CaptureSelectionBar count={selected.length} pending={bulkDelete.isPending || detach.isPending} onDelete={() => setConfirmBulkDelete(true)} onCancel={cancel} secondaryAction={<Button type="button" variant="secondary" size="sm" onClick={() => detach.mutate()} disabled={detach.isPending || bulkDelete.isPending}>Detach</Button>} />}
+    {selecting && <CaptureSelectionBar count={selected.length} pending={bulkDelete.isPending || detach.isPending || frameRequests.isPending} onDelete={() => setConfirmBulkDelete(true)} onCancel={cancel} secondaryAction={<>{selectedMoments.length > 0 && <Button type="button" variant="secondary" size="sm" onClick={() => frameRequests.mutate()} disabled={frameRequests.isPending || bulkDelete.isPending || detach.isPending}><ImageSquare weight="bold" /> {frameRequests.isPending ? "Queueing…" : "Generate stills"}</Button>}<Button type="button" variant="secondary" size="sm" onClick={() => detach.mutate()} disabled={detach.isPending || bulkDelete.isPending || frameRequests.isPending}>Detach</Button></>} />}
     <AlertDialog open={confirmBulkDelete} onOpenChange={setConfirmBulkDelete}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{selected.length === 1 ? "Permanently delete this capture?" : `Permanently delete ${selected.length} captures?`}</AlertDialogTitle><AlertDialogDescription>{selected.length === 1 ? "Its media, metadata, and linked encounters will be removed. Canonical terms remain." : "Their media, metadata, and linked encounters will be removed. Canonical terms remain."}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={bulkDelete.isPending} onClick={() => bulkDelete.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </main>;
 }

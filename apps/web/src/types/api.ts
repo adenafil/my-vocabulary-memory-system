@@ -12,7 +12,8 @@ export type Term = {
   generalNote?: string | null;
 };
 
-export type CaptureKind = "image" | "text";
+export type CaptureKind = "image" | "text" | "moment";
+export type CaptureFrameStatus = "queued" | "processing" | "failed";
 export type CaptureContextSource = "manual" | "ocr" | "subtitle" | "subtitle_auto";
 export type CaptureOcrStatus =
   | "pending"
@@ -424,6 +425,11 @@ type CaptureBase = {
   subtitleEndMs: number | null;
   contextText: string | null;
   contextSource: CaptureContextSource | null;
+  /** On-demand still frame state. Only set on `moment` captures. */
+  frameStatus?: CaptureFrameStatus | null;
+  frameRequestedAt?: string | null;
+  frameAttemptedAt?: string | null;
+  frameError?: string | null;
   ocrStatus: CaptureOcrStatus;
   ocrText: string | null;
   ocrConfidence: number | null;
@@ -474,7 +480,18 @@ export type TextCapture = CaptureBase & {
   imageUrl: null;
 };
 
-export type Capture = ImageCapture | TextCapture;
+/** A timestamp-only YouTube capture that has not been turned into an image yet. */
+export type MomentCapture = CaptureBase & {
+  kind: "moment";
+  textContent: null;
+  mimeType: null;
+  byteSize: null;
+  width: null;
+  height: null;
+  imageUrl: null;
+};
+
+export type Capture = ImageCapture | TextCapture | MomentCapture;
 
 export type ExploreCapture = Capture & {
   encounters: Array<Encounter & { term: Term }>;
@@ -608,6 +625,7 @@ export type VideoImport = {
   skippedCues: number;
   offsetMs: number;
   burnSubtitle: boolean;
+  captureFrames: boolean;
   errorMessage: string | null;
   createdAt: string;
   updatedAt: string;

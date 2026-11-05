@@ -457,6 +457,9 @@ bun run video:import
 bun run video:import --limit 1 --max-runtime 18000 --pace-ms 100
 bun run video:import --requested-only --limit 2 --max-runtime 3600 --pace-ms 100
 bun run video:cleanup
+bun run video:frames
+bun run video:frames --limit 2 --max-runtime 3000
+bun run video:frames --dry-run
 bun run video:inspect --file La.boum.1980.mkv
 bun run video:frame-test --file La.boum.1980.mkv --limit 20
 ```
@@ -497,6 +500,18 @@ usual 48-hour retry window; retrying reuses it instead of downloading again.
 Playlists, live streams, and private or age-restricted videos are rejected with
 a clear error. See [the deployment runbook](deploy/README.md#import-from-youtube)
 for yt-dlp, Deno, cookies, directory, and environment setup.
+
+The dialog's **Capture frames now** checkbox is on by default. Clear it to
+import timestamps only: the worker downloads the captions but no video, and each
+cue becomes a `moment` Capture with its cue text, subtitle timing, and YouTube
+link. A moment shows a play button and timestamp instead of an image. On the
+capture page choose **Generate still frame**, or select moments in the Inbox or
+a Session and choose **Generate stills**. The `video:frames` worker downloads a
+section around the timestamp, falls back to the full video when needed, burns
+the saved cue subtitle, stores the WebP, and turns the moment into an image.
+The source video is deleted again after the run. See
+[the deployment runbook](deploy/README.md#timestamp-only-imports-and-on-demand-frames)
+for the worker cron and queue inspection.
 
 ### Stitching split subtitle cues
 

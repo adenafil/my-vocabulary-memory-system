@@ -194,6 +194,7 @@ export function createVideoImportRoutes(service: VideoImportService) {
         createSession: body.createSession === true,
         language: body.language ?? null,
         origin: body.origin ?? null,
+        captureFrames: body.captureFrames ?? true,
       }),
     }, 201);
   });

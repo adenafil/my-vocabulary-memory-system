@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
+import { MomentPreview } from "@/features/captures/moment-preview";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { RecognitionTrail } from "@/features/terms/recognition-trail";
@@ -73,7 +74,9 @@ export function TermDetailPage() {
             <Link to={`/captures/${encounter.capture.id}`} className="block border-b-2 border-ink bg-muted">
               {encounter.capture.kind === "text"
                 ? <div className="max-h-[70vh] overflow-y-auto bg-sticker-ivory p-5 text-sticker-ink md:p-6"><Sticker tone="cyan">Text capture</Sticker><blockquote className="mt-3 whitespace-pre-wrap text-base leading-relaxed md:text-lg">{encounter.capture.textContent}</blockquote></div>
-                : encounter.capture.imageUrl ? <img src={encounter.capture.imageUrl} alt="" loading="lazy" className="max-h-[70vh] w-full object-contain" /> : <div className="grid aspect-[16/10] place-items-center text-muted-foreground">No image</div>}
+                : encounter.capture.kind === "moment"
+                  ? <MomentPreview capture={encounter.capture} className="min-h-64" />
+                  : encounter.capture.imageUrl ? <img src={encounter.capture.imageUrl} alt="" loading="lazy" className="max-h-[70vh] w-full object-contain" /> : <div className="grid aspect-[16/10] place-items-center text-muted-foreground">No image</div>}
             </Link>
             <div className="min-w-0 p-5">
               <div className="flex flex-wrap items-center gap-2">

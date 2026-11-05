@@ -4,12 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { transferableAbortController } from "node:util";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { deleteCaptures, getCaptureCounts, listCaptures } from "@/features/captures/capture-api";
+import { deleteCaptures, getCaptureCounts, listCaptures, requestCaptureFrames } from "@/features/captures/capture-api";
 import { InboxPage } from "./inbox-page";
 
 vi.mock("@/features/captures/capture-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/captures/capture-api")>();
-  return { ...actual, deleteCaptures: vi.fn(), getCaptureCounts: vi.fn(), listCaptures: vi.fn() };
+  return { ...actual, deleteCaptures: vi.fn(), getCaptureCounts: vi.fn(), listCaptures: vi.fn(), requestCaptureFrames: vi.fn() };
 });
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
@@ -17,6 +17,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: v
 const mockedList = vi.mocked(listCaptures);
 const mockedCounts = vi.mocked(getCaptureCounts);
 const mockedDelete = vi.mocked(deleteCaptures);
+const mockedRequestFrames = vi.mocked(requestCaptureFrames);
 
 function makeCapture(id: string) {
   return {
@@ -46,6 +47,23 @@ function makeCapture(id: string) {
     captureSessionId: null,
     sessionName: null,
     sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
+  };
+}
+
+function makeMomentCapture(id: string) {
+  return {
+    ...makeCapture(id),
+    kind: "moment",
+    textContent: null,
+    contextText: "Bonjour tout le monde",
+    contextSource: "subtitle",
+    subtitleStartMs: 12_000,
+    subtitleEndMs: 14_000,
+    sourceType: "YouTube",
+    sourceTitle: "A French film scene",
+    sourceUrl: "https://www.youtube.com/watch?v=abcdefghijk&t=12s",
+    imageUrl: null,
+    frameStatus: null,
   };
 }
 
@@ -243,6 +261,37 @@ describe("inbox page capture selection", () => {
     fireEvent.click(screen.getByRole("heading", { level: 2, name: "hello" }), { detail: 1 });
     expect(toolbar).toBeInTheDocument();
     expect(within(toolbar).getByRole("status")).toHaveAccessibleName("1 selected");
+  });
+
+  test("queues only the selected moments from the selection bar", async () => {
+    mockedCounts.mockResolvedValue({ total: 2, byStatus: { inbox: 2, in_progress: 0, curated: 0, archived: 0 } } as never);
+    mockedList.mockResolvedValue({
+      captures: [makeCapture("cap-text"), makeMomentCapture("cap-moment")],
+      nextCursor: null,
+    } as never);
+    mockedRequestFrames.mockResolvedValue({ requestedCount: 1, skippedCount: 0 } as never);
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select Bonjour tout le monde" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Generate stills" }));
+
+    await waitFor(() => expect(mockedRequestFrames).toHaveBeenCalledWith(["cap-moment"]));
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Capture selection" })).not.toBeInTheDocument());
+  });
+
+  test("hides the frame action when the selection has no moments", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select hello" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+
+    expect(within(toolbar).queryByRole("button", { name: "Generate stills" })).not.toBeInTheDocument();
   });
 
   test("keeps selection mode when the selection bar itself is tapped", async () => {

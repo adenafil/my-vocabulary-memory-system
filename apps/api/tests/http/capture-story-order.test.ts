@@ -70,6 +70,10 @@ function addStoryCapture(overrides: Partial<CaptureRecord> & { batchCreatedAt?: 
   };
   captureRepository.captures.set(id, {
     ...capture,
+    frameStatus: null,
+    frameRequestedAt: null,
+    frameAttemptedAt: null,
+    frameError: null,
     contextText: null,
     contextSource: null,
     ocrStatus: "pending",

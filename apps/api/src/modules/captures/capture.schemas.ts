@@ -17,6 +17,10 @@ export const captureIdSchema = z.strictObject({
   captureId: z.uuid(),
 });
 
+export const requestCaptureFramesSchema = z.strictObject({
+  captureIds: z.array(z.uuid()).min(1, "Choose at least one capture.").max(50),
+});
+
 export const captureFrameParamsSchema = z.strictObject({
   captureId: z.uuid(),
   frameId: z.uuid(),

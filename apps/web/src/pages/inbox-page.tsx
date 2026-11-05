@@ -1,4 +1,4 @@
-import { MagnifyingGlass, Tray } from "@phosphor-icons/react";
+import { MagnifyingGlass, Tray, ImageSquare } from "@phosphor-icons/react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { IconSticker } from "@/components/ui/sticker";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { deleteCaptures, getCaptureCounts, listCaptures, type CaptureSort } from "@/features/captures/capture-api";
+import { deleteCaptures, getCaptureCounts, listCaptures, requestCaptureFrames, type CaptureSort } from "@/features/captures/capture-api";
 import { ApiError } from "@/lib/api-client";
 import { CaptureSearchField } from "@/features/captures/capture-search-field";
 import { CaptureSortControl } from "@/features/captures/capture-sort-control";
@@ -53,6 +53,12 @@ function isListChangedError(error: unknown): boolean {
   return error instanceof ApiError && error.code === "CAPTURE_LIST_CHANGED";
 }
 
+function hasQueuedFrames(pages: Array<{ captures: Array<{ kind: string; frameStatus?: string | null }> }> | undefined): boolean {
+  return pages?.some(page => page.captures.some(capture =>
+    capture.kind === "moment" && (capture.frameStatus === "queued" || capture.frameStatus === "processing")
+  )) ?? false;
+}
+
 export function InboxPage() {
   const [params, setParams] = useSearchParams();
   const captureSearch = useCaptureSearch();
@@ -68,7 +74,7 @@ export function InboxPage() {
   const sort: CaptureSort = captureSorts.includes(rawSort as CaptureSort) ? rawSort as CaptureSort : "default";
   const rawSeed = params.get("seed")?.trim();
   const seed = sort === "random" ? rawSeed || undefined : undefined;
-  const captures = useInfiniteQuery({ queryKey: ["captures", status, sort, seed ?? "", searchValue], queryFn: ({ pageParam }) => listCaptures({ status, sort, ...(seed ? { seed } : {}), ...(searchValue ? { query: searchValue } : {}), ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined, placeholderData: keepPreviousData });
+  const captures = useInfiniteQuery({ queryKey: ["captures", status, sort, seed ?? "", searchValue], queryFn: ({ pageParam }) => listCaptures({ status, sort, ...(seed ? { seed } : {}), ...(searchValue ? { query: searchValue } : {}), ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined, placeholderData: keepPreviousData, refetchInterval: query => hasQueuedFrames(query.state.data?.pages) ? 5_000 : false });
   const items = captures.data?.pages.flatMap(page => page.captures) ?? [];
   const counts = useQuery({ queryKey: ["capture-counts", searchValue], queryFn: () => getCaptureCounts(searchValue ? { query: searchValue } : undefined), staleTime: 30_000 });
   const [highlightId, setHighlightId] = useState<string | null>(null);
@@ -125,6 +131,20 @@ export function InboxPage() {
     window.scrollTo(0, saved.scrollY);
   }, [captures.isPending, captures.isError, status, sort, restoreKey, items]);
   const deletion = useMutation({ mutationFn: () => deleteCaptures(selected), onSuccess: async data => { cancel(); setConfirmDelete(false); toast.success(data.deletedCount === 1 ? "Capture deleted." : `${data.deletedCount} captures deleted.`); await Promise.all([client.invalidateQueries({ queryKey: ["captures"] }), client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["capture-counts"] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]); }, onError: error => toast.error(error.message) });
+  const selectedMoments = items.filter(item => selected.includes(item.id) && item.kind === "moment");
+  const frameRequests = useMutation({
+    mutationFn: () => requestCaptureFrames(selectedMoments.map(item => item.id)),
+    onSuccess: async data => {
+      cancel();
+      await Promise.all([client.invalidateQueries({ queryKey: ["captures"] }), client.invalidateQueries({ queryKey: ["capture-counts"] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]);
+      toast.success(
+        data.requestedCount === 0
+          ? "Those moments already have a frame queued or rendered."
+          : `${data.requestedCount} still frame${data.requestedCount === 1 ? "" : "s"} queued. The video worker will render them.`,
+      );
+    },
+    onError: error => toast.error(error.message),
+  });
   const searchBusy = captureSearch.active && (captureSearch.busy || captures.isFetching || counts.isFetching);
   const searchResultCount = captureSearch.active && counts.data ? counts.data.byStatus[status] : undefined;
   const searchSummary = searchResultCount !== undefined ? `${searchResultCount} ${searchResultCount === 1 ? "match" : "matches"} for “${searchValue}”` : undefined;
@@ -152,7 +172,7 @@ export function InboxPage() {
     {items.length > 0 && <section className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} highlighted={highlightId === capture.id} search={tileSearch} onOpen={() => saveInboxPosition(status, sort, searchValue, capture.id)} onStartSelection={() => start(capture.id)} onToggle={() => toggle(capture.id)} />)}</section>}
     {(captures.hasNextPage || captures.isFetchNextPageError || (captures.isError && items.length > 0)) && <div className="mt-10 flex flex-col items-center gap-3 md:mt-14">{(captures.isFetchNextPageError || (captures.isError && items.length > 0)) && (isListChangedError(captures.error) ? <Alert>The inbox list changed while you were browsing. Refresh to see the latest.</Alert> : <Alert>{!online || isNetworkError(captures.error) ? "You appear to be offline. The inbox needs internet — shared files and text already on this device stay safe on the Share page." : captures.error.message}</Alert>)}{captures.hasNextPage && <Button variant="secondary" className="w-full sm:w-auto" onClick={() => { if (isListChangedError(captures.error)) { void client.resetQueries({ queryKey: ["captures", status, sort, seed ?? "", searchValue] }); return; } void captures.fetchNextPage(); }} disabled={captures.isFetchingNextPage}>{captures.isFetchingNextPage ? "Loading…" : isListChangedError(captures.error) ? "Refresh list" : captures.isFetchNextPageError || captures.isError ? "Try again" : "Load more encounters"}</Button>}</div>}
     {selecting && <div aria-hidden className="h-20 md:h-24" />}
-    {selecting && <CaptureSelectionBar count={selected.length} pending={deletion.isPending} onDelete={() => setConfirmDelete(true)} onCancel={cancel} />}
+    {selecting && <CaptureSelectionBar count={selected.length} pending={deletion.isPending || frameRequests.isPending} onDelete={() => setConfirmDelete(true)} onCancel={cancel} secondaryAction={selectedMoments.length > 0 ? <Button type="button" variant="secondary" size="sm" onClick={() => frameRequests.mutate()} disabled={frameRequests.isPending || deletion.isPending}><ImageSquare weight="bold" /> {frameRequests.isPending ? "Queueing…" : "Generate stills"}</Button> : undefined} />}
     <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{selected.length === 1 ? "Permanently delete this capture?" : `Permanently delete ${selected.length} captures?`}</AlertDialogTitle><AlertDialogDescription>{selected.length === 1 ? "This also removes its media, metadata, and linked encounters. Canonical terms remain available." : "This also removes their media, metadata, and linked encounters. Canonical terms remain available."}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={deletion.isPending} onClick={() => deletion.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </main>;
 }

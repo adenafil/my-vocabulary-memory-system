@@ -218,6 +218,27 @@
       "when": 1793887416665,
       "tag": "0030_absurd_robin_chapel",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1793904992176,
+      "tag": "0031_chunky_demogoblin",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1793905041567,
+      "tag": "0032_pretty_hiroim",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1793909617834,
+      "tag": "0033_frame_attempt_id",
+      "breakpoints": true
     }
   ]
 }

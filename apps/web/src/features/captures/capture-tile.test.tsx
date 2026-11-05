@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { CaptureTile } from "./capture-tile";
-import type { Capture, ImageCapture, TextCapture } from "@/types/api";
+import type { Capture, ImageCapture, MomentCapture, TextCapture } from "@/types/api";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
@@ -69,6 +69,25 @@ const imageCapture: ImageCapture = {
 const contextText = "Oh, yeah. You tried to run me over with your car.";
 const textWithContext: TextCapture = { ...textCapture, contextText };
 const imageWithContext: ImageCapture = { ...imageCapture, contextText };
+
+const momentCapture: MomentCapture = {
+  ...baseCapture,
+  kind: "moment",
+  textContent: null,
+  mimeType: null,
+  byteSize: null,
+  width: null,
+  height: null,
+  contextText: "Va-t'en, espèce de crétin.",
+  contextSource: "subtitle",
+  sourceType: "YouTube",
+  sourceTitle: "A French film scene",
+  sourceDetail: "Cinema Clips",
+  sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=12s",
+  subtitleStartMs: 12_000,
+  subtitleEndMs: 14_000,
+  frameStatus: null,
+};
 
 class MockUtterance {
   lang = "";
@@ -234,6 +253,40 @@ describe("capture tile", () => {
     await userEvent.click(screen.getByRole("button", { name: "Read capture aloud" }));
     await waitFor(() => expect(screen.getAllByRole("button", { name: "Read capture aloud" })).toHaveLength(1));
     expect(screen.getByRole("button", { name: "Pause reading" })).toBeInTheDocument();
+  });
+});
+
+describe("capture tile moments", () => {
+  test("renders a timestamped YouTube moment without an image", () => {
+    renderTile(momentCapture);
+
+    expect(screen.getByText("Moment")).toBeInTheDocument();
+    expect(screen.getByText("00:00:12")).toBeInTheDocument();
+    expect(screen.getAllByText("Va-t'en, espèce de crétin.").length).toBeGreaterThan(0);
+    expect(document.querySelector("img")).toBeNull();
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/captures/cap-1");
+  });
+
+  test.each([
+    ["queued", "Frame queued"],
+    ["processing", "Rendering frame"],
+    ["failed", "Frame failed"],
+  ] as const)("labels the %s frame state", (frameStatus, label) => {
+    renderTile({ ...momentCapture, frameStatus });
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  test("does not show the auto-caption sticker for a moment", () => {
+    renderTile({ ...momentCapture, contextSource: "subtitle_auto" });
+    expect(screen.queryByText("Auto caption")).not.toBeInTheDocument();
+  });
+
+  test("selects a moment from its media area", async () => {
+    const onToggle = vi.fn();
+    render(<CaptureTile capture={momentCapture} selecting selected={false} onToggle={onToggle} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Select Va-t'en, espèce de crétin." }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
   });
 });
 

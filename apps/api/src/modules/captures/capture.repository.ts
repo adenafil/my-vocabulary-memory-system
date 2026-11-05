@@ -12,16 +12,19 @@ import {
   videoCues,
   captureKindValues,
   captureStatusValues,
+  captureFrameStatusValues,
   contextSourceValues,
   ocrStatusValues,
   type CaptureMergeSnapshot,
   type CaptureMergeSnapshotData,
 } from "../../db/schema";
 import { escapeLikePattern } from "../../lib/sql";
+import { imagePolicy } from "../../infrastructure/image/image-policy";
 import { captureSearchTokens } from "./capture-search";
 
 export type CaptureStatus = (typeof captureStatusValues)[number];
 export type CaptureKind = (typeof captureKindValues)[number];
+export type CaptureFrameStatus = (typeof captureFrameStatusValues)[number];
 export type ContextSource = (typeof contextSourceValues)[number];
 export type OcrStatus = (typeof ocrStatusValues)[number];
 
@@ -110,6 +113,10 @@ export type CaptureWithCuration = Omit<CaptureRecord, "contentHash"> & {
   contentHash: string | null;
   kind: CaptureKind;
   textContent: string | null;
+  frameStatus: CaptureFrameStatus | null;
+  frameRequestedAt: Date | null;
+  frameAttemptedAt: Date | null;
+  frameError: string | null;
   contextText: string | null;
   contextSource: ContextSource | null;
   ocrStatus: OcrStatus;
@@ -260,6 +267,36 @@ export type RecordedOcrResult = {
   contextApplied: boolean;
 };
 
+export type FrameRequest = {
+  id: string;
+  sourceUrl: string | null;
+  sourceTitle: string | null;
+  sourceDetail: string | null;
+  contextText: string | null;
+  subtitleStartMs: number | null;
+  subtitleEndMs: number | null;
+  frameRequestedAt: Date | null;
+  frameAttemptId: string | null;
+};
+
+/** A request claimed by a worker. The attempt id fences its completion updates. */
+export type ClaimedFrameRequest = FrameRequest & { frameAttemptId: string };
+
+export type CompleteFrameInput = {
+  /** Attempt that claimed the row; reclaimed rows reject a late completion. */
+  frameAttemptId: string;
+  /** Values the frame was rendered from; edits during rendering reject it. */
+  sourceUrl: string | null;
+  contextText: string | null;
+  subtitleStartMs: number | null;
+  subtitleEndMs: number | null;
+  objectKey: string;
+  originalFilename: string | null;
+  byteSize: number;
+  width: number;
+  height: number;
+};
+
 export interface CaptureRepository {
   create(input: NewCapture): Promise<CaptureRecord>;
   createTextBatch(input: CreateTextBatchInput): Promise<CreateTextBatchResult>;
@@ -280,6 +317,16 @@ export interface CaptureRepository {
   replaceMedia(id: string, input: ReplaceMediaInput): Promise<ReplacedMedia | null>;
   listOcrCandidates(input: ListOcrCandidatesInput): Promise<OcrCandidate[]>;
   recordOcrResult(id: string, input: RecordOcrResultInput): Promise<RecordedOcrResult | null>;
+  requestFrames(ids: string[]): Promise<number>;
+  resetInterruptedFrameRequests(staleBefore: Date): Promise<number>;
+  listFrameRequests(limit: number): Promise<FrameRequest[]>;
+  claimFrameRequests(ids: string[]): Promise<ClaimedFrameRequest[]>;
+  /** Extends the lease on claimed rows so a live worker is not mistaken for a crashed one. */
+  renewFrameRequests(ids: string[], frameAttemptId: string): Promise<number>;
+  /** Returns claimed rows to the queue when a run stops before processing them. */
+  releaseFrameRequests(ids: string[], frameAttemptId: string): Promise<number>;
+  completeFrame(id: string, input: CompleteFrameInput): Promise<boolean>;
+  failFrame(id: string, frameAttemptId: string, message: string): Promise<boolean>;
   deleteMany(ids: string[]): Promise<Array<{ jobId: string; objectKey: string }>>;
   createDeletionJobs(objectKeys: string[]): Promise<void>;
   completeDeletionJobs(ids: string[]): Promise<void>;
@@ -306,6 +353,10 @@ const captureSelection = {
   id: captures.id,
   kind: captures.kind,
   textContent: captures.textContent,
+  frameStatus: captures.frameStatus,
+  frameRequestedAt: captures.frameRequestedAt,
+  frameAttemptedAt: captures.frameAttemptedAt,
+  frameError: captures.frameError,
   subtitleStartMs: captures.subtitleStartMs,
   subtitleEndMs: captures.subtitleEndMs,
   status: captures.status,
@@ -350,6 +401,24 @@ const captureSelection = {
   frameCount: sql<number>`(select count(*)::int from ${captureMedia} where ${captureMedia.captureId} = ${captures.id})`,
 };
 
+const frameRequestSelection = {
+  id: captures.id,
+  sourceUrl: captures.sourceUrl,
+  sourceTitle: captures.sourceTitle,
+  sourceDetail: captures.sourceDetail,
+  contextText: captures.contextText,
+  subtitleStartMs: captures.subtitleStartMs,
+  subtitleEndMs: captures.subtitleEndMs,
+  frameRequestedAt: captures.frameRequestedAt,
+  frameAttemptId: captures.frameAttemptId,
+};
+
+const claimedFrameRequestSelection = {
+  ...frameRequestSelection,
+  // claimFrameRequests always writes this column before returning the row.
+  frameAttemptId: sql<string>`${captures.frameAttemptId}`,
+};
+
 export class DrizzleCaptureRepository implements CaptureRepository {
   constructor(private readonly db: Database) {}
 
@@ -357,7 +426,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
     const { mediaVersion, kind, textContent, ...rest } = input;
     const [capture] = await this.db
       .insert(captures)
-      .values({ ...rest, kind: kind ?? "image", textContent: textContent ?? null, mediaVersion: mediaVersion ?? 1, ocrStatus: kind === "text" ? "not_applicable" : "pending" })
+      .values({ ...rest, kind: kind ?? "image", textContent: textContent ?? null, mediaVersion: mediaVersion ?? 1, ocrStatus: kind === "image" || kind === undefined ? "pending" : "not_applicable" })
       .returning({
         id: captures.id,
         kind: captures.kind,
@@ -454,7 +523,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
     const { mediaVersion, kind, textContent, ...rest } = input;
     const [capture] = await this.db
       .insert(captures)
-      .values({ ...rest, kind: kind ?? "image", textContent: textContent ?? null, mediaVersion: mediaVersion ?? 1, ocrStatus: kind === "text" ? "not_applicable" : "pending" })
+      .values({ ...rest, kind: kind ?? "image", textContent: textContent ?? null, mediaVersion: mediaVersion ?? 1, ocrStatus: kind === "image" || kind === undefined ? "pending" : "not_applicable" })
       .onConflictDoNothing({ target: captures.contentHash })
       .returning({
         id: captures.id,
@@ -1193,6 +1262,168 @@ export class DrizzleCaptureRepository implements CaptureRepository {
     };
   }
 
+  async requestFrames(ids: string[]): Promise<number> {
+    if (ids.length === 0) return 0;
+    const now = new Date();
+    const requested = await this.db
+      .update(captures)
+      .set({
+        frameStatus: "queued",
+        frameRequestedAt: now,
+        frameAttemptedAt: null,
+        frameAttemptId: null,
+        frameError: null,
+        updatedAt: now,
+      })
+      .where(and(
+        inArray(captures.id, ids),
+        eq(captures.kind, "moment"),
+        or(isNull(captures.frameStatus), eq(captures.frameStatus, "failed")),
+      ))
+      .returning({ id: captures.id });
+    return requested.length;
+  }
+
+  async resetInterruptedFrameRequests(staleBefore: Date): Promise<number> {
+    const reset = await this.db
+      .update(captures)
+      .set({ frameStatus: "queued", frameAttemptId: null, updatedAt: new Date() })
+      .where(and(
+        eq(captures.kind, "moment"),
+        eq(captures.frameStatus, "processing"),
+        // A freshly claimed row belongs to a live worker. Only rows whose
+        // attempt has outlived its lease are treated as interrupted.
+        or(
+          isNull(captures.frameAttemptedAt),
+          lt(captures.frameAttemptedAt, staleBefore),
+        ),
+      ))
+      .returning({ id: captures.id });
+    return reset.length;
+  }
+
+  async listFrameRequests(limit: number): Promise<FrameRequest[]> {
+    return this.db
+      .select(frameRequestSelection)
+      .from(captures)
+      .where(and(
+        eq(captures.kind, "moment"),
+        eq(captures.frameStatus, "queued"),
+      ))
+      .orderBy(asc(captures.frameRequestedAt), asc(captures.id))
+      .limit(Math.max(1, Math.min(500, Math.floor(limit))));
+  }
+
+  async claimFrameRequests(ids: string[]): Promise<ClaimedFrameRequest[]> {
+    if (ids.length === 0) return [];
+    const now = new Date();
+    const frameAttemptId = crypto.randomUUID();
+    return this.db
+      .update(captures)
+      .set({ frameStatus: "processing", frameAttemptedAt: now, frameAttemptId, updatedAt: now })
+      .where(and(
+        inArray(captures.id, ids),
+        eq(captures.kind, "moment"),
+        eq(captures.frameStatus, "queued"),
+      ))
+      .returning(claimedFrameRequestSelection);
+  }
+
+  async renewFrameRequests(ids: string[], frameAttemptId: string): Promise<number> {
+    if (ids.length === 0) return 0;
+    const now = new Date();
+    const renewed = await this.db
+      .update(captures)
+      .set({ frameAttemptedAt: now, updatedAt: now })
+      .where(and(
+        inArray(captures.id, ids),
+        eq(captures.kind, "moment"),
+        eq(captures.frameStatus, "processing"),
+        eq(captures.frameAttemptId, frameAttemptId),
+      ))
+      .returning({ id: captures.id });
+    return renewed.length;
+  }
+
+  async releaseFrameRequests(ids: string[], frameAttemptId: string): Promise<number> {
+    if (ids.length === 0) return 0;
+    const released = await this.db
+      .update(captures)
+      .set({
+        frameStatus: "queued",
+        frameAttemptId: null,
+        frameAttemptedAt: null,
+        updatedAt: new Date(),
+      })
+      .where(and(
+        inArray(captures.id, ids),
+        eq(captures.kind, "moment"),
+        eq(captures.frameStatus, "processing"),
+        eq(captures.frameAttemptId, frameAttemptId),
+      ))
+      .returning({ id: captures.id });
+    return released.length;
+  }
+
+  async completeFrame(id: string, input: CompleteFrameInput): Promise<boolean> {
+    const now = new Date();
+    const [updated] = await this.db
+      .update(captures)
+      .set({
+        kind: "image",
+        frameStatus: null,
+        frameAttemptId: null,
+        frameError: null,
+        frameAttemptedAt: now,
+        objectKey: input.objectKey,
+        originalFilename: input.originalFilename,
+        mimeType: "image/webp",
+        byteSize: input.byteSize,
+        width: input.width,
+        height: input.height,
+        mediaVersion: imagePolicy.mediaVersion,
+        contentHash: null,
+        ocrStatus: "not_applicable",
+        updatedAt: now,
+      })
+      .where(and(
+        eq(captures.id, id),
+        eq(captures.kind, "moment"),
+        eq(captures.frameStatus, "processing"),
+        eq(captures.frameAttemptId, input.frameAttemptId),
+        // The frame was rendered from the request snapshot. If the owner
+        // edited any of those fields while it rendered, keep the moment and
+        // let them request a fresh still instead of attaching stale text.
+        sql`${captures.sourceUrl} is not distinct from ${input.sourceUrl}::text`,
+        sql`${captures.contextText} is not distinct from ${input.contextText}::text`,
+        sql`${captures.subtitleStartMs} is not distinct from ${input.subtitleStartMs}::integer`,
+        sql`${captures.subtitleEndMs} is not distinct from ${input.subtitleEndMs}::integer`,
+      ))
+      .returning({ id: captures.id });
+    return Boolean(updated);
+  }
+
+  async failFrame(id: string, frameAttemptId: string, message: string): Promise<boolean> {
+    const now = new Date();
+    const [updated] = await this.db
+      .update(captures)
+      .set({
+        frameStatus: "failed",
+        frameAttemptId: null,
+        frameError: message.slice(0, 4_000),
+        frameAttemptedAt: now,
+        updatedAt: now,
+      })
+      .where(and(
+        eq(captures.id, id),
+        eq(captures.kind, "moment"),
+        eq(captures.frameStatus, "processing"),
+        eq(captures.frameAttemptId, frameAttemptId),
+      ))
+      .returning({ id: captures.id });
+    return Boolean(updated);
+  }
+
   async deleteMany(ids: string[]): Promise<Array<{ jobId: string; objectKey: string }>> {
     if (ids.length === 0) return [];
     return this.db.transaction(async (tx) => {
@@ -1231,6 +1462,10 @@ function toCaptureMergeSnapshot(
     batchPosition: capture.batchPosition,
     status: capture.status,
     kind: capture.kind,
+    frameStatus: capture.frameStatus,
+    frameRequestedAt: capture.frameRequestedAt?.toISOString() ?? null,
+    frameAttemptedAt: capture.frameAttemptedAt?.toISOString() ?? null,
+    frameError: capture.frameError,
     textContent: capture.textContent,
     subtitleStartMs: capture.subtitleStartMs,
     subtitleEndMs: capture.subtitleEndMs,
@@ -1272,6 +1507,10 @@ function fromCaptureMergeSnapshot(
     batchPosition: snapshot.batchPosition,
     status: snapshot.status,
     kind: snapshot.kind,
+    frameStatus: snapshot.frameStatus,
+    frameRequestedAt: snapshot.frameRequestedAt ? new Date(snapshot.frameRequestedAt) : null,
+    frameAttemptedAt: snapshot.frameAttemptedAt ? new Date(snapshot.frameAttemptedAt) : null,
+    frameError: snapshot.frameError,
     textContent: snapshot.textContent,
     subtitleStartMs: snapshot.subtitleStartMs,
     subtitleEndMs: snapshot.subtitleEndMs,

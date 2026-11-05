@@ -105,6 +105,7 @@ const activeImport: VideoImport = {
   skippedCues: 0,
   offsetMs: 0,
   burnSubtitle: true,
+  captureFrames: true,
   errorMessage: null,
   createdAt: "2026-10-31T10:00:00.000Z",
   updatedAt: "2026-10-31T10:05:00.000Z",

@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CheckCircle, FloppyDisk, NotePencil, PencilSimple, Subtitles, Trash } from "@phosphor-icons/react";
+import { CheckCircle, FloppyDisk, ImageSquare, NotePencil, PencilSimple, Subtitles, Trash } from "@phosphor-icons/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -12,7 +12,7 @@ import { HelpLabel } from "@/components/ui/field-help";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
-import { deleteCapture, getCapture, listCaptures, listSessionCaptures, setCaptureSession, splitCaptureFrames, uniqueCaptures, updateCapture, type SubtitleContextCue } from "@/features/captures/capture-api";
+import { deleteCapture, getCapture, listCaptures, listSessionCaptures, requestCaptureFrame, setCaptureSession, splitCaptureFrames, uniqueCaptures, updateCapture, type SubtitleContextCue } from "@/features/captures/capture-api";
 import { buildAiAnalysisPrompt, copyTextToClipboard } from "@/features/captures/ai-prompt";
 import { CaptureDetailsSheet, CaptureDetailsSummary, hasCaptureDetails } from "@/features/captures/capture-details-sheet";
 import { captureDetailsSchema, type CaptureDetailsValues } from "@/features/captures/capture-details-schema";
@@ -165,6 +165,14 @@ export function CapturePage() {
     enabled: Boolean(captureId),
     ...(capturePlaceholder ? { placeholderData: capturePlaceholder } : {}),
     staleTime: CAPTURE_DETAIL_STALE_TIME,
+    // A queued still frame is produced by the video:frames worker. Keep the
+    // page fresh until the row flips from `moment` to `image` or fails.
+    refetchInterval: (query) => {
+      const current = (query.state.data as { capture?: Capture } | undefined)?.capture;
+      return current?.kind === "moment" && (current.frameStatus === "queued" || current.frameStatus === "processing")
+        ? 5_000
+        : false;
+    },
   });
   const captureDetail = captureQuery.data?.capture;
   const listImageSeenAt = useListImageSeenAt(navItems, navList.dataUpdatedAt);
@@ -284,6 +292,26 @@ export function CapturePage() {
       toast.error(error.message);
     },
   });
+  const frameMutation = useMutation({
+    mutationFn: () => requestCaptureFrame(captureId),
+    onSuccess: async (data) => {
+      queryClient.setQueryData(["capture", captureId], (current) => {
+        const cached = current as { capture: Capture } | undefined;
+        return cached?.capture
+          ? { capture: { ...cached.capture, ...data.capture, encounters: cached.capture.encounters } }
+          : current;
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["capture", captureId] }),
+        queryClient.invalidateQueries({ queryKey: ["captures"] }),
+        queryClient.invalidateQueries({ queryKey: ["capture-counts"] }),
+      ]);
+      toast.success("Still frame queued. The video worker will download this section and render it.");
+    },
+    onError: (error) => {
+      toast.error(error.message);
+    },
+  });
   const deleteMutation = useMutation({ mutationFn: () => deleteCapture(captureId), onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["captures"] }); await queryClient.invalidateQueries({ queryKey: ["capture-counts"] }); await queryClient.invalidateQueries({ queryKey: ["sessions"] }); await queryClient.invalidateQueries({ queryKey: ["stats-activity"] }); toast.success("Capture and linked encounters deleted."); await navigate(capture?.captureSessionId ? `/sessions/${capture.captureSessionId}` : "/inbox", { replace: true }); } });
   const sessionMutation = useMutation({ mutationFn: (captureSessionId: string | null) => setCaptureSession([captureId], captureSessionId, captureSessionId ? "adopt_destination" : "preserve_current"), onSuccess: async () => { const wasInbox = capture?.status === "inbox"; await Promise.all([queryClient.invalidateQueries({ queryKey: ["capture", captureId] }), queryClient.invalidateQueries({ queryKey: ["captures"] }), queryClient.invalidateQueries({ queryKey: ["capture-counts"] }), queryClient.invalidateQueries({ queryKey: ["sessions"] })]); toast.success(wasInbox ? "Session membership updated. Moved to in progress." : "Session membership updated."); } });
   const copyAiPrompt = async () => {
@@ -291,7 +319,7 @@ export function CapturePage() {
     try {
       await copyTextToClipboard(buildAiAnalysisPrompt(capture));
       setPromptCopied(true);
-      toast.success(capture.kind === "text" ? "Analysis prompt copied. Paste it in your AI chat." : "Analysis prompt copied. Attach the screenshot in your AI chat.", { id: CAPTURE_COPY_TOAST_ID });
+      toast.success(capture.kind === "text" ? "Analysis prompt copied. Paste it in your AI chat." : capture.kind === "moment" ? "Analysis prompt copied. The saved subtitle and timestamp are included." : "Analysis prompt copied. Attach the screenshot in your AI chat.", { id: CAPTURE_COPY_TOAST_ID });
       if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
       copyTimer.current = window.setTimeout(() => setPromptCopied(false), 2000);
     } catch {
@@ -474,6 +502,42 @@ export function CapturePage() {
 
     <section className={`min-w-0 px-5 pt-5 md:px-9 md:pt-9 xl:px-14 xl:pt-14 ${showSaveBar ? "pb-44 md:pb-36" : "pb-5 md:pb-9 xl:pb-14"}`}>
       <header className="flex min-w-0 flex-col gap-6 border-b-2 border-ink pb-8 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><h1 className="mt-4 text-[clamp(2.5rem,5vw,4.6rem)] font-black leading-[0.92] tracking-[-0.04em]">What happened here?</h1><p className="mt-3 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Added {formatDate(capture.uploadedAt, { dateStyle: "medium", timeStyle: "short" })}</p>{capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg border-2 border-ink/20 bg-muted/50 px-2 py-1 font-mono text-[11px] tracking-[0.08em] text-muted-foreground"><Subtitles weight="bold" /> {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}</p>}</div><div className="min-w-40"><HelpLabel label="capture status" help="Where this capture sits in your workflow: inbox, in progress, curated, or archived. Editing an inbox capture — fields, Session, or linked terms — moves it to in progress automatically.">Status</HelpLabel><Select value={capture.status} onValueChange={value => statusMutation.mutate(value as CaptureStatus)} disabled={statusMutation.isPending}><SelectTrigger className="mt-2"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="inbox">Inbox</SelectItem><SelectItem value="in_progress">In progress</SelectItem><SelectItem value="curated">Curated</SelectItem><SelectItem value="archived">Archived</SelectItem></SelectContent></Select>{capture.status !== "curated" && <Button type="button" className="mt-3 w-full" disabled={mutation.isPending} onClick={handleMarkCurated}><CheckCircle weight="bold" /> Mark curated</Button>}{saveErrorMessage !== null && capture.status !== "curated" && !detailsOpen && <p className="mt-2 text-sm font-semibold text-destructive">{saveErrorMessage}</p>}</div></header>
+      {capture.kind === "moment" && (
+        <section className="mt-8 rounded-2xl border-2 border-ink bg-sticker-ivory p-5 text-sticker-ink shadow-hard-sm" aria-labelledby="moment-frame-title">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <Sticker tone="yellow"><ImageSquare weight="bold" /> Still frame</Sticker>
+              <h2 id="moment-frame-title" className="mt-3 text-xl font-black tracking-[-0.03em]">Keep a frame from this moment.</h2>
+              <p className="mt-2 max-w-prose text-sm leading-relaxed">
+                {capture.subtitleStartMs !== null && capture.subtitleEndMs !== null
+                  ? `The worker re-downloads this section around ${formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}, burns the saved caption into the image, then deletes the video again.`
+                  : "The worker re-downloads the video around this timestamp, burns the saved caption into the image, then deletes the video again."}
+              </p>
+              {capture.frameStatus === "queued" && <p className="mt-3 text-sm font-semibold">Queued. The video worker will pick it up on its next run.</p>}
+              {capture.frameStatus === "processing" && <p className="mt-3 text-sm font-semibold">Rendering now. This page refreshes when the image is ready.</p>}
+              {capture.frameStatus === "failed" && <p className="mt-3 text-sm font-semibold text-destructive">The last attempt failed. You can try again.</p>}
+              {capture.frameError && <p className="mt-2 break-words text-xs text-destructive">{capture.frameError}</p>}
+            </div>
+            <Button
+              type="button"
+              className="shrink-0"
+              disabled={frameMutation.isPending || capture.frameStatus === "queued" || capture.frameStatus === "processing"}
+              onClick={() => frameMutation.mutate()}
+            >
+              <ImageSquare weight="bold" />
+              {frameMutation.isPending
+                ? "Queueing…"
+                : capture.frameStatus === "queued"
+                  ? "Queued"
+                  : capture.frameStatus === "processing"
+                    ? "Rendering…"
+                    : capture.frameStatus === "failed"
+                      ? "Try again"
+                      : "Generate still frame"}
+            </Button>
+          </div>
+        </section>
+      )}
       <section className="mt-8 border-b-2 border-ink pb-6" aria-labelledby="curation-details-title">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0"><h2 id="curation-details-title" className="text-xl font-black tracking-[-0.03em]">Curation details</h2><p className="mt-1 text-sm text-muted-foreground">Optional context, source, and notes for this capture.</p></div>
@@ -483,7 +547,7 @@ export function CapturePage() {
         <div className="mt-6"><CaptureDetailsSummary capture={capture} /></div>
       </section>
       <section className="border-t-2 border-ink pt-9"><div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-end"><div><Sticker tone="purple"><NotePencil weight="bold" /> Terms in this moment</Sticker><h2 className="mt-4 text-3xl font-black tracking-[-0.035em]">Language worth keeping.</h2><p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">Link this moment to a canonical term while preserving the exact form and meaning you encountered.</p></div><TermDialog captureId={captureId} /></div><div className="mt-7">{encountersLoading ? <div role="status" aria-label="Loading linked terms" className="grid gap-3 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8"><Skeleton className="mx-auto h-4 w-52" /><Skeleton className="mx-auto h-3 w-36" /></div> : <EncounterList captureId={captureId} encounters={capture.encounters ?? []} />}</div></section>
-      <section className="mt-10 border-t-2 border-destructive pt-6"><AlertDialog><AlertDialogTrigger asChild><Button variant="destructive"><Trash /> Delete capture</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete this capture permanently?</AlertDialogTitle><AlertDialogDescription>This removes the {capture.kind === "text" ? "text" : "image"}, notes, source overrides, and {capture.encounters?.length ?? 0} linked encounters. Canonical terms remain available.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={deleteMutation.isPending} onClick={() => deleteMutation.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></section>
+      <section className="mt-10 border-t-2 border-destructive pt-6"><AlertDialog><AlertDialogTrigger asChild><Button variant="destructive"><Trash /> Delete capture</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete this capture permanently?</AlertDialogTitle><AlertDialogDescription>This removes the {capture.kind === "text" ? "text" : capture.kind === "moment" ? "timestamped moment" : "image"}, notes, source overrides, and {capture.encounters?.length ?? 0} linked encounters. Canonical terms remain available.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={deleteMutation.isPending} onClick={() => deleteMutation.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></section>
       {showSaveBar && <div className="fixed left-3 right-3 bottom-[calc(92px_+_env(safe-area-inset-bottom))] z-20 flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-card px-3 py-2 shadow-hard-lg md:bottom-[calc(16px_+_env(safe-area-inset-bottom))] lg:bottom-5 lg:left-[calc(50.75%+2.25rem)] lg:right-9 xl:left-[calc(50.75%+3.5rem)] xl:right-14"><span role="status" className="min-w-0 truncate font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{detailsSavePending ? "Saving…" : detailsSaveError !== null ? "Save failed — try again" : "Draft has unsaved changes"}</span><Button size="sm" className="shrink-0" disabled={mutation.isPending} onClick={handleSave}><FloppyDisk /> Save details</Button></div>}
     </section>
     <AlertDialog open={blocker.state === "blocked"}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Leave with unsaved changes?</AlertDialogTitle><AlertDialogDescription>Your edits to this capture have not been saved. Leaving now will discard them.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel onClick={() => blocker.reset?.()}>Keep editing</AlertDialogCancel><AlertDialogAction onClick={() => blocker.proceed?.()}>Discard and leave</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>

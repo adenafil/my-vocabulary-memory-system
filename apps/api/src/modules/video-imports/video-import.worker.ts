@@ -160,6 +160,13 @@ export class VideoImportWorker {
   }
 
   private async processImport(record: VideoImportRecord, deadline: number | null): Promise<ImportOutcome> {
+    // A timestamp-only YouTube import never downloads a video or renders a
+    // frame. It is a single metadata transaction, so the deadline does not
+    // need to interrupt it.
+    if (record.sourceKind === "youtube_url" && !record.captureFrames) {
+      return this.processMomentImport(record);
+    }
+
     let prepared = record;
     if (record.totalCues === 0) {
       if (record.subtitleSource === "youtube") {
@@ -284,6 +291,57 @@ export class VideoImportWorker {
 
       if (this.options.paceMs > 0) await this.sleep(this.options.paceMs);
     }
+  }
+
+  /**
+   * Timestamp-only YouTube path. Captions are fetched (never the video), then
+   * every cue becomes a `moment` capture inside one transaction. No ffmpeg,
+   * no object storage, and no per-cue loop.
+   */
+  private async processMomentImport(record: VideoImportRecord): Promise<ImportOutcome> {
+    let prepared = record;
+    if (record.totalCues === 0) {
+      const controller = new AbortController();
+      const stopWatching = this.watchForCancel(record.id, controller);
+      try {
+        const youtube = this.requireYouTube();
+        const downloaded = await youtube.prepare(record, {
+          signal: controller.signal,
+          includeVideo: false,
+        });
+        const result = await this.dependencies.repository.prepare(record.id, downloaded.cues);
+        if (result.status === "inactive") return { status: "canceled", processed: 0, failed: 0 };
+        this.log(`Prepared ${result.totalCues} timestamp-only cues from YouTube captions.`);
+      } catch (error) {
+        if (error instanceof YouTubeError && error.code === "YOUTUBE_CANCELED") {
+          return { status: "canceled", processed: 0, failed: 0 };
+        }
+        const message = describeError(error);
+        await this.dependencies.repository.markFailed(record.id, message);
+        return { status: "failed", processed: 0, failed: 0, message };
+      } finally {
+        stopWatching();
+      }
+      const refreshed = await this.dependencies.repository.findById(record.id);
+      if (!refreshed) return { status: "failed", processed: 0, failed: 0, message: "Import disappeared." };
+      prepared = refreshed;
+    }
+
+    const completed = await this.dependencies.repository.completeMomentImport(prepared.id);
+    if (completed.status === "inactive") return { status: "canceled", processed: 0, failed: 0 };
+    const final = await this.dependencies.repository.finalize(prepared.id);
+    if (!final) return { status: "failed", processed: 0, failed: 0, message: "Import disappeared." };
+    if (final.status === "failed") {
+      return { status: "failed", processed: 0, failed: 0, message: final.errorMessage ?? "Import failed." };
+    }
+    if (final.status === "canceled") return { status: "canceled", processed: 0, failed: 0 };
+    if (final.status !== "completed") {
+      const message = "VIDEO_IMPORT_INCOMPLETE: Timestamp-only import did not complete.";
+      await this.dependencies.repository.markFailed(final.id, message);
+      return { status: "failed", processed: 0, failed: 0, message };
+    }
+    await this.cleanupSourceIfDone(final);
+    return { status: "completed", processed: completed.createdCount, failed: 0 };
   }
 
   private async renderAndStore(

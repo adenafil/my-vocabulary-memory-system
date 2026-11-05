@@ -13,6 +13,8 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import {
+  captureFrameStatusEnum,
+  captureFrameStatusValues,
   captureKindEnum,
   captureKindValues,
   captureStatusEnum,
@@ -34,6 +36,13 @@ export const captures = pgTable(
     status: captureStatusEnum("status").notNull().default("inbox"),
     kind: captureKindEnum("capture_kind").notNull().default("image"),
     textContent: text("text_content"),
+    /** On-demand still generation state for a timestamp-only YouTube moment. */
+    frameStatus: captureFrameStatusEnum("frame_status"),
+    frameRequestedAt: timestamp("frame_requested_at", { withTimezone: true }),
+    frameAttemptedAt: timestamp("frame_attempted_at", { withTimezone: true }),
+    /** Fences completion updates so only the worker holding the current attempt can finish it. */
+    frameAttemptId: uuid("frame_attempt_id"),
+    frameError: text("frame_error"),
     subtitleStartMs: integer("subtitle_start_ms"),
     subtitleEndMs: integer("subtitle_end_ms"),
     objectKey: text("object_key"),
@@ -64,7 +73,11 @@ export const captures = pgTable(
   },
   (table) => [
     // Image captures carry storage objects; text captures carry text content.
-    check("captures_kind_check", sql`(${table.kind} = 'image' AND ${table.objectKey} IS NOT NULL) OR (${table.kind} = 'text' AND ${table.textContent} IS NOT NULL AND ${table.objectKey} IS NULL)`),
+    check("captures_kind_check", sql`(${table.kind} = 'image' AND ${table.objectKey} IS NOT NULL) OR (${table.kind} = 'text' AND ${table.textContent} IS NOT NULL AND ${table.objectKey} IS NULL) OR (${table.kind} = 'moment' AND ${table.textContent} IS NULL AND ${table.objectKey} IS NULL)`),
+    check(
+      "captures_frame_status_check",
+      sql`${table.frameStatus} IS NULL OR ${table.kind} = 'moment'`,
+    ),
     check(
       "captures_subtitle_range_check",
       sql`(${table.subtitleStartMs} IS NULL AND ${table.subtitleEndMs} IS NULL) OR (${table.subtitleStartMs} >= 0 AND ${table.subtitleEndMs} >= ${table.subtitleStartMs})`,
@@ -79,6 +92,7 @@ export const captures = pgTable(
     index("captures_text_content_trgm_idx").using("gin", table.textContent.op("gin_trgm_ops")),
     index("captures_session_id_idx").on(table.captureSessionId),
     index("captures_media_version_idx").on(table.mediaVersion),
+    index("captures_frame_status_requested_idx").on(table.frameStatus, table.frameRequestedAt),
     uniqueIndex("captures_upload_batch_position_unique").on(table.uploadBatchId, table.batchPosition),
   ],
 );
@@ -135,6 +149,10 @@ export type CaptureMergeSnapshot = {
   batchPosition: number | null;
   status: (typeof captureStatusValues)[number];
   kind: (typeof captureKindValues)[number];
+  frameStatus: (typeof captureFrameStatusValues)[number] | null;
+  frameRequestedAt: string | null;
+  frameAttemptedAt: string | null;
+  frameError: string | null;
   textContent: string | null;
   subtitleStartMs: number | null;
   subtitleEndMs: number | null;

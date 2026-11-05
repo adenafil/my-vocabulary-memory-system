@@ -5,9 +5,12 @@ import type {
   CaptureRepository,
   CaptureStatus,
   CaptureWithCuration,
+  ClaimedFrameRequest,
+  CompleteFrameInput,
   CreateTextBatchInput,
   CreateTextBatchResult,
   DuplicateCapture,
+  FrameRequest,
   ListCapturesInput,
   ListOcrCandidatesInput,
   MediaBatchRow,
@@ -33,6 +36,7 @@ export class FakeCaptureRepository implements CaptureRepository {
   readonly mergeSnapshots = new Map<string, { target: CaptureWithCuration; sources: CaptureWithCuration[] }>();
   readonly deletionJobs: string[] = [];
   readonly batches = new Map<string, Date>();
+  readonly frameAttemptIds = new Map<string, string>();
   encounterCaptureIds: Set<string> | undefined;
   failOnCreate = false;
   private lookupBarrier: { remaining: number; promise: Promise<void>; release: () => void } | null = null;
@@ -382,6 +386,169 @@ export class FakeCaptureRepository implements CaptureRepository {
   async createDeletionJobs(objectKeys: string[]): Promise<void> { this.deletionJobs.push(...objectKeys); }
   async completeDeletionJobs(): Promise<void> {}
   async failDeletionJob(): Promise<void> {}
+
+  async requestFrames(ids: string[]): Promise<number> {
+    let count = 0;
+    for (const id of ids) {
+      const current = this.captures.get(id);
+      if (!current || current.kind !== "moment") continue;
+      if (current.frameStatus !== null && current.frameStatus !== "failed") continue;
+      this.frameAttemptIds.delete(id);
+      this.captures.set(id, {
+        ...current,
+        frameStatus: "queued",
+        frameRequestedAt: new Date(),
+        frameAttemptedAt: null,
+        frameError: null,
+      });
+      count += 1;
+    }
+    return count;
+  }
+
+  async resetInterruptedFrameRequests(staleBefore: Date): Promise<number> {
+    let count = 0;
+    for (const [id, current] of this.captures) {
+      if (current.kind !== "moment" || current.frameStatus !== "processing") continue;
+      if (current.frameAttemptedAt !== null && current.frameAttemptedAt >= staleBefore) continue;
+      this.frameAttemptIds.delete(id);
+      this.captures.set(id, { ...current, frameStatus: "queued", updatedAt: new Date() });
+      count += 1;
+    }
+    return count;
+  }
+
+  async listFrameRequests(limit: number): Promise<FrameRequest[]> {
+    return [...this.captures.values()]
+      .filter((capture) => capture.kind === "moment" && capture.frameStatus === "queued")
+      .sort((first, second) =>
+        (first.frameRequestedAt?.getTime() ?? 0) - (second.frameRequestedAt?.getTime() ?? 0)
+        || first.id.localeCompare(second.id)
+      )
+      .slice(0, Math.max(1, Math.min(500, Math.floor(limit))))
+      .map((capture) => toFrameRequest(capture, this.frameAttemptIds.get(capture.id) ?? null));
+  }
+
+  async claimFrameRequests(ids: string[]): Promise<ClaimedFrameRequest[]> {
+    const claimed: ClaimedFrameRequest[] = [];
+    // One claim call is one attempt, matching the single UUID the SQL update writes.
+    const frameAttemptId = crypto.randomUUID();
+    for (const id of ids) {
+      const current = this.captures.get(id);
+      if (!current || current.kind !== "moment" || current.frameStatus !== "queued") continue;
+      this.frameAttemptIds.set(id, frameAttemptId);
+      const updated = { ...current, frameStatus: "processing" as const, frameAttemptedAt: new Date(), updatedAt: new Date() };
+      this.captures.set(id, updated);
+      claimed.push({ ...toFrameRequest(updated, frameAttemptId), frameAttemptId });
+    }
+    return claimed;
+  }
+
+  async renewFrameRequests(ids: string[], frameAttemptId: string): Promise<number> {
+    let count = 0;
+    for (const id of ids) {
+      const current = this.captures.get(id);
+      if (
+        !current
+        || current.kind !== "moment"
+        || current.frameStatus !== "processing"
+        || this.frameAttemptIds.get(id) !== frameAttemptId
+      ) continue;
+      this.captures.set(id, {
+        ...current,
+        frameAttemptedAt: new Date(),
+        updatedAt: new Date(),
+      });
+      count += 1;
+    }
+    return count;
+  }
+
+  async releaseFrameRequests(ids: string[], frameAttemptId: string): Promise<number> {
+    let count = 0;
+    for (const id of ids) {
+      const current = this.captures.get(id);
+      if (
+        !current
+        || current.kind !== "moment"
+        || current.frameStatus !== "processing"
+        || this.frameAttemptIds.get(id) !== frameAttemptId
+      ) continue;
+      this.frameAttemptIds.delete(id);
+      this.captures.set(id, {
+        ...current,
+        frameStatus: "queued",
+        frameAttemptedAt: null,
+        updatedAt: new Date(),
+      });
+      count += 1;
+    }
+    return count;
+  }
+
+  async completeFrame(id: string, input: CompleteFrameInput): Promise<boolean> {
+    const current = this.captures.get(id);
+    if (
+      !current
+      || current.kind !== "moment"
+      || current.frameStatus !== "processing"
+      || this.frameAttemptIds.get(id) !== input.frameAttemptId
+      || current.sourceUrl !== input.sourceUrl
+      || current.contextText !== input.contextText
+      || (current.subtitleStartMs ?? null) !== input.subtitleStartMs
+      || (current.subtitleEndMs ?? null) !== input.subtitleEndMs
+    ) return false;
+    this.frameAttemptIds.delete(id);
+    this.captures.set(id, {
+      ...current,
+      kind: "image",
+      frameStatus: null,
+      frameError: null,
+      frameAttemptedAt: new Date(),
+      objectKey: input.objectKey,
+      originalFilename: input.originalFilename,
+      mimeType: "image/webp",
+      byteSize: input.byteSize,
+      width: input.width,
+      height: input.height,
+      ocrStatus: "not_applicable",
+      updatedAt: new Date(),
+    });
+    return true;
+  }
+
+  async failFrame(id: string, frameAttemptId: string, message: string): Promise<boolean> {
+    const current = this.captures.get(id);
+    if (
+      !current
+      || current.kind !== "moment"
+      || current.frameStatus !== "processing"
+      || this.frameAttemptIds.get(id) !== frameAttemptId
+    ) return false;
+    this.frameAttemptIds.delete(id);
+    this.captures.set(id, {
+      ...current,
+      frameStatus: "failed",
+      frameError: message.slice(0, 4_000),
+      frameAttemptedAt: new Date(),
+      updatedAt: new Date(),
+    });
+    return true;
+  }
+}
+
+function toFrameRequest(capture: CaptureWithCuration, frameAttemptId: string | null): FrameRequest {
+  return {
+    id: capture.id,
+    sourceUrl: capture.sourceUrl,
+    sourceTitle: capture.sourceTitle,
+    sourceDetail: capture.sourceDetail,
+    contextText: capture.contextText,
+    subtitleStartMs: capture.subtitleStartMs ?? null,
+    subtitleEndMs: capture.subtitleEndMs ?? null,
+    frameRequestedAt: capture.frameRequestedAt,
+    frameAttemptId,
+  };
 }
 
 function matchesContextSearch(capture: CaptureWithCuration, query: string | undefined): boolean {
@@ -524,6 +691,10 @@ function isAfterCursor(capture: CaptureWithCuration, cursor: CaptureCursor, sort
 function withEmptyCuration(capture: CaptureRecord, input: NewCapture): CaptureWithCuration {
   return {
     ...capture,
+    frameStatus: null,
+    frameRequestedAt: null,
+    frameAttemptedAt: null,
+    frameError: null,
     contextText: null,
     contextSource: null,
     ocrStatus: capture.kind === "text" ? "not_applicable" : "pending",

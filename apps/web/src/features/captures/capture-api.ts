@@ -52,6 +52,29 @@ export function getCapture(id: string) {
   return api<{ capture: Capture }>(`/api/v1/captures/${id}`);
 }
 
+/** Queues one timestamp-only moment for server-side frame generation. */
+export function requestCaptureFrame(captureId: string) {
+  return api<{ capture: Capture }>(`/api/v1/captures/${captureId}/frame`, { method: "POST" });
+}
+
+/** Matches requestCaptureFramesSchema; larger selections are split below. */
+const FRAME_REQUEST_BATCH_SIZE = 50;
+
+/** Queues several moments at once. Non-moment captures are skipped by the API. */
+export async function requestCaptureFrames(captureIds: string[]) {
+  let requestedCount = 0;
+  let skippedCount = 0;
+  for (let index = 0; index < captureIds.length; index += FRAME_REQUEST_BATCH_SIZE) {
+    const result = await api<{ requestedCount: number; skippedCount: number }>("/api/v1/captures/frames", {
+      method: "POST",
+      body: JSON.stringify({ captureIds: captureIds.slice(index, index + FRAME_REQUEST_BATCH_SIZE) }),
+    });
+    requestedCount += result.requestedCount;
+    skippedCount += result.skippedCount;
+  }
+  return { requestedCount, skippedCount };
+}
+
 export function mergeCaptureFrames(captureId: string, sourceCaptureIds: string[]) {
   return api<{ capture: Capture; movedEncounterCount: number }>(`/api/v1/captures/${captureId}/merge`, {
     method: "POST",

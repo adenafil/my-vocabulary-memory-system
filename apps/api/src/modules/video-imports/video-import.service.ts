@@ -80,6 +80,7 @@ export type CreateYouTubeImportInput = InspectYouTubeInput & {
   userId?: string | null;
   captureSessionId?: string | null;
   createSession?: boolean;
+  captureFrames?: boolean;
 };
 
 export type CreateRemoteVideoImportInput = {
@@ -406,6 +407,7 @@ export class VideoImportService {
         subtitleTranslated: false,
         offsetMs: 0,
         burnSubtitle: true,
+        captureFrames: input.captureFrames ?? true,
       });
     } catch (error) {
       if (createdSessionId) await this.discardCreatedSession(createdSessionId, importId);

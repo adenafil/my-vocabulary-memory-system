@@ -1,0 +1,4 @@
+SHELL=/bin/sh
+PATH=/usr/local/bin:/usr/bin:/bin
+MAILTO=""
+* * * * * wordkeep cd /opt/wordkeep && flock -n /var/log/wordkeep/video-frames.lock nice -n 19 ionice -c3 /usr/local/bin/bun --env-file=.env apps/api/scripts/video-frames.ts --limit 2 --max-runtime 3000 >> /var/log/wordkeep/video-frames.log 2>&1

@@ -617,6 +617,61 @@ Limits and behavior:
   yt-dlp caches are never cleaned by the application, so keep an eye on their
   size if you import many videos.
 
+#### Timestamp-only imports and on-demand frames
+
+The dialog has a **Capture frames now** checkbox, on by default. Clear it when
+you only want the timestamped cues: the import downloads the captions but skips
+the video entirely, and each cue becomes a `moment` Capture with its cue text,
+subtitle timing, and exact YouTube timestamp. This is much faster and uses no
+video download or frame storage.
+
+A moment shows a play button and its timestamp instead of an image. Open one and
+select **Generate still frame**, or select several moments in the Inbox or a
+Session and choose **Generate stills**. Requests are queued on the capture row
+and the `video:frames` worker fills them in:
+
+- Requests are grouped by YouTube video id, so one download serves every queued
+  moment from that video. The worker downloads a section around the requested
+  timestamps: 8 seconds of pre- and post-roll, at most 10 minutes and 25 frames
+  per section.
+- If the section download fails or a timestamp falls outside the section, the
+  worker retries once with a full-video download.
+- Each frame burns the saved cue subtitle, is stored as WebP, and the capture
+  flips from `moment` to `image`. The downloaded source is deleted as usual.
+- A request that is still `queued` or `processing` is shown on the tile and the
+  capture page. A failed request keeps the moment and shows **Frame failed** in
+  the details, so **Generate still frame** can retry it. A `processing` row left
+  behind by a crash is reset after its one-hour lease (or the configured
+  `--max-runtime` plus ten minutes, when that is longer) expires. The running
+  worker refreshes the lease every few minutes, so an overlapping manual run
+  cannot steal a frame from a live worker.
+
+The frame worker runs from its own cron with its own lock, so a long import does
+not block queued frames and vice versa. Both still share the YouTube disk,
+network, and yt-dlp cache. Install the cron and log file after a successful dry
+run:
+
+```sh
+sudo install -o root -g root -m 644 \
+  deploy/cron/wordkeep-video-frames /etc/cron.d/wordkeep-video-frames
+sudo install -d -o wordkeep -g wordkeep -m 755 /var/log/wordkeep
+sudo touch /var/log/wordkeep/video-frames.log
+sudo chown wordkeep:wordkeep /var/log/wordkeep/video-frames.log
+sudo chmod 640 /var/log/wordkeep/video-frames.log
+```
+
+The every-minute line processes up to two source videos for 50 minutes and
+exits immediately when nothing is queued. Check the queue without downloading:
+
+```sh
+cd /opt/wordkeep
+sudo -u wordkeep /usr/local/bin/bun --env-file=.env \
+  apps/api/scripts/video-frames.ts --dry-run
+sudo tail -f /var/log/wordkeep/video-frames.log
+psql "$DATABASE_URL" -c \
+  "select frame_status, count(*) from captures where kind = 'moment' group by frame_status"
+```
+
 The equivalent API routes are `GET /api/v1/video-files/youtube?url=...` for
 inspection and `POST /api/v1/video-imports/youtube` to queue an import. Both
 require the normal browser session cookie. The inspect response includes the
@@ -791,11 +846,12 @@ psql "$DATABASE_URL" -c \
   "select status, total_cues, processed_cues, failed_cues from video_imports order by created_at desc"
 ```
 
-To pause video work, move `/etc/cron.d/wordkeep-video-import` out of
-`/etc/cron.d`. Queued imports and **Run now** requests stay queued. Unreferenced
-files in the drop folder are never deleted automatically; only sources recorded
-by an import are cleaned up. Frame images live in the normal capture bucket and
-are covered by the existing media cleanup and R2 sync jobs.
+To pause video work, move `/etc/cron.d/wordkeep-video-import` and
+`/etc/cron.d/wordkeep-video-frames` out of `/etc/cron.d`. Queued imports and
+**Run now** requests stay queued, and queued frame requests stay queued too.
+Unreferenced files in the drop folder are never deleted automatically; only
+sources recorded by an import are cleaned up. Frame images live in the normal
+capture bucket and are covered by the existing media cleanup and R2 sync jobs.
 
 ## Review OCR suggestions
 
@@ -853,6 +909,7 @@ sudo install -o root -g root -m 644 deploy/logrotate/wordkeep /etc/logrotate.d/w
 sudo install -o root -g root -m 644 deploy/cron/wordkeep-media-cleanup /etc/cron.d/wordkeep-media-cleanup
 sudo install -o root -g root -m 644 deploy/cron/wordkeep-r2-sync /etc/cron.d/wordkeep-r2-sync
 sudo install -o root -g root -m 644 deploy/cron/wordkeep-video-import /etc/cron.d/wordkeep-video-import
+sudo install -o root -g root -m 644 deploy/cron/wordkeep-video-frames /etc/cron.d/wordkeep-video-frames
 sudo install -o root -g root -m 644 deploy/caddy/Caddyfile /etc/caddy/Caddyfile
 sudo install -o root -g root -m 644 deploy/caddy/Caddyfile.proxied /etc/caddy/Caddyfile.proxied
 sudo systemctl daemon-reload

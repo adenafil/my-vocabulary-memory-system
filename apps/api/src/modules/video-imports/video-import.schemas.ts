@@ -45,4 +45,5 @@ export const createYouTubeImportSchema = z.strictObject({
   ...youtubeCaptionPreference,
   captureSessionId: z.uuid().optional(),
   createSession: z.boolean().optional(),
+  captureFrames: z.boolean().optional(),
 });

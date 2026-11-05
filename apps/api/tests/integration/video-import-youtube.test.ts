@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { SQL } from "bun";
-import { asc, eq, inArray } from "drizzle-orm";
+import { asc, count, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
@@ -61,6 +61,7 @@ function fakeDependencies(videoId: string, options: {
   const queuedDeletionKeys: string[] = [];
   let prepareAttempts = 0;
   const preparedRecords: VideoImportRecord[] = [];
+  const prepareOptions: Array<{ signal?: AbortSignal; includeVideo?: boolean } | undefined> = [];
   const resolvedRecords: VideoImportRecord[] = [];
   const deletedWorkFolders: string[] = [];
 
@@ -71,9 +72,10 @@ function fakeDependencies(videoId: string, options: {
     inspect: async () => {
       throw new Error("The worker must not inspect YouTube.");
     },
-    prepare: async (record): Promise<YouTubePreparedSource> => {
+    prepare: async (record, prepareArgs): Promise<YouTubePreparedSource> => {
       prepareAttempts += 1;
       preparedRecords.push(record);
+      prepareOptions.push(prepareArgs);
       if (prepareAttempts <= (options.failPrepareTimes ?? 0)) {
         throw new YouTubeError("YOUTUBE_DOWNLOAD_FAILED", "Synthetic caption failure.");
       }
@@ -95,6 +97,9 @@ function fakeDependencies(videoId: string, options: {
         sizeBytes: 2_048,
       };
     },
+    downloadVideo: async () => {
+      throw new Error("The import worker must not re-download videos for frames.");
+    },
     delete: async (importId) => {
       deletedWorkFolders.push(importId);
     },
@@ -105,6 +110,7 @@ function fakeDependencies(videoId: string, options: {
     objects,
     queuedDeletionKeys,
     preparedRecords,
+    prepareOptions,
     resolvedRecords,
     deletedWorkFolders,
     prepareAttempts: () => prepareAttempts,
@@ -152,6 +158,7 @@ async function createYouTubeImport(
   repository: DrizzleVideoImportRepository,
   marker: string,
   videoId: string,
+  options: { captureFrames?: boolean } = {},
 ) {
   const importId = crypto.randomUUID();
   await repository.create({
@@ -173,6 +180,7 @@ async function createYouTubeImport(
     subtitleTranslated: false,
     offsetMs: 0,
     burnSubtitle: true,
+    captureFrames: options.captureFrames ?? true,
   });
   return importId;
 }
@@ -288,6 +296,146 @@ integrationTest("worker imports YouTube auto captions with provenance and delete
     await client.close();
   }
 }, 30_000);
+
+integrationTest("worker imports YouTube captions as timestamp-only moments when frames are off", async () => {
+  const client = new SQL({ url: requireTestDatabase(), max: 1 });
+  const db = drizzle({ client, schema });
+  const repository = new DrizzleVideoImportRepository(db);
+  const marker = `youtube-moments-${crypto.randomUUID()}`;
+  const videoId = makeVideoId();
+  const fakes = fakeDependencies(videoId);
+  let importId: string | null = null;
+
+  try {
+    await runMigrations(db);
+    importId = await createYouTubeImport(repository, marker, videoId, { captureFrames: false });
+    const report = await new VideoImportWorker(
+      { repository, ...fakes },
+      { limit: 1, paceMs: 0, onLog: () => {} },
+    ).run();
+
+    expect(report).toMatchObject({
+      processedCues: 3,
+      completedImports: 1,
+      failedImports: 0,
+      failedCues: 0,
+    });
+
+    const view = await repository.findById(importId);
+    expect(view).toMatchObject({
+      status: "completed",
+      totalCues: 3,
+      processedCues: 3,
+      failedCues: 0,
+      captureFrames: false,
+    });
+    expect(view?.sourceDeletedAt).not.toBeNull();
+    expect(fakes.prepareOptions[0]).toMatchObject({ includeVideo: false });
+    expect(fakes.resolvedRecords).toHaveLength(0);
+    expect(fakes.objects.size).toBe(0);
+    expect(fakes.queuedDeletionKeys).toHaveLength(0);
+    expect(fakes.deletedWorkFolders).toEqual([importId]);
+
+    const cues = await db
+      .select()
+      .from(schema.videoCues)
+      .where(eq(schema.videoCues.videoImportId, importId))
+      .orderBy(asc(schema.videoCues.position));
+    expect(cues.map((cue) => cue.status)).toEqual(["completed", "completed", "completed"]);
+
+    const captures = await db
+      .select()
+      .from(schema.captures)
+      .where(inArray(schema.captures.id, cues.map((cue) => cue.id)))
+      .orderBy(asc(schema.captures.batchPosition));
+    expect(captures).toHaveLength(3);
+    expect(captures[0]).toMatchObject({
+      kind: "moment",
+      status: "inbox",
+      textContent: null,
+      objectKey: null,
+      mimeType: null,
+      byteSize: null,
+      width: null,
+      height: null,
+      contextText: "Keep one",
+      contextSource: "subtitle_auto",
+      sourceType: "YouTube",
+      sourceTitle: marker,
+      sourceDetail: "A channel",
+      sourceUrl: `https://www.youtube.com/watch?v=${videoId}&t=1s`,
+      subtitleStartMs: 1_000,
+      subtitleEndMs: 3_000,
+      ocrStatus: "not_applicable",
+      frameStatus: null,
+      batchPosition: 0,
+    });
+    expect(captures.every((capture) => capture.kind === "moment")).toBeTrue();
+    expect(captures.every((capture) => capture.objectKey === null)).toBeTrue();
+
+    // A completed moment import is idempotent and never re-downloads captions.
+    const repeated = await new VideoImportWorker(
+      { repository, ...fakes },
+      { limit: 1, paceMs: 0, onLog: () => {} },
+    ).run();
+    expect(repeated.processedCues).toBe(0);
+    expect(fakes.prepareAttempts()).toBe(1);
+    expect(fakes.deletedWorkFolders).toEqual([importId]);
+  } finally {
+    if (importId) await cleanup(db, repository, importId, marker);
+    await client.close();
+  }
+}, 30_000);
+
+integrationTest("moment import chunks captures beyond the PostgreSQL parameter limit", async () => {
+  const client = new SQL({ url: requireTestDatabase(), max: 1 });
+  const db = drizzle({ client, schema });
+  const repository = new DrizzleVideoImportRepository(db);
+  const marker = `youtube-many-moments-${crypto.randomUUID()}`;
+  const videoId = makeVideoId();
+  const cueCount = 2_700;
+  let importId: string | null = null;
+
+  try {
+    await runMigrations(db);
+    importId = await createYouTubeImport(repository, marker, videoId, { captureFrames: false });
+    const prepared = await repository.prepare(
+      importId,
+      Array.from({ length: cueCount }, (_, index) => ({
+        id: crypto.randomUUID(),
+        position: index,
+        startMs: index * 1_000,
+        endMs: index * 1_000 + 1_500,
+        text: `Cue ${index}`,
+      })),
+    );
+    expect(prepared).toEqual({ status: "prepared", totalCues: cueCount });
+
+    const result = await repository.completeMomentImport(importId);
+    expect(result).toEqual({ status: "completed", totalCues: cueCount, createdCount: cueCount });
+
+    const [captured] = await db
+      .select({ total: count() })
+      .from(schema.captures)
+      .where(eq(schema.captures.sourceTitle, marker));
+    expect(captured?.total).toBe(cueCount);
+
+    const view = await repository.findById(importId);
+    expect(view).toMatchObject({
+      status: "completed",
+      totalCues: cueCount,
+      processedCues: cueCount,
+      failedCues: 0,
+    });
+
+    // Re-running a completed moment import must not duplicate captures.
+    const repeated = await repository.completeMomentImport(importId);
+    expect(repeated).toEqual({ status: "completed", totalCues: cueCount, createdCount: 0 });
+  } finally {
+    if (importId) await cleanup(db, repository, importId, marker);
+    await client.close();
+  }
+}, 60_000);
 
 integrationTest("worker keeps a failed YouTube download for retry and does not download it twice", async () => {
   const client = new SQL({ url: requireTestDatabase(), max: 1 });

@@ -86,6 +86,10 @@ function addCapture(overrides: Partial<CaptureRecord> = {}): CaptureRecord {
   };
   captureRepository.captures.set(id, {
     ...capture,
+    frameStatus: null,
+    frameRequestedAt: null,
+    frameAttemptedAt: null,
+    frameError: null,
     contextText: null,
     contextSource: null,
     ocrStatus: "pending",
@@ -369,5 +373,133 @@ describe("merge frames API", () => {
     const response = await mergeFrames(one, [three]);
     expect(response.status).toBe(409);
     expect((await response.json() as { error: { code: string } }).error.code).toBe("MERGE_FRAMES_ALREADY_MERGED");
+  });
+});
+
+type MomentSeed = {
+  id?: string;
+  sourceUrl?: string | null;
+  contextText?: string | null;
+  subtitleStartMs?: number | null;
+  subtitleEndMs?: number | null;
+};
+
+function addMoment(seed: MomentSeed = {}): string {
+  const id = seed.id ?? crypto.randomUUID();
+  addCapture({ id });
+  const stored = captureRepository.captures.get(id)!;
+  captureRepository.captures.set(id, {
+    ...stored,
+    kind: "moment",
+    textContent: null,
+    objectKey: null,
+    originalFilename: null,
+    mimeType: null,
+    byteSize: null,
+    width: null,
+    height: null,
+    contextText: seed.contextText ?? "Saved caption",
+    contextSource: "subtitle",
+    sourceType: "YouTube",
+    sourceTitle: "A film",
+    sourceDetail: "A channel",
+    sourceUrl: seed.sourceUrl === undefined ? youtubeUrl : seed.sourceUrl,
+    subtitleStartMs: seed.subtitleStartMs === undefined ? 1_000 : seed.subtitleStartMs,
+    subtitleEndMs: seed.subtitleEndMs === undefined ? 2_000 : seed.subtitleEndMs,
+    ocrStatus: "not_applicable",
+    frameStatus: null,
+    frameRequestedAt: null,
+    frameAttemptedAt: null,
+    frameError: null,
+    frameCount: 0,
+  });
+  return id;
+}
+
+function requestFrame(captureId: string) {
+  return app.request(`/api/v1/captures/${captureId}/frame`, {
+    method: "POST",
+    headers: { cookie },
+  });
+}
+
+describe("on-demand frame API", () => {
+  test("queues one timestamp-only moment and returns the queued state", async () => {
+    const id = addMoment();
+    const response = await requestFrame(id);
+    expect(response.status).toBe(202);
+    const body = await response.json() as {
+      capture: {
+        id: string;
+        kind: string;
+        imageUrl: string | null;
+        frameStatus: string | null;
+        frameRequestedAt: string | null;
+      };
+    };
+    expect(body.capture).toMatchObject({
+      id,
+      kind: "moment",
+      imageUrl: null,
+      frameStatus: "queued",
+    });
+    expect(body.capture.frameRequestedAt).toBeString();
+    expect(captureRepository.captures.get(id)).toMatchObject({ frameStatus: "queued" });
+
+    // A second request while the row is already queued is a quiet no-op.
+    const repeated = await requestFrame(id);
+    expect(repeated.status).toBe(202);
+    expect((await repeated.json() as { capture: { frameStatus: string } }).capture.frameStatus).toBe("queued");
+  });
+
+  test("rejects images, missing captures, and moments without a source", async () => {
+    const image = addCapture();
+    const imageResponse = await requestFrame(image.id);
+    expect(imageResponse.status).toBe(409);
+    expect((await imageResponse.json() as { error: { code: string } }).error.code).toBe("CAPTURE_NOT_MOMENT");
+
+    const missing = await requestFrame(crypto.randomUUID());
+    expect(missing.status).toBe(404);
+    expect((await missing.json() as { error: { code: string } }).error.code).toBe("CAPTURE_NOT_FOUND");
+
+    const noSource = addMoment({ sourceUrl: null });
+    const noSourceResponse = await requestFrame(noSource);
+    expect(noSourceResponse.status).toBe(409);
+    expect((await noSourceResponse.json() as { error: { code: string } }).error.code).toBe("CAPTURE_MOMENT_SOURCE_MISSING");
+    expect(captureRepository.captures.get(noSource)?.frameStatus).toBeNull();
+  });
+
+  test("bulk queue requests only moments with a source", async () => {
+    const moment = addMoment();
+    const image = addCapture();
+    const noSource = addMoment({ sourceUrl: null });
+
+    const response = await app.request("/api/v1/captures/frames", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ captureIds: [moment, image.id, noSource] }),
+    });
+
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({ requestedCount: 1, skippedCount: 2 });
+    expect(captureRepository.captures.get(moment)?.frameStatus).toBe("queued");
+    expect(captureRepository.captures.get(moment)?.frameRequestedAt).toBeInstanceOf(Date);
+    expect(captureRepository.captures.get(noSource)?.frameStatus).toBeNull();
+  });
+
+  test("bulk queue rejects an empty selection and unknown captures", async () => {
+    const empty = await app.request("/api/v1/captures/frames", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ captureIds: [] }),
+    });
+    expect(empty.status).toBe(400);
+
+    const missing = await app.request("/api/v1/captures/frames", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ captureIds: [crypto.randomUUID()] }),
+    });
+    expect(missing.status).toBe(404);
   });
 });
