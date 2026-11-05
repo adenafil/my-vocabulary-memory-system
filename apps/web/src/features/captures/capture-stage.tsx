@@ -228,7 +228,7 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
           data-testid="capture-swipe-area"
           role="region"
           aria-label="Capture media"
-          className="grid min-h-0 flex-auto touch-pan-y place-items-center overflow-y-auto px-4 py-4 lg:px-0 lg:py-6"
+          className="grid min-h-0 flex-auto touch-pan-y place-items-center overflow-x-hidden overflow-y-auto px-4 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:px-0 lg:py-6"
           onTouchStart={handleSwipeStart}
           onTouchEnd={handleSwipeEnd}
           onTouchCancel={() => { swipeStart.current = null; suppressMediaClick.current = false; }}
@@ -256,15 +256,15 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
                   <blockquote className="whitespace-pre-wrap text-lg leading-relaxed md:text-xl">{capture.textContent}</blockquote>
                 </div>
               </figure>
-              : <div className="grid min-h-0 w-full place-items-center gap-3">
+              : <div className="grid min-h-0 w-full min-w-0 place-items-center gap-3">
                 {activeImageUrl
                   ? <>
-                    <button type="button" className="flex max-h-full min-h-0 w-full cursor-zoom-in flex-col items-center justify-center" aria-label={hasMultipleFrames ? `Enlarge frame ${safeFrameIndex + 1}` : "Enlarge screenshot"} onClick={event => onOpenViewer(event.currentTarget)}>
+                    <button type="button" className="flex max-h-full min-h-0 w-full min-w-0 cursor-zoom-in flex-col items-center justify-center" aria-label={hasMultipleFrames ? `Enlarge frame ${safeFrameIndex + 1}` : "Enlarge screenshot"} onClick={event => onOpenViewer(event.currentTarget)}>
                       <span className="capture-stage-shot" style={{ aspectRatio: activeWidth && activeHeight ? `${activeWidth} / ${activeHeight}` : undefined }}>
                         <img src={activeImageUrl} alt={hasMultipleFrames ? `Frame ${safeFrameIndex + 1} of ${imageFrames.length} being curated` : "Screenshot being curated"} decoding="async" fetchPriority="high" className="min-h-0 max-h-full max-w-full border-2 border-white/30 object-contain shadow-[6px_6px_0_rgba(255,255,255,0.08)] lg:shadow-[10px_10px_0_rgba(255,255,255,0.08)]" />
                       </span>
                     </button>
-                    {hasMultipleFrames && <div className="flex w-full max-w-2xl flex-col items-center gap-2">
+                    {hasMultipleFrames && <div className="flex w-full min-w-0 max-w-2xl flex-col items-center gap-2">
                       {capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && (
                         <p className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-2 py-1 text-center font-mono text-[10px] tracking-[0.08em] text-white/75">
                           <Subtitles weight="bold" /> {imageFrames.length} frames · {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}
