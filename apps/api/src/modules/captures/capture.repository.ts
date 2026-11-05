@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { captures, captureSessions, captureUploadBatches, encounters, mediaDeletionJobs, captureKindValues, captureStatusValues, contextSourceValues, ocrStatusValues } from "../../db/schema";
+import { captures, captureSessions, captureUploadBatches, encounters, mediaDeletionJobs, subtitleCues, videoCues, captureKindValues, captureStatusValues, contextSourceValues, ocrStatusValues } from "../../db/schema";
 import { escapeLikePattern } from "../../lib/sql";
 import { captureSearchTokens } from "./capture-search";
 
@@ -123,6 +123,22 @@ export type CaptureWithCuration = Omit<CaptureRecord, "contentHash"> & {
   };
 };
 
+export type SubtitleContextCue = {
+  id: string;
+  position: number;
+  startMs: number;
+  endMs: number;
+  text: string;
+};
+
+/** Nearby cues for one subtitle-backed capture, nearest first on each side. */
+export type SubtitleContext = {
+  source: "video" | "subtitle";
+  current: SubtitleContextCue;
+  previous: SubtitleContextCue[];
+  next: SubtitleContextCue[];
+};
+
 export type MediaBatchRow = {
   id: string;
   objectKey: string;
@@ -192,6 +208,7 @@ export interface CaptureRepository {
   list(input: ListCapturesInput): Promise<CaptureWithCuration[]>;
   countByStatus(input?: { captureSessionId?: string | null; query?: string }): Promise<Record<CaptureStatus, number>>;
   findById(id: string): Promise<CaptureWithCuration | null>;
+  findSubtitleContext(captureId: string, limit?: number): Promise<SubtitleContext | null>;
   update(id: string, input: UpdateCapture): Promise<CaptureWithCuration | null>;
   setSession(ids: string[], captureSessionId: string | null, preserveCurrent: boolean): Promise<number>;
   listMediaBatch(input: { maxMediaVersion: number; limit: number; afterId?: string }): Promise<MediaBatchRow[]>;
@@ -566,6 +583,95 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       .where(eq(captures.id, id))
       .limit(1);
     return record ? toCaptureWithOverrides(record) : null;
+  }
+
+  async findSubtitleContext(captureId: string, limit = 3): Promise<SubtitleContext | null> {
+    const cueLimit = Math.min(3, Math.max(0, Math.floor(limit)));
+    const [videoCue] = await this.db
+      .select({
+        id: videoCues.id,
+        videoImportId: videoCues.videoImportId,
+        position: videoCues.position,
+        startMs: videoCues.startMs,
+        endMs: videoCues.endMs,
+        text: videoCues.text,
+      })
+      .from(videoCues)
+      .where(eq(videoCues.id, captureId))
+      .limit(1);
+
+    if (videoCue) {
+      const cueColumns = {
+        id: videoCues.id,
+        position: videoCues.position,
+        startMs: videoCues.startMs,
+        endMs: videoCues.endMs,
+        text: videoCues.text,
+      };
+      const [previous, next] = await Promise.all([
+        this.db
+          .select(cueColumns)
+          .from(videoCues)
+          .where(and(eq(videoCues.videoImportId, videoCue.videoImportId), lt(videoCues.position, videoCue.position)))
+          .orderBy(desc(videoCues.position))
+          .limit(cueLimit),
+        this.db
+          .select(cueColumns)
+          .from(videoCues)
+          .where(and(eq(videoCues.videoImportId, videoCue.videoImportId), gt(videoCues.position, videoCue.position)))
+          .orderBy(asc(videoCues.position))
+          .limit(cueLimit),
+      ]);
+      return {
+        source: "video",
+        current: { id: videoCue.id, position: videoCue.position, startMs: videoCue.startMs, endMs: videoCue.endMs, text: videoCue.text },
+        previous,
+        next,
+      };
+    }
+
+    const [subtitleCue] = await this.db
+      .select({
+        id: subtitleCues.id,
+        subtitleImportId: subtitleCues.subtitleImportId,
+        position: subtitleCues.position,
+        startMs: subtitleCues.startMs,
+        endMs: subtitleCues.endMs,
+        text: subtitleCues.text,
+      })
+      .from(subtitleCues)
+      .where(eq(subtitleCues.id, captureId))
+      .limit(1);
+
+    if (!subtitleCue) return null;
+
+    const cueColumns = {
+      id: subtitleCues.id,
+      position: subtitleCues.position,
+      startMs: subtitleCues.startMs,
+      endMs: subtitleCues.endMs,
+      text: subtitleCues.text,
+    };
+    const [previous, next] = await Promise.all([
+      this.db
+        .select(cueColumns)
+        .from(subtitleCues)
+        .where(and(eq(subtitleCues.subtitleImportId, subtitleCue.subtitleImportId), lt(subtitleCues.position, subtitleCue.position)))
+        .orderBy(desc(subtitleCues.position))
+        .limit(cueLimit),
+      this.db
+        .select(cueColumns)
+        .from(subtitleCues)
+        .where(and(eq(subtitleCues.subtitleImportId, subtitleCue.subtitleImportId), gt(subtitleCues.position, subtitleCue.position)))
+        .orderBy(asc(subtitleCues.position))
+        .limit(cueLimit),
+    ]);
+    return {
+      source: "subtitle",
+      current: { id: subtitleCue.id, position: subtitleCue.position, startMs: subtitleCue.startMs, endMs: subtitleCue.endMs, text: subtitleCue.text },
+      previous,
+      next,
+    };
   }
 
   async countByStatus(input?: { captureSessionId?: string | null; query?: string }): Promise<Record<CaptureStatus, number>> {

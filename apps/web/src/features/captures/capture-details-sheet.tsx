@@ -10,7 +10,10 @@ import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFoot
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { Capture } from "@/types/api";
+import type { SubtitleContextCue } from "./capture-api";
 import type { CaptureDetailsValues } from "./capture-details-schema";
+import type { StitchDirection } from "./context-text";
+import { SubtitleContextHelp } from "./subtitle-context-help";
 
 type SummaryRow = { label: string; value: string; className?: string; href?: string };
 
@@ -54,9 +57,10 @@ export function CaptureDetailsSheet(props: {
   errorMessage: string | null;
   onSave: (event: React.FormEvent<HTMLFormElement>) => void;
   onExtractFromScreenshot: () => void;
+  onAddSubtitleCue: (direction: StitchDirection, cue: SubtitleContextCue) => void;
   returnFocus?: React.RefObject<HTMLElement | null>;
 }) {
-  const { capture, form, open, onOpenChange, contextDraft, pending, errorMessage, onSave, onExtractFromScreenshot, returnFocus } = props;
+  const { capture, form, open, onOpenChange, contextDraft, pending, errorMessage, onSave, onExtractFromScreenshot, onAddSubtitleCue, returnFocus } = props;
   return <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetContent closeLabel="Close details" onCloseAutoFocus={event => { event.preventDefault(); returnFocus?.current?.focus(); }}>
       <SheetHeader>
@@ -111,6 +115,14 @@ export function CaptureDetailsSheet(props: {
                 </div>
                 <p className="mt-2 whitespace-pre-wrap break-words text-sm italic text-muted-foreground">{capture.ocrText}</p>
               </div>
+            )}
+            {capture.kind === "image" && capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && (
+              <SubtitleContextHelp
+                captureId={capture.id}
+                contextDraft={contextDraft}
+                autoCaption={capture.contextSource === "subtitle_auto"}
+                onAddCue={onAddSubtitleCue}
+              />
             )}
           </div>
 

@@ -54,6 +54,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   captureRepository.captures.clear();
+  captureRepository.subtitleContexts.clear();
   encounters.encounters.clear();
   terms.terms.clear();
   storage.reset();
@@ -113,6 +114,7 @@ describe("capture read API", () => {
   test("requires authentication for inbox and detail", async () => {
     expect((await app.request("/api/v1/captures")).status).toBe(401);
     expect((await app.request(`/api/v1/captures/${crypto.randomUUID()}`)).status).toBe(401);
+    expect((await app.request(`/api/v1/captures/${crypto.randomUUID()}/subtitle-context`)).status).toBe(401);
   });
 
   test("explores curated and in-progress captures with all linked terms and a cursor", async () => {
@@ -374,6 +376,39 @@ describe("capture read API", () => {
     expect(body.capture.imageUrl).toContain("ttl=60");
     expect(body.capture.objectKey).toBeUndefined();
     expect(body.capture.contentHash).toBeUndefined();
+  });
+
+  test("returns nearby subtitle cues for a frame, nearest first", async () => {
+    const capture = addCapture({ subtitleStartMs: 5_000, subtitleEndMs: 7_000 });
+    const context = {
+      source: "video" as const,
+      current: { id: capture.id, position: 2, startMs: 5_000, endMs: 7_000, text: "money kicks" },
+      previous: [
+        { id: crypto.randomUUID(), position: 1, startMs: 3_000, endMs: 4_500, text: "telling you just how much money" },
+        { id: crypto.randomUUID(), position: 0, startMs: 1_000, endMs: 2_500, text: "They keep" },
+      ],
+      next: [
+        { id: crypto.randomUUID(), position: 3, startMs: 7_200, endMs: 9_000, text: "in, I'm buying a house right here." },
+      ],
+    };
+    captureRepository.subtitleContexts.set(capture.id, context);
+
+    const response = await app.request(`/api/v1/captures/${capture.id}/subtitle-context`, { headers: { cookie } });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(context);
+  });
+
+  test("reports unavailable subtitle context and validates the capture id", async () => {
+    const capture = addCapture();
+    const unavailable = await app.request(`/api/v1/captures/${capture.id}/subtitle-context`, { headers: { cookie } });
+    expect(unavailable.status).toBe(404);
+    expect(await unavailable.json()).toMatchObject({ error: { code: "SUBTITLE_CONTEXT_UNAVAILABLE" } });
+
+    const unknown = await app.request(`/api/v1/captures/${crypto.randomUUID()}/subtitle-context`, { headers: { cookie } });
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toMatchObject({ error: { code: "CAPTURE_NOT_FOUND" } });
+
+    expect((await app.request("/api/v1/captures/not-a-uuid/subtitle-context", { headers: { cookie } })).status).toBe(400);
   });
 
   test("lists a partial capture without a display image as a null image URL", async () => {

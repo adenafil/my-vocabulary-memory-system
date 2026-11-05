@@ -52,6 +52,25 @@ export function getCapture(id: string) {
   return api<{ capture: Capture }>(`/api/v1/captures/${id}`);
 }
 
+export type SubtitleContextCue = {
+  id: string;
+  position: number;
+  startMs: number;
+  endMs: number;
+  text: string;
+};
+
+export type SubtitleContext = {
+  source: "video" | "subtitle";
+  current: SubtitleContextCue;
+  previous: SubtitleContextCue[];
+  next: SubtitleContextCue[];
+};
+
+export function getSubtitleContext(id: string) {
+  return api<SubtitleContext>(`/api/v1/captures/${id}/subtitle-context`);
+}
+
 export function createTextCapture(input: { textContent: string; sourceType?: string | null; sourceTitle?: string | null; sourceUrl?: string | null; captureSessionId?: string | null; clientRequestId?: string | null }) {
   return api<{ capture: Capture; duplicate?: boolean }>("/api/v1/captures/text", { method: "POST", body: JSON.stringify(input) });
 }

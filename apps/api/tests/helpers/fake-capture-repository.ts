@@ -16,12 +16,14 @@ import type {
   RecordOcrResultInput,
   ReplacedMedia,
   ReplaceMediaInput,
+  SubtitleContext,
   UpdateCapture,
 } from "../../src/modules/captures/capture.repository";
 import { captureSearchTokens } from "../../src/modules/captures/capture-search";
 
 export class FakeCaptureRepository implements CaptureRepository {
   readonly captures = new Map<string, CaptureWithCuration>();
+  readonly subtitleContexts = new Map<string, SubtitleContext>();
   readonly deletionJobs: string[] = [];
   readonly batches = new Map<string, Date>();
   encounterCaptureIds: Set<string> | undefined;
@@ -136,6 +138,10 @@ export class FakeCaptureRepository implements CaptureRepository {
   async findById(id: string): Promise<CaptureWithCuration | null> {
     const capture = this.captures.get(id);
     return capture ?? null;
+  }
+
+  async findSubtitleContext(captureId: string): Promise<SubtitleContext | null> {
+    return this.subtitleContexts.get(captureId) ?? null;
   }
 
   async findByContentHash(contentHash: string): Promise<DuplicateCapture | null> {

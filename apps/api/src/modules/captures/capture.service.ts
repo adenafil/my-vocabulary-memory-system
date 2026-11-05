@@ -352,6 +352,20 @@ export class CaptureService {
     };
   }
 
+  async getSubtitleContext(id: string) {
+    const capture = await this.repository.findById(id);
+    if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+    const context = await this.repository.findSubtitleContext(id);
+    if (!context) {
+      throw new AppError(
+        "SUBTITLE_CONTEXT_UNAVAILABLE",
+        "This capture has no subtitle cues.",
+        404,
+      );
+    }
+    return context;
+  }
+
   /** Every image capture response carries a short-lived URL for its display object. */
   private async withImageUrl(capture: CaptureWithCuration) {
     return {

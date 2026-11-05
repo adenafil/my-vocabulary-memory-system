@@ -29,6 +29,14 @@ display, OCR is skipped (`not_applicable`), and it has no content hash because
 frame extraction is never deduplicated. Frames are ordinary Inbox captures:
 they use the normal upload batch, curation, review, export, and deletion paths.
 
+## Context stitching
+
+Context stitching extends one Frame's Context with the cue before or after it
+in the same import. The owner starts it from Curation details; only
+`context_text` changes, the other Frame stays untouched, and saving records
+`context_source = "manual"`. Nearby cues are read from `video_cues` or
+`subtitle_cues`; no Capture is merged or deleted.
+
 ## Capture Session
 
 A Capture Session, labeled **Session** in the interface, groups Captures from

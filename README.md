@@ -158,6 +158,7 @@ The API currently exposes health, authentication, and capture endpoints:
 - `GET /api/v1/captures` with optional `status`, `limit`, opaque `cursor`, and `query` (word search over context and text-capture passages)
 - `GET /api/v1/captures/counts` with optional `captureSessionId` and `query` so tab totals follow the active search
 - `GET /api/v1/captures/:captureId`
+- `GET /api/v1/captures/:captureId/subtitle-context` with up to three nearest previous and next cues from the same subtitle import, for context stitching
 - `PATCH /api/v1/captures/:captureId`
 - `DELETE /api/v1/captures/:captureId`
 - `POST /api/v1/captures/bulk-delete`
@@ -493,6 +494,19 @@ usual 48-hour retry window; retrying reuses it instead of downloading again.
 Playlists, live streams, and private or age-restricted videos are rejected with
 a clear error. See [the deployment runbook](deploy/README.md#import-from-youtube)
 for yt-dlp, Deno, cookies, directory, and environment setup.
+
+### Stitching split subtitle cues
+
+A subtitle cue is a display unit, not a sentence unit, so one sentence can span
+two Frames. In **Curation details** for a video Frame, the Context field shows
+the nearest previous and next cues from the same import, with their timestamps.
+**Add previous cue** and **Add next cue** extend the existing Context with smart
+spacing and drop words repeated by rolling captions; the form becomes dirty and
+the normal Save flow persists it. Both Frames stay in the archive. This is not a
+Capture merge: the other frame, its timestamp, and its encounters are never
+removed. Only image Frames from video imports show the helper in v1. SRT text
+Captures keep their cue text in `textContent` and are unchanged. The API reads
+at most three cues on each side and returns 404 when a Capture has no cue.
 
 ### Import a film straight from the phone (Termux)
 

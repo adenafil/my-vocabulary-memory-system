@@ -12,13 +12,13 @@ import { HelpLabel } from "@/components/ui/field-help";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
-import { deleteCapture, getCapture, listCaptures, listSessionCaptures, setCaptureSession, uniqueCaptures, updateCapture } from "@/features/captures/capture-api";
+import { deleteCapture, getCapture, listCaptures, listSessionCaptures, setCaptureSession, uniqueCaptures, updateCapture, type SubtitleContextCue } from "@/features/captures/capture-api";
 import { buildAiAnalysisPrompt, copyTextToClipboard } from "@/features/captures/ai-prompt";
 import { CaptureDetailsSheet, CaptureDetailsSummary, hasCaptureDetails } from "@/features/captures/capture-details-sheet";
 import { captureDetailsSchema, type CaptureDetailsValues } from "@/features/captures/capture-details-schema";
 import { CaptureStage } from "@/features/captures/capture-stage";
 import { CAPTURE_DETAIL_STALE_TIME, captureDetailQueryKey, captureImageObjectPath, preferCaptureImageUrl, preloadCaptureImage, prefetchCaptureDetail, useListImageSeenAt } from "@/features/captures/capture-prefetch";
-import { mergeOcrContext } from "@/features/captures/context-text";
+import { mergeOcrContext, stitchCueContext, type StitchDirection } from "@/features/captures/context-text";
 import { CAPTURE_SEARCH_MAX_LENGTH, CAPTURE_SEARCH_MIN_LENGTH } from "@/features/captures/use-capture-search";
 import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
 import { OcrCropDialog, type OcrApplyMode, type OcrDialogMode } from "@/features/captures/ocr-crop-dialog";
@@ -265,6 +265,12 @@ export function CapturePage() {
     setOcrOpen(false);
     toast.success(mode === "append" ? "Extracted text appended to Context. Review it, then save." : "Extracted text added to Context. Review it, then save.");
   };
+  const addSubtitleCue = (direction: StitchDirection, cue: SubtitleContextCue) => {
+    const result = stitchCueContext(form.getValues("contextText"), cue.text, direction);
+    if (result.action === "unchanged") return;
+    form.setValue("contextText", result.value, { shouldDirty: true, shouldValidate: true });
+    toast.success(direction === "previous" ? "Previous cue added to Context. Review it, then save." : "Next cue added to Context. Review it, then save.");
+  };
   const copyOcrPrompt = async (text: string) => {
     if (!capture) return false;
     try {
@@ -451,6 +457,7 @@ export function CapturePage() {
       errorMessage={detailsSaveError}
       onSave={handleSaveFromSheet}
       onExtractFromScreenshot={openSubtitleExtraction}
+      onAddSubtitleCue={addSubtitleCue}
       returnFocus={detailsTrigger}
     />
   </main>;

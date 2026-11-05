@@ -141,6 +141,20 @@ export function createCaptureRoutes(captureService: CaptureService, ocrService?:
   );
 
   routes.get(
+    "/:captureId/subtitle-context",
+    requireSession,
+    zValidator("param", captureIdSchema, (result, context) => {
+      if (!result.success) {
+        return validationErrorResponse(
+          result,
+          context as unknown as Context<{ Variables: AppVariables }>,
+        );
+      }
+    }),
+    async (context) => context.json(await captureService.getSubtitleContext(context.req.valid("param").captureId)),
+  );
+
+  routes.get(
     "/:captureId",
     requireSession,
     zValidator("param", captureIdSchema, (result, context) => {

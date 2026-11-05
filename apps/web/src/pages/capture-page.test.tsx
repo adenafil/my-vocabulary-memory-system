@@ -6,7 +6,7 @@ import { createMemoryRouter, RouterProvider, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ChromeVisibilityProvider } from "@/components/shell/chrome-visibility";
-import { extractCaptureText, getCapture, listCaptures, listSessionCaptures, setCaptureSession, updateCapture } from "@/features/captures/capture-api";
+import { extractCaptureText, getCapture, getSubtitleContext, listCaptures, listSessionCaptures, setCaptureSession, updateCapture } from "@/features/captures/capture-api";
 import { CAPTURE_MEDIA_VIEW_STORAGE_KEY } from "@/features/captures/capture-media-view";
 import { getSession, listSessions } from "@/features/sessions/session-api";
 import { CapturePage } from "./capture-page";
@@ -19,7 +19,7 @@ vi.mock("react-router", async (importOriginal) => {
 
 vi.mock("@/features/captures/capture-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/captures/capture-api")>();
-  return { ...actual, getCapture: vi.fn(), listCaptures: vi.fn(), listSessionCaptures: vi.fn(), updateCapture: vi.fn(), extractCaptureText: vi.fn(), setCaptureSession: vi.fn() };
+  return { ...actual, getCapture: vi.fn(), getSubtitleContext: vi.fn(), listCaptures: vi.fn(), listSessionCaptures: vi.fn(), updateCapture: vi.fn(), extractCaptureText: vi.fn(), setCaptureSession: vi.fn() };
 });
 
 vi.mock("@/features/sessions/session-api", async (importOriginal) => {
@@ -31,6 +31,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: v
 
 const mockedNavigateHook = vi.mocked(useNavigate);
 const mockedGet = vi.mocked(getCapture);
+const mockedSubtitleContext = vi.mocked(getSubtitleContext);
 const mockedUpdate = vi.mocked(updateCapture);
 const mockedSessionList = vi.mocked(listSessionCaptures);
 const mockedInboxList = vi.mocked(listCaptures);
@@ -113,6 +114,7 @@ function setupMocks() {
   mockedNavigateHook.mockReturnValue(mockNavigate as never);
   mockedInboxList.mockResolvedValue({ captures: [], nextCursor: null } as never);
   mockedExtract.mockResolvedValue({ text: "Isn't that swell?", psm: 7, confidence: 96, weakWords: 0 });
+  mockedSubtitleContext.mockResolvedValue({ source: "video", current: { id: "cue-current", position: 0, startMs: 0, endMs: 1_000, text: "" }, previous: [], next: [] } as never);
   mockedGet.mockImplementation(async (id: string) => {
     const found = [inbox1, inbox2, inbox3].find(item => item.id === id) ?? inbox2;
     return { capture: found } as never;
@@ -1598,6 +1600,105 @@ describe("capture page curation details sheet", () => {
     await screen.findByText("What happened here?");
     expect(screen.getByRole("button", { name: "Edit details" })).toBeInTheDocument();
     expect(screen.getByText("https://example.com/notes")).toBeInTheDocument();
+  });
+
+  test("adds the previous and next subtitle cues to Context and marks the form dirty", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: {
+        ...inbox2,
+        contextText: "money kicks",
+        contextSource: "subtitle",
+        subtitleStartMs: 165_000,
+        subtitleEndMs: 166_000,
+      },
+    } as never);
+    mockedSubtitleContext.mockResolvedValue({
+      source: "video",
+      current: { id: "cap-inbox-2", position: 2, startMs: 165_000, endMs: 166_000, text: "money kicks" },
+      previous: [{ id: "cue-previous", position: 1, startMs: 162_000, endMs: 164_000, text: "telling you just how much money" }],
+      next: [{ id: "cue-next", position: 3, startMs: 167_000, endMs: 169_000, text: "in, I'm buying a house right here." }],
+    } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByText("What happened here?");
+    await openCaptureDetails(user);
+    expect(await screen.findByText("Subtitle context")).toBeInTheDocument();
+    expect(screen.getByText(/This cue looks unfinished/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Add previous cue" }));
+    const contextField = screen.getByLabelText("Context");
+    expect(contextField).toHaveValue("telling you just how much money kicks");
+
+    await user.click(screen.getByRole("button", { name: "Add next cue" }));
+    expect(contextField).toHaveValue("telling you just how much money kicks in, I'm buying a house right here.");
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+  });
+
+  test("advances to the next unadded cue after a tap", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: {
+        ...inbox2,
+        contextText: "money kicks",
+        contextSource: "subtitle",
+        subtitleStartMs: 165_000,
+        subtitleEndMs: 166_000,
+      },
+    } as never);
+    mockedSubtitleContext.mockResolvedValue({
+      source: "video",
+      current: { id: "cap-inbox-2", position: 2, startMs: 165_000, endMs: 166_000, text: "money kicks" },
+      previous: [
+        { id: "cue-previous-1", position: 1, startMs: 162_000, endMs: 164_000, text: "telling you just how much money" },
+        { id: "cue-previous-2", position: 0, startMs: 159_000, endMs: 161_000, text: "They keep" },
+      ],
+      next: [],
+    } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByText("What happened here?");
+    await openCaptureDetails(user);
+    expect(await screen.findByText("telling you just how much money")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Add previous cue" }));
+    const contextField = screen.getByLabelText("Context");
+    expect(contextField).toHaveValue("telling you just how much money kicks");
+    expect(screen.getByText("They keep")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Add previous cue" }));
+    expect(contextField).toHaveValue("They keep telling you just how much money kicks");
+    expect(screen.queryByRole("button", { name: "Add previous cue" })).not.toBeInTheDocument();
+  });
+
+  test("hides a cue already in Context and warns about auto-generated captions", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: {
+        ...inbox2,
+        contextText: "money kicks in, I'm buying a house right here.",
+        contextSource: "subtitle_auto",
+        subtitleStartMs: 165_000,
+        subtitleEndMs: 166_000,
+      },
+    } as never);
+    mockedSubtitleContext.mockResolvedValue({
+      source: "video",
+      current: { id: "cap-inbox-2", position: 2, startMs: 165_000, endMs: 166_000, text: "money kicks" },
+      previous: [{ id: "cue-previous", position: 1, startMs: 162_000, endMs: 164_000, text: "telling you just how much money" }],
+      next: [{ id: "cue-next", position: 3, startMs: 167_000, endMs: 169_000, text: "money kicks in, I'm buying a house right here." }],
+    } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByText("What happened here?");
+    await openCaptureDetails(user);
+    expect(await screen.findByText("Subtitle context")).toBeInTheDocument();
+    expect(screen.getByText(/Auto-generated captions/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add previous cue" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add next cue" })).not.toBeInTheDocument();
   });
 });
 
