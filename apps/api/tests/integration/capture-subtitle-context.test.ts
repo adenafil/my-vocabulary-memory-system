@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { SQL } from "bun";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
@@ -9,7 +9,7 @@ import { DrizzleCaptureRepository } from "../../src/modules/captures/capture.rep
 const testDatabaseUrl = Bun.env.TEST_DATABASE_URL;
 const integrationTest = testDatabaseUrl ? test : test.skip;
 
-integrationTest("reads nearby video and SRT cues for context stitching", async () => {
+integrationTest("returns nearby cues only for captures that still exist", async () => {
   if (!testDatabaseUrl) return;
   const databaseName = new URL(testDatabaseUrl).pathname.slice(1).toLocaleLowerCase("en-US");
   if (!databaseName.includes("test")) {
@@ -64,17 +64,31 @@ integrationTest("reads nearby video and SRT cues for context stitching", async (
       status: "imported" as const,
     })));
 
+    await db.insert(schema.captures).values([...videoCueIds, ...subtitleCueIds].map((id) => ({
+      id,
+      kind: "image" as const,
+      status: "inbox" as const,
+      objectKey: `captures/test/${id}/display.webp`,
+      originalFilename: `${id}.webp`,
+      mimeType: "image/webp",
+      byteSize: 100,
+      width: 100,
+      height: 50,
+    })));
+
+    // Deleting a capture keeps its cue for import retry safety, but that cue
+    // must stop appearing as nearby context or as a merge candidate.
+    await db.delete(schema.captures).where(inArray(schema.captures.id, [videoCueIds[1]!, videoCueIds[4]!, subtitleCueIds[1]!]));
+
     const video = await repository.findSubtitleContext(videoCueIds[2]!, 2);
     expect(video).toEqual({
       source: "video",
       current: { id: videoCueIds[2]!, position: 2, startMs: 4_000, endMs: 5_500, text: "video cue 2" },
       previous: [
-        { id: videoCueIds[1]!, position: 1, startMs: 2_000, endMs: 3_500, text: "video cue 1" },
         { id: videoCueIds[0]!, position: 0, startMs: 0, endMs: 1_500, text: "video cue 0" },
       ],
       next: [
         { id: videoCueIds[3]!, position: 3, startMs: 6_000, endMs: 7_500, text: "video cue 3" },
-        { id: videoCueIds[4]!, position: 4, startMs: 8_000, endMs: 9_500, text: "video cue 4" },
       ],
     });
 
@@ -84,13 +98,14 @@ integrationTest("reads nearby video and SRT cues for context stitching", async (
       current: { id: subtitleCueIds[0]!, position: 0, startMs: 0, endMs: 1_500, text: "subtitle cue 0" },
       previous: [],
       next: [
-        { id: subtitleCueIds[1]!, position: 1, startMs: 2_000, endMs: 3_500, text: "subtitle cue 1" },
         { id: subtitleCueIds[2]!, position: 2, startMs: 4_000, endMs: 5_500, text: "subtitle cue 2" },
+        { id: subtitleCueIds[3]!, position: 3, startMs: 6_000, endMs: 7_500, text: "subtitle cue 3" },
       ],
     });
 
     expect(await repository.findSubtitleContext(crypto.randomUUID())).toBeNull();
   } finally {
+    await db.delete(schema.captures).where(inArray(schema.captures.id, [...videoCueIds, ...subtitleCueIds]));
     await db.delete(schema.videoImports).where(eq(schema.videoImports.id, videoImportId));
     await db.delete(schema.subtitleImports).where(eq(schema.subtitleImports.id, subtitleImportId));
     await db.delete(schema.captureUploadBatches).where(eq(schema.captureUploadBatches.id, batchId));

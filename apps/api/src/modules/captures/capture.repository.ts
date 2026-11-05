@@ -681,6 +681,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
           .where(and(
             eq(videoCues.videoImportId, videoCue.videoImportId),
             lt(videoCues.position, videoCue.position),
+            sql`exists (select 1 from ${captures} where ${captures.id} = ${videoCues.id})`,
             sql`not exists (select 1 from ${captureMedia} where ${captureMedia.sourceCaptureId} = ${videoCues.id})`,
           ))
           .orderBy(desc(videoCues.position))
@@ -691,6 +692,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
           .where(and(
             eq(videoCues.videoImportId, videoCue.videoImportId),
             gt(videoCues.position, videoCue.position),
+            sql`exists (select 1 from ${captures} where ${captures.id} = ${videoCues.id})`,
             sql`not exists (select 1 from ${captureMedia} where ${captureMedia.sourceCaptureId} = ${videoCues.id})`,
           ))
           .orderBy(asc(videoCues.position))
@@ -730,13 +732,21 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       this.db
         .select(cueColumns)
         .from(subtitleCues)
-        .where(and(eq(subtitleCues.subtitleImportId, subtitleCue.subtitleImportId), lt(subtitleCues.position, subtitleCue.position)))
+        .where(and(
+          eq(subtitleCues.subtitleImportId, subtitleCue.subtitleImportId),
+          lt(subtitleCues.position, subtitleCue.position),
+          sql`exists (select 1 from ${captures} where ${captures.id} = ${subtitleCues.id})`,
+        ))
         .orderBy(desc(subtitleCues.position))
         .limit(cueLimit),
       this.db
         .select(cueColumns)
         .from(subtitleCues)
-        .where(and(eq(subtitleCues.subtitleImportId, subtitleCue.subtitleImportId), gt(subtitleCues.position, subtitleCue.position)))
+        .where(and(
+          eq(subtitleCues.subtitleImportId, subtitleCue.subtitleImportId),
+          gt(subtitleCues.position, subtitleCue.position),
+          sql`exists (select 1 from ${captures} where ${captures.id} = ${subtitleCues.id})`,
+        ))
         .orderBy(asc(subtitleCues.position))
         .limit(cueLimit),
     ]);
