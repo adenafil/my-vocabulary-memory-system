@@ -139,6 +139,11 @@ export function CaptureDetailsSheet(props: {
               <div className="min-w-0">
                 <p id="merged-frames-title" className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground"><Images weight="bold" /> Frames in this moment</p>
                 <p className="mt-1 text-sm text-muted-foreground">Choose a slide to inspect it. Split restores every source frame as its own capture.</p>
+                {capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && (
+                  <p className="mt-2 inline-flex items-center rounded-lg border border-ink/20 bg-muted/40 px-2 py-1 font-mono text-[10px] tracking-[0.08em] text-muted-foreground">
+                    {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}
+                  </p>
+                )}
               </div>
               {onSplitFrames && <AlertDialog>
                 <AlertDialogTrigger asChild>
@@ -177,9 +182,6 @@ export function CaptureDetailsSheet(props: {
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-[10px] font-bold uppercase tracking-[0.08em]">Frame {index + 1}</span>
                       {frame.isPrimary && <Badge variant="secondary" className="font-mono text-[9px] uppercase tracking-[0.08em]">Main</Badge>}
-                    </span>
-                    <span className="mt-1 block font-mono text-[10px] text-muted-foreground">
-                      {frame.subtitleStartMs !== null && frame.subtitleEndMs !== null ? formatSubtitleRange(frame.subtitleStartMs, frame.subtitleEndMs) : "No timestamp"}
                     </span>
                   </span>
                 </button>;

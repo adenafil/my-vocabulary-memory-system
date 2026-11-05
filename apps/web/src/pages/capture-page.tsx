@@ -184,6 +184,9 @@ export function CapturePage() {
   const activeFrameImageUrl = activeFrame ? activeFrame.imageUrl : (capture?.kind === "image" ? capture.imageUrl : null);
   const moment = useMemo(() => {
     if (!capture) return null;
+    // A merged capture is one continuous moment: play from the first frame's
+    // cue through the last frame's cue instead of restarting for each slide.
+    if (capture.kind === "image" && frames.length > 1) return resolveYouTubeMoment(capture);
     if (capture.kind === "image" && activeFrame) {
       return resolveYouTubeMoment({
         sourceUrl: activeFrame.sourceUrl ?? capture.sourceUrl,
@@ -192,7 +195,7 @@ export function CapturePage() {
       });
     }
     return resolveYouTubeMoment(capture);
-  }, [capture, activeFrame]);
+  }, [capture, activeFrame, frames.length]);
   useEffect(() => {
     preparedShare.current = null;
     setSharePhase("idle");

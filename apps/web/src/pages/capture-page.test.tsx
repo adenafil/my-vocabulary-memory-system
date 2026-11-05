@@ -930,6 +930,7 @@ describe("capture page merged frames", () => {
       frameCount: 3,
       subtitleStartMs: 0,
       subtitleEndMs: 5_000,
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
       contextText: "Merged context",
       frames: [
         { id: "frame-1", isPrimary: false, sourceCaptureId: "capture-1", imageUrl: "https://cdn.example/frame-1.webp", mimeType: "image/webp", width: 100, height: 50, subtitleStartMs: 0, subtitleEndMs: 1_000, contextText: "First context", sourceUrl: null },
@@ -948,12 +949,12 @@ describe("capture page merged frames", () => {
     expect(await screen.findByTestId("capture-frame-carousel")).toBeInTheDocument();
     expect(screen.getByText("2 / 3")).toBeInTheDocument();
     expect(screen.getByAltText("Frame 2 of 3 being curated")).toHaveAttribute("src", "https://cdn.example/frame-2.webp");
-    expect(screen.getByText(/Frame 2 · 00:00:02–00:00:03/)).toBeInTheDocument();
+    expect(screen.getByText(/3 frames · 00:00:00–00:00:05/)).toBeInTheDocument();
 
     fireEvent.keyDown(screen.getByRole("region", { name: "Capture media" }), { key: "ArrowRight" });
 
     expect(screen.getByText("3 / 3")).toBeInTheDocument();
-    expect(screen.getByText(/Frame 3 · 00:00:04–00:00:05/)).toBeInTheDocument();
+    expect(screen.getByText(/3 frames · 00:00:00–00:00:05/)).toBeInTheDocument();
     expect(screen.getByAltText("Frame 3 of 3 being curated")).toHaveAttribute("src", "https://cdn.example/frame-3.webp");
 
     fireEvent.keyDown(screen.getByRole("region", { name: "Capture media" }), { key: "ArrowLeft" });
@@ -974,8 +975,24 @@ describe("capture page merged frames", () => {
     const dialog = await openCaptureDetails(user);
     const splitTrigger = within(dialog).getByRole("button", { name: /Split frames/ });
     expect(within(dialog).getByText("Frame 1")).toBeInTheDocument();
+    expect(within(dialog).getByText("00:00:00–00:00:05")).toBeInTheDocument();
+    expect(within(dialog).queryByText("00:00:00–00:00:01")).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("00:00:02–00:00:03")).not.toBeInTheDocument();
     await user.click(splitTrigger);
     expect(await screen.findByText(/This capture returns to its pre-merge Context/)).toBeInTheDocument();
+  });
+
+  test("plays merged frames as one continuous YouTube moment", async () => {
+    setupMocks();
+    mockMergedCapture();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-merged");
+
+    await screen.findByRole("radiogroup", { name: "Media view" });
+    await user.click(screen.getByRole("radio", { name: "Video" }));
+
+    expect(screen.getByRole("button", { name: "Play this moment from 00:00:00–00:00:05" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Play this moment from 00:00:01–00:00:03" })).not.toBeInTheDocument();
   });
 
   test("previews a selected adjacent frame and blocks merging while Context has unsaved edits", async () => {

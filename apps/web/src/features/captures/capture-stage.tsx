@@ -265,9 +265,9 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
                       </span>
                     </button>
                     {hasMultipleFrames && <div className="flex w-full max-w-2xl flex-col items-center gap-2">
-                      {activeFrame && activeFrame.subtitleStartMs !== null && activeFrame.subtitleEndMs !== null && (
-                        <p className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-2 py-1 font-mono text-[10px] tracking-[0.08em] text-white/75">
-                          <Subtitles weight="bold" /> Frame {safeFrameIndex + 1} · {formatSubtitleRange(activeFrame.subtitleStartMs, activeFrame.subtitleEndMs)}
+                      {capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && (
+                        <p className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-2 py-1 text-center font-mono text-[10px] tracking-[0.08em] text-white/75">
+                          <Subtitles weight="bold" /> {imageFrames.length} frames · {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}
                         </p>
                       )}
                       <div data-testid="capture-frame-carousel" role="group" aria-label="Frames in this capture" className="flex w-full min-w-0 items-center justify-center gap-2">
