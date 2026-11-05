@@ -1,6 +1,7 @@
-import { FloppyDisk, MagicWand } from "@phosphor-icons/react";
+import { ArrowsOutLineVertical, FloppyDisk, Images, MagicWand } from "@phosphor-icons/react";
 import type { UseFormReturn } from "react-hook-form";
 import { Alert } from "@/components/ui/alert";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HelpLabel } from "@/components/ui/field-help";
@@ -8,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
+import { cn, formatSubtitleRange } from "@/lib/utils";
 import type { Capture } from "@/types/api";
 import type { SubtitleContextCue } from "./capture-api";
 import type { CaptureDetailsValues } from "./capture-details-schema";
@@ -58,9 +59,14 @@ export function CaptureDetailsSheet(props: {
   onSave: (event: React.FormEvent<HTMLFormElement>) => void;
   onExtractFromScreenshot: () => void;
   onAddSubtitleCue: (direction: StitchDirection, cue: SubtitleContextCue) => void;
+  activeFrameId?: string | null;
+  onSelectFrame?: (frameId: string) => void;
+  onSplitFrames?: () => void;
+  splitPending?: boolean;
   returnFocus?: React.RefObject<HTMLElement | null>;
 }) {
-  const { capture, form, open, onOpenChange, contextDraft, pending, errorMessage, onSave, onExtractFromScreenshot, onAddSubtitleCue, returnFocus } = props;
+  const { capture, form, open, onOpenChange, contextDraft, pending, errorMessage, onSave, onExtractFromScreenshot, onAddSubtitleCue, activeFrameId, onSelectFrame, onSplitFrames, splitPending = false, returnFocus } = props;
+  const frames = capture.kind === "image" ? capture.frames ?? [] : [];
   return <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetContent closeLabel="Close details" onCloseAutoFocus={event => { event.preventDefault(); returnFocus?.current?.focus(); }}>
       <SheetHeader>
@@ -118,13 +124,68 @@ export function CaptureDetailsSheet(props: {
             )}
             {capture.kind === "image" && capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && (
               <SubtitleContextHelp
-                captureId={capture.id}
+                capture={capture}
                 contextDraft={contextDraft}
                 autoCaption={capture.contextSource === "subtitle_auto"}
+                mergeDisabled={form.formState.isDirty}
+                mergeDisabledReason="Save your unsaved context changes before merging frames."
                 onAddCue={onAddSubtitleCue}
               />
             )}
           </div>
+
+          {frames.length > 1 && <section className="space-y-3 rounded-xl border-2 border-ink bg-sticker-cyan/10 p-3" aria-labelledby="merged-frames-title">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p id="merged-frames-title" className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground"><Images weight="bold" /> Frames in this moment</p>
+                <p className="mt-1 text-sm text-muted-foreground">Choose a slide to inspect it. Split restores every source frame as its own capture.</p>
+              </div>
+              {onSplitFrames && <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button type="button" variant="secondary" size="sm" disabled={splitPending}><ArrowsOutLineVertical weight="bold" /> Split frames</Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Split these frames back into separate captures?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This capture returns to its pre-merge Context, timestamps, notes, and status. All {frames.length} frames become individual captures again with their pre-merge status, and linked terms return to the frame they came from. Edits made after the merge to this capture's Context, translation, and note will be lost.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction disabled={splitPending} onClick={onSplitFrames}>{splitPending ? "Splitting…" : "Split frames"}</AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>}
+            </div>
+            <div className="grid gap-2">
+              {frames.map((frame, index) => {
+                const selected = activeFrameId ? activeFrameId === frame.id : index === 0;
+                return <button
+                  key={frame.id}
+                  type="button"
+                  onClick={() => onSelectFrame?.(frame.id)}
+                  aria-pressed={selected}
+                  className={cn("flex w-full min-w-0 items-center gap-3 rounded-xl border-2 p-2 text-left transition-colors", selected ? "border-ink bg-card" : "border-ink/15 bg-muted/25 hover:border-ink/50")}
+                >
+                  <span className="h-12 w-20 shrink-0 overflow-hidden rounded-lg border border-ink/30 bg-muted">
+                    {frame.imageUrl
+                      ? <img src={frame.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+                      : <span className="grid h-full place-items-center text-muted-foreground"><Images size={18} /></span>}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-[10px] font-bold uppercase tracking-[0.08em]">Frame {index + 1}</span>
+                      {frame.isPrimary && <Badge variant="secondary" className="font-mono text-[9px] uppercase tracking-[0.08em]">Main</Badge>}
+                    </span>
+                    <span className="mt-1 block font-mono text-[10px] text-muted-foreground">
+                      {frame.subtitleStartMs !== null && frame.subtitleEndMs !== null ? formatSubtitleRange(frame.subtitleStartMs, frame.subtitleEndMs) : "No timestamp"}
+                    </span>
+                  </span>
+                </button>;
+              })}
+            </div>
+          </section>}
 
           <div className="space-y-2"><HelpLabel htmlFor="translation" label="translation" help="Your own translation of the context above. Keep it in your own words; nothing is filled in automatically.">Translation</HelpLabel><MarkdownTextarea id="translation" placeholder="Your translation, in your own words" previewValue={form.watch("translation")} {...form.register("translation")} /></div>
 

@@ -1,6 +1,6 @@
 import { desc, sql } from "drizzle-orm";
 import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
-import { captures } from "./captures";
+import { captureMedia, captures } from "./captures";
 import { recognitionEnum } from "./enums";
 import { terms } from "./terms";
 
@@ -11,6 +11,11 @@ export const encounters = pgTable(
     captureId: uuid("capture_id")
       .notNull()
       .references(() => captures.id, { onDelete: "cascade" }),
+    /**
+     * Set while an encounter belongs to a merged Capture but originated from
+     * one of its source frames. Split uses it to put the encounter back.
+     */
+    captureMediaId: uuid("capture_media_id").references(() => captureMedia.id, { onDelete: "set null" }),
     termId: uuid("term_id")
       .notNull()
       .references(() => terms.id, { onDelete: "restrict" }),
@@ -23,6 +28,7 @@ export const encounters = pgTable(
   },
   (table) => [
     index("encounters_capture_id_idx").on(table.captureId),
+    index("encounters_capture_media_id_idx").on(table.captureMediaId),
     index("encounters_term_id_idx").on(table.termId),
     index("encounters_term_created_at_idx").on(table.termId, table.createdAt),
     index("encounters_term_rated_created_at_idx")

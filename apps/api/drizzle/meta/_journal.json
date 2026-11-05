@@ -211,6 +211,13 @@
       "when": 1793632544652,
       "tag": "0029_sparkling_hannibal_king",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1793887416665,
+      "tag": "0030_absurd_robin_chapel",
+      "breakpoints": true
     }
   ]
 }

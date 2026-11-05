@@ -6,7 +6,7 @@ import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
 import type { CaptureService } from "./capture.service";
 import type { OcrService } from "./ocr.service";
-import { bulkDeleteCapturesSchema, captureCountsQuerySchema, captureIdSchema, captureListQuerySchema, captureUploadMetadataSchema, createTextBatchSchema, createTextCaptureSchema, exploreQuerySchema, extractCaptureTextSchema, setCaptureSessionSchema, updateCaptureSchema } from "./capture.schemas";
+import { bulkDeleteCapturesSchema, captureCountsQuerySchema, captureFrameParamsSchema, captureIdSchema, captureListQuerySchema, captureUploadMetadataSchema, createTextBatchSchema, createTextCaptureSchema, exploreQuerySchema, extractCaptureTextSchema, mergeCaptureFramesSchema, setCaptureSessionSchema, updateCaptureSchema } from "./capture.schemas";
 
 export function createCaptureRoutes(captureService: CaptureService, ocrService?: OcrService) {
   const routes = new Hono<{ Variables: AppVariables }>();
@@ -138,6 +138,62 @@ export function createCaptureRoutes(captureService: CaptureService, ocrService?:
         },
       });
     },
+  );
+
+  routes.get(
+    "/:captureId/frames/:frameId/image",
+    requireSession,
+    zValidator("param", captureFrameParamsSchema, (result, context) => {
+      if (!result.success) {
+        return validationErrorResponse(
+          result,
+          context as unknown as Context<{ Variables: AppVariables }>,
+        );
+      }
+    }),
+    async (context) => {
+      const { captureId, frameId } = context.req.valid("param");
+      const image = await captureService.getFrameImage(captureId, frameId);
+      return new Response(Uint8Array.from(image.bytes).buffer, {
+        status: 200,
+        headers: {
+          "content-type": image.contentType,
+          "content-length": String(image.bytes.byteLength),
+          "content-disposition": `inline; filename="${image.filename}"`,
+          "cache-control": "private, max-age=60",
+        },
+      });
+    },
+  );
+
+  routes.post(
+    "/:captureId/merge",
+    requireSession,
+    zValidator("param", captureIdSchema, (result, context) => {
+      if (!result.success) {
+        return validationErrorResponse(result, context as unknown as Context<{ Variables: AppVariables }>);
+      }
+    }),
+    zValidator("json", mergeCaptureFramesSchema, (result, context) => {
+      if (!result.success) {
+        return validationErrorResponse(result, context as unknown as Context<{ Variables: AppVariables }>);
+      }
+    }),
+    async (context) => context.json(await captureService.mergeFrames(
+      context.req.valid("param").captureId,
+      context.req.valid("json").sourceCaptureIds,
+    )),
+  );
+
+  routes.post(
+    "/:captureId/split",
+    requireSession,
+    zValidator("param", captureIdSchema, (result, context) => {
+      if (!result.success) {
+        return validationErrorResponse(result, context as unknown as Context<{ Variables: AppVariables }>);
+      }
+    }),
+    async (context) => context.json(await captureService.splitFrames(context.req.valid("param").captureId)),
   );
 
   routes.get(

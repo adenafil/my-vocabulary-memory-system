@@ -157,8 +157,11 @@ The API currently exposes health, authentication, and capture endpoints:
 - `POST /api/v1/captures/text/batch` with a `batchId` and ordered `chunks` of split text
 - `GET /api/v1/captures` with optional `status`, `limit`, opaque `cursor`, and `query` (word search over context and text-capture passages)
 - `GET /api/v1/captures/counts` with optional `captureSessionId` and `query` so tab totals follow the active search
-- `GET /api/v1/captures/:captureId`
-- `GET /api/v1/captures/:captureId/subtitle-context` with up to three nearest previous and next cues from the same subtitle import, for context stitching
+- `GET /api/v1/captures/:captureId` including its `frames` carousel and `frameCount`
+- `GET /api/v1/captures/:captureId/frames/:frameId/image` serves one slide of a merged capture
+- `GET /api/v1/captures/:captureId/subtitle-context` with up to three nearest previous and next cues from the same subtitle import, for context stitching; cues already folded into another Capture are omitted
+- `POST /api/v1/captures/:captureId/merge` with `{ "sourceCaptureIds": [...] }` folds adjacent video Frames into one Capture
+- `POST /api/v1/captures/:captureId/split` restores a merged Capture's source Frames
 - `PATCH /api/v1/captures/:captureId`
 - `DELETE /api/v1/captures/:captureId`
 - `POST /api/v1/captures/bulk-delete`

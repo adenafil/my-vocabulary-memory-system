@@ -1,6 +1,22 @@
 import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { captures, captureSessions, captureUploadBatches, encounters, mediaDeletionJobs, subtitleCues, videoCues, captureKindValues, captureStatusValues, contextSourceValues, ocrStatusValues } from "../../db/schema";
+import {
+  captures,
+  captureMedia,
+  captureMergeSnapshots,
+  captureSessions,
+  captureUploadBatches,
+  encounters,
+  mediaDeletionJobs,
+  subtitleCues,
+  videoCues,
+  captureKindValues,
+  captureStatusValues,
+  contextSourceValues,
+  ocrStatusValues,
+  type CaptureMergeSnapshot,
+  type CaptureMergeSnapshotData,
+} from "../../db/schema";
 import { escapeLikePattern } from "../../lib/sql";
 import { captureSearchTokens } from "./capture-search";
 
@@ -121,6 +137,50 @@ export type CaptureWithCuration = Omit<CaptureRecord, "contentHash"> & {
     sourceUrl: string | null;
     encounteredAt: Date | null;
   };
+  /** Number of frames currently folded into this capture. 0 means no merge. */
+  frameCount?: number;
+};
+
+export type CaptureFrameRecord = {
+  id: string;
+  /** True for the frame whose image and Capture row are the merged target. */
+  isPrimary: boolean;
+  /** Original Capture id; equal to the target id for the primary frame. */
+  sourceCaptureId: string;
+  objectKey: string;
+  originalFilename: string | null;
+  mimeType: string;
+  byteSize: number;
+  width: number | null;
+  height: number | null;
+  mediaVersion: number;
+  subtitleStartMs: number | null;
+  subtitleEndMs: number | null;
+  contextText: string | null;
+  sourceUrl: string | null;
+};
+
+export type VideoCueFrame = SubtitleContextCue & {
+  videoImportId: string;
+};
+
+export type MergeFramesInput = {
+  targetId: string;
+  sourceIds: string[];
+  contextText: string;
+  contextSource: ContextSource;
+  subtitleStartMs: number;
+  subtitleEndMs: number;
+  translation: string | null;
+  personalNote: string | null;
+  sourceUrl: string | null;
+  status: CaptureStatus;
+};
+
+export type MergedFrames = {
+  targetId: string;
+  frameCount: number;
+  movedEncounterCount: number;
 };
 
 export type SubtitleContextCue = {
@@ -209,6 +269,11 @@ export interface CaptureRepository {
   countByStatus(input?: { captureSessionId?: string | null; query?: string }): Promise<Record<CaptureStatus, number>>;
   findById(id: string): Promise<CaptureWithCuration | null>;
   findSubtitleContext(captureId: string, limit?: number): Promise<SubtitleContext | null>;
+  findVideoCue(captureId: string): Promise<VideoCueFrame | null>;
+  listFrames(captureId: string): Promise<CaptureFrameRecord[]>;
+  findFrame(captureId: string, frameId: string): Promise<CaptureFrameRecord | null>;
+  mergeFrames(input: MergeFramesInput): Promise<MergedFrames | null>;
+  splitFrames(captureId: string): Promise<{ restoredFrameCount: number } | null>;
   update(id: string, input: UpdateCapture): Promise<CaptureWithCuration | null>;
   setSession(ids: string[], captureSessionId: string | null, preserveCurrent: boolean): Promise<number>;
   listMediaBatch(input: { maxMediaVersion: number; limit: number; afterId?: string }): Promise<MediaBatchRow[]>;
@@ -282,6 +347,7 @@ const captureSelection = {
   uploadedAt: captures.uploadedAt,
   curatedAt: captures.curatedAt,
   updatedAt: captures.updatedAt,
+  frameCount: sql<number>`(select count(*)::int from ${captureMedia} where ${captureMedia.captureId} = ${captures.id})`,
 };
 
 export class DrizzleCaptureRepository implements CaptureRepository {
@@ -612,13 +678,21 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         this.db
           .select(cueColumns)
           .from(videoCues)
-          .where(and(eq(videoCues.videoImportId, videoCue.videoImportId), lt(videoCues.position, videoCue.position)))
+          .where(and(
+            eq(videoCues.videoImportId, videoCue.videoImportId),
+            lt(videoCues.position, videoCue.position),
+            sql`not exists (select 1 from ${captureMedia} where ${captureMedia.sourceCaptureId} = ${videoCues.id})`,
+          ))
           .orderBy(desc(videoCues.position))
           .limit(cueLimit),
         this.db
           .select(cueColumns)
           .from(videoCues)
-          .where(and(eq(videoCues.videoImportId, videoCue.videoImportId), gt(videoCues.position, videoCue.position)))
+          .where(and(
+            eq(videoCues.videoImportId, videoCue.videoImportId),
+            gt(videoCues.position, videoCue.position),
+            sql`not exists (select 1 from ${captureMedia} where ${captureMedia.sourceCaptureId} = ${videoCues.id})`,
+          ))
           .orderBy(asc(videoCues.position))
           .limit(cueLimit),
       ]);
@@ -672,6 +746,240 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       previous,
       next,
     };
+  }
+
+  async findVideoCue(captureId: string): Promise<VideoCueFrame | null> {
+    const [cue] = await this.db
+      .select({
+        id: videoCues.id,
+        videoImportId: videoCues.videoImportId,
+        position: videoCues.position,
+        startMs: videoCues.startMs,
+        endMs: videoCues.endMs,
+        text: videoCues.text,
+      })
+      .from(videoCues)
+      .where(eq(videoCues.id, captureId))
+      .limit(1);
+    return cue ?? null;
+  }
+
+  async listFrames(captureId: string): Promise<CaptureFrameRecord[]> {
+    return this.db
+      .select({
+        id: captureMedia.id,
+        isPrimary: captureMedia.isPrimary,
+        sourceCaptureId: captureMedia.sourceCaptureId,
+        objectKey: captureMedia.objectKey,
+        originalFilename: captureMedia.originalFilename,
+        mimeType: captureMedia.mimeType,
+        byteSize: captureMedia.byteSize,
+        width: captureMedia.width,
+        height: captureMedia.height,
+        mediaVersion: captureMedia.mediaVersion,
+        subtitleStartMs: captureMedia.subtitleStartMs,
+        subtitleEndMs: captureMedia.subtitleEndMs,
+        contextText: captureMedia.contextText,
+        sourceUrl: captureMedia.sourceUrl,
+      })
+      .from(captureMedia)
+      .where(eq(captureMedia.captureId, captureId))
+      .orderBy(sql`${captureMedia.subtitleStartMs} asc nulls last`, asc(captureMedia.id));
+  }
+
+  async findFrame(captureId: string, frameId: string): Promise<CaptureFrameRecord | null> {
+    const [frame] = await this.db
+      .select({
+        id: captureMedia.id,
+        isPrimary: captureMedia.isPrimary,
+        sourceCaptureId: captureMedia.sourceCaptureId,
+        objectKey: captureMedia.objectKey,
+        originalFilename: captureMedia.originalFilename,
+        mimeType: captureMedia.mimeType,
+        byteSize: captureMedia.byteSize,
+        width: captureMedia.width,
+        height: captureMedia.height,
+        mediaVersion: captureMedia.mediaVersion,
+        subtitleStartMs: captureMedia.subtitleStartMs,
+        subtitleEndMs: captureMedia.subtitleEndMs,
+        contextText: captureMedia.contextText,
+        sourceUrl: captureMedia.sourceUrl,
+      })
+      .from(captureMedia)
+      .where(and(eq(captureMedia.captureId, captureId), eq(captureMedia.id, frameId)))
+      .limit(1);
+    return frame ?? null;
+  }
+
+  async mergeFrames(input: MergeFramesInput): Promise<MergedFrames | null> {
+    return this.db.transaction(async (tx) => {
+      const ids = [input.targetId, ...input.sourceIds];
+      const rows = await tx
+        .select()
+        .from(captures)
+        .where(inArray(captures.id, ids))
+        .for("update");
+      if (rows.length !== ids.length) return null;
+      const target = rows.find((row) => row.id === input.targetId);
+      if (!target || target.kind !== "image" || !target.objectKey || !target.mimeType || target.byteSize === null) return null;
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      const sources = input.sourceIds.map((id) => byId.get(id));
+      if (sources.some((source) => !source || source.kind !== "image" || !source.objectKey || !source.mimeType || source.byteSize === null)) return null;
+
+      // One merge per target keeps the reverse operation unambiguous. Split
+      // first before folding another frame into an existing carousel.
+      const [existingTargetFrame] = await tx
+        .select({ id: captureMedia.id })
+        .from(captureMedia)
+        .where(eq(captureMedia.captureId, input.targetId))
+        .limit(1);
+      if (existingTargetFrame) return null;
+      const existingSourceFrames = await tx
+        .select({ id: captureMedia.id })
+        .from(captureMedia)
+        .where(inArray(captureMedia.sourceCaptureId, input.sourceIds))
+        .limit(1);
+      if (existingSourceFrames.length > 0) return null;
+
+      const primaryFrameId = crypto.randomUUID();
+      await tx.insert(captureMedia).values({
+        id: primaryFrameId,
+        captureId: target.id,
+        sourceCaptureId: target.id,
+        isPrimary: true,
+        objectKey: target.objectKey,
+        originalFilename: target.originalFilename,
+        mimeType: target.mimeType,
+        byteSize: target.byteSize,
+        width: target.width,
+        height: target.height,
+        mediaVersion: target.mediaVersion,
+        subtitleStartMs: target.subtitleStartMs,
+        subtitleEndMs: target.subtitleEndMs,
+        contextText: target.contextText,
+        sourceUrl: target.sourceUrl,
+      });
+
+      const frameRows = sources.map((source) => ({
+        id: crypto.randomUUID(),
+        captureId: target.id,
+        sourceCaptureId: source!.id,
+        isPrimary: false,
+        objectKey: source!.objectKey!,
+        originalFilename: source!.originalFilename,
+        mimeType: source!.mimeType!,
+        byteSize: source!.byteSize!,
+        width: source!.width,
+        height: source!.height,
+        mediaVersion: source!.mediaVersion,
+        subtitleStartMs: source!.subtitleStartMs,
+        subtitleEndMs: source!.subtitleEndMs,
+        contextText: source!.contextText,
+        sourceUrl: source!.sourceUrl,
+      }));
+      await tx.insert(captureMedia).values(frameRows);
+
+      const movedEncounterRows = await tx
+        .update(encounters)
+        .set({
+          captureId: target.id,
+          captureMediaId: sql`case ${encounters.captureId} ${sql.join(
+            sources.map((source, index) => sql`when ${source!.id} then ${frameRows[index]!.id}::uuid`),
+            sql` `,
+          )} end`,
+        })
+        .where(inArray(encounters.captureId, input.sourceIds))
+        .returning({ id: encounters.id });
+
+      const snapshot: CaptureMergeSnapshotData = {
+        target: toCaptureMergeSnapshot(target),
+        sources: sources.map((source) => toCaptureMergeSnapshot(source!)),
+      };
+      await tx.insert(captureMergeSnapshots).values({
+        id: crypto.randomUUID(),
+        captureId: target.id,
+        data: snapshot,
+      });
+
+      await tx
+        .update(captures)
+        .set({
+          status: input.status,
+          subtitleStartMs: input.subtitleStartMs,
+          subtitleEndMs: input.subtitleEndMs,
+          contextText: input.contextText,
+          contextSource: input.contextSource,
+          translation: input.translation,
+          personalNote: input.personalNote,
+          sourceUrl: input.sourceUrl,
+          updatedAt: new Date(),
+        })
+        .where(eq(captures.id, target.id));
+
+      await tx.delete(captures).where(inArray(captures.id, input.sourceIds));
+      return {
+        targetId: target.id,
+        frameCount: frameRows.length + 1,
+        movedEncounterCount: movedEncounterRows.length,
+      };
+    });
+  }
+
+  async splitFrames(captureId: string): Promise<{ restoredFrameCount: number } | null> {
+    return this.db.transaction(async (tx) => {
+      const [target] = await tx
+        .select({ id: captures.id })
+        .from(captures)
+        .where(eq(captures.id, captureId))
+        .for("update")
+        .limit(1);
+      if (!target) return null;
+      const [snapshotRow] = await tx
+        .select({ data: captureMergeSnapshots.data })
+        .from(captureMergeSnapshots)
+        .where(eq(captureMergeSnapshots.captureId, captureId))
+        .for("update")
+        .limit(1);
+      if (!snapshotRow) return null;
+      const frames = await tx
+        .select()
+        .from(captureMedia)
+        .where(eq(captureMedia.captureId, captureId))
+        .for("update");
+      if (frames.length === 0) return null;
+
+      // Captures must exist before encounters can point at them again.
+      const sourceSnapshots = snapshotRow.data.sources;
+      if (sourceSnapshots.length > 0) {
+        await tx.insert(captures).values(sourceSnapshots.map(fromCaptureMergeSnapshot));
+      }
+      for (const frame of frames) {
+        await tx
+          .update(encounters)
+          .set({ captureId: frame.sourceCaptureId, captureMediaId: null })
+          .where(eq(encounters.captureMediaId, frame.id));
+      }
+
+      const original = snapshotRow.data.target;
+      await tx
+        .update(captures)
+        .set({
+          status: original.status,
+          subtitleStartMs: original.subtitleStartMs,
+          subtitleEndMs: original.subtitleEndMs,
+          contextText: original.contextText,
+          contextSource: original.contextSource,
+          translation: original.translation,
+          personalNote: original.personalNote,
+          sourceUrl: original.sourceUrl,
+          updatedAt: new Date(),
+        })
+        .where(eq(captures.id, captureId));
+
+      await tx.delete(captureMedia).where(eq(captureMedia.captureId, captureId));
+      await tx.delete(captureMergeSnapshots).where(eq(captureMergeSnapshots.captureId, captureId));
+      return { restoredFrameCount: frames.length };
+    });
   }
 
   async countByStatus(input?: { captureSessionId?: string | null; query?: string }): Promise<Record<CaptureStatus, number>> {
@@ -779,6 +1087,19 @@ export class DrizzleCaptureRepository implements CaptureRepository {
           mediaVersion: captures.mediaVersion,
         });
       if (!updated || !updated.objectKey || updated.byteSize === null) return null;
+      // A merged capture's primary frame mirrors the display image. Keep the
+      // carousel row on the optimized object so a later split never restores
+      // an object key that the cleanup job has already deleted.
+      await tx
+        .update(captureMedia)
+        .set({
+          objectKey: updated.objectKey,
+          byteSize: updated.byteSize,
+          width: updated.width,
+          height: updated.height,
+          mediaVersion: updated.mediaVersion,
+        })
+        .where(and(eq(captureMedia.captureId, id), eq(captureMedia.isPrimary, true)));
       const oldKeys = [current.objectKey].filter(
         (key): key is string => Boolean(key) && key !== updated.objectKey,
       );
@@ -866,7 +1187,9 @@ export class DrizzleCaptureRepository implements CaptureRepository {
     if (ids.length === 0) return [];
     return this.db.transaction(async (tx) => {
       const rows = await tx.select({ objectKey: captures.objectKey }).from(captures).where(inArray(captures.id, ids));
-      const jobs = rows.flatMap((row) => [row.objectKey].filter((key): key is string => Boolean(key)).map((objectKey) => ({ id: crypto.randomUUID(), objectKey })));
+      const frameRows = await tx.select({ objectKey: captureMedia.objectKey }).from(captureMedia).where(inArray(captureMedia.captureId, ids));
+      const objectKeys = [...new Set([...rows, ...frameRows].flatMap((row) => row.objectKey ? [row.objectKey] : []))];
+      const jobs = objectKeys.map((objectKey) => ({ id: crypto.randomUUID(), objectKey }));
       if (jobs.length > 0) await tx.insert(mediaDeletionJobs).values(jobs);
       await tx.delete(captures).where(inArray(captures.id, ids));
       return jobs.map(({ id: jobId, objectKey }) => ({ jobId, objectKey }));
@@ -886,6 +1209,88 @@ export class DrizzleCaptureRepository implements CaptureRepository {
   async failDeletionJob(id: string, message: string): Promise<void> {
     await this.db.update(mediaDeletionJobs).set({ attempts: sql`${mediaDeletionJobs.attempts} + 1`, lastError: message.slice(0, 2_000) }).where(eq(mediaDeletionJobs.id, id));
   }
+}
+
+function toCaptureMergeSnapshot(
+  capture: typeof captures.$inferSelect,
+): CaptureMergeSnapshot {
+  return {
+    id: capture.id,
+    captureSessionId: capture.captureSessionId,
+    uploadBatchId: capture.uploadBatchId,
+    batchPosition: capture.batchPosition,
+    status: capture.status,
+    kind: capture.kind,
+    textContent: capture.textContent,
+    subtitleStartMs: capture.subtitleStartMs,
+    subtitleEndMs: capture.subtitleEndMs,
+    objectKey: capture.objectKey,
+    originalFilename: capture.originalFilename,
+    mimeType: capture.mimeType,
+    byteSize: capture.byteSize,
+    width: capture.width,
+    height: capture.height,
+    mediaVersion: capture.mediaVersion,
+    contentHash: capture.contentHash,
+    contextText: capture.contextText,
+    contextSource: capture.contextSource,
+    ocrStatus: capture.ocrStatus,
+    ocrText: capture.ocrText,
+    ocrConfidence: capture.ocrConfidence,
+    ocrWeakWords: capture.ocrWeakWords,
+    ocrAttemptedAt: capture.ocrAttemptedAt?.toISOString() ?? null,
+    translation: capture.translation,
+    personalNote: capture.personalNote,
+    sourceType: capture.sourceType,
+    sourceTitle: capture.sourceTitle,
+    sourceDetail: capture.sourceDetail,
+    sourceUrl: capture.sourceUrl,
+    encounteredAt: capture.encounteredAt?.toISOString() ?? null,
+    uploadedAt: capture.uploadedAt.toISOString(),
+    curatedAt: capture.curatedAt?.toISOString() ?? null,
+    updatedAt: capture.updatedAt.toISOString(),
+  };
+}
+
+function fromCaptureMergeSnapshot(
+  snapshot: CaptureMergeSnapshot,
+): typeof captures.$inferInsert {
+  return {
+    id: snapshot.id,
+    captureSessionId: snapshot.captureSessionId,
+    uploadBatchId: snapshot.uploadBatchId,
+    batchPosition: snapshot.batchPosition,
+    status: snapshot.status,
+    kind: snapshot.kind,
+    textContent: snapshot.textContent,
+    subtitleStartMs: snapshot.subtitleStartMs,
+    subtitleEndMs: snapshot.subtitleEndMs,
+    objectKey: snapshot.objectKey,
+    originalFilename: snapshot.originalFilename,
+    mimeType: snapshot.mimeType,
+    byteSize: snapshot.byteSize,
+    width: snapshot.width,
+    height: snapshot.height,
+    mediaVersion: snapshot.mediaVersion,
+    contentHash: snapshot.contentHash,
+    contextText: snapshot.contextText,
+    contextSource: snapshot.contextSource,
+    ocrStatus: snapshot.ocrStatus,
+    ocrText: snapshot.ocrText,
+    ocrConfidence: snapshot.ocrConfidence,
+    ocrWeakWords: snapshot.ocrWeakWords,
+    ocrAttemptedAt: snapshot.ocrAttemptedAt ? new Date(snapshot.ocrAttemptedAt) : null,
+    translation: snapshot.translation,
+    personalNote: snapshot.personalNote,
+    sourceType: snapshot.sourceType,
+    sourceTitle: snapshot.sourceTitle,
+    sourceDetail: snapshot.sourceDetail,
+    sourceUrl: snapshot.sourceUrl,
+    encounteredAt: snapshot.encounteredAt ? new Date(snapshot.encounteredAt) : null,
+    uploadedAt: new Date(snapshot.uploadedAt),
+    curatedAt: snapshot.curatedAt ? new Date(snapshot.curatedAt) : null,
+    updatedAt: new Date(snapshot.updatedAt),
+  };
 }
 
 /**

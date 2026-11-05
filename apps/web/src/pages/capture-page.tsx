@@ -12,7 +12,7 @@ import { HelpLabel } from "@/components/ui/field-help";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
-import { deleteCapture, getCapture, listCaptures, listSessionCaptures, setCaptureSession, uniqueCaptures, updateCapture, type SubtitleContextCue } from "@/features/captures/capture-api";
+import { deleteCapture, getCapture, listCaptures, listSessionCaptures, setCaptureSession, splitCaptureFrames, uniqueCaptures, updateCapture, type SubtitleContextCue } from "@/features/captures/capture-api";
 import { buildAiAnalysisPrompt, copyTextToClipboard } from "@/features/captures/ai-prompt";
 import { CaptureDetailsSheet, CaptureDetailsSummary, hasCaptureDetails } from "@/features/captures/capture-details-sheet";
 import { captureDetailsSchema, type CaptureDetailsValues } from "@/features/captures/capture-details-schema";
@@ -49,6 +49,8 @@ export function CapturePage() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const openDetails = () => setDetailsOpen(true);
   useEffect(() => { setDetailsOpen(false); }, [captureId]);
+  const [activeFrameId, setActiveFrameId] = useState<string | null>(null);
+  useEffect(() => { setActiveFrameId(null); }, [captureId]);
   const [viewerOpen, setViewerOpen] = useState(false);
   const viewerTrigger = useRef<HTMLElement | null>(null);
   const detailsTrigger = useRef<HTMLButtonElement | null>(null);
@@ -60,7 +62,7 @@ export function CapturePage() {
   const copyTimer = useRef<number | null>(null);
   useEffect(() => () => { if (copyTimer.current !== null) window.clearTimeout(copyTimer.current); }, []);
   const [sharePhase, setSharePhase] = useState<"idle" | "preparing" | "ready">("idle");
-  const preparedShare = useRef<{ captureId: string; file: File } | null>(null);
+  const preparedShare = useRef<{ captureId: string; frameId: string | null; file: File } | null>(null);
   const [textSharePending, setTextSharePending] = useState(false);
   useEffect(() => { preparedShare.current = null; setSharePhase("idle"); setTextSharePending(false); }, [captureId]);
   const from = params.get("from");
@@ -170,7 +172,31 @@ export function CapturePage() {
     () => captureDetail ? preferCaptureImageUrl(captureDetail, navItem, navItem?.imageUrl ? listImageSeenAt.get(navItem.imageUrl) ?? 0 : 0) : navItem,
     [captureDetail, listImageSeenAt, navItem],
   );
-  const moment = useMemo(() => capture ? resolveYouTubeMoment(capture) : null, [capture]);
+  const frames = useMemo(() => capture?.kind === "image" ? capture.frames ?? [] : [], [capture]);
+  const activeFrameIndex = useMemo(() => {
+    if (frames.length === 0) return 0;
+    const selected = activeFrameId ? frames.findIndex(frame => frame.id === activeFrameId) : -1;
+    if (selected >= 0) return selected;
+    const primary = frames.findIndex(frame => frame.isPrimary);
+    return primary >= 0 ? primary : 0;
+  }, [activeFrameId, frames]);
+  const activeFrame = frames[activeFrameIndex] ?? null;
+  const activeFrameImageUrl = activeFrame ? activeFrame.imageUrl : (capture?.kind === "image" ? capture.imageUrl : null);
+  const moment = useMemo(() => {
+    if (!capture) return null;
+    if (capture.kind === "image" && activeFrame) {
+      return resolveYouTubeMoment({
+        sourceUrl: activeFrame.sourceUrl ?? capture.sourceUrl,
+        subtitleStartMs: activeFrame.subtitleStartMs,
+        subtitleEndMs: activeFrame.subtitleEndMs,
+      });
+    }
+    return resolveYouTubeMoment(capture);
+  }, [capture, activeFrame]);
+  useEffect(() => {
+    preparedShare.current = null;
+    setSharePhase("idle");
+  }, [activeFrameId]);
   const form = useForm<CaptureDetailsValues>({ resolver: zodResolver(captureDetailsSchema), defaultValues: { textContent: "", contextText: "", translation: "", personalNote: "", sourceType: "", sourceTitle: "", sourceDetail: "", sourceUrl: "", encounteredAt: "" } });
   const contextDraft = form.watch("contextText");
   const hydratedCaptureId = useRef<string | null>(null);
@@ -233,6 +259,26 @@ export function CapturePage() {
       await queryClient.invalidateQueries({ queryKey: ["capture-counts"] });
       await queryClient.invalidateQueries({ queryKey: ["stats-activity"] });
       toast.success("Status updated. Your unsaved fields are still here.");
+    },
+  });
+  const splitMutation = useMutation({
+    mutationFn: () => splitCaptureFrames(captureId),
+    onSuccess: async (data) => {
+      hydratedCaptureId.current = null;
+      setActiveFrameId(null);
+      queryClient.setQueryData(["capture", captureId], { capture: data.capture });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["capture", captureId] }),
+        queryClient.invalidateQueries({ queryKey: ["captures"] }),
+        queryClient.invalidateQueries({ queryKey: ["capture-counts"] }),
+        queryClient.invalidateQueries({ queryKey: ["capture-subtitle-context"] }),
+        queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+        queryClient.invalidateQueries({ queryKey: ["stats-activity"] }),
+      ]);
+      toast.success(`${data.restoredFrameCount} frames split. This capture is back to its pre-merge state.`);
+    },
+    onError: (error) => {
+      toast.error(error.message);
     },
   });
   const deleteMutation = useMutation({ mutationFn: () => deleteCapture(captureId), onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["captures"] }); await queryClient.invalidateQueries({ queryKey: ["capture-counts"] }); await queryClient.invalidateQueries({ queryKey: ["sessions"] }); await queryClient.invalidateQueries({ queryKey: ["stats-activity"] }); toast.success("Capture and linked encounters deleted."); await navigate(capture?.captureSessionId ? `/sessions/${capture.captureSessionId}` : "/inbox", { replace: true }); } });
@@ -313,10 +359,11 @@ export function CapturePage() {
     }
   };
   const shareImage = async () => {
-    if (!capture || capture.kind !== "image" || !capture.imageUrl || sharePhase === "preparing") return;
+    if (!capture || capture.kind !== "image" || !activeFrameImageUrl || sharePhase === "preparing") return;
     const currentId = capture.id;
+    const currentFrameId = frames.length > 1 ? activeFrame?.id ?? null : null;
     const prepared = preparedShare.current;
-    if (prepared && prepared.captureId === currentId && sharePhase === "ready") {
+    if (prepared && prepared.captureId === currentId && prepared.frameId === currentFrameId && sharePhase === "ready") {
       try {
         const outcome = await shareImageFile(prepared.file);
         if (activeCaptureId.current !== currentId) return;
@@ -333,7 +380,7 @@ export function CapturePage() {
     }
     setSharePhase("preparing");
     try {
-      const file = await fetchCaptureImageFile(currentId, capture.mimeType);
+      const file = await fetchCaptureImageFile(currentId, activeFrame?.mimeType ?? capture.mimeType, currentFrameId);
       if (activeCaptureId.current !== currentId) return;
       if (fileShareSupport(file) !== "shareable") {
         downloadImageFile(file);
@@ -354,7 +401,7 @@ export function CapturePage() {
       } catch (error) {
         if (activeCaptureId.current !== currentId) return;
         if (error instanceof DOMException && error.name === "NotAllowedError") {
-          preparedShare.current = { captureId: currentId, file };
+          preparedShare.current = { captureId: currentId, frameId: currentFrameId, file };
           setSharePhase("ready");
           toast.success("Image ready — tap Share image again to open the share sheet.", { id: CAPTURE_SHARE_TOAST_ID });
         } else {
@@ -399,6 +446,8 @@ export function CapturePage() {
   return <main className="block min-h-[calc(100dvh-80px)] w-full min-w-0 overflow-x-clip lg:grid lg:grid-cols-[minmax(0,1.03fr)_minmax(0,0.97fr)]">
     <CaptureStage
       capture={capture}
+      frames={frames}
+      activeFrameIndex={activeFrameIndex}
       moment={moment}
       momentPaused={ocrOpen}
       isMobile={isMobileStage}
@@ -412,6 +461,7 @@ export function CapturePage() {
       onBack={goBack}
       onPrevious={() => go(-1)}
       onNext={() => go(1)}
+      onFrameChange={(index) => setActiveFrameId(frames[index]?.id ?? null)}
       onCopyPrompt={() => void copyAiPrompt()}
       onOpenOcr={openOcrPrompt}
       onShareImage={() => void shareImage()}
@@ -434,7 +484,7 @@ export function CapturePage() {
       {showSaveBar && <div className="fixed left-3 right-3 bottom-[calc(92px_+_env(safe-area-inset-bottom))] z-20 flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-card px-3 py-2 shadow-hard-lg md:bottom-[calc(16px_+_env(safe-area-inset-bottom))] lg:bottom-5 lg:left-[calc(50.75%+2.25rem)] lg:right-9 xl:left-[calc(50.75%+3.5rem)] xl:right-14"><span role="status" className="min-w-0 truncate font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{detailsSavePending ? "Saving…" : detailsSaveError !== null ? "Save failed — try again" : "Draft has unsaved changes"}</span><Button size="sm" className="shrink-0" disabled={mutation.isPending} onClick={handleSave}><FloppyDisk /> Save details</Button></div>}
     </section>
     <AlertDialog open={blocker.state === "blocked"}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Leave with unsaved changes?</AlertDialogTitle><AlertDialogDescription>Your edits to this capture have not been saved. Leaving now will discard them.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel onClick={() => blocker.reset?.()}>Keep editing</AlertDialogCancel><AlertDialogAction onClick={() => blocker.proceed?.()}>Discard and leave</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
-    {viewerOpen && capture.kind === "image" && capture.imageUrl && <ImageZoomViewer src={capture.imageUrl} alt="Screenshot enlarged" returnFocus={viewerTrigger.current} onClose={() => setViewerOpen(false)} />}
+    {viewerOpen && capture.kind === "image" && activeFrameImageUrl && <ImageZoomViewer src={activeFrameImageUrl} alt={frames.length > 1 ? `Frame ${activeFrameIndex + 1} enlarged` : "Screenshot enlarged"} returnFocus={viewerTrigger.current} onClose={() => setViewerOpen(false)} />}
     {capture.kind === "image" && capture.imageUrl && (
       <OcrCropDialog
         open={ocrOpen}
@@ -458,6 +508,10 @@ export function CapturePage() {
       onSave={handleSaveFromSheet}
       onExtractFromScreenshot={openSubtitleExtraction}
       onAddSubtitleCue={addSubtitleCue}
+      activeFrameId={activeFrame?.id ?? null}
+      onSelectFrame={setActiveFrameId}
+      onSplitFrames={() => splitMutation.mutate()}
+      splitPending={splitMutation.isPending}
       returnFocus={detailsTrigger}
     />
   </main>;

@@ -1,8 +1,9 @@
-import { ArrowLeft, ArrowRight, CaretDown, Check, Copy, ImageBroken, Scan, ShareNetwork } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, CaretDown, Check, Copy, ImageBroken, Scan, ShareNetwork, Subtitles } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type TouchEvent as ReactTouchEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
-import type { Capture } from "@/types/api";
+import { formatSubtitleRange } from "@/lib/utils";
+import type { Capture, CaptureFrame } from "@/types/api";
 import { readCaptureMediaViewPreference, writeCaptureMediaViewPreference } from "./capture-media-view";
 import type { YouTubeMoment } from "./youtube-moment";
 import { YouTubeMomentPlayer } from "./youtube-moment-player";
@@ -13,6 +14,8 @@ type MediaMode = "primary" | "video";
 
 type CaptureStageProps = {
   capture: Capture;
+  frames: CaptureFrame[];
+  activeFrameIndex: number;
   moment: YouTubeMoment | null;
   momentPaused: boolean;
   isMobile: boolean;
@@ -26,6 +29,7 @@ type CaptureStageProps = {
   onBack: () => void;
   onPrevious: () => void;
   onNext: () => void;
+  onFrameChange: (index: number) => void;
   onCopyPrompt: () => void;
   onOpenOcr: () => void;
   onShareImage: () => void;
@@ -54,7 +58,15 @@ function resolveInitialMediaMode(capture: Capture, moment: YouTubeMoment | null)
  * control hands focus back to the stage, so a keyboard user is never dropped
  * onto the document.
  */
-export function CaptureStage({ capture, moment, momentPaused, isMobile, promptCopied, sharePhase, textSharePending, navEnabled, navIndex, navItemCount, navHasNextPage, onBack, onPrevious, onNext, onCopyPrompt, onOpenOcr, onShareImage, onShareText, onOpenViewer }: CaptureStageProps) {
+export function CaptureStage({ capture, frames, activeFrameIndex, moment, momentPaused, isMobile, promptCopied, sharePhase, textSharePending, navEnabled, navIndex, navItemCount, navHasNextPage, onBack, onPrevious, onNext, onFrameChange, onCopyPrompt, onOpenOcr, onShareImage, onShareText, onOpenViewer }: CaptureStageProps) {
+  const imageFrames = capture.kind === "image" ? frames : [];
+  const safeFrameIndex = imageFrames.length > 0 ? Math.min(Math.max(activeFrameIndex, 0), imageFrames.length - 1) : 0;
+  const activeFrame = imageFrames[safeFrameIndex] ?? null;
+  const hasMultipleFrames = imageFrames.length > 1;
+  const activeImageUrl = activeFrame ? activeFrame.imageUrl : (capture.kind === "image" ? capture.imageUrl : null);
+  const activeWidth = activeFrame ? activeFrame.width : (capture.kind === "image" ? capture.width : null);
+  const activeHeight = activeFrame ? activeFrame.height : (capture.kind === "image" ? capture.height : null);
+  const activeFrameIsPrimary = activeFrame?.isPrimary ?? true;
   const hasPrimary = hasPrimaryMedia(capture);
   const momentKey = moment ? `${moment.videoId}:${moment.startMs}:${moment.endMs}` : "";
   const initialMediaMode = useMemo(
@@ -138,22 +150,54 @@ export function CaptureStage({ capture, moment, momentPaused, isMobile, promptCo
   useEffect(() => () => { if (suppressClickTimer.current !== null) window.clearTimeout(suppressClickTimer.current); }, []);
   const handleSwipeStart = (event: ReactTouchEvent<HTMLDivElement>) => {
     suppressMediaClick.current = false;
-    if (!navEnabled || event.touches.length !== 1) { swipeStart.current = null; return; }
+    if ((!navEnabled && !hasMultipleFrames) || event.touches.length !== 1) { swipeStart.current = null; return; }
     const touch = event.touches[0]!;
     swipeStart.current = { x: touch.clientX, y: touch.clientY };
   };
   const handleSwipeEnd = (event: ReactTouchEvent<HTMLDivElement>) => {
     const start = swipeStart.current;
     swipeStart.current = null;
-    if (!start || !navEnabled || event.changedTouches.length !== 1) return;
+    if (!start || (!navEnabled && !hasMultipleFrames) || event.changedTouches.length !== 1) return;
     const touch = event.changedTouches[0]!;
     const dx = touch.clientX - start.x;
     const dy = touch.clientY - start.y;
     if (Math.abs(dx) < 56 || Math.abs(dx) <= Math.abs(dy) * 1.25) return;
+    let handled = true;
+    if (dx < 0) {
+      if (hasMultipleFrames && safeFrameIndex < imageFrames.length - 1) onFrameChange(safeFrameIndex + 1);
+      else if (navEnabled) onNext();
+      else handled = false;
+    } else if (hasMultipleFrames && safeFrameIndex > 0) {
+      onFrameChange(safeFrameIndex - 1);
+    } else if (navEnabled) {
+      onPrevious();
+    } else {
+      handled = false;
+    }
+    if (!handled) return;
     suppressMediaClick.current = true;
     if (suppressClickTimer.current !== null) window.clearTimeout(suppressClickTimer.current);
     suppressClickTimer.current = window.setTimeout(() => { suppressMediaClick.current = false; }, 400);
-    if (dx < 0) onNext(); else onPrevious();
+  };
+  /**
+   * Arrow keys move inside the carousel while the media region has focus. At
+   * either edge they continue to the neighbouring Capture, matching the swipe
+   * behaviour. preventDefault also stops the page-level capture shortcut.
+   */
+  const handleMediaKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!hasMultipleFrames || event.defaultPrevented) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const step = event.key === "ArrowRight" ? 1 : -1;
+    const nextIndex = safeFrameIndex + step;
+    if (nextIndex >= 0 && nextIndex < imageFrames.length) {
+      event.preventDefault();
+      onFrameChange(nextIndex);
+      return;
+    }
+    if (!navEnabled) return;
+    event.preventDefault();
+    if (step === 1) onNext(); else onPrevious();
   };
   const handleMediaClickCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
     if (!suppressMediaClick.current) return;
@@ -189,12 +233,13 @@ export function CaptureStage({ capture, moment, momentPaused, isMobile, promptCo
           onTouchEnd={handleSwipeEnd}
           onTouchCancel={() => { swipeStart.current = null; suppressMediaClick.current = false; }}
           onClickCapture={handleMediaClickCapture}
+          onKeyDown={handleMediaKeyDown}
         >
           {effectiveMediaMode === "video" && moment
             ? <div className="w-full">
               <YouTubeMomentPlayer
                 moment={moment}
-                posterUrl={capture.imageUrl}
+                posterUrl={activeImageUrl}
                 title={capture.sourceTitle}
                 channel={capture.sourceDetail}
                 paused={momentPaused}
@@ -211,13 +256,41 @@ export function CaptureStage({ capture, moment, momentPaused, isMobile, promptCo
                   <blockquote className="whitespace-pre-wrap text-lg leading-relaxed md:text-xl">{capture.textContent}</blockquote>
                 </div>
               </figure>
-              : <div className="grid min-h-0 w-full place-items-center">
-                {capture.imageUrl
-                  ? <button type="button" className="flex max-h-full min-h-0 w-full cursor-zoom-in flex-col items-center justify-center" aria-label="Enlarge screenshot" onClick={event => onOpenViewer(event.currentTarget)}>
-                    <span className="capture-stage-shot" style={{ aspectRatio: capture.width && capture.height ? `${capture.width} / ${capture.height}` : undefined }}>
-                      <img src={capture.imageUrl} alt="Screenshot being curated" decoding="async" fetchPriority="high" className="min-h-0 max-h-full max-w-full border-2 border-white/30 object-contain shadow-[6px_6px_0_rgba(255,255,255,0.08)] lg:shadow-[10px_10px_0_rgba(255,255,255,0.08)]" />
-                    </span>
-                  </button>
+              : <div className="grid min-h-0 w-full place-items-center gap-3">
+                {activeImageUrl
+                  ? <>
+                    <button type="button" className="flex max-h-full min-h-0 w-full cursor-zoom-in flex-col items-center justify-center" aria-label={hasMultipleFrames ? `Enlarge frame ${safeFrameIndex + 1}` : "Enlarge screenshot"} onClick={event => onOpenViewer(event.currentTarget)}>
+                      <span className="capture-stage-shot" style={{ aspectRatio: activeWidth && activeHeight ? `${activeWidth} / ${activeHeight}` : undefined }}>
+                        <img src={activeImageUrl} alt={hasMultipleFrames ? `Frame ${safeFrameIndex + 1} of ${imageFrames.length} being curated` : "Screenshot being curated"} decoding="async" fetchPriority="high" className="min-h-0 max-h-full max-w-full border-2 border-white/30 object-contain shadow-[6px_6px_0_rgba(255,255,255,0.08)] lg:shadow-[10px_10px_0_rgba(255,255,255,0.08)]" />
+                      </span>
+                    </button>
+                    {hasMultipleFrames && <div className="flex w-full max-w-2xl flex-col items-center gap-2">
+                      {activeFrame && activeFrame.subtitleStartMs !== null && activeFrame.subtitleEndMs !== null && (
+                        <p className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-2 py-1 font-mono text-[10px] tracking-[0.08em] text-white/75">
+                          <Subtitles weight="bold" /> Frame {safeFrameIndex + 1} · {formatSubtitleRange(activeFrame.subtitleStartMs, activeFrame.subtitleEndMs)}
+                        </p>
+                      )}
+                      <div data-testid="capture-frame-carousel" role="group" aria-label="Frames in this capture" className="flex w-full min-w-0 items-center justify-center gap-2">
+                        <Button type="button" variant="ghost" size="iconSm" className="shrink-0 border-white/30 text-white hover:bg-white/10" disabled={safeFrameIndex === 0} onClick={() => onFrameChange(safeFrameIndex - 1)} aria-label="Previous frame"><ArrowLeft weight="bold" /></Button>
+                        <div className="flex min-w-0 flex-1 items-center justify-start gap-1.5 overflow-x-auto px-0.5 py-0.5 sm:justify-center">
+                          {imageFrames.map((frame, index) => <button
+                            key={frame.id}
+                            type="button"
+                            onClick={() => onFrameChange(index)}
+                            aria-label={`Show frame ${index + 1}${frame.subtitleStartMs !== null && frame.subtitleEndMs !== null ? `, ${formatSubtitleRange(frame.subtitleStartMs, frame.subtitleEndMs)}` : ""}`}
+                            aria-pressed={index === safeFrameIndex}
+                            className={`h-10 w-16 shrink-0 overflow-hidden rounded-md border-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${index === safeFrameIndex ? "border-sticker-ivory opacity-100 shadow-[2px_2px_0_rgba(255,255,255,0.28)]" : "border-white/25 opacity-60 hover:opacity-90"}`}
+                          >
+                            {frame.imageUrl
+                              ? <img src={frame.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+                              : <span className="grid h-full place-items-center bg-white/10"><ImageBroken size={14} /></span>}
+                          </button>)}
+                        </div>
+                        <Button type="button" variant="ghost" size="iconSm" className="shrink-0 border-white/30 text-white hover:bg-white/10" disabled={safeFrameIndex === imageFrames.length - 1} onClick={() => onFrameChange(safeFrameIndex + 1)} aria-label="Next frame"><ArrowRight weight="bold" /></Button>
+                        <span className="min-w-10 shrink-0 text-center font-mono text-[10px] tracking-[0.08em] text-white/65" aria-live="polite">{safeFrameIndex + 1} / {imageFrames.length}</span>
+                      </div>
+                    </div>}
+                  </>
                   : <ImageBroken size={52} className="text-white/55" />}
               </div>}
         </div>
@@ -254,8 +327,8 @@ export function CaptureStage({ capture, moment, momentPaused, isMobile, promptCo
               >Video</button>
             </div>}
             <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onCopyPrompt} aria-live="polite">{promptCopied ? <><Check weight="bold" /> Copied</> : <><Copy weight="bold" /> Copy AI prompt</>}</Button>
-            {capture.kind === "image" && capture.imageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onOpenOcr}><Scan weight="bold" /> Copy AI prompt + OCR</Button>}
-            {capture.kind === "image" && capture.imageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onShareImage} disabled={sharePhase === "preparing"} aria-live="polite">{sharePhase === "preparing" ? "Preparing image…" : sharePhase === "ready" ? "Tap to share" : <><ShareNetwork weight="bold" /> Share image</>}</Button>}
+            {capture.kind === "image" && activeImageUrl && activeFrameIsPrimary && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onOpenOcr}><Scan weight="bold" /> Copy AI prompt + OCR</Button>}
+            {capture.kind === "image" && activeImageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onShareImage} disabled={sharePhase === "preparing"} aria-live="polite">{sharePhase === "preparing" ? "Preparing image…" : sharePhase === "ready" ? "Tap to share" : <><ShareNetwork weight="bold" /> Share image</>}</Button>}
             {capture.kind === "text" && capture.textContent && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onShareText} disabled={textSharePending} aria-live="polite"><ShareNetwork weight="bold" /> Share text</Button>}
           </div>
           {!isMobile && (moment || (capture.kind === "image" && capture.imageUrl) || (capture.kind === "text" && capture.textContent))

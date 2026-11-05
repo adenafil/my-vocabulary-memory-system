@@ -101,6 +101,20 @@ function renderTile(capture: Capture, overrides: Partial<ComponentProps<typeof C
 }
 
 describe("capture tile", () => {
+  test("shows the frame count only for a merged image capture", () => {
+    const { rerender } = renderTile({ ...imageCapture, frameCount: 3 });
+    expect(screen.getByLabelText("3 frames in this capture")).toBeInTheDocument();
+    expect(screen.getByText("3 frames")).toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter initialEntries={["/"]}>
+        <CaptureTile capture={{ ...imageCapture, frameCount: 1 }} selecting={false} selected={false} onToggle={() => {}} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByLabelText(/frames in this capture/)).not.toBeInTheDocument();
+    expect(screen.queryByText("1 frames")).not.toBeInTheDocument();
+  });
+
   test("renders an editorial text panel instead of an image", () => {
     render(<CaptureTile capture={textCapture} selecting selected={false} onToggle={() => {}} />);
     expect(screen.getByText("Text")).toBeInTheDocument();

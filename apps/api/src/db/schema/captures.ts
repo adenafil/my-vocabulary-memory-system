@@ -1,8 +1,10 @@
 import {
   bigint,
+  boolean,
   check,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -10,7 +12,16 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import { captureKindEnum, captureStatusEnum, contextSourceEnum, ocrStatusEnum } from "./enums";
+import {
+  captureKindEnum,
+  captureKindValues,
+  captureStatusEnum,
+  captureStatusValues,
+  contextSourceEnum,
+  contextSourceValues,
+  ocrStatusEnum,
+  ocrStatusValues,
+} from "./enums";
 import { captureSessions, captureUploadBatches } from "./capture-sessions";
 
 export const captures = pgTable(
@@ -70,4 +81,107 @@ export const captures = pgTable(
     index("captures_media_version_idx").on(table.mediaVersion),
     uniqueIndex("captures_upload_batch_position_unique").on(table.uploadBatchId, table.batchPosition),
   ],
+);
+
+/**
+ * Additional frames folded into one merged Capture. The primary frame keeps
+ * its image on `captures.object_key`; this table mirrors every frame,
+ * including the primary one, so a split can restore each source exactly.
+ * Source captures are deleted by a merge, but their object keys live on here
+ * until the merge is reversed or the merged Capture is deleted.
+ */
+export const captureMedia = pgTable(
+  "capture_media",
+  {
+    id: uuid("id").primaryKey(),
+    captureId: uuid("capture_id")
+      .notNull()
+      .references(() => captures.id, { onDelete: "cascade" }),
+    /** The original Capture row id. Split recreates the row with this id. */
+    sourceCaptureId: uuid("source_capture_id").notNull(),
+    isPrimary: boolean("is_primary").notNull().default(false),
+    objectKey: text("object_key").notNull(),
+    originalFilename: text("original_filename"),
+    mimeType: text("mime_type").notNull(),
+    byteSize: bigint("byte_size", { mode: "number" }).notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    mediaVersion: integer("media_version").notNull().default(1),
+    subtitleStartMs: integer("subtitle_start_ms"),
+    subtitleEndMs: integer("subtitle_end_ms"),
+    contextText: text("context_text"),
+    sourceUrl: text("source_url"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("capture_media_source_capture_unique").on(table.sourceCaptureId),
+    uniqueIndex("capture_media_object_key_unique").on(table.objectKey),
+    uniqueIndex("capture_media_capture_primary_unique")
+      .on(table.captureId)
+      .where(sql`${table.isPrimary}`),
+    index("capture_media_capture_start_idx").on(table.captureId, table.subtitleStartMs, table.id),
+    check("capture_media_byte_size_check", sql`${table.byteSize} >= 0`),
+    check(
+      "capture_media_subtitle_range_check",
+      sql`(${table.subtitleStartMs} IS NULL AND ${table.subtitleEndMs} IS NULL) OR (${table.subtitleStartMs} >= 0 AND ${table.subtitleEndMs} >= ${table.subtitleStartMs})`,
+    ),
+  ],
+);
+
+export type CaptureMergeSnapshot = {
+  id: string;
+  captureSessionId: string | null;
+  uploadBatchId: string | null;
+  batchPosition: number | null;
+  status: (typeof captureStatusValues)[number];
+  kind: (typeof captureKindValues)[number];
+  textContent: string | null;
+  subtitleStartMs: number | null;
+  subtitleEndMs: number | null;
+  objectKey: string | null;
+  originalFilename: string | null;
+  mimeType: string | null;
+  byteSize: number | null;
+  width: number | null;
+  height: number | null;
+  mediaVersion: number;
+  contentHash: string | null;
+  contextText: string | null;
+  contextSource: (typeof contextSourceValues)[number] | null;
+  ocrStatus: (typeof ocrStatusValues)[number];
+  ocrText: string | null;
+  ocrConfidence: number | null;
+  ocrWeakWords: number | null;
+  ocrAttemptedAt: string | null;
+  translation: string | null;
+  personalNote: string | null;
+  sourceType: string | null;
+  sourceTitle: string | null;
+  sourceDetail: string | null;
+  sourceUrl: string | null;
+  encounteredAt: string | null;
+  uploadedAt: string;
+  curatedAt: string | null;
+  updatedAt: string;
+};
+
+export type CaptureMergeSnapshotData = {
+  /** The merged Capture before its first merge. */
+  target: CaptureMergeSnapshot;
+  /** Every source Capture folded in so far, in merge order. */
+  sources: CaptureMergeSnapshot[];
+};
+
+export const captureMergeSnapshots = pgTable(
+  "capture_merge_snapshots",
+  {
+    id: uuid("id").primaryKey(),
+    captureId: uuid("capture_id")
+      .notNull()
+      .references(() => captures.id, { onDelete: "cascade" }),
+    data: jsonb("data").$type<CaptureMergeSnapshotData>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("capture_merge_snapshots_capture_unique").on(table.captureId)],
 );

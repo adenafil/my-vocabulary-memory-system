@@ -16,8 +16,11 @@ export function shareImageFilename(captureId: string, mimeType: string | null | 
   return `wordkeep-capture-${captureId}.${extensionForImageMimeType(mimeType)}`;
 }
 
-export async function fetchCaptureImageFile(captureId: string, mimeType: string | null | undefined): Promise<File> {
-  const response = await fetch(`/api/v1/captures/${captureId}/image`, { credentials: "include" });
+export async function fetchCaptureImageFile(captureId: string, mimeType: string | null | undefined, frameId?: string | null): Promise<File> {
+  const path = frameId
+    ? `/api/v1/captures/${captureId}/frames/${frameId}/image`
+    : `/api/v1/captures/${captureId}/image`;
+  const response = await fetch(path, { credentials: "include" });
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { error?: { message?: string } } | null;
     throw new Error(payload?.error?.message ?? "The image could not be loaded.");

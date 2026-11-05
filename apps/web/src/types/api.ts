@@ -401,6 +401,20 @@ export type Encounter = {
   term: Term;
 };
 
+export type CaptureFrame = {
+  id: string;
+  isPrimary: boolean;
+  sourceCaptureId: string;
+  imageUrl: string | null;
+  mimeType: string | null;
+  width: number | null;
+  height: number | null;
+  subtitleStartMs: number | null;
+  subtitleEndMs: number | null;
+  contextText: string | null;
+  sourceUrl: string | null;
+};
+
 type CaptureBase = {
   id: string;
   status: CaptureStatus;
@@ -425,6 +439,10 @@ type CaptureBase = {
   curatedAt: string | null;
   updatedAt: string;
   encounters?: Encounter[];
+  /** Number of frames folded into this capture. Older cached payloads may omit it. */
+  frameCount?: number;
+  /** Present on capture detail responses. */
+  frames?: CaptureFrame[];
   captureSessionId: string | null;
   sessionName: string | null;
   sourceOverrides: {

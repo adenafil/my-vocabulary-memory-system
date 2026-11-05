@@ -1,0 +1,373 @@
+import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { createApp } from "../../src/app";
+import { AuthService } from "../../src/modules/auth/auth.service";
+import type { CaptureRecord, CaptureStatus } from "../../src/modules/captures/capture.repository";
+import { CaptureService } from "../../src/modules/captures/capture.service";
+import { EncounterService } from "../../src/modules/encounters/encounter.service";
+import { StaticReadinessCheck } from "../../src/modules/health/health.service";
+import { TermService } from "../../src/modules/terms/term.service";
+import { FakeAuthRepository } from "../helpers/fake-auth-repository";
+import { FakeCaptureRepository } from "../helpers/fake-capture-repository";
+import { FakeEncounterRepository } from "../helpers/fake-encounter-repository";
+import { FakeImageProcessor } from "../helpers/fake-image-processor";
+import { FakeObjectStorage } from "../helpers/fake-object-storage";
+import { FakeTermRepository } from "../helpers/fake-term-repository";
+import { testConfig } from "../helpers/test-config";
+
+const authRepository = new FakeAuthRepository();
+const captureRepository = new FakeCaptureRepository();
+const storage = new FakeObjectStorage();
+const terms = new FakeTermRepository();
+const encounters = new FakeEncounterRepository(terms, captureRepository);
+const authService = new AuthService(authRepository, testConfig.SESSION_TTL_SECONDS);
+const captureService = new CaptureService(captureRepository, storage, new FakeImageProcessor(), 60, encounters);
+const encounterService = new EncounterService(encounters, captureRepository, terms);
+const termService = new TermService(terms, { encounters, captures: captureRepository, storage, temporaryUrlTtlSeconds: 60 });
+const app = createApp({
+  config: testConfig,
+  authService,
+  captureService,
+  encounterService,
+  termService,
+  readiness: new StaticReadinessCheck(),
+  writeLog: () => {},
+});
+let cookie = "";
+const defaultVideoImportId = crypto.randomUUID();
+const youtubeUrl = "https://www.youtube.com/watch?v=abcdefghijk";
+
+beforeAll(async () => {
+  authRepository.users.set("owner", {
+    id: crypto.randomUUID(),
+    username: "owner",
+    passwordHash: await Bun.password.hash("correct horse battery staple", {
+      algorithm: "argon2id",
+      memoryCost: 4_096,
+      timeCost: 1,
+    }),
+  });
+  const response = await app.request("/api/v1/auth/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "owner", password: "correct horse battery staple" }),
+  });
+  cookie = response.headers.get("set-cookie") ?? "";
+});
+
+beforeEach(() => {
+  captureRepository.captures.clear();
+  captureRepository.subtitleContexts.clear();
+  captureRepository.videoCues.clear();
+  captureRepository.frames.clear();
+  captureRepository.mergeSnapshots.clear();
+  encounters.encounters.clear();
+  terms.terms.clear();
+  storage.reset();
+});
+
+function addCapture(overrides: Partial<CaptureRecord> = {}): CaptureRecord {
+  const id = overrides.id ?? crypto.randomUUID();
+  const capture: CaptureRecord = {
+    id,
+    kind: "image",
+    textContent: null,
+    status: "inbox",
+    objectKey: `captures/2026/09/${id}/display.webp`,
+    originalFilename: "frame.webp",
+    mimeType: "image/webp",
+    byteSize: 10_000,
+    width: 1204,
+    height: 540,
+    mediaVersion: 1,
+    contentHash: `hash-${id}`,
+    uploadedAt: new Date("2026-09-19T00:00:00Z"),
+    updatedAt: new Date("2026-09-19T00:00:00Z"),
+    ...overrides,
+  };
+  captureRepository.captures.set(id, {
+    ...capture,
+    contextText: null,
+    contextSource: null,
+    ocrStatus: "pending",
+    ocrText: null,
+    ocrConfidence: null,
+    ocrWeakWords: null,
+    ocrAttemptedAt: null,
+    translation: null,
+    personalNote: null,
+    sourceType: null,
+    sourceTitle: null,
+    sourceDetail: null,
+    sourceUrl: capture.sourceUrl ?? null,
+    encounteredAt: null,
+    curatedAt: null,
+    captureSessionId: capture.captureSessionId ?? null,
+    sessionName: null,
+    uploadBatchId: capture.uploadBatchId ?? null,
+    batchCreatedAt: null,
+    batchPosition: capture.batchPosition ?? null,
+    sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
+    frameCount: 0,
+  });
+  storage.objects.set(capture.objectKey!, {
+    bytes: new Uint8Array([1, 2, 3]),
+    metadata: { contentType: "image/webp" },
+  });
+  return capture;
+}
+
+type VideoFrameSeed = {
+  id?: string;
+  position: number;
+  startMs: number;
+  endMs: number;
+  text: string;
+  contextText?: string | null;
+  translation?: string | null;
+  personalNote?: string | null;
+  status?: CaptureStatus;
+  videoImportId?: string;
+  captureSessionId?: string | null;
+};
+
+function addVideoFrame(seed: VideoFrameSeed): string {
+  const capture = addCapture({
+    ...(seed.id ? { id: seed.id } : {}),
+    subtitleStartMs: seed.startMs,
+    subtitleEndMs: seed.endMs,
+    sourceUrl: youtubeUrl,
+    captureSessionId: seed.captureSessionId ?? null,
+  });
+  const stored = captureRepository.captures.get(capture.id)!;
+  captureRepository.captures.set(capture.id, {
+    ...stored,
+    status: seed.status ?? "inbox",
+    contextText: seed.contextText ?? null,
+    contextSource: seed.contextText ? "subtitle" : null,
+    translation: seed.translation ?? null,
+    personalNote: seed.personalNote ?? null,
+  });
+  captureRepository.videoCues.set(capture.id, {
+    id: capture.id,
+    videoImportId: seed.videoImportId ?? defaultVideoImportId,
+    position: seed.position,
+    startMs: seed.startMs,
+    endMs: seed.endMs,
+    text: seed.text,
+  });
+  return capture.id;
+}
+
+function mergeFrames(targetId: string, sourceCaptureIds: string[]) {
+  return app.request(`/api/v1/captures/${targetId}/merge`, {
+    method: "POST",
+    headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({ sourceCaptureIds }),
+  });
+}
+
+describe("merge frames API", () => {
+  test("folds video frames into one capture with a carousel, merged context, and timestamp union", async () => {
+    const sourceOne = addVideoFrame({
+      position: 1,
+      startMs: 1_000,
+      endMs: 2_500,
+      text: "First caption line.",
+      contextText: "First source line.",
+      translation: "First translation",
+      personalNote: "First note",
+    });
+    const target = addVideoFrame({
+      position: 2,
+      startMs: 3_000,
+      endMs: 4_500,
+      text: "Target caption line.",
+      contextText: "Target line.",
+      translation: "Target translation",
+      personalNote: "Target note",
+    });
+    const sourceTwo = addVideoFrame({
+      position: 3,
+      startMs: 5_000,
+      endMs: 6_500,
+      text: "third caption line",
+      translation: "Third translation",
+      personalNote: "Third note",
+    });
+
+    const response = await mergeFrames(target, [sourceOne, sourceTwo]);
+    expect(response.status).toBe(200);
+    const body = await response.json() as {
+      capture: {
+        id: string;
+        status: string;
+        frameCount: number;
+        subtitleStartMs: number;
+        subtitleEndMs: number;
+        contextText: string;
+        translation: string;
+        personalNote: string;
+        frames: Array<{ id: string; sourceCaptureId: string; isPrimary: boolean; subtitleStartMs: number }>;
+      };
+      movedEncounterCount: number;
+    };
+
+    expect(body.capture.status).toBe("in_progress");
+    expect(body.capture.frameCount).toBe(3);
+    expect(body.capture.subtitleStartMs).toBe(1_000);
+    expect(body.capture.subtitleEndMs).toBe(6_500);
+    expect(body.capture.contextText).toBe("First source line. Target line. third caption line");
+    expect(body.capture.translation).toBe("Target translation\n\n[00:00:01–00:00:02] First translation\n\n[00:00:05–00:00:06] Third translation");
+    expect(body.capture.personalNote).toBe("Target note\n\n[00:00:01–00:00:02] First note\n\n[00:00:05–00:00:06] Third note");
+    expect(body.capture.frames.map((frame) => frame.subtitleStartMs)).toEqual([1_000, 3_000, 5_000]);
+    expect(body.capture.frames.map((frame) => frame.isPrimary)).toEqual([false, true, false]);
+    expect(body.capture.frames.map((frame) => frame.sourceCaptureId)).toEqual([sourceOne, target, sourceTwo]);
+    expect(body.movedEncounterCount).toBe(0);
+
+    expect(captureRepository.captures.has(sourceOne)).toBe(false);
+    expect(captureRepository.captures.has(sourceTwo)).toBe(false);
+    expect(captureRepository.captures.get(target)?.frameCount).toBe(3);
+
+    const list = await app.request("/api/v1/captures?status=in_progress&limit=20", { headers: { cookie } });
+    expect(list.status).toBe(200);
+    const listBody = await list.json() as { captures: Array<{ id: string; frameCount: number }> };
+    expect(listBody.captures).toHaveLength(1);
+    expect(listBody.captures[0]).toMatchObject({ id: target, frameCount: 3 });
+  });
+
+  test("restores every frame and the target's pre-merge state on split", async () => {
+    const source = addVideoFrame({
+      position: 0,
+      startMs: 500,
+      endMs: 1_500,
+      text: "Source caption.",
+      contextText: "Source context.",
+      translation: "Source translation",
+      personalNote: "Source note",
+      status: "in_progress",
+    });
+    const target = addVideoFrame({
+      position: 1,
+      startMs: 2_000,
+      endMs: 3_000,
+      text: "Target caption.",
+      contextText: "Target context.",
+      translation: "Target translation",
+      personalNote: "Target note",
+      status: "inbox",
+    });
+
+    expect((await mergeFrames(target, [source])).status).toBe(200);
+
+    const response = await app.request(`/api/v1/captures/${target}/split`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json() as {
+      capture: {
+        id: string;
+        status: string;
+        frameCount: number;
+        contextText: string;
+        translation: string;
+        personalNote: string;
+        subtitleStartMs: number;
+        subtitleEndMs: number;
+        frames: Array<{ id: string }>;
+      };
+      restoredFrameCount: number;
+    };
+
+    expect(body.restoredFrameCount).toBe(2);
+    expect(body.capture.status).toBe("inbox");
+    expect(body.capture.frameCount).toBe(1);
+    expect(body.capture.contextText).toBe("Target context.");
+    expect(body.capture.translation).toBe("Target translation");
+    expect(body.capture.personalNote).toBe("Target note");
+    expect(body.capture.subtitleStartMs).toBe(2_000);
+    expect(body.capture.subtitleEndMs).toBe(3_000);
+    expect(body.capture.frames).toHaveLength(1);
+    expect(body.capture.frames[0]?.id).toBe(target);
+
+    expect(captureRepository.captures.get(source)).toMatchObject({
+      status: "in_progress",
+      contextText: "Source context.",
+      translation: "Source translation",
+      personalNote: "Source note",
+      subtitleStartMs: 500,
+      subtitleEndMs: 1_500,
+    });
+    expect(captureRepository.frames.has(target)).toBe(false);
+    expect(captureRepository.mergeSnapshots.has(target)).toBe(false);
+
+    const secondSplit = await app.request(`/api/v1/captures/${target}/split`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(secondSplit.status).toBe(409);
+    expect((await secondSplit.json() as { error: { code: string } }).error.code).toBe("CAPTURE_NOT_MERGED");
+  });
+
+  test("serves secondary frame images and stops after deletion", async () => {
+    const source = addVideoFrame({ position: 0, startMs: 0, endMs: 1_000, text: "First." });
+    const target = addVideoFrame({ position: 1, startMs: 1_000, endMs: 2_000, text: "Second." });
+
+    const merged = await mergeFrames(target, [source]);
+    const mergedBody = await merged.json() as { capture: { frames: Array<{ id: string; sourceCaptureId: string }> } };
+    const sourceFrame = mergedBody.capture.frames.find((frame) => frame.sourceCaptureId === source)!;
+    const targetFrame = mergedBody.capture.frames.find((frame) => frame.sourceCaptureId === target)!;
+
+    for (const frameId of [sourceFrame.id, targetFrame.id]) {
+      const image = await app.request(`/api/v1/captures/${target}/frames/${frameId}/image`, { headers: { cookie } });
+      expect(image.status).toBe(200);
+      expect(image.headers.get("content-type")).toBe("image/webp");
+      expect(new Uint8Array(await image.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    }
+
+    const foreign = await app.request(`/api/v1/captures/${target}/frames/${crypto.randomUUID()}/image`, { headers: { cookie } });
+    expect(foreign.status).toBe(404);
+
+    const deleted = await app.request(`/api/v1/captures/${target}`, { method: "DELETE", headers: { cookie } });
+    expect(deleted.status).toBe(204);
+    for (const id of [source, target]) {
+      expect(storage.objects.has(`captures/2026/09/${id}/display.webp`)).toBe(false);
+    }
+    expect(captureRepository.frames.has(target)).toBe(false);
+  });
+
+  test("rejects non-video captures, non-contiguous cues, and mismatched imports", async () => {
+    const normalImage = addCapture();
+    expect((await mergeFrames(normalImage.id, [])).status).toBe(400);
+
+    const first = addVideoFrame({ position: 0, startMs: 0, endMs: 1_000, text: "First." });
+    const gap = addVideoFrame({ position: 2, startMs: 3_000, endMs: 4_000, text: "Gap." });
+    const gapResponse = await mergeFrames(first, [gap]);
+    expect(gapResponse.status).toBe(400);
+    expect((await gapResponse.json() as { error: { code: string } }).error.code).toBe("MERGE_FRAMES_NOT_CONTIGUOUS");
+
+    const otherImport = addVideoFrame({ position: 1, startMs: 1_000, endMs: 2_000, text: "Other.", videoImportId: crypto.randomUUID() });
+    const otherVideoResponse = await mergeFrames(first, [otherImport]);
+    expect(otherVideoResponse.status).toBe(400);
+    expect((await otherVideoResponse.json() as { error: { code: string } }).error.code).toBe("MERGE_FRAMES_DIFFERENT_VIDEO");
+
+    const nonVideo = await mergeFrames(first, [normalImage.id]);
+    expect(nonVideo.status).toBe(400);
+    expect((await nonVideo.json() as { error: { code: string } }).error.code).toBe("MERGE_FRAMES_VIDEO_ONLY");
+
+    const self = await mergeFrames(first, [first]);
+    expect(self.status).toBe(400);
+    expect((await self.json() as { error: { code: string } }).error.code).toBe("MERGE_FRAMES_INVALID");
+  });
+
+  test("refuses to merge into a capture that already owns frames", async () => {
+    const one = addVideoFrame({ position: 0, startMs: 0, endMs: 1_000, text: "One." });
+    const two = addVideoFrame({ position: 1, startMs: 1_000, endMs: 2_000, text: "Two." });
+    const three = addVideoFrame({ position: 2, startMs: 2_000, endMs: 3_000, text: "Three." });
+
+    expect((await mergeFrames(one, [two])).status).toBe(200);
+    const response = await mergeFrames(one, [three]);
+    expect(response.status).toBe(409);
+    expect((await response.json() as { error: { code: string } }).error.code).toBe("MERGE_FRAMES_ALREADY_MERGED");
+  });
+});

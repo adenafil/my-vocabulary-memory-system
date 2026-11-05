@@ -923,6 +923,90 @@ describe("capture page YouTube moment", () => {
   });
 });
 
+describe("capture page merged frames", () => {
+  function mockMergedCapture() {
+    const capture: Capture = {
+      ...makeCapture("cap-merged"),
+      frameCount: 3,
+      subtitleStartMs: 0,
+      subtitleEndMs: 5_000,
+      contextText: "Merged context",
+      frames: [
+        { id: "frame-1", isPrimary: false, sourceCaptureId: "capture-1", imageUrl: "https://cdn.example/frame-1.webp", mimeType: "image/webp", width: 100, height: 50, subtitleStartMs: 0, subtitleEndMs: 1_000, contextText: "First context", sourceUrl: null },
+        { id: "frame-2", isPrimary: true, sourceCaptureId: "cap-merged", imageUrl: "https://cdn.example/frame-2.webp", mimeType: "image/webp", width: 100, height: 50, subtitleStartMs: 2_000, subtitleEndMs: 3_000, contextText: "Second context", sourceUrl: null },
+        { id: "frame-3", isPrimary: false, sourceCaptureId: "capture-3", imageUrl: "https://cdn.example/frame-3.webp", mimeType: "image/webp", width: 100, height: 50, subtitleStartMs: 4_000, subtitleEndMs: 5_000, contextText: "Third context", sourceUrl: null },
+      ],
+    };
+    mockedGet.mockResolvedValue({ capture } as never);
+  }
+
+  test("opens on the primary frame and moves through the carousel with arrow keys", async () => {
+    setupMocks();
+    mockMergedCapture();
+    renderCapture("/captures/cap-merged");
+
+    expect(await screen.findByTestId("capture-frame-carousel")).toBeInTheDocument();
+    expect(screen.getByText("2 / 3")).toBeInTheDocument();
+    expect(screen.getByAltText("Frame 2 of 3 being curated")).toHaveAttribute("src", "https://cdn.example/frame-2.webp");
+    expect(screen.getByText(/Frame 2 · 00:00:02–00:00:03/)).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole("region", { name: "Capture media" }), { key: "ArrowRight" });
+
+    expect(screen.getByText("3 / 3")).toBeInTheDocument();
+    expect(screen.getByText(/Frame 3 · 00:00:04–00:00:05/)).toBeInTheDocument();
+    expect(screen.getByAltText("Frame 3 of 3 being curated")).toHaveAttribute("src", "https://cdn.example/frame-3.webp");
+
+    fireEvent.keyDown(screen.getByRole("region", { name: "Capture media" }), { key: "ArrowLeft" });
+    expect(screen.getByText("2 / 3")).toBeInTheDocument();
+  });
+
+  test("selects a frame from the thumbnail strip and shows the split action in Curation details", async () => {
+    setupMocks();
+    mockMergedCapture();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-merged");
+
+    await screen.findByTestId("capture-frame-carousel");
+    await user.click(screen.getByRole("button", { name: /Show frame 1, 00:00:00–00:00:01/ }));
+    expect(screen.getByText("1 / 3")).toBeInTheDocument();
+    expect(screen.getByAltText("Frame 1 of 3 being curated")).toHaveAttribute("src", "https://cdn.example/frame-1.webp");
+
+    const dialog = await openCaptureDetails(user);
+    const splitTrigger = within(dialog).getByRole("button", { name: /Split frames/ });
+    expect(within(dialog).getByText("Frame 1")).toBeInTheDocument();
+    await user.click(splitTrigger);
+    expect(await screen.findByText(/This capture returns to its pre-merge Context/)).toBeInTheDocument();
+  });
+
+  test("previews a selected adjacent frame and blocks merging while Context has unsaved edits", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: { ...makeCapture("cap-video-frame"), subtitleStartMs: 2_000, subtitleEndMs: 3_000, contextSource: "subtitle" },
+    } as never);
+    mockedSubtitleContext.mockResolvedValue({
+      source: "video",
+      current: { id: "cap-video-frame", position: 1, startMs: 2_000, endMs: 3_000, text: "Current line." },
+      previous: [{ id: "cue-previous", position: 0, startMs: 0, endMs: 1_000, text: "Previous line." }],
+      next: [],
+    } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-video-frame");
+
+    const details = await openCaptureDetails(user);
+    await user.click(within(details).getByRole("button", { name: "Merge frames" }));
+
+    const mergeDialog = await screen.findByRole("dialog", { name: "Merge adjacent frames" });
+    await user.click(within(mergeDialog).getByRole("checkbox"));
+    expect(within(mergeDialog).getByText("2 frames")).toBeInTheDocument();
+    expect(within(mergeDialog).getByRole("button", { name: "Merge 2 frames" })).toBeEnabled();
+    expect(within(mergeDialog).getByText(/Previous line\. Current line\./)).toBeInTheDocument();
+
+    await user.click(within(mergeDialog).getByRole("button", { name: "Cancel" }));
+    await user.click(within(details).getByRole("button", { name: "Add previous cue" }));
+    expect(within(details).getByRole("button", { name: "Merge frames" })).toBeDisabled();
+  });
+});
+
 describe("capture page stage visibility", () => {
   const MOBILE_STAGE_QUERY = "(max-width: 1023.98px)";
 

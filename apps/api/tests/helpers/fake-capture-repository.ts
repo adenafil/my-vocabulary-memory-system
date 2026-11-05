@@ -1,5 +1,6 @@
 import type {
   CaptureCursor,
+  CaptureFrameRecord,
   CaptureRecord,
   CaptureRepository,
   CaptureStatus,
@@ -10,6 +11,8 @@ import type {
   ListCapturesInput,
   ListOcrCandidatesInput,
   MediaBatchRow,
+  MergeFramesInput,
+  MergedFrames,
   NewCapture,
   OcrCandidate,
   RecordedOcrResult,
@@ -18,12 +21,16 @@ import type {
   ReplaceMediaInput,
   SubtitleContext,
   UpdateCapture,
+  VideoCueFrame,
 } from "../../src/modules/captures/capture.repository";
 import { captureSearchTokens } from "../../src/modules/captures/capture-search";
 
 export class FakeCaptureRepository implements CaptureRepository {
   readonly captures = new Map<string, CaptureWithCuration>();
   readonly subtitleContexts = new Map<string, SubtitleContext>();
+  readonly videoCues = new Map<string, VideoCueFrame>();
+  readonly frames = new Map<string, CaptureFrameRecord[]>();
+  readonly mergeSnapshots = new Map<string, { target: CaptureWithCuration; sources: CaptureWithCuration[] }>();
   readonly deletionJobs: string[] = [];
   readonly batches = new Map<string, Date>();
   encounterCaptureIds: Set<string> | undefined;
@@ -142,6 +149,90 @@ export class FakeCaptureRepository implements CaptureRepository {
 
   async findSubtitleContext(captureId: string): Promise<SubtitleContext | null> {
     return this.subtitleContexts.get(captureId) ?? null;
+  }
+
+  async findVideoCue(captureId: string): Promise<VideoCueFrame | null> {
+    return this.videoCues.get(captureId) ?? null;
+  }
+
+  async listFrames(captureId: string): Promise<CaptureFrameRecord[]> {
+    return [...(this.frames.get(captureId) ?? [])].sort((left, right) => {
+      const leftStart = left.subtitleStartMs ?? Number.MAX_SAFE_INTEGER;
+      const rightStart = right.subtitleStartMs ?? Number.MAX_SAFE_INTEGER;
+      return leftStart - rightStart || left.id.localeCompare(right.id);
+    });
+  }
+
+  async findFrame(captureId: string, frameId: string): Promise<CaptureFrameRecord | null> {
+    return (this.frames.get(captureId) ?? []).find((frame) => frame.id === frameId) ?? null;
+  }
+
+  async mergeFrames(input: MergeFramesInput): Promise<MergedFrames | null> {
+    const target = this.captures.get(input.targetId);
+    if (!target || (this.frames.get(input.targetId)?.length ?? 0) > 0) return null;
+    const sources = input.sourceIds.map((id) => this.captures.get(id));
+    if (sources.some((source) => !source || (this.frames.get(source.id)?.length ?? 0) > 0)) return null;
+    this.mergeSnapshots.set(input.targetId, { target: { ...target }, sources: sources.map((source) => ({ ...source! })) });
+    this.frames.set(input.targetId, [
+      {
+        id: crypto.randomUUID(),
+        isPrimary: true,
+        sourceCaptureId: target.id,
+        objectKey: target.objectKey!,
+        originalFilename: target.originalFilename,
+        mimeType: target.mimeType ?? "image/webp",
+        byteSize: target.byteSize ?? 0,
+        width: target.width,
+        height: target.height,
+        mediaVersion: target.mediaVersion,
+        subtitleStartMs: target.subtitleStartMs ?? null,
+        subtitleEndMs: target.subtitleEndMs ?? null,
+        contextText: target.contextText,
+        sourceUrl: target.sourceUrl ?? null,
+      },
+      ...sources.map((source) => ({
+        id: crypto.randomUUID(),
+        isPrimary: false,
+        sourceCaptureId: source!.id,
+        objectKey: source!.objectKey!,
+        originalFilename: source!.originalFilename,
+        mimeType: source!.mimeType ?? "image/webp",
+        byteSize: source!.byteSize ?? 0,
+        width: source!.width,
+        height: source!.height,
+        mediaVersion: source!.mediaVersion,
+        subtitleStartMs: source!.subtitleStartMs ?? null,
+        subtitleEndMs: source!.subtitleEndMs ?? null,
+        contextText: source!.contextText,
+        sourceUrl: source!.sourceUrl ?? null,
+      })),
+    ]);
+    for (const source of sources) this.captures.delete(source!.id);
+    this.captures.set(input.targetId, {
+      ...target,
+      status: input.status,
+      subtitleStartMs: input.subtitleStartMs,
+      subtitleEndMs: input.subtitleEndMs,
+      contextText: input.contextText,
+      contextSource: input.contextSource,
+      translation: input.translation,
+      personalNote: input.personalNote,
+      sourceUrl: input.sourceUrl,
+      frameCount: sources.length + 1,
+      updatedAt: new Date(),
+    });
+    return { targetId: input.targetId, frameCount: sources.length + 1, movedEncounterCount: 0 };
+  }
+
+  async splitFrames(captureId: string): Promise<{ restoredFrameCount: number } | null> {
+    const snapshot = this.mergeSnapshots.get(captureId);
+    const frames = this.frames.get(captureId);
+    if (!snapshot || !frames?.length) return null;
+    for (const source of snapshot.sources) this.captures.set(source.id, { ...source });
+    this.captures.set(captureId, { ...snapshot.target, frameCount: 0, updatedAt: new Date() });
+    this.frames.delete(captureId);
+    this.mergeSnapshots.delete(captureId);
+    return { restoredFrameCount: frames.length };
   }
 
   async findByContentHash(contentHash: string): Promise<DuplicateCapture | null> {
@@ -281,6 +372,9 @@ export class FakeCaptureRepository implements CaptureRepository {
       const current = this.captures.get(id);
       if (!current) continue;
       if (current.objectKey) jobs.push({ jobId: `${id}-display`, objectKey: current.objectKey });
+      for (const frame of this.frames.get(id) ?? []) jobs.push({ jobId: `${id}-${frame.id}`, objectKey: frame.objectKey });
+      this.frames.delete(id);
+      this.mergeSnapshots.delete(id);
       this.captures.delete(id);
     }
     return jobs;
@@ -451,5 +545,6 @@ function withEmptyCuration(capture: CaptureRecord, input: NewCapture): CaptureWi
     batchCreatedAt: null,
     batchPosition: capture.batchPosition ?? null,
     sourceOverrides: { sourceType: input.sourceType ?? null, sourceTitle: input.sourceTitle ?? null, sourceDetail: null, sourceUrl: input.sourceUrl ?? null, encounteredAt: null },
+    frameCount: 0,
   };
 }

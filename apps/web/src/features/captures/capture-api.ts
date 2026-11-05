@@ -52,6 +52,23 @@ export function getCapture(id: string) {
   return api<{ capture: Capture }>(`/api/v1/captures/${id}`);
 }
 
+export function mergeCaptureFrames(captureId: string, sourceCaptureIds: string[]) {
+  return api<{ capture: Capture; movedEncounterCount: number }>(`/api/v1/captures/${captureId}/merge`, {
+    method: "POST",
+    body: JSON.stringify({ sourceCaptureIds }),
+  });
+}
+
+export function splitCaptureFrames(captureId: string) {
+  return api<{ capture: Capture; restoredFrameCount: number }>(`/api/v1/captures/${captureId}/split`, {
+    method: "POST",
+  });
+}
+
+export function captureFrameImagePath(captureId: string, frameId: string) {
+  return `/api/v1/captures/${captureId}/frames/${frameId}/image`;
+}
+
 export type SubtitleContextCue = {
   id: string;
   position: number;

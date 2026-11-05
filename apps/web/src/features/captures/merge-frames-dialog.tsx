@@ -1,0 +1,245 @@
+import { StackPlus } from "@phosphor-icons/react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { formatSubtitleRange } from "@/lib/utils";
+import type { Capture } from "@/types/api";
+import { mergeCaptureFrames, type SubtitleContextCue } from "./capture-api";
+import { stitchCueContext } from "./context-text";
+
+type Direction = "previous" | "next";
+
+function CueChoice(props: {
+  cue: SubtitleContextCue;
+  direction: Direction;
+  checked: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}) {
+  const { cue, direction, checked, disabled, onToggle } = props;
+  return <label className={`flex min-w-0 cursor-pointer items-start gap-3 rounded-xl border-2 p-3 transition-colors ${checked ? "border-ink bg-sticker-yellow/30" : "border-ink/20 bg-muted/30"} ${disabled ? "cursor-not-allowed opacity-45" : "hover:border-ink/60"}`}>
+    <input
+      type="checkbox"
+      checked={checked}
+      disabled={disabled}
+      onChange={onToggle}
+      className="mt-1 size-4 shrink-0 accent-ink"
+    />
+    <span className="h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 border-ink/25 bg-muted">
+      <img src={`/api/v1/captures/${cue.id}/image`} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" />
+    </span>
+    <span className="min-w-0 flex-1">
+      <span className="flex flex-wrap items-center gap-2">
+        <Badge variant="secondary" className="font-mono text-[9px] uppercase tracking-[0.08em]">{direction === "previous" ? "Previous" : "Next"}</Badge>
+        <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">{formatSubtitleRange(cue.startMs, cue.endMs)}</span>
+      </span>
+      <span className="mt-2 block whitespace-pre-wrap break-words text-sm italic text-muted-foreground">{cue.text}</span>
+    </span>
+  </label>;
+}
+
+export function MergeFramesDialog(props: {
+  capture: Capture;
+  current: SubtitleContextCue;
+  previous: SubtitleContextCue[];
+  next: SubtitleContextCue[];
+  contextDraft: string;
+  autoCaption: boolean;
+  disabled?: boolean | undefined;
+  disabledReason?: string | undefined;
+}) {
+  const { capture, current, previous, next, contextDraft, autoCaption, disabled = false, disabledReason } = props;
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+
+  const selectablePrevious = useMemo(() => previous.filter((cue) => cue.text.trim()), [previous]);
+  const selectableNext = useMemo(() => next.filter((cue) => cue.text.trim()), [next]);
+  // The API returns previous cues nearest-first, which is the order selection
+  // must follow. The dialog displays the timeline oldest-first instead.
+  const chronologicalPrevious = useMemo(() => [...selectablePrevious].reverse(), [selectablePrevious]);
+
+  const selectedCues = useMemo(
+    () => [
+      ...selectablePrevious.filter((cue) => selectedIds.has(cue.id)),
+      ...selectableNext.filter((cue) => selectedIds.has(cue.id)),
+    ],
+    [selectableNext, selectablePrevious, selectedIds],
+  );
+
+  const preview = useMemo(() => {
+    let value = contextDraft.trim() || current.text;
+    for (const cue of selectablePrevious) {
+      if (!selectedIds.has(cue.id)) continue;
+      value = stitchCueContext(value, cue.text, "previous").value;
+    }
+    for (const cue of selectableNext) {
+      if (!selectedIds.has(cue.id)) continue;
+      value = stitchCueContext(value, cue.text, "next").value;
+    }
+    return value;
+  }, [contextDraft, current.text, selectableNext, selectablePrevious, selectedIds]);
+
+  const range = useMemo(() => {
+    const starts = [current.startMs, ...selectedCues.map((cue) => cue.startMs)];
+    const ends = [current.endMs, ...selectedCues.map((cue) => cue.endMs)];
+    return { startMs: Math.min(...starts), endMs: Math.max(...ends) };
+  }, [current.endMs, current.startMs, selectedCues]);
+
+  const mutation = useMutation({
+    mutationFn: () => mergeCaptureFrames(capture.id, selectedCues.map((cue) => cue.id)),
+    onSuccess: async (data) => {
+      queryClient.setQueryData(["capture", capture.id], { capture: data.capture });
+      for (const cue of selectedCues) queryClient.removeQueries({ queryKey: ["capture", cue.id] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["capture", capture.id] }),
+        queryClient.invalidateQueries({ queryKey: ["captures"] }),
+        queryClient.invalidateQueries({ queryKey: ["capture-counts"] }),
+        queryClient.invalidateQueries({ queryKey: ["capture-subtitle-context"] }),
+        queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+        queryClient.invalidateQueries({ queryKey: ["stats-activity"] }),
+      ]);
+      setOpen(false);
+      setSelectedIds(new Set());
+      const frameCount = selectedCues.length + 1;
+      const terms = data.movedEncounterCount > 0
+        ? ` ${data.movedEncounterCount} linked ${data.movedEncounterCount === 1 ? "term" : "terms"} moved too.`
+        : "";
+      toast.success(`${frameCount} frames merged into this capture.${terms}`);
+    },
+  });
+
+  const toggle = (direction: Direction, index: number) => {
+    const list = direction === "previous" ? selectablePrevious : selectableNext;
+    const cue = list[index];
+    if (!cue) return;
+    setSelectedIds((currentIds) => {
+      const nextIds = new Set(currentIds);
+      if (nextIds.has(cue.id)) {
+        nextIds.delete(cue.id);
+        // Keep the selection contiguous with the target: dropping a near cue
+        // also drops every farther cue in that direction.
+        for (let farther = index + 1; farther < list.length; farther += 1) {
+          nextIds.delete(list[farther]!.id);
+        }
+      } else {
+        nextIds.add(cue.id);
+      }
+      return nextIds;
+    });
+  };
+
+  const isEnabled = (direction: Direction, index: number) => {
+    const list = direction === "previous" ? selectablePrevious : selectableNext;
+    return list.slice(0, index).every((cue) => selectedIds.has(cue.id));
+  };
+
+  if (selectablePrevious.length === 0 && selectableNext.length === 0) return null;
+
+  return <>
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      disabled={disabled}
+      title={disabled ? disabledReason : "Merge adjacent video frames into one capture with an image carousel."}
+      onClick={() => {
+        mutation.reset();
+        setSelectedIds(new Set());
+        setOpen(true);
+      }}
+    >
+      <StackPlus weight="bold" /> Merge frames
+    </Button>
+    <Dialog open={open} onOpenChange={(nextOpen) => {
+      if (mutation.isPending) return;
+      setOpen(nextOpen);
+      if (!nextOpen) setSelectedIds(new Set());
+    }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Merge adjacent frames</DialogTitle>
+          <DialogDescription>
+            Pick the neighbouring video frames to fold into this capture. Their images become one slideable carousel, their Context joins this one, and linked terms move here.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-5">
+          {selectablePrevious.length > 0 && <div className="space-y-2">
+            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Cues before</p>
+            {chronologicalPrevious.map((cue) => {
+              const index = selectablePrevious.indexOf(cue);
+              return <CueChoice
+                key={cue.id}
+                cue={cue}
+                direction="previous"
+                checked={selectedIds.has(cue.id)}
+                disabled={!isEnabled("previous", index)}
+                onToggle={() => toggle("previous", index)}
+              />;
+            })}
+          </div>}
+
+          <div className="rounded-xl border-2 border-ink bg-sticker-cyan/20 p-3">
+            <div className="flex min-w-0 gap-3">
+              <span className="h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 border-ink/25 bg-muted">
+                {capture.imageUrl
+                  ? <img src={capture.imageUrl} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" />
+                  : null}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">This capture</p>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.08em]">{formatSubtitleRange(current.startMs, current.endMs)}</span>
+                </div>
+                <p className="mt-2 whitespace-pre-wrap break-words text-sm italic">{current.text}</p>
+              </div>
+            </div>
+          </div>
+
+          {selectableNext.length > 0 && <div className="space-y-2">
+            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Cues after</p>
+            {selectableNext.map((cue, index) => <CueChoice
+              key={cue.id}
+              cue={cue}
+              direction="next"
+              checked={selectedIds.has(cue.id)}
+              disabled={!isEnabled("next", index)}
+              onToggle={() => toggle("next", index)}
+            />)}
+          </div>}
+
+          <div className="rounded-xl border-2 border-dashed border-ink/35 bg-muted/35 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Merged preview</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge>{selectedCues.length + 1} frames</Badge>
+                <span className="font-mono text-[10px] uppercase tracking-[0.08em]">{formatSubtitleRange(range.startMs, range.endMs)}</span>
+              </div>
+            </div>
+            <p className={`mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed ${preview.trim() ? "" : "italic text-muted-foreground"}`}>
+              {preview.trim() || "Context will be built from the selected cues."}
+            </p>
+            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+              The source frames disappear from the Inbox. You can restore them later with Split frames. Translations and personal notes from other frames are added here with timestamp labels.
+            </p>
+            {autoCaption && <p className="mt-2 text-xs font-semibold text-sticker-ink">Auto-generated captions are involved. Check the wording before trusting unusual words.</p>}
+          </div>
+
+          {mutation.isError && <Alert>{mutation.error.message}</Alert>}
+        </div>
+
+        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <DialogClose asChild><Button type="button" variant="secondary" disabled={mutation.isPending}>Cancel</Button></DialogClose>
+          <Button type="button" disabled={selectedCues.length === 0 || mutation.isPending} onClick={() => mutation.mutate()}>
+            <StackPlus weight="bold" /> {mutation.isPending ? "Merging…" : `Merge ${selectedCues.length + 1} frames`}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  </>;
+}

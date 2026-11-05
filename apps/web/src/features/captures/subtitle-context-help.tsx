@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { formatSubtitleRange } from "@/lib/utils";
+import type { Capture } from "@/types/api";
 import { getSubtitleContext, type SubtitleContextCue } from "./capture-api";
 import { contextContainsCue, cueLooksUnfinished, type StitchDirection } from "./context-text";
+import { MergeFramesDialog } from "./merge-frames-dialog";
 
 function CueRow(props: {
   label: string;
@@ -27,12 +29,15 @@ function CueRow(props: {
 }
 
 export function SubtitleContextHelp(props: {
-  captureId: string;
+  capture: Capture;
   contextDraft: string;
   autoCaption: boolean;
+  mergeDisabled?: boolean;
+  mergeDisabledReason?: string;
   onAddCue: (direction: StitchDirection, cue: SubtitleContextCue) => void;
 }) {
-  const { captureId, contextDraft, autoCaption, onAddCue } = props;
+  const { capture, contextDraft, autoCaption, mergeDisabled, mergeDisabledReason, onAddCue } = props;
+  const captureId = capture.id;
   const query = useQuery({
     queryKey: ["capture-subtitle-context", captureId],
     queryFn: () => getSubtitleContext(captureId),
@@ -48,15 +53,31 @@ export function SubtitleContextHelp(props: {
   }
   if (!query.data) return null;
 
-  const previous = query.data.previous.filter(cue => cue.text.trim() && !contextContainsCue(contextDraft, cue.text));
-  const next = query.data.next.filter(cue => cue.text.trim() && !contextContainsCue(contextDraft, cue.text));
+  const mergePrevious = query.data.previous.filter(cue => cue.text.trim());
+  const mergeNext = query.data.next.filter(cue => cue.text.trim());
+  const previous = mergePrevious.filter(cue => !contextContainsCue(contextDraft, cue.text));
+  const next = mergeNext.filter(cue => !contextContainsCue(contextDraft, cue.text));
   const previousCue = previous[0] ?? null;
   const nextCue = next[0] ?? null;
 
-  if (!previousCue && !nextCue) return null;
+  if (!previousCue && !nextCue && mergePrevious.length === 0 && mergeNext.length === 0) return null;
+  const alreadyMerged = (capture.frameCount ?? 1) > 1 || (capture.frames?.length ?? 1) > 1;
+  const canMerge = query.data.source === "video" && capture.kind === "image" && !alreadyMerged && (mergePrevious.length > 0 || mergeNext.length > 0);
 
   return <div className="rounded-xl border-2 border-dashed border-ink/40 bg-muted/40 p-3">
-    <p className="font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Subtitle context</p>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <p className="font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Subtitle context</p>
+      {canMerge && <MergeFramesDialog
+        capture={capture}
+        current={query.data.current}
+        previous={mergePrevious}
+        next={mergeNext}
+        contextDraft={contextDraft}
+        autoCaption={autoCaption}
+        disabled={mergeDisabled}
+        disabledReason={mergeDisabledReason}
+      />}
+    </div>
     {autoCaption && (
       <p className="mt-2 text-xs font-semibold text-sticker-ink">
         Auto-generated captions — check the wording before saving it as Context.

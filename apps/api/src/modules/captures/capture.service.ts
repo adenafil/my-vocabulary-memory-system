@@ -5,9 +5,11 @@ import { detectImageMimeType } from "../../infrastructure/image/image-signature"
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
 import { captureObjectKey } from "../../infrastructure/storage/storage-keys";
 import { decodeCaptureCursor, encodeCaptureCursor, INBOX_DEFAULT_CURSOR_VERSION } from "./capture-cursor";
+import { appendSourceNotes, mergeFrameContexts } from "./capture-merge";
 import { deleteMediaObjects } from "./media-deletion";
 import { normalizeCaptureSearch } from "./capture-search";
 import type {
+  CaptureFrameRecord,
   CaptureRepository,
   CaptureSort,
   CaptureStatus,
@@ -346,10 +348,139 @@ export class CaptureService {
     const capture = await this.repository.findById(id);
     if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
     const encounters = this.encounters ? await this.encounters.listByCapture(id) : [];
+    const publicCapture = await this.withImageUrl(capture);
     return {
-      ...(await this.withImageUrl(capture)),
+      ...publicCapture,
       encounters,
+      frames: await this.getFrames(capture, publicCapture.imageUrl),
     };
+  }
+
+  private async getFrames(capture: CaptureWithCuration, primaryImageUrl: string | null): Promise<PublicCaptureFrame[]> {
+    if (capture.kind !== "image") return [];
+    const frames = await this.repository.listFrames(capture.id);
+    if (frames.length === 0) {
+      return [{
+        id: capture.id,
+        isPrimary: true,
+        sourceCaptureId: capture.id,
+        imageUrl: primaryImageUrl,
+        mimeType: capture.mimeType ?? null,
+        width: capture.width ?? null,
+        height: capture.height ?? null,
+        subtitleStartMs: capture.subtitleStartMs ?? null,
+        subtitleEndMs: capture.subtitleEndMs ?? null,
+        contextText: capture.contextText,
+        sourceUrl: capture.sourceUrl ?? null,
+      }];
+    }
+    return Promise.all(frames.map(async (frame) => ({
+      ...toPublicFrame(frame),
+      imageUrl: frame.isPrimary
+        ? primaryImageUrl
+        : await this.storage.createTemporaryReadUrl(frame.objectKey, this.temporaryUrlTtlSeconds),
+    })));
+  }
+
+  /**
+   * Fold adjacent video frames into one Capture. The target keeps its row and
+   * image; source rows are removed after their frames, context, timestamps,
+   * notes, and encounters move into the target inside one transaction.
+   */
+  async mergeFrames(targetId: string, sourceIds: string[]) {
+    const uniqueSourceIds = [...new Set(sourceIds)].filter((id) => id !== targetId);
+    if (uniqueSourceIds.length === 0 || uniqueSourceIds.length !== sourceIds.length) {
+      throw new AppError("MERGE_FRAMES_INVALID", "Choose at least one different frame to merge.", 400);
+    }
+    const [target, ...sources] = await Promise.all([
+      this.repository.findById(targetId),
+      ...uniqueSourceIds.map((id) => this.repository.findById(id)),
+    ]);
+    if (!target || sources.some((source) => !source)) {
+      throw new AppError("CAPTURE_NOT_FOUND", "One or more captures were not found.", 404);
+    }
+    const frames = [target, ...sources] as CaptureWithCuration[];
+    if (frames.some((frame) => frame.kind !== "image")) {
+      throw new AppError("MERGE_FRAMES_VIDEO_ONLY", "Only image frames can be merged.", 400);
+    }
+    if ((target.frameCount ?? 0) > 0 || sources.some((source) => (source!.frameCount ?? 0) > 0)) {
+      throw new AppError("MERGE_FRAMES_ALREADY_MERGED", "One of these captures already contains multiple frames. Split it before merging again.", 409);
+    }
+
+    const [targetCue, ...sourceCues] = await Promise.all([
+      this.repository.findVideoCue(target.id),
+      ...sources.map((source) => this.repository.findVideoCue(source!.id)),
+    ]);
+    if (!targetCue || sourceCues.some((cue) => !cue)) {
+      throw new AppError("MERGE_FRAMES_VIDEO_ONLY", "Only frames from a video import can be merged.", 400);
+    }
+    const cues = [targetCue, ...sourceCues];
+    if (cues.some((cue) => cue!.videoImportId !== targetCue.videoImportId)) {
+      throw new AppError("MERGE_FRAMES_DIFFERENT_VIDEO", "Frames must come from the same video import.", 400);
+    }
+    if (sources.some((source) => source!.captureSessionId !== target.captureSessionId)) {
+      throw new AppError("MERGE_FRAMES_SESSION_MISMATCH", "Frames must belong to the same Session before they can be merged.", 409);
+    }
+    const orderedCues = [...cues].sort((left, right) => left!.position - right!.position);
+    for (let index = 1; index < orderedCues.length; index += 1) {
+      if (orderedCues[index]!.position !== orderedCues[index - 1]!.position + 1) {
+        throw new AppError("MERGE_FRAMES_NOT_CONTIGUOUS", "Choose adjacent subtitle cues with no gaps.", 400);
+      }
+    }
+
+    const orderedFrames = orderedCues.map((cue) => {
+      const match = frames.find((frame) => frame.id === cue!.id);
+      if (!match) throw new AppError("CAPTURE_NOT_FOUND", "One or more captures were not found.", 404);
+      return { frame: match, cue: cue! };
+    });
+    const contextText = mergeFrameContexts(orderedFrames.map(({ frame, cue }) => ({
+      position: cue.position,
+      cueText: cue.text,
+      contextText: frame.contextText,
+    })));
+    const contextSource = frames.some((frame) => frame.contextSource === "manual")
+      ? "manual" as const
+      : frames.some((frame) => frame.contextSource === "subtitle_auto")
+        ? "subtitle_auto" as const
+        : "subtitle" as const;
+    const sourceOrder = orderedFrames.filter(({ frame }) => frame.id !== target.id);
+    const translation = appendSourceNotes(
+      target.translation,
+      sourceOrder.map(({ frame, cue }) => ({ startMs: cue.startMs, endMs: cue.endMs, text: frame.translation })),
+    );
+    const personalNote = appendSourceNotes(
+      target.personalNote,
+      sourceOrder.map(({ frame, cue }) => ({ startMs: cue.startMs, endMs: cue.endMs, text: frame.personalNote })),
+    );
+    const result = await this.repository.mergeFrames({
+      targetId,
+      sourceIds: uniqueSourceIds,
+      contextText,
+      contextSource,
+      subtitleStartMs: Math.min(...cues.map((cue) => cue!.startMs)),
+      subtitleEndMs: Math.max(...cues.map((cue) => cue!.endMs)),
+      translation,
+      personalNote,
+      sourceUrl: target.sourceUrl ?? orderedFrames.find(({ frame }) => frame.sourceUrl)?.frame.sourceUrl ?? null,
+      status: target.status === "inbox" ? "in_progress" : target.status,
+    });
+    if (!result) {
+      throw new AppError("MERGE_FRAMES_CONFLICT", "The frames changed while they were being merged. Reload and try again.", 409);
+    }
+    return {
+      capture: await this.getById(result.targetId),
+      movedEncounterCount: result.movedEncounterCount,
+    };
+  }
+
+  async splitFrames(id: string) {
+    const capture = await this.repository.findById(id);
+    if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+    const result = await this.repository.splitFrames(id);
+    if (!result) {
+      throw new AppError("CAPTURE_NOT_MERGED", "This capture does not contain merged frames.", 409);
+    }
+    return { capture: await this.getById(id), restoredFrameCount: result.restoredFrameCount };
   }
 
   async getSubtitleContext(id: string) {
@@ -397,6 +528,25 @@ export class CaptureService {
     };
   }
 
+  async getFrameImage(captureId: string, frameId: string) {
+    const capture = await this.repository.findById(captureId);
+    if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+    const frame = await this.repository.findFrame(captureId, frameId);
+    if (!frame) throw new AppError("CAPTURE_FRAME_NOT_FOUND", "Frame was not found.", 404);
+    if (!(await this.storage.exists(frame.objectKey))) {
+      throw new AppError("CAPTURE_FRAME_NOT_FOUND", "Frame image is not available.", 404);
+    }
+    const stored = await this.storage.get(frame.objectKey);
+    if (stored.bytes.byteLength === 0) {
+      throw new AppError("CAPTURE_FRAME_NOT_FOUND", "Frame image is not available.", 404);
+    }
+    const contentType = stored.contentType ?? frame.mimeType ?? "image/webp";
+    return {
+      bytes: stored.bytes,
+      contentType,
+      filename: `wordkeep-capture-${captureId}-frame-${frameId}.${extensionForImageContentType(contentType)}`,
+    };
+  }
 
   async update(id: string, input: UpdateCapture) {
     const existing = await this.repository.findById(id);
@@ -480,6 +630,24 @@ type PublicCaptureBase = {
   captureSessionId: string | null;
   sessionName: string | null;
   sourceOverrides: CaptureWithCuration["sourceOverrides"];
+  /** At least 1 for an image capture; larger when frames are merged. */
+  frameCount: number;
+};
+
+export type PublicCaptureFrame = Pick<
+  CaptureFrameRecord,
+  | "id"
+  | "isPrimary"
+  | "sourceCaptureId"
+  | "subtitleStartMs"
+  | "subtitleEndMs"
+  | "contextText"
+  | "sourceUrl"
+> & {
+  imageUrl: string | null;
+  mimeType: string | null;
+  width: number | null;
+  height: number | null;
 };
 
 export type PublicImageCapture = PublicCaptureBase & {
@@ -512,6 +680,21 @@ function extensionForImageContentType(contentType: string): string {
   }
 }
 
+function toPublicFrame(frame: CaptureFrameRecord): Omit<PublicCaptureFrame, "imageUrl"> {
+  return {
+    id: frame.id,
+    isPrimary: frame.isPrimary,
+    sourceCaptureId: frame.sourceCaptureId,
+    subtitleStartMs: frame.subtitleStartMs,
+    subtitleEndMs: frame.subtitleEndMs,
+    contextText: frame.contextText,
+    sourceUrl: frame.sourceUrl,
+    mimeType: frame.mimeType,
+    width: frame.width,
+    height: frame.height,
+  };
+}
+
 function toPublicCapture(capture: CaptureWithCuration): PublicCapture {
   const base = {
     id: capture.id,
@@ -538,6 +721,7 @@ function toPublicCapture(capture: CaptureWithCuration): PublicCapture {
     captureSessionId: capture.captureSessionId,
     sessionName: capture.sessionName,
     sourceOverrides: capture.sourceOverrides,
+    frameCount: capture.kind === "image" ? Math.max(1, capture.frameCount ?? 0) : 1,
   };
   if (capture.kind === "text") {
     return {

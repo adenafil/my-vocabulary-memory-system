@@ -17,6 +17,15 @@ export const captureIdSchema = z.strictObject({
   captureId: z.uuid(),
 });
 
+export const captureFrameParamsSchema = z.strictObject({
+  captureId: z.uuid(),
+  frameId: z.uuid(),
+});
+
+export const mergeCaptureFramesSchema = z.strictObject({
+  sourceCaptureIds: z.array(z.uuid()).min(1, "Choose at least one frame.").max(19),
+});
+
 export const captureCountsQuerySchema = z.strictObject({
   captureSessionId: z.union([z.uuid(), z.literal("none")]).optional(),
   query: z.string().trim().min(1).max(CAPTURE_SEARCH_MAX_LENGTH).optional(),
