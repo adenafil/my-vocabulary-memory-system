@@ -160,7 +160,7 @@ export function MergeFramesDialog(props: {
       setOpen(nextOpen);
       if (!nextOpen) setSelectedIds(new Set());
     }}>
-      <DialogContent>
+      <DialogContent className="max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden">
         <DialogHeader>
           <DialogTitle>Merge adjacent frames</DialogTitle>
           <DialogDescription>

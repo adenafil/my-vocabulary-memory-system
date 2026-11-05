@@ -74,7 +74,7 @@ export function CaptureDetailsSheet(props: {
         <SheetDescription>Optional context, source, and notes for this capture. Only this capture is changed.</SheetDescription>
       </SheetHeader>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSave}>
-        <SheetBody className="grid content-start gap-6">
+        <SheetBody className="grid content-start gap-6 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden">
           {capture.kind === "text" && <div className="space-y-2"><HelpLabel htmlFor="textContent" label="text" help="The saved passage itself. It must not be empty.">Text</HelpLabel><Textarea id="textContent" rows={6} placeholder="The passage you saved" {...form.register("textContent")} /></div>}
 
           <div className="space-y-2">
