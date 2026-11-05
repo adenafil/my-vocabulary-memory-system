@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CheckCircle, FloppyDisk, ImageSquare, NotePencil, PencilSimple, Subtitles, Trash } from "@phosphor-icons/react";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react-router";
@@ -37,6 +37,24 @@ const sessionNavStatuses = ["all", "inbox", "in_progress", "curated", "archived"
 const CAPTURE_SHARE_TOAST_ID = "capture-share";
 const CAPTURE_COPY_TOAST_ID = "capture-copy";
 type SessionNavStatus = (typeof sessionNavStatuses)[number];
+
+type CaptureListPage = { captures: Capture[]; nextCursor: string | null };
+type CaptureListData = InfiniteData<CaptureListPage>;
+
+const EMPTY_CAPTURE_ID_SET: ReadonlySet<string> = new Set();
+
+/** Merged source captures are deleted server-side, so drop their stale list rows. */
+function withoutCaptureIds(data: CaptureListData | undefined, removedIds: ReadonlySet<string>): CaptureListData | undefined {
+  if (!data) return data;
+  let changed = false;
+  const pages = data.pages.map(page => {
+    const captures = page.captures.filter(capture => !removedIds.has(capture.id));
+    if (captures.length === page.captures.length) return page;
+    changed = true;
+    return { ...page, captures };
+  });
+  return changed ? { ...data, pages } : data;
+}
 
 export function CapturePage() {
   const { captureId = "" } = useParams();
@@ -175,6 +193,24 @@ export function CapturePage() {
     },
   });
   const captureDetail = captureQuery.data?.capture;
+  // Merge deletes the source captures and moves the target out of its origin
+  // filter. Their stale rows can stay pinned in the navigation list, which
+  // would make Next open a capture that no longer exists.
+  const mergedFrameSourceIds = useMemo(() => {
+    if (!captureDetail || captureDetail.kind !== "image") return EMPTY_CAPTURE_ID_SET;
+    const detailFrames = captureDetail.frames ?? [];
+    if (detailFrames.length < 2) return EMPTY_CAPTURE_ID_SET;
+    const sourceIds = detailFrames.map(frame => frame.sourceCaptureId).filter(id => id !== captureDetail.id);
+    return sourceIds.length > 0 ? new Set(sourceIds) : EMPTY_CAPTURE_ID_SET;
+  }, [captureDetail]);
+  useEffect(() => {
+    if (mergedFrameSourceIds.size === 0) return;
+    setPinnedNav(current => {
+      if (!current.items.some(item => mergedFrameSourceIds.has(item.id))) return current;
+      return { ...current, items: current.items.filter(item => !mergedFrameSourceIds.has(item.id)) };
+    });
+    queryClient.setQueriesData<CaptureListData>({ queryKey: ["captures"] }, data => withoutCaptureIds(data, mergedFrameSourceIds));
+  }, [mergedFrameSourceIds, queryClient]);
   const listImageSeenAt = useListImageSeenAt(navItems, navList.dataUpdatedAt);
   const capture = useMemo(
     () => captureDetail ? preferCaptureImageUrl(captureDetail, navItem, navItem?.imageUrl ? listImageSeenAt.get(navItem.imageUrl) ?? 0 : 0) : navItem,

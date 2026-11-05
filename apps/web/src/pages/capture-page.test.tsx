@@ -101,6 +101,7 @@ function makeCapture(id: string, status: Capture["status"] = "inbox"): Capture {
 const inbox1 = makeCapture("cap-inbox-1", "inbox");
 const inbox2 = makeCapture("cap-inbox-2", "inbox");
 const inbox3 = makeCapture("cap-inbox-3", "inbox");
+const inbox4 = makeCapture("cap-inbox-4", "inbox");
 const curated1 = makeCapture("cap-curated-1", "curated");
 const curated2 = makeCapture("cap-curated-2", "curated");
 
@@ -1021,6 +1022,89 @@ describe("capture page merged frames", () => {
     await user.click(within(mergeDialog).getByRole("button", { name: "Cancel" }));
     await user.click(within(details).getByRole("button", { name: "Add previous cue" }));
     expect(within(details).getByRole("button", { name: "Merge frames" })).toBeDisabled();
+  });
+});
+
+describe("capture page navigation after merging frames", () => {
+  function mergeInto(target: Capture, sources: Capture[]): Capture {
+    return {
+      ...target,
+      status: "in_progress",
+      frameCount: sources.length + 1,
+      frames: [
+        {
+          id: `frame-${target.id}`,
+          isPrimary: true,
+          sourceCaptureId: target.id,
+          imageUrl: target.imageUrl,
+          mimeType: target.mimeType,
+          width: target.width,
+          height: target.height,
+          subtitleStartMs: target.subtitleStartMs,
+          subtitleEndMs: target.subtitleEndMs,
+          contextText: target.contextText,
+          sourceUrl: target.sourceUrl,
+        },
+        ...sources.map(source => ({
+          id: `frame-${source.id}`,
+          isPrimary: false,
+          sourceCaptureId: source.id,
+          imageUrl: source.imageUrl,
+          mimeType: source.mimeType,
+          width: source.width,
+          height: source.height,
+          subtitleStartMs: source.subtitleStartMs,
+          subtitleEndMs: source.subtitleEndMs,
+          contextText: source.contextText,
+          sourceUrl: source.sourceUrl,
+        })),
+      ],
+    };
+  }
+
+  test("skips merged source captures while the inbox list is still stale", async () => {
+    const mockNavigate = setupMocks();
+    mockedInboxList.mockResolvedValue({ captures: [inbox1, inbox2, inbox3, inbox4], nextCursor: null } as never);
+    const { queryClient } = renderCaptureWithClient(`/captures/${inbox1.id}?from=inbox&status=inbox`);
+    const user = userEvent.setup();
+
+    await screen.findByLabelText("Next capture");
+    expect(screen.getByText("1 / 4")).toBeInTheDocument();
+
+    await act(async () => {
+      queryClient.setQueryData(["capture", inbox1.id], { capture: mergeInto(inbox1, [inbox2, inbox3]) });
+    });
+
+    expect(await screen.findByText("1 / 2")).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Next capture"));
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith(`/captures/${inbox4.id}?from=inbox&status=inbox`);
+    });
+  });
+
+  test("drops merged source captures from the pinned list after the target leaves the filter", async () => {
+    const mockNavigate = setupMocks();
+    mockedInboxList.mockResolvedValue({ captures: [inbox1, inbox2, inbox3, inbox4], nextCursor: null } as never);
+    const { queryClient } = renderCaptureWithClient(`/captures/${inbox1.id}?from=inbox&status=inbox`);
+    const user = userEvent.setup();
+
+    await screen.findByLabelText("Next capture");
+
+    // A merge moves the target to in_progress, so the refreshed Inbox no longer
+    // contains it. The old pinned sequence must still skip the deleted sources.
+    mockedInboxList.mockResolvedValue({ captures: [inbox4], nextCursor: null } as never);
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: ["captures"] }); });
+    expect(screen.getByText("1 / 4")).toBeInTheDocument();
+
+    await act(async () => {
+      queryClient.setQueryData(["capture", inbox1.id], { capture: mergeInto(inbox1, [inbox2, inbox3]) });
+    });
+
+    expect(await screen.findByText("1 / 2")).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Next capture"));
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith(`/captures/${inbox4.id}?from=inbox&status=inbox`);
+    });
   });
 });
 
