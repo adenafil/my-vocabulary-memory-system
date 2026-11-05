@@ -272,7 +272,7 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
                       )}
                       <div data-testid="capture-frame-carousel" role="group" aria-label="Frames in this capture" className="flex w-full min-w-0 items-center justify-center gap-2">
                         <Button type="button" variant="ghost" size="iconSm" className="shrink-0 border-white/30 text-white hover:bg-white/10" disabled={safeFrameIndex === 0} onClick={() => onFrameChange(safeFrameIndex - 1)} aria-label="Previous frame"><ArrowLeft weight="bold" /></Button>
-                        <div className="flex min-w-0 flex-1 items-center justify-start gap-1.5 overflow-x-auto px-0.5 py-0.5 sm:justify-center">
+                        <div className="flex min-w-0 flex-1 items-center justify-start gap-1.5 overflow-x-auto px-0.5 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:justify-center">
                           {imageFrames.map((frame, index) => <button
                             key={frame.id}
                             type="button"
