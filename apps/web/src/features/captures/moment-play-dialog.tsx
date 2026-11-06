@@ -46,7 +46,7 @@ export function MomentPlayButton({ capture, label = "Play moment", variant = "se
         contextText={capture.contextText}
         autoActivate
       />
-      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Loop the cue while you shadow the speaker, or open YouTube for the full player.</p>
+      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Loop the cue while you shadow the speaker. YouTube pauses embedded playback when you leave the app; open YouTube for background listening.</p>
     </DialogContent>
   </Dialog>;
 }

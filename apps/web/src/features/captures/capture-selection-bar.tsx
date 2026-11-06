@@ -40,7 +40,7 @@ export function CaptureSelectionBar({ count, pending = false, onDelete, onCancel
     ? `${count} selected${hint ? `. ${hint}` : ""}`
     : "Tap captures to select";
 
-  return <div role="toolbar" aria-label="Capture selection" aria-busy={pending || undefined} className="animate-in fade-in duration-200 fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-40 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1.5 rounded-[22px] border-2 border-ink bg-card p-1.5 shadow-hard-lg md:inset-x-auto md:bottom-5 md:left-1/2 md:flex md:w-auto md:min-w-[26rem] md:-translate-x-1/2 md:justify-center md:gap-2">
+  return <div role="toolbar" aria-label="Capture selection" aria-busy={pending || undefined} className="animate-in fade-in duration-200 fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-40 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1.5 rounded-[22px] border-2 border-ink bg-card p-1.5 shadow-hard-lg md:inset-x-auto md:bottom-5 md:left-1/2 md:flex md:w-max md:max-w-[calc(100vw-2rem)] md:-translate-x-1/2 md:gap-2">
     <span role="status" aria-live="polite" aria-atomic="true" aria-label={statusLabel} className="col-start-1 row-start-1 min-w-0 pl-2">
       {count > 0
         ? <span aria-hidden className="flex min-w-0 items-center gap-2"><span className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-sticker-pink font-mono text-sm font-black leading-none text-sticker-ink">{count}</span><span className="truncate font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">selected</span></span>

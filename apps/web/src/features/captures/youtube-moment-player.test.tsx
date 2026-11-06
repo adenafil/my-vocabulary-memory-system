@@ -4,6 +4,10 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { YouTubeMomentPlayer } from "./youtube-moment-player";
 import type { YouTubeMoment } from "./youtube-moment";
 
+const mockToast = vi.hoisted(() => ({ info: vi.fn() }));
+
+vi.mock("sonner", () => ({ toast: mockToast }));
+
 const mockApi = vi.hoisted(() => {
   const player = {
     cueVideoById: vi.fn(),
@@ -66,9 +70,22 @@ const moment: YouTubeMoment = {
   hasCueRange: true,
 };
 
+let visibilityState: DocumentVisibilityState = "visible";
+Object.defineProperty(document, "visibilityState", {
+  configurable: true,
+  get: () => visibilityState,
+});
+
+function setDocumentVisibility(next: DocumentVisibilityState) {
+  visibilityState = next;
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  window.localStorage.clear();
+  visibilityState = "visible";
   mockApi.player.getCurrentTime.mockReturnValue(0);
   mockApi.player.getPlayerState.mockReturnValue(-1);
   mockApi.state.videoId = null;
@@ -215,6 +232,87 @@ describe("YouTubeMomentPlayer", () => {
     expect(mockApi.player.seekTo).toHaveBeenLastCalledWith(164.8, true);
     expect(mockApi.player.playVideo.mock.calls.length).toBeGreaterThan(1);
     expect(screen.getByRole("button", { name: /Looping/i })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("warns once that looping does not survive backgrounding", async () => {
+    const user = userEvent.setup();
+    render(<YouTubeMomentPlayer moment={moment} autoActivate />);
+    await waitFor(() => expect(mockApi.state.onStateChange).not.toBeNull());
+
+    await user.click(screen.getByRole("button", { name: /Loop/i }));
+
+    expect(mockToast.info).toHaveBeenCalledWith(
+      "Looping plays only while this screen stays open.",
+      expect.objectContaining({
+        id: "youtube-background-playback",
+        description: expect.stringContaining("YouTube pauses embedded playback"),
+      }),
+    );
+
+    // Turning the loop off and on again must not repeat the hint.
+    await user.click(screen.getByRole("button", { name: /Looping/i }));
+    await user.click(screen.getByRole("button", { name: /Loop/i }));
+    expect(mockToast.info).toHaveBeenCalledTimes(1);
+  });
+
+  test("offers YouTube when a looping cue is paused by backgrounding", async () => {
+    const user = userEvent.setup();
+    render(<YouTubeMomentPlayer moment={moment} autoActivate />);
+    await waitFor(() => expect(mockApi.state.onStateChange).not.toBeNull());
+
+    await user.click(screen.getByRole("button", { name: /Loop/i }));
+    await act(async () => {
+      mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
+    });
+    mockToast.info.mockClear();
+
+    mockApi.player.getPlayerState.mockReturnValue(2);
+    act(() => setDocumentVisibility("hidden"));
+    act(() => setDocumentVisibility("visible"));
+
+    await waitFor(() => expect(mockToast.info).toHaveBeenCalledWith(
+      "YouTube paused this looping cue in the background.",
+      expect.objectContaining({
+        id: "youtube-background-playback",
+        action: expect.objectContaining({ label: "Open on YouTube" }),
+      }),
+    ), { timeout: 2_000 });
+  });
+
+  test("does not offer YouTube when a looping cue keeps playing in the background", async () => {
+    const user = userEvent.setup();
+    render(<YouTubeMomentPlayer moment={moment} autoActivate />);
+    await waitFor(() => expect(mockApi.state.onStateChange).not.toBeNull());
+
+    await user.click(screen.getByRole("button", { name: /Loop/i }));
+    await act(async () => {
+      mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
+    });
+    mockToast.info.mockClear();
+
+    mockApi.player.getPlayerState.mockReturnValue(1);
+    act(() => setDocumentVisibility("hidden"));
+    act(() => setDocumentVisibility("visible"));
+
+    await new Promise(resolve => window.setTimeout(resolve, 800));
+    expect(mockToast.info).not.toHaveBeenCalled();
+  });
+
+  test("does not offer YouTube when the loop is off", async () => {
+    render(<YouTubeMomentPlayer moment={moment} autoActivate />);
+    await waitFor(() => expect(mockApi.state.onStateChange).not.toBeNull());
+
+    await act(async () => {
+      mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
+    });
+    mockToast.info.mockClear();
+
+    mockApi.player.getPlayerState.mockReturnValue(2);
+    act(() => setDocumentVisibility("hidden"));
+    act(() => setDocumentVisibility("visible"));
+
+    await new Promise(resolve => window.setTimeout(resolve, 800));
+    expect(mockToast.info).not.toHaveBeenCalled();
   });
 
   test("stops at the cue end and offers a replay when the loop is off", async () => {

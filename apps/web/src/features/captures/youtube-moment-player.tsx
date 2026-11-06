@@ -1,5 +1,6 @@
 import { ArrowClockwise, ArrowSquareOut, Play, Repeat, YoutubeLogo } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { MarkdownText } from "@/components/ui/markdown-text";
 import { Sticker } from "@/components/ui/sticker";
@@ -33,6 +34,27 @@ const SAME_VIDEO_SEEK_GUARD_MS = 900;
 const VIDEO_LOAD_GUARD_MS = 5_000;
 /** Give the browser a moment to report playback before offering a tap. */
 const GESTURE_GRACE_MS = 3_500;
+/** Wait for YouTube to settle after the page becomes visible again. */
+const VISIBILITY_SETTLE_MS = 600;
+const BACKGROUND_TOAST_ID = "youtube-background-playback";
+const LOOP_HINT_STORAGE_KEY = "wordkeep-youtube-loop-hint";
+
+function hasSeenLoopHint(): boolean {
+  try {
+    return window.localStorage.getItem(LOOP_HINT_STORAGE_KEY) === "1";
+  } catch {
+    // Blocked storage means the hint is shown again rather than hidden.
+    return false;
+  }
+}
+
+function markLoopHintSeen(): void {
+  try {
+    window.localStorage.setItem(LOOP_HINT_STORAGE_KEY, "1");
+  } catch {
+    // The hint still works for this page view when storage is blocked.
+  }
+}
 
 function buildEmbedUrl(moment: YouTubeMoment): string {
   const params = new URLSearchParams({
@@ -92,6 +114,10 @@ export function YouTubeMomentPlayer({
   const boundaryAtRef = useRef(0);
   const boundaryReadyAtRef = useRef(0);
   const gestureTimerRef = useRef<number | null>(null);
+  /** The cue that was looping when the page became hidden, if any. */
+  const hiddenPlaybackRef = useRef<{ watchUrl: string } | null>(null);
+  const visibilityTimerRef = useRef<number | null>(null);
+  const watchUrlRef = useRef("");
 
   loopRef.current = loop;
   rateRef.current = rate;
@@ -102,6 +128,7 @@ export function YouTubeMomentPlayer({
   const momentKey = `${moment.videoId}:${moment.startMs}:${moment.endMs}`;
   const watchUrl = youtubeMomentWatchUrl(moment);
   const rangeLabel = formatSubtitleRange(moment.startMs, moment.endMs);
+  watchUrlRef.current = watchUrl;
 
   const clearGestureTimer = useCallback(() => {
     if (gestureTimerRef.current === null) return;
@@ -384,6 +411,67 @@ export function YouTubeMomentPlayer({
     clearGestureTimer();
   }, [paused, clearGestureTimer]);
 
+  /**
+   * YouTube's embedded player pauses when the app is backgrounded on Chrome
+   * Android, including an installed PWA. When that interrupts a looping cue,
+   * say so on return and point at YouTube, where background playback is
+   * available. Browsers that keep playing (for example Brave) report PLAYING
+   * and never see this hint.
+   */
+  useEffect(() => {
+    if (!activated) return;
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenPlaybackRef.current = loopRef.current
+          && (statusRef.current === "playing" || statusRef.current === "loading")
+          ? { watchUrl: watchUrlRef.current }
+          : null;
+        return;
+      }
+
+      const interrupted = hiddenPlaybackRef.current;
+      hiddenPlaybackRef.current = null;
+      if (!interrupted) return;
+
+      if (visibilityTimerRef.current !== null) window.clearTimeout(visibilityTimerRef.current);
+      visibilityTimerRef.current = window.setTimeout(() => {
+        visibilityTimerRef.current = null;
+        const player = playerRef.current;
+        if (!player || !playerReadyRef.current || pausedRef.current || statusRef.current === "error") return;
+
+        let playerState: number | undefined;
+        try {
+          playerState = player.getPlayerState?.();
+        } catch {
+          playerState = undefined;
+        }
+        // PLAYING, BUFFERING, and CUED mean the cue survived backgrounding.
+        // Do not nag a browser that already does what the reader wants.
+        if (playerState === 1 || playerState === 3 || playerState === 5) return;
+
+        toast.info("YouTube paused this looping cue in the background.", {
+          id: BACKGROUND_TOAST_ID,
+          description: "Open the moment on YouTube to keep listening. Background play may need YouTube Premium.",
+          duration: 10_000,
+          action: {
+            label: "Open on YouTube",
+            onClick: () => window.open(interrupted.watchUrl, "_blank", "noopener,noreferrer"),
+          },
+        });
+      }, VISIBILITY_SETTLE_MS);
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (visibilityTimerRef.current !== null) {
+        window.clearTimeout(visibilityTimerRef.current);
+        visibilityTimerRef.current = null;
+      }
+    };
+  }, [activated]);
+
   useEffect(() => {
     if (status !== "playing") return;
     const interval = window.setInterval(() => {
@@ -426,6 +514,15 @@ export function YouTubeMomentPlayer({
     setLoop(next);
     loopRef.current = next;
     if (next && status === "ended") replay();
+
+    if (next && !hasSeenLoopHint()) {
+      markLoopHintSeen();
+      toast.info("Looping plays only while this screen stays open.", {
+        id: BACKGROUND_TOAST_ID,
+        description: "YouTube pauses embedded playback when you leave the app.",
+        duration: 7_000,
+      });
+    }
   };
 
   const changeRate = (next: number) => {
@@ -519,7 +616,7 @@ export function YouTubeMomentPlayer({
       <Button type="button" size="sm" variant={isStage ? "ghost" : "secondary"} className={isStage ? "border-white/30 text-white hover:border-white/50 hover:bg-white/10" : undefined} onClick={replay} disabled={!activated || status === "error"}>
         <ArrowClockwise weight="bold" /> Replay
       </Button>
-      <Button type="button" size="sm" variant={loop ? "pink" : isStage ? "ghost" : "secondary"} className={isStage && !loop ? "border-white/30 text-white hover:border-white/50 hover:bg-white/10" : undefined} aria-pressed={loop} onClick={toggleLoop} disabled={!activated || status === "error" || apiUnavailable}>
+      <Button type="button" size="sm" variant={loop ? "pink" : isStage ? "ghost" : "secondary"} className={isStage && !loop ? "border-white/30 text-white hover:border-white/50 hover:bg-white/10" : undefined} aria-pressed={loop} onClick={toggleLoop} disabled={!activated || status === "error" || apiUnavailable} title="Loop this cue. YouTube pauses embedded playback when the app is in the background.">
         <Repeat weight="bold" /> {loop ? "Looping" : "Loop"}
       </Button>
       <div role="group" aria-label="Playback speed" className="flex items-center gap-1">
