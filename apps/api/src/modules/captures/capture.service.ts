@@ -5,7 +5,7 @@ import { detectImageMimeType } from "../../infrastructure/image/image-signature"
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
 import { captureObjectKey } from "../../infrastructure/storage/storage-keys";
 import { decodeCaptureCursor, encodeCaptureCursor, INBOX_DEFAULT_CURSOR_VERSION } from "./capture-cursor";
-import { appendSourceNotes, mergeFrameContexts } from "./capture-merge";
+import { appendSourceNotes, DEFAULT_SUBTITLE_CONTEXT_LIMIT, mergeFrameContexts } from "./capture-merge";
 import { deleteMediaObjects } from "./media-deletion";
 import { normalizeCaptureSearch } from "./capture-search";
 import type {
@@ -539,10 +539,10 @@ export class CaptureService {
     return { capture: await this.getById(id), restoredFrameCount: result.restoredFrameCount };
   }
 
-  async getSubtitleContext(id: string) {
+  async getSubtitleContext(id: string, limit = DEFAULT_SUBTITLE_CONTEXT_LIMIT) {
     const capture = await this.repository.findById(id);
     if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
-    const context = await this.repository.findSubtitleContext(id);
+    const context = await this.repository.findSubtitleContext(id, limit);
     if (!context) {
       throw new AppError(
         "SUBTITLE_CONTEXT_UNAVAILABLE",

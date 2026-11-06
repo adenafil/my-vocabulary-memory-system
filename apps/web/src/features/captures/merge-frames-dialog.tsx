@@ -8,10 +8,27 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { formatSubtitleRange } from "@/lib/utils";
 import type { Capture } from "@/types/api";
-import { mergeCaptureFrames, type SubtitleContextCue } from "./capture-api";
+import { MAX_MERGE_FRAMES, mergeCaptureFrames, type SubtitleContextCue } from "./capture-api";
 import { stitchCueContext } from "./context-text";
 
 type Direction = "previous" | "next";
+
+const INITIAL_VISIBLE_CUES = 3;
+const VISIBLE_CUE_STEP = 3;
+
+type SelectionState = {
+  selectedIds: Set<string>;
+  visiblePrevious: number;
+  visibleNext: number;
+};
+
+function initialSelection(): SelectionState {
+  return {
+    selectedIds: new Set(),
+    visiblePrevious: INITIAL_VISIBLE_CUES,
+    visibleNext: INITIAL_VISIBLE_CUES,
+  };
+}
 
 function CueChoice(props: {
   cue: SubtitleContextCue;
@@ -57,25 +74,38 @@ export function MergeFramesDialog(props: {
   const { capture, current, previous, next, contextDraft, autoCaption, disabled = false, disabledReason } = props;
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [selection, setSelection] = useState<SelectionState>(initialSelection);
+  const selectedIds = selection.selectedIds;
   const moments = capture.kind === "moment";
   const units = moments ? "moments" : "frames";
 
   const selectablePrevious = useMemo(() => previous.filter((cue) => cue.text.trim()), [previous]);
   const selectableNext = useMemo(() => next.filter((cue) => cue.text.trim()), [next]);
+  const visiblePreviousCount = Math.min(selection.visiblePrevious, selectablePrevious.length);
+  const visibleNextCount = Math.min(selection.visibleNext, selectableNext.length);
+  const visiblePrevious = useMemo(
+    () => selectablePrevious.slice(0, visiblePreviousCount),
+    [selectablePrevious, visiblePreviousCount],
+  );
+  const visibleNext = useMemo(
+    () => selectableNext.slice(0, visibleNextCount),
+    [selectableNext, visibleNextCount],
+  );
   // The API returns previous cues nearest-first, which is the order selection
   // must follow. The dialog displays the timeline oldest-first instead.
-  const chronologicalPrevious = useMemo(() => [...selectablePrevious].reverse(), [selectablePrevious]);
+  const chronologicalPrevious = useMemo(() => [...visiblePrevious].reverse(), [visiblePrevious]);
 
   const selectedCues = useMemo(
     () => [
-      ...selectablePrevious.filter((cue) => selectedIds.has(cue.id)),
-      ...selectableNext.filter((cue) => selectedIds.has(cue.id)),
+      ...selectablePrevious.filter((cue) => selection.selectedIds.has(cue.id)),
+      ...selectableNext.filter((cue) => selection.selectedIds.has(cue.id)),
     ],
-    [selectableNext, selectablePrevious, selectedIds],
+    [selectableNext, selectablePrevious, selection.selectedIds],
   );
   const mergedCount = selectedCues.length + 1;
   const mergedUnits = mergedCount === 1 ? (moments ? "moment" : "frame") : units;
+  const atLimit = mergedCount >= MAX_MERGE_FRAMES;
+  const resetSelection = () => setSelection(initialSelection());
 
   const preview = useMemo(() => {
     let value = contextDraft.trim() || current.text;
@@ -110,7 +140,7 @@ export function MergeFramesDialog(props: {
         queryClient.invalidateQueries({ queryKey: ["stats-activity"] }),
       ]);
       setOpen(false);
-      setSelectedIds(new Set());
+      resetSelection();
       const frameCount = selectedCues.length + 1;
       const terms = data.movedEncounterCount > 0
         ? ` ${data.movedEncounterCount} linked ${data.movedEncounterCount === 1 ? "term" : "terms"} moved too.`
@@ -123,9 +153,10 @@ export function MergeFramesDialog(props: {
     const list = direction === "previous" ? selectablePrevious : selectableNext;
     const cue = list[index];
     if (!cue) return;
-    setSelectedIds((currentIds) => {
-      const nextIds = new Set(currentIds);
-      if (nextIds.has(cue.id)) {
+    setSelection((current) => {
+      const nextIds = new Set(current.selectedIds);
+      const removing = nextIds.has(cue.id);
+      if (removing) {
         nextIds.delete(cue.id);
         // Keep the selection contiguous with the target: dropping a near cue
         // also drops every farther cue in that direction.
@@ -133,15 +164,42 @@ export function MergeFramesDialog(props: {
           nextIds.delete(list[farther]!.id);
         }
       } else {
+        if (nextIds.size >= MAX_MERGE_FRAMES - 1) return current;
         nextIds.add(cue.id);
       }
-      return nextIds;
+
+      const currentVisible = direction === "previous" ? current.visiblePrevious : current.visibleNext;
+      let visible: number;
+      if (removing) {
+        let lastSelected = -1;
+        for (let item = 0; item < list.length; item += 1) {
+          if (nextIds.has(list[item]!.id)) lastSelected = item;
+        }
+        // Collapse the extra cues so the list ends one candidate past the
+        // selection, while the first window always stays visible.
+        visible = Math.max(INITIAL_VISIBLE_CUES, lastSelected + 2);
+      } else {
+        // Selecting the last visible cue reveals another batch on that side.
+        visible = index >= Math.min(currentVisible, list.length) - 1
+          ? currentVisible + VISIBLE_CUE_STEP
+          : currentVisible;
+      }
+      visible = Math.min(list.length, visible);
+
+      return {
+        selectedIds: nextIds,
+        visiblePrevious: direction === "previous" ? visible : current.visiblePrevious,
+        visibleNext: direction === "next" ? visible : current.visibleNext,
+      };
     });
   };
 
   const isEnabled = (direction: Direction, index: number) => {
     const list = direction === "previous" ? selectablePrevious : selectableNext;
-    return list.slice(0, index).every((cue) => selectedIds.has(cue.id));
+    const cue = list[index];
+    if (!cue) return false;
+    if (atLimit && !selection.selectedIds.has(cue.id)) return false;
+    return list.slice(0, index).every((item) => selection.selectedIds.has(item.id));
   };
 
   if (selectablePrevious.length === 0 && selectableNext.length === 0) return null;
@@ -159,7 +217,7 @@ export function MergeFramesDialog(props: {
           : "Merge adjacent video frames into one capture with an image carousel."}
       onClick={() => {
         mutation.reset();
-        setSelectedIds(new Set());
+        resetSelection();
         setOpen(true);
       }}
     >
@@ -168,7 +226,7 @@ export function MergeFramesDialog(props: {
     <Dialog open={open} onOpenChange={(nextOpen) => {
       if (mutation.isPending) return;
       setOpen(nextOpen);
-      if (!nextOpen) setSelectedIds(new Set());
+      if (!nextOpen) resetSelection();
     }}>
       <DialogContent className="max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden">
         <DialogHeader>
@@ -181,7 +239,7 @@ export function MergeFramesDialog(props: {
         </DialogHeader>
 
         <div className="space-y-5">
-          {selectablePrevious.length > 0 && <div className="space-y-2">
+          {selectablePrevious.length > 0 && <div className="space-y-2" role="group" aria-label="Cues before">
             <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Cues before</p>
             {chronologicalPrevious.map((cue) => {
               const index = selectablePrevious.indexOf(cue);
@@ -213,9 +271,9 @@ export function MergeFramesDialog(props: {
             </div>
           </div>
 
-          {selectableNext.length > 0 && <div className="space-y-2">
+          {selectableNext.length > 0 && <div className="space-y-2" role="group" aria-label="Cues after">
             <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Cues after</p>
-            {selectableNext.map((cue, index) => <CueChoice
+            {visibleNext.map((cue, index) => <CueChoice
               key={cue.id}
               cue={cue}
               direction="next"
@@ -241,6 +299,7 @@ export function MergeFramesDialog(props: {
                 ? `The source moments disappear from the Inbox. You can restore them later with Split moments. No still is generated automatically; open the merged capture and choose Generate still frame when you want one. Translations and personal notes from other moments are added here with timestamp labels.`
                 : `The source frames disappear from the Inbox. You can restore them later with Split frames. Translations and personal notes from other frames are added here with timestamp labels.`}
             </p>
+            {atLimit && <p className="mt-2 text-xs font-semibold text-sticker-ink">Maximum {MAX_MERGE_FRAMES} {units} per merge. Unselect one to choose another.</p>}
             {autoCaption && <p className="mt-2 text-xs font-semibold text-sticker-ink">Auto-generated captions are involved. Check the wording before trusting unusual words.</p>}
           </div>
 

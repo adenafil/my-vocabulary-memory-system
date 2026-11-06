@@ -159,7 +159,7 @@ The API currently exposes health, authentication, and capture endpoints:
 - `GET /api/v1/captures/counts` with optional `captureSessionId` and `query` so tab totals follow the active search
 - `GET /api/v1/captures/:captureId` including its `frames` carousel and `frameCount`; source rows of a merged moment have a null `imageUrl`
 - `GET /api/v1/captures/:captureId/frames/:frameId/image` serves one slide of a merged image capture
-- `GET /api/v1/captures/:captureId/subtitle-context` with up to three nearest previous and next cues from the same subtitle import, for context stitching; cues already folded into another Capture are omitted and each cue reports its `kind`
+- `GET /api/v1/captures/:captureId/subtitle-context` with an optional `limit` (default 3, max 19) for nearest previous and next cues from the same subtitle import, for context stitching; cues already folded into another Capture are omitted and each cue reports its `kind`
 - `POST /api/v1/captures/:captureId/merge` with `{ "sourceCaptureIds": [...] }` folds adjacent video Frames or timestamp-only Moments of the same kind into one Capture
 - `POST /api/v1/captures/:captureId/split` restores a merged Capture's source Frames or Moments and discards a still generated after a moment merge
 - `PATCH /api/v1/captures/:captureId`

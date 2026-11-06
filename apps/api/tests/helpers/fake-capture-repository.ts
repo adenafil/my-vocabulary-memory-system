@@ -26,6 +26,7 @@ import type {
   UpdateCapture,
   VideoCueFrame,
 } from "../../src/modules/captures/capture.repository";
+import { DEFAULT_SUBTITLE_CONTEXT_LIMIT } from "../../src/modules/captures/capture-merge";
 import { captureSearchTokens } from "../../src/modules/captures/capture-search";
 
 export class FakeCaptureRepository implements CaptureRepository {
@@ -38,6 +39,7 @@ export class FakeCaptureRepository implements CaptureRepository {
   readonly batches = new Map<string, Date>();
   readonly frameAttemptIds = new Map<string, string>();
   encounterCaptureIds: Set<string> | undefined;
+  lastSubtitleContextLimit: number | undefined;
   failOnCreate = false;
   private lookupBarrier: { remaining: number; promise: Promise<void>; release: () => void } | null = null;
 
@@ -151,8 +153,15 @@ export class FakeCaptureRepository implements CaptureRepository {
     return capture ?? null;
   }
 
-  async findSubtitleContext(captureId: string): Promise<SubtitleContext | null> {
-    return this.subtitleContexts.get(captureId) ?? null;
+  async findSubtitleContext(captureId: string, limit = DEFAULT_SUBTITLE_CONTEXT_LIMIT): Promise<SubtitleContext | null> {
+    this.lastSubtitleContextLimit = limit;
+    const context = this.subtitleContexts.get(captureId);
+    if (!context) return null;
+    return {
+      ...context,
+      previous: context.previous.slice(0, limit),
+      next: context.next.slice(0, limit),
+    };
   }
 
   async findVideoCue(captureId: string): Promise<VideoCueFrame | null> {

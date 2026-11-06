@@ -1,3 +1,15 @@
+/** Maximum source frames a single merge can fold into its target. */
+export const MAX_MERGE_SOURCE_CAPTURES = 19;
+
+/** Maximum frames in one merged capture, including the target frame. */
+export const MAX_MERGE_FRAMES = MAX_MERGE_SOURCE_CAPTURES + 1;
+
+/** Nearby cues per side needed to build any merge the API accepts. */
+export const MAX_SUBTITLE_CONTEXT_LIMIT = MAX_MERGE_SOURCE_CAPTURES;
+
+/** Default number of nearby cues per side used by Context stitching. */
+export const DEFAULT_SUBTITLE_CONTEXT_LIMIT = 3;
+
 export type MergeContextFrame = {
   position: number;
   cueText: string;

@@ -402,6 +402,51 @@ describe("capture read API", () => {
     expect(await response.json()).toEqual(context);
   });
 
+  test("limits nearby subtitle cues to the requested window", async () => {
+    const capture = addCapture({ subtitleStartMs: 6_000, subtitleEndMs: 6_900 });
+    const previous = Array.from({ length: 6 }, (_, index) => ({
+      id: crypto.randomUUID(),
+      position: 5 - index,
+      startMs: (5 - index) * 1_000,
+      endMs: (5 - index) * 1_000 + 900,
+      text: `Previous ${5 - index}`,
+      kind: "image" as const,
+    }));
+    const next = Array.from({ length: 6 }, (_, index) => ({
+      id: crypto.randomUUID(),
+      position: 7 + index,
+      startMs: (7 + index) * 1_000,
+      endMs: (7 + index) * 1_000 + 900,
+      text: `Next ${7 + index}`,
+      kind: "image" as const,
+    }));
+    captureRepository.subtitleContexts.set(capture.id, {
+      source: "video",
+      current: { id: capture.id, position: 6, startMs: 6_000, endMs: 6_900, text: "Current line.", kind: "image" },
+      previous,
+      next,
+    });
+
+    const response = await app.request(`/api/v1/captures/${capture.id}/subtitle-context?limit=5`, { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as { previous: Array<{ position: number }>; next: Array<{ position: number }> };
+    expect(body.previous.map((cue) => cue.position)).toEqual([5, 4, 3, 2, 1]);
+    expect(body.next.map((cue) => cue.position)).toEqual([7, 8, 9, 10, 11]);
+    expect(captureRepository.lastSubtitleContextLimit).toBe(5);
+
+    const defaults = await app.request(`/api/v1/captures/${capture.id}/subtitle-context`, { headers: { cookie } });
+    expect(defaults.status).toBe(200);
+    const defaultBody = await defaults.json() as { previous: unknown[]; next: unknown[] };
+    expect(defaultBody.previous).toHaveLength(3);
+    expect(defaultBody.next).toHaveLength(3);
+    expect(captureRepository.lastSubtitleContextLimit).toBe(3);
+
+    expect((await app.request(`/api/v1/captures/${capture.id}/subtitle-context?limit=19`, { headers: { cookie } })).status).toBe(200);
+    for (const limit of ["0", "20", "abc"]) {
+      expect((await app.request(`/api/v1/captures/${capture.id}/subtitle-context?limit=${limit}`, { headers: { cookie } })).status).toBe(400);
+    }
+  });
+
   test("reports unavailable subtitle context and validates the capture id", async () => {
     const capture = addCapture();
     const unavailable = await app.request(`/api/v1/captures/${capture.id}/subtitle-context`, { headers: { cookie } });

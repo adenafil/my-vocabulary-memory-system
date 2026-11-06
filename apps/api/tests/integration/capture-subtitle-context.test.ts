@@ -22,7 +22,7 @@ integrationTest("returns nearby cues only for captures that still exist", async 
   const videoImportId = crypto.randomUUID();
   const batchId = crypto.randomUUID();
   const subtitleImportId = crypto.randomUUID();
-  const videoCueIds = Array.from({ length: 5 }, () => crypto.randomUUID());
+  const videoCueIds = Array.from({ length: 25 }, () => crypto.randomUUID());
   const subtitleCueIds = Array.from({ length: 5 }, () => crypto.randomUUID());
 
   try {
@@ -32,8 +32,8 @@ integrationTest("returns nearby cues only for captures that still exist", async 
       sourceFilename: `context-${videoImportId}.mp4`,
       subtitleSource: "upload",
       status: "completed",
-      totalCues: 5,
-      processedCues: 5,
+      totalCues: 25,
+      processedCues: 25,
     });
     await db.insert(schema.videoCues).values(videoCueIds.map((id, position) => ({
       id,
@@ -89,8 +89,22 @@ integrationTest("returns nearby cues only for captures that still exist", async 
       ],
       next: [
         { id: videoCueIds[3]!, position: 3, startMs: 6_000, endMs: 7_500, text: "video cue 3", kind: "image" },
+        // Position 4 was deleted, so the requested window refills from position 5.
+        { id: videoCueIds[5]!, position: 5, startMs: 10_000, endMs: 11_500, text: "video cue 5", kind: "image" },
       ],
     });
+
+    const defaultWindow = await repository.findSubtitleContext(videoCueIds[24]!);
+    expect(defaultWindow?.previous.map((cue) => cue.position)).toEqual([23, 22, 21]);
+    expect(defaultWindow?.next).toEqual([]);
+
+    const wideWindow = await repository.findSubtitleContext(videoCueIds[24]!, 19);
+    expect(wideWindow?.previous.map((cue) => cue.position)).toEqual(
+      Array.from({ length: 19 }, (_, index) => 23 - index),
+    );
+
+    const cappedWindow = await repository.findSubtitleContext(videoCueIds[24]!, 100);
+    expect(cappedWindow?.previous).toHaveLength(19);
 
     const subtitle = await repository.findSubtitleContext(subtitleCueIds[0]!, 2);
     expect(subtitle).toEqual({

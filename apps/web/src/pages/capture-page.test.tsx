@@ -999,6 +999,134 @@ describe("capture page merged frames", () => {
     expect(screen.queryByRole("button", { name: "Play this moment from 00:00:01–00:00:03" })).not.toBeInTheDocument();
   });
 
+  test("reveals another batch of adjacent frames and collapses it when unselected", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: { ...makeCapture("cap-video-frame"), subtitleStartMs: 6_000, subtitleEndMs: 7_000, contextSource: "subtitle" },
+    } as never);
+    mockedSubtitleContext.mockResolvedValue({
+      source: "video",
+      current: { id: "cap-video-frame", position: 6, startMs: 6_000, endMs: 7_000, text: "Current line.", kind: "image" },
+      previous: [
+        { id: "cue-previous-1", position: 5, startMs: 5_000, endMs: 5_900, text: "Nearest line.", kind: "image" },
+        { id: "cue-previous-2", position: 4, startMs: 4_000, endMs: 4_900, text: "Second line.", kind: "image" },
+        { id: "cue-previous-3", position: 3, startMs: 3_000, endMs: 3_900, text: "Third line.", kind: "image" },
+        { id: "cue-previous-4", position: 2, startMs: 2_000, endMs: 2_900, text: "Fourth line.", kind: "image" },
+        { id: "cue-previous-5", position: 1, startMs: 1_000, endMs: 1_900, text: "Fifth line.", kind: "image" },
+        { id: "cue-previous-6", position: 0, startMs: 0, endMs: 900, text: "Sixth line.", kind: "image" },
+      ],
+      next: [],
+    } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-video-frame");
+
+    const details = await openCaptureDetails(user);
+    await user.click(within(details).getByRole("button", { name: "Merge frames" }));
+    const mergeDialog = await screen.findByRole("dialog", { name: "Merge adjacent frames" });
+
+    expect(within(mergeDialog).getAllByRole("checkbox")).toHaveLength(3);
+    expect(within(mergeDialog).queryByText("Fourth line.")).not.toBeInTheDocument();
+
+    // Previous cues are listed oldest-first, so select nearest-first from the end.
+    await user.click(within(mergeDialog).getAllByRole("checkbox")[2]);
+    await user.click(within(mergeDialog).getAllByRole("checkbox")[1]);
+    await user.click(within(mergeDialog).getAllByRole("checkbox")[0]);
+
+    expect(within(mergeDialog).getAllByRole("checkbox")).toHaveLength(6);
+    expect(within(mergeDialog).getByText("Fourth line.")).toBeInTheDocument();
+
+    // Unselecting the third cue hides the extra batch again.
+    await user.click(within(mergeDialog).getAllByRole("checkbox")[3]);
+    expect(within(mergeDialog).getAllByRole("checkbox")).toHaveLength(3);
+    expect(within(mergeDialog).queryByText("Fourth line.")).not.toBeInTheDocument();
+  });
+
+  test("reveals another batch of following frames and collapses it when unselected", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: { ...makeCapture("cap-video-frame"), subtitleStartMs: 6_000, subtitleEndMs: 7_000, contextSource: "subtitle" },
+    } as never);
+    mockedSubtitleContext.mockResolvedValue({
+      source: "video",
+      current: { id: "cap-video-frame", position: 6, startMs: 6_000, endMs: 7_000, text: "Current line.", kind: "image" },
+      previous: [],
+      next: [
+        { id: "cue-next-1", position: 7, startMs: 7_000, endMs: 7_900, text: "Nearest line.", kind: "image" },
+        { id: "cue-next-2", position: 8, startMs: 8_000, endMs: 8_900, text: "Second line.", kind: "image" },
+        { id: "cue-next-3", position: 9, startMs: 9_000, endMs: 9_900, text: "Third line.", kind: "image" },
+        { id: "cue-next-4", position: 10, startMs: 10_000, endMs: 10_900, text: "Fourth line.", kind: "image" },
+        { id: "cue-next-5", position: 11, startMs: 11_000, endMs: 11_900, text: "Fifth line.", kind: "image" },
+        { id: "cue-next-6", position: 12, startMs: 12_000, endMs: 12_900, text: "Sixth line.", kind: "image" },
+      ],
+    } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-video-frame");
+
+    const details = await openCaptureDetails(user);
+    await user.click(within(details).getByRole("button", { name: "Merge frames" }));
+    const mergeDialog = await screen.findByRole("dialog", { name: "Merge adjacent frames" });
+
+    expect(within(mergeDialog).getAllByRole("checkbox")).toHaveLength(3);
+    expect(within(mergeDialog).queryByText("Fourth line.")).not.toBeInTheDocument();
+
+    await user.click(within(mergeDialog).getAllByRole("checkbox")[0]);
+    await user.click(within(mergeDialog).getAllByRole("checkbox")[1]);
+    await user.click(within(mergeDialog).getAllByRole("checkbox")[2]);
+
+    expect(within(mergeDialog).getAllByRole("checkbox")).toHaveLength(6);
+    expect(within(mergeDialog).getByText("Fourth line.")).toBeInTheDocument();
+
+    await user.click(within(mergeDialog).getAllByRole("checkbox")[2]);
+    expect(within(mergeDialog).getAllByRole("checkbox")).toHaveLength(3);
+    expect(within(mergeDialog).queryByText("Fourth line.")).not.toBeInTheDocument();
+  });
+
+  test("stops at the 20-frame merge limit and frees a slot when unselecting", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: { ...makeCapture("cap-video-frame"), subtitleStartMs: 20_000, subtitleEndMs: 21_000, contextSource: "subtitle" },
+    } as never);
+    mockedSubtitleContext.mockResolvedValue({
+      source: "video",
+      current: { id: "cap-video-frame", position: 20, startMs: 20_000, endMs: 21_000, text: "Current line.", kind: "image" },
+      previous: Array.from({ length: 19 }, (_, index) => ({
+        id: `cue-previous-${index}`,
+        position: 19 - index,
+        startMs: (19 - index) * 1_000,
+        endMs: (19 - index) * 1_000 + 900,
+        text: `Previous line ${19 - index}.`,
+        kind: "image",
+      })),
+      next: [{ id: "cue-next", position: 21, startMs: 21_000, endMs: 21_900, text: "Next line.", kind: "image" }],
+    } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-video-frame");
+
+    const details = await openCaptureDetails(user);
+    await user.click(within(details).getByRole("button", { name: "Merge frames" }));
+    const mergeDialog = await screen.findByRole("dialog", { name: "Merge adjacent frames" });
+    const previousGroup = within(mergeDialog).getByRole("group", { name: "Cues before" });
+    const nextGroup = within(mergeDialog).getByRole("group", { name: "Cues after" });
+
+    for (let selected = 0; selected < 19; selected += 1) {
+      const boxes = within(previousGroup).getAllByRole("checkbox") as HTMLInputElement[];
+      const nextBox = [...boxes].reverse().find((box) => !box.disabled && !box.checked);
+      expect(nextBox).toBeDefined();
+      await user.click(nextBox!);
+    }
+
+    expect(within(mergeDialog).getByText("20 frames")).toBeInTheDocument();
+    expect(within(mergeDialog).getByText(/Maximum 20 frames per merge/)).toBeInTheDocument();
+    expect(within(nextGroup).getByRole("checkbox")).toBeDisabled();
+
+    const selectedPrevious = (within(previousGroup).getAllByRole("checkbox") as HTMLInputElement[]).find((box) => box.checked);
+    expect(selectedPrevious).toBeDefined();
+    await user.click(selectedPrevious!);
+
+    expect(within(nextGroup).getByRole("checkbox")).toBeEnabled();
+    expect(within(mergeDialog).queryByText(/Maximum 20 frames per merge/)).not.toBeInTheDocument();
+  });
+
   test("previews a selected adjacent frame and blocks merging while Context has unsaved edits", async () => {
     setupMocks();
     mockedGet.mockResolvedValue({

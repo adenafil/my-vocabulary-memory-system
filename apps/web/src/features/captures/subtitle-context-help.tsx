@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { formatSubtitleRange } from "@/lib/utils";
 import type { Capture } from "@/types/api";
-import { getSubtitleContext, type SubtitleContextCue } from "./capture-api";
+import { getSubtitleContext, SUBTITLE_CONTEXT_MERGE_LIMIT, type SubtitleContextCue } from "./capture-api";
 import { contextContainsCue, cueLooksUnfinished, type StitchDirection } from "./context-text";
 import { MergeFramesDialog } from "./merge-frames-dialog";
 
@@ -39,8 +39,8 @@ export function SubtitleContextHelp(props: {
   const { capture, contextDraft, autoCaption, mergeDisabled, mergeDisabledReason, onAddCue } = props;
   const captureId = capture.id;
   const query = useQuery({
-    queryKey: ["capture-subtitle-context", captureId],
-    queryFn: () => getSubtitleContext(captureId),
+    queryKey: ["capture-subtitle-context", captureId, SUBTITLE_CONTEXT_MERGE_LIMIT],
+    queryFn: () => getSubtitleContext(captureId, SUBTITLE_CONTEXT_MERGE_LIMIT),
     retry: false,
     staleTime: 60_000,
   });

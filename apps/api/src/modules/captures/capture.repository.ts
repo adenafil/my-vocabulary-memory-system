@@ -20,6 +20,7 @@ import {
 } from "../../db/schema";
 import { escapeLikePattern } from "../../lib/sql";
 import { imagePolicy } from "../../infrastructure/image/image-policy";
+import { DEFAULT_SUBTITLE_CONTEXT_LIMIT, MAX_SUBTITLE_CONTEXT_LIMIT } from "./capture-merge";
 import { captureSearchTokens } from "./capture-search";
 
 export type CaptureStatus = (typeof captureStatusValues)[number];
@@ -723,8 +724,8 @@ export class DrizzleCaptureRepository implements CaptureRepository {
     return record ? toCaptureWithOverrides(record) : null;
   }
 
-  async findSubtitleContext(captureId: string, limit = 3): Promise<SubtitleContext | null> {
-    const cueLimit = Math.min(3, Math.max(0, Math.floor(limit)));
+  async findSubtitleContext(captureId: string, limit = DEFAULT_SUBTITLE_CONTEXT_LIMIT): Promise<SubtitleContext | null> {
+    const cueLimit = Math.min(MAX_SUBTITLE_CONTEXT_LIMIT, Math.max(0, Math.floor(limit)));
     const [videoCue] = await this.db
       .select({
         id: videoCues.id,

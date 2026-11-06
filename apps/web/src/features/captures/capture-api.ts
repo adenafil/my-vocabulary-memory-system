@@ -75,6 +75,12 @@ export async function requestCaptureFrames(captureIds: string[]) {
   return { requestedCount, skippedCount };
 }
 
+/** Mirrors mergeCaptureFramesSchema: at most 19 sources plus the target frame. */
+export const MAX_MERGE_FRAMES = 20;
+
+/** Enough nearby cues per side to build any merge the API accepts. */
+export const SUBTITLE_CONTEXT_MERGE_LIMIT = MAX_MERGE_FRAMES - 1;
+
 export function mergeCaptureFrames(captureId: string, sourceCaptureIds: string[]) {
   return api<{ capture: Capture; movedEncounterCount: number }>(`/api/v1/captures/${captureId}/merge`, {
     method: "POST",
@@ -109,8 +115,12 @@ export type SubtitleContext = {
   next: SubtitleContextCue[];
 };
 
-export function getSubtitleContext(id: string) {
-  return api<SubtitleContext>(`/api/v1/captures/${id}/subtitle-context`);
+/** Default nearby cues per side used by Context stitching. */
+export const DEFAULT_SUBTITLE_CONTEXT_LIMIT = 3;
+
+export function getSubtitleContext(id: string, limit = DEFAULT_SUBTITLE_CONTEXT_LIMIT) {
+  const query = new URLSearchParams({ limit: String(limit) });
+  return api<SubtitleContext>(`/api/v1/captures/${id}/subtitle-context?${query}`);
 }
 
 export function createTextCapture(input: { textContent: string; sourceType?: string | null; sourceTitle?: string | null; sourceUrl?: string | null; captureSessionId?: string | null; clientRequestId?: string | null }) {

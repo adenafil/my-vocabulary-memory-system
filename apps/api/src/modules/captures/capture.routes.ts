@@ -6,7 +6,7 @@ import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
 import type { CaptureService } from "./capture.service";
 import type { OcrService } from "./ocr.service";
-import { bulkDeleteCapturesSchema, captureCountsQuerySchema, captureFrameParamsSchema, captureIdSchema, captureListQuerySchema, captureUploadMetadataSchema, createTextBatchSchema, createTextCaptureSchema, exploreQuerySchema, extractCaptureTextSchema, mergeCaptureFramesSchema, requestCaptureFramesSchema, setCaptureSessionSchema, updateCaptureSchema } from "./capture.schemas";
+import { bulkDeleteCapturesSchema, captureCountsQuerySchema, captureFrameParamsSchema, captureIdSchema, captureListQuerySchema, captureUploadMetadataSchema, createTextBatchSchema, createTextCaptureSchema, exploreQuerySchema, extractCaptureTextSchema, mergeCaptureFramesSchema, requestCaptureFramesSchema, setCaptureSessionSchema, subtitleContextQuerySchema, updateCaptureSchema } from "./capture.schemas";
 
 export function createCaptureRoutes(captureService: CaptureService, ocrService?: OcrService) {
   const routes = new Hono<{ Variables: AppVariables }>();
@@ -226,7 +226,18 @@ export function createCaptureRoutes(captureService: CaptureService, ocrService?:
         );
       }
     }),
-    async (context) => context.json(await captureService.getSubtitleContext(context.req.valid("param").captureId)),
+    zValidator("query", subtitleContextQuerySchema, (result, context) => {
+      if (!result.success) {
+        return validationErrorResponse(
+          result,
+          context as unknown as Context<{ Variables: AppVariables }>,
+        );
+      }
+    }),
+    async (context) => context.json(await captureService.getSubtitleContext(
+      context.req.valid("param").captureId,
+      context.req.valid("query").limit,
+    )),
   );
 
   routes.get(

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { captureStatusValues } from "../../db/schema";
+import { DEFAULT_SUBTITLE_CONTEXT_LIMIT, MAX_MERGE_SOURCE_CAPTURES, MAX_SUBTITLE_CONTEXT_LIMIT } from "./capture-merge";
 import { CAPTURE_SEARCH_MAX_LENGTH } from "./capture-search";
 import { ocrLanguages } from "./ocr.service";
 
@@ -27,7 +28,11 @@ export const captureFrameParamsSchema = z.strictObject({
 });
 
 export const mergeCaptureFramesSchema = z.strictObject({
-  sourceCaptureIds: z.array(z.uuid()).min(1, "Choose at least one frame.").max(19),
+  sourceCaptureIds: z.array(z.uuid()).min(1, "Choose at least one frame.").max(MAX_MERGE_SOURCE_CAPTURES),
+});
+
+export const subtitleContextQuerySchema = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(MAX_SUBTITLE_CONTEXT_LIMIT).default(DEFAULT_SUBTITLE_CONTEXT_LIMIT),
 });
 
 export const captureCountsQuerySchema = z.strictObject({
