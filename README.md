@@ -981,10 +981,11 @@ sudo deploy/scripts/install-ffmpeg-core.sh
 
 Production and preview builds read the checked-in
 `apps/web/.env.production`, which sets
-`VITE_FFMPEG_CORE_URL=https://api.wordkeep.my.id/static/ffmpeg/0.12.10`. Set the
-same variable in the Pages environments only to point at a different host; a
-Pages variable overrides the checked-in default. Caddy serves those files with
-CORS and a one-year immutable cache. Do not copy `ffmpeg-core.wasm` into
+`VITE_FFMPEG_CORE_URL=https://api.wordkeep.my.id/static/ffmpeg/0.12.10`. Update
+that file to point at a different host; it is the durable source for Git
+deployments because Cloudflare reconciles production plaintext variables from
+`wrangler.toml`. A Pages variable still overrides it for one build. Caddy serves
+those files with CORS and a one-year immutable cache. Do not copy `ffmpeg-core.wasm` into
 `apps/web/public` or import it from Vite: it is 30.7 MiB and Cloudflare Pages
 rejects individual files above 25 MiB. Development defaults to the same pinned
 version on jsDelivr when the variable is unset; external SRT imports never

@@ -94,11 +94,12 @@ curl -fsSI https://api.wordkeep.my.id/static/ffmpeg/0.12.10/ffmpeg-core.wasm
 ```
 
 Production and preview builds read `apps/web/.env.production`, which sets
-`VITE_FFMPEG_CORE_URL=https://api.wordkeep.my.id/static/ffmpeg/0.12.10`. Set the
-same variable in the Cloudflare Pages environments only to override that host.
-If you bump the core version, update `@ffmpeg/ffmpeg`, the checksum map in
-`deploy/scripts/install-ffmpeg-core.sh`, `apps/web/.env.production`, and any
-Pages override together.
+`VITE_FFMPEG_CORE_URL=https://api.wordkeep.my.id/static/ffmpeg/0.12.10`. Keep
+that file as the source of truth: Cloudflare reconciles production plaintext
+variables from `wrangler.toml` on deploy, so a dashboard-only override is not
+durable. If you bump the core version, update `@ffmpeg/ffmpeg`, the checksum
+map in `deploy/scripts/install-ffmpeg-core.sh`, and
+`apps/web/.env.production` together.
 
 YouTube imports additionally need `yt-dlp` and Deno. yt-dlp uses Deno to run
 YouTube's JavaScript player challenges; without it, format discovery and
