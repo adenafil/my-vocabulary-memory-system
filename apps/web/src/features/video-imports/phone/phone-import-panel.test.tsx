@@ -6,7 +6,7 @@ import { MemoryRouter } from "react-router";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { VideoImport, VideoSubtitleTrack } from "@/types/api";
-import { PhoneImportDialog } from "./phone-import-dialog";
+import { PhoneImportPanel } from "./phone-import-panel";
 import { savePhoneImportState } from "./phone-import-state";
 
 const { runPhoneImportMock, openLocalVideoMock, probeLocalVideoMock, listEmbeddedTracksMock, extractEmbeddedSrtMock, getRemoteImportMock } = vi.hoisted(() => ({
@@ -136,8 +136,7 @@ function renderWithClient(element: ReactNode) {
 
 async function openDialog() {
   const user = userEvent.setup();
-  renderWithClient(<PhoneImportDialog />);
-  await user.click(screen.getByRole("button", { name: /import from phone/i }));
+  renderWithClient(<PhoneImportPanel onClose={() => undefined} />);
   return user;
 }
 
@@ -184,11 +183,10 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("phone import dialog", () => {
+describe("phone import panel", () => {
   test("keeps the film local and imports an external SRT", async () => {
     const user = await openDialog();
 
-    expect(screen.getByText(/the film stays on this device/i)).toBeInTheDocument();
     expect(screen.getByText(/31 MB once/i)).toBeInTheDocument();
     await chooseFilm(user);
 

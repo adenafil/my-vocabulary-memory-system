@@ -27,7 +27,6 @@ import { SubtitleImportDialog } from "@/features/subtitle-imports/subtitle-impor
 import { SubtitleImportProgress } from "@/features/subtitle-imports/subtitle-import-progress";
 import { VideoImportDialog } from "@/features/video-imports/video-import-dialog";
 import { VideoImportProgress } from "@/features/video-imports/video-import-progress";
-import { PhoneImportDialog } from "@/features/video-imports/phone/phone-import-dialog";
 import type { CaptureStatus } from "@/types/api";
 
 type CaptureFilter = "all" | CaptureStatus;
@@ -193,7 +192,6 @@ export function SessionPage() {
         <Button asChild><Link to={`/review?session=${value.id}`}><Eye weight="bold" /> Review Session</Link></Button>
         <UploadQueue captureSessionId={sessionId} />
         <VideoImportDialog captureSessionId={sessionId} />
-        <PhoneImportDialog captureSessionId={sessionId} />
         <SubtitleImportDialog captureSessionId={sessionId} />
         <TextCaptureDialog captureSessionId={sessionId} />
       </div>

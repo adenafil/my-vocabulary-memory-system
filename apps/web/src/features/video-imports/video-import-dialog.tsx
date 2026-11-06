@@ -1,9 +1,10 @@
-import { FilmStrip, WarningCircle, YoutubeLogo } from "@phosphor-icons/react";
+import { DeviceMobile, FilmStrip, WarningCircle, YoutubeLogo } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HelpLabel } from "@/components/ui/field-help";
@@ -13,13 +14,14 @@ import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFoot
 import { SessionCombobox } from "@/features/sessions/session-combobox";
 import type { VideoProbe, YouTubeCaptionTrack, YouTubeInspection } from "@/types/api";
 import { formatSubtitleTime } from "@/lib/utils";
+import { PhoneImportPanel, type PhoneImportPanelHandle } from "./phone/phone-import-panel";
 import { createVideoImport, createYouTubeImport, inspectVideo, inspectYouTube, listVideoFiles } from "./video-import-api";
 import { isForcedLike, trackLabel, trackPreferenceScore } from "./subtitle-preference";
 
 const MAX_WIDTH = 1_920;
 const MAX_HEIGHT = 1_080;
 
-type SourceMode = "file" | "youtube";
+type SourceMode = "file" | "youtube" | "phone";
 
 export function VideoImportDialog({ captureSessionId }: { captureSessionId?: string }) {
   const [open, setOpen] = useState(false);
@@ -37,6 +39,8 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
   const [youtubeUrl, setYoutubeUrl] = useState("");
   const [youtubeTrack, setYoutubeTrack] = useState<{ origin: "manual" | "auto"; language: string } | null>(null);
   const [captureFrames, setCaptureFrames] = useState(true);
+  const [confirmPhoneClose, setConfirmPhoneClose] = useState(false);
+  const phonePanelRef = useRef<PhoneImportPanelHandle>(null);
   const queryClient = useQueryClient();
 
   const files = useQuery({
@@ -141,11 +145,27 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
     setYoutubeUrl("");
     setYoutubeTrack(null);
     setCaptureFrames(true);
+    setConfirmPhoneClose(false);
+  };
+
+  const closeSheet = () => {
+    setOpen(false);
+    reset();
   };
 
   const onOpenChange = (next: boolean) => {
+    if (!next && mode === "phone" && phonePanelRef.current?.isActive()) {
+      setConfirmPhoneClose(true);
+      return;
+    }
     setOpen(next);
     if (!next) reset();
+  };
+
+  const stopPhoneImport = () => {
+    setConfirmPhoneClose(false);
+    void phonePanelRef.current?.cancelImport();
+    closeSheet();
   };
 
   const chooseFile = (next: string) => {
@@ -186,30 +206,47 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
       (subtitleSource === "embedded" ? trackIndex !== null : Boolean(srt)) &&
       !mutation.isPending;
 
-  return <Sheet open={open} onOpenChange={onOpenChange}>
+  const sourcePicker = <fieldset className="grid gap-2">
+    <legend className="mb-1 text-sm font-bold">Where is the video?</legend>
+    <div className="grid gap-2 sm:grid-cols-3">
+      <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
+        <input type="radio" name="video-source" value="file" checked={mode === "file"} onChange={() => { setMode("file"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
+        <span><span className="flex items-center gap-1.5 font-bold"><FilmStrip weight="bold" /> Server file</span><span className="mt-0.5 block text-xs text-muted-foreground">A film already in the drop folder.</span></span>
+      </label>
+      <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
+        <input type="radio" name="video-source" value="youtube" checked={mode === "youtube"} onChange={() => { setMode("youtube"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
+        <span><span className="flex items-center gap-1.5 font-bold"><YoutubeLogo weight="bold" /> YouTube URL</span><span className="mt-0.5 block text-xs text-muted-foreground">Downloaded by the server, then deleted.</span></span>
+      </label>
+      <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
+        <input type="radio" name="video-source" value="phone" checked={mode === "phone"} onChange={() => { setMode("phone"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
+        <span><span className="flex items-center gap-1.5 font-bold"><DeviceMobile weight="bold" /> From this phone</span><span className="mt-0.5 block text-xs text-muted-foreground">Read here; only the frames are uploaded.</span></span>
+      </label>
+    </div>
+  </fieldset>;
+
+  return <>
+    <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetTrigger asChild><Button variant="secondary" className="w-full sm:w-auto"><FilmStrip weight="bold" /> Import video</Button></SheetTrigger>
     <SheetContent className="sm:w-[min(720px,calc(100%-2rem))]">
       <SheetHeader>
-        <SheetTitle>Import a video</SheetTitle>
+        <SheetTitle>{mode === "phone" ? "Import from phone" : "Import a video"}</SheetTitle>
         <SheetDescription>
-          Each subtitle cue becomes one capture in your Inbox. YouTube imports can keep timestamps only and generate stills later.
+          {mode === "phone"
+            ? "The film stays on this device. Only subtitle cues and WebP frames are uploaded."
+            : "Each subtitle cue becomes one capture in your Inbox. YouTube imports can keep timestamps only and generate stills later."}
         </SheetDescription>
       </SheetHeader>
+      {mode === "phone" ? (
+        <PhoneImportPanel
+          ref={phonePanelRef}
+          captureSessionId={captureSessionId}
+          onClose={closeSheet}
+          sourcePicker={sourcePicker}
+        />
+      ) : (
       <form noValidate className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => { event.preventDefault(); mutation.mutate(); }}>
         <SheetBody className="grid content-start gap-5">
-        <fieldset className="grid gap-2">
-          <legend className="mb-1 text-sm font-bold">Where is the video?</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
-              <input type="radio" name="video-source" value="file" checked={mode === "file"} onChange={() => { setMode("file"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
-              <span><span className="flex items-center gap-1.5 font-bold"><FilmStrip weight="bold" /> Server file</span><span className="mt-0.5 block text-xs text-muted-foreground">A film already in the drop folder.</span></span>
-            </label>
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
-              <input type="radio" name="video-source" value="youtube" checked={mode === "youtube"} onChange={() => { setMode("youtube"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
-              <span><span className="flex items-center gap-1.5 font-bold"><YoutubeLogo weight="bold" /> YouTube URL</span><span className="mt-0.5 block text-xs text-muted-foreground">Downloaded by the server, then deleted.</span></span>
-            </label>
-          </div>
-        </fieldset>
+        {sourcePicker}
 
         {mode === "file" && <>
         <div className="space-y-2">
@@ -415,8 +452,25 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
           </div>
         </SheetFooter>
       </form>
+      )}
     </SheetContent>
-  </Sheet>;
+    </Sheet>
+
+    <AlertDialog open={confirmPhoneClose} onOpenChange={setConfirmPhoneClose}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Stop this import?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Leaving this dialog stops sending frames from this phone. Frames that already reached the server stay where they were saved unless you tick the removal box first.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep importing</AlertDialogCancel>
+          <Button variant="destructive" onClick={stopPhoneImport}>Stop import</Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </>;
 }
 
 function isYouTubeCookieError(error: unknown): boolean {

@@ -1,22 +1,20 @@
 import {
   ArrowSquareOut,
   CheckCircle,
-  DeviceMobile,
   DownloadSimple,
   WarningCircle,
 } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
-import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HelpLabel } from "@/components/ui/field-help";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { SheetBody, SheetFooter } from "@/components/ui/sheet";
 import { SessionCombobox } from "@/features/sessions/session-combobox";
 import { ApiError } from "@/lib/api-client";
 import { formatSubtitleTime } from "@/lib/utils";
@@ -61,11 +59,21 @@ type PreparedSubtitle = {
   trackIndex: number | null;
 };
 
-export function PhoneImportDialog({ captureSessionId }: { captureSessionId?: string }) {
-  const [open, setOpen] = useState(false);
+export type PhoneImportPanelHandle = {
+  isActive: () => boolean;
+  cancelImport: () => Promise<void>;
+};
+
+type PhoneImportPanelProps = {
+  captureSessionId?: string | undefined;
+  onClose: () => void;
+  sourcePicker?: ReactNode;
+  ref?: Ref<PhoneImportPanelHandle>;
+};
+
+export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref }: PhoneImportPanelProps) {
   const [stage, setStage] = useState<Stage>("setup");
   const [active, setActive] = useState(false);
-  const [confirmClose, setConfirmClose] = useState(false);
   const [stopping, setStopping] = useState(false);
 
   const [film, setFilm] = useState<File | null>(null);
@@ -119,6 +127,7 @@ export function PhoneImportDialog({ captureSessionId }: { captureSessionId?: str
   const srtTokenRef = useRef(0);
   const awaitingResumeFileRef = useRef(false);
   const pendingCreateRef = useRef<string | null>(null);
+  const cancelRunRef = useRef<() => Promise<void>>(async () => {});
 
   const selectedTrack = tracks.find((track) => track.index === trackIndex) ?? null;
   const chosenSubtitle: PreparedSubtitle | null = subtitleMode === "embedded"
@@ -143,7 +152,6 @@ export function PhoneImportDialog({ captureSessionId }: { captureSessionId?: str
   const destinationName = destination ? "the Session" : "the Inbox";
 
   useEffect(() => {
-    if (!open) return;
     const saved = loadPhoneImportState();
     if (!saved) {
       setResumeState(null);
@@ -178,7 +186,17 @@ export function PhoneImportDialog({ captureSessionId }: { captureSessionId?: str
     return () => {
       cancelled = true;
     };
-  }, [open]);
+    // The panel is mounted only while "From this phone" is the chosen source.
+  }, []);
+
+  useEffect(() => {
+    cancelRunRef.current = cancelRun;
+  });
+
+  useImperativeHandle(ref, () => ({
+    isActive: () => activeRef.current,
+    cancelImport: () => cancelRunRef.current(),
+  }), []);
 
   useEffect(() => {
     if (!active) return;
@@ -654,53 +672,6 @@ export function PhoneImportDialog({ captureSessionId }: { captureSessionId?: str
     ]);
   }
 
-  function resetAll() {
-    filmTokenRef.current += 1;
-    embeddedTokenRef.current += 1;
-    srtTokenRef.current += 1;
-    releaseVideo();
-    void disposeSubtitleEngine();
-    setStage("setup");
-    setActive(false);
-    activeRef.current = false;
-    abortRef.current = null;
-    progressRef.current = null;
-    setProgress(null);
-    setRunResult(null);
-    setRunError(null);
-    setFilm(null);
-    setFilmMeta(null);
-    setFilmStatus("idle");
-    setFilmError(null);
-    setFilmTooLarge(false);
-    resetSubtitles();
-    setSubtitleMode("embedded");
-    setSessionId(null);
-    setSourceTitle("");
-    setOffsetMs("0");
-    setAlreadyHardsubbed(false);
-    setRemoveFrames(false);
-    removeFramesRef.current = false;
-    setStopping(false);
-    setResumeFileError(null);
-    awaitingResumeFileRef.current = false;
-    pendingCreateRef.current = null;
-    if (filmInputRef.current) filmInputRef.current.value = "";
-  }
-
-  function onOpenChange(next: boolean) {
-    if (!next && activeRef.current) {
-      setConfirmClose(true);
-      return;
-    }
-    setOpen(next);
-    if (!next) {
-      resetAll();
-      setResumeState(loadPhoneImportState());
-      setResumeRecord(null);
-    }
-  }
-
   const createdFrames = runResult
     ? Math.max(0, runResult.processedCues - runResult.failedCues - runResult.skippedCues)
     : 0;
@@ -713,22 +684,10 @@ export function PhoneImportDialog({ captureSessionId }: { captureSessionId?: str
   const resumeActive = resumeState
     && (!resumeRecord || isResumable(resumeRecord));
 
-  return <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetTrigger asChild>
-      <Button variant="secondary" className="w-full sm:w-auto">
-        <DeviceMobile weight="bold" /> Import from phone
-      </Button>
-    </SheetTrigger>
-    <SheetContent className="sm:w-[min(720px,calc(100%-2rem))]">
-      <SheetHeader>
-        <SheetTitle>Import from phone</SheetTitle>
-        <SheetDescription>
-          The film stays on this device. Only subtitle cues and WebP frames are uploaded.
-        </SheetDescription>
-      </SheetHeader>
-
-      {stage === "setup" && <>
+  return <>
+    {stage === "setup" && <>
         <SheetBody className="grid content-start gap-5">
+          {sourcePicker}
           {resumeActive && resumeState && <section className="rounded-2xl border-2 border-ink bg-sticker-yellow/40 p-4">
             <p className="font-heading text-sm font-bold">Continue import of “{resumeState.filename}”?</p>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -888,7 +847,7 @@ export function PhoneImportDialog({ captureSessionId }: { captureSessionId?: str
           <div className="flex flex-col gap-3">
             {runError && <Alert>{runError}</Alert>}
             <div className="flex justify-end gap-3">
-              <SheetClose asChild><Button type="button" variant="ghost">Cancel</Button></SheetClose>
+              <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
               <Button type="button" onClick={startImport} disabled={!canStart}>
                 {filmStatus === "opening" || filmStatus === "checking" ? "Checking the film…" : "Start import"}
               </Button>
@@ -954,7 +913,7 @@ export function PhoneImportDialog({ captureSessionId }: { captureSessionId?: str
               {" "}The existing import panel on the page shows the result while you review.
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button asChild variant="secondary" size="sm"><Link to={destinationPath} onClick={() => onOpenChange(false)}>
+              <Button asChild variant="secondary" size="sm"><Link to={destinationPath} onClick={onClose}>
                 <ArrowSquareOut weight="bold" /> Open {destination ? "Session" : "Inbox"}
               </Link></Button>
               {runResult.failedCues > 0 && <Button type="button" size="sm" onClick={continueImport}>
@@ -970,27 +929,11 @@ export function PhoneImportDialog({ captureSessionId }: { captureSessionId?: str
         </SheetBody>
         <SheetFooter>
           <div className="flex justify-end gap-3">
-            {!active && <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>Done</Button>}
+            {!active && <Button type="button" variant="secondary" onClick={onClose}>Done</Button>}
           </div>
         </SheetFooter>
       </>}
-    </SheetContent>
-
-    <AlertDialog open={confirmClose} onOpenChange={setConfirmClose}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Stop this import?</AlertDialogTitle>
-          <AlertDialogDescription>
-            Leaving this dialog stops sending frames from this phone. Frames that already reached the server stay in {destinationName} unless you tick the removal box first.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Keep importing</AlertDialogCancel>
-          <Button variant="destructive" onClick={() => { setConfirmClose(false); void cancelRun(); }}>Stop import</Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  </Sheet>;
+  </>;
 }
 
 function FileCard({ film, meta, status, error, tooLarge, onRetry }: {

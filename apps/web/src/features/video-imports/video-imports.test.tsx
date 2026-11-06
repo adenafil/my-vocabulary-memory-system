@@ -330,6 +330,21 @@ describe("video import dialog", () => {
       captureSessionId: "session-1",
     })));
   });
+
+  test("opens the phone importer inside the same video sheet", async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    mockedListFiles.mockResolvedValue({ files: [] });
+    renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
+
+    await user.click(screen.getByRole("button", { name: /import video/i }));
+    await user.click(screen.getByRole("radio", { name: /from this phone/i }));
+
+    expect(await screen.findByRole("heading", { name: /import from phone/i })).toBeInTheDocument();
+    expect(screen.getByLabelText("Film")).toBeInTheDocument();
+    expect(screen.getByText(/31 MB once/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /queue import/i })).not.toBeInTheDocument();
+  });
 });
 
 describe("video import progress", () => {
