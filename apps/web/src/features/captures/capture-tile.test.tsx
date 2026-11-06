@@ -330,4 +330,23 @@ describe("capture tile selection", () => {
 
     expect(screen.getByRole("button", { name: "Deselect Title context" })).toHaveAttribute("aria-pressed", "true");
   });
+
+  test("announces the checked Selected sticker instead of the status sticker", () => {
+    render(<CaptureTile capture={{ ...textCapture, contextText: "Title context" }} selecting selected onToggle={() => {}} />);
+
+    expect(screen.getByText("Selected")).toBeInTheDocument();
+    expect(screen.queryByText("Inbox")).not.toBeInTheDocument();
+  });
+
+  test("dims an unselected tile only while another capture is selected", () => {
+    const { container, rerender } = render(
+      <CaptureTile capture={{ ...textCapture, contextText: "Title context" }} selecting selected={false} dimUnselected onToggle={() => {}} />,
+    );
+    expect(container.firstElementChild).toHaveClass("opacity-60");
+
+    rerender(
+      <CaptureTile capture={{ ...textCapture, contextText: "Title context" }} selecting selected dimUnselected onToggle={() => {}} />,
+    );
+    expect(container.firstElementChild).not.toHaveClass("opacity-60");
+  });
 });

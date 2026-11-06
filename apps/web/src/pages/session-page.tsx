@@ -217,7 +217,7 @@ export function SessionPage() {
               {filter !== "all" && <Button variant="secondary" onClick={() => setFilter("all")}>Show all captures</Button>}
             </div>
           </div>
-            : <div className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} search={tileSearch} onStartSelection={() => start(capture.id)} onToggle={() => toggle(capture.id)} showSession={false} />)}</div>}
+            : <div className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} dimUnselected={selected.length > 0} search={tileSearch} onStartSelection={() => start(capture.id)} onToggle={() => toggle(capture.id)} showSession={false} />)}</div>}
       {captures.hasNextPage && <Button className="mt-8" variant="secondary" disabled={captures.isFetchingNextPage} onClick={() => { if (!captures.isFetchingNextPage) void captures.fetchNextPage(); }}>{captures.isFetchingNextPage ? "Loading…" : "Load more"}</Button>}
     </section>
     {selecting && <div aria-hidden className="h-20 md:h-24" />}

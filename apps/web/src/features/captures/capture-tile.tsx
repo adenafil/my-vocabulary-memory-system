@@ -6,7 +6,7 @@ import { isSpeechSupported } from "@/features/speech/speech";
 import { markdownToPlainText } from "@/lib/markdown";
 import { captureStatusLabel, captureStatusTone } from "@/lib/tones";
 import { useLongPress } from "@/lib/use-long-press";
-import { formatDate, formatSubtitleTime } from "@/lib/utils";
+import { cn, formatDate, formatSubtitleTime } from "@/lib/utils";
 import type { Capture } from "@/types/api";
 
 function textExcerpt(value: string, limit = 140) {
@@ -29,10 +29,12 @@ type CaptureTileProps = {
   showSession?: boolean;
   search?: string;
   highlighted?: boolean;
+  /** Dims this tile while another capture in the grid is selected. */
+  dimUnselected?: boolean;
   onOpen?: () => void;
 };
 
-export function CaptureTile({ capture, selected, selecting, onToggle, onStartSelection, showSession = true, search = "", highlighted = false, onOpen }: CaptureTileProps) {
+export function CaptureTile({ capture, selected, selecting, onToggle, onStartSelection, showSession = true, search = "", highlighted = false, dimUnselected = false, onOpen }: CaptureTileProps) {
   const contextTitle = markdownToPlainText(capture.contextText ?? "");
   const momentTimestamp = capture.kind === "moment" && capture.subtitleStartMs !== null
     ? formatSubtitleTime(capture.subtitleStartMs)
@@ -57,8 +59,15 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     disabled: selecting || !onStartSelection,
   });
   const interactionProps = onStartSelection ? longPress : {};
+  const dimmed = dimUnselected && !selected;
+  // A light tap is the whole selection gesture on a phone, so confirm it the
+  // way the long-press entry does. Browsers without the API simply ignore it.
+  const toggle = () => {
+    navigator.vibrate?.(8);
+    onToggle();
+  };
 
-  const media = <div className={`relative aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink ${selected ? "ring-4 ring-ring/60" : ""} shadow-hard`}>
+  const media = <div className="relative aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink shadow-hard">
     {capture.kind === "text"
       ? <div className="grid h-full place-items-center bg-sticker-ivory p-5 text-left text-sticker-ink"><div className="min-w-0"><Sticker tone="cyan"><TextAlignLeft weight="bold" /> Text</Sticker><p className="mt-3 line-clamp-4 text-sm font-bold leading-snug">{textExcerpt(capture.textContent, 220)}</p></div></div>
       : capture.kind === "moment"
@@ -73,12 +82,16 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
             </div>
           </div>
         : capture.imageUrl ? <img src={capture.imageUrl} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" /> : <div className="grid h-full place-items-center bg-muted text-muted-foreground"><ImageSquare size={40} /></div>}
-    {selecting && <span aria-hidden className={`absolute left-2 top-2 z-10 grid size-7 place-items-center rounded-full border-2 border-ink shadow-hard-sm ${selected ? "bg-sticker-pink text-sticker-ink" : "bg-card text-muted-foreground"}`}>{selected && <Check size={14} weight="bold" />}</span>}
+    {/* The selected wash covers the largest surface of the tile, so the state
+        survives a busy screenshot and sunlit phone screens. It sits below the
+        badges, which keep their own contrast. */}
+    <span aria-hidden className={`pointer-events-none absolute inset-0 bg-ring/20 transition-opacity duration-150 motion-reduce:transition-none ${selected ? "opacity-100" : "opacity-0"}`} />
+    {selecting && <span aria-hidden className={`absolute left-2 top-2 z-10 grid size-8 place-items-center rounded-full border-2 border-ink shadow-hard-sm transition-colors ${selected ? "bg-ring text-background" : "bg-card text-muted-foreground"}`}>{selected && <Check size={16} weight="bold" />}</span>}
     {!selecting && capture.kind !== "moment" && capture.contextSource === "subtitle_auto" && <Sticker tone="yellow" className="absolute left-2 top-2">Auto caption</Sticker>}
     {capture.kind === "image" && (capture.frameCount ?? 0) > 1 && <span className="absolute bottom-2 left-2" aria-label={`${capture.frameCount} frames in this capture`}><Sticker tone="cyan"><ImageSquare size={11} weight="bold" /> {capture.frameCount} frames</Sticker></span>}
     {capture.kind === "moment" && (capture.frameCount ?? 0) > 1 && !capture.frameStatus && <span className="absolute bottom-2 left-2" aria-label={`${capture.frameCount} moments in this capture`}><Sticker tone="cyan"><StackPlus size={11} weight="bold" /> {capture.frameCount} moments</Sticker></span>}
     {capture.kind === "moment" && capture.frameStatus && <span className="absolute bottom-2 left-2"><Sticker tone={capture.frameStatus === "failed" ? "pink" : "cyan"}>{momentFrameStatusLabel(capture.frameStatus)}</Sticker></span>}
-    <Sticker tone={selected ? "pink" : captureStatusTone(capture.status)} className="absolute right-2 top-2">{selected ? "Selected" : captureStatusLabel[capture.status]}</Sticker>
+    <Sticker tone={selected ? "pink" : captureStatusTone(capture.status)} className="absolute right-2 top-2 z-10">{selected ? <><Check size={11} weight="bold" aria-hidden /> Selected</> : captureStatusLabel[capture.status]}</Sticker>
   </div>;
 
   const caption = <div className={`min-w-0 py-4 ${showReadAloud ? "pr-12" : ""}`}>
@@ -90,21 +103,29 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   // a stable sibling: selection mode must not unmount a passage mid-read.
   const readAloud = showReadAloud ? <CompactReadAloudButton text={readAloudText} className="absolute bottom-2 right-0 z-10" /> : null;
 
+  // Dimming is a selection-mode aid only: it starts once at least one capture
+  // is chosen, and keyboard focus restores the tile so a dimmed card is never
+  // a dead end.
+  const wrapperClass = cn("group relative w-full min-w-0 transition-opacity duration-150 motion-reduce:transition-none", dimmed && "opacity-60 focus-within:opacity-100");
+
   if (selecting) {
     // Like a phone gallery: only the media toggles the capture. The caption and
     // the rest of the page are dismissal targets, handled by the page. The
     // read-aloud control is a button, so the page leaves it alone.
-    return <div className="group relative w-full min-w-0">
-      <div {...interactionProps} id={`capture-${capture.id}`} className={`group block w-full min-w-0 select-none touch-manipulation rounded-xl border-t-2 pt-3 text-left transition-colors [-webkit-touch-callout:none] ${selected ? "border-ink bg-sticker-pink/15" : highlighted ? "border-ink bg-sticker-yellow/25" : "border-ink hover:bg-secondary/60"}`}>
-        <button type="button" onClick={onToggle} aria-pressed={selected} aria-label={`${selected ? "Deselect" : "Select"} ${title}`} className="block w-full min-w-0 rounded-2xl text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/60">{media}</button>
+    return <div className={wrapperClass}>
+      <div {...interactionProps} id={`capture-${capture.id}`} className={cn(
+        "group block w-full min-w-0 select-none touch-manipulation border-t-2 border-ink pt-3 text-left outline-4 outline-offset-2 transition-[background-color,outline-color] duration-150 motion-reduce:transition-none [-webkit-touch-callout:none]",
+        selected ? "rounded-2xl bg-ring/10 outline-ring" : highlighted ? "rounded-xl bg-sticker-yellow/25 outline-transparent" : "rounded-xl outline-transparent hover:bg-secondary/60",
+      )}>
+        <button type="button" onClick={toggle} aria-pressed={selected} aria-label={`${selected ? "Deselect" : "Select"} ${title}`} className="block w-full min-w-0 rounded-2xl text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/60">{media}</button>
         {caption}
       </div>
       {readAloud}
     </div>;
   }
 
-  return <div className="group relative w-full min-w-0">
-    <Link {...interactionProps} to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onClick={onOpen} className={`block w-full min-w-0 select-none touch-manipulation rounded-xl border-t-2 pt-3 transition-colors [-webkit-touch-callout:none] ${highlighted ? "border-ink bg-sticker-yellow/25" : "border-ink hover:bg-secondary/60"}`}>{media}{caption}</Link>
+  return <div className={wrapperClass}>
+    <Link {...interactionProps} to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onClick={onOpen} className={cn("group block w-full min-w-0 select-none touch-manipulation rounded-xl border-t-2 border-ink pt-3 transition-colors [-webkit-touch-callout:none]", highlighted ? "bg-sticker-yellow/25" : "hover:bg-secondary/60")}>{media}{caption}</Link>
     {readAloud}
   </div>;
 }
