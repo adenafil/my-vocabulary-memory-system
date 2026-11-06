@@ -4,6 +4,7 @@ import {
   escapePango,
   normalizeSubtitleText,
   sampleTimeMs,
+  subtitleCharactersPerLine,
   wrapSubtitleText,
 } from "../../src/modules/video-imports/video-subtitle";
 
@@ -38,6 +39,13 @@ describe("applyCueOffset", () => {
   });
 });
 
+describe("subtitleCharactersPerLine", () => {
+  test("derives the budget from the text box width instead of a fixed count", () => {
+    expect(subtitleCharactersPerLine(1_050, 34)).toBe(65);
+    expect(subtitleCharactersPerLine(590, 20)).toBe(62);
+  });
+});
+
 describe("subtitle text helpers", () => {
   test("normalizes markup, entities, and whitespace", () => {
     expect(normalizeSubtitleText("<i>Hello</i> &amp; <b>welcome</b>\u00a0")).toBe("Hello & welcome");
@@ -51,10 +59,26 @@ describe("subtitle text helpers", () => {
     );
     expect(lines).toHaveLength(2);
     expect(lines.every((line) => line.length <= 24)).toBeTrue();
+    expect(lines[1]?.endsWith("…")).toBeTrue();
   });
 
-  test("keeps explicit SRT line breaks", () => {
-    expect(wrapSubtitleText("First line\nSecond line")).toEqual(["First line", "Second line"]);
+  test("reflows hard-wrapped source lines so burned text can use the frame width", () => {
+    expect(wrapSubtitleText("First line\nSecond line", 42)).toEqual(["First line Second line"]);
+  });
+
+  test("keeps dialogue turns on separate lines", () => {
+    expect(wrapSubtitleText("- Hello.\n- Hi.", 42)).toEqual(["- Hello.", "- Hi."]);
+  });
+
+  test("fits the wide frame caption into two lines", () => {
+    const lines = wrapSubtitleText(
+      "more. Everyone around you can illuminate\nin you what it is that you do or do not\nwant. And as crappy as it can feel in the",
+      65,
+    );
+    expect(lines).toEqual([
+      "more. Everyone around you can illuminate in you what it is that",
+      "you do or do not want. And as crappy as it can feel in the",
+    ]);
   });
 
   test("escapes Pango markup", () => {

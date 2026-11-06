@@ -1,7 +1,11 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { escapePango, wrapSubtitleText } from "./video-subtitle";
+import {
+  escapePango,
+  subtitleCharactersPerLine,
+  wrapSubtitleText,
+} from "./video-subtitle";
 
 export type RenderedVideoFrame = {
   bytes: Uint8Array;
@@ -34,6 +38,12 @@ const DEFAULT_FONT_FAMILY = "Roboto";
  */
 const DEFAULT_FONT_WEIGHT = "600";
 const DEFAULT_BOTTOM_MARGIN = 28;
+/**
+ * The burned caption uses 82% of the frame width, leaving a 9% safe area on
+ * each side. Its wrap budget is derived from this width instead of a fixed
+ * column count.
+ */
+const SUBTITLE_WIDTH_RATIO = 0.82;
 
 export async function renderVideoFrame(
   png: Uint8Array,
@@ -86,31 +96,29 @@ async function renderSubtitleOverlay(
   frameWidth: number,
   options: RenderVideoFrameOptions,
 ): Promise<{ data: Buffer; width: number; height: number } | null> {
-  const lines = wrapSubtitleText(
-    text,
-    options.wrapCharacters ?? 42,
-    options.maxLines ?? 3,
-  );
-  if (lines.length === 0) return null;
-
   const scale = Math.min(1, frameWidth / 1_280);
   const fontSize = Math.max(20, Math.round((options.subtitleFontSize ?? 34) * scale));
+  const textWidth = Math.max(320, Math.round(frameWidth * SUBTITLE_WIDTH_RATIO));
+  const wrapCharacters = options.wrapCharacters
+    ?? subtitleCharactersPerLine(textWidth, fontSize);
+  const lines = wrapSubtitleText(text, wrapCharacters, options.maxLines ?? 3);
+  if (lines.length === 0) return null;
+
   const fontFamily = options.fontFamily ?? DEFAULT_FONT_FAMILY;
   const fontWeight = options.fontWeight ?? DEFAULT_FONT_WEIGHT;
   const fontPath = options.fontPath
     ?? Bun.env.VIDEO_FONT_PATH
     ?? defaultFontPath();
   const markup = `<span foreground="#ffffff" weight="${fontWeight}">${escapePango(lines.join("\n"))}</span>`;
-  const width = Math.max(320, Math.round(frameWidth * 0.82));
 
   let textImage: { data: Buffer; info: { width: number; height: number } };
   try {
-    textImage = await renderText(markup, fontFamily, fontSize, width, fontPath);
+    textImage = await renderText(markup, fontFamily, fontSize, textWidth, fontPath);
   } catch (error) {
     if (!fontPath || !existsSync(fontPath)) throw error;
     // A missing or unreadable bundled font should not stop the backfill; fall
     // back to the font family installed on the host.
-    textImage = await renderText(markup, fontFamily, fontSize, width, null);
+    textImage = await renderText(markup, fontFamily, fontSize, textWidth, null);
   }
 
   const trimmed = await sharp(textImage.data)
