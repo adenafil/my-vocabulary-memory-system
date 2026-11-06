@@ -10,7 +10,6 @@ function Probe() {
     <button type="button" onClick={() => setSkin("studio")}>studio</button>
     <button type="button" onClick={() => setSkin("terminal")}>terminal</button>
     <button type="button" onClick={() => setSkin("album")}>album</button>
-    <button type="button" onClick={() => setSkin("garden")}>garden</button>
     <button type="button" onClick={() => setSkin("editorial")}>editorial</button>
     <button type="button" onClick={() => setSkin("cinema")}>cinema</button>
     <button type="button" onClick={() => setSkin("midnight")}>midnight</button>
@@ -95,15 +94,14 @@ describe("ThemeProvider", () => {
     expect(window.localStorage.getItem("wordkeep-skin")).toBe("studio");
   });
 
-  test("applies and persists the Garden skin", async () => {
-    const user = userEvent.setup();
+  test("falls back to Sakura when the retired Garden skin is saved", () => {
+    window.localStorage.setItem("wordkeep-skin", "garden");
+
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    await user.click(screen.getByRole("button", { name: "garden" }));
-
-    expect(screen.getByTestId("state")).toHaveTextContent("garden:light");
-    expect(document.documentElement.dataset.skin).toBe("garden");
-    expect(window.localStorage.getItem("wordkeep-skin")).toBe("garden");
+    expect(screen.getByTestId("state")).toHaveTextContent("sakura:light");
+    expect(document.documentElement.dataset.skin).toBe("sakura");
+    expect(window.localStorage.getItem("wordkeep-skin")).toBe("sakura");
   });
 
   test("applies and persists the Editorial skin", async () => {
@@ -211,9 +209,6 @@ describe("ThemeProvider", () => {
     await user.click(screen.getByRole("button", { name: "dark" }));
     expect(meta.content).toBe("#211c16");
 
-    await user.click(screen.getByRole("button", { name: "garden" }));
-    expect(meta.content).toBe("#0b1a22");
-
     await user.click(screen.getByRole("button", { name: "editorial" }));
     expect(meta.content).toBe("#191816");
 
@@ -296,9 +291,9 @@ describe("ThemeProvider", () => {
     expect(manifest.getAttribute("href")).toBe("/manifests/album-dark.webmanifest");
     expect(apple.getAttribute("href")).toBe("/icons/pwa/apple-touch-album-dark.png");
 
-    await user.click(screen.getByRole("button", { name: "garden" }));
+    await user.click(screen.getByRole("button", { name: "editorial" }));
     await user.click(screen.getByRole("button", { name: "light" }));
-    expect(manifest.getAttribute("href")).toBe("/manifests/garden-light.webmanifest");
-    expect(apple.getAttribute("href")).toBe("/icons/pwa/apple-touch-garden-light.png");
+    expect(manifest.getAttribute("href")).toBe("/manifests/editorial-light.webmanifest");
+    expect(apple.getAttribute("href")).toBe("/icons/pwa/apple-touch-editorial-light.png");
   });
 });

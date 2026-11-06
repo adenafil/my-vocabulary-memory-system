@@ -41,7 +41,7 @@
 
 /*
  * Skins are orthogonal to the light/dark register:
- *   data-skin="studio" | "terminal" | "album" | "garden" | "editorial" | "cinema" | "midnight" | "sakura"  ×  .dark (absent = light)
+ *   data-skin="studio" | "terminal" | "album" | "editorial" | "cinema" | "midnight" | "sakura"  ×  .dark (absent = light)
  * The base block is Terminal in light mode; Sakura is the app default and
  * supplies its own light/dark token blocks plus scoped structural overrides.
  * Skin blocks follow the dark block so their values win when both attributes
@@ -242,94 +242,6 @@
   --grid-line: color-mix(in oklab, var(--foreground) 8%, transparent);
   --progress-track: var(--secondary);
   --progress-fill: var(--rainbow);
-}
-
-[data-skin="garden"] {
-  color-scheme: light;
-
-  /* Garden — light register */
-  --background: #eef8fc;
-  --foreground: #17313d;
-  --card: #ffffff;
-  --card-foreground: var(--foreground);
-  --popover: #ffffff;
-  --popover-foreground: var(--foreground);
-  --primary: #5db8e6;
-  --primary-foreground: #0d2a35;
-  --secondary: #e2f2f8;
-  --muted: #d9edf4;
-  --muted-foreground: #5c7480;
-  --destructive: #cf3f2f;
-  --destructive-foreground: #fff7f5;
-  --border: #6792a1;
-  --input: #ffffff;
-  --ring: #d95443;
-  --ink: #153238;
-  --stage: #0d2530;
-  --overlay: #0d2530;
-  --hard-shadow: #8fb6c4;
-  --sticker-ink: #153238;
-  --sticker-ivory: #fffdf7;
-  --sticker-yellow: #ffe08a;
-  --sticker-pink: #ff9d8f;
-  --sticker-lime: #a9e8c9;
-  --sticker-purple: #bdb7f4;
-  --sticker-cyan: #9fdff5;
-
-  --type-heading: "Nunito Variable", "Nunito", "Aptos", "Segoe UI", sans-serif;
-  --line-width: 1px;
-  --radius-control: 14px;
-  --radius-frame: 22px;
-  --radius-chip: 999px;
-  --plate-shadow-sm: 0 2px 6px rgb(23 49 61 / 0.08);
-  --plate-shadow: 0 6px 16px rgb(23 49 61 / 0.1);
-  --plate-shadow-lg: 0 12px 28px rgb(23 49 61 / 0.14);
-  --plate-shadow-xl: 0 20px 48px rgb(23 49 61 / 0.18);
-  --grid-line: color-mix(in oklab, var(--foreground) 8%, transparent);
-  --progress-track: #d7ebf2;
-  --progress-fill: linear-gradient(90deg, #5db8e6 0%, #a9e8c9 38%, #ffe08a 68%, #ff9d8f 100%);
-  --rainbow: linear-gradient(90deg, #5db8e6 0%, #a9e8c9 38%, #ffe08a 68%, #ff9d8f 100%);
-}
-
-[data-skin="garden"].dark {
-  color-scheme: dark;
-
-  /* Garden — dark register */
-  --background: #0b1a22;
-  --foreground: #eaf7f8;
-  --card: #122833;
-  --card-foreground: var(--foreground);
-  --popover: #17313e;
-  --popover-foreground: var(--foreground);
-  --primary: #7fd0f5;
-  --primary-foreground: #06222e;
-  --secondary: #1b3a46;
-  --muted: #17323d;
-  --muted-foreground: #a9c6d0;
-  --destructive: #ff8177;
-  --destructive-foreground: #2a0b06;
-  --border: #527d8c;
-  --input: #10242e;
-  --ring: #ff9a86;
-  --ink: #0b2029;
-  --stage: #07141b;
-  --overlay: #07141b;
-  --hard-shadow: #000000;
-  --sticker-ink: #0b2029;
-  --sticker-ivory: #f2fbfa;
-  --sticker-yellow: #ffe09a;
-  --sticker-pink: #ffab9e;
-  --sticker-lime: #b6efd3;
-  --sticker-purple: #c8c3fa;
-  --sticker-cyan: #b0e9fb;
-  --plate-shadow-sm: 0 2px 8px rgb(0 0 0 / 0.22);
-  --plate-shadow: 0 8px 20px rgb(0 0 0 / 0.28);
-  --plate-shadow-lg: 0 14px 34px rgb(0 0 0 / 0.34);
-  --plate-shadow-xl: 0 22px 54px rgb(0 0 0 / 0.42);
-  --grid-line: color-mix(in oklab, var(--foreground) 7%, transparent);
-  --progress-track: #17323d;
-  --progress-fill: linear-gradient(90deg, #7fd0f5 0%, #b6efd3 38%, #ffe09a 68%, #ffab9e 100%);
-  --rainbow: linear-gradient(90deg, #7fd0f5 0%, #b6efd3 38%, #ffe09a 68%, #ffab9e 100%);
 }
 
 [data-skin="editorial"] {
@@ -1123,85 +1035,9 @@ button:disabled { cursor: not-allowed; }
 [data-skin="terminal"] .wordspark-breathe { animation: none; }
 
 /*
- * Garden structural overrides. Everything here is scoped to the Garden skin so
- * Terminal and Album keep their own outlines, shadows, and geometry. Garden is
- * the one skin allowed soft ambient shadows and a pastel gradient ground.
- */
-[data-skin="garden"] .border-2,
-[data-skin="garden"] .border-\[3px\] { border-width: 1px; }
-[data-skin="garden"] .border-t-2 { border-top-width: 1px; }
-[data-skin="garden"] .border-b-2 { border-bottom-width: 1px; }
-[data-skin="garden"] .border-l-2 { border-left-width: 1px; }
-[data-skin="garden"] .border-r-2 { border-right-width: 1px; }
-[data-skin="garden"] .border-x-2 { border-left-width: 1px; border-right-width: 1px; }
-[data-skin="garden"] .border-y-2 { border-top-width: 1px; border-bottom-width: 1px; }
-[data-skin="garden"] .divide-y-2 > :not([hidden]) ~ :not([hidden]) { border-top-width: 1px; }
-[data-skin="garden"] .border-ink { border-color: var(--border); }
-[data-skin="garden"] .divide-ink > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
-[data-skin="garden"] .border-ink\/15 { border-color: color-mix(in oklab, var(--border) 35%, transparent); }
-[data-skin="garden"] .border-ink\/20 { border-color: color-mix(in oklab, var(--border) 40%, transparent); }
-[data-skin="garden"] .border-ink\/25 { border-color: color-mix(in oklab, var(--border) 50%, transparent); }
-[data-skin="garden"] .border-ink\/30 { border-color: color-mix(in oklab, var(--border) 55%, transparent); }
-[data-skin="garden"] .border-ink\/40 { border-color: color-mix(in oklab, var(--border) 70%, transparent); }
-[data-skin="garden"] .border-ink\/60 { border-color: color-mix(in oklab, var(--border) 85%, transparent); }
-[data-skin="garden"] .rounded-sm { border-radius: 4px; }
-[data-skin="garden"] .rounded-t-sm { border-top-left-radius: 4px; border-top-right-radius: 4px; }
-[data-skin="garden"] .rounded-b-sm { border-bottom-left-radius: 4px; border-bottom-right-radius: 4px; }
-[data-skin="garden"] .rounded-md { border-radius: 8px; }
-[data-skin="garden"] .rounded-lg { border-radius: 12px; }
-[data-skin="garden"] .rounded-xl { border-radius: 14px; }
-[data-skin="garden"] .rounded-2xl { border-radius: 20px; }
-[data-skin="garden"] .rounded-3xl { border-radius: 24px; }
-[data-skin="garden"] .rounded-\[4px\] { border-radius: 6px; }
-[data-skin="garden"] .font-black { font-family: var(--type-heading); font-weight: 800; }
-[data-skin="garden"] :is(h1, h2, h3, h4, h5, h6) { font-family: var(--type-heading); }
-/* Night register: text-bearing pastel panels dim into tinted garden beds. */
-[data-skin="garden"].dark .bg-sticker-yellow:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-yellow) 22%, var(--card)); }
-[data-skin="garden"].dark .bg-sticker-pink:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-pink) 22%, var(--card)); }
-[data-skin="garden"].dark .bg-sticker-lime:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-lime) 22%, var(--card)); }
-[data-skin="garden"].dark .bg-sticker-purple:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-purple) 22%, var(--card)); }
-[data-skin="garden"].dark .bg-sticker-cyan:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-cyan) 22%, var(--card)); }
-[data-skin="garden"].dark .bg-sticker-yellow\/50 { background-color: color-mix(in oklab, var(--sticker-yellow) 26%, var(--card)); }
-[data-skin="garden"].dark .text-sticker-ink:not(.bg-primary):not(.bg-sticker-ivory) { color: var(--foreground); }
-[data-skin="garden"].dark .border-sticker-ink:not(.bg-primary):not(.bg-sticker-ivory) { border-color: color-mix(in oklab, var(--foreground) 35%, transparent); }
-[data-skin="garden"].dark .bg-sticker-ink { background-color: var(--foreground); }
-[data-skin="garden"] .paper-grid {
-  background-color: var(--background);
-  background-image:
-    radial-gradient(52rem 36rem at 8% -8%, color-mix(in oklab, var(--sticker-yellow) 34%, transparent), transparent 64%),
-    radial-gradient(46rem 32rem at 96% 4%, color-mix(in oklab, var(--sticker-cyan) 28%, transparent), transparent 62%),
-    radial-gradient(44rem 30rem at 48% 108%, color-mix(in oklab, var(--sticker-lime) 26%, transparent), transparent 60%),
-    radial-gradient(circle at 1px 1px, var(--grid-line) 1px, transparent 0);
-  background-size: 100% 100%, 100% 100%, 100% 100%, 24px 24px;
-  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
-}
-[data-skin="garden"].dark .paper-grid {
-  background-image:
-    radial-gradient(52rem 36rem at 8% -8%, color-mix(in oklab, var(--sticker-yellow) 16%, transparent), transparent 64%),
-    radial-gradient(46rem 32rem at 96% 4%, color-mix(in oklab, var(--sticker-cyan) 14%, transparent), transparent 62%),
-    radial-gradient(44rem 30rem at 48% 108%, color-mix(in oklab, var(--sticker-lime) 12%, transparent), transparent 60%),
-    radial-gradient(circle at 1px 1px, var(--grid-line) 1px, transparent 0);
-}
-[data-skin="garden"] .scroll-progress { height: 4px; border-width: 0; }
-[data-skin="garden"] .sticker-bob { animation: garden-sway 3.2s ease-in-out infinite; }
-
-/* Garden keeps its mint → sky → butter → coral activity progression. */
-[data-skin="garden"] { --heat-1: var(--sticker-lime); --heat-2: var(--sticker-cyan); --heat-3: var(--sticker-yellow); --heat-4: var(--ring); }
-[data-skin="garden"].dark {
-  --heat-1: color-mix(in oklab, var(--sticker-lime) 22%, var(--card));
-  --heat-2: color-mix(in oklab, var(--sticker-cyan) 55%, var(--card));
-  --heat-3: color-mix(in oklab, var(--sticker-yellow) 75%, var(--card));
-  --heat-4: var(--ring);
-}
-[data-skin="garden"] :is(.activity-heatmap-cell, .activity-heatmap-swatch) {
-  border-color: color-mix(in oklab, var(--border) 40%, transparent);
-}
-[data-skin="garden"] .activity-heatmap-cell { border-radius: 6px; --tw-ring-color: var(--foreground); }
-
-/*
  * Editorial structural overrides. Editorial is a printed journal: one hairline
  * weight, paper surfaces, a single ink-blue accent, and large serif display.
- * Everything is scoped so Album, Terminal, and Garden keep their own manners.
+ * Everything is scoped so Album and Terminal keep their own manners.
  */
 [data-skin="editorial"] .border-2,
 [data-skin="editorial"] .border-\[3px\] { border-width: 1px; }
@@ -2916,11 +2752,6 @@ button:disabled { cursor: not-allowed; }
 @keyframes midnight-drift {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-3px); }
-}
-
-@keyframes garden-sway {
-  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
-  50% { transform: translateY(-4px) rotate(1.5deg); }
 }
 
 @keyframes sticker-bob {

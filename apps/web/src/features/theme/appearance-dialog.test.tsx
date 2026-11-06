@@ -41,14 +41,11 @@ describe("AppearanceDialog", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Sakura/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /Sakura/ })).toHaveTextContent("Default");
+    expect(screen.queryByRole("button", { name: /Garden/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Album/ }));
     expect(screen.getByRole("button", { name: /Album/ })).toHaveAttribute("aria-pressed", "true");
     expect(document.documentElement.dataset.skin).toBe("album");
-
-    await user.click(screen.getByRole("button", { name: /Garden/ }));
-    expect(screen.getByRole("button", { name: /Garden/ })).toHaveAttribute("aria-pressed", "true");
-    expect(document.documentElement.dataset.skin).toBe("garden");
 
     await user.click(screen.getByRole("button", { name: /Editorial/ }));
     expect(screen.getByRole("button", { name: /Editorial/ })).toHaveAttribute("aria-pressed", "true");

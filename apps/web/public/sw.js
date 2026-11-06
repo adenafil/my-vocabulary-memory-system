@@ -11,14 +11,14 @@
 // a stale "toggleTheme is not defined" app. Bumped to v3 with the Garden skin,
 // v4 with the Studio skin/default, v5 with the Sakura skin, v6 with the
 // per-skin manifests and install icons so a cached shell cannot keep pointing
-// at the old Studio identity, and v7 to precache those manifests for offline
-// installs. Activation above deletes every cache whose key is not this
-// version's.
-const SHELL_CACHE = "wordkeep-shell-v7";
+// at the old Studio identity, v7 to precache those manifests for offline
+// installs, and v8 when the Garden skin was retired. Activation above deletes
+// every cache whose key is not this version's.
+const SHELL_CACHE = "wordkeep-shell-v8";
 // Keep this list in sync with SKINS in src/features/theme/skins.ts and the
 // manifest set written by scripts/generate-icons.py.
 const SKIN_MANIFESTS = [
-  "terminal", "album", "garden", "editorial", "studio", "cinema", "midnight", "sakura",
+  "terminal", "album", "editorial", "studio", "cinema", "midnight", "sakura",
 ].flatMap(skin => [`/manifests/${skin}-light.webmanifest`, `/manifests/${skin}-dark.webmanifest`]);
 const SHARE_DB = "wordkeep-share";
 const SHARE_STORE = "pending";

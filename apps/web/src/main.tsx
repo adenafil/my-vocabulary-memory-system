@@ -6,7 +6,6 @@ import { router } from "@/app/router";
 import { watchForServiceWorkerUpdates } from "@/features/pwa/service-worker";
 import { watchForStaleChunks } from "@/features/pwa/stale-chunk-reload";
 import "@fontsource-variable/space-grotesk/wght.css";
-import "@fontsource-variable/nunito/wght.css";
 import "@fontsource-variable/newsreader/wght.css";
 import "@fontsource-variable/lora/wght.css";
 import "@fontsource/bebas-neue/latin-400.css";

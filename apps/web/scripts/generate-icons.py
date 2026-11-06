@@ -70,10 +70,6 @@ PALETTES: dict[str, dict[str, tuple[tuple[int, ...], tuple[int, ...]]]] = {
         "light": ((0x1B, 0x17, 0x13, 255), (0xFF, 0xD4, 0x3B, 255)),
         "dark": ((0x5A, 0x51, 0x42, 255), (0xFF, 0xD4, 0x3B, 255)),
     },
-    "garden": {
-        "light": ((0x15, 0x32, 0x38, 255), (0x5D, 0xB8, 0xE6, 255)),
-        "dark": ((0x0B, 0x20, 0x29, 255), (0x7F, 0xD0, 0xF5, 255)),
-    },
     "editorial": {
         "light": ((0x22, 0x22, 0x22, 255), (0x42, 0x63, 0xEB, 255)),
         "dark": ((0x1F, 0x1D, 0x19, 255), (0x8E, 0xA1, 0xFF, 255)),
@@ -92,15 +88,13 @@ PALETTES: dict[str, dict[str, tuple[tuple[int, ...], tuple[int, ...]]]] = {
     },
 }
 DEFAULT_SKIN = "sakura"
-SKIN_ORDER = ("sakura", "studio", "terminal", "album", "garden", "editorial", "cinema", "midnight")
+SKIN_ORDER = ("sakura", "studio", "terminal", "album", "editorial", "cinema", "midnight")
 MODE_ORDER = ("light", "dark")
 CSS_SELECTORS = {
     ("terminal", "light"): ":root",
     ("terminal", "dark"): ".dark",
     ("album", "light"): '[data-skin="album"]',
     ("album", "dark"): '[data-skin="album"].dark',
-    ("garden", "light"): '[data-skin="garden"]',
-    ("garden", "dark"): '[data-skin="garden"].dark',
     ("editorial", "light"): '[data-skin="editorial"]',
     ("editorial", "dark"): '[data-skin="editorial"].dark',
     ("studio", "light"): '[data-skin="studio"]',

@@ -876,14 +876,13 @@ only in `/etc/wordkeep/api.env` on the VPS, never in GitHub Actions.
 
 ## Web workflow
 
-The React interface uses Tailwind CSS and shadcn/ui components. It ships eight
+The React interface uses Tailwind CSS and shadcn/ui components. It ships seven
 visual skins — **Sakura** (the default: a Japanese study journal of petal paper,
 rose ink, and a matcha signal by day; a plum-navy Yozakura night with dusty rose
 and lantern light; and a living layer of swaying branches, blossoms, and drifting
 petals), **Studio** (warm paper, white cards, sage actions, and colour reserved
 for status), **Terminal** (hairline grid, mono headings, lime and teal signal
-accents), **Album** (the original neobrutalist sticker album), **Garden** (soft
-sky, coral, butter, and mint with rounded surfaces and gentle depth), **Editorial**
+accents), **Album** (the original neobrutalist sticker album), **Editorial**
 (warm paper, serif display, one ink-blue accent), **Cinema** (a projection room
 of warm black, amber light, cream subtitles, and a velvet-red signal, with a
 sun-faded matinee print for its light register), and **Midnight** (soft charcoal,

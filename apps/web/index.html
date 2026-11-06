@@ -32,7 +32,7 @@
           // cannot abort the pre-paint theme and identity swap below.
           var migrated = localStorage.getItem("wordkeep-sakura-migrated");
           if (skin === "studio" && migrated !== "1") skin = "sakura";
-          if (skin !== "terminal" && skin !== "album" && skin !== "garden" && skin !== "editorial" && skin !== "studio" && skin !== "cinema" && skin !== "midnight" && skin !== "sakura") skin = "sakura";
+          if (skin !== "terminal" && skin !== "album" && skin !== "editorial" && skin !== "studio" && skin !== "cinema" && skin !== "midnight" && skin !== "sakura") skin = "sakura";
 
           var mode = localStorage.getItem("wordkeep-mode");
           if (mode !== "light" && mode !== "dark") mode = localStorage.getItem("wordkeep-theme");
@@ -48,7 +48,6 @@
           var colors = {
             terminal: { light: "#f4f7f2", dark: "#080d0a" },
             album: { light: "#fbf4e4", dark: "#211c16" },
-            garden: { light: "#eef8fc", dark: "#0b1a22" },
             editorial: { light: "#f5f2ea", dark: "#191816" },
             studio: { light: "#f7f6f0", dark: "#151a15" },
             cinema: { light: "#f2e7d5", dark: "#0d0907" },
