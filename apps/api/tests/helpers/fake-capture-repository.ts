@@ -174,18 +174,19 @@ export class FakeCaptureRepository implements CaptureRepository {
   async mergeFrames(input: MergeFramesInput): Promise<MergedFrames | null> {
     const target = this.captures.get(input.targetId);
     if (!target || (this.frames.get(input.targetId)?.length ?? 0) > 0) return null;
+    if (target.kind !== "image" && target.kind !== "moment") return null;
     const sources = input.sourceIds.map((id) => this.captures.get(id));
-    if (sources.some((source) => !source || (this.frames.get(source.id)?.length ?? 0) > 0)) return null;
+    if (sources.some((source) => !source || source.kind !== target.kind || (this.frames.get(source.id)?.length ?? 0) > 0)) return null;
     this.mergeSnapshots.set(input.targetId, { target: { ...target }, sources: sources.map((source) => ({ ...source! })) });
     this.frames.set(input.targetId, [
       {
         id: crypto.randomUUID(),
         isPrimary: true,
         sourceCaptureId: target.id,
-        objectKey: target.objectKey!,
+        objectKey: target.objectKey,
         originalFilename: target.originalFilename,
-        mimeType: target.mimeType ?? "image/webp",
-        byteSize: target.byteSize ?? 0,
+        mimeType: target.mimeType,
+        byteSize: target.byteSize,
         width: target.width,
         height: target.height,
         mediaVersion: target.mediaVersion,
@@ -198,10 +199,10 @@ export class FakeCaptureRepository implements CaptureRepository {
         id: crypto.randomUUID(),
         isPrimary: false,
         sourceCaptureId: source!.id,
-        objectKey: source!.objectKey!,
+        objectKey: source!.objectKey,
         originalFilename: source!.originalFilename,
-        mimeType: source!.mimeType ?? "image/webp",
-        byteSize: source!.byteSize ?? 0,
+        mimeType: source!.mimeType,
+        byteSize: source!.byteSize,
         width: source!.width,
         height: source!.height,
         mediaVersion: source!.mediaVersion,
@@ -232,6 +233,18 @@ export class FakeCaptureRepository implements CaptureRepository {
     const snapshot = this.mergeSnapshots.get(captureId);
     const frames = this.frames.get(captureId);
     if (!snapshot || !frames?.length) return null;
+    const current = this.captures.get(captureId);
+    const restoredKeys = new Set(
+      [snapshot.target.objectKey, ...snapshot.sources.map((source) => source.objectKey)]
+        .filter((objectKey): objectKey is string => Boolean(objectKey)),
+    );
+    const orphanKeys = [...new Set(
+      [current?.objectKey, ...frames.map((frame) => frame.objectKey)]
+        .filter((objectKey): objectKey is string =>
+          typeof objectKey === "string" && !restoredKeys.has(objectKey)
+        ),
+    )];
+    this.deletionJobs.push(...orphanKeys);
     for (const source of snapshot.sources) this.captures.set(source.id, { ...source });
     this.captures.set(captureId, { ...snapshot.target, frameCount: 0, updatedAt: new Date() });
     this.frames.delete(captureId);
@@ -376,7 +389,9 @@ export class FakeCaptureRepository implements CaptureRepository {
       const current = this.captures.get(id);
       if (!current) continue;
       if (current.objectKey) jobs.push({ jobId: `${id}-display`, objectKey: current.objectKey });
-      for (const frame of this.frames.get(id) ?? []) jobs.push({ jobId: `${id}-${frame.id}`, objectKey: frame.objectKey });
+      for (const frame of this.frames.get(id) ?? []) {
+        if (frame.objectKey) jobs.push({ jobId: `${id}-${frame.id}`, objectKey: frame.objectKey });
+      }
       this.frames.delete(id);
       this.mergeSnapshots.delete(id);
       this.captures.delete(id);
@@ -514,6 +529,18 @@ export class FakeCaptureRepository implements CaptureRepository {
       ocrStatus: "not_applicable",
       updatedAt: new Date(),
     });
+    const frames = this.frames.get(id);
+    if (frames) {
+      this.frames.set(id, frames.map((frame) => frame.isPrimary ? {
+        ...frame,
+        objectKey: input.objectKey,
+        originalFilename: input.originalFilename,
+        mimeType: "image/webp",
+        byteSize: input.byteSize,
+        width: input.width,
+        height: input.height,
+      } : frame));
+    }
     return true;
   }
 

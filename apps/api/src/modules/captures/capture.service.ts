@@ -357,9 +357,12 @@ export class CaptureService {
   }
 
   private async getFrames(capture: CaptureWithCuration, primaryImageUrl: string | null): Promise<PublicCaptureFrame[]> {
-    if (capture.kind !== "image") return [];
+    if (capture.kind === "text") return [];
     const frames = await this.repository.listFrames(capture.id);
     if (frames.length === 0) {
+      // A merged moment owns frame rows even before its still exists. An
+      // unmerged moment has no carousel at all.
+      if (capture.kind === "moment") return [];
       return [{
         id: capture.id,
         isPrimary: true,
@@ -378,7 +381,9 @@ export class CaptureService {
       ...toPublicFrame(frame),
       imageUrl: frame.isPrimary
         ? primaryImageUrl
-        : await this.storage.createTemporaryReadUrl(frame.objectKey, this.temporaryUrlTtlSeconds),
+        : frame.objectKey
+          ? await this.storage.createTemporaryReadUrl(frame.objectKey, this.temporaryUrlTtlSeconds)
+          : null,
     })));
   }
 
@@ -444,8 +449,15 @@ export class CaptureService {
       throw new AppError("CAPTURE_NOT_FOUND", "One or more captures were not found.", 404);
     }
     const frames = [target, ...sources] as CaptureWithCuration[];
-    if (frames.some((frame) => frame.kind !== "image")) {
-      throw new AppError("MERGE_FRAMES_VIDEO_ONLY", "Only image frames can be merged.", 400);
+    if (frames.some((frame) => frame.kind !== frames[0]!.kind)) {
+      throw new AppError(
+        "MERGE_FRAMES_KIND_MISMATCH",
+        "Merge frames of the same kind: all images or all timestamp-only moments.",
+        400,
+      );
+    }
+    if (target.kind === "text") {
+      throw new AppError("MERGE_FRAMES_VIDEO_ONLY", "Only video frames or moments can be merged.", 400);
     }
     if ((target.frameCount ?? 0) > 0 || sources.some((source) => (source!.frameCount ?? 0) > 0)) {
       throw new AppError("MERGE_FRAMES_ALREADY_MERGED", "One of these captures already contains multiple frames. Split it before merging again.", 409);
@@ -456,7 +468,7 @@ export class CaptureService {
       ...sources.map((source) => this.repository.findVideoCue(source!.id)),
     ]);
     if (!targetCue || sourceCues.some((cue) => !cue)) {
-      throw new AppError("MERGE_FRAMES_VIDEO_ONLY", "Only frames from a video import can be merged.", 400);
+      throw new AppError("MERGE_FRAMES_VIDEO_ONLY", "Only frames or moments from a video import can be merged.", 400);
     }
     const cues = [targetCue, ...sourceCues];
     if (cues.some((cue) => cue!.videoImportId !== targetCue.videoImportId)) {
@@ -577,6 +589,9 @@ export class CaptureService {
     if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
     const frame = await this.repository.findFrame(captureId, frameId);
     if (!frame) throw new AppError("CAPTURE_FRAME_NOT_FOUND", "Frame was not found.", 404);
+    if (!frame.objectKey) {
+      throw new AppError("CAPTURE_FRAME_NOT_FOUND", "This moment has no still frame yet.", 404);
+    }
     if (!(await this.storage.exists(frame.objectKey))) {
       throw new AppError("CAPTURE_FRAME_NOT_FOUND", "Frame image is not available.", 404);
     }
@@ -678,7 +693,10 @@ type PublicCaptureBase = {
   captureSessionId: string | null;
   sessionName: string | null;
   sourceOverrides: CaptureWithCuration["sourceOverrides"];
-  /** At least 1 for an image capture; larger when frames are merged. */
+  /**
+   * At least 1 for an image capture. A merged moment returns the number of
+   * folded cues, while an unmerged moment returns 0 because it has no frames.
+   */
   frameCount: number;
 };
 
@@ -786,7 +804,7 @@ function toPublicCapture(capture: CaptureWithCuration): PublicCapture {
     frameCount: capture.kind === "image"
       ? Math.max(1, capture.frameCount ?? 0)
       : capture.kind === "moment"
-        ? 0
+        ? capture.frameCount ?? 0
         : 1,
   };
   if (capture.kind === "text") {

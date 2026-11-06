@@ -103,6 +103,10 @@ export const captures = pgTable(
  * including the primary one, so a split can restore each source exactly.
  * Source captures are deleted by a merge, but their object keys live on here
  * until the merge is reversed or the merged Capture is deleted.
+ *
+ * Timestamp-only moments can be merged before a still exists. Their rows keep
+ * the subtitle metadata but leave every media column null, so encounters still
+ * map to the cue they came from and a later split can restore the moments.
  */
 export const captureMedia = pgTable(
   "capture_media",
@@ -114,10 +118,10 @@ export const captureMedia = pgTable(
     /** The original Capture row id. Split recreates the row with this id. */
     sourceCaptureId: uuid("source_capture_id").notNull(),
     isPrimary: boolean("is_primary").notNull().default(false),
-    objectKey: text("object_key").notNull(),
+    objectKey: text("object_key"),
     originalFilename: text("original_filename"),
-    mimeType: text("mime_type").notNull(),
-    byteSize: bigint("byte_size", { mode: "number" }).notNull(),
+    mimeType: text("mime_type"),
+    byteSize: bigint("byte_size", { mode: "number" }),
     width: integer("width"),
     height: integer("height"),
     mediaVersion: integer("media_version").notNull().default(1),
@@ -135,6 +139,10 @@ export const captureMedia = pgTable(
       .where(sql`${table.isPrimary}`),
     index("capture_media_capture_start_idx").on(table.captureId, table.subtitleStartMs, table.id),
     check("capture_media_byte_size_check", sql`${table.byteSize} >= 0`),
+    check(
+      "capture_media_media_fields_check",
+      sql`(${table.objectKey} IS NULL AND ${table.mimeType} IS NULL AND ${table.byteSize} IS NULL) OR (${table.objectKey} IS NOT NULL AND ${table.mimeType} IS NOT NULL AND ${table.byteSize} IS NOT NULL)`,
+    ),
     check(
       "capture_media_subtitle_range_check",
       sql`(${table.subtitleStartMs} IS NULL AND ${table.subtitleEndMs} IS NULL) OR (${table.subtitleStartMs} >= 0 AND ${table.subtitleEndMs} >= ${table.subtitleStartMs})`,

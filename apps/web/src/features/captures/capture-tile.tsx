@@ -1,4 +1,4 @@
-import { Check, ImageSquare, Play, TextAlignLeft } from "@phosphor-icons/react";
+import { Check, ImageSquare, Play, StackPlus, TextAlignLeft } from "@phosphor-icons/react";
 import { Link } from "react-router";
 import { Sticker } from "@/components/ui/sticker";
 import { CompactReadAloudButton } from "@/features/speech/compact-read-aloud-button";
@@ -74,6 +74,7 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     {selecting && <span aria-hidden className={`absolute left-2 top-2 z-10 grid size-7 place-items-center rounded-full border-2 border-ink shadow-hard-sm ${selected ? "bg-sticker-pink text-sticker-ink" : "bg-card text-muted-foreground"}`}>{selected && <Check size={14} weight="bold" />}</span>}
     {!selecting && capture.kind !== "moment" && capture.contextSource === "subtitle_auto" && <Sticker tone="yellow" className="absolute left-2 top-2">Auto caption</Sticker>}
     {capture.kind === "image" && (capture.frameCount ?? 0) > 1 && <span className="absolute bottom-2 left-2" aria-label={`${capture.frameCount} frames in this capture`}><Sticker tone="cyan"><ImageSquare size={11} weight="bold" /> {capture.frameCount} frames</Sticker></span>}
+    {capture.kind === "moment" && (capture.frameCount ?? 0) > 1 && !capture.frameStatus && <span className="absolute bottom-2 left-2" aria-label={`${capture.frameCount} moments in this capture`}><Sticker tone="cyan"><StackPlus size={11} weight="bold" /> {capture.frameCount} moments</Sticker></span>}
     {capture.kind === "moment" && capture.frameStatus && <span className="absolute bottom-2 left-2"><Sticker tone={capture.frameStatus === "failed" ? "pink" : "cyan"}>{momentFrameStatusLabel(capture.frameStatus)}</Sticker></span>}
     <Sticker tone={selected ? "pink" : captureStatusTone(capture.status)} className="absolute right-2 top-2">{selected ? "Selected" : captureStatusLabel[capture.status]}</Sticker>
   </div>;

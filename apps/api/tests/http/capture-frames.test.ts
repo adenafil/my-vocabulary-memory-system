@@ -132,6 +132,7 @@ type VideoFrameSeed = {
   status?: CaptureStatus;
   videoImportId?: string;
   captureSessionId?: string | null;
+  kind?: "image" | "moment";
 };
 
 function addVideoFrame(seed: VideoFrameSeed): string {
@@ -143,8 +144,21 @@ function addVideoFrame(seed: VideoFrameSeed): string {
     captureSessionId: seed.captureSessionId ?? null,
   });
   const stored = captureRepository.captures.get(capture.id)!;
+  const kind = seed.kind ?? "image";
   captureRepository.captures.set(capture.id, {
     ...stored,
+    kind,
+    ...(kind === "moment" ? {
+      objectKey: null,
+      originalFilename: null,
+      mimeType: null,
+      byteSize: null,
+      width: null,
+      height: null,
+      mediaVersion: 1,
+      contentHash: null,
+      ocrStatus: "not_applicable" as const,
+    } : {}),
     status: seed.status ?? "inbox",
     contextText: seed.contextText ?? null,
     contextSource: seed.contextText ? "subtitle" : null,
@@ -158,6 +172,7 @@ function addVideoFrame(seed: VideoFrameSeed): string {
     startMs: seed.startMs,
     endMs: seed.endMs,
     text: seed.text,
+    kind: captureRepository.captures.get(capture.id)?.kind ?? "image",
   });
   return capture.id;
 }
@@ -373,6 +388,140 @@ describe("merge frames API", () => {
     const response = await mergeFrames(one, [three]);
     expect(response.status).toBe(409);
     expect((await response.json() as { error: { code: string } }).error.code).toBe("MERGE_FRAMES_ALREADY_MERGED");
+  });
+});
+
+describe("merge moments API", () => {
+  test("merges adjacent timestamp-only moments before any still exists", async () => {
+    const source = addVideoFrame({
+      kind: "moment",
+      position: 0,
+      startMs: 500,
+      endMs: 1_500,
+      text: "Source caption.",
+      contextText: "Source context.",
+      translation: "Source translation",
+      personalNote: "Source note",
+    });
+    const target = addVideoFrame({
+      kind: "moment",
+      position: 1,
+      startMs: 2_000,
+      endMs: 3_000,
+      text: "Target caption.",
+      contextText: "Target context.",
+      translation: "Target translation",
+      personalNote: "Target note",
+    });
+
+    const response = await mergeFrames(target, [source]);
+    expect(response.status).toBe(200);
+    const body = await response.json() as {
+      capture: {
+        kind: string;
+        imageUrl: string | null;
+        frameCount: number;
+        subtitleStartMs: number;
+        subtitleEndMs: number;
+        contextText: string;
+        translation: string;
+        personalNote: string;
+        frames: Array<{
+          isPrimary: boolean;
+          sourceCaptureId: string;
+          imageUrl: string | null;
+          mimeType: string | null;
+          subtitleStartMs: number;
+        }>;
+      };
+    };
+
+    expect(body.capture.kind).toBe("moment");
+    expect(body.capture.imageUrl).toBeNull();
+    expect(body.capture.frameCount).toBe(2);
+    expect(body.capture.subtitleStartMs).toBe(500);
+    expect(body.capture.subtitleEndMs).toBe(3_000);
+    expect(body.capture.contextText).toBe("Source context. Target context.");
+    expect(body.capture.translation).toBe("Target translation\n\n[00:00:00–00:00:01] Source translation");
+    expect(body.capture.personalNote).toBe("Target note\n\n[00:00:00–00:00:01] Source note");
+    expect(body.capture.frames.map((frame) => frame.subtitleStartMs)).toEqual([500, 2_000]);
+    expect(body.capture.frames.map((frame) => frame.isPrimary)).toEqual([false, true]);
+    expect(body.capture.frames.map((frame) => frame.sourceCaptureId)).toEqual([source, target]);
+    expect(body.capture.frames.every((frame) => frame.imageUrl === null)).toBe(true);
+    expect(body.capture.frames.every((frame) => frame.mimeType === null)).toBe(true);
+    expect(captureRepository.captures.has(source)).toBe(false);
+  });
+
+  test("rejects a mix of image frames and moments", async () => {
+    const moment = addVideoFrame({ kind: "moment", position: 0, startMs: 0, endMs: 1_000, text: "Moment." });
+    const image = addVideoFrame({ position: 1, startMs: 1_000, endMs: 2_000, text: "Image." });
+
+    const response = await mergeFrames(moment, [image]);
+    expect(response.status).toBe(400);
+    expect((await response.json() as { error: { code: string } }).error.code).toBe("MERGE_FRAMES_KIND_MISMATCH");
+  });
+
+  test("split restores moments and discards a still generated after the merge", async () => {
+    const source = addVideoFrame({ kind: "moment", position: 0, startMs: 0, endMs: 1_000, text: "Source.", contextText: "Source context." });
+    const target = addVideoFrame({ kind: "moment", position: 1, startMs: 1_000, endMs: 2_000, text: "Target.", contextText: "Target context." });
+    expect((await mergeFrames(target, [source])).status).toBe(200);
+
+    expect((await requestFrame(target)).status).toBe(202);
+    const [claimed] = await captureRepository.claimFrameRequests([target]);
+    expect(claimed).toBeDefined();
+    const generatedKey = `captures/2026/09/${target}/generated.webp`;
+    storage.objects.set(generatedKey, {
+      bytes: new Uint8Array([4, 5, 6]),
+      metadata: { contentType: "image/webp" },
+    });
+    expect(await captureRepository.completeFrame(target, {
+      frameAttemptId: claimed!.frameAttemptId,
+      sourceUrl: claimed!.sourceUrl,
+      contextText: claimed!.contextText,
+      subtitleStartMs: claimed!.subtitleStartMs,
+      subtitleEndMs: claimed!.subtitleEndMs,
+      objectKey: generatedKey,
+      originalFilename: "still.webp",
+      byteSize: 3,
+      width: 100,
+      height: 50,
+    })).toBe(true);
+
+    const generated = await app.request(`/api/v1/captures/${target}`, { headers: { cookie } });
+    const generatedBody = await generated.json() as {
+      capture: { kind: string; frames: Array<{ isPrimary: boolean; imageUrl: string | null }> };
+    };
+    expect(generatedBody.capture.kind).toBe("image");
+    expect(generatedBody.capture.frames.find((frame) => frame.isPrimary)?.imageUrl).toContain("ttl=60");
+
+    const split = await app.request(`/api/v1/captures/${target}/split`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(split.status).toBe(200);
+    const body = await split.json() as {
+      capture: {
+        kind: string;
+        imageUrl: string | null;
+        frameCount: number;
+        frames: unknown[];
+        contextText: string;
+        subtitleStartMs: number;
+        subtitleEndMs: number;
+      };
+    };
+    expect(body.capture.kind).toBe("moment");
+    expect(body.capture.imageUrl).toBeNull();
+    expect(body.capture.frameCount).toBe(0);
+    expect(body.capture.frames).toEqual([]);
+    expect(body.capture.contextText).toBe("Target context.");
+    expect(body.capture.subtitleStartMs).toBe(1_000);
+    expect(body.capture.subtitleEndMs).toBe(2_000);
+
+    expect(captureRepository.captures.get(source)).toMatchObject({ kind: "moment", objectKey: null });
+    expect(captureRepository.captures.get(target)).toMatchObject({ kind: "moment", objectKey: null });
+    expect(captureRepository.frames.has(target)).toBe(false);
+    expect(captureRepository.deletionJobs).toContain(generatedKey);
   });
 });
 

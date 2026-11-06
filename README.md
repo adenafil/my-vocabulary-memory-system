@@ -157,11 +157,11 @@ The API currently exposes health, authentication, and capture endpoints:
 - `POST /api/v1/captures/text/batch` with a `batchId` and ordered `chunks` of split text
 - `GET /api/v1/captures` with optional `status`, `limit`, opaque `cursor`, and `query` (word search over context and text-capture passages)
 - `GET /api/v1/captures/counts` with optional `captureSessionId` and `query` so tab totals follow the active search
-- `GET /api/v1/captures/:captureId` including its `frames` carousel and `frameCount`
-- `GET /api/v1/captures/:captureId/frames/:frameId/image` serves one slide of a merged capture
-- `GET /api/v1/captures/:captureId/subtitle-context` with up to three nearest previous and next cues from the same subtitle import, for context stitching; cues already folded into another Capture are omitted
-- `POST /api/v1/captures/:captureId/merge` with `{ "sourceCaptureIds": [...] }` folds adjacent video Frames into one Capture
-- `POST /api/v1/captures/:captureId/split` restores a merged Capture's source Frames
+- `GET /api/v1/captures/:captureId` including its `frames` carousel and `frameCount`; source rows of a merged moment have a null `imageUrl`
+- `GET /api/v1/captures/:captureId/frames/:frameId/image` serves one slide of a merged image capture
+- `GET /api/v1/captures/:captureId/subtitle-context` with up to three nearest previous and next cues from the same subtitle import, for context stitching; cues already folded into another Capture are omitted and each cue reports its `kind`
+- `POST /api/v1/captures/:captureId/merge` with `{ "sourceCaptureIds": [...] }` folds adjacent video Frames or timestamp-only Moments of the same kind into one Capture
+- `POST /api/v1/captures/:captureId/split` restores a merged Capture's source Frames or Moments and discards a still generated after a moment merge
 - `PATCH /api/v1/captures/:captureId`
 - `DELETE /api/v1/captures/:captureId`
 - `POST /api/v1/captures/bulk-delete`
@@ -509,22 +509,31 @@ capture page choose **Generate still frame**, or select moments in the Inbox or
 a Session and choose **Generate stills**. The `video:frames` worker downloads a
 section around the timestamp, falls back to the full video when needed, burns
 the saved cue subtitle, stores the WebP, and turns the moment into an image.
-The source video is deleted again after the run. See
+The source video is deleted again after the run.
+
+Adjacent Moments from the same import and Session can be folded with **Merge
+moments** in Curation details. The merge keeps their cue text, ranges, Context,
+and linked terms, and never generates a still. Generate one afterward if you
+want it; splitting the merged moment discards that still and restores the
+source Moments. Image Frames use the same merge flow, but a merge cannot mix
+images and Moments. See
 [the deployment runbook](deploy/README.md#timestamp-only-imports-and-on-demand-frames)
 for the worker cron and queue inspection.
 
 ### Stitching split subtitle cues
 
 A subtitle cue is a display unit, not a sentence unit, so one sentence can span
-two Frames. In **Curation details** for a video Frame, the Context field shows
-the nearest previous and next cues from the same import, with their timestamps.
-**Add previous cue** and **Add next cue** extend the existing Context with smart
-spacing and drop words repeated by rolling captions; the form becomes dirty and
-the normal Save flow persists it. Both Frames stay in the archive. This is not a
-Capture merge: the other frame, its timestamp, and its encounters are never
-removed. Only image Frames from video imports show the helper in v1. SRT text
-Captures keep their cue text in `textContent` and are unchanged. The API reads
-at most three cues on each side and returns 404 when a Capture has no cue.
+two Frames or Moments. In **Curation details** for a video Frame or Moment, the
+Context field shows the nearest previous and next cues from the same import,
+with their timestamps. **Add previous cue** and **Add next cue** extend the
+existing Context with smart spacing and drop words repeated by rolling
+captions; the form becomes dirty and the normal Save flow persists it. Both
+captures stay in the archive. This is not a Capture merge: the other capture,
+its timestamp, and its encounters are never removed. SRT text Captures keep
+their cue text in `textContent` and are unchanged. The API reads at most three
+cues on each side and returns 404 when a Capture has no cue. The merge control
+next to the helper only offers same-kind cues, so stitching remains available
+across image Frames and Moments but a merge never mixes them.
 
 ### Import a film straight from the phone (Termux)
 

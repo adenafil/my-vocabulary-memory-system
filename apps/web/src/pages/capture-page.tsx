@@ -197,7 +197,7 @@ export function CapturePage() {
   // filter. Their stale rows can stay pinned in the navigation list, which
   // would make Next open a capture that no longer exists.
   const mergedFrameSourceIds = useMemo(() => {
-    if (!captureDetail || captureDetail.kind !== "image") return EMPTY_CAPTURE_ID_SET;
+    if (!captureDetail || captureDetail.kind === "text") return EMPTY_CAPTURE_ID_SET;
     const detailFrames = captureDetail.frames ?? [];
     if (detailFrames.length < 2) return EMPTY_CAPTURE_ID_SET;
     const sourceIds = detailFrames.map(frame => frame.sourceCaptureId).filter(id => id !== captureDetail.id);
@@ -216,7 +216,7 @@ export function CapturePage() {
     () => captureDetail ? preferCaptureImageUrl(captureDetail, navItem, navItem?.imageUrl ? listImageSeenAt.get(navItem.imageUrl) ?? 0 : 0) : navItem,
     [captureDetail, listImageSeenAt, navItem],
   );
-  const frames = useMemo(() => capture?.kind === "image" ? capture.frames ?? [] : [], [capture]);
+  const frames = useMemo(() => capture?.kind === "text" ? [] : capture?.frames ?? [], [capture]);
   const activeFrameIndex = useMemo(() => {
     if (frames.length === 0) return 0;
     const selected = activeFrameId ? frames.findIndex(frame => frame.id === activeFrameId) : -1;
@@ -322,7 +322,8 @@ export function CapturePage() {
         queryClient.invalidateQueries({ queryKey: ["sessions"] }),
         queryClient.invalidateQueries({ queryKey: ["stats-activity"] }),
       ]);
-      toast.success(`${data.restoredFrameCount} frames split. This capture is back to its pre-merge state.`);
+      const splitMoments = capture?.kind === "moment" || frames.some((frame) => frame.imageUrl === null);
+      toast.success(`${data.restoredFrameCount} ${splitMoments ? "moments" : "frames"} split. This capture is back to its pre-merge state.`);
     },
     onError: (error) => {
       toast.error(error.message);

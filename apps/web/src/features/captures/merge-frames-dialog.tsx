@@ -1,4 +1,4 @@
-import { StackPlus } from "@phosphor-icons/react";
+import { Play, StackPlus } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -30,7 +30,9 @@ function CueChoice(props: {
       className="mt-1 size-4 shrink-0 accent-ink"
     />
     <span className="h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 border-ink/25 bg-muted">
-      <img src={`/api/v1/captures/${cue.id}/image`} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" />
+      {cue.kind === "image"
+        ? <img src={`/api/v1/captures/${cue.id}/image`} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" />
+        : <span className="flex h-full flex-col items-center justify-center gap-1 text-muted-foreground"><Play size={16} weight="fill" /><span className="font-mono text-[8px] font-bold uppercase tracking-[0.06em]">No still</span></span>}
     </span>
     <span className="min-w-0 flex-1">
       <span className="flex flex-wrap items-center gap-2">
@@ -56,6 +58,8 @@ export function MergeFramesDialog(props: {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const moments = capture.kind === "moment";
+  const units = moments ? "moments" : "frames";
 
   const selectablePrevious = useMemo(() => previous.filter((cue) => cue.text.trim()), [previous]);
   const selectableNext = useMemo(() => next.filter((cue) => cue.text.trim()), [next]);
@@ -70,6 +74,8 @@ export function MergeFramesDialog(props: {
     ],
     [selectableNext, selectablePrevious, selectedIds],
   );
+  const mergedCount = selectedCues.length + 1;
+  const mergedUnits = mergedCount === 1 ? (moments ? "moment" : "frame") : units;
 
   const preview = useMemo(() => {
     let value = contextDraft.trim() || current.text;
@@ -109,7 +115,7 @@ export function MergeFramesDialog(props: {
       const terms = data.movedEncounterCount > 0
         ? ` ${data.movedEncounterCount} linked ${data.movedEncounterCount === 1 ? "term" : "terms"} moved too.`
         : "";
-      toast.success(`${frameCount} frames merged into this capture.${terms}`);
+      toast.success(`${frameCount} ${units} merged into this capture.${terms}`);
     },
   });
 
@@ -146,14 +152,18 @@ export function MergeFramesDialog(props: {
       variant="secondary"
       size="sm"
       disabled={disabled}
-      title={disabled ? disabledReason : "Merge adjacent video frames into one capture with an image carousel."}
+      title={disabled
+        ? disabledReason
+        : moments
+          ? "Merge adjacent timestamp-only moments into one capture. No still is generated."
+          : "Merge adjacent video frames into one capture with an image carousel."}
       onClick={() => {
         mutation.reset();
         setSelectedIds(new Set());
         setOpen(true);
       }}
     >
-      <StackPlus weight="bold" /> Merge frames
+      <StackPlus weight="bold" /> Merge {units}
     </Button>
     <Dialog open={open} onOpenChange={(nextOpen) => {
       if (mutation.isPending) return;
@@ -162,9 +172,11 @@ export function MergeFramesDialog(props: {
     }}>
       <DialogContent className="max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden">
         <DialogHeader>
-          <DialogTitle>Merge adjacent frames</DialogTitle>
+          <DialogTitle>Merge adjacent {units}</DialogTitle>
           <DialogDescription>
-            Pick the neighbouring video frames to fold into this capture. Their images become one slideable carousel, their Context joins this one, and linked terms move here.
+            {moments
+              ? "Pick the neighbouring timestamp-only moments to fold into this capture. Their cue text joins this Context and linked terms move here. No still is generated automatically."
+              : "Pick the neighbouring video frames to fold into this capture. Their images become one slideable carousel, their Context joins this one, and linked terms move here."}
           </DialogDescription>
         </DialogHeader>
 
@@ -189,7 +201,7 @@ export function MergeFramesDialog(props: {
               <span className="h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 border-ink/25 bg-muted">
                 {capture.imageUrl
                   ? <img src={capture.imageUrl} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" />
-                  : null}
+                  : <span className="flex h-full flex-col items-center justify-center gap-1 text-muted-foreground"><Play size={16} weight="fill" /><span className="font-mono text-[8px] font-bold uppercase tracking-[0.06em]">No still</span></span>}
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -217,7 +229,7 @@ export function MergeFramesDialog(props: {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Merged preview</p>
               <div className="flex flex-wrap items-center gap-2">
-                <Badge>{selectedCues.length + 1} frames</Badge>
+                <Badge>{mergedCount} {mergedUnits}</Badge>
                 <span className="font-mono text-[10px] uppercase tracking-[0.08em]">{formatSubtitleRange(range.startMs, range.endMs)}</span>
               </div>
             </div>
@@ -225,7 +237,9 @@ export function MergeFramesDialog(props: {
               {preview.trim() || "Context will be built from the selected cues."}
             </p>
             <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              The source frames disappear from the Inbox. You can restore them later with Split frames. Translations and personal notes from other frames are added here with timestamp labels.
+              {moments
+                ? `The source moments disappear from the Inbox. You can restore them later with Split moments. No still is generated automatically; open the merged capture and choose Generate still frame when you want one. Translations and personal notes from other moments are added here with timestamp labels.`
+                : `The source frames disappear from the Inbox. You can restore them later with Split frames. Translations and personal notes from other frames are added here with timestamp labels.`}
             </p>
             {autoCaption && <p className="mt-2 text-xs font-semibold text-sticker-ink">Auto-generated captions are involved. Check the wording before trusting unusual words.</p>}
           </div>
@@ -236,7 +250,7 @@ export function MergeFramesDialog(props: {
         <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <DialogClose asChild><Button type="button" variant="secondary" disabled={mutation.isPending}>Cancel</Button></DialogClose>
           <Button type="button" disabled={selectedCues.length === 0 || mutation.isPending} onClick={() => mutation.mutate()}>
-            <StackPlus weight="bold" /> {mutation.isPending ? "Merging…" : `Merge ${selectedCues.length + 1} frames`}
+            <StackPlus weight="bold" /> {mutation.isPending ? "Merging…" : `Merge ${mergedCount} ${mergedUnits}`}
           </Button>
         </div>
       </DialogContent>

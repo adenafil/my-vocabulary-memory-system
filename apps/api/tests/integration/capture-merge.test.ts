@@ -187,3 +187,129 @@ integrationTest("merges and splits video frames atomically, moving encounters ba
     await client.close();
   }
 }, 20_000);
+
+integrationTest("merges timestamp-only moments and restores them when split after a still is generated", async () => {
+  if (!testDatabaseUrl) return;
+  const databaseName = new URL(testDatabaseUrl).pathname.slice(1).toLocaleLowerCase("en-US");
+  if (!databaseName.includes("test")) {
+    throw new Error("TEST_DATABASE_URL must target a database whose name contains 'test'.");
+  }
+
+  const client = new SQL({ url: testDatabaseUrl, max: 1 });
+  const db = drizzle({ client, schema });
+  const repository = new DrizzleCaptureRepository(db);
+  const storage = new FakeObjectStorage();
+  const service = new CaptureService(repository, storage, new FakeImageProcessor(), 60);
+
+  const videoImportId = crypto.randomUUID();
+  const captureIds = [crypto.randomUUID(), crypto.randomUUID()];
+  const [source, target] = captureIds as [string, string];
+  const sourceUrl = "https://www.youtube.com/watch?v=abcdefghijk";
+  const generatedKey = `captures/2026/09/${target}/generated.webp`;
+
+  try {
+    await runMigrations(db);
+
+    await db.insert(schema.videoImports).values({
+      id: videoImportId,
+      sourceFilename: `moments-${videoImportId}.mp4`,
+      subtitleSource: "upload",
+      status: "completed",
+      totalCues: 2,
+      processedCues: 2,
+    });
+    await db.insert(schema.videoCues).values(captureIds.map((id, position) => ({
+      id,
+      videoImportId,
+      position,
+      startMs: position * 2_000,
+      endMs: position * 2_000 + 1_500,
+      text: position === 0 ? "First moment." : "Second moment.",
+      status: "completed" as const,
+    })));
+    await db.insert(schema.captures).values(captureIds.map((id, position) => ({
+      id,
+      kind: "moment" as const,
+      status: "inbox" as const,
+      objectKey: null,
+      mimeType: null,
+      byteSize: null,
+      subtitleStartMs: position * 2_000,
+      subtitleEndMs: position * 2_000 + 1_500,
+      contextText: position === 0 ? "First moment." : "Second moment.",
+      contextSource: "subtitle" as const,
+      ocrStatus: "not_applicable" as const,
+      sourceUrl,
+    })));
+
+    const merged = await service.mergeFrames(target, [source]);
+    expect(merged.capture.kind).toBe("moment");
+    expect(merged.capture.imageUrl).toBeNull();
+    expect(merged.capture.frameCount).toBe(2);
+    expect(merged.capture.frames).toHaveLength(2);
+    expect(merged.capture.frames.every((frame) => frame.imageUrl === null)).toBe(true);
+    expect(merged.capture.frames.every((frame) => frame.mimeType === null)).toBe(true);
+    expect(merged.capture.contextText).toBe("First moment. Second moment.");
+    expect(merged.capture.subtitleStartMs).toBe(0);
+    expect(merged.capture.subtitleEndMs).toBe(3_500);
+
+    const frames = await db.select().from(schema.captureMedia).where(eq(schema.captureMedia.captureId, target));
+    expect(frames).toHaveLength(2);
+    expect(frames.every((frame) => frame.objectKey === null && frame.mimeType === null && frame.byteSize === null)).toBe(true);
+
+    await repository.requestFrames([target]);
+    const [claim] = await repository.claimFrameRequests([target]);
+    expect(claim).toBeDefined();
+    storage.objects.set(generatedKey, {
+      bytes: new Uint8Array([4, 5, 6]),
+      metadata: { contentType: "image/webp" },
+    });
+    expect(await repository.completeFrame(target, {
+      frameAttemptId: claim!.frameAttemptId,
+      sourceUrl: claim!.sourceUrl,
+      contextText: claim!.contextText,
+      subtitleStartMs: claim!.subtitleStartMs,
+      subtitleEndMs: claim!.subtitleEndMs,
+      objectKey: generatedKey,
+      originalFilename: "still.webp",
+      byteSize: 3,
+      width: 100,
+      height: 50,
+    })).toBe(true);
+
+    const generated = await service.getById(target);
+    expect(generated.kind).toBe("image");
+    expect(generated.frames.find((frame) => frame.isPrimary)?.imageUrl).toContain("ttl=60");
+    const primaryRow = await db.select().from(schema.captureMedia).where(eq(schema.captureMedia.captureId, target));
+    expect(primaryRow.find((frame) => frame.isPrimary)?.objectKey).toBe(generatedKey);
+
+    const split = await service.splitFrames(target);
+    expect(split.capture.kind).toBe("moment");
+    expect(split.capture.imageUrl).toBeNull();
+    expect(split.capture.frameCount).toBe(0);
+    expect(split.capture.frames).toEqual([]);
+    expect(split.capture.contextText).toBe("Second moment.");
+    expect(split.capture.subtitleStartMs).toBe(2_000);
+    expect(split.capture.subtitleEndMs).toBe(3_500);
+
+    const restoredTarget = await db.select().from(schema.captures).where(eq(schema.captures.id, target)).limit(1);
+    expect(restoredTarget[0]).toMatchObject({
+      kind: "moment",
+      objectKey: null,
+      mimeType: null,
+      byteSize: null,
+      width: null,
+      height: null,
+    });
+    const restoredSource = await db.select().from(schema.captures).where(eq(schema.captures.id, source)).limit(1);
+    expect(restoredSource[0]).toMatchObject({ kind: "moment", objectKey: null });
+    expect(await db.select().from(schema.captureMedia).where(eq(schema.captureMedia.captureId, target))).toHaveLength(0);
+    const deletionJobs = await db.select().from(schema.mediaDeletionJobs);
+    expect(deletionJobs.map((job) => job.objectKey)).toContain(generatedKey);
+  } finally {
+    await db.delete(schema.captures).where(inArray(schema.captures.id, captureIds));
+    await db.delete(schema.mediaDeletionJobs).where(eq(schema.mediaDeletionJobs.objectKey, generatedKey));
+    await db.delete(schema.videoImports).where(eq(schema.videoImports.id, videoImportId));
+    await client.close();
+  }
+}, 20_000);

@@ -154,10 +154,11 @@ export type CaptureFrameRecord = {
   isPrimary: boolean;
   /** Original Capture id; equal to the target id for the primary frame. */
   sourceCaptureId: string;
-  objectKey: string;
+  /** Null for a timestamp-only moment that was merged before a still existed. */
+  objectKey: string | null;
   originalFilename: string | null;
-  mimeType: string;
-  byteSize: number;
+  mimeType: string | null;
+  byteSize: number | null;
   width: number | null;
   height: number | null;
   mediaVersion: number;
@@ -196,6 +197,8 @@ export type SubtitleContextCue = {
   startMs: number;
   endMs: number;
   text: string;
+  /** Lets the UI offer merge only between frames of the same kind. */
+  kind: CaptureKind;
 };
 
 /** Nearby cues for one subtitle-backed capture, nearest first on each side. */
@@ -730,8 +733,10 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         startMs: videoCues.startMs,
         endMs: videoCues.endMs,
         text: videoCues.text,
+        kind: captures.kind,
       })
       .from(videoCues)
+      .innerJoin(captures, eq(captures.id, videoCues.id))
       .where(eq(videoCues.id, captureId))
       .limit(1);
 
@@ -742,15 +747,16 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         startMs: videoCues.startMs,
         endMs: videoCues.endMs,
         text: videoCues.text,
+        kind: captures.kind,
       };
       const [previous, next] = await Promise.all([
         this.db
           .select(cueColumns)
           .from(videoCues)
+          .innerJoin(captures, eq(captures.id, videoCues.id))
           .where(and(
             eq(videoCues.videoImportId, videoCue.videoImportId),
             lt(videoCues.position, videoCue.position),
-            sql`exists (select 1 from ${captures} where ${captures.id} = ${videoCues.id})`,
             sql`not exists (select 1 from ${captureMedia} where ${captureMedia.sourceCaptureId} = ${videoCues.id})`,
           ))
           .orderBy(desc(videoCues.position))
@@ -758,10 +764,10 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         this.db
           .select(cueColumns)
           .from(videoCues)
+          .innerJoin(captures, eq(captures.id, videoCues.id))
           .where(and(
             eq(videoCues.videoImportId, videoCue.videoImportId),
             gt(videoCues.position, videoCue.position),
-            sql`exists (select 1 from ${captures} where ${captures.id} = ${videoCues.id})`,
             sql`not exists (select 1 from ${captureMedia} where ${captureMedia.sourceCaptureId} = ${videoCues.id})`,
           ))
           .orderBy(asc(videoCues.position))
@@ -769,7 +775,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       ]);
       return {
         source: "video",
-        current: { id: videoCue.id, position: videoCue.position, startMs: videoCue.startMs, endMs: videoCue.endMs, text: videoCue.text },
+        current: { id: videoCue.id, position: videoCue.position, startMs: videoCue.startMs, endMs: videoCue.endMs, text: videoCue.text, kind: videoCue.kind },
         previous,
         next,
       };
@@ -783,8 +789,10 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         startMs: subtitleCues.startMs,
         endMs: subtitleCues.endMs,
         text: subtitleCues.text,
+        kind: captures.kind,
       })
       .from(subtitleCues)
+      .innerJoin(captures, eq(captures.id, subtitleCues.id))
       .where(eq(subtitleCues.id, captureId))
       .limit(1);
 
@@ -796,32 +804,33 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       startMs: subtitleCues.startMs,
       endMs: subtitleCues.endMs,
       text: subtitleCues.text,
+      kind: captures.kind,
     };
     const [previous, next] = await Promise.all([
       this.db
         .select(cueColumns)
         .from(subtitleCues)
+        .innerJoin(captures, eq(captures.id, subtitleCues.id))
         .where(and(
           eq(subtitleCues.subtitleImportId, subtitleCue.subtitleImportId),
           lt(subtitleCues.position, subtitleCue.position),
-          sql`exists (select 1 from ${captures} where ${captures.id} = ${subtitleCues.id})`,
         ))
         .orderBy(desc(subtitleCues.position))
         .limit(cueLimit),
       this.db
         .select(cueColumns)
         .from(subtitleCues)
+        .innerJoin(captures, eq(captures.id, subtitleCues.id))
         .where(and(
           eq(subtitleCues.subtitleImportId, subtitleCue.subtitleImportId),
           gt(subtitleCues.position, subtitleCue.position),
-          sql`exists (select 1 from ${captures} where ${captures.id} = ${subtitleCues.id})`,
         ))
         .orderBy(asc(subtitleCues.position))
         .limit(cueLimit),
     ]);
     return {
       source: "subtitle",
-      current: { id: subtitleCue.id, position: subtitleCue.position, startMs: subtitleCue.startMs, endMs: subtitleCue.endMs, text: subtitleCue.text },
+      current: { id: subtitleCue.id, position: subtitleCue.position, startMs: subtitleCue.startMs, endMs: subtitleCue.endMs, text: subtitleCue.text, kind: subtitleCue.kind },
       previous,
       next,
     };
@@ -836,8 +845,10 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         startMs: videoCues.startMs,
         endMs: videoCues.endMs,
         text: videoCues.text,
+        kind: captures.kind,
       })
       .from(videoCues)
+      .innerJoin(captures, eq(captures.id, videoCues.id))
       .where(eq(videoCues.id, captureId))
       .limit(1);
     return cue ?? null;
@@ -900,10 +911,23 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         .for("update");
       if (rows.length !== ids.length) return null;
       const target = rows.find((row) => row.id === input.targetId);
-      if (!target || target.kind !== "image" || !target.objectKey || !target.mimeType || target.byteSize === null) return null;
+      if (!target || (target.kind !== "image" && target.kind !== "moment")) return null;
       const byId = new Map(rows.map((row) => [row.id, row]));
       const sources = input.sourceIds.map((id) => byId.get(id));
-      if (sources.some((source) => !source || source.kind !== "image" || !source.objectKey || !source.mimeType || source.byteSize === null)) return null;
+      if (sources.some((source) => !source || source.kind !== target.kind)) return null;
+      const sourceRows = sources.filter((source): source is (typeof rows)[number] => source !== undefined);
+      if (sourceRows.length !== input.sourceIds.length) return null;
+
+      // A merge is all-image or all-moment. Image frames carry media; moments
+      // carry only their cue metadata until a still is generated later.
+      const allFrames = [target, ...sourceRows];
+      const hasCompleteMedia = allFrames.every((frame) =>
+        frame.objectKey !== null && frame.mimeType !== null && frame.byteSize !== null
+      );
+      const hasNoMedia = allFrames.every((frame) =>
+        frame.objectKey === null && frame.mimeType === null && frame.byteSize === null
+      );
+      if (target.kind === "image" ? !hasCompleteMedia : !hasNoMedia) return null;
 
       // One merge per target keeps the reverse operation unambiguous. Split
       // first before folding another frame into an existing carousel.
@@ -939,22 +963,22 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         sourceUrl: target.sourceUrl,
       });
 
-      const frameRows = sources.map((source) => ({
+      const frameRows = sourceRows.map((source) => ({
         id: crypto.randomUUID(),
         captureId: target.id,
-        sourceCaptureId: source!.id,
+        sourceCaptureId: source.id,
         isPrimary: false,
-        objectKey: source!.objectKey!,
-        originalFilename: source!.originalFilename,
-        mimeType: source!.mimeType!,
-        byteSize: source!.byteSize!,
-        width: source!.width,
-        height: source!.height,
-        mediaVersion: source!.mediaVersion,
-        subtitleStartMs: source!.subtitleStartMs,
-        subtitleEndMs: source!.subtitleEndMs,
-        contextText: source!.contextText,
-        sourceUrl: source!.sourceUrl,
+        objectKey: source.objectKey,
+        originalFilename: source.originalFilename,
+        mimeType: source.mimeType,
+        byteSize: source.byteSize,
+        width: source.width,
+        height: source.height,
+        mediaVersion: source.mediaVersion,
+        subtitleStartMs: source.subtitleStartMs,
+        subtitleEndMs: source.subtitleEndMs,
+        contextText: source.contextText,
+        sourceUrl: source.sourceUrl,
       }));
       await tx.insert(captureMedia).values(frameRows);
 
@@ -963,7 +987,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         .set({
           captureId: target.id,
           captureMediaId: sql`case ${encounters.captureId} ${sql.join(
-            sources.map((source, index) => sql`when ${source!.id} then ${frameRows[index]!.id}::uuid`),
+            sourceRows.map((source, index) => sql`when ${source.id} then ${frameRows[index]!.id}::uuid`),
             sql` `,
           )} end`,
         })
@@ -972,7 +996,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
 
       const snapshot: CaptureMergeSnapshotData = {
         target: toCaptureMergeSnapshot(target),
-        sources: sources.map((source) => toCaptureMergeSnapshot(source!)),
+        sources: sourceRows.map((source) => toCaptureMergeSnapshot(source)),
       };
       await tx.insert(captureMergeSnapshots).values({
         id: crypto.randomUUID(),
@@ -1007,7 +1031,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
   async splitFrames(captureId: string): Promise<{ restoredFrameCount: number } | null> {
     return this.db.transaction(async (tx) => {
       const [target] = await tx
-        .select({ id: captures.id })
+        .select()
         .from(captures)
         .where(eq(captures.id, captureId))
         .for("update")
@@ -1040,20 +1064,69 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       }
 
       const original = snapshotRow.data.target;
-      await tx
-        .update(captures)
-        .set({
-          status: original.status,
-          subtitleStartMs: original.subtitleStartMs,
-          subtitleEndMs: original.subtitleEndMs,
-          contextText: original.contextText,
-          contextSource: original.contextSource,
-          translation: original.translation,
-          personalNote: original.personalNote,
-          sourceUrl: original.sourceUrl,
-          updatedAt: new Date(),
-        })
-        .where(eq(captures.id, captureId));
+      if (original.kind === "moment") {
+        // A moment may have been turned into an image by a still generated
+        // after the merge. Restore the timestamp-only shape and drop the
+        // generated object so it cannot become an orphan.
+        const orphanKeys = [...new Set(
+          [target.objectKey, ...frames.map((frame) => frame.objectKey)]
+            .filter((objectKey): objectKey is string => Boolean(objectKey)),
+        )];
+        if (orphanKeys.length > 0) {
+          await tx.insert(mediaDeletionJobs).values(
+            orphanKeys.map((objectKey) => ({ id: crypto.randomUUID(), objectKey })),
+          );
+        }
+        await tx
+          .update(captures)
+          .set({
+            status: original.status,
+            kind: original.kind,
+            frameStatus: original.frameStatus,
+            frameRequestedAt: original.frameRequestedAt ? new Date(original.frameRequestedAt) : null,
+            frameAttemptedAt: original.frameAttemptedAt ? new Date(original.frameAttemptedAt) : null,
+            frameAttemptId: null,
+            frameError: original.frameError,
+            textContent: original.textContent,
+            subtitleStartMs: original.subtitleStartMs,
+            subtitleEndMs: original.subtitleEndMs,
+            objectKey: original.objectKey,
+            originalFilename: original.originalFilename,
+            mimeType: original.mimeType,
+            byteSize: original.byteSize,
+            width: original.width,
+            height: original.height,
+            mediaVersion: original.mediaVersion,
+            contentHash: original.contentHash,
+            contextText: original.contextText,
+            contextSource: original.contextSource,
+            ocrStatus: original.ocrStatus,
+            ocrText: original.ocrText,
+            ocrConfidence: original.ocrConfidence,
+            ocrWeakWords: original.ocrWeakWords,
+            ocrAttemptedAt: original.ocrAttemptedAt ? new Date(original.ocrAttemptedAt) : null,
+            translation: original.translation,
+            personalNote: original.personalNote,
+            sourceUrl: original.sourceUrl,
+            updatedAt: new Date(),
+          })
+          .where(eq(captures.id, captureId));
+      } else {
+        await tx
+          .update(captures)
+          .set({
+            status: original.status,
+            subtitleStartMs: original.subtitleStartMs,
+            subtitleEndMs: original.subtitleEndMs,
+            contextText: original.contextText,
+            contextSource: original.contextSource,
+            translation: original.translation,
+            personalNote: original.personalNote,
+            sourceUrl: original.sourceUrl,
+            updatedAt: new Date(),
+          })
+          .where(eq(captures.id, captureId));
+      }
 
       await tx.delete(captureMedia).where(eq(captureMedia.captureId, captureId));
       await tx.delete(captureMergeSnapshots).where(eq(captureMergeSnapshots.captureId, captureId));
@@ -1367,40 +1440,58 @@ export class DrizzleCaptureRepository implements CaptureRepository {
 
   async completeFrame(id: string, input: CompleteFrameInput): Promise<boolean> {
     const now = new Date();
-    const [updated] = await this.db
-      .update(captures)
-      .set({
-        kind: "image",
-        frameStatus: null,
-        frameAttemptId: null,
-        frameError: null,
-        frameAttemptedAt: now,
-        objectKey: input.objectKey,
-        originalFilename: input.originalFilename,
-        mimeType: "image/webp",
-        byteSize: input.byteSize,
-        width: input.width,
-        height: input.height,
-        mediaVersion: imagePolicy.mediaVersion,
-        contentHash: null,
-        ocrStatus: "not_applicable",
-        updatedAt: now,
-      })
-      .where(and(
-        eq(captures.id, id),
-        eq(captures.kind, "moment"),
-        eq(captures.frameStatus, "processing"),
-        eq(captures.frameAttemptId, input.frameAttemptId),
-        // The frame was rendered from the request snapshot. If the owner
-        // edited any of those fields while it rendered, keep the moment and
-        // let them request a fresh still instead of attaching stale text.
-        sql`${captures.sourceUrl} is not distinct from ${input.sourceUrl}::text`,
-        sql`${captures.contextText} is not distinct from ${input.contextText}::text`,
-        sql`${captures.subtitleStartMs} is not distinct from ${input.subtitleStartMs}::integer`,
-        sql`${captures.subtitleEndMs} is not distinct from ${input.subtitleEndMs}::integer`,
-      ))
-      .returning({ id: captures.id });
-    return Boolean(updated);
+    return this.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(captures)
+        .set({
+          kind: "image",
+          frameStatus: null,
+          frameAttemptId: null,
+          frameError: null,
+          frameAttemptedAt: now,
+          objectKey: input.objectKey,
+          originalFilename: input.originalFilename,
+          mimeType: "image/webp",
+          byteSize: input.byteSize,
+          width: input.width,
+          height: input.height,
+          mediaVersion: imagePolicy.mediaVersion,
+          contentHash: null,
+          ocrStatus: "not_applicable",
+          updatedAt: now,
+        })
+        .where(and(
+          eq(captures.id, id),
+          eq(captures.kind, "moment"),
+          eq(captures.frameStatus, "processing"),
+          eq(captures.frameAttemptId, input.frameAttemptId),
+          // The frame was rendered from the request snapshot. If the owner
+          // edited any of those fields while it rendered, keep the moment and
+          // let them request a fresh still instead of attaching stale text.
+          sql`${captures.sourceUrl} is not distinct from ${input.sourceUrl}::text`,
+          sql`${captures.contextText} is not distinct from ${input.contextText}::text`,
+          sql`${captures.subtitleStartMs} is not distinct from ${input.subtitleStartMs}::integer`,
+          sql`${captures.subtitleEndMs} is not distinct from ${input.subtitleEndMs}::integer`,
+        ))
+        .returning({ id: captures.id });
+      if (!updated) return false;
+      // A merged moment keeps its carousel rows without media. Once a still is
+      // generated the primary row must carry the same object so the carousel
+      // and a later split both see the image that the Capture row points at.
+      await tx
+        .update(captureMedia)
+        .set({
+          objectKey: input.objectKey,
+          originalFilename: input.originalFilename,
+          mimeType: "image/webp",
+          byteSize: input.byteSize,
+          width: input.width,
+          height: input.height,
+          mediaVersion: imagePolicy.mediaVersion,
+        })
+        .where(and(eq(captureMedia.captureId, id), eq(captureMedia.isPrimary, true)));
+      return true;
+    });
   }
 
   async failFrame(id: string, frameAttemptId: string, message: string): Promise<boolean> {

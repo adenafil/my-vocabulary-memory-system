@@ -386,13 +386,13 @@ describe("capture read API", () => {
     const capture = addCapture({ subtitleStartMs: 5_000, subtitleEndMs: 7_000 });
     const context = {
       source: "video" as const,
-      current: { id: capture.id, position: 2, startMs: 5_000, endMs: 7_000, text: "money kicks" },
+      current: { id: capture.id, position: 2, startMs: 5_000, endMs: 7_000, text: "money kicks", kind: "image" as const },
       previous: [
-        { id: crypto.randomUUID(), position: 1, startMs: 3_000, endMs: 4_500, text: "telling you just how much money" },
-        { id: crypto.randomUUID(), position: 0, startMs: 1_000, endMs: 2_500, text: "They keep" },
+        { id: crypto.randomUUID(), position: 1, startMs: 3_000, endMs: 4_500, text: "telling you just how much money", kind: "image" as const },
+        { id: crypto.randomUUID(), position: 0, startMs: 1_000, endMs: 2_500, text: "They keep", kind: "image" as const },
       ],
       next: [
-        { id: crypto.randomUUID(), position: 3, startMs: 7_200, endMs: 9_000, text: "in, I'm buying a house right here." },
+        { id: crypto.randomUUID(), position: 3, startMs: 7_200, endMs: 9_000, text: "in, I'm buying a house right here.", kind: "image" as const },
       ],
     };
     captureRepository.subtitleContexts.set(capture.id, context);

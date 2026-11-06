@@ -6,7 +6,7 @@ import { createMemoryRouter, RouterProvider, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ChromeVisibilityProvider } from "@/components/shell/chrome-visibility";
-import { extractCaptureText, getCapture, getSubtitleContext, listCaptures, listSessionCaptures, setCaptureSession, updateCapture } from "@/features/captures/capture-api";
+import { extractCaptureText, getCapture, getSubtitleContext, listCaptures, listSessionCaptures, mergeCaptureFrames, setCaptureSession, updateCapture } from "@/features/captures/capture-api";
 import { CAPTURE_MEDIA_VIEW_STORAGE_KEY } from "@/features/captures/capture-media-view";
 import { getSession, listSessions } from "@/features/sessions/session-api";
 import { CapturePage } from "./capture-page";
@@ -19,7 +19,7 @@ vi.mock("react-router", async (importOriginal) => {
 
 vi.mock("@/features/captures/capture-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/captures/capture-api")>();
-  return { ...actual, getCapture: vi.fn(), getSubtitleContext: vi.fn(), listCaptures: vi.fn(), listSessionCaptures: vi.fn(), updateCapture: vi.fn(), extractCaptureText: vi.fn(), setCaptureSession: vi.fn() };
+  return { ...actual, getCapture: vi.fn(), getSubtitleContext: vi.fn(), listCaptures: vi.fn(), listSessionCaptures: vi.fn(), mergeCaptureFrames: vi.fn(), updateCapture: vi.fn(), extractCaptureText: vi.fn(), setCaptureSession: vi.fn() };
 });
 
 vi.mock("@/features/sessions/session-api", async (importOriginal) => {
@@ -32,6 +32,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: v
 const mockedNavigateHook = vi.mocked(useNavigate);
 const mockedGet = vi.mocked(getCapture);
 const mockedSubtitleContext = vi.mocked(getSubtitleContext);
+const mockedMerge = vi.mocked(mergeCaptureFrames);
 const mockedUpdate = vi.mocked(updateCapture);
 const mockedSessionList = vi.mocked(listSessionCaptures);
 const mockedInboxList = vi.mocked(listCaptures);
@@ -115,7 +116,7 @@ function setupMocks() {
   mockedNavigateHook.mockReturnValue(mockNavigate as never);
   mockedInboxList.mockResolvedValue({ captures: [], nextCursor: null } as never);
   mockedExtract.mockResolvedValue({ text: "Isn't that swell?", psm: 7, confidence: 96, weakWords: 0 });
-  mockedSubtitleContext.mockResolvedValue({ source: "video", current: { id: "cue-current", position: 0, startMs: 0, endMs: 1_000, text: "" }, previous: [], next: [] } as never);
+  mockedSubtitleContext.mockResolvedValue({ source: "video", current: { id: "cue-current", position: 0, startMs: 0, endMs: 1_000, text: "", kind: "image" }, previous: [], next: [] } as never);
   mockedGet.mockImplementation(async (id: string) => {
     const found = [inbox1, inbox2, inbox3].find(item => item.id === id) ?? inbox2;
     return { capture: found } as never;
@@ -977,8 +978,10 @@ describe("capture page merged frames", () => {
     const splitTrigger = within(dialog).getByRole("button", { name: /Split frames/ });
     expect(within(dialog).getByText("Frame 1")).toBeInTheDocument();
     expect(within(dialog).getByText("00:00:00–00:00:05")).toBeInTheDocument();
-    expect(within(dialog).queryByText("00:00:00–00:00:01")).not.toBeInTheDocument();
-    expect(within(dialog).queryByText("00:00:02–00:00:03")).not.toBeInTheDocument();
+    expect(within(dialog).getByText("00:00:00–00:00:01")).toBeInTheDocument();
+    expect(within(dialog).getByText("00:00:02–00:00:03")).toBeInTheDocument();
+    expect(within(dialog).getByText("First context")).toBeInTheDocument();
+    expect(within(dialog).getByText("Second context")).toBeInTheDocument();
     await user.click(splitTrigger);
     expect(await screen.findByText(/This capture returns to its pre-merge Context/)).toBeInTheDocument();
   });
@@ -1003,8 +1006,8 @@ describe("capture page merged frames", () => {
     } as never);
     mockedSubtitleContext.mockResolvedValue({
       source: "video",
-      current: { id: "cap-video-frame", position: 1, startMs: 2_000, endMs: 3_000, text: "Current line." },
-      previous: [{ id: "cue-previous", position: 0, startMs: 0, endMs: 1_000, text: "Previous line." }],
+      current: { id: "cap-video-frame", position: 1, startMs: 2_000, endMs: 3_000, text: "Current line.", kind: "image" },
+      previous: [{ id: "cue-previous", position: 0, startMs: 0, endMs: 1_000, text: "Previous line.", kind: "image" }],
       next: [],
     } as never);
     const user = userEvent.setup();
@@ -1022,6 +1025,75 @@ describe("capture page merged frames", () => {
     await user.click(within(mergeDialog).getByRole("button", { name: "Cancel" }));
     await user.click(within(details).getByRole("button", { name: "Add previous cue" }));
     expect(within(details).getByRole("button", { name: "Merge frames" })).toBeDisabled();
+  });
+});
+
+describe("capture page merged moments", () => {
+  const moment: Capture = {
+    ...makeCapture("cap-moment"),
+    kind: "moment",
+    textContent: null,
+    mimeType: null,
+    byteSize: null,
+    width: null,
+    height: null,
+    imageUrl: null,
+    subtitleStartMs: 2_000,
+    subtitleEndMs: 3_000,
+    contextText: "The line before.",
+    contextSource: "subtitle",
+  };
+
+  test("merges adjacent timestamp-only moments without offering image cues or a still", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({ capture: moment } as never);
+    mockedSubtitleContext.mockResolvedValue({
+      source: "video",
+      current: { id: moment.id, position: 1, startMs: 2_000, endMs: 3_000, text: "The line before.", kind: "moment" },
+      previous: [{ id: "cue-image", position: 0, startMs: 0, endMs: 1_000, text: "An image frame.", kind: "image" }],
+      next: [{ id: "cue-next-moment", position: 2, startMs: 4_000, endMs: 5_000, text: "The line after.", kind: "moment" }],
+    } as never);
+    mockedMerge.mockResolvedValue({ capture: { ...moment, frameCount: 2 }, movedEncounterCount: 1 } as never);
+    const user = userEvent.setup();
+    renderCapture(`/captures/${moment.id}`);
+
+    const details = await openCaptureDetails(user);
+    await user.click(await within(details).findByRole("button", { name: "Merge moments" }));
+
+    const mergeDialog = await screen.findByRole("dialog", { name: "Merge adjacent moments" });
+    expect(within(mergeDialog).getAllByText(/No still is generated automatically/)).toHaveLength(2);
+    expect(within(mergeDialog).queryByText("An image frame.")).not.toBeInTheDocument();
+
+    await user.click(within(mergeDialog).getByRole("checkbox"));
+    expect(within(mergeDialog).getByText("2 moments")).toBeInTheDocument();
+    await user.click(within(mergeDialog).getByRole("button", { name: "Merge 2 moments" }));
+
+    await waitFor(() => expect(mockedMerge).toHaveBeenCalledWith(moment.id, ["cue-next-moment"]));
+    expect(toast.success).toHaveBeenCalledWith("2 moments merged into this capture. 1 linked term moved too.");
+  });
+
+  test("uses moment wording and describes discarding a generated still when splitting", async () => {
+    setupMocks();
+    const merged: Capture = {
+      ...moment,
+      frameCount: 2,
+      frames: [
+        { id: "frame-moment-1", isPrimary: true, sourceCaptureId: moment.id, imageUrl: null, mimeType: null, width: null, height: null, subtitleStartMs: 2_000, subtitleEndMs: 3_000, contextText: "The line before.", sourceUrl: null },
+        { id: "frame-moment-2", isPrimary: false, sourceCaptureId: "cap-moment-2", imageUrl: null, mimeType: null, width: null, height: null, subtitleStartMs: 4_000, subtitleEndMs: 5_000, contextText: "The line after.", sourceUrl: null },
+      ],
+    };
+    mockedGet.mockResolvedValue({ capture: merged } as never);
+    const user = userEvent.setup();
+    renderCapture(`/captures/${merged.id}`);
+
+    const details = await openCaptureDetails(user);
+    expect(within(details).getByText("Moments in this capture")).toBeInTheDocument();
+    expect(within(details).getByText("Moment 1")).toBeInTheDocument();
+    expect(within(details).getByText("Moment 2")).toBeInTheDocument();
+
+    await user.click(within(details).getByRole("button", { name: "Split moments" }));
+    expect(await screen.findByText("Split these moments back into separate captures?")).toBeInTheDocument();
+    expect(screen.getByText(/A still generated after the merge is discarded/)).toBeInTheDocument();
   });
 });
 
@@ -1800,9 +1872,9 @@ describe("capture page curation details sheet", () => {
     } as never);
     mockedSubtitleContext.mockResolvedValue({
       source: "video",
-      current: { id: "cap-inbox-2", position: 2, startMs: 165_000, endMs: 166_000, text: "money kicks" },
-      previous: [{ id: "cue-previous", position: 1, startMs: 162_000, endMs: 164_000, text: "telling you just how much money" }],
-      next: [{ id: "cue-next", position: 3, startMs: 167_000, endMs: 169_000, text: "in, I'm buying a house right here." }],
+      current: { id: "cap-inbox-2", position: 2, startMs: 165_000, endMs: 166_000, text: "money kicks", kind: "image" },
+      previous: [{ id: "cue-previous", position: 1, startMs: 162_000, endMs: 164_000, text: "telling you just how much money", kind: "image" }],
+      next: [{ id: "cue-next", position: 3, startMs: 167_000, endMs: 169_000, text: "in, I'm buying a house right here.", kind: "image" }],
     } as never);
     const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2");
@@ -1834,10 +1906,10 @@ describe("capture page curation details sheet", () => {
     } as never);
     mockedSubtitleContext.mockResolvedValue({
       source: "video",
-      current: { id: "cap-inbox-2", position: 2, startMs: 165_000, endMs: 166_000, text: "money kicks" },
+      current: { id: "cap-inbox-2", position: 2, startMs: 165_000, endMs: 166_000, text: "money kicks", kind: "image" },
       previous: [
-        { id: "cue-previous-1", position: 1, startMs: 162_000, endMs: 164_000, text: "telling you just how much money" },
-        { id: "cue-previous-2", position: 0, startMs: 159_000, endMs: 161_000, text: "They keep" },
+        { id: "cue-previous-1", position: 1, startMs: 162_000, endMs: 164_000, text: "telling you just how much money", kind: "image" },
+        { id: "cue-previous-2", position: 0, startMs: 159_000, endMs: 161_000, text: "They keep", kind: "image" },
       ],
       next: [],
     } as never);
@@ -1871,9 +1943,9 @@ describe("capture page curation details sheet", () => {
     } as never);
     mockedSubtitleContext.mockResolvedValue({
       source: "video",
-      current: { id: "cap-inbox-2", position: 2, startMs: 165_000, endMs: 166_000, text: "money kicks" },
-      previous: [{ id: "cue-previous", position: 1, startMs: 162_000, endMs: 164_000, text: "telling you just how much money" }],
-      next: [{ id: "cue-next", position: 3, startMs: 167_000, endMs: 169_000, text: "money kicks in, I'm buying a house right here." }],
+      current: { id: "cap-inbox-2", position: 2, startMs: 165_000, endMs: 166_000, text: "money kicks", kind: "image" },
+      previous: [{ id: "cue-previous", position: 1, startMs: 162_000, endMs: 164_000, text: "telling you just how much money", kind: "image" }],
+      next: [{ id: "cue-next", position: 3, startMs: 167_000, endMs: 169_000, text: "money kicks in, I'm buying a house right here.", kind: "image" }],
     } as never);
     const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2");

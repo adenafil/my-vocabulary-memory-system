@@ -66,7 +66,12 @@ export function CaptureDetailsSheet(props: {
   returnFocus?: React.RefObject<HTMLElement | null>;
 }) {
   const { capture, form, open, onOpenChange, contextDraft, pending, errorMessage, onSave, onExtractFromScreenshot, onAddSubtitleCue, activeFrameId, onSelectFrame, onSplitFrames, splitPending = false, returnFocus } = props;
-  const frames = capture.kind === "image" ? capture.frames ?? [] : [];
+  const frames = capture.kind === "text" ? [] : capture.frames ?? [];
+  // Source moments stay image-less even after one still is generated for the
+  // merged capture, so a single null URL is enough to switch the wording.
+  const framesAreMoments = frames.some((frame) => frame.imageUrl === null);
+  const frameNoun = framesAreMoments ? "moments" : "frames";
+  const frameTitle = framesAreMoments ? "Moments in this capture" : "Frames in this moment";
   return <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetContent closeLabel="Close details" onCloseAutoFocus={event => { event.preventDefault(); returnFocus?.current?.focus(); }}>
       <SheetHeader>
@@ -122,13 +127,13 @@ export function CaptureDetailsSheet(props: {
                 <p className="mt-2 whitespace-pre-wrap break-words text-sm italic text-muted-foreground">{capture.ocrText}</p>
               </div>
             )}
-            {capture.kind === "image" && capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && (
+            {capture.kind !== "text" && capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && (
               <SubtitleContextHelp
                 capture={capture}
                 contextDraft={contextDraft}
                 autoCaption={capture.contextSource === "subtitle_auto"}
                 mergeDisabled={form.formState.isDirty}
-                mergeDisabledReason="Save your unsaved context changes before merging frames."
+                mergeDisabledReason="Save your unsaved context changes before merging."
                 onAddCue={onAddSubtitleCue}
               />
             )}
@@ -137,8 +142,12 @@ export function CaptureDetailsSheet(props: {
           {frames.length > 1 && <section className="space-y-3 rounded-xl border-2 border-ink bg-sticker-cyan/10 p-3" aria-labelledby="merged-frames-title">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <p id="merged-frames-title" className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground"><Images weight="bold" /> Frames in this moment</p>
-                <p className="mt-1 text-sm text-muted-foreground">Choose a slide to inspect it. Split restores every source frame as its own capture.</p>
+                <p id="merged-frames-title" className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground"><Images weight="bold" /> {frameTitle}</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {framesAreMoments
+                    ? "Review each folded cue. Split restores every source moment as its own capture, and a still generated after the merge is discarded."
+                    : "Choose a slide to inspect it. Split restores every source frame as its own capture."}
+                </p>
                 {capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && (
                   <p className="mt-2 inline-flex items-center rounded-lg border border-ink/20 bg-muted/40 px-2 py-1 font-mono text-[10px] tracking-[0.08em] text-muted-foreground">
                     {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}
@@ -147,32 +156,29 @@ export function CaptureDetailsSheet(props: {
               </div>
               {onSplitFrames && <AlertDialog>
                 <AlertDialogTrigger asChild>
-                  <Button type="button" variant="secondary" size="sm" disabled={splitPending}><ArrowsOutLineVertical weight="bold" /> Split frames</Button>
+                  <Button type="button" variant="secondary" size="sm" disabled={splitPending}><ArrowsOutLineVertical weight="bold" /> Split {frameNoun}</Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
-                    <AlertDialogTitle>Split these frames back into separate captures?</AlertDialogTitle>
+                    <AlertDialogTitle>Split these {frameNoun} back into separate captures?</AlertDialogTitle>
                     <AlertDialogDescription>
-                      This capture returns to its pre-merge Context, timestamps, notes, and status. All {frames.length} frames become individual captures again with their pre-merge status, and linked terms return to the frame they came from. Edits made after the merge to this capture's Context, translation, and note will be lost.
+                      {framesAreMoments
+                        ? `This capture returns to its pre-merge moment, Context, timestamps, notes, and status. All ${frames.length} moments become individual captures again with their pre-merge status, and linked terms return to the moment they came from. A still generated after the merge is discarded. Edits made after the merge to this capture's Context, translation, and note will be lost.`
+                        : `This capture returns to its pre-merge Context, timestamps, notes, and status. All ${frames.length} frames become individual captures again with their pre-merge status, and linked terms return to the frame they came from. Edits made after the merge to this capture's Context, translation, and note will be lost.`}
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                     <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction disabled={splitPending} onClick={onSplitFrames}>{splitPending ? "Splitting…" : "Split frames"}</AlertDialogAction>
+                    <AlertDialogAction disabled={splitPending} onClick={onSplitFrames}>{splitPending ? "Splitting…" : `Split ${frameNoun}`}</AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>}
             </div>
             <div className="grid gap-2">
               {frames.map((frame, index) => {
-                const selected = activeFrameId ? activeFrameId === frame.id : index === 0;
-                return <button
-                  key={frame.id}
-                  type="button"
-                  onClick={() => onSelectFrame?.(frame.id)}
-                  aria-pressed={selected}
-                  className={cn("flex w-full min-w-0 items-center gap-3 rounded-xl border-2 p-2 text-left transition-colors", selected ? "border-ink bg-card" : "border-ink/15 bg-muted/25 hover:border-ink/50")}
-                >
+                const selected = activeFrameId ? activeFrameId === frame.id : frame.isPrimary;
+                const rowClassName = cn("flex w-full min-w-0 items-center gap-3 rounded-xl border-2 p-2 text-left", selected ? "border-ink bg-card" : "border-ink/15 bg-muted/25", frame.imageUrl && "transition-colors hover:border-ink/50");
+                const row = <>
                   <span className="h-12 w-20 shrink-0 overflow-hidden rounded-lg border border-ink/30 bg-muted">
                     {frame.imageUrl
                       ? <img src={frame.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
@@ -180,11 +186,18 @@ export function CaptureDetailsSheet(props: {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-[10px] font-bold uppercase tracking-[0.08em]">Frame {index + 1}</span>
+                      <span className="font-mono text-[10px] font-bold uppercase tracking-[0.08em]">{framesAreMoments ? "Moment" : "Frame"} {index + 1}</span>
                       {frame.isPrimary && <Badge variant="secondary" className="font-mono text-[9px] uppercase tracking-[0.08em]">Main</Badge>}
                     </span>
+                    {frame.subtitleStartMs !== null && frame.subtitleEndMs !== null && <span className="mt-1 block font-mono text-[10px] tracking-[0.08em] text-muted-foreground">{formatSubtitleRange(frame.subtitleStartMs, frame.subtitleEndMs)}</span>}
+                    {frame.contextText && <span className="mt-1 line-clamp-2 block text-xs text-muted-foreground">{frame.contextText}</span>}
                   </span>
-                </button>;
+                </>;
+                // Moment rows have no still to inspect, so they stay readable
+                // but do not pretend to be a selectable slide.
+                return frame.imageUrl
+                  ? <button key={frame.id} type="button" onClick={() => onSelectFrame?.(frame.id)} aria-pressed={selected} className={rowClassName}>{row}</button>
+                  : <div key={frame.id} className={rowClassName}>{row}</div>;
               })}
             </div>
           </section>}

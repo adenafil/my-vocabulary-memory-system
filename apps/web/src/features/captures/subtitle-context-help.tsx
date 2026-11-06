@@ -53,16 +53,21 @@ export function SubtitleContextHelp(props: {
   }
   if (!query.data) return null;
 
-  const mergePrevious = query.data.previous.filter(cue => cue.text.trim());
-  const mergeNext = query.data.next.filter(cue => cue.text.trim());
-  const previous = mergePrevious.filter(cue => !contextContainsCue(contextDraft, cue.text));
-  const next = mergeNext.filter(cue => !contextContainsCue(contextDraft, cue.text));
+  const previous = query.data.previous.filter(cue => cue.text.trim() && !contextContainsCue(contextDraft, cue.text));
+  const next = query.data.next.filter(cue => cue.text.trim() && !contextContainsCue(contextDraft, cue.text));
+  // Merge only pairs the same kind, so a moment never swallows an image frame
+  // (or the reverse). Cue stitching above stays available across both.
+  const mergePrevious = query.data.previous.filter(cue => cue.text.trim() && cue.kind === capture.kind);
+  const mergeNext = query.data.next.filter(cue => cue.text.trim() && cue.kind === capture.kind);
   const previousCue = previous[0] ?? null;
   const nextCue = next[0] ?? null;
-
-  if (!previousCue && !nextCue && mergePrevious.length === 0 && mergeNext.length === 0) return null;
   const alreadyMerged = (capture.frameCount ?? 1) > 1 || (capture.frames?.length ?? 1) > 1;
-  const canMerge = query.data.source === "video" && capture.kind === "image" && !alreadyMerged && (mergePrevious.length > 0 || mergeNext.length > 0);
+  const canMerge = query.data.source === "video"
+    && (capture.kind === "image" || capture.kind === "moment")
+    && !alreadyMerged
+    && (mergePrevious.length > 0 || mergeNext.length > 0);
+
+  if (!previousCue && !nextCue && !canMerge) return null;
 
   return <div className="rounded-xl border-2 border-dashed border-ink/40 bg-muted/40 p-3">
     <div className="flex flex-wrap items-center justify-between gap-2">

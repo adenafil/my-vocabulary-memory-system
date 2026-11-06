@@ -83,23 +83,23 @@ integrationTest("returns nearby cues only for captures that still exist", async 
     const video = await repository.findSubtitleContext(videoCueIds[2]!, 2);
     expect(video).toEqual({
       source: "video",
-      current: { id: videoCueIds[2]!, position: 2, startMs: 4_000, endMs: 5_500, text: "video cue 2" },
+      current: { id: videoCueIds[2]!, position: 2, startMs: 4_000, endMs: 5_500, text: "video cue 2", kind: "image" },
       previous: [
-        { id: videoCueIds[0]!, position: 0, startMs: 0, endMs: 1_500, text: "video cue 0" },
+        { id: videoCueIds[0]!, position: 0, startMs: 0, endMs: 1_500, text: "video cue 0", kind: "image" },
       ],
       next: [
-        { id: videoCueIds[3]!, position: 3, startMs: 6_000, endMs: 7_500, text: "video cue 3" },
+        { id: videoCueIds[3]!, position: 3, startMs: 6_000, endMs: 7_500, text: "video cue 3", kind: "image" },
       ],
     });
 
     const subtitle = await repository.findSubtitleContext(subtitleCueIds[0]!, 2);
     expect(subtitle).toEqual({
       source: "subtitle",
-      current: { id: subtitleCueIds[0]!, position: 0, startMs: 0, endMs: 1_500, text: "subtitle cue 0" },
+      current: { id: subtitleCueIds[0]!, position: 0, startMs: 0, endMs: 1_500, text: "subtitle cue 0", kind: "image" },
       previous: [],
       next: [
-        { id: subtitleCueIds[2]!, position: 2, startMs: 4_000, endMs: 5_500, text: "subtitle cue 2" },
-        { id: subtitleCueIds[3]!, position: 3, startMs: 6_000, endMs: 7_500, text: "subtitle cue 3" },
+        { id: subtitleCueIds[2]!, position: 2, startMs: 4_000, endMs: 5_500, text: "subtitle cue 2", kind: "image" },
+        { id: subtitleCueIds[3]!, position: 3, startMs: 6_000, endMs: 7_500, text: "subtitle cue 3", kind: "image" },
       ],
     });
 

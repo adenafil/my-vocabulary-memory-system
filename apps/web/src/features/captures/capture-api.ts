@@ -1,5 +1,5 @@
 import { api } from "@/lib/api-client";
-import type { Capture, CaptureStatus, ExploreCapture } from "@/types/api";
+import type { Capture, CaptureKind, CaptureStatus, ExploreCapture } from "@/types/api";
 
 export type CaptureSort = "default" | "oldest" | "newest" | "random";
 
@@ -98,6 +98,8 @@ export type SubtitleContextCue = {
   startMs: number;
   endMs: number;
   text: string;
+  /** Merge only pairs cues of the same kind: all images or all moments. */
+  kind: CaptureKind;
 };
 
 export type SubtitleContext = {

@@ -239,6 +239,13 @@
       "when": 1793909617834,
       "tag": "0033_frame_attempt_id",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1793921809616,
+      "tag": "0034_wild_deathbird",
+      "breakpoints": true
     }
   ]
 }

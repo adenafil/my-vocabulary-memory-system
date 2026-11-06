@@ -59,7 +59,9 @@ function resolveInitialMediaMode(capture: Capture, moment: YouTubeMoment | null)
  * onto the document.
  */
 export function CaptureStage({ capture, frames, activeFrameIndex, moment, momentPaused, isMobile, promptCopied, sharePhase, textSharePending, navEnabled, navIndex, navItemCount, navHasNextPage, onBack, onPrevious, onNext, onFrameChange, onCopyPrompt, onOpenOcr, onShareImage, onShareText, onOpenViewer }: CaptureStageProps) {
-  const imageFrames = capture.kind === "image" ? frames : [];
+  // A merged moment can hold image-less source cues after its still exists.
+  // Only frames with an image become slides; the rest stay in Curation details.
+  const imageFrames = capture.kind === "image" ? frames.filter((frame) => frame.imageUrl !== null) : [];
   const safeFrameIndex = imageFrames.length > 0 ? Math.min(Math.max(activeFrameIndex, 0), imageFrames.length - 1) : 0;
   const activeFrame = imageFrames[safeFrameIndex] ?? null;
   const hasMultipleFrames = imageFrames.length > 1;

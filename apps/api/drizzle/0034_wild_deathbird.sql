@@ -1,0 +1,4 @@
+ALTER TABLE "capture_media" ALTER COLUMN "object_key" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "capture_media" ALTER COLUMN "mime_type" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "capture_media" ALTER COLUMN "byte_size" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "capture_media" ADD CONSTRAINT "capture_media_media_fields_check" CHECK (("capture_media"."object_key" IS NULL AND "capture_media"."mime_type" IS NULL AND "capture_media"."byte_size" IS NULL) OR ("capture_media"."object_key" IS NOT NULL AND "capture_media"."mime_type" IS NOT NULL AND "capture_media"."byte_size" IS NOT NULL));

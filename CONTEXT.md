@@ -29,35 +29,55 @@ display, OCR is skipped (`not_applicable`), and it has no content hash because
 frame extraction is never deduplicated. Frames are ordinary Inbox captures:
 they use the normal upload batch, curation, review, export, and deletion paths.
 Adjacent Frames from one video import can be folded into a single Capture; see
-**Merged frames**.
+**Merged frames and moments**.
 
-## Merged frames
+## Moment
 
-Merging folds adjacent Frames from one video import into one Capture with a
-slideable image carousel. The current Capture keeps its row and display image,
-while every folded source Capture is stored as a frame row in `capture_media`
-and then removed from the Inbox. The merged Capture's timestamps span the union
-of every frame (`start = min(start)`, `end = max(end)`), its Context is stitched
-in subtitle order, and translations and personal notes from source frames are
-appended with their timestamp ranges. Encounters linked to a source move to the
-merged Capture with provenance so they can return to their frame.
+A Moment is a timestamp-only Capture created from one subtitle cue when a video
+import skips frame extraction. It keeps the cue text, subtitle timing, and
+YouTube source URL, and shows a player instead of an image. A still can be
+generated later with **Generate still frame**, or in bulk with **Generate
+stills**; the worker downloads the timestamp, burns the saved cue subtitle,
+stores the WebP, and turns the Moment into an image Capture. Adjacent Moments
+from one import can be merged; see **Merged frames and moments**.
 
-Only a video-import Frame can be a merge target or source, all frames must share
-one import and Session, and the selected cues must be adjacent. An Inbox target
-moves to `in_progress`. A target accepts one merge until it is split, so the
-reverse operation stays unambiguous. Splitting restores every source Capture
-with its pre-merge image, Context, timestamps, translation, note, status, and
-encounters, and returns the target to its pre-merge state; edits made to the
-merged Context, translation, or note after the merge are discarded.
+## Merged frames and moments
+
+Merging folds adjacent captures of the same kind from one video import into one
+Capture. Image Frames produce a slideable image carousel. Moments stay
+timestamp-only after the merge: their folded cue rows have no media, the merged
+Capture has no image, and no still is generated automatically. The current
+Capture keeps its row (and, for image Frames, its display image), while every
+folded source Capture is stored as a frame row in `capture_media` and then
+removed from the Inbox. The
+merged Capture's timestamps span the union of every frame (`start = min(start)`,
+`end = max(end)`), its Context is stitched in subtitle order, and translations
+and personal notes from source frames are appended with their timestamp ranges.
+Encounters linked to a source move to the merged Capture with provenance so they
+can return to their frame.
+
+Only a video-import Frame or Moment can be a merge target or source, all
+captures must share one import and Session, and the selected cues must be
+adjacent. A merge cannot mix kinds: it is either all image Frames or all Moments,
+and text Captures never merge. An Inbox target moves to `in_progress`. A target
+accepts one merge until it is split, so the reverse operation stays
+unambiguous. Splitting restores every source Capture with its pre-merge media,
+Context, timestamps, translation, note, status, and encounters, and returns the
+target to its pre-merge state; edits made to the merged Context, translation, or
+note after the merge are discarded. If a still was generated for a merged
+Moment, splitting discards that generated image and restores the image-less
+source Moments.
 
 
 ## Context stitching
 
-Context stitching extends one Frame's Context with the cue before or after it
-in the same import. The owner starts it from Curation details; only
-`context_text` changes, the other Frame stays untouched, and saving records
+Context stitching extends one Frame's or Moment's Context with the cue before or
+after it in the same import. The owner starts it from Curation details; only
+`context_text` changes, the other Capture stays untouched, and saving records
 `context_source = "manual"`. Nearby cues are read from `video_cues` or
-`subtitle_cues`; no Capture is merged or deleted.
+`subtitle_cues`; no Capture is merged or deleted. The merge control next to the
+helper only offers adjacent cues of the same kind, so stitching stays available
+across image Frames and Moments while a merge never mixes them.
 
 ## Capture Session
 
