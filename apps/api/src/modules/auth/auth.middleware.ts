@@ -66,6 +66,32 @@ export function requireApiKeyScope(scope: string): MiddlewareHandler<{ Variables
   };
 }
 
+/**
+ * Remote import routes are used by both the Termux client (API key) and the
+ * browser/PWA client (session cookie). A session is already user-scoped, so it
+ * needs no extra scope; an API key must still carry the requested scope.
+ */
+export function requireSessionOrApiKeyScope(scope: string): MiddlewareHandler<{ Variables: AppVariables }> {
+  return async (context, next) => {
+    if (!context.get("user")) {
+      throw new UnauthorizedError();
+    }
+    const authKind = context.get("authKind");
+    if (authKind === "session") {
+      await next();
+      return;
+    }
+    if (authKind === "api_key") {
+      if (!context.get("apiKeyScopes").includes(scope)) {
+        throw new ForbiddenError(`This API key is missing the ${scope} scope.`);
+      }
+      await next();
+      return;
+    }
+    throw new ForbiddenError("This endpoint requires a session or an API key.");
+  };
+}
+
 function readApiKeyHeader(context: Context<{ Variables: AppVariables }>): string | null {
   const header = context.req.header("x-api-key")?.trim();
   if (header) return header;

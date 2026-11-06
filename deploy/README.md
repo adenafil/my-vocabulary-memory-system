@@ -21,6 +21,7 @@ ports 80 and 443.
 | `/etc/caddy/Caddyfile.proxied` | Cloudflare-proxied variant |
 | `/var/log/wordkeep/` | API, OCR backfill, subtitle import, video import, media-cleanup, r2-sync, and db-backup logs |
 | `/var/lib/wordkeep/video-inbox` | Drop folder for films waiting for a video frame worker |
+| `/opt/wordkeep/static/ffmpeg` | Pinned ffmpeg.wasm core served to the browser importer |
 | `/var/lib/wordkeep/youtube-downloads` | Temporary YouTube downloads owned by the video worker |
 | `/var/lib/wordkeep/youtube-downloads/cookies.txt` | Master Netscape cookie jar uploaded from Settings (`wordkeep:wordkeep`, `600`) |
 | `/var/lib/wordkeep/deno-cache` | Persistent Deno cache used by yt-dlp challenges |
@@ -69,6 +70,33 @@ ffmpeg -version
 The subtitle overlay uses the bundled Roboto variable font in
 `apps/api/assets/fonts/`, so no system font package is required. The worker's
 cron `PATH` must include `/usr/bin` for FFmpeg.
+
+### ffmpeg.wasm core for the phone importer
+
+The browser/PWA importer reads embedded subtitle tracks on the phone, and its
+ffmpeg.wasm core is about 30.7 MiB. That is above Cloudflare Pages' 25 MiB
+per-file limit, so the files are served by Caddy from the API origin rather
+than deployed with the frontend. Install the pinned version on the API host:
+
+```sh
+cd /opt/wordkeep
+sudo deploy/scripts/install-ffmpeg-core.sh
+```
+
+The script downloads `ffmpeg-core.js` and `ffmpeg-core.wasm` for the pinned
+`0.12.10` core, verifies both SHA-256 hashes, and installs them under
+`/opt/wordkeep/static/ffmpeg/0.12.10/` as `root:root` mode `644`. The checked-in
+Caddyfiles expose that directory at `/static/ffmpeg/*` with CORS and a one-year
+immutable cache. Verify the route after reloading Caddy:
+
+```sh
+curl -fsSI https://api.wordkeep.my.id/static/ffmpeg/0.12.10/ffmpeg-core.wasm
+```
+
+Set `VITE_FFMPEG_CORE_URL=https://api.wordkeep.my.id/static/ffmpeg/0.12.10` in
+the Cloudflare Pages production and preview environments before the frontend
+build. If you bump the core version, update `@ffmpeg/ffmpeg`, the checksum map
+in `deploy/scripts/install-ffmpeg-core.sh`, and `VITE_FFMPEG_CORE_URL` together.
 
 YouTube imports additionally need `yt-dlp` and Deno. yt-dlp uses Deno to run
 YouTube's JavaScript player challenges; without it, format discovery and

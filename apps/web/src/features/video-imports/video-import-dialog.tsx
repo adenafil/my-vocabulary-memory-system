@@ -11,9 +11,10 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { SessionCombobox } from "@/features/sessions/session-combobox";
-import type { VideoProbe, VideoSubtitleTrack, YouTubeCaptionTrack, YouTubeInspection } from "@/types/api";
+import type { VideoProbe, YouTubeCaptionTrack, YouTubeInspection } from "@/types/api";
 import { formatSubtitleTime } from "@/lib/utils";
 import { createVideoImport, createYouTubeImport, inspectVideo, inspectYouTube, listVideoFiles } from "./video-import-api";
+import { isForcedLike, trackLabel, trackPreferenceScore } from "./subtitle-preference";
 
 const MAX_WIDTH = 1_920;
 const MAX_HEIGHT = 1_080;
@@ -424,34 +425,6 @@ function isYouTubeCookieError(error: unknown): boolean {
   return code === "YOUTUBE_AUTH_REQUIRED"
     || code === "YOUTUBE_NOT_CONFIGURED"
     || code === "YOUTUBE_COOKIES_NOT_CONFIGURED";
-}
-
-const FORCED_TITLE_PATTERN = /\b(forced|signs?|songs?)\b/i;
-
-function isForcedLike(track: VideoSubtitleTrack): boolean {
-  return track.forced || (track.title !== null && FORCED_TITLE_PATTERN.test(track.title));
-}
-
-function isEnglishTrack(track: VideoSubtitleTrack): boolean {
-  const language = track.language?.trim().toLowerCase();
-  if (!language) return false;
-  return language === "en"
-    || language === "eng"
-    || language === "english"
-    || language.startsWith("en-")
-    || language.startsWith("en_");
-}
-
-function trackPreferenceScore(track: VideoSubtitleTrack): number {
-  return (isEnglishTrack(track) ? 4 : 0) + (track.default ? 2 : 0);
-}
-
-function trackLabel(track: VideoSubtitleTrack): string {
-  return `#${track.index} · ${track.language ?? "unknown"} · ${track.codec}`
-    + (track.title ? ` · ${track.title}` : "")
-    + (isForcedLike(track) ? " · forced/partial" : "")
-    + (track.default ? " · default" : "")
-    + (track.textBased ? "" : " · image only");
 }
 
 function findYouTubeTrack(

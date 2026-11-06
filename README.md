@@ -232,10 +232,10 @@ The API currently exposes health, authentication, and capture endpoints:
   the token is returned once and only its SHA-256 hash is stored
 - `GET /api/v1/api-keys` lists the caller's keys without the secret
 - `DELETE /api/v1/api-keys/:keyId` revokes a key immediately
-- `POST /api/v1/remote/video-imports` (API key, `video_import` scope) creates an
-  import whose film stays on the phone; the multipart body carries
-  `clientRequestId`, `filename`, `sourceSizeBytes`, `deviceName`, and an `srt`
-  file
+- `POST /api/v1/remote/video-imports` (session cookie, or an API key with the
+  `video_import` scope) creates an import whose film stays on the phone; the
+  multipart body carries `clientRequestId`, `filename`, `sourceSizeBytes`,
+  `deviceName`, and an `srt` file
 - `GET /api/v1/remote/video-imports/:importId`,
   `POST /api/v1/remote/video-imports/:importId/start`,
   `GET /api/v1/remote/video-imports/:importId/cues`,
@@ -243,7 +243,9 @@ The API currently exposes health, authentication, and capture endpoints:
   `POST /api/v1/remote/video-imports/:importId/cues/:cueId/fail`,
   `POST /api/v1/remote/video-imports/:importId/complete`,
   `POST /api/v1/remote/video-imports/:importId/cancel`, and
-  `POST /api/v1/remote/video-imports/:importId/retry` drive the Termux client
+  `POST /api/v1/remote/video-imports/:importId/retry` drive the phone clients;
+  they accept the browser session cookie or an API key with the `video_import`
+  scope
 
 `POST /api/v1/reviews/next` accepts `recognition`, `excludedTermIds`,
 `includeRecent`, and an optional `captureSessionId` in its JSON body. A term
@@ -535,7 +537,52 @@ cues on each side and returns 404 when a Capture has no cue. The merge control
 next to the helper only offers same-kind cues, so stitching remains available
 across image Frames and Moments but a merge never mixes them.
 
-### Import a film straight from the phone (Termux)
+### Import a film straight from the phone (PWA)
+
+The web app can read a film from the phone's storage and send only subtitle
+cues plus one WebP frame per cue. The film itself never reaches the server, so
+this works when the phone has the film but the VPS or mobile quota does not.
+The server still burns the subtitle overlay and creates the same image
+Captures as a server-side import.
+
+1. Open the Inbox or a Session on the phone and choose **Import from phone**.
+   The installed PWA and a normal Chrome tab both work.
+2. Pick the film. The dialog reads its duration and resolution locally, then
+   seeks through it once to confirm that this phone's browser can decode it.
+   Files above 1920 × 1080 are refused; use the Termux client for those.
+3. Choose the subtitle source:
+   - **Embedded track** reads the text subtitle already inside the MKV or MP4.
+     The first run downloads a pinned ffmpeg.wasm engine of about 31 MB; the
+     browser caches it. English or the default full track is preferred, and
+     forced or image-based tracks are called out.
+   - **SRT file** uploads an external SubRip file (up to 10 MB) and skips the
+     engine download. Use this for hardsubbed films, PGS/VobSub tracks, or a
+     better subtitle.
+4. Optionally choose a Session, edit the source title, shift the sync offset,
+   or mark the film as already hardsubbed. Then choose **Start import**.
+
+Progress shows how many frames are settled. Keep the screen open while it
+runs; Chrome may throttle a background tab. If the tab closes, reopen the
+dialog and choose the same film to continue from the remaining pending cues. A
+finished import with failed cues also offers **Retry failed cues**.
+
+The dialog needs a browser context that can decode the film. MKV or MP4 with
+H.264 video and AAC audio is the baseline; HEVC and AV1 depend on the phone's
+hardware decoder, and DTS, TrueHD, or AC3 audio can make the browser refuse an
+otherwise supported video track. The preflight check catches this before
+anything is uploaded. The Termux client below remains the fallback for
+unsupported codecs, image subtitles, and films above the resolution limit.
+
+Production serves the pinned `ffmpeg-core.js` and `ffmpeg-core.wasm` from the
+API origin at `/static/ffmpeg/0.12.10/`. That file is 30.7 MiB, so it cannot go
+through Cloudflare Pages' 25 MiB per-file limit; see
+[Deploy the frontend to Cloudflare Pages](#deploy-the-frontend-to-cloudflare-pages).
+
+### Import a film straight from the phone (Termux fallback)
+
+The PWA importer above is the primary phone path. Use this client when the
+browser cannot decode the film, when the subtitle is image-based, or when the
+film is above the PWA's 1920 × 1080 limit.
 
 The SFTP flow keeps a copy of the film on the VPS. When mobile quota or server
 disk makes that unattractive, the Termux client extracts frames on the phone and
@@ -924,6 +971,21 @@ include a path. The Pages Function
 under `apps/web/functions/api/` streams same-origin `/api/*` requests to that
 origin, including multipart uploads and `Set-Cookie` responses. `API_ORIGIN`
 remains server-side and is not included in the browser bundle.
+
+The phone importer's embedded-subtitle engine is not part of the Pages bundle.
+On the API host, install the pinned core with:
+
+```sh
+sudo deploy/scripts/install-ffmpeg-core.sh
+```
+
+Then set `VITE_FFMPEG_CORE_URL=https://api.wordkeep.my.id/static/ffmpeg/0.12.10`
+in the Pages production and preview environments before building. Caddy serves
+those files with CORS and a one-year immutable cache. Do not copy
+`ffmpeg-core.wasm` into `apps/web/public` or import it from Vite: it is 30.7 MiB
+and Cloudflare Pages rejects individual files above 25 MiB. Development
+defaults to the same pinned version on jsDelivr when the variable is unset;
+external SRT imports never download the engine.
 
 Set `API_PROXY_SECRET` to the same random value of at least 32 characters in
 the Pages production and preview environments and in

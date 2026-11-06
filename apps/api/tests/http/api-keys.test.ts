@@ -122,12 +122,13 @@ describe("API keys", () => {
     });
     expect(withKey.status).toBe(401);
 
-    // The remote API is key-only; a browser session is explicitly forbidden.
+    // The remote API now accepts a browser session for the PWA importer. The
+    // 404 proves the session authenticated and only the import was missing.
     const withCookie = await app.request("/api/v1/remote/video-imports/11111111-1111-4111-8111-111111111111", {
       headers: { cookie },
     });
-    expect(withCookie.status).toBe(403);
-    expect(await withCookie.json()).toMatchObject({ error: { code: "FORBIDDEN" } });
+    expect(withCookie.status).toBe(404);
+    expect(await withCookie.json()).toMatchObject({ error: { code: "VIDEO_IMPORT_NOT_FOUND" } });
 
     // A stale cookie must not shadow the API key on a remote request. The 404
     // proves authentication passed and only the import lookup failed.

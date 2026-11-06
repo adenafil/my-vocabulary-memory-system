@@ -534,6 +534,29 @@ export type SubtitleImport = {
 
 export type VideoImportStatus = "queued" | "preparing" | "processing" | "completed" | "failed" | "canceled";
 
+export type VideoCueStatus = "pending" | "processing" | "completed" | "failed" | "skipped";
+
+export type RemoteCue = {
+  id: string;
+  position: number;
+  startMs: number;
+  endMs: number;
+  sampleTimeMs: number;
+  text: string;
+  status: VideoCueStatus;
+  errorMessage: string | null;
+};
+
+export type RemoteCuePage = {
+  cues: RemoteCue[];
+  nextPosition: number | null;
+};
+
+export type RemoteFrameResult = {
+  status: "recorded" | "duplicate";
+  import: VideoImport;
+};
+
 export type VideoSubtitleTrack = {
   index: number;
   codec: string;

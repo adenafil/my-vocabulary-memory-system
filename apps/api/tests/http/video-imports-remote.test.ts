@@ -376,6 +376,73 @@ describe("remote video imports", () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ error: { code: "SUBTITLE_FILE_REQUIRED" } });
   });
+
+  test("accepts a browser session for the same remote flow", async () => {
+    const login = await app.request("/api/v1/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username: "owner", password: PASSWORD }),
+    });
+    expect(login.status).toBe(200);
+    const cookie = login.headers.get("set-cookie") ?? "";
+    expect(cookie).not.toBe("");
+
+    const data = new FormData();
+    data.set("clientRequestId", crypto.randomUUID());
+    data.set("filename", "phone.mkv");
+    data.set("sourceSizeBytes", "2000000");
+    data.set("deviceName", "Android PWA");
+    data.set("srt", new File([sampleSrt], "phone.srt", { type: "application/x-subrip" }));
+
+    const createdResponse = await app.request("/api/v1/remote/video-imports", {
+      method: "POST",
+      headers: { cookie },
+      body: data,
+    });
+    expect(createdResponse.status).toBe(201);
+    const created = (await createdResponse.json() as { import: RemoteImport }).import;
+
+    const started = await app.request(`/api/v1/remote/video-imports/${created.id}/start`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(started.status).toBe(200);
+
+    const cuesResponse = await app.request(
+      `/api/v1/remote/video-imports/${created.id}/cues?status=pending`,
+      { headers: { cookie } },
+    );
+    expect(cuesResponse.status).toBe(200);
+    const cues = (await cuesResponse.json() as { cues: Array<{ id: string }> }).cues;
+    expect(cues).toHaveLength(2);
+
+    for (const cue of cues) {
+      const uploaded = await app.request(
+        `/api/v1/remote/video-imports/${created.id}/cues/${cue.id}/frame`,
+        {
+          method: "POST",
+          headers: { cookie, "content-type": "image/webp" },
+          body: new Blob([webpBytes()]),
+        },
+      );
+      expect(uploaded.status).toBe(200);
+    }
+
+    const completed = await app.request(`/api/v1/remote/video-imports/${created.id}/complete`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(completed.status).toBe(200);
+    expect((await completed.json() as { import: RemoteImport }).import).toMatchObject({
+      status: "completed",
+      processedCues: 2,
+    });
+  });
+
+  test("rejects unauthenticated remote calls", async () => {
+    const response = await app.request("/api/v1/remote/video-imports");
+    expect(response.status).toBe(401);
+  });
 });
 
 type RemoteImport = {

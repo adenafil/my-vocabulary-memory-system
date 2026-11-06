@@ -4,7 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { AppError, UnauthorizedError } from "../../http/errors";
 import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
-import { requireApiKeyScope } from "../auth/auth.middleware";
+import { requireSessionOrApiKeyScope } from "../auth/auth.middleware";
 import { MAX_SUBTITLE_FILE_BYTES } from "../subtitle-imports/subtitle-parser";
 import { cancelVideoImportSchema } from "./video-import.schemas";
 import {
@@ -26,7 +26,7 @@ const REMOTE_SCOPE = "video_import";
  */
 export function createRemoteVideoImportRoutes(service: VideoImportService) {
   const routes = new Hono<{ Variables: AppVariables }>();
-  routes.use("*", requireApiKeyScope(REMOTE_SCOPE));
+  routes.use("*", requireSessionOrApiKeyScope(REMOTE_SCOPE));
 
   routes.post("/", bodyLimit({
     maxSize: MAX_REMOTE_CREATE_BYTES,

@@ -4,6 +4,21 @@
 # active /etc/caddy/Caddyfile.
 api.wordkeep.my.id {
 	tls /etc/caddy/certs/api.wordkeep.my.id.pem /etc/caddy/certs/api.wordkeep.my.id.key
+
+	# The phone importer reads embedded subtitles on the device. Its
+	# ffmpeg.wasm core is about 31 MB, above Cloudflare Pages' 25 MiB per-file
+	# limit, so Caddy serves the pinned files from the API origin.
+	handle_path /static/ffmpeg/* {
+		root * /opt/wordkeep/static/ffmpeg
+		file_server
+		header {
+			Access-Control-Allow-Origin *
+			Cross-Origin-Resource-Policy cross-origin
+			Cache-Control "public, max-age=31536000, immutable"
+			X-Content-Type-Options nosniff
+		}
+	}
+
 	reverse_proxy 127.0.0.1:3100
 }
 

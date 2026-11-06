@@ -25,6 +25,7 @@ import { SubtitleImportDialog } from "@/features/subtitle-imports/subtitle-impor
 import { SubtitleImportProgress } from "@/features/subtitle-imports/subtitle-import-progress";
 import { VideoImportDialog } from "@/features/video-imports/video-import-dialog";
 import { VideoImportProgress } from "@/features/video-imports/video-import-progress";
+import { PhoneImportDialog } from "@/features/video-imports/phone/phone-import-dialog";
 import { isNetworkError, useOnlineStatus } from "@/features/pwa/use-online-status";
 import type { CaptureStatus } from "@/types/api";
 
@@ -153,7 +154,7 @@ export function InboxPage() {
   return <main onClick={dismissSelection} className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <section className="flex flex-col gap-6 border-b-2 border-ink pb-8 md:flex-row md:items-end md:justify-between md:gap-8 md:pb-9">
       <div className="min-w-0"><h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em] md:max-w-[11ch] md:text-[clamp(3rem,7vw,6rem)] md:leading-[0.9]">Words arrive with baggage.</h1><p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base md:mt-6">Keep the source first — a screenshot or a passage of text. Return when you have the attention to record why the language mattered.</p></div>
-      <div className="grid w-full grid-cols-1 gap-3 sm:flex sm:w-auto sm:flex-wrap md:shrink-0"><UploadQueue /><VideoImportDialog /><SubtitleImportDialog /><TextCaptureDialog /></div>
+      <div className="grid w-full grid-cols-1 gap-3 sm:flex sm:w-auto sm:flex-wrap md:shrink-0"><UploadQueue /><VideoImportDialog /><PhoneImportDialog /><SubtitleImportDialog /><TextCaptureDialog /></div>
     </section>
     <SubtitleImportProgress />
     <VideoImportProgress />
