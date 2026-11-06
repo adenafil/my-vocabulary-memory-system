@@ -169,7 +169,7 @@ describe("video import phone source", () => {
     const user = userEvent.setup();
     renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
 
-    await user.click(screen.getByRole("button", { name: /import video/i }));
+    await user.click(screen.getByRole("button", { name: /^import$/i }));
     await user.click(screen.getByRole("radio", { name: /from this phone/i }));
 
     await user.upload(screen.getByLabelText("Film"), new File(["film"], "film.mkv", { type: "video/x-matroska" }));

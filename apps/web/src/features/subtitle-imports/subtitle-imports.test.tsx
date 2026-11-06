@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { SubtitleImport } from "@/types/api";
 import { cancelSubtitleImport, listActiveSubtitleImports, uploadSubtitleFile } from "./subtitle-import-api";
-import { SubtitleImportDialog } from "./subtitle-import-dialog";
+import { SrtImportPanel } from "./srt-import-panel";
 import { SubtitleImportProgress } from "./subtitle-import-progress";
 
 vi.mock("./subtitle-import-api", () => ({
@@ -45,19 +45,20 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("subtitle import dialog", () => {
+describe("subtitle import panel", () => {
   test("queues the chosen SRT file in the current Session", async () => {
     const user = userEvent.setup();
+    const onClose = vi.fn();
     mockedUpload.mockResolvedValue({ import: { ...activeImport, status: "queued", importedCues: 0 } });
-    renderWithClient(<SubtitleImportDialog captureSessionId="session-1" />);
+    renderWithClient(<SrtImportPanel captureSessionId="session-1" onClose={onClose} />);
 
-    await user.click(screen.getByRole("button", { name: /import srt/i }));
     const file = new File(["1\n00:00:01,000 --> 00:00:02,000\nHello\n"], "film.srt", { type: "application/x-subrip" });
     await user.upload(screen.getByLabelText("File"), file);
     await user.click(screen.getByRole("button", { name: /queue import/i }));
 
     await waitFor(() => expect(mockedUpload).toHaveBeenCalledWith(file, "session-1"));
     expect(toast.success).toHaveBeenCalledWith("100 cues queued. They will arrive in the Inbox gradually.");
+    expect(onClose).toHaveBeenCalled();
   });
 });
 

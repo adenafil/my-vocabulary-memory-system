@@ -543,8 +543,9 @@ queued until it is restored.
 
 ## Video frame import worker
 
-The **Import video** action reads a film from `VIDEO_INBOX_DIR` and turns every
-English subtitle cue into one image Capture in the Inbox. It does not upload the
+The **Import** action's **Server file** source reads a film from
+`VIDEO_INBOX_DIR` and turns every English subtitle cue into one image Capture
+in the Inbox. It does not upload the
 film through the browser: copy the file over SFTP into the drop folder first.
 The API only lists and probes files and records a **Run now** request; the
 scheduled `video:import` worker writes frames and may delete the source.
@@ -580,8 +581,9 @@ be unreadable to the worker.
    sudo -u wordkeep ffprobe -v error -show_entries format=duration,size -of default=nw=1 \
      /var/lib/wordkeep/video-inbox/FILM.mkv
    ```
-4. Queue the import from the web app. **Import video** on a Session page sends
-   the frames into that Session; on the Inbox page it sends them into the Inbox.
+4. Queue the import from the web app. **Import** on a Session page, then
+   **Server file**, sends the frames into that Session; on the Inbox page it
+   sends them into the Inbox.
    Select **Run now** on the queued import to start it within a minute. Without
    an import row, the worker leaves the file alone; the 01:00 batch only
    processes imports created from the app.
@@ -601,9 +603,10 @@ Keep these limits in mind:
 
 ### Import from YouTube
 
-The same **Import video** dialog accepts a YouTube watch URL. Paste a canonical
-link and the API asks yt-dlp for the title, channel, duration, and English
-caption tracks, writes a small caption preview, and queues the import. The
+The same **Import** dialog accepts a YouTube watch URL through **YouTube URL**.
+Paste a canonical link and the API asks yt-dlp for the title, channel,
+duration, and English caption tracks, writes a small caption preview, and
+queues the import. The
 worker downloads the selected subtitles first, then a video-only 720p stream;
 each cue becomes one image Capture in the Inbox or the chosen Session. After a
 clean run it deletes the downloaded video and its work folder. The source video

@@ -23,7 +23,6 @@ import { UploadQueue } from "@/features/captures/upload-queue";
 import { deleteSession, getSession } from "@/features/sessions/session-api";
 import { sessionSourceParts } from "@/features/sessions/session-display";
 import { SessionEditDialog } from "@/features/sessions/session-edit-dialog";
-import { SubtitleImportDialog } from "@/features/subtitle-imports/subtitle-import-dialog";
 import { SubtitleImportProgress } from "@/features/subtitle-imports/subtitle-import-progress";
 import { VideoImportDialog } from "@/features/video-imports/video-import-dialog";
 import { VideoImportProgress } from "@/features/video-imports/video-import-progress";
@@ -192,7 +191,6 @@ export function SessionPage() {
         <Button asChild><Link to={`/review?session=${value.id}`}><Eye weight="bold" /> Review Session</Link></Button>
         <UploadQueue captureSessionId={sessionId} />
         <VideoImportDialog captureSessionId={sessionId} />
-        <SubtitleImportDialog captureSessionId={sessionId} />
         <TextCaptureDialog captureSessionId={sessionId} />
       </div>
     </header>

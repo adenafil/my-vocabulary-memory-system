@@ -1,4 +1,4 @@
-import { DeviceMobile, FilmStrip, WarningCircle, YoutubeLogo } from "@phosphor-icons/react";
+import { DeviceMobile, FilmStrip, Subtitles, WarningCircle, YoutubeLogo } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { SessionCombobox } from "@/features/sessions/session-combobox";
+import { SrtImportPanel } from "@/features/subtitle-imports/srt-import-panel";
 import type { VideoProbe, YouTubeCaptionTrack, YouTubeInspection } from "@/types/api";
 import { formatSubtitleTime } from "@/lib/utils";
 import { PhoneImportPanel, type PhoneImportPanelHandle } from "./phone/phone-import-panel";
@@ -21,7 +22,7 @@ import { isForcedLike, trackLabel, trackPreferenceScore } from "./subtitle-prefe
 const MAX_WIDTH = 1_920;
 const MAX_HEIGHT = 1_080;
 
-type SourceMode = "file" | "youtube" | "phone";
+type SourceMode = "file" | "youtube" | "phone" | "srt";
 
 export function VideoImportDialog({ captureSessionId }: { captureSessionId?: string }) {
   const [open, setOpen] = useState(false);
@@ -207,38 +208,50 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
       !mutation.isPending;
 
   const sourcePicker = <fieldset className="grid gap-2">
-    <legend className="mb-1 text-sm font-bold">Where is the video?</legend>
-    <div className="grid gap-2 sm:grid-cols-3">
+    <legend className="mb-1 text-sm font-bold">What are you importing?</legend>
+    <div className="grid gap-2 sm:grid-cols-2">
       <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
-        <input type="radio" name="video-source" value="file" checked={mode === "file"} onChange={() => { setMode("file"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
+        <input type="radio" name="import-source" value="file" checked={mode === "file"} onChange={() => { setMode("file"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
         <span><span className="flex items-center gap-1.5 font-bold"><FilmStrip weight="bold" /> Server file</span><span className="mt-0.5 block text-xs text-muted-foreground">A film already in the drop folder.</span></span>
       </label>
       <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
-        <input type="radio" name="video-source" value="youtube" checked={mode === "youtube"} onChange={() => { setMode("youtube"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
+        <input type="radio" name="import-source" value="youtube" checked={mode === "youtube"} onChange={() => { setMode("youtube"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
         <span><span className="flex items-center gap-1.5 font-bold"><YoutubeLogo weight="bold" /> YouTube URL</span><span className="mt-0.5 block text-xs text-muted-foreground">Downloaded by the server, then deleted.</span></span>
       </label>
       <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
-        <input type="radio" name="video-source" value="phone" checked={mode === "phone"} onChange={() => { setMode("phone"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
+        <input type="radio" name="import-source" value="phone" checked={mode === "phone"} onChange={() => { setMode("phone"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
         <span><span className="flex items-center gap-1.5 font-bold"><DeviceMobile weight="bold" /> From this phone</span><span className="mt-0.5 block text-xs text-muted-foreground">Read here; only the frames are uploaded.</span></span>
+      </label>
+      <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
+        <input type="radio" name="import-source" value="srt" checked={mode === "srt"} onChange={() => { setMode("srt"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
+        <span><span className="flex items-center gap-1.5 font-bold"><Subtitles weight="bold" /> SRT only</span><span className="mt-0.5 block text-xs text-muted-foreground">A subtitle file without a film. Text captures only.</span></span>
       </label>
     </div>
   </fieldset>;
 
   return <>
     <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetTrigger asChild><Button variant="secondary" className="w-full sm:w-auto"><FilmStrip weight="bold" /> Import video</Button></SheetTrigger>
+    <SheetTrigger asChild><Button variant="secondary" className="w-full sm:w-auto"><FilmStrip weight="bold" /> Import</Button></SheetTrigger>
     <SheetContent className="sm:w-[min(720px,calc(100%-2rem))]">
       <SheetHeader>
-        <SheetTitle>{mode === "phone" ? "Import from phone" : "Import a video"}</SheetTitle>
+        <SheetTitle>{mode === "phone" ? "Import from phone" : mode === "srt" ? "Import subtitles" : "Import a video"}</SheetTitle>
         <SheetDescription>
           {mode === "phone"
             ? "The film stays on this device. Only subtitle cues and WebP frames are uploaded."
-            : "Each subtitle cue becomes one capture in your Inbox. YouTube imports can keep timestamps only and generate stills later."}
+            : mode === "srt"
+              ? "Upload an SRT file. One subtitle cue becomes one text Capture, inserted in cue order by the background worker at about 30 cues per minute."
+              : "Each subtitle cue becomes one capture in your Inbox. YouTube imports can keep timestamps only and generate stills later."}
         </SheetDescription>
       </SheetHeader>
       {mode === "phone" ? (
         <PhoneImportPanel
           ref={phonePanelRef}
+          captureSessionId={captureSessionId}
+          onClose={closeSheet}
+          sourcePicker={sourcePicker}
+        />
+      ) : mode === "srt" ? (
+        <SrtImportPanel
           captureSessionId={captureSessionId}
           onClose={closeSheet}
           sourcePicker={sourcePicker}

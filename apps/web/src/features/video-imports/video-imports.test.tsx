@@ -163,7 +163,7 @@ describe("video import dialog", () => {
     mockedCreate.mockResolvedValue({ import: { ...activeImport, status: "queued", totalCues: 0, processedCues: 0 } });
     renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
 
-    await user.click(screen.getByRole("button", { name: /import video/i }));
+    await user.click(screen.getByRole("button", { name: /^import$/i }));
     await user.click(await screen.findByRole("combobox", { name: /video file/i }));
     await user.click(await screen.findByRole("option", { name: /La\.boum\.1980\.mkv/ }));
 
@@ -196,7 +196,7 @@ describe("video import dialog", () => {
     mockedCreate.mockResolvedValue({ import: { ...activeImport, status: "queued", totalCues: 0, processedCues: 0 } });
     renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
 
-    await user.click(screen.getByRole("button", { name: /import video/i }));
+    await user.click(screen.getByRole("button", { name: /^import$/i }));
     await user.click(await screen.findByRole("combobox", { name: /video file/i }));
     await user.click(await screen.findByRole("option", { name: /La\.boum\.1980\.mkv/ }));
     await screen.findByText("1196 × 720");
@@ -224,7 +224,7 @@ describe("video import dialog", () => {
     });
     renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
 
-    await user.click(screen.getByRole("button", { name: /import video/i }));
+    await user.click(screen.getByRole("button", { name: /^import$/i }));
     await user.click(await screen.findByRole("combobox", { name: /video file/i }));
     await user.click(await screen.findByRole("option", { name: /La\.boum\.1980\.mkv/ }));
 
@@ -238,7 +238,7 @@ describe("video import dialog", () => {
     mockedInspect.mockResolvedValue({ video: { ...probe, isHdr: true, colorTransfer: "smpte2084" } });
     renderWithClient(<VideoImportDialog />);
 
-    await user.click(screen.getByRole("button", { name: /import video/i }));
+    await user.click(screen.getByRole("button", { name: /^import$/i }));
     await user.click(await screen.findByRole("combobox", { name: /video file/i }));
     await user.click(await screen.findByRole("option", { name: /La\.boum\.1980\.mkv/ }));
 
@@ -255,7 +255,7 @@ describe("video import dialog", () => {
     mockedCreate.mockResolvedValue({ import: { ...activeImport, status: "queued", totalCues: 1, subtitleSource: "upload" } });
     renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
 
-    await user.click(screen.getByRole("button", { name: /import video/i }));
+    await user.click(screen.getByRole("button", { name: /^import$/i }));
     await user.click(await screen.findByRole("combobox", { name: /video file/i }));
     await user.click(await screen.findByRole("option", { name: /La\.boum\.1980\.mkv/ }));
     await screen.findByText(/this file has no text subtitle track/i);
@@ -294,7 +294,7 @@ describe("video import dialog", () => {
     });
     renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
 
-    await user.click(screen.getByRole("button", { name: /import video/i }));
+    await user.click(screen.getByRole("button", { name: /^import$/i }));
     await user.click(screen.getByRole("radio", { name: /youtube url/i }));
 
     const input = screen.getByRole("textbox", { name: /youtube url/i });
@@ -337,13 +337,26 @@ describe("video import dialog", () => {
     mockedListFiles.mockResolvedValue({ files: [] });
     renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
 
-    await user.click(screen.getByRole("button", { name: /import video/i }));
+    await user.click(screen.getByRole("button", { name: /^import$/i }));
     await user.click(screen.getByRole("radio", { name: /from this phone/i }));
 
     expect(await screen.findByRole("heading", { name: /import from phone/i })).toBeInTheDocument();
     expect(screen.getByLabelText("Film")).toBeInTheDocument();
     expect(screen.getByText(/31 MB once/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /queue import/i })).not.toBeInTheDocument();
+  });
+
+  test("opens the SRT importer inside the same import sheet", async () => {
+    const user = userEvent.setup();
+    mockedListFiles.mockResolvedValue({ files: [] });
+    renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
+
+    await user.click(screen.getByRole("button", { name: /^import$/i }));
+    await user.click(screen.getByRole("radio", { name: /srt only/i }));
+
+    expect(await screen.findByRole("heading", { name: /import subtitles/i })).toBeInTheDocument();
+    expect(screen.getByLabelText("File")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: /video file/i })).not.toBeInTheDocument();
   });
 });
 

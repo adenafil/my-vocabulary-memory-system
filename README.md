@@ -406,7 +406,8 @@ installing the 5-minute cron from `deploy/cron/wordkeep-ocr`; see
 
 ### SRT subtitle import
 
-The Session and Inbox pages offer **Import SRT**. The upload accepts a UTF-8
+The Session and Inbox pages offer subtitle import from the shared **Import**
+action: choose **SRT only**. The upload accepts a UTF-8
 SubRip file up to 10 MB and 10,000 cues. Every non-empty cue becomes one `text`
 Capture with `status = inbox`; dialogue that spans multiple lines keeps its line
 breaks. Cue numbers are ignored, HTML/ASS markup is stripped, entities are
@@ -439,9 +440,10 @@ worker on the API host with the production `.env`. The cron file in
 
 ### Video frame import
 
-The Session and Inbox pages also offer **Import video**. Upload films over SFTP
-into `VIDEO_INBOX_DIR` rather than through the browser, then choose the file and
-an English subtitle source. Each cue becomes one image Capture in the Inbox,
+The Session and Inbox pages also offer video import through the same **Import**
+action. Choose **Server file** after uploading films over SFTP into
+`VIDEO_INBOX_DIR` rather than through the browser, then choose the file and an
+English subtitle source. Each cue becomes one image Capture in the Inbox,
 with the cue text burned into the frame and stored as Context. Cues stay in film
 order because every frame from one import shares an upload batch. See
 [Upload a film from a phone](deploy/README.md#upload-a-film-from-a-phone) for
@@ -545,7 +547,7 @@ this works when the phone has the film but the VPS or mobile quota does not.
 The server still burns the subtitle overlay and creates the same image
 Captures as a server-side import.
 
-1. Open the Inbox or a Session on the phone, choose **Import video**, then pick
+1. Open the Inbox or a Session on the phone, choose **Import**, then pick
    **From this phone**. The installed PWA and a normal Chrome tab both work.
 2. Pick the film. The dialog reads its duration and resolution locally, then
    seeks through it once to confirm that this phone's browser can decode it.
