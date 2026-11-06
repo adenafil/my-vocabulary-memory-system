@@ -56,23 +56,20 @@ export async function listEmbeddedTracks(
 ): Promise<VideoSubtitleTrack[]> {
   return withMountedFile(file, onProgress, async (ffmpeg, inputPath) => {
     const probePath = `${OUTPUT_DIR}/probe-${crypto.randomUUID()}.json`;
-    const exitCode = await ffmpeg.ffprobe([
-      "-v", "error",
-      "-show_entries",
-      "stream=index,codec_type,codec_name:stream_tags=language,title:stream_disposition=default,forced",
-      "-of", "json",
-      inputPath,
-      "-o", probePath,
-    ]);
-
-    if (exitCode !== 0) {
-      throw new EmbeddedSubtitleError(
-        "SUBTITLE_READ_FAILED",
-        "The subtitle tracks could not be read from this file.",
-      );
-    }
+    let exitCode = -1;
 
     try {
+      exitCode = await ffmpeg.ffprobe([
+        "-v", "error",
+        "-show_entries",
+        "stream=index,codec_type,codec_name:stream_tags=language,title:stream_disposition=default,forced",
+        "-of", "json",
+        inputPath,
+        "-o", probePath,
+      ]);
+
+      // @ffmpeg/core 0.12.10 returns -1 from ffprobe even when it successfully
+      // writes the report, so the JSON file is the source of truth here.
       const raw = await ffmpeg.readFile(probePath, "utf8");
       const parsed = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw)) as {
         streams?: Array<{
@@ -97,6 +94,12 @@ export async function listEmbeddedTracks(
             default: stream.disposition?.default === 1,
           } satisfies VideoSubtitleTrack;
         });
+    } catch (error) {
+      throw new EmbeddedSubtitleError(
+        "SUBTITLE_READ_FAILED",
+        `The subtitle tracks could not be read from this file. ffprobe exited with code ${exitCode}.`,
+        { cause: error },
+      );
     } finally {
       await ffmpeg.deleteFile(probePath).catch(() => undefined);
     }
