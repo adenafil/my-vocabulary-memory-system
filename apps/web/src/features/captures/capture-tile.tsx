@@ -42,9 +42,11 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     : contextTitle || (capture.kind === "moment" ? "YouTube moment" : capture.originalFilename) || "Uncurated encounter";
   const sessionLabel = showSession ? `${capture.sessionName || "No Session"} · ` : "";
   // The control reads the context typed on the capture page, so it only shows
-  // when that field has text.
+  // when that field has text. It stays put in selection mode so a card can be
+  // listened to without losing the selection, and so reading continues when
+  // selection begins.
   const readAloudText = contextTitle.trim();
-  const showReadAloud = !selecting && isSpeechSupported() && readAloudText.length > 0;
+  const showReadAloud = isSpeechSupported() && readAloudText.length > 0;
   // The suppression lives in the hook so the release click that lands on the
   // replacement selection button is swallowed as well.
   const longPress = useLongPress({
@@ -84,17 +86,25 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     <h2 className="mt-1 truncate text-base font-bold tracking-[-0.02em]">{title}</h2>
   </div>;
 
+  // Kept outside the media control and in the same slot in both modes so it is
+  // a stable sibling: selection mode must not unmount a passage mid-read.
+  const readAloud = showReadAloud ? <CompactReadAloudButton text={readAloudText} className="absolute bottom-2 right-0 z-10" /> : null;
+
   if (selecting) {
     // Like a phone gallery: only the media toggles the capture. The caption and
-    // the rest of the page are dismissal targets, handled by the page.
-    return <div {...interactionProps} id={`capture-${capture.id}`} className={`group block w-full min-w-0 select-none touch-manipulation rounded-xl border-t-2 pt-3 text-left transition-colors [-webkit-touch-callout:none] ${selected ? "border-ink bg-sticker-pink/15" : highlighted ? "border-ink bg-sticker-yellow/25" : "border-ink hover:bg-secondary/60"}`}>
-      <button type="button" onClick={onToggle} aria-pressed={selected} aria-label={`${selected ? "Deselect" : "Select"} ${title}`} className="block w-full min-w-0 rounded-2xl text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/60">{media}</button>
-      {caption}
+    // the rest of the page are dismissal targets, handled by the page. The
+    // read-aloud control is a button, so the page leaves it alone.
+    return <div className="group relative w-full min-w-0">
+      <div {...interactionProps} id={`capture-${capture.id}`} className={`group block w-full min-w-0 select-none touch-manipulation rounded-xl border-t-2 pt-3 text-left transition-colors [-webkit-touch-callout:none] ${selected ? "border-ink bg-sticker-pink/15" : highlighted ? "border-ink bg-sticker-yellow/25" : "border-ink hover:bg-secondary/60"}`}>
+        <button type="button" onClick={onToggle} aria-pressed={selected} aria-label={`${selected ? "Deselect" : "Select"} ${title}`} className="block w-full min-w-0 rounded-2xl text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/60">{media}</button>
+        {caption}
+      </div>
+      {readAloud}
     </div>;
   }
 
   return <div className="group relative w-full min-w-0">
     <Link {...interactionProps} to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onClick={onOpen} className={`block w-full min-w-0 select-none touch-manipulation rounded-xl border-t-2 pt-3 transition-colors [-webkit-touch-callout:none] ${highlighted ? "border-ink bg-sticker-yellow/25" : "border-ink hover:bg-secondary/60"}`}>{media}{caption}</Link>
-    {showReadAloud && <CompactReadAloudButton text={readAloudText} className="absolute bottom-2 right-0 z-10" />}
+    {readAloud}
   </div>;
 }

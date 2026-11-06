@@ -208,11 +208,34 @@ describe("capture tile", () => {
     expect(synth.resume).toHaveBeenCalledTimes(1);
   });
 
-  test("hides read aloud in selection mode", () => {
-    installSpeechMock();
-    renderTile(textWithContext, { selecting: true });
+  test("keeps read aloud available in selection mode without toggling the capture", async () => {
+    const { speak } = installSpeechMock();
+    const onToggle = vi.fn();
+    renderTile(textWithContext, { selecting: true, onToggle });
 
-    expect(screen.queryByRole("button", { name: "Read capture aloud" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Read capture aloud" }));
+
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  test("keeps reading when the card enters selection mode", async () => {
+    installSpeechMock();
+    const { rerender } = render(
+      <MemoryRouter initialEntries={["/"]}>
+        <CaptureTile capture={textWithContext} selecting={false} selected={false} onToggle={() => {}} />
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Read capture aloud" }));
+
+    rerender(
+      <MemoryRouter initialEntries={["/"]}>
+        <CaptureTile capture={textWithContext} selecting selected={false} onToggle={() => {}} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("button", { name: "Pause reading" })).toBeInTheDocument();
   });
 
   test("hides read aloud when the browser cannot speak", () => {

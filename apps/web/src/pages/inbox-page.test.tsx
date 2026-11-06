@@ -306,4 +306,34 @@ describe("inbox page capture selection", () => {
     await user.click(within(toolbar).getByRole("status"));
     expect(screen.getByRole("toolbar", { name: "Capture selection" })).toBeInTheDocument();
   });
+
+  test("keeps selection mode when a selected capture is read aloud", async () => {
+    mockedCounts.mockResolvedValue({ total: 1, byStatus: { inbox: 1, in_progress: 0, curated: 0, archived: 0 } } as never);
+    mockedList.mockResolvedValue({ captures: [{ ...makeCapture("cap-1"), contextText: "hello" }], nextCursor: null } as never);
+    const speak = vi.fn();
+    class MockUtterance {
+      lang = "";
+      rate = 1;
+      pitch = 0;
+      voice: SpeechSynthesisVoice | null = null;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: ((event: { error: string }) => void) | null = null;
+      constructor(public text: string) {}
+    }
+    vi.stubGlobal("SpeechSynthesisUtterance", MockUtterance);
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn(), pause: vi.fn(), resume: vi.fn(), speaking: false, pending: false, getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select hello" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+
+    await user.click(screen.getByRole("button", { name: "Read capture aloud" }));
+
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(toolbar).toBeInTheDocument();
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName("1 selected");
+  });
 });
