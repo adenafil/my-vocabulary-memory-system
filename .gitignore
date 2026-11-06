@@ -7,6 +7,9 @@ coverage/
 # Local Wrangler state from `wrangler pages dev` and deploys.
 .wrangler/
 
+# Vite bundle report from `bun run analyze`.
+stats.html
+
 .env
 .env.*
 !.env.example
