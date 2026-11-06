@@ -8,8 +8,11 @@ import { summarizeSrt } from "./srt-summary";
  * per-file limit. Production serves it from the API origin through Caddy and
  * VITE_FFMPEG_CORE_URL; development falls back to jsDelivr at the pinned
  * version that matches @ffmpeg/ffmpeg.
+ *
+ * The ESM build is required: @ffmpeg/ffmpeg creates a module worker, which
+ * cannot load the UMD core with importScripts().
  */
-const DEFAULT_CORE_BASE = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd";
+const DEFAULT_CORE_BASE = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm";
 const OUTPUT_DIR = "/wordkeep-out";
 
 const TEXT_SUBTITLE_CODECS = new Set([
@@ -185,9 +188,16 @@ async function getEngine(
   if (!enginePromise) {
     enginePromise = createEngine(onProgress).catch((error) => {
       enginePromise = null;
+      const detail = error instanceof Error
+        ? error.message
+        : typeof error === "string"
+          ? error
+          : "";
       throw new EmbeddedSubtitleError(
         "ENGINE_LOAD_FAILED",
-        "The subtitle engine could not be loaded. Check your connection and try again.",
+        detail
+          ? `The subtitle engine could not be loaded. Check your connection and try again. Details: ${detail}`
+          : "The subtitle engine could not be loaded. Check your connection and try again.",
         { cause: error },
       );
     });

@@ -573,9 +573,9 @@ otherwise supported video track. The preflight check catches this before
 anything is uploaded. The Termux client below remains the fallback for
 unsupported codecs, image subtitles, and films above the resolution limit.
 
-Production serves the pinned `ffmpeg-core.js` and `ffmpeg-core.wasm` from the
-API origin at `/static/ffmpeg/0.12.10/`. That file is 30.7 MiB, so it cannot go
-through Cloudflare Pages' 25 MiB per-file limit; see
+Production serves the pinned ESM `ffmpeg-core.js` and `ffmpeg-core.wasm` from
+the API origin at `/static/ffmpeg/0.12.10/esm/`. The wasm file is 30.7 MiB, so it
+cannot go through Cloudflare Pages' 25 MiB per-file limit; see
 [Deploy the frontend to Cloudflare Pages](#deploy-the-frontend-to-cloudflare-pages).
 
 ### Import a film straight from the phone (Termux fallback)
@@ -981,11 +981,12 @@ sudo deploy/scripts/install-ffmpeg-core.sh
 
 Production and preview builds read the checked-in
 `apps/web/.env.production`, which sets
-`VITE_FFMPEG_CORE_URL=https://api.wordkeep.my.id/static/ffmpeg/0.12.10`. Update
-that file to point at a different host; it is the durable source for Git
+`VITE_FFMPEG_CORE_URL=https://api.wordkeep.my.id/static/ffmpeg/0.12.10/esm`.
+Update that file to point at a different host; it is the durable source for Git
 deployments because Cloudflare reconciles production plaintext variables from
 `wrangler.toml`. A Pages variable still overrides it for one build. Caddy serves
-those files with CORS and a one-year immutable cache. Do not copy `ffmpeg-core.wasm` into
+those files with CORS and a one-year immutable cache. The ESM build is required
+because `@ffmpeg/ffmpeg` loads its worker as a module worker. Do not copy `ffmpeg-core.wasm` into
 `apps/web/public` or import it from Vite: it is 30.7 MiB and Cloudflare Pages
 rejects individual files above 25 MiB. Development defaults to the same pinned
 version on jsDelivr when the variable is unset; external SRT imports never

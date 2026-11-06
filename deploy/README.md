@@ -83,18 +83,20 @@ cd /opt/wordkeep
 sudo deploy/scripts/install-ffmpeg-core.sh
 ```
 
-The script downloads `ffmpeg-core.js` and `ffmpeg-core.wasm` for the pinned
-`0.12.10` core, verifies both SHA-256 hashes, and installs them under
-`/opt/wordkeep/static/ffmpeg/0.12.10/` as `root:root` mode `644`. The checked-in
-Caddyfiles expose that directory at `/static/ffmpeg/*` with CORS and a one-year
-immutable cache. Verify the route after reloading Caddy:
+The script downloads the ESM `ffmpeg-core.js` and `ffmpeg-core.wasm` for the
+pinned `0.12.10` core, verifies both SHA-256 hashes, and installs them under
+`/opt/wordkeep/static/ffmpeg/0.12.10/esm/` as `root:root` mode `644`. The
+checked-in Caddyfiles expose that directory at `/static/ffmpeg/*` with CORS and
+a one-year immutable cache. The ESM build is required because
+`@ffmpeg/ffmpeg` loads its worker as a module worker, which cannot use the UMD
+core. Verify the route after reloading Caddy:
 
 ```sh
-curl -fsSI https://api.wordkeep.my.id/static/ffmpeg/0.12.10/ffmpeg-core.wasm
+curl -fsSI https://api.wordkeep.my.id/static/ffmpeg/0.12.10/esm/ffmpeg-core.wasm
 ```
 
 Production and preview builds read `apps/web/.env.production`, which sets
-`VITE_FFMPEG_CORE_URL=https://api.wordkeep.my.id/static/ffmpeg/0.12.10`. Keep
+`VITE_FFMPEG_CORE_URL=https://api.wordkeep.my.id/static/ffmpeg/0.12.10/esm`. Keep
 that file as the source of truth: Cloudflare reconciles production plaintext
 variables from `wrangler.toml` on deploy, so a dashboard-only override is not
 durable. If you bump the core version, update `@ffmpeg/ffmpeg`, the checksum

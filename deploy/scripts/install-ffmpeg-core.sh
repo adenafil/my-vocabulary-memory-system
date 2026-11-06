@@ -13,12 +13,14 @@ set -euo pipefail
 
 VERSION="${FFMPEG_CORE_VERSION:-0.12.10}"
 INSTALL_ROOT="${FFMPEG_CORE_ROOT:-/opt/wordkeep/static/ffmpeg}"
-BASE_URL="${FFMPEG_CORE_BASE_URL:-https://cdn.jsdelivr.net/npm/@ffmpeg/core@${VERSION}/dist/umd}"
-DEST="${INSTALL_ROOT}/${VERSION}"
+# @ffmpeg/ffmpeg loads its worker as a module worker. The UMD core cannot be
+# dynamically imported from that worker, so install the ESM build.
+BASE_URL="${FFMPEG_CORE_BASE_URL:-https://cdn.jsdelivr.net/npm/@ffmpeg/core@${VERSION}/dist/esm}"
+DEST="${INSTALL_ROOT}/${VERSION}/esm"
 
 # Pin the exact bytes. Update these together with VERSION.
 declare -A CHECKSUMS=(
-  ["ffmpeg-core.js"]="b266ab5b952555881dd6310663986994a182acb2b7ff25cf10a25f7a37ac2b21"
+  ["ffmpeg-core.js"]="67a48f11645f85439f3fde4f2119042c16b374b910206b7a7a24f342e28dcae3"
   ["ffmpeg-core.wasm"]="9f57947a5bd530d8f00c5b3f2cb2a3492faa7e5d823315342d6a8656d0a6b7b7"
 )
 
@@ -51,4 +53,4 @@ for file in ffmpeg-core.js ffmpeg-core.wasm; do
 done
 
 echo "Installed ffmpeg-core ${VERSION} in ${DEST}"
-echo "Set VITE_FFMPEG_CORE_URL=https://api.wordkeep.my.id/static/ffmpeg/${VERSION} in the Pages build."
+echo "Set VITE_FFMPEG_CORE_URL=https://api.wordkeep.my.id/static/ffmpeg/${VERSION}/esm in the Pages build."
