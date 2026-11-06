@@ -1,4 +1,4 @@
-import { ArrowLeft, Eye, ImageSquare, Trash } from "@phosphor-icons/react";
+import { ArrowLeft, Eye, ImageSquare, LinkBreak, StackPlus, Trash } from "@phosphor-icons/react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -12,8 +12,10 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { deleteCaptures, getCaptureCounts, listSessionCaptures, requestCaptureFrames, setCaptureSession, uniqueCaptures, type CaptureSort } from "@/features/captures/capture-api";
 import { CaptureSearchField } from "@/features/captures/capture-search-field";
 import { CaptureSortControl } from "@/features/captures/capture-sort-control";
-import { CaptureSelectionBar } from "@/features/captures/capture-selection-bar";
+import { CaptureSelectionBar, type CaptureSelectionBarAction } from "@/features/captures/capture-selection-bar";
+import { planCaptureSelectionMerge } from "@/features/captures/capture-selection-merge";
 import { CaptureTile } from "@/features/captures/capture-tile";
+import { MergeSelectionDialog } from "@/features/captures/merge-selection-dialog";
 import { TextCaptureDialog } from "@/features/captures/text-capture-dialog";
 import { useCaptureSearch } from "@/features/captures/use-capture-search";
 import { useCaptureSelection } from "@/features/captures/use-capture-selection";
@@ -75,6 +77,7 @@ export function SessionPage() {
   const searchValue = captureSearch.search;
   const { selecting, selected, begin, start, toggle, cancel } = useCaptureSelection();
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
   useCaptureSelectionChrome(selecting);
   const dismissSelection = useCaptureSelectionDismiss(selecting, cancel);
   const session = useQuery({ queryKey: ["session-detail", sessionId], queryFn: () => getSession(sessionId), enabled: Boolean(sessionId) });
@@ -84,7 +87,11 @@ export function SessionPage() {
   const remove = useMutation({ mutationFn: (disposition: "detach" | "delete") => deleteSession(sessionId, disposition), onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]); toast.success("Session deleted."); await navigate("/sessions"); } });
   const bulkDelete = useMutation({ mutationFn: () => deleteCaptures(selected), onSuccess: async data => { cancel(); setConfirmBulkDelete(false); await refresh(); toast.success(data.deletedCount === 1 ? "Capture deleted." : `${data.deletedCount} captures deleted.`); }, onError: error => toast.error(error.message) });
   const detach = useMutation({ mutationFn: () => setCaptureSession(selected, null, "preserve_current"), onSuccess: async () => { cancel(); await refresh(); toast.success("Selected captures detached."); }, onError: error => toast.error(error.message) });
-  const selectedMoments = (captures.data?.pages.flatMap(page => page.captures) ?? []).filter(item => selected.includes(item.id) && item.kind === "moment");
+  const selectedCaptures = uniqueCaptures(captures.data?.pages.flatMap(page => page.captures) ?? []).filter(item => selected.includes(item.id));
+  const selectedMoments = selectedCaptures.filter(item => item.kind === "moment");
+  const mergeEligibility = planCaptureSelectionMerge(selectedCaptures);
+  const mergePlan = mergeEligibility.plan;
+  const mergeHint = selected.length >= 2 ? mergeEligibility.reason : null;
   const frameRequests = useMutation({
     mutationFn: () => requestCaptureFrames(selectedMoments.map(item => item.id)),
     onSuccess: async data => {
@@ -98,6 +105,40 @@ export function SessionPage() {
     },
     onError: error => toast.error(error.message),
   });
+  // Merge stays first so the action order is identical on Inbox and Session.
+  const mergeAvailable = mergePlan !== null;
+  useEffect(() => {
+    // A refetch can remove a source while the dialog is open. Close it instead
+    // of leaving the page primed to reopen the dialog on a later selection.
+    if (!mergeAvailable) setMergeOpen(false);
+  }, [mergeAvailable]);
+  const selectionActions: CaptureSelectionBarAction[] = [
+    ...(mergePlan ? [{
+      key: "merge",
+      label: "Merge",
+      icon: <StackPlus weight="bold" />,
+      onClick: () => setMergeOpen(true),
+      disabled: bulkDelete.isPending || detach.isPending || frameRequests.isPending,
+    }] : []),
+    ...(selectedMoments.length > 0 ? [{
+      key: "frames",
+      label: "Generate stills",
+      icon: <ImageSquare weight="bold" />,
+      onClick: () => frameRequests.mutate(),
+      disabled: frameRequests.isPending || bulkDelete.isPending || detach.isPending,
+      pending: frameRequests.isPending,
+      pendingLabel: "Queueing…",
+    }] : []),
+    ...(selected.length > 0 ? [{
+      key: "detach",
+      label: "Detach",
+      icon: <LinkBreak weight="bold" />,
+      onClick: () => detach.mutate(),
+      disabled: detach.isPending || bulkDelete.isPending || frameRequests.isPending,
+      pending: detach.isPending,
+      pendingLabel: "Detaching…",
+    }] : []),
+  ];
   useEffect(() => {
     if (sort === "random" && !seed && sessionId) {
       const next = new URLSearchParams(params);
@@ -220,8 +261,9 @@ export function SessionPage() {
             : <div className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} dimUnselected={selected.length > 0} search={tileSearch} onStartSelection={() => start(capture.id)} onToggle={() => toggle(capture.id)} showSession={false} />)}</div>}
       {captures.hasNextPage && <Button className="mt-8" variant="secondary" disabled={captures.isFetchingNextPage} onClick={() => { if (!captures.isFetchingNextPage) void captures.fetchNextPage(); }}>{captures.isFetchingNextPage ? "Loading…" : "Load more"}</Button>}
     </section>
-    {selecting && <div aria-hidden className="h-20 md:h-24" />}
-    {selecting && <CaptureSelectionBar count={selected.length} pending={bulkDelete.isPending || detach.isPending || frameRequests.isPending} onDelete={() => setConfirmBulkDelete(true)} onCancel={cancel} secondaryAction={<>{selectedMoments.length > 0 && <Button type="button" variant="secondary" size="sm" onClick={() => frameRequests.mutate()} disabled={frameRequests.isPending || bulkDelete.isPending || detach.isPending}><ImageSquare weight="bold" /> {frameRequests.isPending ? "Queueing…" : "Generate stills"}</Button>}<Button type="button" variant="secondary" size="sm" onClick={() => detach.mutate()} disabled={detach.isPending || bulkDelete.isPending || frameRequests.isPending}>Detach</Button></>} />}
+    {selecting && <div aria-hidden className="h-16 md:h-24" />}
+    {selecting && <CaptureSelectionBar count={selected.length} pending={bulkDelete.isPending || detach.isPending || frameRequests.isPending} onDelete={() => setConfirmBulkDelete(true)} onCancel={cancel} actions={selectionActions} hint={mergeHint} />}
+    {mergeOpen && mergePlan && <MergeSelectionDialog open onOpenChange={setMergeOpen} plan={mergePlan} onMerged={cancel} />}
     <AlertDialog open={confirmBulkDelete} onOpenChange={setConfirmBulkDelete}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{selected.length === 1 ? "Permanently delete this capture?" : `Permanently delete ${selected.length} captures?`}</AlertDialogTitle><AlertDialogDescription>{selected.length === 1 ? "Its media, metadata, and linked encounters will be removed. Canonical terms remain." : "Their media, metadata, and linked encounters will be removed. Canonical terms remain."}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={bulkDelete.isPending} onClick={() => bulkDelete.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </main>;
 }

@@ -4,12 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { transferableAbortController } from "node:util";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { deleteCaptures, getCaptureCounts, listCaptures, requestCaptureFrames } from "@/features/captures/capture-api";
+import { deleteCaptures, getCaptureCounts, listCaptures, mergeCaptureFrames, requestCaptureFrames } from "@/features/captures/capture-api";
 import { InboxPage } from "./inbox-page";
 
 vi.mock("@/features/captures/capture-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/captures/capture-api")>();
-  return { ...actual, deleteCaptures: vi.fn(), getCaptureCounts: vi.fn(), listCaptures: vi.fn(), requestCaptureFrames: vi.fn() };
+  return { ...actual, deleteCaptures: vi.fn(), getCaptureCounts: vi.fn(), listCaptures: vi.fn(), mergeCaptureFrames: vi.fn(), requestCaptureFrames: vi.fn() };
 });
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
@@ -17,6 +17,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: v
 const mockedList = vi.mocked(listCaptures);
 const mockedCounts = vi.mocked(getCaptureCounts);
 const mockedDelete = vi.mocked(deleteCaptures);
+const mockedMerge = vi.mocked(mergeCaptureFrames);
 const mockedRequestFrames = vi.mocked(requestCaptureFrames);
 
 function makeCapture(id: string) {
@@ -64,6 +65,24 @@ function makeMomentCapture(id: string) {
     sourceUrl: "https://www.youtube.com/watch?v=abcdefghijk&t=12s",
     imageUrl: null,
     frameStatus: null,
+  };
+}
+
+function makeFrame(id: string, position: number, sessionId: string | null = "session-1") {
+  return {
+    ...makeCapture(id),
+    kind: "image",
+    textContent: null,
+    mimeType: "image/webp",
+    byteSize: 100,
+    width: 100,
+    height: 50,
+    imageUrl: `https://cdn.example/${id}.webp`,
+    originalFilename: `${id}.jpeg`,
+    captureSessionId: sessionId,
+    videoImportId: "import-1",
+    videoCuePosition: position,
+    frameCount: 1,
   };
 }
 
@@ -228,7 +247,7 @@ describe("inbox page capture selection", () => {
     const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" }, { timeout: 1500 });
 
     await user.click(within(document.getElementById("capture-cap-2")!).getByRole("button", { name: "Select hello" }));
-    expect(within(toolbar).getByRole("status")).toHaveAccessibleName("2 selected");
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName(/^2 selected/);
 
     await user.click(within(toolbar).getByRole("button", { name: "Delete 2 selected captures" }));
     const dialog = await screen.findByRole("alertdialog");
@@ -335,5 +354,46 @@ describe("inbox page capture selection", () => {
     expect(speak).toHaveBeenCalledTimes(1);
     expect(toolbar).toBeInTheDocument();
     expect(within(toolbar).getByRole("status")).toHaveAccessibleName("1 selected");
+  });
+
+  test("merges adjacent frames from one Session and the earliest cue wins", async () => {
+    mockedCounts.mockResolvedValue({ total: 2, byStatus: { inbox: 2, in_progress: 0, curated: 0, archived: 0 } } as never);
+    mockedList.mockResolvedValue({ captures: [makeFrame("cap-2", 1), makeFrame("cap-1", 0)], nextCursor: null } as never);
+    mockedMerge.mockResolvedValue({ capture: makeFrame("cap-1", 0), movedEncounterCount: 0 } as never);
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select cap-2.jpeg" }));
+    await user.click(await screen.findByRole("button", { name: "Select cap-1.jpeg" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Merge" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Merge 2 frames?" })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Merge 2 frames" }));
+
+    await waitFor(() => expect(mockedMerge).toHaveBeenCalledWith("cap-1", ["cap-2"]));
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Capture selection" })).not.toBeInTheDocument());
+  });
+
+  test("hides Merge and explains why a cross-Session selection cannot merge", async () => {
+    mockedCounts.mockResolvedValue({ total: 2, byStatus: { inbox: 2, in_progress: 0, curated: 0, archived: 0 } } as never);
+    mockedList.mockResolvedValue({
+      captures: [makeFrame("cap-1", 0, "session-1"), makeFrame("cap-2", 1, "session-2")],
+      nextCursor: null,
+    } as never);
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select cap-1.jpeg" }));
+    await user.click(await screen.findByRole("button", { name: "Select cap-2.jpeg" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+
+    expect(within(toolbar).queryByRole("button", { name: "Merge" })).not.toBeInTheDocument();
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName(/Merge only works within one Session/);
+    expect(screen.getByText("Merge only works within one Session.")).toBeInTheDocument();
+    expect(mockedMerge).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
-import { MagnifyingGlass, Tray, ImageSquare } from "@phosphor-icons/react";
+import { MagnifyingGlass, StackPlus, Tray, ImageSquare } from "@phosphor-icons/react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -13,8 +13,10 @@ import { deleteCaptures, getCaptureCounts, listCaptures, requestCaptureFrames, t
 import { ApiError } from "@/lib/api-client";
 import { CaptureSearchField } from "@/features/captures/capture-search-field";
 import { CaptureSortControl } from "@/features/captures/capture-sort-control";
-import { CaptureSelectionBar } from "@/features/captures/capture-selection-bar";
+import { CaptureSelectionBar, type CaptureSelectionBarAction } from "@/features/captures/capture-selection-bar";
+import { planCaptureSelectionMerge } from "@/features/captures/capture-selection-merge";
 import { CaptureTile } from "@/features/captures/capture-tile";
+import { MergeSelectionDialog } from "@/features/captures/merge-selection-dialog";
 import { TextCaptureDialog } from "@/features/captures/text-capture-dialog";
 import { useCaptureSearch } from "@/features/captures/use-capture-search";
 import { useCaptureSelection } from "@/features/captures/use-capture-selection";
@@ -63,7 +65,9 @@ export function InboxPage() {
   const captureSearch = useCaptureSearch();
   const searchValue = captureSearch.search;
   const { selecting, selected, begin, start, toggle, cancel } = useCaptureSelection();
-  const [confirmDelete, setConfirmDelete] = useState(false); const client = useQueryClient();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const client = useQueryClient();
   useCaptureSelectionChrome(selecting);
   const dismissSelection = useCaptureSelectionDismiss(selecting, cancel);
   const online = useOnlineStatus();
@@ -130,7 +134,11 @@ export function InboxPage() {
     window.scrollTo(0, saved.scrollY);
   }, [captures.isPending, captures.isError, status, sort, restoreKey, items]);
   const deletion = useMutation({ mutationFn: () => deleteCaptures(selected), onSuccess: async data => { cancel(); setConfirmDelete(false); toast.success(data.deletedCount === 1 ? "Capture deleted." : `${data.deletedCount} captures deleted.`); await Promise.all([client.invalidateQueries({ queryKey: ["captures"] }), client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["capture-counts"] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]); }, onError: error => toast.error(error.message) });
-  const selectedMoments = items.filter(item => selected.includes(item.id) && item.kind === "moment");
+  const selectedCaptures = items.filter(item => selected.includes(item.id));
+  const selectedMoments = selectedCaptures.filter(item => item.kind === "moment");
+  const mergeEligibility = planCaptureSelectionMerge(selectedCaptures);
+  const mergePlan = mergeEligibility.plan;
+  const mergeHint = selected.length >= 2 ? mergeEligibility.reason : null;
   const frameRequests = useMutation({
     mutationFn: () => requestCaptureFrames(selectedMoments.map(item => item.id)),
     onSuccess: async data => {
@@ -144,6 +152,31 @@ export function InboxPage() {
     },
     onError: error => toast.error(error.message),
   });
+  // Merge stays first so the action order is identical on Inbox and Session.
+  const mergeAvailable = mergePlan !== null;
+  useEffect(() => {
+    // A refetch can remove a source while the dialog is open. Close it instead
+    // of leaving the page primed to reopen the dialog on a later selection.
+    if (!mergeAvailable) setMergeOpen(false);
+  }, [mergeAvailable]);
+  const selectionActions: CaptureSelectionBarAction[] = [
+    ...(mergePlan ? [{
+      key: "merge",
+      label: "Merge",
+      icon: <StackPlus weight="bold" />,
+      onClick: () => setMergeOpen(true),
+      disabled: deletion.isPending || frameRequests.isPending,
+    }] : []),
+    ...(selectedMoments.length > 0 ? [{
+      key: "frames",
+      label: "Generate stills",
+      icon: <ImageSquare weight="bold" />,
+      onClick: () => frameRequests.mutate(),
+      disabled: frameRequests.isPending || deletion.isPending,
+      pending: frameRequests.isPending,
+      pendingLabel: "Queueing…",
+    }] : []),
+  ];
   const searchBusy = captureSearch.active && (captureSearch.busy || captures.isFetching || counts.isFetching);
   const searchResultCount = captureSearch.active && counts.data ? counts.data.byStatus[status] : undefined;
   const searchSummary = searchResultCount !== undefined ? `${searchResultCount} ${searchResultCount === 1 ? "match" : "matches"} for “${searchValue}”` : undefined;
@@ -170,8 +203,9 @@ export function InboxPage() {
       : <section className="grid min-h-80 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="pink" size="lg" className="mx-auto"><Tray size={30} weight="bold" /></IconSticker><h2 className="mt-5 text-2xl font-black tracking-tight">Nothing waiting here.</h2><p className="mt-2 text-muted-foreground">Add a screenshot or a passage of text and let it wait without pressure.</p></div></section>)}
     {items.length > 0 && <section className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} dimUnselected={selected.length > 0} highlighted={highlightId === capture.id} search={tileSearch} onOpen={() => saveInboxPosition(status, sort, searchValue, capture.id)} onStartSelection={() => start(capture.id)} onToggle={() => toggle(capture.id)} />)}</section>}
     {(captures.hasNextPage || captures.isFetchNextPageError || (captures.isError && items.length > 0)) && <div className="mt-10 flex flex-col items-center gap-3 md:mt-14">{(captures.isFetchNextPageError || (captures.isError && items.length > 0)) && (isListChangedError(captures.error) ? <Alert>The inbox list changed while you were browsing. Refresh to see the latest.</Alert> : <Alert>{!online || isNetworkError(captures.error) ? "You appear to be offline. The inbox needs internet — shared files and text already on this device stay safe on the Share page." : captures.error.message}</Alert>)}{captures.hasNextPage && <Button variant="secondary" className="w-full sm:w-auto" onClick={() => { if (isListChangedError(captures.error)) { void client.resetQueries({ queryKey: ["captures", status, sort, seed ?? "", searchValue] }); return; } void captures.fetchNextPage(); }} disabled={captures.isFetchingNextPage}>{captures.isFetchingNextPage ? "Loading…" : isListChangedError(captures.error) ? "Refresh list" : captures.isFetchNextPageError || captures.isError ? "Try again" : "Load more encounters"}</Button>}</div>}
-    {selecting && <div aria-hidden className="h-20 md:h-24" />}
-    {selecting && <CaptureSelectionBar count={selected.length} pending={deletion.isPending || frameRequests.isPending} onDelete={() => setConfirmDelete(true)} onCancel={cancel} secondaryAction={selectedMoments.length > 0 ? <Button type="button" variant="secondary" size="sm" onClick={() => frameRequests.mutate()} disabled={frameRequests.isPending || deletion.isPending}><ImageSquare weight="bold" /> {frameRequests.isPending ? "Queueing…" : "Generate stills"}</Button> : undefined} />}
+    {selecting && <div aria-hidden className="h-16 md:h-24" />}
+    {selecting && <CaptureSelectionBar count={selected.length} pending={deletion.isPending || frameRequests.isPending} onDelete={() => setConfirmDelete(true)} onCancel={cancel} actions={selectionActions} hint={mergeHint} />}
+    {mergeOpen && mergePlan && <MergeSelectionDialog open onOpenChange={setMergeOpen} plan={mergePlan} onMerged={cancel} />}
     <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{selected.length === 1 ? "Permanently delete this capture?" : `Permanently delete ${selected.length} captures?`}</AlertDialogTitle><AlertDialogDescription>{selected.length === 1 ? "This also removes its media, metadata, and linked encounters. Canonical terms remain available." : "This also removes their media, metadata, and linked encounters. Canonical terms remain available."}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={deletion.isPending} onClick={() => deletion.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </main>;
 }

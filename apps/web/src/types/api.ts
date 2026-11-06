@@ -447,6 +447,10 @@ type CaptureBase = {
   encounters?: Encounter[];
   /** Number of frames folded into this capture. Older cached payloads may omit it. */
   frameCount?: number;
+  /** Present when this capture comes from a video import cue. */
+  videoImportId?: string | null;
+  /** Position of this capture's cue inside its video import. */
+  videoCuePosition?: number | null;
   /** Present on capture detail responses. */
   frames?: CaptureFrame[];
   captureSessionId: string | null;

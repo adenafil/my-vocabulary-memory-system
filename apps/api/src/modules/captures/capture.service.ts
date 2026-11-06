@@ -698,6 +698,9 @@ type PublicCaptureBase = {
    * folded cues, while an unmerged moment returns 0 because it has no frames.
    */
   frameCount: number;
+  /** Video import id and cue position when this capture comes from a video cue. */
+  videoImportId: string | null;
+  videoCuePosition: number | null;
 };
 
 export type PublicCaptureFrame = Pick<
@@ -806,6 +809,8 @@ function toPublicCapture(capture: CaptureWithCuration): PublicCapture {
       : capture.kind === "moment"
         ? capture.frameCount ?? 0
         : 1,
+    videoImportId: capture.videoImportId ?? null,
+    videoCuePosition: capture.videoCuePosition ?? null,
   };
   if (capture.kind === "text") {
     return {

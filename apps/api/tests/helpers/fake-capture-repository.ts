@@ -145,12 +145,18 @@ export class FakeCaptureRepository implements CaptureRepository {
       .filter((capture) => matchesContextSearch(capture, input.query))
       .sort((first, second) => compareCaptures(first, second, sort, seed, Boolean(input.captureSessionId)));
     const start = !input.cursor ? 0 : sorted.findIndex((capture) => isAfterCursor(capture, input.cursor!, sort, Boolean(input.captureSessionId), seed));
-    return sorted.slice(start < 0 ? sorted.length : start, (start < 0 ? sorted.length : start) + input.limit);
+    return sorted.slice(start < 0 ? sorted.length : start, (start < 0 ? sorted.length : start) + input.limit).map((capture) => this.withVideoCue(capture));
   }
 
   async findById(id: string): Promise<CaptureWithCuration | null> {
     const capture = this.captures.get(id);
-    return capture ?? null;
+    return capture ? this.withVideoCue(capture) : null;
+  }
+
+  /** Mirrors the video-cue subqueries in DrizzleCaptureRepository's selection. */
+  private withVideoCue(capture: CaptureWithCuration): CaptureWithCuration {
+    const cue = this.videoCues.get(capture.id);
+    return cue ? { ...capture, videoImportId: cue.videoImportId, videoCuePosition: cue.position } : capture;
   }
 
   async findSubtitleContext(captureId: string, limit = DEFAULT_SUBTITLE_CONTEXT_LIMIT): Promise<SubtitleContext | null> {

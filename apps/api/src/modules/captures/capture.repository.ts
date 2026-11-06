@@ -147,6 +147,10 @@ export type CaptureWithCuration = Omit<CaptureRecord, "contentHash"> & {
   };
   /** Number of frames currently folded into this capture. 0 means no merge. */
   frameCount?: number;
+  /** Video import cue metadata; null when the capture has no video cue row. */
+  videoImportId?: string | null;
+  /** Position of this capture's cue inside its video import, when it has one. */
+  videoCuePosition?: number | null;
 };
 
 export type CaptureFrameRecord = {
@@ -403,6 +407,10 @@ const captureSelection = {
   curatedAt: captures.curatedAt,
   updatedAt: captures.updatedAt,
   frameCount: sql<number>`(select count(*)::int from ${captureMedia} where ${captureMedia.captureId} = ${captures.id})`,
+  // A selection merge only accepts contiguous cues from one import, so the
+  // client needs to know which video each visible frame came from.
+  videoImportId: sql<string | null>`(select ${videoCues.videoImportId} from ${videoCues} where ${videoCues.id} = ${captures.id})`,
+  videoCuePosition: sql<number | null>`(select ${videoCues.position} from ${videoCues} where ${videoCues.id} = ${captures.id})`,
 };
 
 const frameRequestSelection = {

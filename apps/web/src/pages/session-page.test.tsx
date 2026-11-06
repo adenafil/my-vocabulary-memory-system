@@ -2,14 +2,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { deleteCaptures, getCaptureCounts, listSessionCaptures, setCaptureSession } from "@/features/captures/capture-api";
+import { deleteCaptures, getCaptureCounts, listSessionCaptures, mergeCaptureFrames, setCaptureSession } from "@/features/captures/capture-api";
 import { getSession } from "@/features/sessions/session-api";
 import { SessionPage } from "./session-page";
 import type { Capture } from "@/types/api";
 
 vi.mock("@/features/captures/capture-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/captures/capture-api")>();
-  return { ...actual, deleteCaptures: vi.fn(), getCaptureCounts: vi.fn(), listSessionCaptures: vi.fn(), setCaptureSession: vi.fn() };
+  return { ...actual, deleteCaptures: vi.fn(), getCaptureCounts: vi.fn(), listSessionCaptures: vi.fn(), mergeCaptureFrames: vi.fn(), setCaptureSession: vi.fn() };
 });
 
 vi.mock("@/features/sessions/session-api", async (importOriginal) => {
@@ -23,6 +23,7 @@ const mockedCounts = vi.mocked(getCaptureCounts);
 const mockedList = vi.mocked(listSessionCaptures);
 const mockedSession = vi.mocked(getSession);
 const mockedDelete = vi.mocked(deleteCaptures);
+const mockedMerge = vi.mocked(mergeCaptureFrames);
 const mockedSetSession = vi.mocked(setCaptureSession);
 
 function makeCapture(id: string): Capture {
@@ -59,6 +60,10 @@ function makeCapture(id: string): Capture {
     sessionName: null,
     sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
   };
+}
+
+function makeFrame(id: string, position: number): Capture {
+  return { ...makeCapture(id), videoImportId: "import-1", videoCuePosition: position, frameCount: 1 };
 }
 
 function setupMocks() {
@@ -351,5 +356,44 @@ describe("session page capture selection", () => {
 
     await user.click(screen.getByRole("heading", { level: 2, name: "cap-1.jpeg" }));
     await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Capture selection" })).not.toBeInTheDocument());
+  });
+
+  test("merges adjacent selected frames into the earliest cue without opening a capture", async () => {
+    setupMocks();
+    mockedList.mockResolvedValue({ captures: [makeFrame("cap-2", 1), makeFrame("cap-1", 0)], nextCursor: null } as never);
+    mockedMerge.mockResolvedValue({ capture: makeFrame("cap-1", 0), movedEncounterCount: 0 } as never);
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderSession("/sessions/session-1");
+    await screen.findByText(/captures/i);
+
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select cap-2.jpeg" }));
+    await user.click(await screen.findByRole("button", { name: "Select cap-1.jpeg" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Merge" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Merge 2 frames?" })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Merge 2 frames" }));
+
+    await waitFor(() => expect(mockedMerge).toHaveBeenCalledWith("cap-1", ["cap-2"]));
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Capture selection" })).not.toBeInTheDocument());
+  });
+
+  test("hides Merge and explains a cue gap in the selection", async () => {
+    setupMocks();
+    mockedList.mockResolvedValue({ captures: [makeFrame("cap-1", 0), makeFrame("cap-3", 2)], nextCursor: null } as never);
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderSession("/sessions/session-1");
+    await screen.findByText(/captures/i);
+
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select cap-1.jpeg" }));
+    await user.click(await screen.findByRole("button", { name: "Select cap-3.jpeg" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+
+    expect(within(toolbar).queryByRole("button", { name: "Merge" })).not.toBeInTheDocument();
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName(/Merge needs adjacent captures without gaps/);
+    expect(screen.getByText("Merge needs adjacent captures without gaps.")).toBeInTheDocument();
   });
 });

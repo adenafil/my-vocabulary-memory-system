@@ -155,7 +155,7 @@ The API currently exposes health, authentication, and capture endpoints:
 - `POST /api/v1/captures` with one authenticated multipart `image` file
 - `POST /api/v1/captures/text` with a pasted `textContent` and optional source metadata
 - `POST /api/v1/captures/text/batch` with a `batchId` and ordered `chunks` of split text
-- `GET /api/v1/captures` with optional `status`, `limit`, opaque `cursor`, and `query` (word search over context and text-capture passages)
+- `GET /api/v1/captures` with optional `status`, `limit`, opaque `cursor`, and `query` (word search over context and text-capture passages); video Frames and Moments also report `videoImportId` and `videoCuePosition` so the web app can validate a selection merge without extra context calls
 - `GET /api/v1/captures/counts` with optional `captureSessionId` and `query` so tab totals follow the active search
 - `GET /api/v1/captures/:captureId` including its `frames` carousel and `frameCount`; source rows of a merged moment have a null `imageUrl`
 - `GET /api/v1/captures/:captureId/frames/:frameId/image` serves one slide of a merged image capture
@@ -516,7 +516,10 @@ the saved cue subtitle, stores the WebP, and turns the moment into an image.
 The source video is deleted again after the run.
 
 Adjacent Moments from the same import and Session can be folded with **Merge
-moments** in Curation details. The merge keeps their cue text, ranges, Context,
+moments** in Curation details, or by selecting them in the Inbox or a Session and
+choosing **Merge**. The selection action appears only when the chosen cues are
+contiguous, share one import and Session, and have not been merged before; the
+earliest cue stays as the target. The merge keeps their cue text, ranges, Context,
 and linked terms, and never generates a still. Generate one afterward if you
 want it; splitting the merged moment discards that still and restores the
 source Moments. Image Frames use the same merge flow, but a merge cannot mix

@@ -249,9 +249,14 @@ describe("merge frames API", () => {
 
     const list = await app.request("/api/v1/captures?status=in_progress&limit=20", { headers: { cookie } });
     expect(list.status).toBe(200);
-    const listBody = await list.json() as { captures: Array<{ id: string; frameCount: number }> };
+    const listBody = await list.json() as { captures: Array<{ id: string; frameCount: number; videoImportId: string | null; videoCuePosition: number | null }> };
     expect(listBody.captures).toHaveLength(1);
-    expect(listBody.captures[0]).toMatchObject({ id: target, frameCount: 3 });
+    expect(listBody.captures[0]).toMatchObject({ id: target, frameCount: 3, videoImportId: defaultVideoImportId, videoCuePosition: 2 });
+
+    const detail = await app.request(`/api/v1/captures/${target}`, { headers: { cookie } });
+    expect(detail.status).toBe(200);
+    const detailBody = await detail.json() as { capture: { videoImportId: string | null; videoCuePosition: number | null } };
+    expect(detailBody.capture).toMatchObject({ videoImportId: defaultVideoImportId, videoCuePosition: 2 });
   });
 
   test("restores every frame and the target's pre-merge state on split", async () => {

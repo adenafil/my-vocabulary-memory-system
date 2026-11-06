@@ -61,7 +61,10 @@ captures must share one import and Session, and the selected cues must be
 adjacent. A merge cannot mix kinds: it is either all image Frames or all Moments,
 and text Captures never merge. An Inbox target moves to `in_progress`. A target
 accepts one merge until it is split, so the reverse operation stays
-unambiguous. Splitting restores every source Capture with its pre-merge media,
+unambiguous. Curation details merges one capture at a time; selecting two or more
+captures in the Inbox or a Session offers the same merge only when those rules
+hold, with the earliest cue in story order as the target and a short hint
+explaining an invalid selection. Splitting restores every source Capture with its pre-merge media,
 Context, timestamps, translation, note, status, and encounters, and returns the
 target to its pre-merge state; edits made to the merged Context, translation, or
 note after the merge are discarded. If a still was generated for a merged

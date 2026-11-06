@@ -127,6 +127,12 @@ integrationTest("merges and splits video frames atomically, moving encounters ba
       });
     }
 
+    const listed = await repository.list({ limit: 20, query: "Target context." });
+    expect(listed.find((capture) => capture.id === target)).toMatchObject({
+      videoImportId,
+      videoCuePosition: 1,
+    });
+
     const merged = await service.mergeFrames(target, [sourceTwo, sourceOne]);
     expect(merged.movedEncounterCount).toBe(2);
     expect(merged.capture.contextText).toBe("Source one context. Target context. Third caption line.");
