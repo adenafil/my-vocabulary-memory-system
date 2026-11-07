@@ -1,5 +1,7 @@
 import type { Capture } from "@/types/api";
 
+export { copyTextToClipboard } from "@/lib/clipboard";
+
 function cleaned(value: string | null | undefined): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
@@ -308,23 +310,4 @@ export function buildAiAnalysisPrompt(capture: Capture, options: { ocrText?: str
   if (capture.kind === "moment") return buildMomentAiAnalysisPrompt(capture);
   const ocrText = cleaned(options.ocrText);
   return ocrText ? buildImageOcrAiAnalysisPrompt(capture, ocrText) : buildImageAiAnalysisPrompt(capture);
-}
-
-export async function copyTextToClipboard(text: string): Promise<void> {
-  const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
-  if (clipboard?.writeText) {
-    await clipboard.writeText(text);
-    return;
-  }
-  if (typeof document === "undefined") throw new Error("Clipboard is not available.");
-  const textarea = document.createElement("textarea");
-  textarea.value = text;
-  textarea.setAttribute("readonly", "");
-  textarea.style.position = "fixed";
-  textarea.style.opacity = "0";
-  document.body.appendChild(textarea);
-  textarea.select();
-  const succeeded = document.execCommand("copy");
-  document.body.removeChild(textarea);
-  if (!succeeded) throw new Error("Clipboard copy failed.");
 }

@@ -2,8 +2,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
+import { toast } from "sonner";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { TermDetailPage } from "./term-detail-page";
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 vi.mock("@/features/terms/term-api", () => ({
   getTermDetail: vi.fn(async () => ({
@@ -103,10 +106,17 @@ vi.mock("@/features/reviews/review-api", () => ({
 
 afterEach(() => {
   cleanup();
+  delete (navigator as unknown as Record<string, unknown>).clipboard;
   vi.restoreAllMocks();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
+
+function renderPage() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const router = createMemoryRouter([{ path: "/terms/:termId", Component: TermDetailPage }], { initialEntries: ["/terms/term-1"] });
+  render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+}
 
 describe("term detail page", () => {
   test("renders sharp display images without cropping", async () => {
@@ -224,5 +234,62 @@ describe("term detail page", () => {
 
     await screen.findByText("Encounters");
     expect(screen.getByRole("button", { name: "Hear it" })).toBeInTheDocument();
+  });
+
+  test("offers a usage prompt for every encounter", async () => {
+    renderPage();
+    await screen.findByText("Encounters");
+
+    expect(screen.getAllByRole("button", { name: /^Copy usage prompt for/ })).toHaveLength(3);
+  });
+
+  test("copies the usage prompt for the clicked encounter", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderPage();
+    await screen.findByText("Encounters");
+
+    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (hat-trick)" }));
+
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const prompt = writeText.mock.calls[0]?.[0] as string;
+    expect(prompt).toContain("Term: shell out");
+    expect(prompt).toContain("Exact form in my source: hat-trick");
+    expect(prompt).toContain("Definition in this context (my own words, possibly Indonesian): tiga gol");
+    expect(prompt).toContain("Manchester City 5-3 Sunderland: Brobbey hat-trick proves fruitless");
+    expect(prompt).toContain("Other recorded senses to avoid:");
+    expect(prompt).toContain("- membayar");
+    expect(toast.success).toHaveBeenCalledWith("Usage prompt copied. Paste it into your AI chat.", { id: "usage-prompt-encounter-3" });
+    expect(screen.getByRole("button", { name: "Usage prompt copied for shell out (hat-trick)" })).toBeInTheDocument();
+  });
+
+  test("keeps the clicked encounter's sense out of the other-senses list", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderPage();
+    await screen.findByText("Encounters");
+
+    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (shelled out)" }));
+
+    const prompt = writeText.mock.calls[0]?.[0] as string;
+    expect(prompt).toContain('Context sentence: "shelled out for pay-per-view"');
+    const start = prompt.indexOf("Other recorded senses to avoid:");
+    const end = prompt.indexOf("Context sentence:");
+    expect(start).toBeGreaterThan(-1);
+    const block = prompt.slice(start, end);
+    expect(block).toContain("- tiga gol");
+    expect(block).not.toContain("membayar");
+  });
+
+  test("reports a clipboard failure without marking the prompt as copied", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("Clipboard denied"));
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderPage();
+    await screen.findByText("Encounters");
+
+    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (shelled out)" }));
+
+    expect(toast.error).toHaveBeenCalledWith("Could not copy the prompt. Try again.", { id: "usage-prompt-encounter-1" });
+    expect(screen.getByRole("button", { name: "Copy usage prompt for shell out (shelled out)" })).toBeInTheDocument();
   });
 });
