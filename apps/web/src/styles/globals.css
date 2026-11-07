@@ -1094,10 +1094,10 @@ button:disabled { cursor: not-allowed; }
  * not motion; the hover straightening collapses under the global
  * reduced-motion transition override. */
 @media (min-width: 768px) {
-  [data-skin="album"] :is(.session-card, .capture-tile, .activity-total, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):nth-child(4n + 1) { rotate: -0.8deg; }
-  [data-skin="album"] :is(.session-card, .capture-tile, .activity-total, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):nth-child(4n + 2) { rotate: 0.5deg; }
-  [data-skin="album"] :is(.session-card, .capture-tile, .activity-total, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):nth-child(4n + 3) { rotate: -0.45deg; }
-  [data-skin="album"] :is(.session-card, .capture-tile, .activity-total, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):nth-child(4n) { rotate: 0.65deg; }
+  [data-skin="album"] :is(.session-card, .capture-tile, .activity-total, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):nth-child(4n + 1) { rotate: -1.2deg; }
+  [data-skin="album"] :is(.session-card, .capture-tile, .activity-total, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):nth-child(4n + 2) { rotate: 0.8deg; }
+  [data-skin="album"] :is(.session-card, .capture-tile, .activity-total, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):nth-child(4n + 3) { rotate: -0.7deg; }
+  [data-skin="album"] :is(.session-card, .capture-tile, .activity-total, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):nth-child(4n) { rotate: 1deg; }
   [data-skin="album"] :is(.session-card, .capture-tile, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):hover { rotate: 0deg; }
   [data-skin="album"] .album-card { rotate: -0.18deg; }
   [data-skin="album"] .sakura-login-card { rotate: -0.2deg; }
