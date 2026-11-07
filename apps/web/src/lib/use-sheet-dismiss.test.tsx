@@ -145,6 +145,45 @@ describe("sheet swipe dismissal", () => {
     expect(content.style.transform).toBe("");
   });
 
+  test("never nudges the sheet once a scroll has started", () => {
+    vi.useFakeTimers();
+    const onDismiss = vi.fn();
+    render(<Harness onDismiss={onDismiss} />);
+    const content = screen.getByTestId("content");
+    const overlay = screen.getByTestId("overlay");
+
+    fireEvent.touchStart(content, { touches: [touch(40, 40)] });
+    fireEvent.touchMove(content, { touches: [touch(52, 52)] });
+    fireEvent.touchMove(content, { touches: [touch(58, 90)] });
+    const drift = fireEvent.touchMove(content, { touches: [touch(76, 180)] });
+    const moreDrift = fireEvent.touchMove(content, { touches: [touch(84, 260)] });
+    fireEvent.touchEnd(content, { changedTouches: [touch(84, 260)] });
+    act(() => { vi.advanceTimersByTime(300); });
+
+    expect(drift).toBe(true);
+    expect(moreDrift).toBe(true);
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(content.style.transform).toBe("");
+    expect(overlay.style.opacity).toBe("");
+  });
+
+  test("keeps a vertical gesture vertical even if it turns sideways", () => {
+    vi.useFakeTimers();
+    const onDismiss = vi.fn();
+    render(<Harness onDismiss={onDismiss} />);
+    const content = screen.getByTestId("content");
+
+    fireEvent.touchStart(content, { touches: [touch(40, 40)] });
+    fireEvent.touchMove(content, { touches: [touch(58, 90)] });
+    const sideways = fireEvent.touchMove(content, { touches: [touch(160, 100)] });
+    fireEvent.touchEnd(content, { changedTouches: [touch(160, 100)] });
+    act(() => { vi.advanceTimersByTime(300); });
+
+    expect(sideways).toBe(true);
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(content.style.transform).toBe("");
+  });
+
   test("starts the drag after a clearly horizontal move", () => {
     const onDismiss = vi.fn();
     render(<Harness onDismiss={onDismiss} />);

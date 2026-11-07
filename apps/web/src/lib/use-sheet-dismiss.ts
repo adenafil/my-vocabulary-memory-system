@@ -223,8 +223,10 @@ export function useSheetDismiss({ overlayRef, onDismiss }: SheetDismissOptions) 
           return;
         }
       }
-      // Stop only the horizontal drag; vertical drags keep scrolling the body.
-      if (current.axis === "horizontal" && event.cancelable) event.preventDefault();
+      // Once the gesture is a scroll, it stays a scroll: never let a later
+      // sideways drift nudge the sheet or steal the gesture from the browser.
+      if (current.axis !== "horizontal") return;
+      if (event.cancelable) event.preventDefault();
 
       const offset = Math.max(0, dx);
       current.offset = offset;
