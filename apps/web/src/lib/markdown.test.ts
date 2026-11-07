@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { markdownToPlainText, normalizeInlineListMarkers } from "./markdown";
+import { markdownToPlainText, normalizeInlineListMarkers, stripOuterMarkdownFence } from "./markdown";
 
 describe("markdownToPlainText", () => {
   test("strips headings, emphasis, lists, and line breaks for a one-line preview", () => {
@@ -45,6 +45,10 @@ describe("markdownToPlainText", () => {
   test("keeps snake_case words and unmatched markers intact", () => {
     expect(markdownToPlainText("Check snake_case and __dunder__ but keep 2 * 3.")).toBe("Check snake_case and dunder but keep 2 * 3.");
   });
+
+  test("unwraps a markdown transport fence before flattening", () => {
+    expect(markdownToPlainText("```markdown\n**Makna:**\n\n1. Harfiah\n2. Kiasan\n```")).toBe("Makna: Harfiah Kiasan");
+  });
 });
 
 describe("normalizeInlineListMarkers", () => {
@@ -77,6 +81,30 @@ describe("normalizeInlineListMarkers", () => {
     expect(normalizeInlineListMarkers("The score was 2. We won.")).toBe("The score was 2. We won.");
     expect(normalizeInlineListMarkers("```\nMakna:1. Harfiah\n```")).toBe("```\nMakna:1. Harfiah\n```");
     expect(normalizeInlineListMarkers("Use `Makna:1. Harfiah` as a label.")).toBe("Use `Makna:1. Harfiah` as a label.");
+  });
+});
+
+describe("stripOuterMarkdownFence", () => {
+  test("removes one outer markdown fence and keeps the inner source", () => {
+    expect(stripOuterMarkdownFence("```markdown\n## 2. Bedah\n- **Makna:** ...\n```")).toBe("## 2. Bedah\n- **Makna:** ...");
+  });
+
+  test("accepts tilde fences and md or gfm tags", () => {
+    expect(stripOuterMarkdownFence("~~~md\n## 2. Bedah\n~~~")).toBe("## 2. Bedah");
+    expect(stripOuterMarkdownFence("```gfm\n## 2. Bedah\n```")).toBe("## 2. Bedah");
+  });
+
+  test("leaves other code blocks, partial wrappers, and unclosed fences alone", () => {
+    const js = "```js\nconst x = 1;\n```";
+    expect(stripOuterMarkdownFence(js)).toBe(js);
+    const prefixed = "Here is the answer:\n```markdown\n## 2. Bedah\n```";
+    expect(stripOuterMarkdownFence(prefixed)).toBe(prefixed);
+    const unclosed = "```markdown\n## 2. Bedah";
+    expect(stripOuterMarkdownFence(unclosed)).toBe(unclosed);
+  });
+
+  test("trims only the fence and its adjacent blank line", () => {
+    expect(stripOuterMarkdownFence("```markdown\n\n## 2. Bedah\n\n```")).toBe("## 2. Bedah");
   });
 });
 

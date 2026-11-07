@@ -1,1 +1,1 @@
-export { markdownToPlainText, normalizeInlineListMarkers } from "@vocabulary-memory/markdown";
+export { markdownToPlainText, normalizeInlineListMarkers, stripOuterMarkdownFence } from "@vocabulary-memory/markdown";

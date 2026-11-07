@@ -102,7 +102,13 @@ describe("buildAiAnalysisPrompt", () => {
   test("asks for GitHub-flavored Markdown that renders in the app", () => {
     const prompt = buildAiAnalysisPrompt(makeCapture());
     expect(prompt).toContain("Format the whole answer as GitHub-flavored Markdown");
-    expect(prompt).toContain("Start directly with \"## 1. Terjemahan Bahasa Indonesia\"");
+    expect(prompt).toContain("Wrap the entire answer in exactly one fenced code block tagged");
+    expect(prompt).toContain("\"markdown\". The fence is only a transport wrapper");
+    expect(prompt).toContain("Do not add any text before or after the outer fence");
+    expect(prompt).toContain("Inside the fence, write normal Markdown");
+    expect(prompt).toContain("Do not add any other code fence");
+    expect(prompt).toContain("fence, start directly with \"## 1. Terjemahan Bahasa Indonesia\"");
+    expect(prompt).not.toContain("Do not wrap the answer in a code fence");
     expect(prompt).toContain("Use \"##\" for the four main section headings");
     expect(prompt).toContain("\"###\" for each");
     expect(prompt).toContain("**Canonical form:**");
@@ -110,7 +116,6 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).toContain("**Status Kamus:**");
     expect(prompt).toContain("\"**Per-word breakdown:**\"");
     expect(prompt).toContain("Do not use MDX, JSX, HTML, tables, or custom");
-    expect(prompt).toContain("Do not wrap the answer in a code fence");
     expect(prompt).toContain("Start every heading and top-level bullet at the left margin");
   });
 

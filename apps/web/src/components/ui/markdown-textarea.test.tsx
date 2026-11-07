@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -51,6 +51,13 @@ describe("MarkdownText", () => {
     expect(labels).toContain("Canonical form:");
     expect(labels).toContain("Makna Kamus:");
     expect(labels).toContain("Status Kamus:");
+  });
+
+  test("unwraps a single outer markdown fence before rendering", () => {
+    const { container } = render(<MarkdownText value={"```markdown\n## 2. Bedah Kosakata\n\n### set aside\n- **Makna Kamus:** ...\n```"} />);
+    expect(container.querySelector("h2")).toHaveTextContent("2. Bedah Kosakata");
+    expect(container.querySelector("h3")).toHaveTextContent("set aside");
+    expect(container.querySelector("pre")).toBeNull();
   });
 
   test("shows JSX-looking MDX as text instead of executing it", () => {
@@ -123,5 +130,22 @@ describe("MarkdownTextarea", () => {
     } finally {
       window.removeEventListener("keydown", onWindowKeyDown);
     }
+  });
+
+  test("strips a pasted outer markdown fence and updates the value", () => {
+    function Harness() {
+      const [value, setValue] = useState("");
+      return <MarkdownTextarea id="meaning" value={value} previewValue={value} onChange={event => setValue(event.target.value)} />;
+    }
+
+    render(<Harness />);
+    const textarea = screen.getByRole("textbox");
+    fireEvent.paste(textarea, {
+      clipboardData: {
+        getData: () => "```markdown\n## 2. Bedah\n- **Makna:** ...\n```",
+      },
+    });
+
+    expect(textarea).toHaveValue("## 2. Bedah\n- **Makna:** ...");
   });
 });

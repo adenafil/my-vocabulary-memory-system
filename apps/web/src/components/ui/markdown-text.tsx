@@ -2,7 +2,7 @@ import { memo, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
-import { normalizeInlineListMarkers } from "@/lib/markdown";
+import { normalizeInlineListMarkers, stripOuterMarkdownFence } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
 
 const REMARK_PLUGINS = [remarkGfm, remarkBreaks];
@@ -37,7 +37,7 @@ const MARKDOWN_COMPONENTS: Components = {
 };
 
 export const MarkdownText = memo(function MarkdownText({ value, className, fallback }: { value: string | null | undefined; className?: string; fallback?: ReactNode }) {
-  const text = normalizeInlineListMarkers(value?.trim() ?? "");
+  const text = normalizeInlineListMarkers(stripOuterMarkdownFence(value?.trim() ?? ""));
   if (!text) return fallback == null ? null : <div className={cn("break-words", className)}>{fallback}</div>;
   return <div className={cn("break-words", className)}><Markdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>{text}</Markdown></div>;
 });
