@@ -109,6 +109,72 @@ describe("sheet swipe dismissal", () => {
     expect(content.style.transform).toBe("");
   });
 
+  test("keeps scrolling when the first move is diagonal", () => {
+    vi.useFakeTimers();
+    const onDismiss = vi.fn();
+    render(<Harness onDismiss={onDismiss} />);
+    const content = screen.getByTestId("content");
+
+    fireEvent.touchStart(content, { touches: [touch(40, 40)] });
+    const first = fireEvent.touchMove(content, { touches: [touch(54, 50)] });
+    const second = fireEvent.touchMove(content, { touches: [touch(54, 200)] });
+    fireEvent.touchEnd(content, { changedTouches: [touch(54, 200)] });
+    act(() => { vi.advanceTimersByTime(300); });
+
+    expect(first).toBe(true);
+    expect(second).toBe(true);
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(content.style.transform).toBe("");
+  });
+
+  test("ignores a short sideways twitch before a scroll", () => {
+    vi.useFakeTimers();
+    const onDismiss = vi.fn();
+    render(<Harness onDismiss={onDismiss} />);
+    const content = screen.getByTestId("content");
+
+    fireEvent.touchStart(content, { touches: [touch(40, 40)] });
+    const twitch = fireEvent.touchMove(content, { touches: [touch(50, 41)] });
+    const scroll = fireEvent.touchMove(content, { touches: [touch(50, 180)] });
+    fireEvent.touchEnd(content, { changedTouches: [touch(50, 180)] });
+    act(() => { vi.advanceTimersByTime(300); });
+
+    expect(twitch).toBe(true);
+    expect(scroll).toBe(true);
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(content.style.transform).toBe("");
+  });
+
+  test("starts the drag after a clearly horizontal move", () => {
+    const onDismiss = vi.fn();
+    render(<Harness onDismiss={onDismiss} />);
+    const content = screen.getByTestId("content");
+
+    fireEvent.touchStart(content, { touches: [touch(40, 40)] });
+    const allowed = fireEvent.touchMove(content, { touches: [touch(80, 46)] });
+
+    expect(allowed).toBe(false);
+    expect(content.style.transform).toContain("translate3d(40px");
+  });
+
+  test("springs back when a drag returns to the starting point", () => {
+    vi.useFakeTimers();
+    const onDismiss = vi.fn();
+    render(<Harness onDismiss={onDismiss} />);
+    const content = screen.getByTestId("content");
+    const overlay = screen.getByTestId("overlay");
+
+    fireEvent.touchStart(content, { touches: [touch(40, 40)] });
+    fireEvent.touchMove(content, { touches: [touch(120, 40)] });
+    fireEvent.touchMove(content, { touches: [touch(44, 40)] });
+    fireEvent.touchEnd(content, { changedTouches: [touch(44, 40)] });
+    act(() => { vi.advanceTimersByTime(300); });
+
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(content.style.transform).toBe("");
+    expect(overlay.style.opacity).toBe("");
+  });
+
   test("prevents the browser scroll only once the drag turns horizontal", () => {
     const onDismiss = vi.fn();
     render(<Harness onDismiss={onDismiss} />);

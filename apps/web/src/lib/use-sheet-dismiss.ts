@@ -11,6 +11,7 @@ type Gesture = {
   startY: number;
   axis: "pending" | "horizontal" | "vertical";
   offset: number;
+  dragged: boolean;
   samples: Array<{ x: number; at: number }>;
 };
 
@@ -23,8 +24,10 @@ const DISMISS_FRACTION = 0.3;
 const DISMISS_MIN_DISTANCE = 56;
 const FLICK_MIN_DISTANCE = 24;
 const DISMISS_VELOCITY = 0.55;
-const AXIS_LOCK_DISTANCE = 8;
-const AXIS_LOCK_RATIO = 1.3;
+// A scroll often starts with a small sideways drift as the thumb rolls. Wait
+// for a clearly horizontal move before taking the gesture over from the browser.
+const AXIS_LOCK_DISTANCE = 16;
+const AXIS_LOCK_RATIO = 2;
 const MOVE_TOLERANCE = 8;
 const CLICK_SUPPRESSION_MS = 350;
 const SPRING_BACK_MS = 200;
@@ -38,9 +41,10 @@ const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
 /**
  * A swipe-right dismissal for the mobile full-screen sheet. The gesture only
  * arms below `sm` and never takes over a vertical scroll, a text field, or a
- * nested horizontal scroller. The sheet follows the finger, then either slides
- * out and closes or springs back. Listeners are native and non-passive so the
- * browser does not claim a horizontal drag as a scroll.
+ * nested horizontal scroller. A diagonal drag stays a scroll unless it is
+ * clearly horizontal. The sheet follows the finger, then either slides out and
+ * closes or springs back. Listeners are native and non-passive so the browser
+ * does not claim a horizontal drag as a scroll.
  */
 export function useSheetDismiss({ overlayRef, onDismiss }: SheetDismissOptions) {
   const contentRef = useRef<HTMLElement | null>(null);
@@ -190,6 +194,7 @@ export function useSheetDismiss({ overlayRef, onDismiss }: SheetDismissOptions) 
         startY: touch.clientY,
         axis: "pending",
         offset: 0,
+        dragged: false,
         samples: [{ x: touch.clientX, at: performance.now() }],
       };
     };
@@ -198,9 +203,9 @@ export function useSheetDismiss({ overlayRef, onDismiss }: SheetDismissOptions) 
       const current = gesture.current;
       if (!current || dismissing.current) return;
       if (event.touches.length !== 1) {
-        const wasHorizontal = current.axis === "horizontal";
+        const wasDragged = current.dragged;
         gesture.current = null;
-        if (wasHorizontal && current.offset > MOVE_TOLERANCE) springBack();
+        if (wasDragged) springBack();
         return;
       }
       const touch = findTouch(event.touches, current.touchId);
@@ -223,6 +228,7 @@ export function useSheetDismiss({ overlayRef, onDismiss }: SheetDismissOptions) 
 
       const offset = Math.max(0, dx);
       current.offset = offset;
+      if (offset > MOVE_TOLERANCE) current.dragged = true;
       const now = performance.now();
       current.samples.push({ x: touch.clientX, at: now });
       while (current.samples.length > 1 && now - current.samples[0]!.at > VELOCITY_WINDOW_MS) current.samples.shift();
@@ -253,9 +259,11 @@ export function useSheetDismiss({ overlayRef, onDismiss }: SheetDismissOptions) 
       const velocity = releaseVelocity(current.samples, touch.clientX, now);
       const width = readWidth(contentRef.current);
       const shouldDismiss = shouldDismissSheet(offset, width, velocity);
-      const moved = offset > MOVE_TOLERANCE;
+      // The finger may have returned near the start after moving the sheet. Use
+      // the peak drag so the sheet still springs back instead of staying offset.
+      const dragged = current.dragged;
       gesture.current = null;
-      if (!moved) return;
+      if (!dragged) return;
 
       if (shouldDismiss) dismissSheet(width);
       else springBack();
@@ -271,7 +279,7 @@ export function useSheetDismiss({ overlayRef, onDismiss }: SheetDismissOptions) 
     const onTouchCancel = () => {
       const current = gesture.current;
       gesture.current = null;
-      if (current?.axis === "horizontal" && current.offset > MOVE_TOLERANCE) springBack();
+      if (current?.dragged) springBack();
     };
 
     // A drag must not also press the control where the finger landed.
