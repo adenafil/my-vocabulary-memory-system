@@ -18,6 +18,7 @@ import { planCaptureSelectionMerge } from "@/features/captures/capture-selection
 import { CaptureTile } from "@/features/captures/capture-tile";
 import { MergeSelectionDialog } from "@/features/captures/merge-selection-dialog";
 import { TextCaptureDialog } from "@/features/captures/text-capture-dialog";
+import { useCaptureListAnchor } from "@/features/captures/use-capture-list-anchor";
 import { useCaptureSearch } from "@/features/captures/use-capture-search";
 import { useCaptureSelection } from "@/features/captures/use-capture-selection";
 import { useCaptureSelectionDismiss } from "@/features/captures/use-capture-selection-dismiss";
@@ -64,6 +65,7 @@ export function InboxPage() {
   const [params, setParams] = useSearchParams();
   const captureSearch = useCaptureSearch();
   const searchValue = captureSearch.search;
+  const { ref: captureListRef, returnToAnchor: returnToCaptureList } = useCaptureListAnchor<HTMLDivElement>();
   const { selecting, selected, begin, start, toggle, cancel } = useCaptureSelection();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
@@ -133,7 +135,7 @@ export function InboxPage() {
     }
     window.scrollTo(0, saved.scrollY);
   }, [captures.isPending, captures.isError, status, sort, restoreKey, items]);
-  const deletion = useMutation({ mutationFn: () => deleteCaptures(selected), onSuccess: async data => { cancel(); setConfirmDelete(false); toast.success(data.deletedCount === 1 ? "Capture deleted." : `${data.deletedCount} captures deleted.`); await Promise.all([client.invalidateQueries({ queryKey: ["captures"] }), client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["capture-counts"] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]); }, onError: error => toast.error(error.message) });
+  const deletion = useMutation({ mutationFn: () => deleteCaptures(selected), onSuccess: async data => { cancel(); setConfirmDelete(false); toast.success(data.deletedCount === 1 ? "Capture deleted." : `${data.deletedCount} captures deleted.`); await Promise.all([client.invalidateQueries({ queryKey: ["captures"] }), client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["capture-counts"] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]); returnToCaptureList(); }, onError: error => toast.error(error.message) });
   const selectedCaptures = items.filter(item => selected.includes(item.id));
   const selectedMoments = selectedCaptures.filter(item => item.kind === "moment");
   const mergeEligibility = planCaptureSelectionMerge(selectedCaptures);
@@ -189,7 +191,7 @@ export function InboxPage() {
     </section>
     <SubtitleImportProgress />
     <VideoImportProgress />
-    <div className="flex flex-col gap-4 py-5 md:py-7">
+    <div ref={captureListRef} role="group" aria-label="Capture filters" tabIndex={-1} className="flex flex-col gap-4 py-5 outline-none md:py-7">
       <CaptureSearchField id="inbox-search" className="w-full max-w-md" query={captureSearch.query} onQueryChange={captureSearch.setQuery} onClear={captureSearch.clear} busy={searchBusy} {...(searchSummary ? { summary: searchSummary } : {})} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs value={status} onValueChange={setStatus} className="w-full sm:w-auto"><TabsList className="flex w-full sm:inline-flex sm:w-auto">{statuses.map(item => <TabsTrigger key={item.value} value={item.value} className={`flex-1 sm:flex-none ${item.value === "inbox" ? "data-[state=active]:bg-sticker-pink" : item.value === "in_progress" ? "data-[state=active]:bg-sticker-yellow" : item.value === "curated" ? "data-[state=active]:bg-sticker-lime" : "data-[state=active]:bg-sticker-purple"}`}>{item.label}{counts.data ? ` · ${counts.data.byStatus[item.value]}` : ""}</TabsTrigger>)}</TabsList></Tabs>

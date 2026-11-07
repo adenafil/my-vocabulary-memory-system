@@ -142,6 +142,7 @@ export function CapturePage() {
     return [navItems[navIndex - 1], navItems[navIndex + 1]].filter((item): item is Capture => Boolean(item));
   }, [navEnabled, navIndex, navItems]);
   const [pendingStep, setPendingStep] = useState<1 | -1 | null>(null);
+  const [deleteNavigation, setDeleteNavigation] = useState<{ to: string; deletedId: string } | null>(null);
   const fromMoments = from === "moments" || from === "explore";
   const contextSearch = fromMoments ? `?from=moments&sort=${params.get("sort") ?? "random"}${params.get("seed") ? `&seed=${encodeURIComponent(params.get("seed")!)}` : ""}&captureId=${params.get("captureId") ?? captureId}` : navFromSession ? `?from=session&sessionId=${navSessionId}${navSessionStatus !== "all" ? `&status=${navSessionStatus}` : ""}${navSortSuffix}${navQuerySuffix}` : `?from=inbox&status=${navStatus}${navSortSuffix}${navQuerySuffix}`;
   const momentsParams = new URLSearchParams({ sort: params.get("sort") ?? "random", ...(params.get("seed") ? { seed: params.get("seed")! } : {}) });
@@ -276,7 +277,7 @@ export function CapturePage() {
     void navList.fetchNextPage();
   }, [captureQuery.isPending, captureQuery.isPlaceholderData, navEnabled, navIndex, navItems.length, navList]);
   useEffect(() => { const onBeforeUnload = (event: BeforeUnloadEvent) => { if (form.formState.isDirty) event.preventDefault(); }; window.addEventListener("beforeunload", onBeforeUnload); return () => window.removeEventListener("beforeunload", onBeforeUnload); }, [form.formState.isDirty]);
-  const blocker = useBlocker(form.formState.isDirty);
+  const blocker = useBlocker(form.formState.isDirty && deleteNavigation === null);
 
   const mutation = useMutation({
     mutationFn: ({ values, status, captureId: targetId }: { values: CaptureDetailsValues; status?: CaptureStatus; captureId: string }) => updateCapture(targetId, {
@@ -349,7 +350,76 @@ export function CapturePage() {
       toast.error(error.message);
     },
   });
-  const deleteMutation = useMutation({ mutationFn: () => deleteCapture(captureId), onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["captures"] }); await queryClient.invalidateQueries({ queryKey: ["capture-counts"] }); await queryClient.invalidateQueries({ queryKey: ["sessions"] }); await queryClient.invalidateQueries({ queryKey: ["stats-activity"] }); toast.success("Capture and linked encounters deleted."); await navigate(capture?.captureSessionId ? `/sessions/${capture.captureSessionId}` : "/inbox", { replace: true }); } });
+  const deleteTargetRef = useRef<{
+    id: string;
+    nextId: string | undefined;
+    fallback: string;
+    inQueue: boolean;
+  } | null>(null);
+  const deleteFallback = fromMoments || navEnabled ? backTo : capture?.captureSessionId ? `/sessions/${capture.captureSessionId}` : "/inbox";
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => deleteCapture(id),
+    onSuccess: async (_data, deletedId) => {
+      const target = deleteTargetRef.current?.id === deletedId ? deleteTargetRef.current : null;
+      deleteTargetRef.current = null;
+      const refreshAfterDelete = () => {
+        void queryClient.invalidateQueries({ queryKey: ["captures"] });
+        void queryClient.invalidateQueries({ queryKey: ["capture-counts"] });
+        void queryClient.invalidateQueries({ queryKey: ["sessions"] });
+        void queryClient.invalidateQueries({ queryKey: ["stats-activity"] });
+      };
+      if (activeCaptureId.current !== deletedId) {
+        toast.success("Capture and linked encounters deleted.");
+        refreshAfterDelete();
+        return;
+      }
+      let nextId = target?.nextId;
+      const inQueue = target?.inQueue ?? false;
+      let nextPageFailed = false;
+      if (!nextId && inQueue && navList.hasNextPage) {
+        try {
+          const result = await navList.fetchNextPage();
+          nextId = result.data?.pages.at(-1)?.captures.find(item => item.id !== deletedId)?.id;
+        } catch {
+          nextId = undefined;
+          nextPageFailed = true;
+        }
+      }
+      if (activeCaptureId.current !== deletedId) {
+        toast.success("Capture and linked encounters deleted.");
+        refreshAfterDelete();
+        return;
+      }
+      refreshAfterDelete();
+      if (nextId) {
+        toast.success("Capture deleted. Next capture.");
+        setDeleteNavigation({ to: `/captures/${nextId}${contextSearch}`, deletedId });
+        return;
+      }
+      toast.success(inQueue && !nextPageFailed ? "Capture deleted. That was the last one in this queue." : "Capture and linked encounters deleted.");
+      setDeleteNavigation({ to: target?.fallback ?? deleteFallback, deletedId });
+    },
+  });
+  const handleDelete = () => {
+    const inQueue = navEnabled && navIndex >= 0;
+    deleteTargetRef.current = {
+      id: captureId,
+      nextId: inQueue ? navItems[navIndex + 1]?.id : undefined,
+      fallback: deleteFallback,
+      inQueue,
+    };
+    deleteMutation.mutate(captureId);
+  };
+  useEffect(() => {
+    if (!deleteNavigation) return;
+    const { to, deletedId } = deleteNavigation;
+    form.reset();
+    void navigate(to, { replace: true });
+    setDeleteNavigation(null);
+    setPinnedNav(current => current.items.some(item => item.id === deletedId) ? { ...current, items: current.items.filter(item => item.id !== deletedId) } : current);
+    queryClient.setQueriesData<CaptureListData>({ queryKey: ["captures"] }, data => withoutCaptureIds(data, new Set([deletedId])));
+    queryClient.removeQueries({ queryKey: ["capture", deletedId] });
+  }, [deleteNavigation, form, navigate, queryClient]);
   const sessionMutation = useMutation({ mutationFn: (captureSessionId: string | null) => setCaptureSession([captureId], captureSessionId, captureSessionId ? "adopt_destination" : "preserve_current"), onSuccess: async () => { const wasInbox = capture?.status === "inbox"; await Promise.all([queryClient.invalidateQueries({ queryKey: ["capture", captureId] }), queryClient.invalidateQueries({ queryKey: ["captures"] }), queryClient.invalidateQueries({ queryKey: ["capture-counts"] }), queryClient.invalidateQueries({ queryKey: ["sessions"] })]); toast.success(wasInbox ? "Session membership updated. Moved to in progress." : "Session membership updated."); } });
   const copyAiPrompt = async () => {
     if (!capture) return;
@@ -584,7 +654,7 @@ export function CapturePage() {
         <div className="mt-6"><CaptureDetailsSummary capture={capture} /></div>
       </section>
       <section className="border-t-2 border-ink pt-9"><div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-end"><div><Sticker tone="purple"><NotePencil weight="bold" /> Terms in this moment</Sticker><h2 className="mt-4 text-3xl font-black tracking-[-0.035em]">Language worth keeping.</h2><p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">Link this moment to a canonical term while preserving the exact form and meaning you encountered.</p></div><TermDialog captureId={captureId} /></div><div className="mt-7">{encountersLoading ? <div role="status" aria-label="Loading linked terms" className="grid gap-3 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8"><Skeleton className="mx-auto h-4 w-52" /><Skeleton className="mx-auto h-3 w-36" /></div> : <EncounterList captureId={captureId} encounters={capture.encounters ?? []} />}</div></section>
-      <section className="mt-10 border-t-2 border-destructive pt-6"><AlertDialog><AlertDialogTrigger asChild><Button variant="destructive"><Trash /> Delete capture</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete this capture permanently?</AlertDialogTitle><AlertDialogDescription>This removes the {capture.kind === "text" ? "text" : capture.kind === "moment" ? "timestamped moment" : "image"}, notes, source overrides, and {capture.encounters?.length ?? 0} linked encounters. Canonical terms remain available.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={deleteMutation.isPending} onClick={() => deleteMutation.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></section>
+      <section className="mt-10 border-t-2 border-destructive pt-6"><AlertDialog><AlertDialogTrigger asChild><Button variant="destructive"><Trash /> Delete capture</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete this capture permanently?</AlertDialogTitle><AlertDialogDescription>This removes the {capture.kind === "text" ? "text" : capture.kind === "moment" ? "timestamped moment" : "image"}, notes, source overrides, and {capture.encounters?.length ?? 0} linked encounters. Canonical terms remain available.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel><AlertDialogAction disabled={deleteMutation.isPending} onClick={handleDelete}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></section>
       {showSaveBar && <div className="fixed left-3 right-3 bottom-[calc(92px_+_env(safe-area-inset-bottom))] z-20 flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-card px-3 py-2 shadow-hard-lg md:bottom-[calc(16px_+_env(safe-area-inset-bottom))] lg:bottom-5 lg:left-[calc(50.75%+2.25rem)] lg:right-9 xl:left-[calc(50.75%+3.5rem)] xl:right-14"><span role="status" className="min-w-0 truncate font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{detailsSavePending ? "Saving…" : detailsSaveError !== null ? "Save failed — try again" : "Draft has unsaved changes"}</span><Button size="sm" className="shrink-0" disabled={mutation.isPending} onClick={handleSave}><FloppyDisk /> Save details</Button></div>}
     </section>
     <AlertDialog open={blocker.state === "blocked"}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Leave with unsaved changes?</AlertDialogTitle><AlertDialogDescription>Your edits to this capture have not been saved. Leaving now will discard them.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel onClick={() => blocker.reset?.()}>Keep editing</AlertDialogCancel><AlertDialogAction onClick={() => blocker.proceed?.()}>Discard and leave</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>

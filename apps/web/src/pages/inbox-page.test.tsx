@@ -94,6 +94,8 @@ function setupMocks() {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
+  delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -234,6 +236,48 @@ describe("inbox page capture selection", () => {
     await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
     await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith(["cap-1"]));
     await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Capture selection" })).not.toBeInTheDocument());
+  });
+
+  test("returns to the capture filters after deleting a scrolled-away selection", async () => {
+    setupMocks();
+    mockedDelete.mockResolvedValue({ deletedCount: 1 } as never);
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scrollIntoView });
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    const anchor = await screen.findByRole("group", { name: "Capture filters" });
+    vi.spyOn(anchor, "getBoundingClientRect").mockReturnValue({ top: -900 } as DOMRect);
+
+    const link = await screen.findByRole("link", { name: /hello/i });
+    fireEvent.pointerDown(link, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" }, { timeout: 1500 });
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 1 selected capture" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: "start", behavior: "instant" }));
+    expect(anchor).toHaveFocus();
+  });
+
+  test("keeps focus on the capture filters without scrolling when they are already visible", async () => {
+    setupMocks();
+    mockedDelete.mockResolvedValue({ deletedCount: 1 } as never);
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scrollIntoView });
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    const anchor = await screen.findByRole("group", { name: "Capture filters" });
+    const link = await screen.findByRole("link", { name: /hello/i });
+    fireEvent.pointerDown(link, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" }, { timeout: 1500 });
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 1 selected capture" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => expect(anchor).toHaveFocus());
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
   test("counts multiple selected captures in the bar and the dialog", async () => {

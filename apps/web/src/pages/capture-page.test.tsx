@@ -6,7 +6,7 @@ import { createMemoryRouter, RouterProvider, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ChromeVisibilityProvider } from "@/components/shell/chrome-visibility";
-import { extractCaptureText, getCapture, getSubtitleContext, listCaptures, listSessionCaptures, mergeCaptureFrames, setCaptureSession, updateCapture } from "@/features/captures/capture-api";
+import { deleteCapture, extractCaptureText, getCapture, getSubtitleContext, listCaptures, listSessionCaptures, mergeCaptureFrames, setCaptureSession, updateCapture } from "@/features/captures/capture-api";
 import { CAPTURE_MEDIA_VIEW_STORAGE_KEY } from "@/features/captures/capture-media-view";
 import { getSession, listSessions } from "@/features/sessions/session-api";
 import { CapturePage } from "./capture-page";
@@ -19,7 +19,7 @@ vi.mock("react-router", async (importOriginal) => {
 
 vi.mock("@/features/captures/capture-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/captures/capture-api")>();
-  return { ...actual, getCapture: vi.fn(), getSubtitleContext: vi.fn(), listCaptures: vi.fn(), listSessionCaptures: vi.fn(), mergeCaptureFrames: vi.fn(), updateCapture: vi.fn(), extractCaptureText: vi.fn(), setCaptureSession: vi.fn() };
+  return { ...actual, deleteCapture: vi.fn(), getCapture: vi.fn(), getSubtitleContext: vi.fn(), listCaptures: vi.fn(), listSessionCaptures: vi.fn(), mergeCaptureFrames: vi.fn(), updateCapture: vi.fn(), extractCaptureText: vi.fn(), setCaptureSession: vi.fn() };
 });
 
 vi.mock("@/features/sessions/session-api", async (importOriginal) => {
@@ -30,6 +30,7 @@ vi.mock("@/features/sessions/session-api", async (importOriginal) => {
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
 const mockedNavigateHook = vi.mocked(useNavigate);
+const mockedDelete = vi.mocked(deleteCapture);
 const mockedGet = vi.mocked(getCapture);
 const mockedSubtitleContext = vi.mocked(getSubtitleContext);
 const mockedMerge = vi.mocked(mergeCaptureFrames);
@@ -103,6 +104,7 @@ const inbox1 = makeCapture("cap-inbox-1", "inbox");
 const inbox2 = makeCapture("cap-inbox-2", "inbox");
 const inbox3 = makeCapture("cap-inbox-3", "inbox");
 const inbox4 = makeCapture("cap-inbox-4", "inbox");
+const inbox5 = makeCapture("cap-inbox-5", "inbox");
 const curated1 = makeCapture("cap-curated-1", "curated");
 const curated2 = makeCapture("cap-curated-2", "curated");
 
@@ -114,6 +116,7 @@ beforeEach(() => {
 function setupMocks() {
   const mockNavigate = vi.fn();
   mockedNavigateHook.mockReturnValue(mockNavigate as never);
+  mockedDelete.mockResolvedValue(undefined);
   mockedInboxList.mockResolvedValue({ captures: [], nextCursor: null } as never);
   mockedExtract.mockResolvedValue({ text: "Isn't that swell?", psm: 7, confidence: 96, weakWords: 0 });
   mockedSubtitleContext.mockResolvedValue({ source: "video", current: { id: "cue-current", position: 0, startMs: 0, endMs: 1_000, text: "", kind: "image" }, previous: [], next: [] } as never);
@@ -758,6 +761,152 @@ describe("capture page session navigation", () => {
     await waitFor(() => expect(context).toHaveValue("Isn't that swell?"));
     await waitFor(() => {
       expect(mockedUpdate).toHaveBeenCalledWith("cap-inbox-2", { contextText: "Isn't that swell?" });
+    });
+  });
+});
+
+describe("capture page delete navigation", () => {
+  test("advances to the next capture in the same inbox queue", async () => {
+    const mockNavigate = setupMocks();
+    mockedInboxList.mockResolvedValue({ captures: [inbox1, inbox2, inbox3, inbox4], nextCursor: null } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox&sort=oldest&q=chatty");
+
+    await screen.findByLabelText("Next capture");
+    await user.click(screen.getByRole("button", { name: "Delete capture" }));
+    await user.click(await screen.findByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => {
+      expect(mockedDelete).toHaveBeenCalledWith("cap-inbox-2");
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=inbox&status=inbox&sort=oldest&q=chatty", { replace: true });
+    });
+    expect(toast.success).toHaveBeenCalledWith("Capture deleted. Next capture.");
+  });
+
+  test("advances inside the originating session queue", async () => {
+    const mockNavigate = setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
+
+    await screen.findByLabelText("Next capture");
+    await user.click(screen.getByRole("button", { name: "Delete capture" }));
+    await user.click(await screen.findByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox", { replace: true });
+    });
+  });
+
+  test("fetches the next page when the deleted capture is the last loaded item", async () => {
+    const mockNavigate = setupMocks();
+    mockedInboxList.mockImplementation(async (input: { cursor?: string }) => input.cursor === "cursor-2"
+      ? { captures: [inbox5], nextCursor: null } as never
+      : { captures: [inbox1, inbox2, inbox3, inbox4], nextCursor: "cursor-2" } as never);
+    mockedGet.mockImplementation(async (id: string) => {
+      if (id === inbox4.id) return new Promise(() => undefined) as never;
+      const found = [inbox1, inbox2, inbox3, inbox5].find(item => item.id === id) ?? inbox2;
+      return { capture: found } as never;
+    });
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-4?from=inbox&status=inbox");
+
+    await screen.findByRole("button", { name: "Delete capture" });
+    await user.click(screen.getByRole("button", { name: "Delete capture" }));
+    await user.click(await screen.findByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => {
+      expect(mockedInboxList).toHaveBeenCalledWith(expect.objectContaining({ cursor: "cursor-2" }));
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-5?from=inbox&status=inbox", { replace: true });
+    });
+  });
+
+  test("returns to the origin list when the deleted capture is last", async () => {
+    const mockNavigate = setupMocks();
+    mockedInboxList.mockResolvedValue({ captures: [inbox1, inbox2], nextCursor: null } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox&sort=oldest&q=chatty");
+
+    await screen.findByLabelText("Next capture");
+    await user.click(screen.getByRole("button", { name: "Delete capture" }));
+    await user.click(await screen.findByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/inbox?sort=oldest&q=chatty", { replace: true });
+    });
+    expect(toast.success).toHaveBeenCalledWith("Capture deleted. That was the last one in this queue.");
+  });
+
+  test("returns to moments when the capture was opened from moments", async () => {
+    const mockNavigate = setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=moments&sort=random&seed=stable-feed&captureId=cap-inbox-2");
+
+    await screen.findByText("What happened here?");
+    await user.click(screen.getByRole("button", { name: "Delete capture" }));
+    await user.click(await screen.findByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/moments?sort=random&seed=stable-feed#moment-cap-inbox-2", { replace: true });
+    });
+  });
+
+  test("falls back to the capture session for a direct link", async () => {
+    const mockNavigate = setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByText("What happened here?");
+    await user.click(screen.getByRole("button", { name: "Delete capture" }));
+    await user.click(await screen.findByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/sessions/session-1", { replace: true });
+    });
+  });
+
+  test("skips the unsaved-changes blocker after a delete", async () => {
+    const mockNavigate = setupMocks();
+    mockedInboxList.mockResolvedValue({ captures: [inbox1, inbox2, inbox3], nextCursor: null } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+
+    await screen.findByLabelText("Next capture");
+    await openCaptureDetails(user);
+    fireEvent.change(screen.getByPlaceholderText("The sentence or surrounding dialogue"), { target: { value: "A new context" } });
+    await closeCaptureDetails(user);
+
+    await user.click(screen.getByRole("button", { name: "Delete capture" }));
+    await user.click(await screen.findByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=inbox&status=inbox", { replace: true });
+    });
+    expect(screen.queryByText("Leave with unsaved changes?")).not.toBeInTheDocument();
+  });
+
+  test("removes the deleted capture from the queue so Previous skips it", async () => {
+    vi.stubGlobal("AbortController", transferableAbortController().constructor);
+    const mockNavigate = setupMocks();
+    let deleted = false;
+    mockedDelete.mockImplementation(async () => { deleted = true; });
+    mockedInboxList.mockImplementation(async () => ({ captures: [inbox1, ...(deleted ? [] : [inbox2]), inbox3], nextCursor: null }) as never);
+    const { router } = renderCaptureWithClient("/captures/cap-inbox-2?from=inbox&status=inbox");
+    const user = userEvent.setup();
+
+    await screen.findByLabelText("Next capture");
+    expect(screen.getByText("2 / 3")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete capture" }));
+    await user.click(await screen.findByRole("button", { name: "Delete permanently" }));
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=inbox&status=inbox", { replace: true });
+    });
+
+    await router.navigate("/captures/cap-inbox-3?from=inbox&status=inbox");
+    expect(await screen.findByText("2 / 2")).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText("Previous capture"));
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-1?from=inbox&status=inbox");
     });
   });
 });

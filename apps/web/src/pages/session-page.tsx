@@ -17,6 +17,7 @@ import { planCaptureSelectionMerge } from "@/features/captures/capture-selection
 import { CaptureTile } from "@/features/captures/capture-tile";
 import { MergeSelectionDialog } from "@/features/captures/merge-selection-dialog";
 import { TextCaptureDialog } from "@/features/captures/text-capture-dialog";
+import { useCaptureListAnchor } from "@/features/captures/use-capture-list-anchor";
 import { useCaptureSearch } from "@/features/captures/use-capture-search";
 import { useCaptureSelection } from "@/features/captures/use-capture-selection";
 import { useCaptureSelectionDismiss } from "@/features/captures/use-capture-selection-dismiss";
@@ -75,6 +76,7 @@ export function SessionPage() {
   const seed = sort === "random" ? rawSeed || undefined : undefined;
   const captureSearch = useCaptureSearch();
   const searchValue = captureSearch.search;
+  const { ref: captureListRef, returnToAnchor: returnToCaptureList } = useCaptureListAnchor<HTMLHeadingElement>();
   const { selecting, selected, begin, start, toggle, cancel } = useCaptureSelection();
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
@@ -85,8 +87,8 @@ export function SessionPage() {
   const captures = useInfiniteQuery({ queryKey: ["captures", "session", sessionId, filter, sort, seed ?? "", searchValue], queryFn: ({ pageParam }) => listSessionCaptures({ sessionId, status: filter, sort, ...(seed ? { seed } : {}), ...(searchValue ? { query: searchValue } : {}), ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined, enabled: Boolean(sessionId), placeholderData: keepPreviousData, refetchInterval: query => hasQueuedFrames(query.state.data?.pages) ? 5_000 : false });
   const refresh = async () => Promise.all([client.invalidateQueries({ queryKey: ["captures"] }), client.invalidateQueries({ queryKey: ["capture-counts"] }), client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["session-detail", sessionId] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]);
   const remove = useMutation({ mutationFn: (disposition: "detach" | "delete") => deleteSession(sessionId, disposition), onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]); toast.success("Session deleted."); await navigate("/sessions"); } });
-  const bulkDelete = useMutation({ mutationFn: () => deleteCaptures(selected), onSuccess: async data => { cancel(); setConfirmBulkDelete(false); await refresh(); toast.success(data.deletedCount === 1 ? "Capture deleted." : `${data.deletedCount} captures deleted.`); }, onError: error => toast.error(error.message) });
-  const detach = useMutation({ mutationFn: () => setCaptureSession(selected, null, "preserve_current"), onSuccess: async () => { cancel(); await refresh(); toast.success("Selected captures detached."); }, onError: error => toast.error(error.message) });
+  const bulkDelete = useMutation({ mutationFn: () => deleteCaptures(selected), onSuccess: async data => { cancel(); setConfirmBulkDelete(false); await refresh(); returnToCaptureList(); toast.success(data.deletedCount === 1 ? "Capture deleted." : `${data.deletedCount} captures deleted.`); }, onError: error => toast.error(error.message) });
+  const detach = useMutation({ mutationFn: () => setCaptureSession(selected, null, "preserve_current"), onSuccess: async () => { cancel(); await refresh(); returnToCaptureList(); toast.success("Selected captures detached."); }, onError: error => toast.error(error.message) });
   const selectedCaptures = uniqueCaptures(captures.data?.pages.flatMap(page => page.captures) ?? []).filter(item => selected.includes(item.id));
   const selectedMoments = selectedCaptures.filter(item => item.kind === "moment");
   const mergeEligibility = planCaptureSelectionMerge(selectedCaptures);
@@ -238,7 +240,7 @@ export function SessionPage() {
     <SubtitleImportProgress captureSessionId={sessionId} />
     <VideoImportProgress captureSessionId={sessionId} />
     <section className="mt-10">
-      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-2xl font-black">{CAPTURE_FILTER_LABELS[filter]} <Badge>{items.length} loaded</Badge></h2><div className="flex flex-wrap items-center gap-2"><CaptureSortControl sort={sort} onSortChange={setSort} onReshuffle={reshuffle} /><Button variant="secondary" title="Select several captures. You can also hold any capture." onClick={() => { if (selecting) cancel(); else begin(); }}>{selecting ? "Cancel selection" : "Select"}</Button></div></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><h2 ref={captureListRef} tabIndex={-1} className="text-2xl font-black outline-none">{CAPTURE_FILTER_LABELS[filter]} <Badge>{items.length} loaded</Badge></h2><div className="flex flex-wrap items-center gap-2"><CaptureSortControl sort={sort} onSortChange={setSort} onReshuffle={reshuffle} /><Button variant="secondary" title="Select several captures. You can also hold any capture." onClick={() => { if (selecting) cancel(); else begin(); }}>{selecting ? "Cancel selection" : "Select"}</Button></div></div>
       <CaptureSearchField id="session-capture-search" className="mt-5 w-full max-w-md" query={captureSearch.query} onQueryChange={captureSearch.setQuery} onClear={captureSearch.clear} busy={searchBusy} {...(searchSummary ? { summary: searchSummary } : {})} />
       <Tabs value={filter} onValueChange={value => setFilter(value as CaptureFilter)} className="mt-4 block">
         <TabsList className="flex w-full sm:inline-flex sm:w-auto" aria-label="Filter captures by status">

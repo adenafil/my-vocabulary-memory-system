@@ -90,6 +90,8 @@ function setupMocks() {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
+  delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
 });
 
 function renderSession(initialEntry: string) {
@@ -302,6 +304,47 @@ describe("session page capture selection", () => {
     await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
 
     await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith(["cap-1"]));
+  });
+
+  test("returns to the capture list header after deleting a scrolled-away selection", async () => {
+    setupMocks();
+    mockedDelete.mockResolvedValue({ deletedCount: 1 } as never);
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scrollIntoView });
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderSession("/sessions/session-1?status=inbox");
+
+    const heading = await screen.findByRole("heading", { name: /inbox captures/i });
+    vi.spyOn(heading, "getBoundingClientRect").mockReturnValue({ top: -800 } as DOMRect);
+
+    fireEvent.pointerDown(document.querySelector('a[id="capture-cap-1"]')!, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" }, { timeout: 1500 });
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 1 selected capture" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: "start", behavior: "instant" }));
+    expect(heading).toHaveFocus();
+  });
+
+  test("keeps focus on the list header without scrolling when it is already visible", async () => {
+    setupMocks();
+    mockedDelete.mockResolvedValue({ deletedCount: 1 } as never);
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scrollIntoView });
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderSession("/sessions/session-1?status=inbox");
+
+    const heading = await screen.findByRole("heading", { name: /inbox captures/i });
+
+    fireEvent.pointerDown(document.querySelector('a[id="capture-cap-1"]')!, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" }, { timeout: 1500 });
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 1 selected capture" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
   test("drops the selection when the route moves to another session", async () => {
