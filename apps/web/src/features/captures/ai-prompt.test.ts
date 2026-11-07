@@ -43,10 +43,11 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).toContain("Read the visible English text in the screenshot carefully first");
     expect(prompt).toContain("Explain the result in Indonesian");
     expect(prompt).toContain("Do not invent plot details");
-    expect(prompt).toContain("Return only the following three sections");
+    expect(prompt).toContain("Return only the following four sections");
     expect(prompt).toContain("1. Terjemahan Bahasa Indonesia");
     expect(prompt).toContain("2. Bedah Kosakata dan Frasa Penting");
     expect(prompt).toContain("3. Tingkat Keyakinan dan Verifikasi Kamus");
+    expect(prompt).toContain("4. Catatan Konteks");
     expect(prompt).toContain("Hal yang Perlu Diverifikasi");
   });
 
@@ -75,10 +76,11 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).toContain("Extracted subtitle text (OCR):\nIsn't that swell?");
     expect(prompt).toContain("Treat the extracted text as the primary transcription");
     expect(prompt).toContain("Towel and robe upstairs. Go.");
-    expect(prompt).toContain("Return only the following three sections");
+    expect(prompt).toContain("Return only the following four sections");
     expect(prompt).toContain("1. Terjemahan Bahasa Indonesia");
     expect(prompt).toContain("2. Bedah Kosakata dan Frasa Penting");
     expect(prompt).toContain("3. Tingkat Keyakinan dan Verifikasi Kamus");
+    expect(prompt).toContain("4. Catatan Konteks");
     expect(prompt).not.toContain("Transcribe the exact visible English text first");
     expect(prompt).not.toContain("Explain the sentence structure");
     expect(prompt).not.toContain("tone, intention, and pragmatics");
@@ -94,6 +96,23 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).toContain("- bread (noun): ...");
     expect(prompt).toContain("treat phrasal verbs as a single lexical unit");
     expect(prompt).toContain("\"keep up\" -> one entry only; do not list \"keep\" or \"up\"");
+  });
+
+  test("separates dictionary senses from contextual interpretation and refuses silent idiom substitution", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture({
+      kind: "moment",
+      contextText: "There's not that much that sets them aside from the people I knew growing up.",
+    } as Partial<Capture>));
+    expect(prompt).toContain("Every gloss must belong to an attested dictionary");
+    expect(prompt).toContain("tercatat di kamus");
+    expect(prompt).toContain("you may translate the likely intended meaning");
+    expect(prompt).toContain("Do not substitute a different headword");
+    expect(prompt).toContain("\"set apart\" as a sense of \"set aside\"");
+    expect(prompt).toContain("Tingkat Keyakinan Makna Kamus");
+    expect(prompt).toContain("Tingkat Keyakinan Tafsir Konteks");
+    expect(prompt).toContain("Never invent a sense number");
+    expect(prompt).toContain("4. Catatan Konteks");
+    expect(prompt).toContain("bukan definisi kamus");
   });
 
   test("uses the normal image prompt when the OCR text is blank", () => {
@@ -134,14 +153,14 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).not.toContain("screenshot");
   });
 
-  test("keeps the same three-section output across image, OCR, and text prompts", () => {
+  test("keeps the same four-section output across image, OCR, and text prompts", () => {
     const imagePrompt = buildAiAnalysisPrompt(makeCapture());
     const ocrPrompt = buildAiAnalysisPrompt(makeCapture(), { ocrText: "Isn't that swell?" });
     const textPrompt = buildAiAnalysisPrompt(makeCapture({
       kind: "text",
       textContent: "I had to shell out for a new laptop.",
     } as Partial<Capture>));
-    const start = "Return only the following three sections";
+    const start = "Return only the following four sections";
     const end = "Keep the explanation concise but detailed enough for a personal\nvocabulary archive.";
     const sharedSection = (prompt: string) => prompt.slice(prompt.indexOf(start), prompt.indexOf(end) + end.length);
 
@@ -149,7 +168,7 @@ describe("buildAiAnalysisPrompt", () => {
     expect(sharedSection(textPrompt)).toBe(sharedSection(ocrPrompt));
   });
 
-  test("asks for the same three archive sections without screenshot wording for text captures", () => {
+  test("asks for the same four archive sections without screenshot wording for text captures", () => {
     const prompt = buildAiAnalysisPrompt(makeCapture({
       kind: "text",
       textContent: "I had to shell out for a new laptop.",
@@ -162,10 +181,11 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).toContain("Talking about a surprise bill.");
     expect(prompt).toContain("Explain the result in Indonesian");
     expect(prompt).toContain("Friends");
-    expect(prompt).toContain("Return only the following three sections");
+    expect(prompt).toContain("Return only the following four sections");
     expect(prompt).toContain("1. Terjemahan Bahasa Indonesia");
     expect(prompt).toContain("2. Bedah Kosakata dan Frasa Penting");
     expect(prompt).toContain("3. Tingkat Keyakinan dan Verifikasi Kamus");
+    expect(prompt).toContain("4. Catatan Konteks");
     expect(prompt).toContain("\"my loaf of bread = roti saya; loaf = ...; bread = ...\"");
     expect(prompt).toContain("clearly separated \"Per-word");
     expect(prompt).toContain("treat phrasal verbs as a single lexical unit");
