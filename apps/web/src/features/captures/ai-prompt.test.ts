@@ -119,6 +119,27 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).toContain("Start every heading and top-level bullet at the left margin");
   });
 
+  test("asks for dictionary-attributed senses and at most two usage examples", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture());
+    expect(prompt).toContain("Padanan:");
+    expect(prompt).toContain("**Contoh Penggunaan:**");
+    expect(prompt).toContain("**Status Kamus:** terverifikasi");
+    expect(prompt).toContain("Keep Makna Kamus to definitions");
+    expect(prompt).toContain("at most two English example sentences");
+    expect(prompt).toContain("Do not translate the example sentences");
+    expect(prompt).toContain("up to three");
+    expect(prompt).toContain("contoh susunan sendiri");
+    expect(prompt).toContain("never attribute it to");
+    expect(prompt).toContain("only when it differs from the canonical");
+    expect(prompt).toContain("McGraw-Hill's Dictionary of American Idioms");
+    expect(prompt).toContain("The American Heritage Dictionary of Phrasal Verbs");
+    expect(prompt).toContain("Farlex Dictionary of Idioms");
+    expect(prompt).toContain("List at most three");
+    expect(prompt).toContain("if only one dictionary has it");
+    expect(prompt).toContain("never invent an entry");
+    expect(prompt).toContain("bukan verifikasi kamus");
+  });
+
   test("separates dictionary senses from contextual interpretation and refuses silent idiom substitution", () => {
     const prompt = buildAiAnalysisPrompt(makeCapture({
       kind: "moment",

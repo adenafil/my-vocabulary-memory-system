@@ -325,8 +325,11 @@ extraction into the copied AI prompt and
 fills or appends it to Context and saves it there; the screenshot is optional
 in that flow. The regular **Copy AI prompt** action and the **Share text**
 action on text captures use the same four-section, Markdown-formatted prompt,
-so screenshots, OCR text, and saved passages produce comparable notes. The
-prompt also wraps the answer in one `markdown` code block so ChatGPT and
+so screenshots, OCR text, and saved passages produce comparable notes. Section 2
+cites the dictionary and sense for each item, adds a short Indonesian
+`Padanan`, and includes at most two usage examples with their source (three only
+when candidate senses need one example each). The prompt also wraps the answer
+in one `markdown` code block so ChatGPT and
 Gemini keep the raw Markdown when copied; WordKeep strips that outer fence
 automatically when the answer is pasted back. The API requires the `tesseract`
 CLI with the matching language data, runs at most one OCR process at a time
