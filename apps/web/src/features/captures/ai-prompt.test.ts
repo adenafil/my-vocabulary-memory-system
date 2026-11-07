@@ -88,14 +88,30 @@ describe("buildAiAnalysisPrompt", () => {
 
   test("asks for per-word glosses in the translation and vocabulary breakdown", () => {
     const prompt = buildAiAnalysisPrompt(makeCapture(), { ocrText: "And look, my loaf of bread riseth." });
-    expect(prompt).toContain("\"my loaf of bread = roti saya; loaf = ...; bread = ...\"");
-    expect(prompt).toContain("clearly separated \"Per-word");
-    expect(prompt).toContain("each meaningful word on its own line");
-    expect(prompt).toContain("\"loaf of bread\" (noun phrase): ...");
-    expect(prompt).toContain("- loaf (noun): ...");
-    expect(prompt).toContain("- bread (noun): ...");
+    expect(prompt).toContain("- **my loaf of bread** = roti saya");
+    expect(prompt).toContain("- **loaf** = ...");
+    expect(prompt).toContain("- **bread** = ...");
+    expect(prompt).toContain("\"**Per-word breakdown:**\"");
+    expect(prompt).toContain("each meaningful word on its own");
+    expect(prompt).toContain("**loaf** (noun): ...");
+    expect(prompt).toContain("**bread** (noun): ...");
     expect(prompt).toContain("treat phrasal verbs as a single lexical unit");
     expect(prompt).toContain("\"keep up\" -> one entry only; do not list \"keep\" or \"up\"");
+  });
+
+  test("asks for GitHub-flavored Markdown that renders in the app", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture());
+    expect(prompt).toContain("Format the whole answer as GitHub-flavored Markdown");
+    expect(prompt).toContain("Start directly with \"## 1. Terjemahan Bahasa Indonesia\"");
+    expect(prompt).toContain("Use \"##\" for the four main section headings");
+    expect(prompt).toContain("\"###\" for each");
+    expect(prompt).toContain("**Canonical form:**");
+    expect(prompt).toContain("**Makna Kamus:**");
+    expect(prompt).toContain("**Status Kamus:**");
+    expect(prompt).toContain("\"**Per-word breakdown:**\"");
+    expect(prompt).toContain("Do not use MDX, JSX, HTML, tables, or custom");
+    expect(prompt).toContain("Do not wrap the answer in a code fence");
+    expect(prompt).toContain("Start every heading and top-level bullet at the left margin");
   });
 
   test("separates dictionary senses from contextual interpretation and refuses silent idiom substitution", () => {
@@ -103,8 +119,10 @@ describe("buildAiAnalysisPrompt", () => {
       kind: "moment",
       contextText: "There's not that much that sets them aside from the people I knew growing up.",
     } as Partial<Capture>));
-    expect(prompt).toContain("Every gloss must belong to an attested dictionary");
-    expect(prompt).toContain("tercatat di kamus");
+    expect(prompt).toContain("Every gloss must belong");
+    expect(prompt).toContain("an attested dictionary sense");
+    expect(prompt).toContain("tidak tercatat di");
+    expect(prompt).toContain("do not invent a gloss");
     expect(prompt).toContain("you may translate the likely intended meaning");
     expect(prompt).toContain("Do not substitute a different headword");
     expect(prompt).toContain("\"set apart\" as a sense of \"set aside\"");
@@ -186,8 +204,8 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).toContain("2. Bedah Kosakata dan Frasa Penting");
     expect(prompt).toContain("3. Tingkat Keyakinan dan Verifikasi Kamus");
     expect(prompt).toContain("4. Catatan Konteks");
-    expect(prompt).toContain("\"my loaf of bread = roti saya; loaf = ...; bread = ...\"");
-    expect(prompt).toContain("clearly separated \"Per-word");
+    expect(prompt).toContain("- **my loaf of bread** = roti saya");
+    expect(prompt).toContain("\"**Per-word breakdown:**\"");
     expect(prompt).toContain("treat phrasal verbs as a single lexical unit");
     expect(prompt).not.toContain("screenshot");
     expect(prompt).not.toContain("OCR");

@@ -32,6 +32,27 @@ describe("MarkdownText", () => {
     expect(container).toHaveTextContent("<script>alert(1)</script>");
   });
 
+  test("renders the vocabulary archive shape as headings, bold labels, and nested lists", () => {
+    const { container } = render(<MarkdownText value={[
+      "## 2. Bedah Kosakata dan Frasa Penting",
+      "",
+      "### set aside",
+      "- **Canonical form:** set aside",
+      "- **Makna Kamus:**",
+      "  - **Cambridge:** “to save something” → menyisihkan",
+      "  - **Merriam-Webster:** “to put to one side : discard” → menyingkirkan",
+      "- **Status Kamus:** tidak ditemukan",
+    ].join("\n")} />);
+
+    expect(container.querySelector("h2")).toHaveTextContent("2. Bedah Kosakata dan Frasa Penting");
+    expect(container.querySelector("h3")).toHaveTextContent("set aside");
+    expect(container.querySelectorAll("ul ul li")).toHaveLength(2);
+    const labels = [...container.querySelectorAll("strong")].map(node => node.textContent);
+    expect(labels).toContain("Canonical form:");
+    expect(labels).toContain("Makna Kamus:");
+    expect(labels).toContain("Status Kamus:");
+  });
+
   test("shows JSX-looking MDX as text instead of executing it", () => {
     const { container } = render(<MarkdownText value={"<Callout tone=\"warning\">Hello</Callout>"} />);
     expect(container.querySelector("Callout")).toBeNull();
