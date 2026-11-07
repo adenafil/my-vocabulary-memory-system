@@ -15,6 +15,7 @@
     "build": "bun --filter @vocabulary-memory/web build",
     "test": "bun --filter '*' test",
     "test:integration": "bun --filter @vocabulary-memory/api test:integration",
+    "openapi:check": "bun --filter @vocabulary-memory/api openapi:check",
     "db:generate": "bun --filter @vocabulary-memory/api db:generate",
     "db:migrate": "bun --filter @vocabulary-memory/api db:migrate",
     "db:check": "bun --filter @vocabulary-memory/api db:check",

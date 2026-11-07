@@ -145,107 +145,29 @@ bun run connections:check
 
 ## API endpoints
 
-The API currently exposes health, authentication, and capture endpoints:
+The full HTTP contract lives in [`apps/api/openapi.yml`](apps/api/openapi.yml),
+an OpenAPI 3.1 document covering every route the API registers. A parity test,
+`apps/api/tests/http/openapi.test.ts`, fails when the Hono router and the spec
+drift apart.
 
-- `GET /health/live`
-- `GET /health/ready`
-- `POST /api/v1/auth/login`
-- `POST /api/v1/auth/logout`
-- `GET /api/v1/auth/session`
-- `POST /api/v1/captures` with one authenticated multipart `image` file
-- `POST /api/v1/captures/text` with a pasted `textContent` and optional source metadata
-- `POST /api/v1/captures/text/batch` with a `batchId` and ordered `chunks` of split text
-- `GET /api/v1/captures` with optional `status`, `limit`, opaque `cursor`, and `query` (word search over context and text-capture passages); video Frames and Moments also report `videoImportId` and `videoCuePosition` so the web app can validate a selection merge without extra context calls
-- `GET /api/v1/captures/counts` with optional `captureSessionId` and `query` so tab totals follow the active search
-- `GET /api/v1/captures/:captureId` including its `frames` carousel and `frameCount`; source rows of a merged moment have a null `imageUrl`
-- `GET /api/v1/captures/:captureId/frames/:frameId/image` serves one slide of a merged image capture
-- `GET /api/v1/captures/:captureId/subtitle-context` with an optional `limit` (default 3, max 19) for nearest previous and next cues from the same subtitle import, for context stitching; cues already folded into another Capture are omitted and each cue reports its `kind`
-- `POST /api/v1/captures/:captureId/merge` with `{ "sourceCaptureIds": [...] }` folds adjacent video Frames or timestamp-only Moments of the same kind into one Capture
-- `POST /api/v1/captures/:captureId/split` restores a merged Capture's source Frames or Moments and discards a still generated after a moment merge
-- `PATCH /api/v1/captures/:captureId`
-- `DELETE /api/v1/captures/:captureId`
-- `POST /api/v1/captures/bulk-delete`
-- `PATCH /api/v1/captures/session`
-- `GET /api/v1/capture-sessions` with an optional `query` search and pinned-first ordering
-- `POST /api/v1/capture-sessions`
-- `GET /api/v1/capture-sessions/:sessionId`
-- `PATCH /api/v1/capture-sessions/:sessionId`
-- `PATCH /api/v1/capture-sessions/:sessionId/pin` with `{ "pinned": true|false }`
-- `DELETE /api/v1/capture-sessions/:sessionId`
-- `GET /api/v1/capture-sessions/:sessionId/captures` with optional `status`, `sort`, and `query` (word search over context and text-capture passages)
-- `POST /api/v1/capture-upload-batches`
-- `GET /api/v1/me/preferences`
-- `PATCH /api/v1/me/preferences` with `defaultWorkspace`, `reviewDailyGoal`, or `reviewIntervalDays` (1–365)
-- `GET /api/v1/terms`
-- `POST /api/v1/terms`
-- `GET /api/v1/terms/:termId` with the chronological encounter timeline, recognition sequence, and per-encounter capture media
-- `GET /api/v1/search` across canonical forms, surface forms, meanings, notes, and capture context
-- `GET /api/v1/stats/overview`
-- `GET /api/v1/stats/terms` with each term's latest recorded contextual meaning and encounter note
-- `GET /api/v1/stats/activity?days=7|30|365` or
-  `?start=YYYY-MM-DD&end=YYYY-MM-DD` with zero-filled WIB daily buckets
-  for captures, curation, terms, encounters, and reviews
-- `GET /api/v1/stats/activity/years` lists the calendar years that contain
-  recorded activity for the activity picker
-- `GET /api/v1/export` downloads the personal archive (sessions, captures, terms, encounters, preferences) as a dated JSON file
-- `GET /api/v1/reviews/next` serves one random rated encounter, optionally
-  filtered by latest recognition
-- `POST /api/v1/reviews/next` serves a candidate with session exclusions and an
-  explicit `includeRecent` override in its JSON body; an optional
-  `captureSessionId` limits candidates to Terms encountered in that Session
-- `POST /api/v1/terms/:termId/reviews` records a deliberate review without touching encounter history
-- `GET /api/v1/terms/:termId/reviews` lists a term's reviews, newest first
-- `POST /api/v1/captures/:captureId/encounters`
-- `PATCH /api/v1/encounters/:encounterId`
-- `DELETE /api/v1/encounters/:encounterId`
-- `POST /api/v1/subtitle-imports` with one authenticated multipart `file` and an
-  optional `captureSessionId`
-- `GET /api/v1/subtitle-imports` lists active imports, optionally filtered by
-  `captureSessionId`
-- `GET /api/v1/subtitle-imports/:importId`
-- `POST /api/v1/subtitle-imports/:importId/cancel`
-- `GET /api/v1/video-files` lists videos in the server drop folder with size,
-  modification time, and whether an import is active
-- `GET /api/v1/video-files/tracks?filename=...` probes one video and returns its
-  duration, resolution, HDR flag, audio, and subtitle tracks
-- `GET /api/v1/video-files/youtube?url=...` inspects a YouTube watch URL and
-  returns its metadata, English caption tracks, selected track, and cleaned cue
-  samples
-- `POST /api/v1/video-imports/youtube` queues a YouTube import with a canonical
-  `url`, optional `origin` (`manual` or `auto`), `language`, `offsetMs`,
-  `burnSubtitle`, `captureSessionId`, or `createSession`
-- `GET /api/v1/youtube/cookies` reports whether the shared cookie jar is
-  configured, writable, and when it was replaced; it never returns values
-- `PUT /api/v1/youtube/cookies` with a multipart `file` replaces the jar
-- `DELETE /api/v1/youtube/cookies` removes it
-- `POST /api/v1/video-imports` with an authenticated multipart `filename` and
-  `subtitleSource`, plus an optional embedded `trackIndex`, uploaded `srt`,
-  `offsetMs`, `burnSubtitle`, `sourceTitle`, or `captureSessionId`
-- `GET /api/v1/video-imports` lists active and recent imports, optionally
-  filtered by `captureSessionId`
-- `GET /api/v1/video-imports/:importId`
-- `POST /api/v1/video-imports/:importId/cancel` with an optional
-  `{ "removeFrames": true }` body
-- `POST /api/v1/video-imports/:importId/retry` re-queues failed cues while the
-  source video is still in the drop folder
-- `POST /api/v1/api-keys` creates a personal API key for non-browser clients;
-  the token is returned once and only its SHA-256 hash is stored
-- `GET /api/v1/api-keys` lists the caller's keys without the secret
-- `DELETE /api/v1/api-keys/:keyId` revokes a key immediately
-- `POST /api/v1/remote/video-imports` (session cookie, or an API key with the
-  `video_import` scope) creates an import whose film stays on the phone; the
-  multipart body carries `clientRequestId`, `filename`, `sourceSizeBytes`,
-  `deviceName`, and an `srt` file
-- `GET /api/v1/remote/video-imports/:importId`,
-  `POST /api/v1/remote/video-imports/:importId/start`,
-  `GET /api/v1/remote/video-imports/:importId/cues`,
-  `POST /api/v1/remote/video-imports/:importId/cues/:cueId/frame`,
-  `POST /api/v1/remote/video-imports/:importId/cues/:cueId/fail`,
-  `POST /api/v1/remote/video-imports/:importId/complete`,
-  `POST /api/v1/remote/video-imports/:importId/cancel`, and
-  `POST /api/v1/remote/video-imports/:importId/retry` drive the phone clients;
-  they accept the browser session cookie or an API key with the `video_import`
-  scope
+- **Base URL:** `http://localhost:3000` by default; the API listens on `PORT`
+  and the web dev server proxies `/api` and `/health` to it.
+- **Browser auth:** `POST /api/v1/auth/login` sets the HttpOnly
+  `vocabulary_session` cookie. Health probes and login are public; every other
+  endpoint requires the cookie.
+- **API-key auth:** the remote video-import endpoints also accept `X-API-Key`
+  with the `video_import` scope. Create keys with `POST /api/v1/api-keys`; the
+  token is returned once and only its hash is stored.
+- **Errors:** every failure uses
+  `{ "error": { "code", "message", "requestId", "details?" } }`.
+
+Preview the rendered reference locally with:
+
+```sh
+bunx @redocly/cli preview-docs apps/api/openapi.yml
+```
+
+Validate the document with `bun run openapi:check`.
 
 `POST /api/v1/reviews/next` accepts `recognition`, `excludedTermIds`,
 `includeRecent`, and an optional `captureSessionId` in its JSON body. A term

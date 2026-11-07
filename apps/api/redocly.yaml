@@ -1,0 +1,8 @@
+extends:
+  - recommended
+rules:
+  # WordKeep is local-first, so localhost is the real documented default.
+  no-server-example.com: off
+  # Health probes are public and only return 200 or 503; the parity test keeps
+  # the rest of the surface honest.
+  operation-4xx-response: off

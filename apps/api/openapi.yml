@@ -1,0 +1,5131 @@
+openapi: 3.1.0
+info:
+  title: WordKeep API
+  version: 1.0.0
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+  description: |
+    HTTP API for WordKeep, a personal vocabulary memory system.
+
+    Browser clients authenticate with the HttpOnly `vocabulary_session` cookie
+    created by `POST /api/v1/auth/login`. The remote video-import endpoints
+    also accept a personal API key in the `X-API-Key` header when the key has
+    the `video_import` scope.
+
+    Successful responses use resource-specific JSON envelopes such as
+    `{ "capture": ... }` or `{ "session": ... }`. Errors always use
+    `{ "error": { "code", "message", "requestId", "details?" } }`.
+
+    This spec is hand-written and checked against the Hono router by
+    `apps/api/tests/http/openapi.test.ts`.
+servers:
+  - url: http://localhost:3000
+    description: Local development (override with `PORT`)
+tags:
+  - name: Health
+    description: Liveness and readiness probes. Public.
+  - name: Auth
+    description: Session cookie login, logout, and current user.
+  - name: API keys
+    description: Personal API keys for non-browser clients.
+  - name: Captures
+    description: Screenshot, text, and video-moment captures, curation, frames, and OCR.
+  - name: Capture sessions
+    description: Sessions and upload batches that group captures.
+  - name: Encounters
+    description: Records of where and how a term was met.
+  - name: Preferences
+    description: Per-user workspace and review settings.
+  - name: Notifications
+    description: Ambient review cards and Web Push subscriptions.
+  - name: Terms
+    description: Vocabulary terms and their encounter timelines.
+  - name: Reviews
+    description: Spaced review queue and review history.
+  - name: Search
+    description: Search across terms, encounters, and capture text.
+  - name: Stats
+    description: Learning, activity, and review analytics.
+  - name: Export
+    description: Personal archive download.
+  - name: Subtitle imports
+    description: SRT imports that become text captures.
+  - name: Video files
+    description: Inspect files in the server video inbox and YouTube URLs.
+  - name: Video imports
+    description: Server-side video imports driven by the API process.
+  - name: Remote video imports
+    description: Phone-driven imports authenticated by session cookie or API key.
+security:
+  - sessionCookie: []
+
+paths:
+  /health/live:
+    get:
+      tags: [Health]
+      operationId: healthLive
+      summary: Liveness probe
+      security: []
+      responses:
+        "200":
+          description: The process is running.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+
+  /health/ready:
+    get:
+      tags: [Health]
+      operationId: healthReady
+      summary: Readiness probe
+      security: []
+      responses:
+        "200":
+          description: Dependencies are reachable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ready
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      operationId: authLogin
+      summary: Log in and start a session
+      description: |
+        Verifies the owner's credentials and sets the HttpOnly
+        `vocabulary_session` cookie. Rate limited to 10 attempts per 15
+        minutes per client.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Logged in. The response also sets the session cookie.
+          headers:
+            Set-Cookie:
+              description: HttpOnly session cookie.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: authLogout
+      summary: Log out
+      description: Revokes the current session token and clears the cookie.
+      responses:
+        "204":
+          description: Session revoked.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/auth/session:
+    get:
+      tags: [Auth]
+      operationId: authSession
+      summary: Get the current user
+      responses:
+        "200":
+          description: The authenticated user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/api-keys:
+    get:
+      tags: [API keys]
+      operationId: apiKeysList
+      summary: List personal API keys
+      responses:
+        "200":
+          description: The caller's keys, without secret values.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [API keys]
+      operationId: apiKeysCreate
+      summary: Create a personal API key
+      description: The plaintext token is returned once; only its hash is stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateApiKeyRequest"
+      responses:
+        "201":
+          description: Key created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateApiKeyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/api-keys/{keyId}:
+    delete:
+      tags: [API keys]
+      operationId: apiKeysRevoke
+      summary: Revoke an API key
+      parameters:
+        - $ref: "#/components/parameters/KeyId"
+      responses:
+        "204":
+          description: Key revoked.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/captures:
+    get:
+      tags: [Captures]
+      operationId: capturesList
+      summary: List captures
+      description: |
+        Returns one page of captures in the requested workflow status. The
+        opaque `cursor` comes from the previous response and must be sent with
+        the same `sort`, `seed`, and `query`.
+      parameters:
+        - name: status
+          in: query
+          description: Workflow status to list.
+          schema:
+            $ref: "#/components/schemas/CaptureStatus"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - $ref: "#/components/parameters/Cursor"
+        - name: captureSessionId
+          in: query
+          description: Restrict to one session, or use `none` for captures outside any session.
+          schema:
+            type: string
+            format: uuid
+            x-allow-literal: none
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [default, oldest, newest, random]
+            default: default
+        - name: seed
+          in: query
+          description: Required when `sort=random`; also makes repeat requests deterministic.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: query
+          in: query
+          description: Case-insensitive word search over context and text-capture passages.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+      responses:
+        "200":
+          description: A page of captures.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptureList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    post:
+      tags: [Captures]
+      operationId: capturesUpload
+      summary: Upload a screenshot
+      description: |
+        Accepts one JPEG, PNG, or WebP image up to 20 MiB as multipart form
+        data. The image is validated, stripped of metadata, stored privately,
+        and an `inbox` capture is created. Re-uploading identical bytes returns
+        the existing capture with `duplicate: true`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+                uploadBatchId:
+                  type: string
+                  format: uuid
+                  description: Must be sent together with `batchPosition`.
+                batchPosition:
+                  type: string
+                  pattern: "^(0|[1-9][0-9]*)$"
+                  description: Zero-based position in the upload batch, 0-199.
+      responses:
+        "201":
+          description: Capture created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptureUploadResponse"
+        "200":
+          description: Duplicate image; the existing capture is returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptureUploadResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/captures/explore:
+    get:
+      tags: [Captures]
+      operationId: capturesExplore
+      summary: Explore curated captures
+      description: Returns in-progress and curated captures that have encounters.
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 30
+            default: 12
+        - $ref: "#/components/parameters/Cursor"
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [random, oldest, newest]
+            default: newest
+        - name: seed
+          in: query
+          description: Required when `sort=random`.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+      responses:
+        "200":
+          description: A page of captures with their encounters.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExploreCaptureList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/captures/counts:
+    get:
+      tags: [Captures]
+      operationId: capturesCounts
+      summary: Count captures by status
+      parameters:
+        - name: captureSessionId
+          in: query
+          description: Restrict to one session, or use `none` for captures outside any session.
+          schema:
+            type: string
+            format: uuid
+            x-allow-literal: none
+        - name: query
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+      responses:
+        "200":
+          description: Counts by workflow status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptureCounts"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/captures/session:
+    patch:
+      tags: [Captures]
+      operationId: capturesSetSession
+      summary: Move captures into or out of a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetCaptureSessionRequest"
+      responses:
+        "200":
+          description: Number of updated captures.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [updatedCount]
+                properties:
+                  updatedCount:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/captures/bulk-delete:
+    post:
+      tags: [Captures]
+      operationId: capturesBulkDelete
+      summary: Delete several captures
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkDeleteCapturesRequest"
+      responses:
+        "200":
+          description: Number of deleted captures.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deletedCount]
+                properties:
+                  deletedCount:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/captures/frames:
+    post:
+      tags: [Captures]
+      operationId: capturesRequestFrames
+      summary: Request still frames for moments
+      description: |
+        Queues frame generation for timestamp-only moments. Image and text
+        captures are skipped rather than failing the whole request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestFramesRequest"
+      responses:
+        "202":
+          description: Frame generation queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RequestFramesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/captures/text:
+    post:
+      tags: [Captures]
+      operationId: capturesCreateText
+      summary: Save a pasted passage
+      description: |
+        Creates a text capture. Supplying `clientRequestId` makes the save
+        idempotent: a retry returns the existing capture with `duplicate: true`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTextCaptureRequest"
+      responses:
+        "201":
+          description: Text capture created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TextCaptureResponse"
+        "200":
+          description: Duplicate client request; the existing capture is returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TextCaptureResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/captures/text/batch:
+    post:
+      tags: [Captures]
+      operationId: capturesCreateTextBatch
+      summary: Save a batch of split text cards
+      description: |
+        Creates up to 200 ordered text captures that share one upload batch.
+        The client generates `batchId`, chunk ids, and positions, so retrying
+        the same save returns the existing cards instead of duplicating them.
+        Responds `201` when cards are created and `200` when every card
+        already exists.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTextBatchRequest"
+      responses:
+        "201":
+          description: Cards created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TextBatchResponse"
+        "200":
+          description: Every card already existed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TextBatchResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/captures/{captureId}/frame:
+    post:
+      tags: [Captures]
+      operationId: capturesRequestFrame
+      summary: Request one still frame
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      responses:
+        "202":
+          description: Frame generation queued; the capture is returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [capture]
+                properties:
+                  capture:
+                    $ref: "#/components/schemas/CaptureDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/captures/{captureId}/ocr:
+    post:
+      tags: [Captures]
+      operationId: capturesExtractText
+      summary: Read text from an image crop
+      description: |
+        Runs the local Tesseract pipeline on one normalized crop. This is a
+        manual assist and never runs during upload. A busy server returns 503
+        and a slow read returns 503 after the deadline.
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OcrRequest"
+      responses:
+        "200":
+          description: OCR reading.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OcrExtraction"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/captures/{captureId}/image:
+    get:
+      tags: [Captures]
+      operationId: capturesGetImage
+      summary: Get a capture's display image
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      responses:
+        "200":
+          description: The stored display image.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/captures/{captureId}/frames/{frameId}/image:
+    get:
+      tags: [Captures]
+      operationId: capturesGetFrameImage
+      summary: Get one frame of a merged capture
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+        - $ref: "#/components/parameters/FrameId"
+      responses:
+        "200":
+          description: The frame's display image.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/captures/{captureId}/merge:
+    post:
+      tags: [Captures]
+      operationId: capturesMergeFrames
+      summary: Merge adjacent video frames or moments
+      description: |
+        Folds adjacent frames or timestamp-only moments from the same video
+        import and session into one capture. The target keeps its row and
+        image; source rows are removed after their media, context, timestamps,
+        notes, and encounters move into the target.
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MergeFramesRequest"
+      responses:
+        "200":
+          description: Merged capture.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MergeFramesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/captures/{captureId}/split:
+    post:
+      tags: [Captures]
+      operationId: capturesSplitFrames
+      summary: Split a merged capture
+      description: Restores a merged capture's source frames or moments.
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      responses:
+        "200":
+          description: Split capture and the number of restored frames.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SplitFramesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/captures/{captureId}/subtitle-context:
+    get:
+      tags: [Captures]
+      operationId: capturesSubtitleContext
+      summary: Get nearby subtitle cues
+      description: |
+        Returns the nearest previous and next cues from the same subtitle
+        import, nearest first. Cues already folded into another capture are
+        omitted and each cue reports its `kind`.
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 19
+            default: 3
+      responses:
+        "200":
+          description: Subtitle context.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubtitleContext"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/captures/{captureId}:
+    get:
+      tags: [Captures]
+      operationId: capturesGet
+      summary: Get a capture
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      responses:
+        "200":
+          description: Capture with encounters and frames.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [capture]
+                properties:
+                  capture:
+                    $ref: "#/components/schemas/CaptureDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Captures]
+      operationId: capturesUpdate
+      summary: Update a capture
+      description: |
+        Updates curation fields. Editing content on an `inbox` capture moves it
+        to `in_progress`. Clearing context marks background OCR as dismissed;
+        editing it records manual provenance.
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCaptureRequest"
+      responses:
+        "200":
+          description: Updated capture.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [capture]
+                properties:
+                  capture:
+                    $ref: "#/components/schemas/Capture"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Captures]
+      operationId: capturesDelete
+      summary: Delete a capture
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      responses:
+        "204":
+          description: Capture deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/captures/{captureId}/encounters:
+    post:
+      tags: [Encounters]
+      operationId: capturesCreateEncounter
+      summary: Record an encounter on a capture
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEncounterRequest"
+      responses:
+        "201":
+          description: Encounter created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [encounter]
+                properties:
+                  encounter:
+                    $ref: "#/components/schemas/Encounter"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/capture-sessions:
+    get:
+      tags: [Capture sessions]
+      operationId: captureSessionsList
+      summary: List sessions
+      description: Returns pinned sessions first, then most recently updated.
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - $ref: "#/components/parameters/Cursor"
+        - name: query
+          in: query
+          description: Relevance-ranked search for a picker; no cursor is used.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+      responses:
+        "200":
+          description: A page of sessions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptureSessionList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Capture sessions]
+      operationId: captureSessionsCreate
+      summary: Create a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaptureSessionInput"
+      responses:
+        "201":
+          description: Session created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptureSessionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/capture-sessions/{sessionId}:
+    get:
+      tags: [Capture sessions]
+      operationId: captureSessionsGet
+      summary: Get a session
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: The session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptureSessionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Capture sessions]
+      operationId: captureSessionsUpdate
+      summary: Update a session
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaptureSessionInput"
+      responses:
+        "200":
+          description: Updated session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptureSessionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Capture sessions]
+      operationId: captureSessionsDelete
+      summary: Delete a session
+      description: Detaches or deletes its captures according to `captureDisposition`.
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+        - name: captureDisposition
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [detach, delete]
+      responses:
+        "204":
+          description: Session deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/capture-sessions/{sessionId}/pin:
+    patch:
+      tags: [Capture sessions]
+      operationId: captureSessionsPin
+      summary: Pin or unpin a session
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pinned]
+              properties:
+                pinned:
+                  type: boolean
+      responses:
+        "200":
+          description: Updated session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptureSessionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/capture-sessions/{sessionId}/captures:
+    get:
+      tags: [Capture sessions]
+      operationId: captureSessionsListCaptures
+      summary: List a session's captures
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [all, inbox, in_progress, curated, archived]
+            default: all
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - $ref: "#/components/parameters/Cursor"
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [default, oldest, newest, random]
+            default: default
+        - name: seed
+          in: query
+          description: Required when `sort=random`.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: query
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+      responses:
+        "200":
+          description: A page of captures in the session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptureList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/capture-upload-batches:
+    post:
+      tags: [Capture sessions]
+      operationId: captureUploadBatchesCreate
+      summary: Create an upload batch
+      description: Groups ordered screenshot or text-card uploads.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUploadBatchRequest"
+      responses:
+        "201":
+          description: Upload batch created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateUploadBatchResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/encounters/{encounterId}:
+    patch:
+      tags: [Encounters]
+      operationId: encountersUpdate
+      summary: Update an encounter
+      parameters:
+        - $ref: "#/components/parameters/EncounterId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateEncounterRequest"
+      responses:
+        "200":
+          description: Updated encounter.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [encounter]
+                properties:
+                  encounter:
+                    $ref: "#/components/schemas/Encounter"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Encounters]
+      operationId: encountersDelete
+      summary: Delete an encounter
+      parameters:
+        - $ref: "#/components/parameters/EncounterId"
+      responses:
+        "204":
+          description: Encounter deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/me/preferences:
+    get:
+      tags: [Preferences]
+      operationId: preferencesGet
+      summary: Get workspace and review preferences
+      responses:
+        "200":
+          description: The caller's preferences.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPreferences"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    patch:
+      tags: [Preferences]
+      operationId: preferencesUpdate
+      summary: Update workspace and review preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserPreferencesRequest"
+      responses:
+        "200":
+          description: Updated preferences.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPreferences"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/me/notifications:
+    get:
+      tags: [Notifications]
+      operationId: notificationsGet
+      summary: Get review-card state
+      responses:
+        "200":
+          description: Settings, subscriptions, and scheduler status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationState"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    patch:
+      tags: [Notifications]
+      operationId: notificationsUpdate
+      summary: Update review-card settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateNotificationSettingsRequest"
+      responses:
+        "200":
+          description: Updated notification state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationState"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/me/notifications/subscriptions:
+    post:
+      tags: [Notifications]
+      operationId: notificationsSubscribe
+      summary: Register a push subscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubscribeNotificationRequest"
+      responses:
+        "201":
+          description: Subscription registered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationSubscription"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    delete:
+      tags: [Notifications]
+      operationId: notificationsUnsubscribe
+      summary: Remove a push subscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnsubscribeNotificationRequest"
+      responses:
+        "204":
+          description: Subscription removed.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/me/notifications/test:
+    post:
+      tags: [Notifications]
+      operationId: notificationsTest
+      summary: Send a test push notification
+      responses:
+        "200":
+          description: Delivery counts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent, failed]
+                properties:
+                  sent:
+                    type: integer
+                  failed:
+                    type: integer
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/me/notifications/pause:
+    post:
+      tags: [Notifications]
+      operationId: notificationsPause
+      summary: Pause or resume review cards
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PauseNotificationsRequest"
+      responses:
+        "200":
+          description: Updated notification state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationState"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/terms:
+    get:
+      tags: [Terms]
+      operationId: termsList
+      summary: Search terms
+      parameters:
+        - name: query
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+            default: ""
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: Matching terms.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TermList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Terms]
+      operationId: termsCreate
+      summary: Create a term
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTermRequest"
+      responses:
+        "201":
+          description: Term created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TermResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/terms/{termId}:
+    get:
+      tags: [Terms]
+      operationId: termsGet
+      summary: Get a term timeline
+      parameters:
+        - $ref: "#/components/parameters/TermId"
+        - name: order
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+      responses:
+        "200":
+          description: Term, encounter timeline, and recognition sequence.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TermDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Terms]
+      operationId: termsUpdate
+      summary: Update a term
+      parameters:
+        - $ref: "#/components/parameters/TermId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTermRequest"
+      responses:
+        "200":
+          description: Updated term.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TermResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/terms/{termId}/merge:
+    post:
+      tags: [Terms]
+      operationId: termsMerge
+      summary: Merge a term into another
+      description: Moves the source term's encounters and reviews to the target.
+      parameters:
+        - $ref: "#/components/parameters/TermId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MergeTermRequest"
+      responses:
+        "200":
+          description: Merge result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MergeTermResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/reviews/progress:
+    get:
+      tags: [Reviews]
+      operationId: reviewsProgress
+      summary: Get today's review progress
+      responses:
+        "200":
+          description: Today's count against the standing goal and queue size.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewProgress"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/reviews/next:
+    get:
+      tags: [Reviews]
+      operationId: reviewsNextGet
+      summary: Get the next review candidate
+      description: Optionally restrict candidates by their latest recognition.
+      parameters:
+        - name: recognition
+          in: query
+          description: Comma-separated recognition values.
+          schema:
+            type: string
+            example: unknown,familiar
+      responses:
+        "200":
+          description: A candidate or `null`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [candidate]
+                properties:
+                  candidate:
+                    oneOf:
+                      - $ref: "#/components/schemas/ReviewCandidate"
+                      - type: "null"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Reviews]
+      operationId: reviewsNextCreate
+      summary: Get the next review candidate with round exclusions
+      description: |
+        A term appears at most once during a review round via `excludedTermIds`.
+        An optional `captureSessionId` limits candidates to terms encountered
+        in that session. `includeRecent` overrides the review spacing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NextReviewRequest"
+      responses:
+        "200":
+          description: A candidate and, when unavailable, the reason.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewNextResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/terms/{termId}/reviews:
+    get:
+      tags: [Reviews]
+      operationId: termReviewsList
+      summary: List a term's reviews
+      parameters:
+        - $ref: "#/components/parameters/TermId"
+      responses:
+        "200":
+          description: Reviews, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Reviews]
+      operationId: termReviewsCreate
+      summary: Record a deliberate review
+      description: Does not modify encounter history.
+      parameters:
+        - $ref: "#/components/parameters/TermId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReviewRequest"
+      responses:
+        "201":
+          description: Review recorded.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [review]
+                properties:
+                  review:
+                    $ref: "#/components/schemas/Review"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/search:
+    get:
+      tags: [Search]
+      operationId: searchQuery
+      summary: Search terms, encounters, and capture text
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: Matching encounters with their term and capture.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/stats/overview:
+    get:
+      tags: [Stats]
+      operationId: statsOverview
+      summary: Get learned and forgotten terms
+      responses:
+        "200":
+          description: Terms whose recognition journey is learned or forgotten.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatsOverview"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/stats/learning:
+    get:
+      tags: [Stats]
+      operationId: statsLearning
+      summary: Get learning analytics
+      description: Weekly recap, streak, due forecast, recognition movement, and review hours.
+      responses:
+        "200":
+          description: Learning analytics.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningStats"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/stats/review-health:
+    get:
+      tags: [Stats]
+      operationId: statsReviewHealth
+      summary: Get review health
+      description: Queue, pace, spacing, leakage, and projection diagnostics.
+      responses:
+        "200":
+          description: Review health.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewHealth"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/stats/activity/years:
+    get:
+      tags: [Stats]
+      operationId: statsActivityYears
+      summary: List activity calendar years
+      responses:
+        "200":
+          description: Years that contain recorded activity.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [years]
+                properties:
+                  years:
+                    type: array
+                    items:
+                      type: integer
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/stats/activity:
+    get:
+      tags: [Stats]
+      operationId: statsActivity
+      summary: Get daily activity buckets
+      description: |
+        Accepts either a rolling window (`days=7|30|365`) or an inclusive WIB
+        date range (`start` and `end`). Buckets are zero-filled.
+      parameters:
+        - name: days
+          in: query
+          description: Rolling window. Omit when using `start` and `end`.
+          schema:
+            type: integer
+            enum: [7, 30, 365]
+            default: 30
+        - name: start
+          in: query
+          description: Inclusive first day, `YYYY-MM-DD`.
+          schema:
+            type: string
+            format: date
+        - name: end
+          in: query
+          description: Inclusive last day, `YYYY-MM-DD`.
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Activity summary and daily buckets.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivitySummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/stats/terms:
+    get:
+      tags: [Stats]
+      operationId: statsTerms
+      summary: List term statistics
+      parameters:
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [frequent, recent, alpha, random]
+            default: frequent
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: seed
+          in: query
+          description: Required when `sort=random`.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Term statistics with latest encounters.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TermStatsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/export:
+    get:
+      tags: [Export]
+      operationId: exportDownload
+      summary: Download the personal archive
+      description: |
+        Returns sessions, captures, terms, encounters, and preferences as a
+        dated JSON file.
+      responses:
+        "200":
+          description: The archive.
+          headers:
+            Content-Disposition:
+              description: Attachment filename, `wordkeep-export-YYYY-MM-DD.json`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportDump"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/subtitle-imports:
+    get:
+      tags: [Subtitle imports]
+      operationId: subtitleImportsList
+      summary: List active subtitle imports
+      parameters:
+        - name: captureSessionId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Active and recent imports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubtitleImportList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Subtitle imports]
+      operationId: subtitleImportsCreate
+      summary: Upload an SRT file
+      description: |
+        Parses the subtitle file and queues one text capture per cue. The
+        optional `captureSessionId` attaches the imported captures to a session.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                captureSessionId:
+                  type: string
+                  format: uuid
+      responses:
+        "201":
+          description: Import queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubtitleImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+
+  /api/v1/subtitle-imports/{importId}:
+    get:
+      tags: [Subtitle imports]
+      operationId: subtitleImportsGet
+      summary: Get a subtitle import
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "200":
+          description: Import status and progress.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubtitleImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/subtitle-imports/{importId}/cancel:
+    post:
+      tags: [Subtitle imports]
+      operationId: subtitleImportsCancel
+      summary: Cancel a subtitle import
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "200":
+          description: Canceled import.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubtitleImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/video-files:
+    get:
+      tags: [Video files]
+      operationId: videoFilesList
+      summary: List videos in the server inbox
+      responses:
+        "200":
+          description: Files in the video drop folder.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoFileList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/video-files/tracks:
+    get:
+      tags: [Video files]
+      operationId: videoFilesTracks
+      summary: Probe one video file
+      parameters:
+        - name: filename
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+      responses:
+        "200":
+          description: Duration, resolution, HDR flag, audio, and subtitle tracks.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoProbeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/video-files/youtube:
+    get:
+      tags: [Video files]
+      operationId: videoFilesInspectYouTube
+      summary: Inspect a YouTube watch URL
+      parameters:
+        - name: url
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 2000
+        - name: language
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 50
+        - name: origin
+          in: query
+          schema:
+            type: string
+            enum: [manual, auto]
+      responses:
+        "200":
+          description: Video metadata, caption tracks, selected track, and sample cues.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/YouTubeInspectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/youtube/cookies:
+    get:
+      tags: [Video files]
+      operationId: youtubeCookiesGet
+      summary: Get the shared YouTube cookie status
+      description: Never returns cookie values.
+      responses:
+        "200":
+          description: Cookie jar status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/YouTubeCookieResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    put:
+      tags: [Video files]
+      operationId: youtubeCookiesUpload
+      summary: Replace the shared YouTube cookie jar
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Updated cookie jar status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/YouTubeCookieResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+    delete:
+      tags: [Video files]
+      operationId: youtubeCookiesDelete
+      summary: Remove the shared YouTube cookie jar
+      responses:
+        "200":
+          description: Cleared cookie jar status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/YouTubeCookieResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/video-imports:
+    get:
+      tags: [Video imports]
+      operationId: videoImportsList
+      summary: List active and recent video imports
+      parameters:
+        - name: captureSessionId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Imports visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoImportList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Video imports]
+      operationId: videoImportsCreate
+      summary: Import a video from the server inbox
+      description: |
+        Queues a video import. Embedded subtitles are extracted with
+        `subtitleSource=embedded`; `subtitleSource=upload` requires an SRT file
+        in the `srt` field.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/CreateVideoImportRequest"
+      responses:
+        "201":
+          description: Import queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+
+  /api/v1/video-imports/youtube:
+    post:
+      tags: [Video imports]
+      operationId: videoImportsCreateYouTube
+      summary: Queue a YouTube import
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateYouTubeImportRequest"
+      responses:
+        "201":
+          description: Import queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /api/v1/video-imports/{importId}:
+    get:
+      tags: [Video imports]
+      operationId: videoImportsGet
+      summary: Get a video import
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "200":
+          description: Import status and progress.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/video-imports/{importId}/cancel:
+    post:
+      tags: [Video imports]
+      operationId: videoImportsCancel
+      summary: Cancel a video import
+      description: The body is optional. Set `removeFrames` to delete generated captures.
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelVideoImportRequest"
+      responses:
+        "200":
+          description: Canceled import.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/video-imports/{importId}/retry:
+    post:
+      tags: [Video imports]
+      operationId: videoImportsRetry
+      summary: Retry failed cues
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "200":
+          description: Re-queued import.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/video-imports/{importId}/run:
+    post:
+      tags: [Video imports]
+      operationId: videoImportsRun
+      summary: Request an immediate run
+      description: Asks the on-demand worker to start this import instead of waiting for the nightly batch.
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "200":
+          description: Import marked for running.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/remote/video-imports:
+    post:
+      tags: [Remote video imports]
+      operationId: remoteVideoImportsCreate
+      summary: Create a phone-owned import
+      description: |
+        The film stays on the phone; the server stores subtitle cues and the
+        frames the phone extracts. `clientRequestId` is an idempotency key: a
+        retried create returns the first import.
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/CreateRemoteVideoImportRequest"
+      responses:
+        "201":
+          description: Import created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+
+  /api/v1/remote/video-imports/{importId}:
+    get:
+      tags: [Remote video imports]
+      operationId: remoteVideoImportsGet
+      summary: Get a phone-owned import
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "200":
+          description: Import status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/remote/video-imports/{importId}/start:
+    post:
+      tags: [Remote video imports]
+      operationId: remoteVideoImportsStart
+      summary: Start a phone-owned import
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "200":
+          description: Started import.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/remote/video-imports/{importId}/cues:
+    get:
+      tags: [Remote video imports]
+      operationId: remoteVideoImportsListCues
+      summary: List cues for the phone
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, failed, all]
+            default: pending
+        - name: afterPosition
+          in: query
+          schema:
+            type: integer
+            minimum: -1
+            default: -1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+      responses:
+        "200":
+          description: A page of cues.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RemoteCuePage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/remote/video-imports/{importId}/cues/{cueId}/frame:
+    post:
+      tags: [Remote video imports]
+      operationId: remoteVideoImportsRecordFrame
+      summary: Upload one extracted frame
+      description: The raw request body is a WebP image up to 8 MiB.
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+        - $ref: "#/components/parameters/CueId"
+      requestBody:
+        required: true
+        content:
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: Frame recorded or already present.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RemoteFrameResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+
+  /api/v1/remote/video-imports/{importId}/cues/{cueId}/fail:
+    post:
+      tags: [Remote video imports]
+      operationId: remoteVideoImportsFailCue
+      summary: Mark a cue as failed
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+        - $ref: "#/components/parameters/CueId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemoteCueFailureRequest"
+      responses:
+        "200":
+          description: Updated import.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/remote/video-imports/{importId}/complete:
+    post:
+      tags: [Remote video imports]
+      operationId: remoteVideoImportsComplete
+      summary: Complete a phone-owned import
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "200":
+          description: Completed import.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/remote/video-imports/{importId}/cancel:
+    post:
+      tags: [Remote video imports]
+      operationId: remoteVideoImportsCancel
+      summary: Cancel a phone-owned import
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelVideoImportRequest"
+      responses:
+        "200":
+          description: Canceled import.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/remote/video-imports/{importId}/retry:
+    post:
+      tags: [Remote video imports]
+      operationId: remoteVideoImportsRetry
+      summary: Retry a phone-owned import
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "200":
+          description: Re-queued import.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoImportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: vocabulary_session
+      description: HttpOnly session cookie created by `POST /api/v1/auth/login`.
+    apiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Personal API key with the `video_import` scope.
+
+  parameters:
+    CaptureId:
+      name: captureId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    FrameId:
+      name: frameId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TermId:
+      name: termId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    EncounterId:
+      name: encounterId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    KeyId:
+      name: keyId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ImportId:
+      name: importId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CueId:
+      name: cueId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque continuation token from the previous response.
+      schema:
+        type: string
+        minLength: 1
+
+  responses:
+    BadRequest:
+      description: The request body, query, or path is invalid.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: Authentication is missing or no longer valid.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: The requested resource was not found.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: The request conflicts with the current state.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    PayloadTooLarge:
+      description: The uploaded file or request body exceeds the limit.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TooManyRequests:
+      description: Too many attempts; retry later.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ServiceUnavailable:
+      description: A dependency is unavailable or the work could not be completed now.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code:
+              type: string
+              examples: [VALIDATION_ERROR, CAPTURE_NOT_FOUND]
+            message:
+              type: string
+            requestId:
+              type: string
+            details:
+              type: array
+              items:
+                $ref: "#/components/schemas/ErrorDetail"
+
+    ErrorDetail:
+      type: object
+      required: [path, message]
+      properties:
+        path:
+          type: string
+        message:
+          type: string
+
+    User:
+      type: object
+      required: [id, username]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 100
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+
+    SessionResponse:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+
+    ApiKey:
+      type: object
+      required: [id, name, prefix, scopes, lastUsedAt, expiresAt, revokedAt, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        prefix:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+            enum: [video_import]
+        lastUsedAt:
+          type: [string, "null"]
+          format: date-time
+        expiresAt:
+          type: [string, "null"]
+          format: date-time
+        revokedAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    ApiKeyList:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiKey"
+
+    CreateApiKeyRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        expiresInDays:
+          type: integer
+          minimum: 1
+          maximum: 365
+
+    CreateApiKeyResponse:
+      type: object
+      required: [key, token]
+      properties:
+        key:
+          $ref: "#/components/schemas/ApiKey"
+        token:
+          type: string
+          description: The plaintext key. Returned only once.
+
+    CaptureStatus:
+      type: string
+      enum: [inbox, in_progress, curated, archived]
+
+    CaptureKind:
+      type: string
+      enum: [image, text, moment]
+
+    Recognition:
+      type: string
+      enum: [unknown, familiar, uncertain, known]
+
+    ContextSource:
+      type: string
+      enum: [manual, ocr, subtitle, subtitle_auto]
+
+    FrameStatus:
+      type: string
+      enum: [queued, processing, failed]
+
+    OcrStatus:
+      type: string
+      enum:
+        - pending
+        - applied
+        - suggested
+        - empty
+        - failed
+        - skipped
+        - dismissed
+        - not_applicable
+
+    Capture:
+      type: object
+      required:
+        - id
+        - status
+        - kind
+        - frameCount
+        - uploadedAt
+        - updatedAt
+        - ocrStatus
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/CaptureStatus"
+        kind:
+          $ref: "#/components/schemas/CaptureKind"
+        originalFilename:
+          type: [string, "null"]
+        textContent:
+          type: [string, "null"]
+        subtitleStartMs:
+          type: [integer, "null"]
+        subtitleEndMs:
+          type: [integer, "null"]
+        contextText:
+          type: [string, "null"]
+        contextSource:
+          oneOf:
+            - $ref: "#/components/schemas/ContextSource"
+            - type: "null"
+        frameStatus:
+          oneOf:
+            - $ref: "#/components/schemas/FrameStatus"
+            - type: "null"
+        frameRequestedAt:
+          type: [string, "null"]
+          format: date-time
+        frameAttemptedAt:
+          type: [string, "null"]
+          format: date-time
+        frameError:
+          type: [string, "null"]
+        ocrStatus:
+          $ref: "#/components/schemas/OcrStatus"
+        ocrText:
+          type: [string, "null"]
+        ocrConfidence:
+          type: [integer, "null"]
+        ocrWeakWords:
+          type: [integer, "null"]
+        translation:
+          type: [string, "null"]
+        personalNote:
+          type: [string, "null"]
+        sourceType:
+          type: [string, "null"]
+        sourceTitle:
+          type: [string, "null"]
+        sourceDetail:
+          type: [string, "null"]
+        sourceUrl:
+          type: [string, "null"]
+          format: uri
+        encounteredAt:
+          type: [string, "null"]
+          format: date-time
+        uploadedAt:
+          type: string
+          format: date-time
+        curatedAt:
+          type: [string, "null"]
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        captureSessionId:
+          type: [string, "null"]
+          format: uuid
+        sessionName:
+          type: [string, "null"]
+        sourceOverrides:
+          type: object
+          additionalProperties: true
+        frameCount:
+          type: integer
+        videoImportId:
+          type: [string, "null"]
+          format: uuid
+        videoCuePosition:
+          type: [integer, "null"]
+        imageUrl:
+          type: [string, "null"]
+          format: uri
+        mimeType:
+          type: [string, "null"]
+        byteSize:
+          type: [integer, "null"]
+        width:
+          type: [integer, "null"]
+        height:
+          type: [integer, "null"]
+
+    CaptureFrame:
+      type: object
+      required: [id, isPrimary, sourceCaptureId]
+      properties:
+        id:
+          type: string
+          format: uuid
+        isPrimary:
+          type: boolean
+        sourceCaptureId:
+          type: string
+          format: uuid
+        subtitleStartMs:
+          type: [integer, "null"]
+        subtitleEndMs:
+          type: [integer, "null"]
+        contextText:
+          type: [string, "null"]
+        sourceUrl:
+          type: [string, "null"]
+        imageUrl:
+          type: [string, "null"]
+          format: uri
+        mimeType:
+          type: [string, "null"]
+        width:
+          type: [integer, "null"]
+        height:
+          type: [integer, "null"]
+
+    CaptureDetail:
+      allOf:
+        - $ref: "#/components/schemas/Capture"
+        - type: object
+          required: [encounters, frames]
+          properties:
+            encounters:
+              type: array
+              items:
+                $ref: "#/components/schemas/Encounter"
+            frames:
+              type: array
+              items:
+                $ref: "#/components/schemas/CaptureFrame"
+
+    ExploreCapture:
+      allOf:
+        - $ref: "#/components/schemas/Capture"
+        - type: object
+          required: [encounters]
+          properties:
+            encounters:
+              type: array
+              items:
+                $ref: "#/components/schemas/Encounter"
+
+    CaptureList:
+      type: object
+      required: [captures, nextCursor]
+      properties:
+        captures:
+          type: array
+          items:
+            $ref: "#/components/schemas/Capture"
+        nextCursor:
+          type: [string, "null"]
+
+    ExploreCaptureList:
+      type: object
+      required: [captures, nextCursor]
+      properties:
+        captures:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExploreCapture"
+        nextCursor:
+          type: [string, "null"]
+
+    CaptureCounts:
+      type: object
+      required: [byStatus, total]
+      properties:
+        byStatus:
+          type: object
+          properties:
+            inbox:
+              type: integer
+            in_progress:
+              type: integer
+            curated:
+              type: integer
+            archived:
+              type: integer
+        total:
+          type: integer
+
+    CaptureUploadResponse:
+      type: object
+      required: [capture, duplicate]
+      properties:
+        capture:
+          type: object
+          required: [id, status, uploadedAt]
+          properties:
+            id:
+              type: string
+              format: uuid
+            status:
+              $ref: "#/components/schemas/CaptureStatus"
+            mimeType:
+              type: [string, "null"]
+            byteSize:
+              type: [integer, "null"]
+            width:
+              type: [integer, "null"]
+            height:
+              type: [integer, "null"]
+            uploadedAt:
+              type: string
+              format: date-time
+        duplicate:
+          type: boolean
+
+    TextCaptureResponse:
+      type: object
+      required: [capture, duplicate]
+      properties:
+        capture:
+          $ref: "#/components/schemas/Capture"
+        duplicate:
+          type: boolean
+
+    TextBatchResponse:
+      type: object
+      required: [captures, createdCount, duplicate]
+      properties:
+        captures:
+          type: array
+          items:
+            $ref: "#/components/schemas/Capture"
+        createdCount:
+          type: integer
+        duplicate:
+          type: boolean
+
+    RequestFramesRequest:
+      type: object
+      required: [captureIds]
+      properties:
+        captureIds:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+
+    RequestFramesResponse:
+      type: object
+      required: [requestedCount, skippedCount]
+      properties:
+        requestedCount:
+          type: integer
+        skippedCount:
+          type: integer
+
+    MergeFramesRequest:
+      type: object
+      required: [sourceCaptureIds]
+      properties:
+        sourceCaptureIds:
+          type: array
+          minItems: 1
+          maxItems: 19
+          items:
+            type: string
+            format: uuid
+
+    MergeFramesResponse:
+      type: object
+      required: [capture, movedEncounterCount]
+      properties:
+        capture:
+          $ref: "#/components/schemas/CaptureDetail"
+        movedEncounterCount:
+          type: integer
+
+    SplitFramesResponse:
+      type: object
+      required: [capture, restoredFrameCount]
+      properties:
+        capture:
+          $ref: "#/components/schemas/CaptureDetail"
+        restoredFrameCount:
+          type: integer
+
+    SetCaptureSessionRequest:
+      type: object
+      required: [captureIds, captureSessionId, sourceStrategy]
+      properties:
+        captureIds:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: string
+            format: uuid
+        captureSessionId:
+          type: [string, "null"]
+          format: uuid
+        sourceStrategy:
+          type: string
+          enum: [adopt_destination, preserve_current]
+
+    BulkDeleteCapturesRequest:
+      type: object
+      required: [captureIds]
+      properties:
+        captureIds:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: string
+            format: uuid
+
+    CreateTextCaptureRequest:
+      type: object
+      required: [textContent]
+      properties:
+        textContent:
+          type: string
+          minLength: 1
+          maxLength: 10000
+        sourceType:
+          type: [string, "null"]
+          maxLength: 100
+        sourceTitle:
+          type: [string, "null"]
+          maxLength: 500
+        sourceUrl:
+          type: [string, "null"]
+          format: uri
+          maxLength: 2000
+        captureSessionId:
+          type: [string, "null"]
+          format: uuid
+        clientRequestId:
+          type: [string, "null"]
+          format: uuid
+
+    CreateTextBatchRequest:
+      type: object
+      required: [batchId, chunks]
+      properties:
+        batchId:
+          type: string
+          format: uuid
+        chunks:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            required: [id, position, textContent]
+            properties:
+              id:
+                type: string
+                format: uuid
+              position:
+                type: integer
+                minimum: 0
+                maximum: 199
+              textContent:
+                type: string
+                minLength: 1
+                maxLength: 10000
+        sourceType:
+          type: [string, "null"]
+          maxLength: 100
+        sourceTitle:
+          type: [string, "null"]
+          maxLength: 500
+        sourceUrl:
+          type: [string, "null"]
+          format: uri
+          maxLength: 2000
+        captureSessionId:
+          type: [string, "null"]
+          format: uuid
+
+    UpdateCaptureRequest:
+      type: object
+      minProperties: 1
+      properties:
+        status:
+          $ref: "#/components/schemas/CaptureStatus"
+        textContent:
+          type: [string, "null"]
+          maxLength: 10000
+        contextText:
+          type: [string, "null"]
+          maxLength: 10000
+        translation:
+          type: [string, "null"]
+          maxLength: 10000
+        personalNote:
+          type: [string, "null"]
+          maxLength: 10000
+        sourceType:
+          type: [string, "null"]
+          maxLength: 100
+        sourceTitle:
+          type: [string, "null"]
+          maxLength: 500
+        sourceDetail:
+          type: [string, "null"]
+          maxLength: 1000
+        sourceUrl:
+          type: [string, "null"]
+          format: uri
+          maxLength: 2000
+        encounteredAt:
+          type: [string, "null"]
+          format: date-time
+
+    OcrRequest:
+      type: object
+      required: [region]
+      properties:
+        region:
+          type: object
+          required: [x, y, width, height]
+          properties:
+            x:
+              type: number
+              minimum: 0
+              maximum: 1
+            y:
+              type: number
+              minimum: 0
+              maximum: 1
+            width:
+              type: number
+              exclusiveMinimum: 0
+              maximum: 1
+            height:
+              type: number
+              exclusiveMinimum: 0
+              maximum: 1
+        lang:
+          type: string
+          enum: [eng, ind, eng+ind]
+          default: eng
+
+    OcrExtraction:
+      type: object
+      required: [text, psm, confidence, weakWords]
+      properties:
+        text:
+          type: string
+        psm:
+          type: integer
+        confidence:
+          type: integer
+          minimum: 0
+          maximum: 100
+        weakWords:
+          type: integer
+        noiseWords:
+          type: integer
+
+    SubtitleContextCue:
+      type: object
+      required: [id, position, startMs, endMs, text, kind]
+      properties:
+        id:
+          type: string
+          format: uuid
+        position:
+          type: integer
+        startMs:
+          type: integer
+        endMs:
+          type: integer
+        text:
+          type: string
+        kind:
+          $ref: "#/components/schemas/CaptureKind"
+
+    SubtitleContext:
+      type: object
+      required: [source, current, previous, next]
+      properties:
+        source:
+          type: string
+          enum: [video, subtitle]
+        current:
+          $ref: "#/components/schemas/SubtitleContextCue"
+        previous:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubtitleContextCue"
+        next:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubtitleContextCue"
+
+    CaptureSession:
+      type: object
+      required: [id, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: [string, "null"]
+        sourceType:
+          type: [string, "null"]
+        sourceTitle:
+          type: [string, "null"]
+        sourceDetail:
+          type: [string, "null"]
+        sourceUrl:
+          type: [string, "null"]
+          format: uri
+        encounteredAt:
+          type: [string, "null"]
+          format: date-time
+        pinnedAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CaptureSessionListItem:
+      allOf:
+        - $ref: "#/components/schemas/CaptureSession"
+        - type: object
+          properties:
+            captureCount:
+              type: integer
+            inboxCount:
+              type: integer
+            inProgressCount:
+              type: integer
+            curatedCount:
+              type: integer
+            archivedCount:
+              type: integer
+
+    CaptureSessionList:
+      type: object
+      required: [sessions, nextCursor]
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: "#/components/schemas/CaptureSessionListItem"
+        nextCursor:
+          type: [string, "null"]
+
+    CaptureSessionResponse:
+      type: object
+      required: [session]
+      properties:
+        session:
+          $ref: "#/components/schemas/CaptureSession"
+
+    CaptureSessionInput:
+      type: object
+      properties:
+        name:
+          type: [string, "null"]
+          maxLength: 500
+        sourceType:
+          type: [string, "null"]
+          maxLength: 100
+        sourceTitle:
+          type: [string, "null"]
+          maxLength: 500
+        sourceDetail:
+          type: [string, "null"]
+          maxLength: 1000
+        sourceUrl:
+          type: [string, "null"]
+          format: uri
+          maxLength: 2000
+        encounteredAt:
+          type: [string, "null"]
+          format: date-time
+
+    CreateUploadBatchRequest:
+      type: object
+      required: [expectedCount]
+      properties:
+        captureSessionId:
+          type: [string, "null"]
+          format: uuid
+        expectedCount:
+          type: integer
+          minimum: 1
+          maximum: 200
+
+    CreateUploadBatchResponse:
+      type: object
+      required: [batch]
+      properties:
+        batch:
+          type: object
+          required: [id, captureSessionId, expectedCount]
+          properties:
+            id:
+              type: string
+              format: uuid
+            captureSessionId:
+              type: [string, "null"]
+              format: uuid
+            expectedCount:
+              type: integer
+
+    Encounter:
+      type: object
+      required: [id, captureId, termId, recognition, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        captureId:
+          type: string
+          format: uuid
+        captureMediaId:
+          type: [string, "null"]
+          format: uuid
+        termId:
+          type: string
+          format: uuid
+        surfaceForm:
+          type: [string, "null"]
+        meaningInContext:
+          type: [string, "null"]
+        recognition:
+          $ref: "#/components/schemas/Recognition"
+        note:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateEncounterRequest:
+      type: object
+      required: [termId]
+      properties:
+        termId:
+          type: string
+          format: uuid
+        surfaceForm:
+          type: [string, "null"]
+          maxLength: 200
+        meaningInContext:
+          type: [string, "null"]
+          maxLength: 10000
+        recognition:
+          oneOf:
+            - $ref: "#/components/schemas/Recognition"
+            - type: "null"
+        note:
+          type: [string, "null"]
+          maxLength: 10000
+
+    UpdateEncounterRequest:
+      type: object
+      minProperties: 1
+      properties:
+        termId:
+          type: string
+          format: uuid
+        surfaceForm:
+          type: [string, "null"]
+          maxLength: 200
+        meaningInContext:
+          type: [string, "null"]
+          maxLength: 10000
+        recognition:
+          oneOf:
+            - $ref: "#/components/schemas/Recognition"
+            - type: "null"
+        note:
+          type: [string, "null"]
+          maxLength: 10000
+
+    DefaultWorkspace:
+      type: string
+      enum: [sessions, inbox, terms, review, stats]
+
+    UserPreferences:
+      type: object
+      required: [defaultWorkspace, reviewDailyGoal, reviewIntervalDays]
+      properties:
+        defaultWorkspace:
+          $ref: "#/components/schemas/DefaultWorkspace"
+        reviewDailyGoal:
+          type: integer
+          minimum: 10
+          maximum: 300
+        reviewIntervalDays:
+          type: integer
+          minimum: 1
+          maximum: 365
+
+    UpdateUserPreferencesRequest:
+      type: object
+      properties:
+        defaultWorkspace:
+          $ref: "#/components/schemas/DefaultWorkspace"
+        reviewDailyGoal:
+          type: integer
+          minimum: 10
+          maximum: 300
+        reviewIntervalDays:
+          type: integer
+          minimum: 1
+          maximum: 365
+
+    NotificationQuietHours:
+      type: object
+      required: [start, end]
+      properties:
+        start:
+          type: integer
+          minimum: 0
+          maximum: 1439
+          description: Minutes since midnight WIB.
+        end:
+          type: integer
+          minimum: 0
+          maximum: 1439
+          description: Minutes since midnight WIB.
+
+    NotificationSubscription:
+      type: object
+      required: [id, endpoint, enabled, createdAt, failureCount]
+      properties:
+        id:
+          type: string
+          format: uuid
+        endpoint:
+          type: string
+          format: uri
+        label:
+          type: [string, "null"]
+        userAgent:
+          type: [string, "null"]
+        enabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        lastSuccessAt:
+          type: [string, "null"]
+          format: date-time
+        failureCount:
+          type: integer
+
+    NotificationState:
+      type: object
+      required: [supported, vapidPublicKey, settings, subscriptions, status]
+      properties:
+        supported:
+          type: boolean
+        vapidPublicKey:
+          type: [string, "null"]
+        settings:
+          type: object
+          required:
+            - enabled
+            - intervalMinutes
+            - reviewIntervalDays
+            - quietHours
+            - showImage
+            - vagueNotifications
+            - pausedUntil
+            - lastSentAt
+          properties:
+            enabled:
+              type: boolean
+            intervalMinutes:
+              type: integer
+            reviewIntervalDays:
+              type: integer
+            quietHours:
+              oneOf:
+                - $ref: "#/components/schemas/NotificationQuietHours"
+                - type: "null"
+            showImage:
+              type: boolean
+            vagueNotifications:
+              type: boolean
+            pausedUntil:
+              type: [string, "null"]
+              format: date-time
+            lastSentAt:
+              type: [string, "null"]
+              format: date-time
+        subscriptions:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationSubscription"
+        status:
+          type: object
+          required: [state, reason, nextSendAt, eligible, servedToday, todayReviews, neverReviewed]
+          properties:
+            state:
+              type: string
+              enum:
+                - unsupported
+                - disabled
+                - no_device
+                - paused
+                - quiet
+                - active
+                - caught_up_today
+                - resting
+                - nothing_to_review
+            reason:
+              type: [string, "null"]
+              enum:
+                - no_rated_encounters
+                - no_matches
+                - all_seen
+                - all_recent
+                - null
+            nextSendAt:
+              type: [string, "null"]
+              format: date-time
+            eligible:
+              type: integer
+            servedToday:
+              type: integer
+            todayReviews:
+              type: integer
+            neverReviewed:
+              type: integer
+
+    UpdateNotificationSettingsRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        intervalMinutes:
+          type: integer
+          minimum: 1
+          maximum: 60
+        quietHours:
+          oneOf:
+            - $ref: "#/components/schemas/NotificationQuietHours"
+            - type: "null"
+        showImage:
+          type: boolean
+        vagueNotifications:
+          type: boolean
+        pausedUntil:
+          type: [string, "null"]
+          format: date-time
+
+    SubscribeNotificationRequest:
+      type: object
+      required: [endpoint, keys]
+      properties:
+        endpoint:
+          type: string
+          format: uri
+          description: Must use HTTPS.
+          maxLength: 2048
+        keys:
+          type: object
+          required: [p256dh, auth]
+          properties:
+            p256dh:
+              type: string
+              minLength: 1
+              maxLength: 512
+            auth:
+              type: string
+              minLength: 1
+              maxLength: 512
+        label:
+          type: string
+          maxLength: 80
+
+    UnsubscribeNotificationRequest:
+      type: object
+      required: [endpoint]
+      properties:
+        endpoint:
+          type: string
+          format: uri
+          maxLength: 2048
+
+    PauseNotificationsRequest:
+      type: object
+      required: [until]
+      properties:
+        until:
+          type: [string, "null"]
+          format: date-time
+
+    Term:
+      type: object
+      required: [id, canonicalForm, normalizedForm, partOfSpeech, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        canonicalForm:
+          type: string
+        normalizedForm:
+          type: string
+        partOfSpeech:
+          type: string
+        generalNote:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    TermList:
+      type: object
+      required: [terms]
+      properties:
+        terms:
+          type: array
+          items:
+            $ref: "#/components/schemas/Term"
+
+    TermResponse:
+      type: object
+      required: [term]
+      properties:
+        term:
+          $ref: "#/components/schemas/Term"
+
+    CreateTermRequest:
+      type: object
+      required: [canonicalForm]
+      properties:
+        canonicalForm:
+          type: string
+          minLength: 1
+          maxLength: 200
+        partOfSpeech:
+          type: [string, "null"]
+          maxLength: 100
+        generalNote:
+          type: [string, "null"]
+          maxLength: 10000
+
+    UpdateTermRequest:
+      type: object
+      minProperties: 1
+      properties:
+        canonicalForm:
+          type: string
+          minLength: 1
+          maxLength: 200
+        partOfSpeech:
+          type: [string, "null"]
+          maxLength: 100
+        generalNote:
+          type: [string, "null"]
+          maxLength: 10000
+
+    MergeTermRequest:
+      type: object
+      required: [targetTermId]
+      properties:
+        targetTermId:
+          type: string
+          format: uuid
+        generalNote:
+          type: [string, "null"]
+          maxLength: 10000
+
+    MergeTermResponse:
+      type: object
+      required: [term, movedEncounters, movedReviews]
+      properties:
+        term:
+          $ref: "#/components/schemas/Term"
+        movedEncounters:
+          type: integer
+        movedReviews:
+          type: integer
+
+    TimelineCapture:
+      type: object
+      required: [id, status, kind, uploadedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/CaptureStatus"
+        kind:
+          $ref: "#/components/schemas/CaptureKind"
+        textContent:
+          type: [string, "null"]
+        contextText:
+          type: [string, "null"]
+        translation:
+          type: [string, "null"]
+        personalNote:
+          type: [string, "null"]
+        sourceType:
+          type: [string, "null"]
+        sourceTitle:
+          type: [string, "null"]
+        sourceDetail:
+          type: [string, "null"]
+        sourceUrl:
+          type: [string, "null"]
+        subtitleStartMs:
+          type: [integer, "null"]
+        subtitleEndMs:
+          type: [integer, "null"]
+        encounteredAt:
+          type: [string, "null"]
+          format: date-time
+        uploadedAt:
+          type: string
+          format: date-time
+        curatedAt:
+          type: [string, "null"]
+          format: date-time
+        imageUrl:
+          type: [string, "null"]
+          format: uri
+
+    TimelineEncounter:
+      type: object
+      required: [id, surfaceForm, recognition, createdAt, updatedAt, capture]
+      properties:
+        id:
+          type: string
+          format: uuid
+        surfaceForm:
+          type: [string, "null"]
+        meaningInContext:
+          type: [string, "null"]
+        recognition:
+          $ref: "#/components/schemas/Recognition"
+        note:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        capture:
+          $ref: "#/components/schemas/TimelineCapture"
+
+    TermDetail:
+      type: object
+      required: [term, encounterCount, firstSeen, lastSeen, recognitionSequence, encounters]
+      properties:
+        term:
+          $ref: "#/components/schemas/Term"
+        encounterCount:
+          type: integer
+        firstSeen:
+          type: [string, "null"]
+          format: date-time
+        lastSeen:
+          type: [string, "null"]
+          format: date-time
+        recognitionSequence:
+          type: array
+          items:
+            $ref: "#/components/schemas/Recognition"
+        encounters:
+          type: array
+          items:
+            $ref: "#/components/schemas/TimelineEncounter"
+
+    Review:
+      type: object
+      required: [id, termId, recognition, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        termId:
+          type: string
+          format: uuid
+        encounterId:
+          type: [string, "null"]
+          format: uuid
+        recognition:
+          $ref: "#/components/schemas/Recognition"
+        note:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        term:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            canonicalForm:
+              type: string
+            partOfSpeech:
+              type: string
+        encounter:
+          oneOf:
+            - type: object
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                surfaceForm:
+                  type: [string, "null"]
+                meaningInContext:
+                  type: [string, "null"]
+                recognition:
+                  $ref: "#/components/schemas/Recognition"
+                createdAt:
+                  type: string
+                  format: date-time
+            - type: "null"
+
+    ReviewList:
+      type: object
+      required: [reviews]
+      properties:
+        reviews:
+          type: array
+          items:
+            $ref: "#/components/schemas/Review"
+
+    CreateReviewRequest:
+      type: object
+      required: [recognition]
+      properties:
+        encounterId:
+          type: [string, "null"]
+          format: uuid
+        recognition:
+          $ref: "#/components/schemas/Recognition"
+        note:
+          type: [string, "null"]
+          maxLength: 10000
+
+    ReviewProgress:
+      type: object
+      required: [today, goal, intervalDays, eligible, neverReviewed, progressPercent, goalMet]
+      properties:
+        today:
+          type: integer
+        goal:
+          type: integer
+        intervalDays:
+          type: integer
+        eligible:
+          type: integer
+        neverReviewed:
+          type: integer
+        progressPercent:
+          type: integer
+        goalMet:
+          type: boolean
+
+    ReviewCandidate:
+      type: object
+      required: [term, encounter]
+      properties:
+        term:
+          type: object
+          required: [id, canonicalForm, partOfSpeech]
+          properties:
+            id:
+              type: string
+              format: uuid
+            canonicalForm:
+              type: string
+            partOfSpeech:
+              type: string
+        encounter:
+          type: object
+          required: [id, recognition, createdAt, capture]
+          properties:
+            id:
+              type: string
+              format: uuid
+            surfaceForm:
+              type: [string, "null"]
+            meaningInContext:
+              type: [string, "null"]
+            recognition:
+              $ref: "#/components/schemas/Recognition"
+            note:
+              type: [string, "null"]
+            createdAt:
+              type: string
+              format: date-time
+            capture:
+              type: object
+              required: [id, status, kind, uploadedAt]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                status:
+                  $ref: "#/components/schemas/CaptureStatus"
+                kind:
+                  $ref: "#/components/schemas/CaptureKind"
+                textContent:
+                  type: [string, "null"]
+                contextText:
+                  type: [string, "null"]
+                sourceType:
+                  type: [string, "null"]
+                sourceTitle:
+                  type: [string, "null"]
+                sourceDetail:
+                  type: [string, "null"]
+                sourceUrl:
+                  type: [string, "null"]
+                subtitleStartMs:
+                  type: [integer, "null"]
+                subtitleEndMs:
+                  type: [integer, "null"]
+                uploadedAt:
+                  type: string
+                  format: date-time
+                imageUrl:
+                  type: [string, "null"]
+                  format: uri
+
+    ReviewNextResponse:
+      type: object
+      required: [candidate, reason]
+      properties:
+        candidate:
+          oneOf:
+            - $ref: "#/components/schemas/ReviewCandidate"
+            - type: "null"
+        reason:
+          type: [string, "null"]
+          enum:
+            - no_rated_encounters
+            - no_matches
+            - all_seen
+            - all_recent
+            - null
+
+    NextReviewRequest:
+      type: object
+      properties:
+        recognition:
+          oneOf:
+            - type: array
+              maxItems: 4
+              items:
+                $ref: "#/components/schemas/Recognition"
+            - type: string
+              description: Comma-separated form is also accepted.
+        excludedTermIds:
+          type: array
+          maxItems: 10000
+          items:
+            type: string
+            format: uuid
+        includeRecent:
+          type: boolean
+          default: false
+        seed:
+          type: string
+          minLength: 1
+          maxLength: 100
+        captureSessionId:
+          type: string
+          format: uuid
+
+    SearchHit:
+      type: object
+      required: [id, recognition, createdAt, term, capture]
+      properties:
+        id:
+          type: string
+          format: uuid
+        surfaceForm:
+          type: [string, "null"]
+        meaningInContext:
+          type: [string, "null"]
+        recognition:
+          $ref: "#/components/schemas/Recognition"
+        note:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        term:
+          type: object
+          required: [id, canonicalForm, normalizedForm, partOfSpeech]
+          properties:
+            id:
+              type: string
+              format: uuid
+            canonicalForm:
+              type: string
+            normalizedForm:
+              type: string
+            partOfSpeech:
+              type: string
+        capture:
+          type: object
+          required: [id, status, kind, uploadedAt]
+          properties:
+            id:
+              type: string
+              format: uuid
+            status:
+              $ref: "#/components/schemas/CaptureStatus"
+            kind:
+              $ref: "#/components/schemas/CaptureKind"
+            textContent:
+              type: [string, "null"]
+            contextText:
+              type: [string, "null"]
+            translation:
+              type: [string, "null"]
+            personalNote:
+              type: [string, "null"]
+            sourceTitle:
+              type: [string, "null"]
+            encounteredAt:
+              type: [string, "null"]
+              format: date-time
+            uploadedAt:
+              type: string
+              format: date-time
+
+    SearchResponse:
+      type: object
+      required: [encounters]
+      properties:
+        encounters:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchHit"
+
+    StatsOverview:
+      type: object
+      required: [learned, forgotten]
+      properties:
+        learned:
+          type: array
+          items:
+            type: object
+            required: [term]
+            properties:
+              term:
+                type: object
+                required: [id, canonicalForm]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  canonicalForm:
+                    type: string
+        forgotten:
+          type: array
+          items:
+            type: object
+            required: [term]
+            properties:
+              term:
+                type: object
+                required: [id, canonicalForm]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  canonicalForm:
+                    type: string
+
+    TermStat:
+      type: object
+      required: [termId, canonicalForm, normalizedForm, partOfSpeech, encounterCount, recognitionSequence, latestEncounter]
+      properties:
+        termId:
+          type: string
+          format: uuid
+        canonicalForm:
+          type: string
+        normalizedForm:
+          type: string
+        partOfSpeech:
+          type: string
+        encounterCount:
+          type: integer
+        firstSeen:
+          type: [string, "null"]
+          format: date-time
+        lastSeen:
+          type: [string, "null"]
+          format: date-time
+        recognitionSequence:
+          type: array
+          items:
+            $ref: "#/components/schemas/Recognition"
+        latestEncounter:
+          oneOf:
+            - type: object
+              required: [meaningInContext, note]
+              properties:
+                meaningInContext:
+                  type: [string, "null"]
+                note:
+                  type: [string, "null"]
+            - type: "null"
+
+    TermStatsResponse:
+      type: object
+      required: [terms, total, nextCursor]
+      properties:
+        terms:
+          type: array
+          items:
+            $ref: "#/components/schemas/TermStat"
+        total:
+          type: integer
+        nextCursor:
+          type: [string, "null"]
+
+    ActivityDay:
+      type: object
+      required: [date, captures, curated, terms, encounters, reviews]
+      properties:
+        date:
+          type: string
+          format: date
+        captures:
+          type: integer
+        curated:
+          type: integer
+        terms:
+          type: integer
+        encounters:
+          type: integer
+        reviews:
+          type: integer
+
+    ActivitySummary:
+      type: object
+      required: [days, startDate, endDate, totals, buckets]
+      properties:
+        days:
+          type: integer
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        totals:
+          type: object
+          required: [captures, curated, terms, encounters, reviews]
+          properties:
+            captures:
+              type: integer
+            curated:
+              type: integer
+            terms:
+              type: integer
+            encounters:
+              type: integer
+            reviews:
+              type: integer
+        buckets:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityDay"
+
+    RecapDay:
+      type: object
+      required: [date, reviews, newTerms, captures, curated, encounters, sessions, known, up, flat, down, gainedKnown, lostKnown]
+      properties:
+        date:
+          type: string
+          format: date
+        reviews:
+          type: integer
+        newTerms:
+          type: integer
+        captures:
+          type: integer
+        curated:
+          type: integer
+        encounters:
+          type: integer
+        sessions:
+          type: integer
+        known:
+          type: integer
+        up:
+          type: integer
+        flat:
+          type: integer
+        down:
+          type: integer
+        gainedKnown:
+          type: integer
+        lostKnown:
+          type: integer
+
+    RecapTotals:
+      type: object
+      required: [reviews, newTerms, captures, curated, encounters, sessions, activeDays, known, up, flat, down, gainedKnown, lostKnown]
+      properties:
+        reviews:
+          type: integer
+        newTerms:
+          type: integer
+        captures:
+          type: integer
+        curated:
+          type: integer
+        encounters:
+          type: integer
+        sessions:
+          type: integer
+        activeDays:
+          type: integer
+        known:
+          type: integer
+        up:
+          type: integer
+        flat:
+          type: integer
+        down:
+          type: integer
+        gainedKnown:
+          type: integer
+        lostKnown:
+          type: integer
+
+    RecapWeek:
+      type: object
+      required: [startDate, endDate, daysElapsed, totals, days]
+      properties:
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        daysElapsed:
+          type: integer
+        totals:
+          $ref: "#/components/schemas/RecapTotals"
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecapDay"
+
+    WeeklyRecap:
+      type: object
+      required: [current, previous]
+      properties:
+        current:
+          $ref: "#/components/schemas/RecapWeek"
+        previous:
+          $ref: "#/components/schemas/RecapWeek"
+
+    LearningStreak:
+      type: object
+      required: [current, longest, activeDaysThisWeek, lastActiveDate]
+      properties:
+        current:
+          type: integer
+        longest:
+          type: integer
+        activeDaysThisWeek:
+          type: integer
+        lastActiveDate:
+          type: [string, "null"]
+          format: date
+
+    DueForecast:
+      type: object
+      required: [neverReviewed, overdue, dueToday, readyNow, days]
+      properties:
+        neverReviewed:
+          type: integer
+        overdue:
+          type: integer
+        dueToday:
+          type: integer
+        readyNow:
+          type: integer
+        days:
+          type: array
+          items:
+            type: object
+            required: [date, due, isToday]
+            properties:
+              date:
+                type: string
+                format: date
+              due:
+                type: integer
+              isToday:
+                type: boolean
+
+    MovementSummary:
+      type: object
+      required: [up, flat, down, net, gainedKnown, lostKnown]
+      properties:
+        up:
+          type: integer
+        flat:
+          type: integer
+        down:
+          type: integer
+        net:
+          type: integer
+        gainedKnown:
+          type: integer
+        lostKnown:
+          type: integer
+
+    MovementWeek:
+      allOf:
+        - $ref: "#/components/schemas/MovementSummary"
+        - type: object
+          required: [startDate, isCurrent]
+          properties:
+            startDate:
+              type: string
+              format: date
+            isCurrent:
+              type: boolean
+
+    RecognitionCounts:
+      type: object
+      properties:
+        unknown:
+          type: integer
+        familiar:
+          type: integer
+        uncertain:
+          type: integer
+        known:
+          type: integer
+
+    RecognitionMatrix:
+      type: object
+      properties:
+        unknown:
+          $ref: "#/components/schemas/RecognitionCounts"
+        familiar:
+          $ref: "#/components/schemas/RecognitionCounts"
+        uncertain:
+          $ref: "#/components/schemas/RecognitionCounts"
+        known:
+          $ref: "#/components/schemas/RecognitionCounts"
+
+    Movement:
+      type: object
+      required: [matrix, allTime, weeks]
+      properties:
+        matrix:
+          $ref: "#/components/schemas/RecognitionMatrix"
+        allTime:
+          $ref: "#/components/schemas/MovementSummary"
+        weeks:
+          type: array
+          items:
+            $ref: "#/components/schemas/MovementWeek"
+
+    LearningStats:
+      type: object
+      required: [recap, streak, forecast, movement, hours, intervalDays]
+      properties:
+        recap:
+          $ref: "#/components/schemas/WeeklyRecap"
+        streak:
+          $ref: "#/components/schemas/LearningStreak"
+        forecast:
+          $ref: "#/components/schemas/DueForecast"
+        movement:
+          $ref: "#/components/schemas/Movement"
+        hours:
+          type: array
+          items:
+            type: object
+            required: [hour, reviews]
+            properties:
+              hour:
+                type: integer
+              reviews:
+                type: integer
+        intervalDays:
+          type: integer
+
+    ReviewHealth:
+      type: object
+      required: [intervalDays, queue, pace, spacing, leakage, projection]
+      properties:
+        intervalDays:
+          type: integer
+        queue:
+          type: object
+          required: [reviewable, neverReviewed, inCooldown, eligible, eligibleByRecognition]
+          properties:
+            reviewable:
+              type: integer
+            neverReviewed:
+              type: integer
+            inCooldown:
+              type: integer
+            eligible:
+              type: integer
+            eligibleByRecognition:
+              $ref: "#/components/schemas/RecognitionCounts"
+        pace:
+          type: object
+          required:
+            - reviewsTotal
+            - reviewsToday
+            - reviewsLast7Days
+            - reviewsLast30Days
+            - activeDaysLast30Days
+            - averagePerActiveDay
+            - inflowPerDay
+            - goal
+            - goalMet
+            - progressPercent
+          properties:
+            reviewsTotal:
+              type: integer
+            reviewsToday:
+              type: integer
+            reviewsLast7Days:
+              type: integer
+            reviewsLast30Days:
+              type: integer
+            activeDaysLast30Days:
+              type: integer
+            averagePerActiveDay:
+              type: number
+            inflowPerDay:
+              type: object
+              required: [last7Days, last30Days]
+              properties:
+                last7Days:
+                  type: number
+                last30Days:
+                  type: number
+            goal:
+              type: number
+            goalMet:
+              type: boolean
+            progressPercent:
+              type: integer
+        spacing:
+          type: object
+          required:
+            - medianRepeatIntervalDays
+            - medianFirstReviewLatencyHours
+            - termsReviewedOnce
+            - termsReviewedTwiceOrMore
+            - neverRepeatedPercent
+          properties:
+            medianRepeatIntervalDays:
+              type: [number, "null"]
+            medianFirstReviewLatencyHours:
+              type: [number, "null"]
+            termsReviewedOnce:
+              type: integer
+            termsReviewedTwiceOrMore:
+              type: integer
+            neverRepeatedPercent:
+              type: [number, "null"]
+        leakage:
+          type: object
+          required: [sameDayRepeats, sameSittingRepeats, medianSecondsPerReview]
+          properties:
+            sameDayRepeats:
+              type: integer
+            sameSittingRepeats:
+              type: integer
+            medianSecondsPerReview:
+              type: [number, "null"]
+        projection:
+          type: object
+          required: [current, scenarios, suggestedDailyReviews]
+          properties:
+            current:
+              type: object
+              required: [rate, turnaroundDays, backlogDaysToClear]
+              properties:
+                rate:
+                  type: number
+                turnaroundDays:
+                  type: [number, "null"]
+                backlogDaysToClear:
+                  type: [number, "null"]
+            scenarios:
+              type: array
+              items:
+                type: object
+                required: [reviewsPerDay, turnaroundDays, backlogDaysToClear, minutesPerDay, isGoal]
+                properties:
+                  reviewsPerDay:
+                    type: number
+                  turnaroundDays:
+                    type: number
+                  backlogDaysToClear:
+                    type: [number, "null"]
+                  minutesPerDay:
+                    type: number
+                  isGoal:
+                    type: boolean
+            suggestedDailyReviews:
+              type: number
+
+    ExportDump:
+      type: object
+      required: [version, exportedAt, captureSessions, captures, terms, encounters, preferences]
+      properties:
+        version:
+          type: integer
+          const: 1
+        exportedAt:
+          type: string
+          format: date-time
+        captureSessions:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        captures:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        terms:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        encounters:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        preferences:
+          type: object
+          required: [defaultWorkspace, reviewDailyGoal, reviewIntervalDays]
+          properties:
+            defaultWorkspace:
+              type: [string, "null"]
+            reviewDailyGoal:
+              type: [integer, "null"]
+            reviewIntervalDays:
+              type: [integer, "null"]
+
+    SubtitleImport:
+      type: object
+      required: [id, uploadBatchId, originalFilename, status, totalCues, importedCues, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        captureSessionId:
+          type: [string, "null"]
+          format: uuid
+        uploadBatchId:
+          type: string
+          format: uuid
+        originalFilename:
+          type: string
+        status:
+          type: string
+          enum: [queued, processing, completed, failed, canceled]
+        totalCues:
+          type: integer
+        importedCues:
+          type: integer
+        errorMessage:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: [string, "null"]
+          format: date-time
+        sessionName:
+          type: [string, "null"]
+
+    SubtitleImportList:
+      type: object
+      required: [imports]
+      properties:
+        imports:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubtitleImport"
+
+    SubtitleImportResponse:
+      type: object
+      required: [import]
+      properties:
+        import:
+          $ref: "#/components/schemas/SubtitleImport"
+
+    VideoFile:
+      type: object
+      required: [filename, sizeBytes, modifiedAt, inUse]
+      properties:
+        filename:
+          type: string
+        sizeBytes:
+          type: integer
+        modifiedAt:
+          type: string
+          format: date-time
+        inUse:
+          type: boolean
+
+    VideoFileList:
+      type: object
+      required: [files]
+      properties:
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/VideoFile"
+
+    VideoSubtitleTrack:
+      type: object
+      required: [index, codec, language, title, textBased, forced, default]
+      properties:
+        index:
+          type: integer
+        codec:
+          type: string
+        language:
+          type: [string, "null"]
+        title:
+          type: [string, "null"]
+        textBased:
+          type: boolean
+        forced:
+          type: boolean
+        default:
+          type: boolean
+
+    VideoProbe:
+      type: object
+      required: [filename, durationMs, width, height, videoCodec, pixFmt, colorTransfer, colorPrimaries, isHdr, hasAudio, subtitleTracks]
+      properties:
+        filename:
+          type: string
+        durationMs:
+          type: integer
+        width:
+          type: integer
+        height:
+          type: integer
+        videoCodec:
+          type: string
+        pixFmt:
+          type: [string, "null"]
+        colorTransfer:
+          type: [string, "null"]
+        colorPrimaries:
+          type: [string, "null"]
+        isHdr:
+          type: boolean
+        hasAudio:
+          type: boolean
+        subtitleTracks:
+          type: array
+          items:
+            $ref: "#/components/schemas/VideoSubtitleTrack"
+
+    VideoProbeResponse:
+      type: object
+      required: [video]
+      properties:
+        video:
+          $ref: "#/components/schemas/VideoProbe"
+
+    YouTubeVideoMetadata:
+      type: object
+      required: [videoId, url, title, channel, durationMs, publishedAt, isLive]
+      properties:
+        videoId:
+          type: string
+        url:
+          type: string
+          format: uri
+        title:
+          type: string
+        channel:
+          type: [string, "null"]
+        durationMs:
+          type: integer
+        publishedAt:
+          type: [string, "null"]
+        isLive:
+          type: boolean
+
+    YouTubeCaptionTrack:
+      type: object
+      required: [language, name, origin, formats]
+      properties:
+        language:
+          type: string
+        name:
+          type: [string, "null"]
+        origin:
+          type: string
+          enum: [manual, auto]
+        formats:
+          type: array
+          items:
+            type: string
+
+    YouTubePreviewCue:
+      type: object
+      required: [position, startMs, endMs, text]
+      properties:
+        position:
+          type: integer
+        startMs:
+          type: integer
+        endMs:
+          type: integer
+        text:
+          type: string
+
+    YouTubeInspection:
+      type: object
+      required: [video, tracks, selectedTrack, cueCount, sampleCues, soundCueCount, duplicateCueCount]
+      properties:
+        video:
+          $ref: "#/components/schemas/YouTubeVideoMetadata"
+        tracks:
+          type: array
+          items:
+            $ref: "#/components/schemas/YouTubeCaptionTrack"
+        selectedTrack:
+          $ref: "#/components/schemas/YouTubeCaptionTrack"
+        cueCount:
+          type: integer
+        sampleCues:
+          type: array
+          items:
+            $ref: "#/components/schemas/YouTubePreviewCue"
+        soundCueCount:
+          type: integer
+        duplicateCueCount:
+          type: integer
+
+    YouTubeInspectionResponse:
+      type: object
+      required: [youtube]
+      properties:
+        youtube:
+          $ref: "#/components/schemas/YouTubeInspection"
+
+    YouTubeCookieStatus:
+      type: object
+      required: [configured, writable, updatedAt, sizeBytes]
+      properties:
+        configured:
+          type: boolean
+        writable:
+          type: boolean
+        updatedAt:
+          type: [string, "null"]
+        sizeBytes:
+          type: [integer, "null"]
+
+    YouTubeCookieResponse:
+      type: object
+      required: [cookies]
+      properties:
+        cookies:
+          $ref: "#/components/schemas/YouTubeCookieStatus"
+
+    VideoImport:
+      type: object
+      required: [id, sourceKind, sourceFilename, sourceSizeBytes, subtitleSource, status, totalCues, processedCues, failedCues, skippedCues, offsetMs, burnSubtitle, captureFrames, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        captureSessionId:
+          type: [string, "null"]
+          format: uuid
+        uploadBatchId:
+          type: [string, "null"]
+          format: uuid
+        userId:
+          type: [string, "null"]
+          format: uuid
+        sourceKind:
+          type: string
+          enum: [server_inbox, device_remote, youtube_url]
+        deviceName:
+          type: [string, "null"]
+        clientRequestId:
+          type: [string, "null"]
+        lastActivityAt:
+          type: [string, "null"]
+          format: date-time
+        sourceFilename:
+          type: string
+        sourceSizeBytes:
+          type: integer
+        sourceTitle:
+          type: [string, "null"]
+        sourceUrl:
+          type: [string, "null"]
+        sourceVideoId:
+          type: [string, "null"]
+        sourceChannel:
+          type: [string, "null"]
+        sourceDurationMs:
+          type: [integer, "null"]
+        downloadedAt:
+          type: [string, "null"]
+          format: date-time
+        subtitleSource:
+          type: string
+          enum: [embedded, upload, youtube]
+        subtitleTrackIndex:
+          type: [integer, "null"]
+        subtitleLanguage:
+          type: [string, "null"]
+        subtitleFilename:
+          type: [string, "null"]
+        subtitleOrigin:
+          type: [string, "null"]
+          enum: [manual, auto, null]
+        subtitleTranslated:
+          type: boolean
+        status:
+          type: string
+          enum: [queued, preparing, processing, completed, failed, canceled]
+        totalCues:
+          type: integer
+        processedCues:
+          type: integer
+        failedCues:
+          type: integer
+        skippedCues:
+          type: integer
+        offsetMs:
+          type: integer
+        burnSubtitle:
+          type: boolean
+        captureFrames:
+          type: boolean
+        errorMessage:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: [string, "null"]
+          format: date-time
+        completedAt:
+          type: [string, "null"]
+          format: date-time
+        sourceDeletedAt:
+          type: [string, "null"]
+          format: date-time
+        runRequestedAt:
+          type: [string, "null"]
+          format: date-time
+        sessionName:
+          type: [string, "null"]
+
+    VideoImportList:
+      type: object
+      required: [imports]
+      properties:
+        imports:
+          type: array
+          items:
+            $ref: "#/components/schemas/VideoImport"
+
+    VideoImportResponse:
+      type: object
+      required: [import]
+      properties:
+        import:
+          $ref: "#/components/schemas/VideoImport"
+
+    CreateVideoImportRequest:
+      type: object
+      required: [filename, subtitleSource]
+      properties:
+        filename:
+          type: string
+          minLength: 1
+          maxLength: 500
+        subtitleSource:
+          type: string
+          enum: [embedded, upload]
+        srt:
+          type: string
+          format: binary
+          description: Required when `subtitleSource=upload`.
+        captureSessionId:
+          type: string
+          format: uuid
+        sourceTitle:
+          type: string
+          maxLength: 500
+        trackIndex:
+          type: string
+          pattern: "^[0-9]+$"
+        offsetMs:
+          type: string
+          pattern: "^-?[0-9]+$"
+        burnSubtitle:
+          type: string
+          enum: ["true", "false"]
+
+    CreateYouTubeImportRequest:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        language:
+          type: string
+          minLength: 1
+          maxLength: 50
+        origin:
+          type: string
+          enum: [manual, auto]
+        captureSessionId:
+          type: string
+          format: uuid
+        createSession:
+          type: boolean
+        captureFrames:
+          type: boolean
+
+    CancelVideoImportRequest:
+      type: object
+      properties:
+        removeFrames:
+          type: boolean
+
+    RemoteCue:
+      type: object
+      required: [id, position, startMs, endMs, sampleTimeMs, text, status, errorMessage]
+      properties:
+        id:
+          type: string
+          format: uuid
+        position:
+          type: integer
+        startMs:
+          type: integer
+        endMs:
+          type: integer
+        sampleTimeMs:
+          type: integer
+        text:
+          type: string
+        status:
+          type: string
+          enum: [pending, processing, completed, failed, skipped]
+        errorMessage:
+          type: [string, "null"]
+
+    RemoteCuePage:
+      type: object
+      required: [cues, nextPosition]
+      properties:
+        cues:
+          type: array
+          items:
+            $ref: "#/components/schemas/RemoteCue"
+        nextPosition:
+          type: [integer, "null"]
+
+    RemoteFrameResponse:
+      type: object
+      required: [status, import]
+      properties:
+        status:
+          type: string
+          enum: [recorded, duplicate]
+        import:
+          $ref: "#/components/schemas/VideoImport"
+
+    RemoteCueFailureRequest:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    CreateRemoteVideoImportRequest:
+      type: object
+      required: [clientRequestId, filename, sourceSizeBytes, deviceName, srt]
+      properties:
+        clientRequestId:
+          type: string
+          minLength: 8
+          maxLength: 100
+        filename:
+          type: string
+          minLength: 1
+          maxLength: 500
+        sourceSizeBytes:
+          type: string
+          pattern: "^[0-9]+$"
+          description: Positive integer up to 64 GiB.
+        deviceName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        srt:
+          type: string
+          format: binary
+        sourceTitle:
+          type: string
+          maxLength: 500
+        captureSessionId:
+          type: string
+          format: uuid
+        offsetMs:
+          type: string
+          pattern: "^-?[0-9]+$"
+        burnSubtitle:
+          type: string
+          enum: ["true", "false"]
+        subtitleTrackIndex:
+          type: string
+          pattern: "^[0-9]+$"
+        subtitleLanguage:
+          type: string
+          maxLength: 35
