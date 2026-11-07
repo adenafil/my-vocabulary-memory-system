@@ -10,7 +10,7 @@ const SKIN_ICONS = { terminal: TerminalWindow, album: Sticker, editorial: TextAa
 function SkinPreview({ skin, mode }: { skin: SkinDefinition; mode: ThemeMode }) {
   const palette = skin.palette[mode];
   const { fontFamily, radius, shadow, label, chipRadius } = skin.preview;
-  const barRadius = Math.max(2, Math.round(radius / 2));
+  const barRadius = radius === 0 ? 0 : Math.max(2, Math.round(radius / 2));
   const boxShadow = shadow === "hard" ? `3px 3px 0 ${palette.line}` : shadow === "soft" ? `0 6px 16px ${palette.line}33` : "none";
   return (
     <div
@@ -26,8 +26,8 @@ function SkinPreview({ skin, mode }: { skin: SkinDefinition; mode: ThemeMode }) 
       }}
     >
       <div className="flex items-center gap-1 border-b px-2 py-1.5" style={{ borderColor: palette.line }}>
-        <span className="size-1.5 rounded-full" style={{ background: palette.signal }} />
-        <span className="size-1.5 rounded-full" style={{ background: palette.line, opacity: 0.6 }} />
+        <span className="size-1.5 rounded-full" style={{ background: palette.signal, borderRadius: 999 }} />
+        <span className="size-1.5 rounded-full" style={{ background: palette.line, opacity: 0.6, borderRadius: 999 }} />
         <span className="ml-auto text-[8px] font-bold uppercase tracking-[0.14em]" style={{ color: palette.muted }}>
           {label}
         </span>

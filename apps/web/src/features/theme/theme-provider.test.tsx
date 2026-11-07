@@ -204,10 +204,10 @@ describe("ThemeProvider", () => {
     expect(meta.content).toBe("#fff7f5");
 
     await user.click(screen.getByRole("button", { name: "album" }));
-    expect(meta.content).toBe("#fbf4e4");
+    expect(meta.content).toBe("#fffdf5");
 
     await user.click(screen.getByRole("button", { name: "dark" }));
-    expect(meta.content).toBe("#211c16");
+    expect(meta.content).toBe("#0a0a0a");
 
     await user.click(screen.getByRole("button", { name: "editorial" }));
     expect(meta.content).toBe("#191816");

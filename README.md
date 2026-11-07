@@ -887,7 +887,9 @@ rose ink, and a matcha signal by day; a plum-navy Yozakura night with dusty rose
 and lantern light; and a living layer of swaying branches, blossoms, and drifting
 petals), **Studio** (warm paper, white cards, sage actions, and colour reserved
 for status), **Terminal** (hairline grid, mono headings, lime and teal signal
-accents), **Album** (the original neobrutalist sticker album), **Editorial**
+accents), **Album** (the strict neubrutalist sticker album — off-white graph paper, 3px
+black outlines, hard zero-blur shadows, square corners, and flat canonical
+stickers in both registers), **Editorial**
 (warm paper, serif display, one ink-blue accent), **Cinema** (a projection room
 of warm black, amber light, cream subtitles, and a velvet-red signal, with a
 sun-faded matinee print for its light register), and **Midnight** (soft charcoal,

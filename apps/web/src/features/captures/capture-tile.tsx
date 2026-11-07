@@ -106,7 +106,7 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   // Dimming is a selection-mode aid only: it starts once at least one capture
   // is chosen, and keyboard focus restores the tile so a dimmed card is never
   // a dead end.
-  const wrapperClass = cn("group relative w-full min-w-0 transition-opacity duration-150 motion-reduce:transition-none", dimmed && "opacity-60 focus-within:opacity-100");
+  const wrapperClass = cn("capture-tile group relative w-full min-w-0 transition-opacity duration-150 motion-reduce:transition-none", dimmed && "opacity-60 focus-within:opacity-100");
 
   if (selecting) {
     // Like a phone gallery: only the media toggles the capture. The caption and

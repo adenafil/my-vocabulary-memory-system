@@ -23,59 +23,67 @@ scolds.
 
 Proof/content: real counts, statuses, sessions, terms and encounters from the
 API; no invented data; product copy kept in its quiet voice except where a
-sticker pill replaces a plain eyebrow.
+square sticker label replaces a plain eyebrow.
 
-Chosen direction: **pinned by the owner's reference screenshots** — a vivid
-"sticker" rendition of the incumbent neobrutalist world: warm cream paper,
-2px ink outlines, hard offset shadows, chunky rounded cards, capsule sticker
-labels pinned to card edges, a rainbow edge strip under the header, icon
-squares, and five saturated accents with fixed jobs. Memorable moment: every
-piece of data wears its own colored sticker — status, recognition, activity —
-so scanning colors beats reading labels.
+Chosen direction: **strict neubrutalism.com** — the sticker album rebuilt as
+stamped paper: off-white graph paper, 3px black outlines, hard zero-blur
+shadows, square corners everywhere, square sticker labels pinned to card
+edges, a flat yellow progress rail under the header, icon squares, and five
+flat canonical accents with fixed jobs. Content cards rest a fraction of a
+degree off true and straighten on hover. Memorable moment: every piece of data
+wears its own colored sticker — status, recognition, activity — so scanning
+colors beats reading labels.
 
 Constraints: keep every existing behavior, route, label text, keyboard
-shortcut, test assertion, and the PWA/offline story. No new typefaces. No
-image generation (code-led build). Dark theme stays first-class. Color never
-carries meaning alone — stickers always show words too.
+shortcut, test assertion, and the PWA/offline story. Keep Pairing 2: Bebas
+Neue display, Plus Jakarta Sans headings and controls, DM Sans body, JetBrains
+Mono metadata. No image generation (code-led build). Dark theme stays
+first-class. Color never carries meaning alone — stickers always show words
+too.
 
-Unresolved: none blocking. Wordkeep's mark may be recolored to the palette
-(geometry unchanged), with PNG icons regenerated from the shipped script.
+Unresolved: none blocking. Wordkeep's mark stays a black tile with a yellow
+bloom, with PNG icons regenerated from the shipped script.
 
 ## Direction contract
 
-THESIS: Wordkeep's workspace as a physical sticker album: cream paper, ink
-outlines, hard shadows, and every piece of data wearing its own colored
-sticker — refusing the muted admin dashboard and the gray tool look.
+THESIS: Wordkeep's workspace as a physical sticker album stamped onto graph
+paper: black outlines, hard shadows, square geometry, and every piece of data
+wearing its own colored sticker — refusing the muted admin dashboard and the
+gray tool look.
 
-OWN-WORLD: Warm cream ground (#FBF4E4 light, #211C16 dark); 2px ink outlines
-on every surface; hard offset shadows (2/4/6px, zero blur); rounded sticker
-geometry (cards 16px, controls 12px, labels pill); five saturated accents
-with fixed jobs — yellow #FFD43B (primary action, active, activity), pink
-#FF7BAC (attention: inbox, decode, selection), lime #C3E84B (positive:
-curated, known, live), purple #A98BFB (knowledge: terms, meaning, review),
-cyan #6ED3F5 (media: captures, text) — plus deep red #D93A3F for destructive;
-IBM Plex Mono uppercase micro-labels; Space Grotesk black display; a
-pink→orange→yellow→lime→cyan→purple strip as the header's bottom edge;
-capsule Sticker labels pinned to card edges; icon chips in colored squares;
-a sticker loader (mark on a yellow disc) for pending routes.
+OWN-WORLD: Off-white graph-paper ground (#FFFDF5 light, #0A0A0A dark); 3px
+black outlines on every surface, flipping to off-white in the negative-print
+dark register; hard symmetric zero-blur shadows (3/5/8/12px, hover 7px);
+square corners at every size; five flat canonical accents with fixed jobs —
+yellow #FFD23F (primary action, active, activity), coral #FF6B6B (attention:
+inbox, decode, selection, destructive), soft green #88D498 (positive: curated,
+known, live), lavender #B8A9FA (knowledge: terms, meaning, review), sky
+#74B9FF (media: captures, text); Bebas Neue poster display; Plus Jakarta Sans
+headings and controls; DM Sans body; JetBrains Mono uppercase micro-labels; a
+flat yellow progress rail as the header's bottom edge; square Sticker labels
+pinned to card edges; icon chips in colored squares; content cards tilted
+±0.8° from `md` up and straightened on hover; a sticker loader (mark on a
+yellow disc) for pending routes.
 
 STORY: The owner lands and sees the archive as objects with status stickers.
-Colors map to state everywhere — capture status (inbox pink, in progress
-yellow, curated lime, archived purple), recognition (unknown red → familiar
-cyan → uncertain yellow → known lime), and activity series (captures yellow,
-curation lime, terms purple, encounters cyan, reviews pink) — while every
-control keeps its incumbent behavior and words.
+Colors map to state everywhere — capture status (inbox coral, in progress
+yellow, curated green, archived lavender), recognition (unknown coral →
+familiar sky → uncertain yellow → known green), and activity series (captures
+yellow, curation green, terms lavender, encounters sky, reviews coral) — while
+every control keeps its incumbent behavior and words.
 
-FIRST VIEWPORT (mobile): cream ground under the 64px header — mark in a black
-tile, "Wordkeep" with a lime section pill, utility icon chips (help, install,
-theme), pink logout power chip; rainbow strip; then the page statement: pill
-sticker (category), black display heading, quiet description, primary actions;
-then the data cards, each labeled by a pinned sticker. Desktop: same language
-at 70px with the outlined center nav; content on the 1500px grid.
+FIRST VIEWPORT (mobile): off-white graph-paper ground under the 64px header —
+mark in a black tile, "Wordkeep" with a green section sticker, utility icon
+chips (help, install, theme), coral logout power chip; flat yellow progress
+rail; then the page statement: square sticker (category), black display
+heading, quiet description, primary actions; then the data cards, each labeled
+by a pinned sticker. Desktop: same language at 70px with the outlined center
+nav; content on the 1500px grid.
 
-FORM: pinned by the owner's reference screenshots (vivid sticker dashboard);
-a pinned decision beats the roll, and the roll ran after the pin for the
-record, per the finish review. seed: 92d920c0d9caa358.
+FORM: pinned by the owner's **strict neubrutalism.com** direction, which
+overrides the earlier vivid sticker-dashboard reference; square geometry,
+3px outlines, and hard shadows win over rounded scrapbook treatments. seed:
+92d920c0d9caa358.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the
 finish review, the verdict, DESIGN.md, and every shipping raster carrying its

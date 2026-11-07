@@ -8,15 +8,15 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "border-sticker-ink bg-primary text-primary-foreground shadow-hard hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard-lg active:translate-x-1 active:translate-y-1 active:shadow-none",
-        secondary: "border-ink bg-card text-foreground shadow-hard-sm hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard active:translate-x-0.5 active:translate-y-0.5 active:shadow-none",
+        default: "border-sticker-ink bg-primary text-primary-foreground shadow-hard hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard-hover active:translate-x-[3px] active:translate-y-[3px] active:shadow-none",
+        secondary: "border-ink bg-card text-foreground shadow-hard-sm hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard active:translate-x-[3px] active:translate-y-[3px] active:shadow-none",
         outline: "border-ink bg-transparent text-foreground hover:bg-secondary",
         ghost: "border-transparent bg-transparent text-foreground hover:border-border hover:bg-secondary",
-        destructive: "border-sticker-ink bg-destructive text-destructive-foreground shadow-hard-sm hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard active:translate-x-0.5 active:translate-y-0.5 active:shadow-none",
-        ivory: "border-sticker-ink bg-sticker-ivory text-sticker-ink shadow-hard-sm hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard active:translate-x-0.5 active:translate-y-0.5 active:shadow-none",
-        pink: "border-sticker-ink bg-sticker-pink text-sticker-ink shadow-hard-sm hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard active:translate-x-0.5 active:translate-y-0.5 active:shadow-none",
-        lime: "border-sticker-ink bg-sticker-lime text-sticker-ink shadow-hard-sm hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard active:translate-x-0.5 active:translate-y-0.5 active:shadow-none",
-        cyan: "border-sticker-ink bg-sticker-cyan text-sticker-ink shadow-hard-sm hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard active:translate-x-0.5 active:translate-y-0.5 active:shadow-none",
+        destructive: "border-sticker-ink bg-destructive text-destructive-foreground shadow-hard-sm hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard active:translate-x-[3px] active:translate-y-[3px] active:shadow-none",
+        ivory: "border-sticker-ink bg-sticker-ivory text-sticker-ink shadow-hard-sm hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard active:translate-x-[3px] active:translate-y-[3px] active:shadow-none",
+        pink: "border-sticker-ink bg-sticker-pink text-sticker-ink shadow-hard-sm hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard active:translate-x-[3px] active:translate-y-[3px] active:shadow-none",
+        lime: "border-sticker-ink bg-sticker-lime text-sticker-ink shadow-hard-sm hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard active:translate-x-[3px] active:translate-y-[3px] active:shadow-none",
+        cyan: "border-sticker-ink bg-sticker-cyan text-sticker-ink shadow-hard-sm hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-hard active:translate-x-[3px] active:translate-y-[3px] active:shadow-none",
       },
       size: { default: "h-11", sm: "h-9 min-h-9 rounded-lg px-3", lg: "h-13 min-h-13 rounded-2xl px-7 text-base", icon: "size-11 min-h-11 p-0", iconSm: "size-9 min-h-9 rounded-lg p-0" },
     },

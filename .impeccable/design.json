@@ -1,80 +1,599 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-16",
+  "generatedAt": "2026-11-08",
   "title": "Design System: Wordkeep",
   "extensions": {
     "colorMeta": {
-      "cream-paper": { "role": "neutral", "displayName": "Cream Paper", "canonical": "oklch(96.8% 0.0224 87.2)", "tonalRamp": ["#010100", "#060502", "#100e09", "#221e16", "#3f392c", "#685f4d", "#a0947c", "#e9daba"] },
-      "ivory-card": { "role": "neutral", "displayName": "Ivory Card", "canonical": "oklch(99.4% 0.0095 93.6)", "tonalRamp": ["#010101", "#050504", "#0f0e0c", "#201f1b", "#3b3933", "#626058", "#98958a", "#dfdbcd"] },
-      "secondary-fill": { "role": "neutral", "displayName": "Hover Parchment", "canonical": "oklch(93.3% 0.0339 86.3)", "tonalRamp": ["#010100", "#070401", "#110d07", "#251e12", "#423826", "#6c5f44", "#a69470", "#f1d9aa"] },
-      "muted-fill": { "role": "neutral", "displayName": "Muted Sand", "canonical": "oklch(91.8% 0.038 86.9)", "tonalRamp": ["#020100", "#070401", "#120d06", "#251e11", "#433824", "#6e5f41", "#a8936b", "#f3d9a5"] },
-      "muted-ink": { "role": "neutral", "displayName": "Quiet Umber", "canonical": "oklch(49.2% 0.0414 87.7)", "tonalRamp": ["#020100", "#070401", "#120d05", "#261e10", "#443822", "#6f5f3f", "#a99468", "#f4d9a0"] },
-      "stage": { "role": "neutral", "displayName": "Deep Stage Brown", "canonical": "oklch(19% 0.0117 73.2)", "tonalRamp": ["#010100", "#060503", "#100e0b", "#211e1a", "#3d3832", "#665f56", "#9d9388", "#e5d9ca"] },
-      "overlay": { "role": "neutral", "displayName": "Scrim Umber", "canonical": "oklch(24.3% 0.0149 76.2)", "tonalRamp": ["#010100", "#060503", "#100e0b", "#221e19", "#3e3830", "#675f54", "#9f9384", "#e7d9c5"] },
-      "ink": { "role": "neutral", "displayName": "Outline Ink", "canonical": "oklch(20.8% 0.01 67.2)", "tonalRamp": ["#010101", "#060504", "#0f0d0c", "#211e1b", "#3d3833", "#665f58", "#9d938a", "#e5d9cd"] },
-      "hard-shadow": { "role": "neutral", "displayName": "Hard Shadow Ink", "canonical": "oklch(20.8% 0.01 67.2)", "tonalRamp": ["#010101", "#060504", "#0f0d0c", "#211e1b", "#3d3833", "#665f58", "#9d938a", "#e5d9cd"] },
-      "sticker-yellow": { "role": "primary", "displayName": "Sticker Yellow", "canonical": "oklch(88.3% 0.1648 92.2)", "tonalRamp": ["#020100", "#070400", "#150d00", "#2e1d00", "#563600", "#8f5b01", "#dd8e04", "#ffda7d"] },
-      "sticker-pink": { "role": "secondary", "displayName": "Sticker Pink", "canonical": "oklch(74.9% 0.1676 358.5)", "tonalRamp": ["#040001", "#120005", "#33000d", "#61051e", "#9c1338", "#ea2b5e", "#fe6c94", "#ffccda"] },
-      "sticker-lime": { "role": "secondary", "displayName": "Sticker Lime", "canonical": "oklch(87.6% 0.1827 121.8)", "tonalRamp": ["#010100", "#040600", "#0b1100", "#182500", "#2d4600", "#4b7500", "#78b40b", "#b9ff38"] },
-      "sticker-purple": { "role": "tertiary", "displayName": "Sticker Purple", "canonical": "oklch(71.1% 0.1606 294.3)", "tonalRamp": ["#010007", "#070020", "#120543", "#241071", "#4125ae", "#6945fe", "#9a84ff", "#dcd5ff"] },
-      "sticker-cyan": { "role": "tertiary", "displayName": "Sticker Cyan", "canonical": "oklch(81.9% 0.1056 222.5)", "tonalRamp": ["#000102", "#00060a", "#00111c", "#00263e", "#03476e", "#1374a9", "#2cb0f6", "#aee7ff"] },
-      "sticker-ink": { "role": "neutral", "displayName": "Sticker Ink (theme constant)", "canonical": "oklch(20.8% 0.01 67.2)", "tonalRamp": ["#010101", "#060504", "#0f0d0c", "#211e1b", "#3d3833", "#665f58", "#9d938a", "#e5d9cd"] },
-      "sticker-ivory": { "role": "neutral", "displayName": "Sticker Ivory (theme constant)", "canonical": "oklch(99.4% 0.0095 93.6)", "tonalRamp": ["#010101", "#050504", "#0f0e0c", "#201f1b", "#3b3933", "#626058", "#98958a", "#dfdbcd"] },
-      "ring": { "role": "semantic", "displayName": "Focus Ring Pink", "canonical": "oklch(62.4% 0.1961 2.9)", "tonalRamp": ["#040001", "#120004", "#34000b", "#710018", "#b30c2f", "#fe2552", "#ff6d8b", "#ffcdd7"] },
-      "destructive": { "role": "semantic", "displayName": "Deep Red", "canonical": "oklch(56.7% 0.1908 27.5)", "tonalRamp": ["#040000", "#140000", "#380000", "#750202", "#b90f0c", "#fd2c23", "#ff7365", "#ffcfc9"] },
-      "destructive-ink": { "role": "semantic", "displayName": "On-Red Ivory", "canonical": "oklch(97.8% 0.0134 60.6)", "tonalRamp": ["#010100", "#060403", "#100d0b", "#231e1a", "#3f3832", "#695e56", "#a19287", "#ead7c9"] },
-      "dark-paper": { "role": "neutral", "displayName": "Dark Paper Umber", "canonical": "oklch(23% 0.0136 72.1)", "tonalRamp": ["#010100", "#060503", "#100d0b", "#221e19", "#3e3831", "#675e55", "#9f9386", "#e7d8c7"] },
-      "dark-card": { "role": "neutral", "displayName": "Dark Card", "canonical": "oklch(26.4% 0.0234 80.8)", "tonalRamp": ["#010100", "#060402", "#110d09", "#231e16", "#40382c", "#6a5e4d", "#a3937b", "#edd8b9"] },
-      "dark-popover": { "role": "neutral", "displayName": "Dark Popover", "canonical": "oklch(29.4% 0.0251 79.6)", "tonalRamp": ["#010100", "#060402", "#110d08", "#241e15", "#41382b", "#6b5e4b", "#a49379", "#efd8b7"] },
-      "dark-secondary": { "role": "neutral", "displayName": "Dark Hover Fill", "canonical": "oklch(32.2% 0.0308 83)", "tonalRamp": ["#010100", "#070402", "#110d07", "#251e13", "#423828", "#6d5e47", "#a69373", "#f1d8af"] },
-      "dark-muted-fill": { "role": "neutral", "displayName": "Dark Muted Fill", "canonical": "oklch(29.9% 0.0284 80)", "tonalRamp": ["#010100", "#070402", "#110d08", "#251e14", "#423829", "#6d5e49", "#a69376", "#f1d8b2"] },
-      "dark-muted-ink": { "role": "neutral", "displayName": "Dark Quiet Text", "canonical": "oklch(72.9% 0.0499 87)", "tonalRamp": ["#020100", "#070400", "#130d04", "#271e0d", "#46381e", "#725e39", "#ae9360", "#fad895"] },
-      "dark-foreground": { "role": "neutral", "displayName": "Dark Warm Text", "canonical": "oklch(95.1% 0.0281 86.6)", "tonalRamp": ["#010100", "#060502", "#110e08", "#231e14", "#403829", "#6a5f49", "#a39476", "#edd9b2"] },
-      "dark-hairline": { "role": "neutral", "displayName": "Dark Hairline", "canonical": "oklch(43.9% 0.0264 80.5)", "tonalRamp": ["#010100", "#060402", "#110d08", "#241e15", "#42382a", "#6c5e4a", "#a59378", "#efd8b5"] },
-      "dark-ring": { "role": "semantic", "displayName": "Dark Focus Ring", "canonical": "oklch(77.7% 0.1465 356.7)", "tonalRamp": ["#040001", "#120005", "#30010e", "#570920", "#8d193b", "#d53262", "#fe6c97", "#ffccdb"] },
-      "dark-destructive": { "role": "semantic", "displayName": "Dark Deep Red", "canonical": "oklch(69% 0.1693 25.8)", "tonalRamp": ["#040000", "#130000", "#380001", "#6a0506", "#a91411", "#fb2d26", "#fe7368", "#ffcfca"] },
-      "dark-stage": { "role": "neutral", "displayName": "Dark Stage", "canonical": "oklch(17.4% 0.0104 88.8)", "tonalRamp": ["#010101", "#050504", "#0f0e0b", "#201e1a", "#3c3933", "#636057", "#9a9589", "#e1dacb"] },
-      "dark-hard-shadow": { "role": "neutral", "displayName": "Dark Hard Shadow", "canonical": "oklch(9.8% 0.009 74)", "tonalRamp": ["#000000", "#030302", "#0a0907", "#191612", "#332e28", "#5a534b", "#918678", "#d9ccbc"] }
+      "cream-paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "oklch(99.3% 0.0107 95.2)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "ivory-card": {
+        "role": "neutral",
+        "displayName": "White Card",
+        "canonical": "oklch(100.0% 0.0000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "secondary-fill": {
+        "role": "neutral",
+        "displayName": "Secondary Fill",
+        "canonical": "oklch(95.2% 0.0124 91.5)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "muted-fill": {
+        "role": "neutral",
+        "displayName": "Muted Fill",
+        "canonical": "oklch(92.5% 0.0166 91.6)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "muted-ink": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "oklch(40.9% 0.0000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "stage": {
+        "role": "neutral",
+        "displayName": "Stage",
+        "canonical": "oklch(0.0% 0.0000 0.0)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "overlay": {
+        "role": "neutral",
+        "displayName": "Overlay",
+        "canonical": "oklch(0.0% 0.0000 0.0)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "oklch(0.0% 0.0000 0.0)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "hard-shadow": {
+        "role": "neutral",
+        "displayName": "Hard Shadow",
+        "canonical": "oklch(0.0% 0.0000 0.0)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "sticker-yellow": {
+        "role": "primary",
+        "displayName": "Sticker Yellow",
+        "canonical": "oklch(87.9% 0.1617 90.9)",
+        "tonalRamp": [
+          "#220000",
+          "#421800",
+          "#623800",
+          "#835900",
+          "#a77c00",
+          "#cb9f00",
+          "#f1c429",
+          "#ffea5c"
+        ]
+      },
+      "sticker-pink": {
+        "role": "secondary",
+        "displayName": "Sticker Coral",
+        "canonical": "oklch(71.2% 0.1812 22.8)",
+        "tonalRamp": [
+          "#3b0000",
+          "#620000",
+          "#890008",
+          "#b11d2c",
+          "#d9484c",
+          "#ff6e6e",
+          "#ff9491",
+          "#ffb9b5"
+        ]
+      },
+      "sticker-lime": {
+        "role": "secondary",
+        "displayName": "Sticker Soft Green",
+        "canonical": "oklch(80.5% 0.1136 149.9)",
+        "tonalRamp": [
+          "#001500",
+          "#003200",
+          "#00521d",
+          "#25733c",
+          "#4a955d",
+          "#6eb97f",
+          "#92dea2",
+          "#b7ffc6"
+        ]
+      },
+      "sticker-purple": {
+        "role": "tertiary",
+        "displayName": "Sticker Lavender",
+        "canonical": "oklch(77.8% 0.1147 292.0)",
+        "tonalRamp": [
+          "#110036",
+          "#291256",
+          "#453379",
+          "#63539c",
+          "#8475c1",
+          "#a797e7",
+          "#cabcff",
+          "#f0e1ff"
+        ]
+      },
+      "sticker-cyan": {
+        "role": "tertiary",
+        "displayName": "Sticker Sky",
+        "canonical": "oklch(76.8% 0.1230 250.0)",
+        "tonalRamp": [
+          "#00003c",
+          "#00225d",
+          "#004380",
+          "#1c64a4",
+          "#4286c9",
+          "#65aaef",
+          "#89cfff",
+          "#aef5ff"
+        ]
+      },
+      "sticker-ink": {
+        "role": "neutral",
+        "displayName": "Sticker Ink",
+        "canonical": "oklch(0.0% 0.0000 0.0)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "sticker-ivory": {
+        "role": "neutral",
+        "displayName": "Sticker Ivory",
+        "canonical": "oklch(99.3% 0.0107 95.2)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "ring": {
+        "role": "semantic",
+        "displayName": "Focus Ring",
+        "canonical": "oklch(0.0% 0.0000 0.0)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "destructive": {
+        "role": "semantic",
+        "displayName": "Destructive Coral",
+        "canonical": "oklch(71.2% 0.1812 22.8)",
+        "tonalRamp": [
+          "#3b0000",
+          "#620000",
+          "#890008",
+          "#b11d2c",
+          "#d9484c",
+          "#ff6e6e",
+          "#ff9491",
+          "#ffb9b5"
+        ]
+      },
+      "destructive-ink": {
+        "role": "semantic",
+        "displayName": "Destructive Ink",
+        "canonical": "oklch(0.0% 0.0000 0.0)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "dark-paper": {
+        "role": "neutral",
+        "displayName": "Negative Paper",
+        "canonical": "oklch(14.5% 0.0000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "dark-card": {
+        "role": "neutral",
+        "displayName": "Negative Card",
+        "canonical": "oklch(19.1% 0.0000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "dark-popover": {
+        "role": "neutral",
+        "displayName": "Negative Popover",
+        "canonical": "oklch(21.8% 0.0000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "dark-secondary": {
+        "role": "neutral",
+        "displayName": "Negative Secondary",
+        "canonical": "oklch(23.9% 0.0000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "dark-muted-fill": {
+        "role": "neutral",
+        "displayName": "Negative Muted Fill",
+        "canonical": "oklch(21.8% 0.0000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "dark-muted-ink": {
+        "role": "neutral",
+        "displayName": "Negative Muted Ink",
+        "canonical": "oklch(77.3% 0.0130 91.5)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "dark-foreground": {
+        "role": "neutral",
+        "displayName": "Negative Foreground",
+        "canonical": "oklch(99.3% 0.0107 95.2)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "dark-hairline": {
+        "role": "neutral",
+        "displayName": "Negative Hairline",
+        "canonical": "oklch(99.3% 0.0107 95.2)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "dark-ring": {
+        "role": "semantic",
+        "displayName": "Negative Focus Ring",
+        "canonical": "oklch(99.3% 0.0107 95.2)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "dark-destructive": {
+        "role": "semantic",
+        "displayName": "Negative Destructive",
+        "canonical": "oklch(71.2% 0.1812 22.8)",
+        "tonalRamp": [
+          "#3b0000",
+          "#620000",
+          "#890008",
+          "#b11d2c",
+          "#d9484c",
+          "#ff6e6e",
+          "#ff9491",
+          "#ffb9b5"
+        ]
+      },
+      "dark-stage": {
+        "role": "neutral",
+        "displayName": "Negative Stage",
+        "canonical": "oklch(0.0% 0.0000 0.0)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "dark-hard-shadow": {
+        "role": "neutral",
+        "displayName": "Negative Hard Shadow",
+        "canonical": "oklch(99.3% 0.0107 95.2)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      }
     },
     "typographyMeta": {
-      "display": { "displayName": "Display Statement", "purpose": "The one statement that opens each route; 3rem/7vw/6rem from md on statement pages, larger on Sessions, near-solid leading and tight tracking." },
-      "headline": { "displayName": "Section Headline", "purpose": "Section and card headings inside a page (\"Recent activity\", \"Encounters\"); often introduced by an icon or sticker label." },
-      "title": { "displayName": "Card / Dialog Title", "purpose": "Dialog titles, curation sub-headings, and term names inside cards." },
-      "lede": { "displayName": "Page Description", "purpose": "The quiet paragraph under a display statement, capped at 58ch." },
-      "body": { "displayName": "Body", "purpose": "Card prose, hints, field descriptions; muted-ink unless the surface is a colored sticker." },
-      "label": { "displayName": "Mono Micro-Label", "purpose": "Every metadata mark: sticker and badge text, dates, counts, source lines, file statuses. 11px with 0.16em tracking at section level." },
-      "button": { "displayName": "Control Text", "purpose": "Button and tab text; 1rem on large buttons." }
+      "display": {
+        "displayName": "Display Statement",
+        "purpose": "The one statement that opens each route; Bebas Neue 400 at clamp(2.5rem, 10vw, 3.75rem) to clamp(3rem, 7vw, 6rem) from md, near-solid 0.84–0.95 leading and 0.01em tracking."
+      },
+      "headline": {
+        "displayName": "Section Headline",
+        "purpose": "Section and card headings inside a page (\"Recent activity\", \"Encounters\"); Plus Jakarta Sans 700, usually tracking −0.035em, often introduced by an icon or sticker."
+      },
+      "title": {
+        "displayName": "Card / Dialog Title",
+        "purpose": "Dialog titles, curation sub-headings, and term names inside cards; Plus Jakarta Sans 700 at 1.25–1.5rem."
+      },
+      "lede": {
+        "displayName": "Page Description",
+        "purpose": "The quiet DM Sans paragraph under a display statement, capped at 58ch."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Card prose, hints, field descriptions in DM Sans; muted ink unless the surface is a colored sticker."
+      },
+      "label": {
+        "displayName": "Mono Micro-Label",
+        "purpose": "Every metadata mark in JetBrains Mono: sticker and badge text, dates, counts, source lines, file statuses. 10px with 0.1em tracking; section level steps to 11px/0.16em."
+      },
+      "button": {
+        "displayName": "Control Text",
+        "purpose": "Button and tab text in Plus Jakarta Sans 700 at 14px with −0.01em tracking; large buttons step to 16px."
+      }
     },
     "shadows": [
-      { "name": "hard-sm", "value": "2px 2px 0 var(--hard-shadow, #1b1713)", "purpose": "Stickers, icon chips, badges, small controls, nav pills, queue position chips." },
-      { "name": "hard", "value": "4px 4px 0 var(--hard-shadow, #1b1713)", "purpose": "Cards, sections, media wells, capture tiles, stat cards at rest." },
-      { "name": "hard-lg", "value": "6px 6px 0 var(--hard-shadow, #1b1713)", "purpose": "Hover lift of 4px surfaces, the bottom nav pill, the login card, text-capture figures." },
-      { "name": "hard-xl", "value": "8px 8px 0 color-mix(in oklab, var(--hard-shadow, #1b1713) 92%, transparent)", "purpose": "Dialogs and full-screen state cards only." },
-      { "name": "photo-separation", "value": "0 1px 6px rgb(0 0 0 / 0.25)", "purpose": "The single soft exception: photographs floating on the dark stage (Moments feed)." },
-      { "name": "dark-hard-shadow", "value": "0e0b07 (dark --hard-shadow)", "purpose": "In dark theme the same offsets use the near-black umber instead of ink, so the stack reads on dark paper." }
+      {
+        "name": "hard-sm",
+        "value": "3px 3px 0 var(--hard-shadow, #000000)",
+        "purpose": "Stickers, icon chips, badges, small controls, nav chips, queue position chips."
+      },
+      {
+        "name": "hard",
+        "value": "5px 5px 0 var(--hard-shadow, #000000)",
+        "purpose": "Cards, sections, media wells, capture tiles, stat cards at rest."
+      },
+      {
+        "name": "hard-lg",
+        "value": "8px 8px 0 var(--hard-shadow, #000000)",
+        "purpose": "Hover lift of 5px surfaces, the bottom nav bar, the login card, text-capture figures."
+      },
+      {
+        "name": "hard-xl",
+        "value": "12px 12px 0 var(--hard-shadow, #000000)",
+        "purpose": "Dialogs and full-screen state cards only."
+      },
+      {
+        "name": "hard-hover",
+        "value": "7px 7px 0 var(--hard-shadow, #000000)",
+        "purpose": "The default primary button's hover step and content-card hover lift."
+      },
+      {
+        "name": "photo-separation",
+        "value": "0 1px 6px rgb(0 0 0 / 0.25)",
+        "purpose": "The single soft exception: photographs floating on the dark stage (Moments feed)."
+      },
+      {
+        "name": "dark-hard-shadow",
+        "value": "#fffdf5 (dark --hard-shadow)",
+        "purpose": "In the negative-print register the same offsets use off-white, so the stack reads on the near-black ground."
+      }
     ],
     "motion": [
-      { "name": "state-transition", "value": "transform .15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow .15s cubic-bezier(0.4, 0, 0.2, 1), background-color .15s cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Default easing for every hover/press state (Tailwind's 150ms default on transform, box-shadow, background-color)." },
-      { "name": "lift", "value": "translate(-2px, -2px) + one shadow step up", "purpose": "Hover grammar for interactive surfaces." },
-      { "name": "press", "value": "translate(2px, 2px) small / translate(4px, 4px) primary, box-shadow: none", "purpose": "Active grammar: the element presses into the paper." },
-      { "name": "sticker-bob", "value": "sticker-bob 1.1s ease-in-out infinite alternate (translateY(0) -> translateY(-5px))", "purpose": "The StickerLoader's mark on its yellow disc; the only looping animation in the world." },
-      { "name": "spin", "value": "1s linear infinite", "purpose": "Pending-state icons (uploading rows, retrying saves)." },
-      { "name": "pulse", "value": "2s cubic-bezier(0.4, 0, 0.6, 1) infinite", "purpose": "Skeleton bodies." },
-      { "name": "reduced-motion", "value": "animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important", "purpose": "Global prefers-reduced-motion collapse." }
+      {
+        "name": "state-transition",
+        "value": "transform .15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow .15s cubic-bezier(0.4, 0, 0.2, 1), background-color .15s cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Default easing for every hover/press state."
+      },
+      {
+        "name": "lift",
+        "value": "translate(-2px, -2px) + shadow step (5px→8px on cards; 5px→7px or 3px→5px on controls)",
+        "purpose": "Hover grammar for interactive surfaces."
+      },
+      {
+        "name": "press",
+        "value": "translate(3px, 3px), box-shadow: none",
+        "purpose": "Active grammar: the element presses into the paper."
+      },
+      {
+        "name": "content-tilt",
+        "value": "rotate ±0.8deg at rest from md up, 0deg on hover",
+        "purpose": "The hand-placed album placement; dialogs stay within ±0.2deg, forms and chrome stay square."
+      },
+      {
+        "name": "sticker-bob",
+        "value": "sticker-bob 1.1s ease-in-out infinite alternate (translateY(0) -> translateY(-5px))",
+        "purpose": "The StickerLoader's mark on its yellow disc; the only looping animation in the world."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "Translations, tilt straightening, and looping motion collapse; color and shadow state changes remain."
+      }
     ],
     "breakpoints": [
-      { "name": "compact", "value": "360px", "purpose": "Reveals the Wordkeep wordmark next to the mark tile." },
-      { "name": "wide-tile", "value": "480px", "purpose": "Capture grid steps from 1 to 2 columns." },
-      { "name": "sm", "value": "640px", "purpose": "Actions row horizontally; statement description steps to 16px." },
-      { "name": "md", "value": "768px", "purpose": "Header 70px, desktop center nav appears, bottom nav and fixed capture save bar disappear, grids step up." },
-      { "name": "lg", "value": "1024px", "purpose": "Capture page splits into stage + panel, tiles step to 3 columns, default-workspace toggle appears." },
-      { "name": "xl", "value": "1280px", "purpose": "Capture grid and stat grid step to their widest column counts." },
-      { "name": "content-max", "value": "1500px", "purpose": "The app's standard content width." },
-      { "name": "moments-max", "value": "1240px", "purpose": "Moments snap feed width." },
-      { "name": "term-max", "value": "1100px", "purpose": "Term detail reading width." },
-      { "name": "review-max", "value": "900px", "purpose": "Review card width." },
-      { "name": "share-max", "value": "768px", "purpose": "Share page column width." },
-      { "name": "login-max", "value": "384px", "purpose": "Login card width." }
+      {
+        "name": "min-360",
+        "value": "360px"
+      },
+      {
+        "name": "min-480",
+        "value": "480px"
+      },
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
     ]
   },
   "components": [
@@ -82,119 +601,149 @@
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "The one yellow action per view: ink-outlined, hard-shadowed, lifts on hover and presses into the paper on click.",
-      "html": "<button class='ds-btn-primary' type='button'><svg width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M8 13V3M4 7l4-4 4 4'/></svg>Add screenshots</button>",
-      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 2px solid var(--sticker-ink, #1b1713); border-radius: 12px; background: var(--primary, #ffd43b); color: var(--primary-foreground, #1b1713); font-family: var(--font-sans, 'Space Grotesk', sans-serif); font-size: 0.875rem; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; cursor: pointer; box-shadow: 4px 4px 0 var(--hard-shadow, #1b1713); transition: transform .15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow .15s cubic-bezier(0.4, 0, 0.2, 1), background-color .15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-primary:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--hard-shadow, #1b1713); } .ds-btn-primary:active { transform: translate(4px, 4px); box-shadow: none; } .ds-btn-primary:focus-visible { outline: none; box-shadow: 4px 4px 0 var(--hard-shadow, #1b1713), 0 0 0 4px color-mix(in oklab, var(--ring, #e0447c) 50%, transparent); } .ds-btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }"
+      "description": "The default action: flat sticker yellow on a 3px ink edge with a hard 5px shadow; hover lifts 2px and steps to 7px, press translates 3px and drops the shadow.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Save changes</button>",
+      "css": ".ds-btn-primary { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 8px; padding: 0 20px; border: 3px solid #000000; border-radius: 0; background: var(--sticker-yellow, #ffd23f); color: #000000; font-family: 'Plus Jakarta Sans', 'Aptos', 'Segoe UI', sans-serif; font-size: 14px; font-weight: 700; letter-spacing: -0.01em; box-shadow: 5px 5px 0 var(--hard-shadow, #000000); cursor: pointer; transition: transform .15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow .15s cubic-bezier(0.4, 0, 0.2, 1), background-color .15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-primary:hover { transform: translate(-2px, -2px); box-shadow: 7px 7px 0 var(--hard-shadow, #000000); } .ds-btn-primary:active { transform: translate(3px, 3px); box-shadow: none; } .ds-btn-primary:focus-visible { outline: 3px solid var(--outline, #000000); outline-offset: 3px; } @media (prefers-reduced-motion: reduce) { .ds-btn-primary { transition: background-color .15s; } .ds-btn-primary:hover, .ds-btn-primary:active { transform: none; } }"
     },
     {
       "name": "Secondary Button",
       "kind": "button",
       "refersTo": "button-secondary",
-      "description": "The ivory workhorse action (Browse, Show, Cancel): card surface on an ink outline with a small hard shadow.",
-      "html": "<button class='ds-btn-secondary' type='button'>Browse terms</button>",
-      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 2px solid var(--ink, #1b1713); border-radius: 12px; background: var(--card, #fffdf6); color: var(--foreground, #1b1713); font-family: var(--font-sans, 'Space Grotesk', sans-serif); font-size: 0.875rem; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; cursor: pointer; box-shadow: 2px 2px 0 var(--hard-shadow, #1b1713); transition: transform .15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow .15s cubic-bezier(0.4, 0, 0.2, 1), background-color .15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-secondary:hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--hard-shadow, #1b1713); } .ds-btn-secondary:active { transform: translate(2px, 2px); box-shadow: none; } .ds-btn-secondary:focus-visible { outline: none; box-shadow: 2px 2px 0 var(--hard-shadow, #1b1713), 0 0 0 4px color-mix(in oklab, var(--ring, #e0447c) 50%, transparent); }"
-    },
-    {
-      "name": "Destructive Button",
-      "kind": "button",
-      "refersTo": "button-destructive",
-      "description": "The only red control: delete and irreversible confirms, never emphasis.",
-      "html": "<button class='ds-btn-destructive' type='button'><svg width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' aria-hidden='true'><path d='M3 4h10M6.5 4V2.5h3V4M5 4l.7 9h4.6L11 4'/></svg>Delete capture</button>",
-      "css": ".ds-btn-destructive { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 2px solid var(--sticker-ink, #1b1713); border-radius: 12px; background: var(--destructive, #cf3630); color: var(--destructive-foreground, #fff6ef); font-family: var(--font-sans, 'Space Grotesk', sans-serif); font-size: 0.875rem; font-weight: 700; letter-spacing: -0.01em; cursor: pointer; box-shadow: 2px 2px 0 var(--hard-shadow, #1b1713); transition: transform .15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow .15s cubic-bezier(0.4, 0, 0.2, 1), background-color .15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-destructive:hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--hard-shadow, #1b1713); } .ds-btn-destructive:active { transform: translate(2px, 2px); box-shadow: none; } .ds-btn-destructive:focus-visible { outline: none; box-shadow: 2px 2px 0 var(--hard-shadow, #1b1713), 0 0 0 4px color-mix(in oklab, var(--ring, #e0447c) 50%, transparent); }"
-    },
-    {
-      "name": "Pink Attention Button",
-      "kind": "button",
-      "refersTo": "button-pink",
-      "description": "Tone button used where the action is the state (logout chip, recognition filter 'familiar', decode actions).",
-      "html": "<button class='ds-btn-pink' type='button'>familiar</button>",
-      "css": ".ds-btn-pink { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 2px solid var(--sticker-ink, #1b1713); border-radius: 8px; background: var(--sticker-pink, #ff7bac); color: var(--sticker-ink, #1b1713); font-family: var(--font-sans, 'Space Grotesk', sans-serif); font-size: 0.875rem; font-weight: 700; cursor: pointer; box-shadow: 2px 2px 0 var(--hard-shadow, #1b1713); transition: transform .15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow .15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-pink:hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--hard-shadow, #1b1713); } .ds-btn-pink:active { transform: translate(2px, 2px); box-shadow: none; } .ds-btn-pink:focus-visible { outline: none; box-shadow: 2px 2px 0 var(--hard-shadow, #1b1713), 0 0 0 4px color-mix(in oklab, var(--ring, #e0447c) 50%, transparent); }"
-    },
-    {
-      "name": "Sticker Label",
-      "kind": "chip",
-      "refersTo": "sticker",
-      "description": "The signature capsule: mono uppercase label on a constant sticker fill, ink outline, small hard shadow. Tones keep their light values in dark mode.",
-      "html": "<span class='ds-sticker'>Inbox</span> <span class='ds-sticker ds-sticker--pink'>Selected</span> <span class='ds-sticker ds-sticker--lime'>Curated</span>\n<span class='ds-sticker ds-sticker--purple'>Meaning here</span>\n<span class='ds-sticker ds-sticker--cyan'>Text capture</span>",
-      "css": ".ds-sticker { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; border-radius: 999px; border: 2px solid var(--sticker-ink, #1b1713); background: var(--sticker-yellow, #ffd43b); color: var(--sticker-ink, #1b1713); padding: 2px 10px; font-family: var(--font-mono, 'IBM Plex Mono', monospace); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; box-shadow: 2px 2px 0 var(--hard-shadow, #1b1713); } .ds-sticker--pink { background: var(--sticker-pink, #ff7bac); } .ds-sticker--lime { background: var(--sticker-lime, #c3e84b); } .ds-sticker--purple { background: var(--sticker-purple, #a98bfb); } .ds-sticker--cyan { background: var(--sticker-cyan, #6ed3f5); }"
-    },
-    {
-      "name": "Icon Sticker",
-      "kind": "chip",
-      "refersTo": "icon-chip",
-      "description": "An icon on a colored sticker square: every card, empty state, drop zone, and queue row leads with one.",
-      "html": "<span class='ds-icon-sticker'><svg width='20' height='20' viewBox='0 0 20 20' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' aria-hidden='true'><path d='M3 5h14M3 10h9M3 15h12'/></svg></span>",
-      "css": ".ds-icon-sticker { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; border: 2px solid var(--sticker-ink, #1b1713); background: var(--sticker-cyan, #6ed3f5); color: var(--sticker-ink, #1b1713); box-shadow: 2px 2px 0 var(--hard-shadow, #1b1713); }"
+      "description": "A quiet white control on the same 3px ink edge; a 3px rest shadow steps to 5px on hover and drops on press.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Cancel</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 8px; padding: 0 20px; border: 3px solid #000000; border-radius: 0; background: var(--card, #ffffff); color: #000000; font-family: 'Plus Jakarta Sans', 'Aptos', 'Segoe UI', sans-serif; font-size: 14px; font-weight: 700; letter-spacing: -0.01em; box-shadow: 3px 3px 0 var(--hard-shadow, #000000); cursor: pointer; transition: transform .15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow .15s cubic-bezier(0.4, 0, 0.2, 1), background-color .15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-secondary:hover { transform: translate(-2px, -2px); background: var(--secondary, #f2efe6); box-shadow: 5px 5px 0 var(--hard-shadow, #000000); } .ds-btn-secondary:active { transform: translate(3px, 3px); box-shadow: none; } .ds-btn-secondary:focus-visible { outline: 3px solid var(--outline, #000000); outline-offset: 3px; } @media (prefers-reduced-motion: reduce) { .ds-btn-secondary { transition: background-color .15s; } .ds-btn-secondary:hover, .ds-btn-secondary:active { transform: none; } }"
     },
     {
       "name": "Input Field",
       "kind": "input",
       "refersTo": "input-field",
-      "description": "44px ivory field on a 2px ink outline; focus is a 4px pink ring at half opacity, not a border change.",
-      "html": "<label class='ds-field'><span class='ds-field-label'>Username</span><input class='ds-input' type='text' placeholder='your username'></label>",
-      "css": ".ds-field { display: block; } .ds-field-label { display: block; margin-bottom: 8px; font-family: var(--font-sans, 'Space Grotesk', sans-serif); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--foreground, #1b1713); } .ds-input { width: 100%; height: 44px; border: 2px solid var(--ink, #1b1713); border-radius: 12px; background: var(--input, #fffdf6); color: var(--foreground, #1b1713); padding: 0 12px; font-family: var(--font-sans, 'Space Grotesk', sans-serif); font-size: 0.875rem; transition: box-shadow .15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-input::placeholder { color: var(--muted-foreground, #6b6046); } .ds-input:focus-visible { outline: none; box-shadow: 0 0 0 4px color-mix(in oklab, var(--ring, #e0447c) 50%, transparent); } .ds-input:disabled { opacity: 0.5; cursor: not-allowed; }"
+      "description": "A 44px white field on a 3px ink outline; focus is a solid 3px outline held 3px off the control, never a translucent ring.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Username</span><input class=\"ds-input\" type=\"text\" placeholder=\"your username\"></label>",
+      "css": ".ds-field { display: block; } .ds-field-label { display: block; margin-bottom: 8px; font-family: 'Plus Jakarta Sans', 'Aptos', 'Segoe UI', sans-serif; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: #000000; } .ds-input { width: 100%; height: 44px; border: 3px solid #000000; border-radius: 0; background: var(--input, #ffffff); color: #000000; padding: 0 12px; font-family: 'DM Sans', 'Aptos', 'Segoe UI', sans-serif; font-size: 14px; transition: box-shadow .15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-input::placeholder { color: var(--muted-foreground, #4a4a4a); } .ds-input:focus-visible { outline: 3px solid var(--outline, #000000); outline-offset: 3px; } .ds-input:disabled { opacity: .5; cursor: not-allowed; }"
     },
     {
       "name": "Filter Tabs",
       "kind": "nav",
       "refersTo": "tabs-trigger-active",
-      "description": "The outlined capsule tab strip; the active tab is a yellow sticker with an ink border and small hard shadow.",
-      "html": "<div class='ds-tabs' role='tablist' aria-label='Capture status'><button class='ds-tab' type='button' aria-pressed='true'>Inbox</button><button class='ds-tab' type='button' aria-pressed='false'>In progress</button><button class='ds-tab' type='button' aria-pressed='false'>Curated</button></div>",
-      "css": ".ds-tabs { display: inline-flex; max-width: 100%; gap: 4px; overflow-x: auto; padding: 4px; border: 2px solid var(--ink, #1b1713); border-radius: 16px; background: var(--card, #fffdf6); box-shadow: 2px 2px 0 var(--hard-shadow, #1b1713); } .ds-tab { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 2px solid transparent; border-radius: 12px; background: transparent; color: var(--muted-foreground, #6b6046); font-family: var(--font-sans, 'Space Grotesk', sans-serif); font-size: 0.875rem; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background-color .15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-tab:hover { background: var(--secondary, #f3e8d0); } .ds-tab[aria-pressed='true'] { border-color: var(--sticker-ink, #1b1713); background: var(--primary, #ffd43b); color: var(--sticker-ink, #1b1713); box-shadow: 2px 2px 0 var(--hard-shadow, #1b1713); } .ds-tab:focus-visible { outline: none; box-shadow: 0 0 0 4px color-mix(in oklab, var(--ring, #e0447c) 50%, transparent); }"
+      "description": "The square outlined tab strip; the active tab is a yellow sticker with an ink edge and a 3px hard shadow.",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\" aria-label=\"Capture status\"><button class=\"ds-tab\" type=\"button\" aria-pressed=\"true\">Inbox</button><button class=\"ds-tab\" type=\"button\" aria-pressed=\"false\">In progress</button><button class=\"ds-tab\" type=\"button\" aria-pressed=\"false\">Curated</button></div>",
+      "css": ".ds-tabs { display: inline-flex; max-width: 100%; gap: 4px; overflow-x: auto; padding: 4px; border: 3px solid #000000; border-radius: 0; background: var(--card, #ffffff); box-shadow: 3px 3px 0 var(--hard-shadow, #000000); } .ds-tab { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 3px solid transparent; border-radius: 0; background: transparent; color: var(--muted-foreground, #4a4a4a); font-family: 'Plus Jakarta Sans', 'Aptos', 'Segoe UI', sans-serif; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background-color .15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-tab:hover { background: var(--secondary, #f2efe6); } .ds-tab[aria-pressed='true'] { border-color: #000000; background: var(--primary, #ffd23f); color: #000000; box-shadow: 3px 3px 0 var(--hard-shadow, #000000); } .ds-tab:focus-visible { outline: 3px solid var(--outline, #000000); outline-offset: 3px; }"
+    },
+    {
+      "name": "Square Sticker",
+      "kind": "chip",
+      "refersTo": "sticker",
+      "description": "The signature label: a square flat sticker pinned to card edges at −14px, JetBrains Mono uppercase, 3px ink edge, and a 3px hard shadow.",
+      "html": "<span class=\"ds-sticker\">Captures</span>",
+      "css": ".ds-sticker { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border: 3px solid #000000; border-radius: 0; background: var(--sticker-yellow, #ffd23f); color: #000000; font-family: 'JetBrains Mono', 'Cascadia Mono', monospace; font-size: 10px; font-weight: 700; line-height: 1.5; text-transform: uppercase; letter-spacing: .1em; white-space: nowrap; box-shadow: 3px 3px 0 var(--hard-shadow, #000000); }"
     },
     {
       "name": "Stat Card with Pinned Sticker",
       "kind": "card",
       "refersTo": "stat-card",
-      "description": "The signature pattern: a tone card with a capsule sticker pinned over its top edge naming the number below.",
-      "html": "<div class='ds-stat'><span class='ds-stat__sticker'>Captures</span><p class='ds-stat__value'>8</p><p class='ds-stat__hint'>Inbox 3 · In progress 2 · Curated 2 · Archived 1</p></div>",
-      "css": ".ds-stat { position: relative; display: flex; min-height: 176px; max-width: 360px; flex-direction: column; justify-content: space-between; padding: 28px 20px 20px; border: 2px solid var(--ink, #1b1713); border-radius: 16px; background: var(--sticker-yellow, #ffd43b); color: var(--sticker-ink, #1b1713); box-shadow: 4px 4px 0 var(--hard-shadow, #1b1713); } .ds-stat__sticker { position: absolute; top: -14px; left: 20px; display: inline-flex; align-items: center; border-radius: 999px; border: 2px solid var(--sticker-ink, #1b1713); background: var(--sticker-pink, #ff7bac); color: var(--sticker-ink, #1b1713); padding: 2px 10px; font-family: var(--font-mono, 'IBM Plex Mono', monospace); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; box-shadow: 2px 2px 0 var(--hard-shadow, #1b1713); } .ds-stat__value { margin: 0; font-size: 2.25rem; font-weight: 900; letter-spacing: -0.03em; line-height: 1; } .ds-stat__hint { margin: 8px 0 0; font-size: 0.875rem; color: color-mix(in oklab, var(--sticker-ink, #1b1713) 80%, transparent); }"
+      "description": "The signature pattern: a flat yellow tile with a square coral sticker pinned over its top edge, resting −0.8° and straightening on hover.",
+      "html": "<div class=\"ds-stat\"><span class=\"ds-stat__sticker\">Captures</span><p class=\"ds-stat__value\">8</p><p class=\"ds-stat__hint\">Inbox 3 · In progress 2 · Curated 2 · Archived 1</p></div>",
+      "css": ".ds-stat { position: relative; display: flex; min-height: 176px; max-width: 360px; flex-direction: column; justify-content: space-between; padding: 28px 20px 20px; border: 3px solid #000000; border-radius: 0; background: var(--sticker-yellow, #ffd23f); color: #000000; box-shadow: 5px 5px 0 var(--hard-shadow, #000000); rotate: -0.8deg; transition: rotate .15s cubic-bezier(0.4, 0, 0.2, 1), translate .15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow .15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-stat:hover { rotate: 0deg; translate: 0 -2px; box-shadow: 8px 8px 0 var(--hard-shadow, #000000); } .ds-stat__sticker { position: absolute; top: -14px; left: 20px; display: inline-flex; align-items: center; padding: 2px 10px; border: 3px solid #000000; border-radius: 0; background: var(--sticker-pink, #ff6b6b); color: #000000; font-family: 'JetBrains Mono', 'Cascadia Mono', monospace; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; box-shadow: 3px 3px 0 var(--hard-shadow, #000000); } .ds-stat__value { margin: 0; font-family: 'Bebas Neue', 'Oswald', 'Arial Narrow', sans-serif; font-size: 40px; font-weight: 400; letter-spacing: .01em; line-height: .9; } .ds-stat__hint { margin: 8px 0 0; font-family: 'DM Sans', 'Aptos', 'Segoe UI', sans-serif; font-size: 14px; color: color-mix(in oklab, #000000 80%, transparent); } @media (prefers-reduced-motion: reduce) { .ds-stat { rotate: 0deg; transition: none; } .ds-stat:hover { translate: none; } }"
     },
     {
-      "name": "Mobile Bottom Nav Pill",
+      "name": "Session Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "A white album card with a 3px ink edge and a 5px hard shadow; content cards carry the hand-placed ±0.8° tilt from md up and straighten on hover.",
+      "html": "<article class=\"ds-session\"><span class=\"ds-session__sticker\">Session</span><h3 class=\"ds-session__title\">Kitchen table</h3><p class=\"ds-session__meta\">12 terms · 4 captures</p></article>",
+      "css": ".ds-session { position: relative; display: flex; min-height: 220px; max-width: 360px; flex-direction: column; justify-content: space-between; padding: 24px; border: 3px solid #000000; border-radius: 0; background: var(--card, #ffffff); color: #000000; box-shadow: 5px 5px 0 var(--hard-shadow, #000000); rotate: -0.8deg; transition: rotate .15s cubic-bezier(0.4, 0, 0.2, 1), translate .15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow .15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-session:hover { rotate: 0deg; translate: 0 -2px; box-shadow: 8px 8px 0 var(--hard-shadow, #000000); } .ds-session__sticker { align-self: flex-start; display: inline-flex; padding: 2px 10px; border: 3px solid #000000; border-radius: 0; background: var(--sticker-lime, #88d498); color: #000000; font-family: 'JetBrains Mono', 'Cascadia Mono', monospace; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; box-shadow: 3px 3px 0 var(--hard-shadow, #000000); } .ds-session__title { margin: 16px 0 0; font-family: 'Plus Jakarta Sans', 'Aptos', 'Segoe UI', sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -.035em; line-height: 1.2; } .ds-session__meta { margin: 8px 0 0; font-family: 'JetBrains Mono', 'Cascadia Mono', monospace; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--muted-foreground, #4a4a4a); } @media (prefers-reduced-motion: reduce) { .ds-session { rotate: 0deg; transition: none; } .ds-session:hover { translate: none; } }"
+    },
+    {
+      "name": "Bottom Navigation",
       "kind": "nav",
-      "refersTo": "nav-pill",
-      "description": "The floating 22px-radius nav pill; the active destination is a yellow sticker slot.",
-      "html": "<nav class='ds-bottom-nav' aria-label='Workspace'><a class='ds-bottom-nav__item' href='#' aria-current='page'><svg width='22' height='22' viewBox='0 0 22 22' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' aria-hidden='true'><path d='M4 4h14v4H4zM4 14h14v4H4z'/></svg><span>Sessions</span></a><a class='ds-bottom-nav__item' href='#'><svg width='22' height='22' viewBox='0 0 22 22' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' aria-hidden='true'><path d='M3 5h16l-2 4H5zM5 9v8h12V9'/></svg><span>Inbox</span></a><a class='ds-bottom-nav__item' href='#'><svg width='22' height='22' viewBox='0 0 22 22' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' aria-hidden='true'><path d='M4 4h7a4 4 0 0 1 0 8H4zM4 12h7a4 4 0 0 1 0 8H4z'/></svg><span>Terms</span></a><a class='ds-bottom-nav__item' href='#'><svg width='22' height='22' viewBox='0 0 22 22' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' aria-hidden='true'><path d='M2 11s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z'/><circle cx='11' cy='11' r='2.5'/></svg><span>Review</span></a><a class='ds-bottom-nav__item' href='#'><svg width='22' height='22' viewBox='0 0 22 22' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' aria-hidden='true'><path d='M4 19V9M11 19V4M18 19v-6'/></svg><span>Stats</span></a></nav>",
-      "css": ".ds-bottom-nav { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; width: 100%; max-width: 360px; padding: 6px; border: 2px solid var(--ink, #1b1713); border-radius: 22px; background: var(--card, #fffdf6); box-shadow: 6px 6px 0 var(--hard-shadow, #1b1713); } .ds-bottom-nav__item { display: flex; min-height: 56px; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 2px solid transparent; border-radius: 16px; color: var(--muted-foreground, #6b6046); text-decoration: none; } .ds-bottom-nav__item span { font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.05em; line-height: 1; } .ds-bottom-nav__item:hover { background: var(--secondary, #f3e8d0); } .ds-bottom-nav__item[aria-current='page'] { border-color: var(--sticker-ink, #1b1713); background: var(--primary, #ffd43b); color: var(--sticker-ink, #1b1713); box-shadow: 2px 2px 0 var(--hard-shadow, #1b1713); }"
+      "refersTo": "nav-bar",
+      "description": "The five-slot mobile bar: square corners, 3px ink edge, 8px hard shadow, and a yellow sticker for the active destination.",
+      "html": "<nav class=\"ds-bottom-nav\" aria-label=\"Workspace\"><a class=\"ds-bottom-nav__item\" href=\"#\" aria-current=\"page\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 22 22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 4h14v4H4zM4 14h14v4H4z\"/></svg><span>Sessions</span></a><a class=\"ds-bottom-nav__item\" href=\"#\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 22 22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M3 5h16l-2 4H5zM5 9v8h12V9\"/></svg><span>Inbox</span></a><a class=\"ds-bottom-nav__item\" href=\"#\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 22 22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 4h7a4 4 0 0 1 0 8H4zM4 12h7a4 4 0 0 1 0 8H4z\"/></svg><span>Terms</span></a><a class=\"ds-bottom-nav__item\" href=\"#\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 22 22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M2 11s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z\"/><circle cx=\"11\" cy=\"11\" r=\"2.5\"/></svg><span>Review</span></a><a class=\"ds-bottom-nav__item\" href=\"#\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 22 22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 19V9M11 19V4M18 19v-6\"/></svg><span>Stats</span></a></nav>",
+      "css": ".ds-bottom-nav { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; width: 100%; max-width: 360px; padding: 6px; border: 3px solid #000000; border-radius: 0; background: var(--card, #ffffff); box-shadow: 8px 8px 0 var(--hard-shadow, #000000); } .ds-bottom-nav__item { display: flex; min-height: 56px; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 3px solid transparent; border-radius: 0; color: var(--muted-foreground, #4a4a4a); text-decoration: none; } .ds-bottom-nav__item span { font-family: 'Plus Jakarta Sans', 'Aptos', 'Segoe UI', sans-serif; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; line-height: 1; } .ds-bottom-nav__item:hover { background: var(--secondary, #f2efe6); } .ds-bottom-nav__item[aria-current='page'] { border-color: #000000; background: var(--primary, #ffd23f); color: #000000; box-shadow: 3px 3px 0 var(--hard-shadow, #000000); } .ds-bottom-nav__item:focus-visible { outline: 3px solid var(--outline, #000000); outline-offset: 3px; }"
     }
   ],
   "narrative": {
-    "northStar": "The Sticker Album",
-    "overview": "Wordkeep's workspace is a physical sticker album, not an admin dashboard. The ground is warm cream paper with a faint dot grid; every surface sits on a 2px ink outline and throws a hard, blur-free shadow like a card pressed onto the page. Data is the collectible: each capture, term, session, and statistic wears its own colored sticker — capsule labels pinned to card edges, icon chips on colored squares, counts on saturated tiles — so the archive reads as objects with status, not rows in a table.\n\nThe world is a vivid sticker rendition of the project's incumbent neobrutalism. Five saturated accents hold fixed jobs, and every accent always ships its word alongside the color: a pink \"Inbox\" sticker, a lime \"Curated\" sticker, a purple \"Meaning here\" sticker. The color is the fast channel; the mono micro-label is the truth. Nothing is ever scolded — empty states are dashed wells that say what they are, and quiet days are normal states.\n\nDark theme is the same album under a warm lamp, not a different language: the paper turns deep umber, the ink outlines soften to a warm hairline, but the sticker fills stay their constant light values so colored data keeps the same reading in both themes. The rainbow edge strip, the ink rules, and the hard shadows all survive the theme switch; only the stage behind a screenshot goes darker still.",
+    "northStar": "The Sticker Album, Stamped",
+    "overview": "The Album workspace is a strict neubrutalist sticker album, not an admin dashboard. The ground is off-white graph paper, ruled every 28px in a faint black line; every surface sits on a 3px black outline and throws a hard, blur-free shadow straight down and to the right like a card pressed onto the page. Corners are square — the geometry is stamped, not cut — while content cards still rest a fraction of a degree off true and straighten on hover; forms, inputs, navigation, and the header stay square so the page remains easy to scan. Data is the collectible: each capture, term, session, and statistic wears its own flat canonical sticker — square labels pinned to card edges, icon chips on colored squares, counts on saturated tiles — so the archive reads as objects with status, not rows in a table.\n\nThe world is a vivid, flat sticker rendition of neubrutalism. Five saturated accents hold fixed jobs, and every accent always ships its word alongside the color: a coral \"Inbox\" sticker, a soft-green \"Curated\" sticker, a lavender \"Meaning here\" sticker. The color is the fast channel; the mono micro-label is the truth. Nothing is ever scolded — empty states are dashed wells that say what they are, and quiet days are normal states.\n\nAlbum's dark register is a negative print, not a different language: the paper turns near-black, the outlines and hard shadows flip to off-white, and the sticker fills stay their constant light values so colored data keeps the same reading in both themes. The flat yellow progress bar, the off-white rules, and the hard shadows all survive the theme switch; only the stage behind a screenshot stays black.",
     "keyCharacteristics": [
-      "Warm cream paper ground with a 22px dot-grid texture, in light and dark.",
-      "2px ink outlines on every surface; hard offset shadows (2/4/6/8px) with zero blur.",
-      "Rounded sticker geometry: cards 16px, controls 12px, small controls 8px, labels and navs full pill.",
-      "Five saturated accents with fixed jobs (yellow action, pink attention, lime positive, purple knowledge, cyan media) plus a reserved deep red for destruction.",
-      "IBM Plex Mono uppercase micro-labels (10–11px, 0.1–0.16em tracking) for all metadata; Space Grotesk black for display.",
-      "Capsule stickers pinned to card edges; icon chips in colored squares; a rainbow pink→purple strip as the header's bottom edge.",
-      "Every route opens with one display statement; sticker pills label objects and sections, never pages."
+      "Off-white paper ground (#fffdf5) ruled with a visible 28px black graph-paper grid in light; near-black #0a0a0a ground with an off-white grid in dark.",
+      "3px black outlines on every structural surface; hard zero-blur shadows with symmetric offsets (3px 3px / 5px 5px / 8px 8px / 12px 12px), and a 7px hover step.",
+      "Square corners everywhere (border-radius: 0); content cards keep a slight ±0.8° rest rotation from md up and straighten on hover, while forms, inputs, headers, popovers, sheets, and dialogs stay square or within ±0.2°.",
+      "Flat canonical accents with fixed jobs: yellow action, coral attention, soft green positive, lavender knowledge, sky media, plus coral as the reserved destructive signal.",
+      "JetBrains Mono uppercase micro-labels (10–11px, 0.1–0.16em tracking) for all metadata; Bebas Neue 400 carries the page statement, wordmark, and big numerals, Plus Jakarta Sans 700 holds headings and controls, and DM Sans keeps body copy quiet.",
+      "Square stickers pinned to card edges; icon chips in colored squares; a 3px flat yellow progress bar under the header that reveals from left to right as the page scrolls.",
+      "Every route opens with one display statement; square sticker labels label objects and sections, never pages."
     ],
     "rules": [
-      { "name": "The Fixed Jobs Rule", "body": "Colors map to state, never decoration. Capture status, recognition rating, and activity series each have an exact, stable color; the mapping is read in both directions, so colors beat labels at scanning speed. New features adopt an existing job before inventing a new hue — and no new hues are invented.", "section": "colors" },
-      { "name": "The Words-Never-Off Rule", "body": "Color never carries meaning alone. Every colored surface shows its word (or icon plus word) — a sticker, a label, a count, a tile title — so the system survives grayscale and color-blindness. A color with no word is a bug.", "section": "colors" },
-      { "name": "The Constant Sticker Rule", "body": "The five sticker fills plus sticker-ink and sticker-ivory are theme-invariant constants: in dark mode they keep their light values and their ink text. Only surfaces, neutrals, and the destructive register re-map. A \"dark pink\" sticker doesn't exist.", "section": "colors" },
-      { "name": "The Mono Is Tape Rule", "body": "IBM Plex Mono uppercase is reserved for metadata that acts like a printed label: statuses, dates, counts, source lines, keyboard hints. Prose, headings, and controls never run mono. If a line reads like a sentence, it is not a label.", "section": "typography" },
-      { "name": "The Statement Opens The Page Rule", "body": "Each route opens directly with its display statement — no eyebrow, kicker, or category pill above it. Category pills exist as capsule stickers pinned to card edges and inside section headers, where they label objects. A pill floating above a page heading is a defect, not a pattern.", "section": "typography" },
-      { "name": "The Zero-Blur Rule", "body": "Hard shadows have no blur radius and no opacity games in light theme. A soft, diffuse, or multi-layer shadow means the element has left the album; the only sanctioned blur is the 6px photo separation on the dark stage.", "section": "elevation" },
-      { "name": "The Lift-Then-Press Rule", "body": "Interactive surfaces move physically: hover lifts the element −2px on both axes and steps the shadow up one size (4px→6px or 2px→4px); pressing translates +2px (small) or +4px (primary) and drops the shadow entirely, as if pressed into the paper. All of it collapses under prefers-reduced-motion.", "section": "elevation" }
+      {
+        "name": "The Skin Owns Its Mannerisms Rule",
+        "body": "Outline weight, radius, shadow, display type, and any living atmosphere are skin decisions, not global constants. Studio's white cards, tone dots, pill navigation, and soft ambient depth apply inside Studio; Album's 3px ink outlines and constant stickers apply inside Album; Terminal's hairlines and register-mapped tone fills apply inside Terminal; Editorial's paper geometry, serif display, and blue-only accent apply inside Editorial; Cinema's projector glow, grain, perforated reels, and subtitle slates apply inside Cinema; Midnight's charcoal ground, moonlight wash, lime halo, and soft cool plates apply inside Midnight; Sakura's petal-paper washes, rose hairlines, serif display, blossom watermark, swaying branches, drifting petals, and night lanterns apply inside Sakura. Semantic jobs (action, attention, positive, knowledge, media, destruction) stay stable across all seven.",
+        "section": "skins"
+      },
+      {
+        "name": "The One Contract Rule",
+        "body": "A new skin must consume the existing tokens and component classes rather than fork pages. If a skin needs a structural exception, scope it under that skin's selector so the other skins are untouched.",
+        "section": "skins"
+      },
+      {
+        "name": "The Scoped Softness Rule",
+        "body": "Studio's low-opacity ambient shadows are skin-local, not a loosening of Album or Terminal. Editorial's plate shadows and warm hairlines, Cinema's projector glow, grain, and warm plate shadows, Midnight's moonlight wash, lime halos, and soft cool plates, and Sakura's petal-paper and matcha washes, soft plum plates, and drifting petals are equally skin-local. Gradient and soft-depth rules that are forbidden in the other skins remain forbidden outside [data-skin=\"studio\"], [data-skin=\"editorial\"], [data-skin=\"cinema\"], [data-skin=\"midnight\"], and [data-skin=\"sakura\"].",
+        "section": "skins"
+      },
+      {
+        "name": "The Fixed Jobs Rule",
+        "body": "Colors map to state, never decoration. Capture status, recognition rating, and activity series each have an exact, stable color; the mapping is read in both directions, so colors beat labels at scanning speed. New features adopt an existing job before inventing a new hue — and no new hues are invented.",
+        "section": "colors"
+      },
+      {
+        "name": "The Words-Never-Off Rule",
+        "body": "Color never carries meaning alone. Every colored surface shows its word (or icon plus word) — a sticker, a label, a count, a tile title — so the system survives grayscale and color-blindness. A color with no word is a bug.",
+        "section": "colors"
+      },
+      {
+        "name": "The Constant Sticker Rule (Album)",
+        "body": "Within the Album skin, the five sticker fills plus sticker-ink and sticker-ivory are theme-invariant constants: in dark mode they keep their light values and their ink text. Only surfaces, neutrals, and the destructive register re-map. A muted dark-register sticker doesn't exist. Terminal, Studio, Editorial, Cinema, Midnight, and Sakura deliberately break this rule: their tones are tinted by register (see Skins).",
+        "section": "colors"
+      },
+      {
+        "name": "The Mono Is Tape Rule",
+        "body": "The skin's mono — JetBrains Mono in Album, IBM Plex Mono everywhere else — is reserved for metadata that acts like a printed label: statuses, dates, counts, source lines, keyboard hints. Prose, headings, and controls never run mono. If a line reads like a sentence, it is not a label.",
+        "section": "typography"
+      },
+      {
+        "name": "The Statement Opens The Page Rule",
+        "body": "Each route opens directly with its display statement — no eyebrow, kicker, or category label above it. Category labels exist as square stickers pinned to card edges and inside section headers, where they label objects. A label floating above a page heading is a defect, not a pattern.",
+        "section": "typography"
+      },
+      {
+        "name": "The Zero-Blur Rule",
+        "body": "In Album and Terminal, hard shadows have no blur radius and no opacity games in light theme. A soft, diffuse, or multi-layer shadow means the element has left the album; the only sanctioned blur is the 6px photo separation on the dark stage. Studio, Editorial, Cinema, Midnight, and Sakura are exempt by design: their soft shadows belong to their own manners and stay scoped to [data-skin=\"studio\"], [data-skin=\"editorial\"], [data-skin=\"cinema\"], [data-skin=\"midnight\"], and [data-skin=\"sakura\"].",
+        "section": "elevation"
+      },
+      {
+        "name": "The Lift-Then-Press Rule",
+        "body": "Interactive surfaces move physically: hover lifts the element −2px on both axes and steps the shadow up (5px→8px on content cards; 5px→7px or 3px→5px on controls); pressing translates +3px and drops the shadow entirely, as if pressed into the paper. Studio, Terminal, Editorial, Cinema, Midnight, and Sakura suppress the translation and answer with color and shadow instead. All of it collapses under prefers-reduced-motion.",
+        "section": "elevation"
+      }
     ],
     "dos": [
-      "Do ground every page on the cream paper with the 22px dot grid, and give content the standard padding rhythm (px-4 py-8 → md:px-8 md:py-16, 1500px max).",
-      "Do outline every surface with a 2px ink border and rank it with a hard, zero-blur shadow (2px chips, 4px cards, 6px hover/nav, 8px dialogs).",
-      "Do keep the five accents on their fixed jobs (yellow action/active, pink attention/selection, lime positive, purple knowledge, cyan media) and pair every one with its word.",
-      "Do keep sticker fills constant across themes with ink text on top — the dark theme changes surfaces and neutrals, never the stickers.",
-      "Do open each route with exactly one display statement, a ≤58ch quiet description, actions, and a 2px ink closing rule.",
-      "Do label metadata in IBM Plex Mono uppercase (10px/0.1em, 11px/0.16em for section counters) and PIN object labels as capsule stickers to card edges at −14px.",
-      "Do keep the rainbow strip as the header's bottom edge in both themes — 6px with 2px ink borders.",
-      "Do move interactive surfaces with the lift-then-press grammar and honor prefers-reduced-motion."
+      "Do ground Studio on warm paper (#f7f6f0) with no grid, Album on off-white graph paper (#fffdf5) with a 28px black line grid (or near-black #0a0a0a with an off-white grid in its negative-print register), Terminal on its green-tinted paper with a 32px line grid, Editorial on flat warm paper (#f5f2ea) with no grid, Cinema on near-black #0d0907 with an amber projector wash and fine grain (or aged cream #f2e7d5 in its matinee register), Midnight on neutral charcoal #0f1110 with a soft moonlight wash and no grid (or cool stone #eef1ee in its first-light register), and Sakura on petal paper #fff7f5 with a petal blush and matcha wash over a 24px washi dot grid (or plum-navy #1b1726 with a soft moon halo and no grid in its Yozakura register); give every route the standard padding rhythm (px-4 py-8 → md:px-8 md:py-16, 1500px max).",
+      "Do give Studio 1px warm hairlines, white cards, pill navigation, and soft ambient shadows, Album 3px ink outlines, symmetric hard zero-blur shadows, square corners, and a gentle hand-placed tilt from md up, Terminal 1px hairlines and flat surfaces, Editorial 1px warm hairlines with restrained plate shadows and a 3px tone spine, Cinema 1px brass hairlines, 14px frames, warm plate shadows, and a perforated tone strip on session reels, Midnight 1px charcoal hairlines, 18px frames, cool plate shadows, pill labels, and a lime pill for the active bottom-nav slot, and Sakura 1px rose hairlines, 18px frames, soft plum plate shadows, and a 3px rose→matcha or rose→lantern tone edge on session sheets.",
+      "Do keep Album's tilt to content cards (±0.8° at rest, straightening on hover) and dialogs (±0.2° at most); leave forms, inputs, the header, popovers, and sheets square, and keep phones untilted so columns stay scannable.",
+      "Do keep the semantic jobs (action/active, attention/selection, positive, knowledge, media) and pair every one with its word; the hue values differ by skin but the jobs never do. Editorial is allowed to collapse action, active, focus, and heatmap onto one ink blue; the five tones survive only as muted paper tints and tone spines. Midnight keeps one lime action and spends moonlight blue only on focus and small secondary marks.",
+      "Do keep sticker fills constant across themes with ink text on top inside Album — its dark theme changes surfaces and neutrals, never the stickers.",
+      "Do open each route with exactly one display statement, a ≤58ch quiet description, actions, and a closing rule in the skin's line weight.",
+      "Do label metadata in the skin's mono uppercase — JetBrains Mono in Album, IBM Plex Mono elsewhere — at 10px/0.1em (11px/0.16em for section counters), and PIN object labels as square stickers to card edges at −14px — except Editorial, Studio, Cinema, Midnight, and Sakura, whose session capture counts sit inline; Editorial's tone also moves to a spine, Cinema's moves to a perforated reel strip, Midnight's moves to a tone-tinted icon chip, and Sakura's moves to a rose-hairline sheet with a blossom watermark.",
+      "Do keep Studio's scroll-progress rail as a 3px clay line, Album's as a 3px flat yellow bar, Terminal's as a 2px lime line, Editorial's as a 2px ink-blue line, Cinema's as a 4px amber→red fill over a perforated track, Midnight's as a 2px lime line with a soft halo on the fill, and Sakura's as a 3px rose→matcha (light) or rose→lantern (dark) fill with a soft rose glow.",
+      "Do move interactive surfaces with the lift-then-press grammar and honor prefers-reduced-motion (Album; Studio, Terminal, Editorial, Cinema, Midnight, and Sakura suppress the translations).",
+      "Do keep all seven skins on the same semantic color jobs and component structure — switch skins through Settings → Appearance, never by forking a page.",
+      "Do keep Studio's ambient shadows and tone-dot cards under [data-skin=\"studio\"], Editorial's plate shadows and serif display under [data-skin=\"editorial\"], Cinema's projector glow, grain, reel strips, and subtitle slates under [data-skin=\"cinema\"], Midnight's moonlight wash, lime halos, smoky tone chips, and soft cool plates under [data-skin=\"midnight\"], and Sakura's petal-paper washes, rose hairlines, serif display, blossom watermark, and drifting petals under [data-skin=\"sakura\"], so Album and Terminal never inherit that softness."
     ],
     "donts": [
-      "Don't place an eyebrow, kicker, or category pill above a page heading — pills label objects (card edges, sections), the display heading opens the page.",
-      "Don't add new accent hues or reassign an existing one's job; destruction is the only place deep red appears, and cyan/purple never mean \"warning\" or \"error\".",
-      "Don't soften the world with blurred/ambient shadows, glassy translucency, or gradients — the rainbow strip is the only gradient in the system.",
-      "Don't mute, tint, or re-map sticker fills in dark mode; a washed-out sticker is a failed sticker.",
+      "Don't place an eyebrow, kicker, or category sticker above a page heading — stickers label objects (card edges, sections), the display heading opens the page.",
+      "Don't add new accent hues or reassign an existing one's job; coral is reserved for destruction only, and sky/lavender never mean \"warning\" or \"error\".",
+      "Don't soften Album or Terminal with blurred/ambient shadows, glassy translucency, or gradients — Album and Terminal are flat-fill skins. Studio's ambient shadows and white tone-dot cards, Editorial's plate shadows and warm paper, Cinema's projector glow, grain, and warm plate shadows, Midnight's moonlight wash and cool plate shadows, and Sakura's petal-paper washes, soft plum plates, and drifting petals are the scoped exceptions.",
+      "Don't mute, tint, or re-map sticker fills in dark mode within Album; a washed-out sticker is a failed sticker. Studio's, Terminal's, Editorial's, Cinema's, Midnight's, and Sakura's register-tinted tones are the sanctioned exceptions.",
       "Don't run body text in mono, or stack more than one display-size statement on a screen; cards cap at headline scale (1.5rem) with 4xl only for statistic numerals.",
       "Don't let a colored surface stand without its word, and never color-code recognition or status without the label riding along."
     ]
