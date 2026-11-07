@@ -1,4 +1,5 @@
 import { ArrowsOutLineVertical, FloppyDisk, Images, MagicWand } from "@phosphor-icons/react";
+import type { ReactNode } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { Alert } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
@@ -6,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HelpLabel } from "@/components/ui/field-help";
 import { Input } from "@/components/ui/input";
+import { MarkdownText } from "@/components/ui/markdown-text";
 import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,7 +18,7 @@ import type { CaptureDetailsValues } from "./capture-details-schema";
 import type { StitchDirection } from "./context-text";
 import { SubtitleContextHelp } from "./subtitle-context-help";
 
-type SummaryRow = { label: string; value: string; className?: string; href?: string };
+type SummaryRow = { label: string; content: ReactNode };
 
 export function hasCaptureDetails(capture: Capture) {
   return Boolean(capture.contextText || capture.translation || capture.personalNote || capture.sourceType || capture.sourceTitle || capture.sourceDetail || capture.sourceUrl);
@@ -24,25 +26,22 @@ export function hasCaptureDetails(capture: Capture) {
 
 export function CaptureDetailsSummary({ capture }: { capture: Capture }) {
   const source = [capture.sourceType, capture.sourceTitle, capture.sourceDetail].filter(Boolean).join(" · ");
-  const rows = [
-    capture.contextText ? { label: "Context", value: capture.contextText, className: "line-clamp-3" } : null,
-    capture.translation ? { label: "Translation", value: capture.translation, className: "line-clamp-2" } : null,
-    source ? { label: "Source", value: source } : null,
-    capture.sourceUrl ? { label: "Link", value: capture.sourceUrl, className: "break-all", href: capture.sourceUrl } : null,
-    capture.personalNote ? { label: "Note", value: capture.personalNote, className: "line-clamp-2" } : null,
-  ].filter((row): row is SummaryRow => row !== null);
+  const rows: Array<SummaryRow | null> = [
+    capture.contextText ? { label: "Context", content: <MarkdownText value={capture.contextText} className="line-clamp-3" /> } : null,
+    capture.translation ? { label: "Translation", content: <MarkdownText value={capture.translation} className="line-clamp-2" /> } : null,
+    source ? { label: "Source", content: source } : null,
+    capture.sourceUrl ? { label: "Link", content: <a href={capture.sourceUrl} target="_blank" rel="noreferrer" className="break-all font-semibold underline decoration-2 underline-offset-2 hover:text-foreground">{capture.sourceUrl}</a> } : null,
+    capture.personalNote ? { label: "Note", content: <MarkdownText value={capture.personalNote} className="line-clamp-2" /> } : null,
+  ];
+  const visibleRows = rows.filter((row): row is SummaryRow => row !== null);
 
   if (!hasCaptureDetails(capture)) return <p className="text-sm leading-relaxed text-muted-foreground">No context, translation, or source yet. Add details when you are ready.</p>;
 
   return <dl className="grid gap-x-5 gap-y-3 border-l-2 border-ink/15 pl-4 text-sm sm:grid-cols-[5.5rem_minmax(0,1fr)]">
-    {rows.map(row => (
+    {visibleRows.map(row => (
       <div key={row.label} className="contents">
         <dt className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground sm:pt-1">{row.label}</dt>
-        <dd className={cn("min-w-0 whitespace-pre-line break-words text-muted-foreground", row.className)}>
-          {row.href
-            ? <a href={row.href} target="_blank" rel="noreferrer" className="font-semibold underline decoration-2 underline-offset-2 hover:text-foreground">{row.value}</a>
-            : row.value}
-        </dd>
+        <dd className="min-w-0 break-words text-muted-foreground">{row.content}</dd>
       </div>
     ))}
   </dl>;

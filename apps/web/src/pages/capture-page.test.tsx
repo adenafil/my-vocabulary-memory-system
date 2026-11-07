@@ -670,6 +670,26 @@ describe("capture page session navigation", () => {
     expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
   });
 
+  test("renders Markdown in the Curation details summary", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: {
+        ...inbox2,
+        contextText: "**Note:**\nfirst line",
+        translation: "Terjemahan *halus*",
+        personalNote: "Ingat:\n- satu\n- dua",
+      },
+    } as never);
+    renderCapture("/captures/cap-inbox-2");
+
+    const summary = (await screen.findByText("Context")).closest("dl");
+    expect(summary).not.toBeNull();
+    expect(within(summary!).getByText("Note:").tagName).toBe("STRONG");
+    expect(summary!.querySelectorAll("br")).toHaveLength(1);
+    expect(summary!.querySelector("em")).toHaveTextContent("halus");
+    expect(summary!.querySelectorAll("li")).toHaveLength(2);
+  });
+
   test("previews Markdown in Context, Translation, and Personal note", async () => {
     setupMocks();
     mockedGet.mockResolvedValue({
