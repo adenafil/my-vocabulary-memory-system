@@ -1024,6 +1024,13 @@ describe("capture page merged frames", () => {
     const details = await openCaptureDetails(user);
     await user.click(within(details).getByRole("button", { name: "Merge frames" }));
     const mergeDialog = await screen.findByRole("dialog", { name: "Merge adjacent frames" });
+    const scrollArea = screen.getByTestId("merge-frames-scroll");
+
+    expect(mergeDialog).toHaveClass("flex-col", "overflow-hidden");
+    expect(scrollArea).toHaveClass("overflow-y-auto", "min-h-0");
+    expect(scrollArea).toContainElement(within(mergeDialog).getAllByRole("checkbox")[0]!);
+    expect(scrollArea).not.toContainElement(within(mergeDialog).getByRole("heading", { name: "Merge adjacent frames" }));
+    expect(scrollArea).not.toContainElement(within(mergeDialog).getByRole("button", { name: "Cancel" }));
 
     expect(within(mergeDialog).getAllByRole("checkbox")).toHaveLength(3);
     expect(within(mergeDialog).queryByText("Fourth line.")).not.toBeInTheDocument();

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { markdownToPlainText } from "@/lib/markdown";
 import { formatSubtitleRange } from "@/lib/utils";
 import type { Capture } from "@/types/api";
@@ -94,7 +94,7 @@ export function MergeSelectionDialog(props: {
         </DialogDescription>
       </DialogHeader>
 
-      <div className="space-y-4">
+      <DialogBody data-testid="merge-selection-scroll" className="space-y-4">
         <div className="rounded-xl border-2 border-dashed border-ink/35 bg-muted/35 p-3">
           <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Target</p>
           <ul className="mt-2"><CapturePreview capture={plan.target} role="target" /></ul>
@@ -108,16 +108,17 @@ export function MergeSelectionDialog(props: {
             : "The target keeps its image and the later frames become slides in its carousel."}
           {" "}Translations and personal notes from the folded captures are added to the target with timestamp labels.
         </p>
+      </DialogBody>
 
-        {mutation.isError && <Alert>{mutation.error.message}</Alert>}
-      </div>
-
-      <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-        <DialogClose asChild><Button type="button" variant="secondary" disabled={mutation.isPending}>Cancel</Button></DialogClose>
-        <Button type="button" disabled={mutation.isPending} onClick={() => mutation.mutate()}>
-          <StackPlus weight="bold" /> {mutation.isPending ? "Merging…" : `Merge ${total} ${plan.units}`}
-        </Button>
-      </div>
+      <DialogFooter>
+        {mutation.isError && <Alert className="mb-3">{mutation.error.message}</Alert>}
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <DialogClose asChild><Button type="button" variant="secondary" disabled={mutation.isPending}>Cancel</Button></DialogClose>
+          <Button type="button" disabled={mutation.isPending} onClick={() => mutation.mutate()}>
+            <StackPlus weight="bold" /> {mutation.isPending ? "Merging…" : `Merge ${total} ${plan.units}`}
+          </Button>
+        </div>
+      </DialogFooter>
     </DialogContent>
   </Dialog>;
 }

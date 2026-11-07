@@ -1,5 +1,5 @@
 import { Check, FilmStrip, FlowerLotus, Moon, MoonStars, PaintBrush, Sticker, Sun, TerminalWindow, TextAa } from "@phosphor-icons/react";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { pwaIconPath } from "./pwa-assets";
 import { DEFAULT_SKIN, SKINS, type SkinDefinition, type ThemeMode } from "./skins";
@@ -132,20 +132,18 @@ export function AppearancePanel() {
 export function AppearanceDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90dvh] w-[min(1040px,calc(100%-2rem))] flex-col overflow-hidden p-0 max-sm:inset-x-2 max-sm:top-[max(0.5rem,env(safe-area-inset-top))] max-sm:bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-sm:max-h-none max-sm:w-auto max-sm:translate-x-0 max-sm:translate-y-0">
-        <div className="shrink-0 border-b-2 border-ink bg-card px-5 pb-4 pt-5 sm:px-6 sm:pt-6">
-          <DialogHeader className="mb-0">
-            <DialogTitle>Appearance</DialogTitle>
-            <DialogDescription>Choose a skin and a register. Saved on this device.</DialogDescription>
-          </DialogHeader>
-        </div>
-        <div data-testid="appearance-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden sm:px-6">
+      <DialogContent className="w-[min(1040px,calc(100%-2rem))] max-sm:inset-x-2 max-sm:top-[max(0.5rem,env(safe-area-inset-top))] max-sm:bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-sm:max-h-none max-sm:w-auto max-sm:translate-x-0 max-sm:translate-y-0">
+        <DialogHeader>
+          <DialogTitle>Appearance</DialogTitle>
+          <DialogDescription>Choose a skin and a register. Saved on this device.</DialogDescription>
+        </DialogHeader>
+        <DialogBody data-testid="appearance-scroll">
           <SkinGrid />
-        </div>
-        <div className="shrink-0 border-t-2 border-ink bg-card px-5 pb-4 pt-4 sm:px-6 sm:pb-5">
+        </DialogBody>
+        <DialogFooter>
           <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Register</p>
           <RegisterSettings />
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

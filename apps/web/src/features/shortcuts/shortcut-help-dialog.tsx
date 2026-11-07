@@ -1,4 +1,4 @@
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const rows: Array<{ keys: string; action: string }> = [
   { keys: "/", action: "Focus term search" },
@@ -13,12 +13,14 @@ export function ShortcutHelpDialog({ open, onOpenChange }: { open: boolean; onOp
         <DialogTitle>Keyboard shortcuts</DialogTitle>
         <DialogDescription>Shortcuts stay quiet while you are typing. Capture navigation shortcuts are not included in this release.</DialogDescription>
       </DialogHeader>
-      <dl className="divide-y-2 divide-border border-y-2 border-border">
-        {rows.map((row) => <div key={row.keys} className="flex items-center justify-between gap-4 py-3">
-          <dt className="text-sm text-muted-foreground">{row.action}</dt>
-          <dd><kbd className="rounded-lg border-2 border-sticker-ink bg-sticker-ivory px-2 py-1 font-mono text-xs font-bold text-sticker-ink shadow-hard-sm">{row.keys}</kbd></dd>
-        </div>)}
-      </dl>
+      <DialogBody>
+        <dl className="divide-y-2 divide-border border-y-2 border-border">
+          {rows.map((row) => <div key={row.keys} className="flex items-center justify-between gap-4 py-3">
+            <dt className="text-sm text-muted-foreground">{row.action}</dt>
+            <dd><kbd className="rounded-lg border-2 border-sticker-ink bg-sticker-ivory px-2 py-1 font-mono text-xs font-bold text-sticker-ink shadow-hard-sm">{row.keys}</kbd></dd>
+          </div>)}
+        </dl>
+      </DialogBody>
     </DialogContent>
   </Dialog>;
 }

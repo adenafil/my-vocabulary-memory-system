@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { extractCaptureText, type OcrRegion } from "@/features/captures/capture-api";
 
@@ -230,7 +230,8 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "",
         </DialogHeader>
 
         {step === "crop" ? (
-          <div className="space-y-4">
+          <>
+            <DialogBody className="space-y-4">
             <div
               ref={frameRef}
               className="relative mx-auto w-fit max-w-full touch-none select-none"
@@ -273,49 +274,53 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "",
             </p>
 
             {error !== null && <p role="alert" className="text-sm font-semibold text-destructive">{error}</p>}
+            </DialogBody>
 
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="justify-self-start"
-                onClick={() => setRegion(DEFAULT_REGION)}
-                disabled={pending}
-              >
-                Reset box
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="justify-self-end sm:ml-auto"
-                onClick={() => handleOpenChange(false)}
-                disabled={pending}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                className="col-span-2"
-                onClick={() => void extract(FULL_REGION, "full")}
-                disabled={pending}
-              >
-                {pendingAction === "full" ? "Reading full image…" : "Extract full image"}
-              </Button>
-              <Button
-                type="button"
-                className="col-span-2"
-                onClick={() => void extract(region, "crop")}
-                disabled={pending}
-              >
-                {pendingAction === "crop" ? "Reading subtitle…" : "Extract text"}
-              </Button>
-            </div>
-          </div>
+            <DialogFooter>
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="justify-self-start"
+                  onClick={() => setRegion(DEFAULT_REGION)}
+                  disabled={pending}
+                >
+                  Reset box
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="justify-self-end sm:ml-auto"
+                  onClick={() => handleOpenChange(false)}
+                  disabled={pending}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="col-span-2"
+                  onClick={() => void extract(FULL_REGION, "full")}
+                  disabled={pending}
+                >
+                  {pendingAction === "full" ? "Reading full image…" : "Extract full image"}
+                </Button>
+                <Button
+                  type="button"
+                  className="col-span-2"
+                  onClick={() => void extract(region, "crop")}
+                  disabled={pending}
+                >
+                  {pendingAction === "crop" ? "Reading subtitle…" : "Extract text"}
+                </Button>
+              </div>
+            </DialogFooter>
+          </>
         ) : (
-          <div className="space-y-4">
+          <>
+            <DialogBody className="space-y-4">
             {text.trim().length > 0 ? (
               <>
                 <Textarea
@@ -339,29 +344,32 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "",
             )}
 
             {error !== null && <p role="alert" className="text-sm font-semibold text-destructive">{error}</p>}
+            </DialogBody>
 
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button type="button" variant="ghost" onClick={() => setStep("crop")} disabled={copying}>Adjust crop</Button>
-              {isPrompt ? (
-                <Button type="button" onClick={() => void copyPrompt()} disabled={!text.trim() || copying || !onCopyPrompt}>
-                  {copying ? "Copying…" : "Copy AI prompt"}
-                </Button>
-              ) : hasExistingContext ? (
-                <>
-                  <Button type="button" variant="secondary" onClick={() => apply("append")} disabled={!text.trim()}>
-                    Append below
+            <DialogFooter>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button type="button" variant="ghost" onClick={() => setStep("crop")} disabled={copying}>Adjust crop</Button>
+                {isPrompt ? (
+                  <Button type="button" onClick={() => void copyPrompt()} disabled={!text.trim() || copying || !onCopyPrompt}>
+                    {copying ? "Copying…" : "Copy AI prompt"}
                   </Button>
-                  <Button type="button" onClick={() => apply("replace")} disabled={!text.trim()}>
-                    Replace context
+                ) : hasExistingContext ? (
+                  <>
+                    <Button type="button" variant="secondary" onClick={() => apply("append")} disabled={!text.trim()}>
+                      Append below
+                    </Button>
+                    <Button type="button" onClick={() => apply("replace")} disabled={!text.trim()}>
+                      Replace context
+                    </Button>
+                  </>
+                ) : (
+                  <Button type="button" onClick={() => apply("fill")} disabled={!text.trim()}>
+                    Fill context
                   </Button>
-                </>
-              ) : (
-                <Button type="button" onClick={() => apply("fill")} disabled={!text.trim()}>
-                  Fill context
-                </Button>
-              )}
-            </div>
-          </div>
+                )}
+              </div>
+            </DialogFooter>
+          </>
         )}
       </DialogContent>
     </Dialog>

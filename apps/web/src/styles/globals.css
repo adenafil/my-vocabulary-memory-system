@@ -1088,20 +1088,37 @@ button:disabled { cursor: not-allowed; }
 /* The progress rail is one flat yellow bar on a quiet track. */
 [data-skin="album"] .scroll-progress { height: 3px; }
 
-/* Hand-placed tilt: only on pointer-sized screens, so phones keep straight,
- * scannable columns. The rotate property is independent of Tailwind's
- * translate utilities, so hover lifts still work. The static tilt is placement,
- * not motion; the hover straightening collapses under the global
+/* Hand-placed tilt: full-size on pointer-sized screens, a gentler micro-tilt
+ * on phones so columns stay scannable. The rotate property is independent of
+ * Tailwind's translate utilities, so hover lifts still work. The static tilt is
+ * placement, not motion; the hover straightening collapses under the global
  * reduced-motion transition override. */
+[data-skin="album"] .album-card { rotate: -0.18deg; }
+[data-skin="album"] .sakura-login-card { rotate: -0.2deg; }
+[data-skin="album"] .session-capture-sticker { rotate: 2deg; }
+
 @media (min-width: 768px) {
   [data-skin="album"] :is(.session-card, .capture-tile, .activity-total, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):nth-child(4n + 1) { rotate: -1.2deg; }
   [data-skin="album"] :is(.session-card, .capture-tile, .activity-total, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):nth-child(4n + 2) { rotate: 0.8deg; }
   [data-skin="album"] :is(.session-card, .capture-tile, .activity-total, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):nth-child(4n + 3) { rotate: -0.7deg; }
   [data-skin="album"] :is(.session-card, .capture-tile, .activity-total, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):nth-child(4n) { rotate: 1deg; }
   [data-skin="album"] :is(.session-card, .capture-tile, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):hover { rotate: 0deg; }
-  [data-skin="album"] .album-card { rotate: -0.18deg; }
-  [data-skin="album"] .sakura-login-card { rotate: -0.2deg; }
-  [data-skin="album"] .session-capture-sticker { rotate: 2deg; }
+}
+
+/* Phones keep the pressed-in album feel without fighting the reading column:
+ * cards lean at most half a degree and capture media less than a third. The
+ * small corner and overlay stickers keep their normal snap, since they never
+ * compete with a column of text. */
+@media (max-width: 767.98px) {
+  [data-skin="album"] :is(.session-card, .activity-total, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):nth-child(4n + 1) { rotate: -0.5deg; }
+  [data-skin="album"] :is(.session-card, .activity-total, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):nth-child(4n + 2) { rotate: 0.35deg; }
+  [data-skin="album"] :is(.session-card, .activity-total, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):nth-child(4n + 3) { rotate: -0.3deg; }
+  [data-skin="album"] :is(.session-card, .activity-total, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):nth-child(4n) { rotate: 0.45deg; }
+  [data-skin="album"] .capture-tile:nth-child(4n + 1) { rotate: -0.3deg; }
+  [data-skin="album"] .capture-tile:nth-child(4n + 2) { rotate: 0.2deg; }
+  [data-skin="album"] .capture-tile:nth-child(4n + 3) { rotate: -0.18deg; }
+  [data-skin="album"] .capture-tile:nth-child(4n) { rotate: 0.26deg; }
+  [data-skin="album"] .sticker-label.absolute { rotate: 1deg; }
 }
 
 /* Content cards lift 2px on hover and step the hard shadow up one size. */

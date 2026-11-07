@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { formatSubtitleRange } from "@/lib/utils";
 import type { Capture } from "@/types/api";
 import { MAX_MERGE_FRAMES, mergeCaptureFrames, type SubtitleContextCue } from "./capture-api";
@@ -228,7 +228,7 @@ export function MergeFramesDialog(props: {
       setOpen(nextOpen);
       if (!nextOpen) resetSelection();
     }}>
-      <DialogContent className="max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Merge adjacent {units}</DialogTitle>
           <DialogDescription>
@@ -238,7 +238,7 @@ export function MergeFramesDialog(props: {
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-5">
+        <DialogBody data-testid="merge-frames-scroll" className="space-y-5">
           {selectablePrevious.length > 0 && <div className="space-y-2" role="group" aria-label="Cues before">
             <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Cues before</p>
             {chronologicalPrevious.map((cue) => {
@@ -303,15 +303,17 @@ export function MergeFramesDialog(props: {
             {autoCaption && <p className="mt-2 text-xs font-semibold text-sticker-ink">Auto-generated captions are involved. Check the wording before trusting unusual words.</p>}
           </div>
 
-          {mutation.isError && <Alert>{mutation.error.message}</Alert>}
-        </div>
+        </DialogBody>
 
-        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <DialogClose asChild><Button type="button" variant="secondary" disabled={mutation.isPending}>Cancel</Button></DialogClose>
-          <Button type="button" disabled={selectedCues.length === 0 || mutation.isPending} onClick={() => mutation.mutate()}>
-            <StackPlus weight="bold" /> {mutation.isPending ? "Merging…" : `Merge ${mergedCount} ${mergedUnits}`}
-          </Button>
-        </div>
+        <DialogFooter>
+          {mutation.isError && <Alert className="mb-3">{mutation.error.message}</Alert>}
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <DialogClose asChild><Button type="button" variant="secondary" disabled={mutation.isPending}>Cancel</Button></DialogClose>
+            <Button type="button" disabled={selectedCues.length === 0 || mutation.isPending} onClick={() => mutation.mutate()}>
+              <StackPlus weight="bold" /> {mutation.isPending ? "Merging…" : `Merge ${mergedCount} ${mergedUnits}`}
+            </Button>
+          </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   </>;

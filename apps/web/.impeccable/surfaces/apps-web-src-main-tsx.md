@@ -62,8 +62,8 @@ known, live), lavender #B8A9FA (knowledge: terms, meaning, review), sky
 headings and controls; DM Sans body; JetBrains Mono uppercase micro-labels; a
 flat yellow progress rail as the header's bottom edge; square Sticker labels
 pinned to card edges; icon chips in colored squares; content cards tilted
-±1.2° from `md` up and straightened on hover; a sticker loader (mark on a
-yellow disc) for pending routes.
+±1.2° from `md` up and ±0.5° on phones, straightened on hover; a sticker loader
+(mark on a yellow disc) for pending routes.
 
 STORY: The owner lands and sees the archive as objects with status stickers.
 Colors map to state everywhere — capture status (inbox coral, in progress

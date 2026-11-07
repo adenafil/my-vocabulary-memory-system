@@ -1,6 +1,6 @@
 import { Play } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { resolveYouTubeMoment, type YouTubeMomentSource } from "./youtube-moment";
 import { YouTubeMomentPlayer } from "./youtube-moment-player";
 
@@ -38,15 +38,17 @@ export function MomentPlayButton({ capture, label = "Play moment", variant = "se
         <DialogTitle>Hear this moment.</DialogTitle>
         <DialogDescription>{capture.sourceTitle || capture.sourceDetail ? `${sourceLine} · ${cueCopy}` : cueCopy}</DialogDescription>
       </DialogHeader>
-      <YouTubeMomentPlayer
-        moment={moment}
-        posterUrl={capture.imageUrl}
-        title={capture.sourceTitle}
-        channel={capture.sourceDetail}
-        contextText={capture.contextText}
-        autoActivate
-      />
-      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Loop the cue while you shadow the speaker. YouTube pauses embedded playback when you leave the app; open YouTube for background listening.</p>
+      <DialogBody>
+        <YouTubeMomentPlayer
+          moment={moment}
+          posterUrl={capture.imageUrl}
+          title={capture.sourceTitle}
+          channel={capture.sourceDetail}
+          contextText={capture.contextText}
+          autoActivate
+        />
+        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Loop the cue while you shadow the speaker. YouTube pauses embedded playback when you leave the app; open YouTube for background listening.</p>
+      </DialogBody>
     </DialogContent>
   </Dialog>;
 }

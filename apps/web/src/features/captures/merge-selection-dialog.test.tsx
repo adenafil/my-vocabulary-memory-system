@@ -97,6 +97,25 @@ describe("merge selection dialog", () => {
     expect(mockedToast.success).toHaveBeenCalledWith(expect.stringContaining("It moved to In progress."));
   });
 
+  test("keeps the heading and actions pinned around the scrolling body", () => {
+    const plan = planCaptureSelectionMerge([
+      makeCapture("cap-1", 0),
+      makeCapture("cap-2", 1),
+      makeCapture("cap-3", 2),
+    ]).plan;
+    renderDialog(plan);
+
+    const dialog = screen.getByRole("dialog", { name: "Merge 3 frames?" });
+    const scrollArea = screen.getByTestId("merge-selection-scroll");
+    expect(dialog).toHaveClass("flex-col", "overflow-hidden");
+    expect(dialog).toContainElement(scrollArea);
+    expect(scrollArea).toHaveClass("overflow-y-auto", "min-h-0");
+    expect(scrollArea).toContainElement(screen.getByText("cap-2 context"));
+    expect(scrollArea).not.toContainElement(screen.getByRole("heading", { name: "Merge 3 frames?" }));
+    expect(scrollArea).not.toContainElement(screen.getByRole("button", { name: "Cancel" }));
+    expect(scrollArea).not.toContainElement(screen.getByRole("button", { name: "Merge 3 frames" }));
+  });
+
   test("keeps the dialog open and shows the server error when merge fails", async () => {
     const plan = planCaptureSelectionMerge([
       makeCapture("cap-1", 0),
