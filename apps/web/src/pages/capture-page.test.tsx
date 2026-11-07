@@ -2330,6 +2330,20 @@ describe("capture page encounter forms", () => {
     expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "pat down", lang: "en-US" });
     expect(speak.mock.calls[1]?.[0]).toMatchObject({ text: "pat you down", lang: "en-US" });
   });
+
+  test("collapses a long meaning until the reader asks for it", async () => {
+    setupMocks();
+    const longMeaning = Array.from({ length: 24 }, (_, index) => `Dictionary sense ${index + 1}: a long explanation that keeps going.`).join("\n\n");
+    mockedGet.mockResolvedValue({ capture: { ...inbox2, encounters: [{ ...encounter, meaningInContext: longMeaning }] } } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const show = await screen.findByRole("button", { name: "Show full meaning" });
+    await user.click(show);
+
+    expect(screen.getByRole("button", { name: "Show less" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show full meaning" })).not.toBeInTheDocument();
+  });
 });
 
 describe("capture page subtitle extraction", () => {
