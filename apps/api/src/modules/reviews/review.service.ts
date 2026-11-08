@@ -66,8 +66,12 @@ export class ReviewService {
   }
 
   async listByTerm(termId: string) {
-    if (!await this.terms.findById(termId)) throw new AppError("TERM_NOT_FOUND", "Term was not found.", 404);
-    return this.repository.listByTerm(termId);
+    const term = await this.terms.findById(termId);
+    if (!term) throw new AppError("TERM_NOT_FOUND", "Term was not found.", 404);
+    return {
+      term: { id: term.id, canonicalForm: term.canonicalForm, partOfSpeech: term.partOfSpeech },
+      reviews: await this.repository.listByTerm(termId),
+    };
   }
 
   /** Today's count against the standing goal, plus a quick read on the waiting queue. */

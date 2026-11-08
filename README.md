@@ -161,11 +161,14 @@ drift apart.
 - **Errors:** every failure uses
   `{ "error": { "code", "message", "requestId", "details?" } }`.
 
-Preview the rendered reference locally with:
+Build the rendered reference locally with:
 
 ```sh
-bunx @redocly/cli preview-docs apps/api/openapi.yml
+bun run openapi:docs
 ```
+
+Then open `apps/api/dist/openapi.html`. This is a one-shot build, so rerun the
+command after editing the spec.
 
 Validate the document with `bun run openapi:check`.
 
@@ -855,6 +858,9 @@ capture-navigation keys in this release.
 On the **Inbox** and **Session** pages, press and hold a capture to start a
 selection, then tap other captures to add them. The floating action bar deletes
 the selection after confirmation, and the Session bar also offers **Detach**.
+The bar's **Select all** picks every capture loaded so far (20 per page);
+**Load more** adds more captures to the list, and choosing **Select all** again
+includes them. **Deselect all** clears the selection without leaving the mode.
 On a phone, the bar replaces the workspace pill so the two controls never stack;
 on desktop, it floats at the bottom center. The **Select** button opens the same
 mode without a hold.

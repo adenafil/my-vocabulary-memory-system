@@ -32,4 +32,16 @@ describe("capture selection", () => {
     expect(result.current.selecting).toBe(false);
     expect(result.current.selected).toEqual([]);
   });
+
+  test("selects every loaded id once and clears without leaving selection mode", () => {
+    const { result } = renderHook(() => useCaptureSelection());
+
+    act(() => result.current.selectAll(["cap-1", "cap-2", "cap-1"]));
+    expect(result.current.selecting).toBe(true);
+    expect(result.current.selected).toEqual(["cap-1", "cap-2"]);
+
+    act(() => result.current.clear());
+    expect(result.current.selecting).toBe(true);
+    expect(result.current.selected).toEqual([]);
+  });
 });

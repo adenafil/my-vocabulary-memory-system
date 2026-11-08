@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, ClockCounterClockwise } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Alert } from "@/components/ui/alert";
@@ -14,7 +14,6 @@ import { PronounceButton } from "@/features/speech/pronounce-button";
 import { CopyUsagePromptButton } from "@/features/terms/copy-usage-prompt-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { RecognitionTrail } from "@/features/terms/recognition-trail";
-import { listTermReviews } from "@/features/reviews/review-api";
 import { TermEditDialog } from "@/features/terms/term-edit-dialog";
 import { TermMergeDialog } from "@/features/terms/term-merge-dialog";
 import { getTermDetail } from "@/features/terms/term-api";
@@ -29,7 +28,6 @@ export function TermDetailPage() {
   const momentsCaptureId = params.get("captureId") ?? "";
   const order = params.get("order") === "desc" ? "desc" : "asc";
   const detail = useQuery({ queryKey: ["term-detail", termId, order], queryFn: () => getTermDetail(termId, order), enabled: Boolean(termId) });
-  const reviews = useQuery({ queryKey: ["term-reviews", termId], queryFn: () => listTermReviews(termId), enabled: Boolean(termId) });
 
   if (detail.isPending) return <main className="mx-auto w-full max-w-[1100px] px-4 py-8 md:px-8 md:py-16"><Skeleton className="h-48" /><Skeleton className="mt-6 h-96" /></main>;
   if (detail.isError || !detail.data) return <main className="mx-auto max-w-3xl p-8"><Alert>{detail.error?.message ?? "Term not found."}</Alert></main>;
@@ -38,7 +36,7 @@ export function TermDetailPage() {
   return <main className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <div className="flex flex-wrap items-center gap-3">
       <Button asChild variant="ghost"><Link to={returnToMoments ? `/moments?${momentsSearch}${momentsCaptureId ? `#moment-${encodeURIComponent(momentsCaptureId)}` : ""}` : "/terms"}><ArrowLeft /> {returnToMoments ? "Moments" : "Terms"}</Link></Button>
-      <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto"><TermMergeDialog term={value.term} encounterCount={value.encounterCount} /><TermEditDialog term={value.term} /></div>
+      <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto"><Button asChild variant="secondary" size="sm"><Link to={{ pathname: `/terms/${termId}/reviews`, search: params.toString() }}><ClockCounterClockwise /> Review history</Link></Button><TermMergeDialog term={value.term} encounterCount={value.encounterCount} /><TermEditDialog term={value.term} /></div>
     </div>
     <header className="mt-6 border-b-2 border-ink pb-8">
       <div className="mt-4 flex flex-wrap items-center gap-3"><h1 className="min-w-0 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{value.term.canonicalForm}</h1><PronounceButton text={value.term.canonicalForm} /></div>
@@ -69,7 +67,7 @@ export function TermDetailPage() {
 
     {value.encounters.length === 0 ? <div className="rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-12 text-center text-muted-foreground">No encounters yet for this term.</div>
       : <ol className="relative space-y-6 border-l-2 border-ink pl-5 sm:pl-8">
-        {value.encounters.map((encounter, index) => <li key={encounter.id} className="relative">
+        {value.encounters.map((encounter, index) => <li key={encounter.id} id={`encounter-${encounter.id}`} className="relative scroll-mt-24">
           <span className="absolute -left-[30px] top-6 grid size-5 place-items-center rounded-md border-2 border-sticker-ink bg-sticker-yellow font-mono text-[10px] font-black text-sticker-ink shadow-hard-sm sm:-left-[46px]">{index + 1}</span>
           <article className="overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-hard">
             <Link to={`/captures/${encounter.capture.id}`} className="block border-b-2 border-ink bg-muted">
@@ -94,19 +92,5 @@ export function TermDetailPage() {
           </article>
         </li>)}
       </ol>}
-
-    <section className="mt-12 border-t-2 border-ink pt-8">
-      <h2 className="text-2xl font-black">Reviews</h2>
-      <p className="mt-1 max-w-xl text-sm text-muted-foreground">Deliberate check-ins, kept apart from the natural encounter history above.</p>
-      {reviews.isPending ? <Skeleton className="mt-4 h-24" />
-        : reviews.isError ? <Alert className="mt-4">{reviews.error.message}</Alert>
-          : reviews.data.reviews.length === 0 ? <p className="mt-4 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-6 text-center text-sm text-muted-foreground">No reviews yet. Meet this term again from the Review page.</p>
-            : <div className="mt-4 divide-y-2 divide-border border-y-2 border-border">{reviews.data.reviews.map(review => <div key={review.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4">
-              <RecognitionBadge value={review.recognition} />
-              <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{formatDate(review.createdAt, { dateStyle: "medium", timeStyle: "short" })}</span>
-              {review.encounter && <span className="truncate text-sm text-muted-foreground">on “{review.encounter.surfaceForm || "this moment"}”</span>}
-              {review.note && <MarkdownText value={review.note} className="w-full text-sm leading-relaxed" />}
-            </div>)}</div>}
-    </section>
   </main>;
 }

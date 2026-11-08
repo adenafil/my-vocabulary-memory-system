@@ -3846,6 +3846,18 @@ components:
           items:
             $ref: "#/components/schemas/TimelineEncounter"
 
+    TermSummary:
+      type: object
+      required: [id, canonicalForm, partOfSpeech]
+      properties:
+        id:
+          type: string
+          format: uuid
+        canonicalForm:
+          type: string
+        partOfSpeech:
+          type: string
+
     Review:
       type: object
       required: [id, termId, recognition, createdAt]
@@ -3867,15 +3879,7 @@ components:
           type: string
           format: date-time
         term:
-          type: object
-          properties:
-            id:
-              type: string
-              format: uuid
-            canonicalForm:
-              type: string
-            partOfSpeech:
-              type: string
+          $ref: "#/components/schemas/TermSummary"
         encounter:
           oneOf:
             - type: object
@@ -3896,8 +3900,10 @@ components:
 
     ReviewList:
       type: object
-      required: [reviews]
+      required: [term, reviews]
       properties:
+        term:
+          $ref: "#/components/schemas/TermSummary"
         reviews:
           type: array
           items:

@@ -288,6 +288,24 @@ describe("session page capture selection", () => {
     await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Capture selection" })).not.toBeInTheDocument());
   });
 
+  test("selects every loaded capture and detaches the whole selection", async () => {
+    setupMocks();
+    mockedList.mockResolvedValue({ captures: [makeCapture("cap-1"), makeCapture("cap-2")], nextCursor: null } as never);
+    mockedSetSession.mockResolvedValue({ updatedCount: 2 } as never);
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderSession("/sessions/session-1");
+    await screen.findByText(/captures/i);
+
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Select all 2" }));
+
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName(/^2 selected/);
+    await user.click(within(toolbar).getByRole("button", { name: "Detach" }));
+
+    await waitFor(() => expect(mockedSetSession).toHaveBeenCalledWith(["cap-1", "cap-2"], null, "preserve_current"));
+  });
+
   test("deletes the held capture after confirming in the bar", async () => {
     setupMocks();
     mockedDelete.mockResolvedValue({ deletedCount: 1 } as never);

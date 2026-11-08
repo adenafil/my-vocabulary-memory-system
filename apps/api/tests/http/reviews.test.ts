@@ -572,7 +572,17 @@ describe("review API", () => {
     expect(encounters.encounters.get(encounter.id)?.recognition).toBe("uncertain");
 
     const listed = await app.request(`/api/v1/terms/${term.id}/reviews`, { headers: { cookie } });
-    expect(await listed.json()).toMatchObject({ reviews: [{ recognition: "familiar" }] });
+    expect(await listed.json()).toMatchObject({
+      term: { id: term.id, canonicalForm: "run into", partOfSpeech: "" },
+      reviews: [{ recognition: "familiar" }],
+    });
+
+    const emptyTerm = await terms.create({ id: crypto.randomUUID(), canonicalForm: "empty term", normalizedForm: "empty term", partOfSpeech: "noun", generalNote: null });
+    const emptyListed = await app.request(`/api/v1/terms/${emptyTerm.id}/reviews`, { headers: { cookie } });
+    expect(await emptyListed.json()).toEqual({
+      term: { id: emptyTerm.id, canonicalForm: "empty term", partOfSpeech: "noun" },
+      reviews: [],
+    });
 
     expect((await app.request(`/api/v1/terms/${crypto.randomUUID()}/reviews`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ recognition: "known" }) })).status).toBe(404);
     expect((await app.request(`/api/v1/terms/${term.id}/reviews`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ encounterId: crypto.randomUUID(), recognition: "known" }) })).status).toBe(404);

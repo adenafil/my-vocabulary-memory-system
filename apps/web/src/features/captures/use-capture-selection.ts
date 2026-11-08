@@ -23,10 +23,21 @@ export function useCaptureSelection() {
     setSelected(current => (current.includes(id) ? current.filter(value => value !== id) : [...current, id]));
   }, []);
 
+  /** Selects every capture loaded in the current view, without duplicates. */
+  const selectAll = useCallback((ids: string[]) => {
+    setSelecting(true);
+    setSelected([...new Set(ids)]);
+  }, []);
+
+  /** Empties the selection but stays in selection mode. */
+  const clear = useCallback(() => {
+    setSelected([]);
+  }, []);
+
   const cancel = useCallback(() => {
     setSelecting(false);
     setSelected([]);
   }, []);
 
-  return { selecting, selected, begin, start, toggle, cancel };
+  return { selecting, selected, begin, start, toggle, selectAll, clear, cancel };
 }

@@ -167,6 +167,7 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
       await queryClient.invalidateQueries({ queryKey: ["stats-activity"] });
       await queryClient.invalidateQueries({ queryKey: ["stats-review-health"] });
       await queryClient.invalidateQueries({ queryKey: ["review-progress"] });
+      await queryClient.invalidateQueries({ queryKey: ["term-reviews"] });
       toast.success("Review saved — your encounter history is untouched.");
       if (context.advanceCount === advanceCount.current) advanceReview(variables.termId);
     },

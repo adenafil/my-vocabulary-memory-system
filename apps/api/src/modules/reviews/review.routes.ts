@@ -81,7 +81,7 @@ export function createReviewRoutes(service: ReviewService, preferences?: Prefere
     zValidator("param", termIdSchema, (result, context) => {
       if (!result.success) return validationErrorResponse(result, context as never);
     }),
-    async (context) => context.json({ reviews: await service.listByTerm(context.req.valid("param").termId) }),
+    async (context) => context.json(await service.listByTerm(context.req.valid("param").termId)),
   );
 
   return routes;

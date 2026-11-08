@@ -100,10 +100,6 @@ vi.mock("@/features/terms/term-api", () => ({
   })),
 }));
 
-vi.mock("@/features/reviews/review-api", () => ({
-  listTermReviews: vi.fn(async () => ({ reviews: [] })),
-}));
-
 afterEach(() => {
   cleanup();
   delete (navigator as unknown as Record<string, unknown>).clipboard;
@@ -160,6 +156,20 @@ describe("term detail page", () => {
     await waitFor(() => expect(router.state.location.search).toContain("from=moments"));
     expect(router.state.location.search).toContain("seed=stable-feed");
     expect(router.state.location.search).toContain("captureId=capture-1");
+  });
+
+  test("links to the full review history with the current context intact", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const router = createMemoryRouter([
+      { path: "/terms/:termId", Component: TermDetailPage },
+      { path: "/terms/:termId/reviews", Component: () => <p>review history page</p> },
+    ], { initialEntries: ["/terms/term-1?from=moments&sort=random&seed=stable-feed&captureId=capture-1"] });
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+
+    const link = await screen.findByRole("link", { name: "Review history" });
+    expect(link).toHaveAttribute("href", "/terms/term-1/reviews?from=moments&sort=random&seed=stable-feed&captureId=capture-1");
+    expect(screen.queryByRole("heading", { name: "Reviews" })).not.toBeInTheDocument();
+    expect(document.getElementById("encounter-encounter-1")).toBeInTheDocument();
   });
 
   test("returns to the originating Moment without writing a marker on a modified click", async () => {

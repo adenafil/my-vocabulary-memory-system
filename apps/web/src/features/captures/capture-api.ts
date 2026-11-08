@@ -156,8 +156,37 @@ export function uploadCapture(file: File, batch?: { id: string; position: number
 }
 
 export const deleteCapture = (id: string) => api<void>(`/api/v1/captures/${id}`, { method: "DELETE" });
-export const deleteCaptures = (captureIds: string[]) => api<{ deletedCount: number }>("/api/v1/captures/bulk-delete", { method: "POST", body: JSON.stringify({ captureIds }) });
-export const setCaptureSession = (captureIds: string[], captureSessionId: string | null, sourceStrategy: "adopt_destination" | "preserve_current") => api<{ updatedCount: number }>("/api/v1/captures/session", { method: "PATCH", body: JSON.stringify({ captureIds, captureSessionId, sourceStrategy }) });
+
+/** Matches bulkDeleteCapturesSchema and setCaptureSessionSchema. */
+const BULK_CAPTURE_BATCH_SIZE = 200;
+
+export async function deleteCaptures(captureIds: string[]) {
+  let deletedCount = 0;
+  for (let index = 0; index < captureIds.length; index += BULK_CAPTURE_BATCH_SIZE) {
+    const result = await api<{ deletedCount: number }>("/api/v1/captures/bulk-delete", {
+      method: "POST",
+      body: JSON.stringify({ captureIds: captureIds.slice(index, index + BULK_CAPTURE_BATCH_SIZE) }),
+    });
+    deletedCount += result.deletedCount;
+  }
+  return { deletedCount };
+}
+
+export async function setCaptureSession(captureIds: string[], captureSessionId: string | null, sourceStrategy: "adopt_destination" | "preserve_current") {
+  let updatedCount = 0;
+  for (let index = 0; index < captureIds.length; index += BULK_CAPTURE_BATCH_SIZE) {
+    const result = await api<{ updatedCount: number }>("/api/v1/captures/session", {
+      method: "PATCH",
+      body: JSON.stringify({
+        captureIds: captureIds.slice(index, index + BULK_CAPTURE_BATCH_SIZE),
+        captureSessionId,
+        sourceStrategy,
+      }),
+    });
+    updatedCount += result.updatedCount;
+  }
+  return { updatedCount };
+}
 
 export type OcrRegion = {
   x: number;

@@ -64,6 +64,7 @@ export function QuickReviewPage() {
         queryClient.invalidateQueries({ queryKey: ["stats-activity"] }),
         queryClient.invalidateQueries({ queryKey: ["stats-review-health"] }),
         queryClient.invalidateQueries({ queryKey: ["term-detail", termId] }),
+        queryClient.invalidateQueries({ queryKey: ["term-reviews", termId] }),
         queryClient.invalidateQueries({ queryKey: ["notifications"] }),
       ]);
       navigate("/review", { replace: true });

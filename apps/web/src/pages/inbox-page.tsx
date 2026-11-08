@@ -1,4 +1,4 @@
-import { MagnifyingGlass, StackPlus, Tray, ImageSquare } from "@phosphor-icons/react";
+import { CheckSquare, MagnifyingGlass, StackPlus, Tray, ImageSquare } from "@phosphor-icons/react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { IconSticker } from "@/components/ui/sticker";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { deleteCaptures, getCaptureCounts, listCaptures, requestCaptureFrames, type CaptureSort } from "@/features/captures/capture-api";
+import { deleteCaptures, getCaptureCounts, listCaptures, requestCaptureFrames, uniqueCaptures, type CaptureSort } from "@/features/captures/capture-api";
 import { ApiError } from "@/lib/api-client";
 import { CaptureSearchField } from "@/features/captures/capture-search-field";
 import { CaptureSortControl } from "@/features/captures/capture-sort-control";
@@ -66,7 +66,7 @@ export function InboxPage() {
   const captureSearch = useCaptureSearch();
   const searchValue = captureSearch.search;
   const { ref: captureListRef, returnToAnchor: returnToCaptureList } = useCaptureListAnchor<HTMLDivElement>();
-  const { selecting, selected, begin, start, toggle, cancel } = useCaptureSelection();
+  const { selecting, selected, begin, start, toggle, selectAll, clear, cancel } = useCaptureSelection();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const client = useQueryClient();
@@ -80,7 +80,7 @@ export function InboxPage() {
   const rawSeed = params.get("seed")?.trim();
   const seed = sort === "random" ? rawSeed || undefined : undefined;
   const captures = useInfiniteQuery({ queryKey: ["captures", status, sort, seed ?? "", searchValue], queryFn: ({ pageParam }) => listCaptures({ status, sort, ...(seed ? { seed } : {}), ...(searchValue ? { query: searchValue } : {}), ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined, placeholderData: keepPreviousData, refetchInterval: query => hasQueuedFrames(query.state.data?.pages) ? 5_000 : false });
-  const items = captures.data?.pages.flatMap(page => page.captures) ?? [];
+  const items = uniqueCaptures(captures.data?.pages.flatMap(page => page.captures) ?? []);
   const counts = useQuery({ queryKey: ["capture-counts", searchValue], queryFn: () => getCaptureCounts(searchValue ? { query: searchValue } : undefined), staleTime: 30_000 });
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const restoredFor = useRef<string | null>(null);
@@ -141,6 +141,7 @@ export function InboxPage() {
   const mergeEligibility = planCaptureSelectionMerge(selectedCaptures);
   const mergePlan = mergeEligibility.plan;
   const mergeHint = selected.length >= 2 ? mergeEligibility.reason : null;
+  const allLoadedSelected = items.length > 0 && items.every(item => selected.includes(item.id));
   const frameRequests = useMutation({
     mutationFn: () => requestCaptureFrames(selectedMoments.map(item => item.id)),
     onSuccess: async data => {
@@ -177,6 +178,14 @@ export function InboxPage() {
       disabled: frameRequests.isPending || deletion.isPending,
       pending: frameRequests.isPending,
       pendingLabel: "Queueing…",
+    }] : []),
+    ...(items.length > 0 ? [{
+      key: "select-all",
+      label: allLoadedSelected ? "Deselect all" : items.length === 1 ? "Select all" : `Select all ${items.length}`,
+      icon: <CheckSquare weight="bold" />,
+      onClick: allLoadedSelected ? clear : () => selectAll(items.map(item => item.id)),
+      disabled: deletion.isPending || frameRequests.isPending,
+      showWhenEmpty: true,
     }] : []),
   ];
   const searchBusy = captureSearch.active && (captureSearch.busy || captures.isFetching || counts.isFetching);

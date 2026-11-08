@@ -298,6 +298,33 @@ describe("inbox page capture selection", () => {
     expect(within(dialog).getByText("Permanently delete 2 captures?")).toBeInTheDocument();
   });
 
+  test("selects every loaded capture and clears them without leaving selection mode", async () => {
+    mockedCounts.mockResolvedValue({ total: 2, byStatus: { inbox: 2, in_progress: 0, curated: 0, archived: 0 } } as never);
+    mockedList.mockResolvedValue({ captures: [makeCapture("cap-1"), makeCapture("cap-2")], nextCursor: null } as never);
+    mockedDelete.mockResolvedValue({ deletedCount: 2 } as never);
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Select all 2" }));
+
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName(/^2 selected/);
+    expect(within(toolbar).getByRole("button", { name: "Deselect all" })).toBeInTheDocument();
+
+    await user.click(within(toolbar).getByRole("button", { name: "Deselect all" }));
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName("Tap captures to select");
+    expect(toolbar).toBeInTheDocument();
+
+    await user.click(within(toolbar).getByRole("button", { name: "Select all 2" }));
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 2 selected captures" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Permanently delete 2 captures?")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith(["cap-1", "cap-2"]));
+  });
+
   test("leaves selection mode when the page outside a capture image is tapped", async () => {
     setupMocks();
     const user = userEvent.setup();

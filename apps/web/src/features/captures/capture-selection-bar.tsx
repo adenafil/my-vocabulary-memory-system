@@ -10,6 +10,8 @@ export type CaptureSelectionBarAction = {
   disabled?: boolean;
   pending?: boolean;
   pendingLabel?: string;
+  /** Keeps the action available before the first capture is selected. */
+  showWhenEmpty?: boolean;
 };
 
 type CaptureSelectionBarProps = {
@@ -17,7 +19,7 @@ type CaptureSelectionBarProps = {
   pending?: boolean;
   onDelete: () => void;
   onCancel: () => void;
-  /** Contextual actions in a stable order: Merge, Generate stills, Detach. */
+  /** Actions in a stable order: Merge, Generate stills, Detach, Select all. */
   actions?: CaptureSelectionBarAction[];
   /** Explains why Merge is unavailable for the current selection. */
   hint?: string | null;
@@ -35,7 +37,10 @@ type CaptureSelectionBarProps = {
 export function CaptureSelectionBar({ count, pending = false, onDelete, onCancel, actions = [], hint = null }: CaptureSelectionBarProps) {
   const noun = count === 1 ? "capture" : "captures";
   const visibleActions = actions.filter((action) => action !== undefined);
-  const showActions = count > 0 && visibleActions.length > 0;
+  // Select all lives here before the first capture is picked; contextual
+  // actions wait until there is a selection to act on.
+  const shownActions = count > 0 ? visibleActions : visibleActions.filter((action) => action.showWhenEmpty);
+  const showActions = shownActions.length > 0;
   const statusLabel = count > 0
     ? `${count} selected${hint ? `. ${hint}` : ""}`
     : "Tap captures to select";
@@ -49,7 +54,7 @@ export function CaptureSelectionBar({ count, pending = false, onDelete, onCancel
     </span>
 
     {showActions && <span className="col-span-3 row-start-2 flex items-stretch gap-1.5 md:col-auto md:row-auto md:flex-none">
-      {visibleActions.map((action) => <Button
+      {shownActions.map((action) => <Button
         key={action.key}
         type="button"
         variant="secondary"

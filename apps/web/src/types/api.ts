@@ -83,6 +83,11 @@ export type TermReview = {
   } | null;
 };
 
+export type TermReviewList = {
+  term: Pick<Term, "id" | "canonicalForm" | "partOfSpeech">;
+  reviews: TermReview[];
+};
+
 export type ReviewCandidate = {
   term: Pick<Term, "id" | "canonicalForm" | "partOfSpeech">;
   encounter: {

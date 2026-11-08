@@ -1,4 +1,4 @@
-import { ArrowLeft, Eye, ImageSquare, LinkBreak, StackPlus, Trash } from "@phosphor-icons/react";
+import { ArrowLeft, CheckSquare, Eye, ImageSquare, LinkBreak, StackPlus, Trash } from "@phosphor-icons/react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -77,7 +77,7 @@ export function SessionPage() {
   const captureSearch = useCaptureSearch();
   const searchValue = captureSearch.search;
   const { ref: captureListRef, returnToAnchor: returnToCaptureList } = useCaptureListAnchor<HTMLHeadingElement>();
-  const { selecting, selected, begin, start, toggle, cancel } = useCaptureSelection();
+  const { selecting, selected, begin, start, toggle, selectAll, clear, cancel } = useCaptureSelection();
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   useCaptureSelectionChrome(selecting);
@@ -89,11 +89,13 @@ export function SessionPage() {
   const remove = useMutation({ mutationFn: (disposition: "detach" | "delete") => deleteSession(sessionId, disposition), onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]); toast.success("Session deleted."); await navigate("/sessions"); } });
   const bulkDelete = useMutation({ mutationFn: () => deleteCaptures(selected), onSuccess: async data => { cancel(); setConfirmBulkDelete(false); await refresh(); returnToCaptureList(); toast.success(data.deletedCount === 1 ? "Capture deleted." : `${data.deletedCount} captures deleted.`); }, onError: error => toast.error(error.message) });
   const detach = useMutation({ mutationFn: () => setCaptureSession(selected, null, "preserve_current"), onSuccess: async () => { cancel(); await refresh(); returnToCaptureList(); toast.success("Selected captures detached."); }, onError: error => toast.error(error.message) });
-  const selectedCaptures = uniqueCaptures(captures.data?.pages.flatMap(page => page.captures) ?? []).filter(item => selected.includes(item.id));
+  const items = uniqueCaptures(captures.data?.pages.flatMap(page => page.captures) ?? []);
+  const selectedCaptures = items.filter(item => selected.includes(item.id));
   const selectedMoments = selectedCaptures.filter(item => item.kind === "moment");
   const mergeEligibility = planCaptureSelectionMerge(selectedCaptures);
   const mergePlan = mergeEligibility.plan;
   const mergeHint = selected.length >= 2 ? mergeEligibility.reason : null;
+  const allLoadedSelected = items.length > 0 && items.every(item => selected.includes(item.id));
   const frameRequests = useMutation({
     mutationFn: () => requestCaptureFrames(selectedMoments.map(item => item.id)),
     onSuccess: async data => {
@@ -140,6 +142,14 @@ export function SessionPage() {
       pending: detach.isPending,
       pendingLabel: "Detaching…",
     }] : []),
+    ...(items.length > 0 ? [{
+      key: "select-all",
+      label: allLoadedSelected ? "Deselect all" : items.length === 1 ? "Select all" : `Select all ${items.length}`,
+      icon: <CheckSquare weight="bold" />,
+      onClick: allLoadedSelected ? clear : () => selectAll(items.map(item => item.id)),
+      disabled: bulkDelete.isPending || detach.isPending || frameRequests.isPending,
+      showWhenEmpty: true,
+    }] : []),
   ];
   useEffect(() => {
     if (sort === "random" && !seed && sessionId) {
@@ -162,7 +172,6 @@ export function SessionPage() {
   const source = sessionSourceParts(value);
   const heading = source.heading || "Untitled Session";
   const meta = [source.sourceType, source.sourceTitle, source.detail].filter(Boolean).join(" · ") || (source.synopsis ? "" : "Metadata can be added later");
-  const items = uniqueCaptures(captures.data?.pages.flatMap(page => page.captures) ?? []);
   const rawSearch = captureSearch.query.trim();
   const withSearch = (next: URLSearchParams) => {
     if (rawSearch) next.set("q", rawSearch);
