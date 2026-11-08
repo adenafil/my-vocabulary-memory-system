@@ -4,7 +4,7 @@
 Wordspark: a bloom of ten seeded, tapered petals radiating from the center —
 each petal a "word encounter", with the north petal slightly longer to echo
 the old bookmark. Sakura: five notched petals around a center, the mark for the
-default Sakura skin and its install identity. Geometry is computed once here and
+Sakura skin and its install identity. Geometry is computed once here and
 shared by every asset (PNG, SVG, favicon, manifest, and the TSX modules). The
 palettes mirror the CSS tokens and are checked for minimum tile contrast.
 
@@ -13,19 +13,19 @@ Run from the repository root:
     python3 apps/web/scripts/generate-icons.py
 
 Outputs (all under apps/web/public unless noted):
-  icons/wordkeep-mark.svg          — default tile mark (Sakura light)
-  favicon.svg                      — default simplified-blossom favicon
+  icons/wordkeep-mark.svg          — default tile mark (Album light)
+  favicon.svg                      — default simplified Wordspark favicon
   favicon.ico                      — 48/32/16, simplified at small sizes
   icons/pwa/wordkeep-{skin}-{mode}-{192,512}.png — per-theme install icons
   icons/pwa/wordkeep-{skin}-{mode}-maskable-512.png
   icons/pwa/apple-touch-{skin}-{mode}.png
-  icons/icon-192.png, icon-512.png — legacy default PWA icons (Sakura)
+  icons/icon-192.png, icon-512.png — legacy default PWA icons (Album)
   icons/maskable-512.png           — legacy full-bleed safe-zone icon
-  icons/apple-touch-icon.png       — legacy 180 full-bleed Sakura light
+  icons/apple-touch-icon.png       — legacy 180 full-bleed Album light
   icons/favicon-{skin}-{mode}.svg  — per-skin favicon for theme sync
   icons/favicon-{skin}-{mode}.png  — per-skin 32px alternate favicon
   manifests/{skin}-{mode}.webmanifest — per-theme install manifests
-  manifest.webmanifest             — default Sakura light manifest
+  manifest.webmanifest             — default Album light manifest
   ../src/components/brand/wordspark-paths.ts — Wordspark path and tile data
   ../src/components/brand/sakura-paths.ts — Sakura path and center data
 """
@@ -55,7 +55,7 @@ SAKURA_CENTER_RADIUS = 16.0
 # Per-skin ink + spark bloom, mirrored from src/styles/globals.css. The bloom
 # is `--spark-bloom` where defined (dark blocks inherit the light block's value),
 # otherwise `--primary`. The default (icon set, favicon.svg, wordkeep-mark.svg)
-# is the Sakura skin.
+# is the Album skin.
 # skin → {mode → (ink, bloom)}
 PALETTES: dict[str, dict[str, tuple[tuple[int, ...], tuple[int, ...]]]] = {
     "studio": {
@@ -87,7 +87,7 @@ PALETTES: dict[str, dict[str, tuple[tuple[int, ...], tuple[int, ...]]]] = {
         "dark": ((0x14, 0x0F, 0x1C, 255), (0xE9, 0xB3, 0xC1, 255)),
     },
 }
-DEFAULT_SKIN = "sakura"
+DEFAULT_SKIN = "album"
 SKIN_ORDER = ("sakura", "studio", "terminal", "album", "editorial", "cinema", "midnight")
 MODE_ORDER = ("light", "dark")
 CSS_SELECTORS = {

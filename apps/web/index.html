@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en" data-skin="sakura">
+<html lang="en" data-skin="album">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#fff7f5" />
+    <meta name="theme-color" content="#fffdf5" />
     <meta name="description" content="Wordkeep — your personal language archive. Save screenshots now, curate them later." />
     <!-- YouTube moments: warm the embed, SDK, and thumbnail origins. -->
     <link rel="preconnect" href="https://www.youtube-nocookie.com" />
@@ -13,9 +13,9 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Wordkeep" />
-    <link rel="icon" type="image/svg+xml" href="/icons/favicon-sakura-light.svg" data-spark-favicon />
-    <link rel="alternate icon" type="image/png" href="/icons/favicon-sakura-light.png" data-spark-favicon-alt />
-    <link rel="apple-touch-icon" href="/icons/pwa/apple-touch-sakura-light.png" data-spark-apple-touch />
+    <link rel="icon" type="image/svg+xml" href="/icons/favicon-album-light.svg" data-spark-favicon />
+    <link rel="alternate icon" type="image/png" href="/icons/favicon-album-light.png" data-spark-favicon-alt />
+    <link rel="apple-touch-icon" href="/icons/pwa/apple-touch-album-light.png" data-spark-apple-touch />
     <link rel="manifest" href="/manifest.webmanifest" data-spark-manifest />
     <title>Wordkeep — your personal language archive</title>
     <script>
@@ -26,13 +26,11 @@
       (function () {
         try {
           var skin = localStorage.getItem("wordkeep-skin");
-          // One-time move off the old Studio default. An explicit Studio pick
-          // after this flag exists is honoured like any other skin. Persisting
-          // the migration is left to ThemeProvider so a rejected storage write
-          // cannot abort the pre-paint theme and identity swap below.
-          var migrated = localStorage.getItem("wordkeep-sakura-migrated");
-          if (skin === "studio" && migrated !== "1") skin = "sakura";
-          if (skin !== "terminal" && skin !== "album" && skin !== "editorial" && skin !== "studio" && skin !== "cinema" && skin !== "midnight" && skin !== "sakura") skin = "sakura";
+          // A saved skin always wins; Album is only the fallback for a new
+          // device or a retired/invalid value. Persisting the fallback is left
+          // to ThemeProvider so a rejected storage write cannot abort the
+          // pre-paint theme and identity swap below.
+          if (skin !== "terminal" && skin !== "album" && skin !== "editorial" && skin !== "studio" && skin !== "cinema" && skin !== "midnight" && skin !== "sakura") skin = "album";
 
           var mode = localStorage.getItem("wordkeep-mode");
           if (mode !== "light" && mode !== "dark") mode = localStorage.getItem("wordkeep-theme");

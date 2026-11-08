@@ -51,11 +51,11 @@ afterEach(() => {
 });
 
 describe("ThemeProvider", () => {
-  test("defaults to Sakura and follows the light system register", () => {
+  test("defaults to Album and follows the light system register", () => {
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    expect(screen.getByTestId("state")).toHaveTextContent("sakura:light");
-    expect(document.documentElement.dataset.skin).toBe("sakura");
+    expect(screen.getByTestId("state")).toHaveTextContent("album:light");
+    expect(document.documentElement.dataset.skin).toBe("album");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 
@@ -64,7 +64,7 @@ describe("ThemeProvider", () => {
 
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    expect(screen.getByTestId("state")).toHaveTextContent("sakura:dark");
+    expect(screen.getByTestId("state")).toHaveTextContent("album:dark");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
@@ -72,13 +72,13 @@ describe("ThemeProvider", () => {
     const user = userEvent.setup();
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    await user.click(screen.getByRole("button", { name: "album" }));
+    await user.click(screen.getByRole("button", { name: "sakura" }));
     await user.click(screen.getByRole("button", { name: "dark" }));
 
-    expect(screen.getByTestId("state")).toHaveTextContent("album:dark");
-    expect(document.documentElement.dataset.skin).toBe("album");
+    expect(screen.getByTestId("state")).toHaveTextContent("sakura:dark");
+    expect(document.documentElement.dataset.skin).toBe("sakura");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
-    expect(window.localStorage.getItem("wordkeep-skin")).toBe("album");
+    expect(window.localStorage.getItem("wordkeep-skin")).toBe("sakura");
     expect(window.localStorage.getItem("wordkeep-mode")).toBe("dark");
   });
 
@@ -94,14 +94,14 @@ describe("ThemeProvider", () => {
     expect(window.localStorage.getItem("wordkeep-skin")).toBe("studio");
   });
 
-  test("falls back to Sakura when the retired Garden skin is saved", () => {
+  test("falls back to Album when the retired Garden skin is saved", () => {
     window.localStorage.setItem("wordkeep-skin", "garden");
 
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    expect(screen.getByTestId("state")).toHaveTextContent("sakura:light");
-    expect(document.documentElement.dataset.skin).toBe("sakura");
-    expect(window.localStorage.getItem("wordkeep-skin")).toBe("sakura");
+    expect(screen.getByTestId("state")).toHaveTextContent("album:light");
+    expect(document.documentElement.dataset.skin).toBe("album");
+    expect(window.localStorage.getItem("wordkeep-skin")).toBe("album");
   });
 
   test("applies and persists the Editorial skin", async () => {
@@ -153,29 +153,23 @@ describe("ThemeProvider", () => {
 
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    expect(screen.getByTestId("state")).toHaveTextContent("sakura:dark");
+    expect(screen.getByTestId("state")).toHaveTextContent("album:dark");
     expect(window.localStorage.getItem("wordkeep-mode")).toBe("dark");
     expect(window.localStorage.getItem("wordkeep-theme")).toBeNull();
   });
 
-  test("moves the old Studio default to Sakura once, then honours an explicit Studio pick", async () => {
-    window.localStorage.setItem("wordkeep-skin", "studio");
+  test("restores a saved Sakura skin without migrating it", () => {
+    window.localStorage.setItem("wordkeep-skin", "sakura");
 
-    const user = userEvent.setup();
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
     expect(screen.getByTestId("state")).toHaveTextContent("sakura:light");
+    expect(document.documentElement.dataset.skin).toBe("sakura");
     expect(window.localStorage.getItem("wordkeep-skin")).toBe("sakura");
-    expect(window.localStorage.getItem("wordkeep-sakura-migrated")).toBe("1");
-
-    await user.click(screen.getByRole("button", { name: "studio" }));
-    expect(screen.getByTestId("state")).toHaveTextContent("studio:light");
-    expect(window.localStorage.getItem("wordkeep-skin")).toBe("studio");
   });
 
-  test("keeps an explicit Studio pick after the migration flag exists", () => {
+  test("restores a saved Studio skin without migrating it", () => {
     window.localStorage.setItem("wordkeep-skin", "studio");
-    window.localStorage.setItem("wordkeep-sakura-migrated", "1");
 
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
@@ -184,13 +178,13 @@ describe("ThemeProvider", () => {
   });
 
   test("restores saved skin and register values", () => {
-    window.localStorage.setItem("wordkeep-skin", "album");
+    window.localStorage.setItem("wordkeep-skin", "sakura");
     window.localStorage.setItem("wordkeep-mode", "dark");
 
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    expect(screen.getByTestId("state")).toHaveTextContent("album:dark");
-    expect(document.documentElement.dataset.skin).toBe("album");
+    expect(screen.getByTestId("state")).toHaveTextContent("sakura:dark");
+    expect(document.documentElement.dataset.skin).toBe("sakura");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
@@ -201,12 +195,15 @@ describe("ThemeProvider", () => {
     const user = userEvent.setup();
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    expect(meta.content).toBe("#fff7f5");
-
-    await user.click(screen.getByRole("button", { name: "album" }));
     expect(meta.content).toBe("#fffdf5");
 
+    await user.click(screen.getByRole("button", { name: "sakura" }));
+    expect(meta.content).toBe("#fff7f5");
+
     await user.click(screen.getByRole("button", { name: "dark" }));
+    expect(meta.content).toBe("#1b1726");
+
+    await user.click(screen.getByRole("button", { name: "album" }));
     expect(meta.content).toBe("#0a0a0a");
 
     await user.click(screen.getByRole("button", { name: "editorial" }));
@@ -221,14 +218,11 @@ describe("ThemeProvider", () => {
     await user.click(screen.getByRole("button", { name: "studio" }));
     expect(meta.content).toBe("#151a15");
 
-    await user.click(screen.getByRole("button", { name: "sakura" }));
-    expect(meta.content).toBe("#1b1726");
-
     await user.click(screen.getByRole("button", { name: "light" }));
-    expect(meta.content).toBe("#fff7f5");
-
-    await user.click(screen.getByRole("button", { name: "studio" }));
     expect(meta.content).toBe("#f7f6f0");
+
+    await user.click(screen.getByRole("button", { name: "sakura" }));
+    expect(meta.content).toBe("#fff7f5");
   });
 
   test("keeps the spark favicon riding the active skin", async () => {
@@ -242,15 +236,19 @@ describe("ThemeProvider", () => {
     const user = userEvent.setup();
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
+    expect(spark.getAttribute("href")).toBe("/icons/favicon-album-light.svg");
+    expect(alt.getAttribute("href")).toBe("/icons/favicon-album-light.png");
+
+    await user.click(screen.getByRole("button", { name: "sakura" }));
     expect(spark.getAttribute("href")).toBe("/icons/favicon-sakura-light.svg");
     expect(alt.getAttribute("href")).toBe("/icons/favicon-sakura-light.png");
 
-    await user.click(screen.getByRole("button", { name: "terminal" }));
-    expect(spark.getAttribute("href")).toBe("/icons/favicon-terminal-light.svg");
-
     await user.click(screen.getByRole("button", { name: "dark" }));
+    expect(spark.getAttribute("href")).toBe("/icons/favicon-sakura-dark.svg");
+    expect(alt.getAttribute("href")).toBe("/icons/favicon-sakura-dark.png");
+
+    await user.click(screen.getByRole("button", { name: "terminal" }));
     expect(spark.getAttribute("href")).toBe("/icons/favicon-terminal-dark.svg");
-    expect(alt.getAttribute("href")).toBe("/icons/favicon-terminal-dark.png");
 
     await user.click(screen.getByRole("button", { name: "cinema" }));
     expect(spark.getAttribute("href")).toBe("/icons/favicon-cinema-dark.svg");
@@ -260,13 +258,13 @@ describe("ThemeProvider", () => {
     expect(spark.getAttribute("href")).toBe("/icons/favicon-midnight-dark.svg");
     expect(alt.getAttribute("href")).toBe("/icons/favicon-midnight-dark.png");
 
-    await user.click(screen.getByRole("button", { name: "sakura" }));
-    expect(spark.getAttribute("href")).toBe("/icons/favicon-sakura-dark.svg");
-    expect(alt.getAttribute("href")).toBe("/icons/favicon-sakura-dark.png");
+    await user.click(screen.getByRole("button", { name: "album" }));
+    expect(spark.getAttribute("href")).toBe("/icons/favicon-album-dark.svg");
+    expect(alt.getAttribute("href")).toBe("/icons/favicon-album-dark.png");
 
     await user.click(screen.getByRole("button", { name: "light" }));
-    expect(spark.getAttribute("href")).toBe("/icons/favicon-sakura-light.svg");
-    expect(alt.getAttribute("href")).toBe("/icons/favicon-sakura-light.png");
+    expect(spark.getAttribute("href")).toBe("/icons/favicon-album-light.svg");
+    expect(alt.getAttribute("href")).toBe("/icons/favicon-album-light.png");
   });
 
   test("points the install manifest and iOS icon at the active skin and register", async () => {
@@ -280,16 +278,16 @@ describe("ThemeProvider", () => {
     const user = userEvent.setup();
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    expect(manifest.getAttribute("href")).toBe("/manifests/sakura-light.webmanifest");
-    expect(apple.getAttribute("href")).toBe("/icons/pwa/apple-touch-sakura-light.png");
+    expect(manifest.getAttribute("href")).toBe("/manifests/album-light.webmanifest");
+    expect(apple.getAttribute("href")).toBe("/icons/pwa/apple-touch-album-light.png");
 
     await user.click(screen.getByRole("button", { name: "dark" }));
-    expect(manifest.getAttribute("href")).toBe("/manifests/sakura-dark.webmanifest");
-    expect(apple.getAttribute("href")).toBe("/icons/pwa/apple-touch-sakura-dark.png");
-
-    await user.click(screen.getByRole("button", { name: "album" }));
     expect(manifest.getAttribute("href")).toBe("/manifests/album-dark.webmanifest");
     expect(apple.getAttribute("href")).toBe("/icons/pwa/apple-touch-album-dark.png");
+
+    await user.click(screen.getByRole("button", { name: "sakura" }));
+    expect(manifest.getAttribute("href")).toBe("/manifests/sakura-dark.webmanifest");
+    expect(apple.getAttribute("href")).toBe("/icons/pwa/apple-touch-sakura-dark.png");
 
     await user.click(screen.getByRole("button", { name: "editorial" }));
     await user.click(screen.getByRole("button", { name: "light" }));

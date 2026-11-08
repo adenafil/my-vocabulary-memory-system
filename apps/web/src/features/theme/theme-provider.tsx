@@ -5,7 +5,6 @@ import { DEFAULT_SKIN, isSkinId, isThemeMode, SKINS, type SkinId, type ThemeMode
 const SKIN_KEY = "wordkeep-skin";
 const MODE_KEY = "wordkeep-mode";
 const LEGACY_MODE_KEY = "wordkeep-theme";
-const SAKURA_MIGRATION_KEY = "wordkeep-sakura-migrated";
 
 type ThemeContextValue = {
   skin: SkinId;
@@ -34,12 +33,9 @@ function writeStorage(key: string, value: string) {
 
 function initialSkin(): SkinId {
   if (typeof window === "undefined") return DEFAULT_SKIN;
+  // A saved skin always wins; Album is only the fallback for a new device or
+  // a retired/invalid value. The layout effect persists it after mount.
   const saved = readStorage(SKIN_KEY);
-  const migrated = readStorage(SAKURA_MIGRATION_KEY) === "1";
-  // Studio was the old default. Return Sakura once so the first paint is
-  // already migrated; the flag and saved skin are written by the layout
-  // effect below so this initializer stays free of side effects.
-  if (saved === "studio" && !migrated) return DEFAULT_SKIN;
   return isSkinId(saved) ? saved : DEFAULT_SKIN;
 }
 
@@ -58,7 +54,7 @@ function syncThemeColor(skin: SkinId, mode: ThemeMode) {
   if (!meta) return;
   const background = getComputedStyle(document.documentElement).getPropertyValue("--background").trim();
   const palette = SKINS.find(item => item.id === skin)?.palette[mode];
-  meta.content = background || palette?.bg || "#fff7f5";
+  meta.content = background || palette?.bg || "#fffdf5";
 }
 
 function syncFavicon(skin: SkinId, mode: ThemeMode) {
@@ -82,10 +78,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [skin, setSkinState] = useState<SkinId>(initialSkin);
   const [mode, setMode] = useState<ThemeMode>(initialMode);
 
-  // Any explicit pick counts as consent, so the one-time Studio → Sakura
-  // migration never overrides a skin the owner chooses after this deploy.
   const setSkin = useCallback((next: SkinId) => {
-    writeStorage(SAKURA_MIGRATION_KEY, "1");
     setSkinState(next);
   }, []);
 
@@ -98,7 +91,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     root.style.colorScheme = mode;
     writeStorage(SKIN_KEY, skin);
     writeStorage(MODE_KEY, mode);
-    writeStorage(SAKURA_MIGRATION_KEY, "1");
     try {
       window.localStorage.removeItem(LEGACY_MODE_KEY);
     } catch {

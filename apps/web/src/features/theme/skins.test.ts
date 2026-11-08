@@ -31,8 +31,8 @@ describe("skin registry", () => {
     expect(SKINS.find(skin => skin.id === "sakura")?.tagline).toBe("Petals by day, lanterns by night");
   });
 
-  test("keeps Sakura as the default and recognizes every registered skin", () => {
-    expect(DEFAULT_SKIN).toBe("sakura");
+  test("keeps Album as the default and recognizes every registered skin", () => {
+    expect(DEFAULT_SKIN).toBe("album");
     expect(isSkinId("studio")).toBe(true);
     expect(isSkinId("garden")).toBe(false);
     expect(isSkinId("editorial")).toBe(true);

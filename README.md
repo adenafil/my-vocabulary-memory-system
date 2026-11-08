@@ -810,28 +810,29 @@ only in `/etc/wordkeep/api.env` on the VPS, never in GitHub Actions.
 ## Web workflow
 
 The React interface uses Tailwind CSS and shadcn/ui components. It ships seven
-visual skins — **Sakura** (the default: a Japanese study journal of petal paper,
-rose ink, and a matcha signal by day; a plum-navy Yozakura night with dusty rose
-and lantern light; and a living layer of swaying branches, blossoms, and drifting
-petals), **Studio** (warm paper, white cards, sage actions, and colour reserved
-for status), **Terminal** (hairline grid, mono headings, lime and teal signal
-accents), **Album** (the strict neubrutalist sticker album — off-white graph paper, 3px
-black outlines, hard zero-blur shadows, square corners, and flat canonical
-stickers in both registers), **Editorial**
-(warm paper, serif display, one ink-blue accent), **Cinema** (a projection room
-of warm black, amber light, cream subtitles, and a velvet-red signal, with a
-sun-faded matinee print for its light register), and **Midnight** (soft charcoal,
-generous rounded surfaces, one lime action with a moonlight focus, and a cool
-first-light register) — each in light and dark. **Settings** (in the account
+visual skins — **Album** (the default: the strict neubrutalist sticker album —
+off-white graph paper, 3px black outlines, hard zero-blur shadows, square
+corners, and flat canonical stickers in both registers), **Sakura** (a Japanese
+study journal of petal paper, rose ink, and a matcha signal by day; a plum-navy
+Yozakura night with dusty rose and lantern light; and a living layer of swaying
+branches, blossoms, and drifting petals), **Studio** (warm paper, white cards,
+sage actions, and colour reserved for status), **Terminal** (hairline grid, mono
+headings, lime and teal signal accents), **Editorial** (warm paper, serif
+display, one ink-blue accent), **Cinema** (a projection room of warm black,
+amber light, cream subtitles, and a velvet-red signal, with a sun-faded matinee
+print for its light register), and **Midnight** (soft charcoal, generous rounded
+surfaces, one lime action with a moonlight focus, and a cool first-light
+register) — each in light and dark. **Settings** (in the account
 menu) gathers review goal and spacing, review cards, appearance, pronunciation
 voice, page zoom lock, install, start page, and Termux API keys into four
 sections. The **Appearance** section switches skin and register; the choice is
 saved on the device. It also carries a device-local, best-effort page zoom lock
 that stops pinch and Ctrl + scroll zoom where the browser allows it; browser
-menu zoom, keyboard shortcuts, and accessibility zoom still work. The first load after the Sakura release moves an
-old Studio default to Sakura once; an explicit pick afterwards is kept. It
-supports login, optional Capture Sessions, concurrent multi-file upload, single
-text or split-text capture, capture filtering and selection, permanent deletion,
+menu zoom, keyboard shortcuts, and accessibility zoom still work. A saved skin
+is kept on existing devices; Album is the fallback only when no valid skin is
+stored. It supports login, optional Capture Sessions, concurrent multi-file
+upload, single text or split-text capture, capture filtering and selection,
+permanent deletion,
 draft curation, explicit status changes, term search and creation, encounter
 creation or removal, chronological
 term timelines, cross-encounter search, deliberate reviews kept separate from
@@ -868,8 +869,8 @@ mode without a hold.
 The web app is an installable PWA. `apps/web/scripts/generate-icons.py` writes a
 manifest for every skin and register under `public/manifests/`, with matching
 192/512, maskable, and apple-touch icons; the active skin swaps the manifest
-link before paint, and the default `public/manifest.webmanifest` is Sakura light.
-Wordspark remains the mark for every non-Sakura skin; Sakura uses a dedicated
+link before paint, and the default `public/manifest.webmanifest` is Album light.
+Wordspark is the mark for every skin except Sakura; Sakura uses a dedicated
 five-petal blossom with a deep ink center. The PWA declares standalone display
 and a Web Share Target at `/share`, while `public/sw.js` stashes shared
 screenshots in IndexedDB and caches only the static app shell and identity

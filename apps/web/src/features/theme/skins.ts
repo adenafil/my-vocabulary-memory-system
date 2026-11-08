@@ -299,7 +299,7 @@ export const SKINS: readonly SkinDefinition[] = [
   },
 ] as const;
 
-export const DEFAULT_SKIN: SkinId = "sakura";
+export const DEFAULT_SKIN: SkinId = "album";
 
 export function isSkinId(value: string | null): value is SkinId {
   return SKINS.some(skin => skin.id === value);

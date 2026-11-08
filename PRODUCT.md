@@ -119,13 +119,13 @@ through a Pages Function proxy.
 ## Brand Commitments
 
 - Name: **Wordkeep** — "your personal language archive". The default identity is
-  the **Sakura blossom**: five notched petals around a deep ink center, shared
-  by the app mark, favicons, manifests, and install icons. **Wordspark** — ten
-  seeded, tapered petals around a center, with the north petal pulled slightly
-  longer as a bookmark echo — remains the mark for every non-Sakura skin. Every
-  asset comes from `apps/web/scripts/generate-icons.py`; the marks may be
-  recolored with the theme but their geometry is generated, never hand-edited.
-- The default skin is **Sakura**, and its install identity is the default PWA
+  **Wordspark** — ten seeded, tapered petals around a center, with the north
+  petal pulled slightly longer as a bookmark echo — shared by the app mark,
+  favicons, manifests, and install icons. **Sakura** uses a dedicated five-petal
+  blossom with a deep ink center; every other skin keeps Wordspark. Every asset
+  comes from `apps/web/scripts/generate-icons.py`; the marks may be recolored
+  with the theme but their geometry is generated, never hand-edited.
+- The default skin is **Album**, and its install identity is the default PWA
   identity. Per-skin/per-register manifests and icons let a new install match
   the active skin, but an icon already on a home screen is owned by the OS and
   needs a reinstall or re-add to change; iOS always uses its static

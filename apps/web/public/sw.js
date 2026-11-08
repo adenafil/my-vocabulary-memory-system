@@ -12,9 +12,10 @@
 // v4 with the Studio skin/default, v5 with the Sakura skin, v6 with the
 // per-skin manifests and install icons so a cached shell cannot keep pointing
 // at the old Studio identity, v7 to precache those manifests for offline
-// installs, and v8 when the Garden skin was retired. Activation above deletes
-// every cache whose key is not this version's.
-const SHELL_CACHE = "wordkeep-shell-v8";
+// installs, v8 when the Garden skin was retired, and v9 when Album became the
+// default skin. Activation above deletes every cache whose key is not this
+// version's.
+const SHELL_CACHE = "wordkeep-shell-v9";
 // Keep this list in sync with SKINS in src/features/theme/skins.ts and the
 // manifest set written by scripts/generate-icons.py.
 const SKIN_MANIFESTS = [
@@ -333,8 +334,8 @@ self.addEventListener("fetch", (event) => {
 
 const REVIEW_TAG = "wordkeep-review";
 // Notifications are rendered by the OS and cannot follow a live theme switch;
-// use the default Sakura install identity.
-const NOTIFICATION_ICON = "/icons/pwa/wordkeep-sakura-light-192.png";
+// use the default Album install identity.
+const NOTIFICATION_ICON = "/icons/pwa/wordkeep-album-light-192.png";
 
 function actionLimit() {
   try {

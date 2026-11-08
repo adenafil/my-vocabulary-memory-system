@@ -43,7 +43,7 @@
 /*
  * Skins are orthogonal to the light/dark register:
  *   data-skin="studio" | "terminal" | "album" | "editorial" | "cinema" | "midnight" | "sakura"  ×  .dark (absent = light)
- * The base block is Terminal in light mode; Sakura is the app default and
+ * The base block is Terminal in light mode; Album is the app default and
  * supplies its own light/dark token blocks plus scoped structural overrides.
  * Skin blocks follow the dark block so their values win when both attributes
  * are present.
