@@ -25,10 +25,10 @@ const TEXT_SUBTITLE_CODECS = new Set([
   "text",
 ]);
 
-export type EngineDownloadProgress = {
-  loadedBytes: number;
-  totalBytes: number | null;
-};
+export type SubtitleEngineProgress =
+  | { phase: "downloading"; loadedBytes: number; totalBytes: number | null }
+  | { phase: "probing" }
+  | { phase: "extracting"; ratio: number | null };
 
 export type EmbeddedSubtitleErrorCode =
   | "ENGINE_LOAD_FAILED"
@@ -52,9 +52,10 @@ let operationQueue: Promise<unknown> = Promise.resolve();
 
 export async function listEmbeddedTracks(
   file: File,
-  onProgress?: (progress: EngineDownloadProgress) => void,
+  onProgress?: (progress: SubtitleEngineProgress) => void,
 ): Promise<VideoSubtitleTrack[]> {
   return withMountedFile(file, onProgress, async (ffmpeg, inputPath) => {
+    onProgress?.({ phase: "probing" });
     const probePath = `${OUTPUT_DIR}/probe-${crypto.randomUUID()}.json`;
     let exitCode = -1;
 
@@ -109,17 +110,32 @@ export async function listEmbeddedTracks(
 export async function extractEmbeddedSrt(
   file: File,
   trackIndex: number,
-  onProgress?: (progress: EngineDownloadProgress) => void,
+  onProgress?: (progress: SubtitleEngineProgress) => void,
 ): Promise<{ text: string; filename: string }> {
   return withMountedFile(file, onProgress, async (ffmpeg, inputPath) => {
     const outputPath = `${OUTPUT_DIR}/track-${trackIndex}-${crypto.randomUUID()}.srt`;
-    const exitCode = await ffmpeg.exec([
-      "-v", "error",
-      "-i", inputPath,
-      "-map", `0:${trackIndex}`,
-      "-c:s", "srt",
-      outputPath,
-    ]);
+    onProgress?.({ phase: "extracting", ratio: null });
+
+    // The progress event is only a best-effort hint. Some ffmpeg.wasm builds
+    // do not emit it for subtitle extraction, so the panel keeps a live timer.
+    const reportProgress = ({ progress }: { progress: number }) => {
+      if (!Number.isFinite(progress)) return;
+      onProgress?.({ phase: "extracting", ratio: Math.min(1, Math.max(0, progress)) });
+    };
+    ffmpeg.on("progress", reportProgress);
+
+    let exitCode: number;
+    try {
+      exitCode = await ffmpeg.exec([
+        "-v", "error",
+        "-i", inputPath,
+        "-map", `0:${trackIndex}`,
+        "-c:s", "srt",
+        outputPath,
+      ]);
+    } finally {
+      ffmpeg.off("progress", reportProgress);
+    }
 
     if (exitCode !== 0) {
       throw new EmbeddedSubtitleError(
@@ -161,7 +177,7 @@ export async function disposeSubtitleEngine(): Promise<void> {
 
 async function withMountedFile<T>(
   file: File,
-  onProgress: ((progress: EngineDownloadProgress) => void) | undefined,
+  onProgress: ((progress: SubtitleEngineProgress) => void) | undefined,
   action: (ffmpeg: FFmpeg, inputPath: string) => Promise<T>,
 ): Promise<T> {
   const run = operationQueue.then(async () => {
@@ -186,7 +202,7 @@ async function withMountedFile<T>(
 }
 
 async function getEngine(
-  onProgress?: (progress: EngineDownloadProgress) => void,
+  onProgress?: (progress: SubtitleEngineProgress) => void,
 ): Promise<FFmpeg> {
   if (!enginePromise) {
     enginePromise = createEngine(onProgress).catch((error) => {
@@ -209,13 +225,14 @@ async function getEngine(
 }
 
 async function createEngine(
-  onProgress?: (progress: EngineDownloadProgress) => void,
+  onProgress?: (progress: SubtitleEngineProgress) => void,
 ): Promise<FFmpeg> {
   const coreBase = (import.meta.env.VITE_FFMPEG_CORE_URL || DEFAULT_CORE_BASE).replace(/\/+$/, "");
   const progress = { coreLoaded: 0, coreTotal: 0, wasmLoaded: 0, wasmTotal: 0 };
   const report = () => {
     const totalBytes = progress.coreTotal + progress.wasmTotal;
     onProgress?.({
+      phase: "downloading",
       loadedBytes: progress.coreLoaded + progress.wasmLoaded,
       totalBytes: totalBytes > 0 ? totalBytes : null,
     });

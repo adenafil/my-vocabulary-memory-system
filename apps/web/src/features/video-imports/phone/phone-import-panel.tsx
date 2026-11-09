@@ -2,6 +2,7 @@ import {
   ArrowSquareOut,
   CheckCircle,
   DownloadSimple,
+  SpinnerGap,
   WarningCircle,
 } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -20,7 +21,7 @@ import { ApiError } from "@/lib/api-client";
 import { formatSubtitleTime } from "@/lib/utils";
 import type { VideoImport, VideoSubtitleTrack } from "@/types/api";
 import { isForcedLike, isSparseSubtitle, pickSubtitleTrack, trackLabel } from "../subtitle-preference";
-import { disposeSubtitleEngine, extractEmbeddedSrt, listEmbeddedTracks, type EngineDownloadProgress } from "./embedded-subtitles";
+import { disposeSubtitleEngine, extractEmbeddedSrt, listEmbeddedTracks, type SubtitleEngineProgress } from "./embedded-subtitles";
 import { captureLocalFrame, closeLocalVideo, openLocalVideo, probeLocalVideo, type LocalVideo } from "./frame-extractor";
 import { cancelRemoteImport, getRemoteImport } from "./phone-import-api";
 import { defaultDeviceName, newClientRequestIdFor, runPhoneImport, type PhoneImportProgress } from "./phone-import-runner";
@@ -90,7 +91,8 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
   const [embeddedSubtitle, setEmbeddedSubtitle] = useState<PreparedSubtitle | null>(null);
   const [embeddedStatus, setEmbeddedStatus] = useState<SubtitleStatus>("idle");
   const [embeddedError, setEmbeddedError] = useState<string | null>(null);
-  const [engineProgress, setEngineProgress] = useState<EngineDownloadProgress | null>(null);
+  const [tracksProgress, setTracksProgress] = useState<SubtitleEngineProgress | null>(null);
+  const [embeddedProgress, setEmbeddedProgress] = useState<SubtitleEngineProgress | null>(null);
 
   const [srtFile, setSrtFile] = useState<File | null>(null);
   const [srtSummary, setSrtSummary] = useState<SubtitleSummary | null>(null);
@@ -130,6 +132,15 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
   const cancelRunRef = useRef<() => Promise<void>>(async () => {});
 
   const selectedTrack = tracks.find((track) => track.index === trackIndex) ?? null;
+  const selectedTrackCueCount = embeddedSubtitle?.trackIndex === trackIndex
+    ? embeddedSubtitle.summary.cueCount
+    : null;
+  const selectedTrackText = selectedTrack
+    ? `${trackLabel(selectedTrack)}${selectedTrackCueCount !== null
+      ? ` · ${selectedTrackCueCount} cue${selectedTrackCueCount === 1 ? "" : "s"}`
+      : ""}`
+    : null;
+  const subtitleBusy = tracksStatus === "loading" || embeddedStatus === "reading";
   const chosenSubtitle: PreparedSubtitle | null = subtitleMode === "embedded"
     ? embeddedSubtitle
     : srtFile && srtSummary
@@ -262,7 +273,8 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
     setEmbeddedSubtitle(null);
     setEmbeddedStatus("idle");
     setEmbeddedError(null);
-    setEngineProgress(null);
+    setTracksProgress(null);
+    setEmbeddedProgress(null);
     setSrtFile(null);
     setSrtSummary(null);
     setSrtStatus("idle");
@@ -352,10 +364,10 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
     const token = ++tracksTokenRef.current;
     setTracksStatus("loading");
     setTracksError(null);
-    setEngineProgress(null);
+    setTracksProgress(null);
     try {
       const found = await listEmbeddedTracks(currentFilm, (next) => {
-        if (token === tracksTokenRef.current) setEngineProgress(next);
+        if (token === tracksTokenRef.current) setTracksProgress(next);
       });
       if (token !== tracksTokenRef.current) return;
       setTracks(found);
@@ -370,7 +382,7 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
       setTracksStatus("error");
       setTracksError(errorMessage(error));
     } finally {
-      if (token === tracksTokenRef.current) setEngineProgress(null);
+      if (token === tracksTokenRef.current) setTracksProgress(null);
     }
   }
 
@@ -379,9 +391,10 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
     setEmbeddedStatus("reading");
     setEmbeddedError(null);
     setEmbeddedSubtitle(null);
+    setEmbeddedProgress(null);
     try {
       const result = await extractEmbeddedSrt(file, index, (next) => {
-        if (token === embeddedTokenRef.current) setEngineProgress(next);
+        if (token === embeddedTokenRef.current) setEmbeddedProgress(next);
       });
       if (token !== embeddedTokenRef.current) return;
 
@@ -401,7 +414,7 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
       setEmbeddedStatus("error");
       setEmbeddedError(errorMessage(error));
     } finally {
-      if (token === embeddedTokenRef.current) setEngineProgress(null);
+      if (token === embeddedTokenRef.current) setEmbeddedProgress(null);
     }
   }
 
@@ -678,9 +691,6 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
   const progressPercent = progress && progress.total > 0
     ? Math.min(100, Math.round((progress.processed / progress.total) * 100))
     : 0;
-  const enginePercent = engineProgress?.totalBytes
-    ? Math.min(100, Math.round((engineProgress.loadedBytes / engineProgress.totalBytes) * 100))
-    : null;
   const resumeActive = resumeState
     && (!resumeRecord || isResumable(resumeRecord));
 
@@ -747,14 +757,14 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
           {subtitleMode === "embedded" && <>
             <div className="rounded-xl border-2 border-ink/20 bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
               <DownloadSimple weight="bold" className="mr-1 inline" />
-              The embedded-subtitle engine downloads about 31 MB once. External SRT skips the download.
+              The embedded-subtitle engine downloads about 31 MB once. Reading a full track on the phone can take a minute or more. External SRT skips the download and the wait.
             </div>
 
             {tracksStatus === "idle" && <Button type="button" variant="secondary" onClick={() => void readEmbeddedTracks()} disabled={!film || filmStatus !== "ready"}>
               <DownloadSimple weight="bold" /> Read embedded tracks
             </Button>}
 
-            {tracksStatus === "loading" && <EngineProgress progress={engineProgress} percent={enginePercent} label="Reading the subtitle tracks…" />}
+            {tracksStatus === "loading" && <EngineProgress progress={tracksProgress} label="Reading the subtitle tracks…" />}
             {tracksStatus === "error" && <div className="space-y-2">
               <Alert>{tracksError}</Alert>
               <Button type="button" variant="secondary" size="sm" onClick={() => void readEmbeddedTracks()}>Try again</Button>
@@ -768,7 +778,9 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
                     Embedded track
                   </HelpLabel>
                   <Select value={trackIndex === null ? "" : String(trackIndex)} onValueChange={changeTrack}>
-                    <SelectTrigger id="phone-subtitle-track"><SelectValue placeholder="Choose a subtitle track" /></SelectTrigger>
+                    <SelectTrigger id="phone-subtitle-track">
+                      <SelectValue placeholder="Choose a subtitle track">{selectedTrackText ?? undefined}</SelectValue>
+                    </SelectTrigger>
                     <SelectContent>
                       {tracks.map((track) => <SelectItem key={track.index} value={String(track.index)} disabled={!track.textBased}>
                         {trackLabel(track)}
@@ -784,7 +796,7 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
                 <WarningCircle weight="bold" className="mr-2 inline" /> This track looks forced or partial. It usually covers only signs and foreign dialogue. Pick a fuller track or use an SRT file.
               </Alert>}
 
-              {embeddedStatus === "reading" && <EngineProgress progress={engineProgress} percent={enginePercent} label="Reading the selected subtitle track…" />}
+              {embeddedStatus === "reading" && <EngineProgress key={trackIndex ?? "none"} progress={embeddedProgress} label="Reading the selected subtitle track…" />}
               {embeddedStatus === "error" && <Alert>{embeddedError}</Alert>}
               {embeddedStatus === "ready" && embeddedSubtitle && <SubtitleSummaryCard summary={embeddedSubtitle.summary} sparse={sparseSubtitle} />}
             </>}
@@ -849,7 +861,11 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
             <div className="flex justify-end gap-3">
               <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
               <Button type="button" onClick={startImport} disabled={!canStart}>
-                {filmStatus === "opening" || filmStatus === "checking" ? "Checking the film…" : "Start import"}
+                {filmStatus === "opening" || filmStatus === "checking"
+                  ? "Checking the film…"
+                  : subtitleBusy
+                    ? "Reading subtitles…"
+                    : "Start import"}
               </Button>
             </div>
           </div>
@@ -976,23 +992,68 @@ function SubtitleSummaryCard({ summary, sparse }: { summary: SubtitleSummary; sp
   </div>;
 }
 
-function EngineProgress({ progress, percent, label }: {
-  progress: EngineDownloadProgress | null;
-  percent: number | null;
+function EngineProgress({ progress, label }: {
+  progress: SubtitleEngineProgress | null;
   label: string;
 }) {
+  const [startedAt] = useState(() => Date.now());
+  const elapsedMs = useElapsedMs(startedAt);
+  const percent = enginePercent(progress);
+  const remainingMs = progress?.phase === "extracting" && percent !== null && percent > 0 && percent < 100
+    ? Math.max(0, Math.round((elapsedMs * (100 - percent)) / percent))
+    : null;
+
   return <div className="rounded-xl border-2 border-ink/20 bg-muted/40 p-3">
-    <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{label}</p>
-    {progress && <div className="mt-2 h-2 overflow-hidden rounded-full border border-ink bg-input" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? 0} aria-label="Subtitle engine download">
-      <div className="h-full bg-sticker-cyan transition-[width]" style={{ width: `${percent ?? 0}%` }} />
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <p role="status" aria-live="polite" className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-foreground">
+        {percent === null && <SpinnerGap className="animate-spin" size={13} weight="bold" aria-hidden="true" />}
+        {label}
+      </p>
+      <span className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground" aria-hidden="true">
+        {formatElapsed(elapsedMs)}
+      </span>
+    </div>
+    {percent !== null && <div className="mt-2 h-2 overflow-hidden rounded-full border border-ink bg-input" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={progress?.phase === "downloading" ? "Subtitle engine download" : "Subtitle reading progress"}>
+      <div className="h-full bg-sticker-cyan transition-[width]" style={{ width: `${percent}%` }} />
     </div>}
-    {progress && <p className="mt-2 text-xs text-muted-foreground">
-      {progress.totalBytes
-        ? `${formatSize(progress.loadedBytes)} of ${formatSize(progress.totalBytes)}`
-        : `${formatSize(progress.loadedBytes)} downloaded`}
-      {" · "}downloaded once and cached by the browser
-    </p>}
+    <p className="mt-2 text-xs text-muted-foreground">
+      {progress ? engineProgressDetail(progress) : "Preparing the subtitle reader…"}
+      {remainingMs !== null && remainingMs >= 1_000 ? ` About ${formatElapsed(remainingMs)} left.` : ""}
+    </p>
   </div>;
+}
+
+function useElapsedMs(startedAt: number): number {
+  const [now, setNow] = useState(startedAt);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return Math.max(0, now - startedAt);
+}
+
+function enginePercent(progress: SubtitleEngineProgress | null): number | null {
+  if (progress?.phase === "downloading" && progress.totalBytes) {
+    return Math.min(100, Math.round((progress.loadedBytes / progress.totalBytes) * 100));
+  }
+  if (progress?.phase === "extracting" && progress.ratio !== null) {
+    return Math.min(100, Math.round(progress.ratio * 100));
+  }
+  return null;
+}
+
+function engineProgressDetail(progress: SubtitleEngineProgress): string {
+  switch (progress.phase) {
+    case "downloading":
+      return (progress.totalBytes
+        ? `${formatSize(progress.loadedBytes)} of ${formatSize(progress.totalBytes)}`
+        : `${formatSize(progress.loadedBytes)} downloaded`)
+        + " · downloaded once and cached by the browser";
+    case "probing":
+      return "Inspecting the film for subtitle tracks…";
+    case "extracting":
+      return "Reading the whole track on this phone. A full film can take a minute or more.";
+  }
 }
 
 function isResumable(record: VideoImport): boolean {
@@ -1035,6 +1096,16 @@ function formatDuration(milliseconds: number): string {
   const hours = Math.floor(totalSeconds / 3_600);
   const minutes = Math.floor((totalSeconds % 3_600) / 60);
   return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+}
+
+function formatElapsed(milliseconds: number): string {
+  const totalSeconds = Math.max(0, Math.floor(milliseconds / 1_000));
+  const hours = Math.floor(totalSeconds / 3_600);
+  const minutes = Math.floor((totalSeconds % 3_600) / 60);
+  const seconds = totalSeconds % 60;
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
+    : `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
 function formatSize(bytes: number): string {

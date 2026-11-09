@@ -221,7 +221,37 @@ describe("phone import panel", () => {
     await waitFor(() => expect(listEmbeddedTracksMock).toHaveBeenCalledTimes(1));
     expect(await screen.findByText(/#2 · eng · subrip · English · default/)).toBeInTheDocument();
     expect(await screen.findByText("1 cue")).toBeInTheDocument();
+    expect(await screen.findByText(/#2 · eng · subrip · English · default · 1 cue/)).toBeInTheDocument();
     expect(extractEmbeddedSrtMock).toHaveBeenCalledWith(expect.any(File), 2, expect.any(Function));
+    expect(screen.getByRole("button", { name: /start import/i })).toBeEnabled();
+  });
+
+  test("shows elapsed reading progress while an embedded track is still being read", async () => {
+    let resolveExtract!: (value: { text: string; filename: string }) => void;
+    extractEmbeddedSrtMock.mockImplementation((
+      _file: File,
+      _index: number,
+      onProgress?: (progress: unknown) => void,
+    ) => {
+      onProgress?.({ phase: "extracting", ratio: 0.5 });
+      return new Promise((resolve) => {
+        resolveExtract = resolve;
+      });
+    });
+
+    const user = await openDialog();
+    await chooseFilm(user);
+    await user.click(screen.getByRole("button", { name: /read embedded tracks/i }));
+
+    expect(await screen.findByText(/reading the selected subtitle track/i)).toBeInTheDocument();
+    expect(screen.getByText(/a full film can take a minute or more/i)).toBeInTheDocument();
+    expect(await screen.findByRole("progressbar", { name: /subtitle reading progress/i }))
+      .toHaveAttribute("aria-valuenow", "50");
+    expect(screen.getByRole("button", { name: /reading subtitles/i })).toBeDisabled();
+
+    resolveExtract({ text: "1\n00:00:01,000 --> 00:00:02,000\nHello\n", filename: "film.srt" });
+
+    expect(await screen.findByText("1 cue")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /start import/i })).toBeEnabled();
   });
 
