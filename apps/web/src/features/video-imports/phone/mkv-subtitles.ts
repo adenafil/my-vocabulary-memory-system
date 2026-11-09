@@ -1,0 +1,1195 @@
+import type { VideoSubtitleTrack } from "@/types/api";
+import { BlobReader, type RandomAccessReader } from "./random-access-reader";
+
+/**
+ * Reads text subtitle tracks straight out of a Matroska container.
+ *
+ * ffmpeg.wasm has to pull every video and audio packet through WASM before it
+ * can write a subtitle track. That is why a large film can take an hour on a
+ * phone even though the subtitle itself is only a few hundred kilobytes.
+ *
+ * This parser walks the EBML structure instead. It reads the track table, then
+ * visits each cluster and reads only the block headers and subtitle frames.
+ * Video and audio payloads are skipped with a Blob slice, so the film never
+ * passes through WASM. The film is still local: every read is a Blob.slice()
+ * on the File the user chose.
+ */
+
+const DEFAULT_TIMESTAMP_SCALE_NS = 1_000_000;
+const MAX_SUBTITLE_BLOCK_BYTES = 10 * 1024 * 1024;
+const MAX_BLOCK_HEADER_BYTES = 11;
+const utf8Decoder = new TextDecoder("utf-8", { fatal: false });
+
+const ID = {
+  EBML: 0x1a45dfa3,
+  SEGMENT: 0x18538067,
+  SEEK_HEAD: 0x114d9b74,
+  SEEK: 0x4dbb,
+  SEEK_ID: 0x53ab,
+  SEEK_POSITION: 0x53ac,
+  INFO: 0x1549a966,
+  TIMESTAMP_SCALE: 0x2ad7b1,
+  DURATION: 0x4489,
+  TRACKS: 0x1654ae6b,
+  TRACK_ENTRY: 0xae,
+  TRACK_NUMBER: 0xd7,
+  TRACK_TYPE: 0x83,
+  CODEC_ID: 0x86,
+  LANGUAGE: 0x22b59c,
+  NAME: 0x536e,
+  FLAG_DEFAULT: 0x88,
+  FLAG_FORCED: 0x55aa,
+  DEFAULT_DURATION: 0x23e383,
+  TRACK_TIMECODE_SCALE: 0x23314f,
+  CONTENT_ENCODINGS: 0x6d80,
+  CONTENT_ENCODING: 0x6240,
+  CONTENT_ENCODING_SCOPE: 0x5032,
+  CONTENT_ENCODING_TYPE: 0x5033,
+  CONTENT_COMPRESSION: 0x5034,
+  CONTENT_COMP_ALGO: 0x4254,
+  CONTENT_COMP_SETTINGS: 0x4255,
+  CONTENT_ENCRYPTION: 0x5035,
+  CLUSTER: 0x1f43b675,
+  CLUSTER_TIMESTAMP: 0xe7,
+  SIMPLE_BLOCK: 0xa3,
+  BLOCK_GROUP: 0xa0,
+  BLOCK: 0xa1,
+  BLOCK_DURATION: 0x9b,
+} as const;
+
+const TRACK_TYPE_VIDEO = 0x01;
+const TRACK_TYPE_AUDIO = 0x02;
+const TRACK_TYPE_SUBTITLE = 0x11;
+const TRACK_TYPE_METADATA = 0x20;
+
+const DIRECT_CODECS = new Map<string, string>([
+  ["S_TEXT/UTF8", "subrip"],
+  ["S_TEXT/ASCII", "subrip"],
+  ["S_TEXT/ASS", "ass"],
+  ["S_TEXT/SSA", "ssa"],
+  ["S_TEXT/WEBVTT", "webvtt"],
+]);
+
+export type DirectSubtitleProgress =
+  | { phase: "probing" }
+  | { phase: "extracting"; ratio: number | null };
+
+export type MkvSubtitleExtraction =
+  | { kind: "srt"; text: string; filename: string }
+  | { kind: "image" }
+  | { kind: "unsupported" };
+
+export type ReaderMkvSubtitleExtraction =
+  | { kind: "srt"; text: string }
+  | { kind: "image" }
+  | { kind: "unsupported" };
+
+type FrameCompression = "none" | "zlib" | "headerstrip" | "unsupported";
+
+type MkvTrack = {
+  number: number;
+  index: number;
+  type: "video" | "audio" | "subtitle" | "metadata";
+  codecId: string;
+  codec: string;
+  language: string | null;
+  title: string | null;
+  default: boolean;
+  forced: boolean;
+  textBased: boolean;
+  extractable: boolean;
+  compression: FrameCompression;
+  defaultDurationMs: number | null;
+  timecodeScaleFactor: number;
+};
+
+type MkvInfo = {
+  timestampScaleNs: number;
+  durationTicks: number | null;
+};
+
+type MkvStructure = {
+  segmentDataStart: number;
+  segmentEnd: number;
+  info: MkvInfo;
+  tracks: MkvTrack[];
+  firstClusterOffset: number | null;
+};
+
+type Cue = {
+  startMs: number;
+  durationMs: number | null;
+  text: string;
+};
+
+type HeaderFields = {
+  id: number;
+  size: number | null;
+  headerSize: number;
+};
+
+type ElementHeader = HeaderFields & {
+  dataOffset: number;
+  /** Bytes immediately after the header, used to peek at block metadata. */
+  dataPrefix: Uint8Array;
+};
+
+type BlockHead = {
+  trackNumber: number;
+  blockTime: number;
+  flags: number;
+  headerLength: number;
+};
+
+class MkvParseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MkvParseError";
+  }
+}
+
+class MkvUnsupportedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MkvUnsupportedError";
+  }
+}
+
+const structureCache = new WeakMap<File, Promise<MkvStructure | null>>();
+const extractionCache = new WeakMap<File, Map<number, Promise<ReaderMkvSubtitleExtraction | null>>>();
+
+export async function listMkvSubtitleTracks(
+  file: File,
+  onProgress?: (progress: DirectSubtitleProgress) => void,
+): Promise<VideoSubtitleTrack[] | null> {
+  onProgress?.({ phase: "probing" });
+  const structure = await readFileStructure(file);
+  if (!structure) return null;
+  return publicSubtitleTracks(structure);
+}
+
+export async function extractMkvSubtitleSrt(
+  file: File,
+  trackIndex: number,
+  onProgress?: (progress: DirectSubtitleProgress) => void,
+): Promise<MkvSubtitleExtraction | null> {
+  onProgress?.({ phase: "probing" });
+  const structure = await readFileStructure(file);
+  if (!structure) return null;
+
+  const result = await safeDirect(() => (
+    extractFileSubtitle(file, structure, trackIndex, onProgress)
+  ));
+  if (!result || result.kind !== "srt") return result;
+  return {
+    kind: "srt",
+    text: result.text,
+    filename: `${file.name.replace(/\.[^.]+$/, "")}.srt`,
+  };
+}
+
+async function extractFileSubtitle(
+  file: File,
+  structure: MkvStructure,
+  trackIndex: number,
+  onProgress?: (progress: DirectSubtitleProgress) => void,
+): Promise<ReaderMkvSubtitleExtraction | null> {
+  let trackCache = extractionCache.get(file);
+  if (!trackCache) {
+    trackCache = new Map();
+    extractionCache.set(file, trackCache);
+  }
+
+  const cached = trackCache.get(trackIndex);
+  if (cached) return cached;
+
+  const promise = safeDirect(() => (
+    extractMkvSubtitleFromStructure(new BlobReader(file), structure, trackIndex, onProgress)
+  ));
+  trackCache.set(trackIndex, promise);
+  void promise.then(
+    (result) => {
+      if (!result || result.kind === "unsupported") trackCache.delete(trackIndex);
+    },
+    () => trackCache.delete(trackIndex),
+  );
+  return promise;
+}
+
+function readFileStructure(file: File): Promise<MkvStructure | null> {
+  const cached = structureCache.get(file);
+  if (cached) return cached;
+
+  const promise = safeDirect(() => readStructure(new BlobReader(file)));
+  structureCache.set(file, promise);
+  void promise.then(
+    (structure) => {
+      if (!structure) structureCache.delete(file);
+    },
+    () => structureCache.delete(file),
+  );
+  return promise;
+}
+
+export async function listMkvSubtitleTracksFromReader(
+  reader: RandomAccessReader,
+  onProgress?: (progress: DirectSubtitleProgress) => void,
+): Promise<VideoSubtitleTrack[] | null> {
+  const structure = await readStructure(reader, onProgress);
+  if (!structure) return null;
+  return publicSubtitleTracks(structure);
+}
+
+function publicSubtitleTracks(structure: MkvStructure): VideoSubtitleTrack[] {
+  return structure.tracks
+    .filter((track) => track.type === "subtitle")
+    .map(toPublicTrack);
+}
+
+export async function extractMkvSubtitleFromReader(
+  reader: RandomAccessReader,
+  trackIndex: number,
+  onProgress?: (progress: DirectSubtitleProgress) => void,
+): Promise<ReaderMkvSubtitleExtraction | null> {
+  const structure = await readStructure(reader, onProgress);
+  if (!structure) return null;
+  return extractMkvSubtitleFromStructure(reader, structure, trackIndex, onProgress);
+}
+
+async function extractMkvSubtitleFromStructure(
+  reader: RandomAccessReader,
+  structure: MkvStructure,
+  trackIndex: number,
+  onProgress?: (progress: DirectSubtitleProgress) => void,
+): Promise<ReaderMkvSubtitleExtraction | null> {
+  const track = structure.tracks.find(
+    (candidate) => candidate.type === "subtitle" && candidate.index === trackIndex,
+  );
+  if (!track) return null;
+  if (!track.textBased) return { kind: "image" };
+  if (!track.extractable) return { kind: "unsupported" };
+
+  const cues: Cue[] = [];
+  try {
+    await scanClusters(reader, structure, track, cues, onProgress);
+  } catch (error) {
+    if (error instanceof MkvUnsupportedError) return { kind: "unsupported" };
+    throw error;
+  }
+
+  return {
+    kind: "srt",
+    text: buildSrt(cues, structure.info),
+  };
+}
+
+async function safeDirect<T>(action: () => Promise<T | null>): Promise<T | null> {
+  try {
+    return await action();
+  } catch (error) {
+    if (import.meta.env.DEV) {
+      console.warn("[mkv-subtitles] Direct read failed; falling back to ffmpeg.wasm.", error);
+    }
+    return null;
+  }
+}
+
+function toPublicTrack(track: MkvTrack): VideoSubtitleTrack {
+  return {
+    index: track.index,
+    codec: track.codec,
+    language: track.language,
+    title: track.title,
+    textBased: track.textBased,
+    forced: track.forced,
+    default: track.default,
+  };
+}
+
+async function readStructure(
+  reader: RandomAccessReader,
+  onProgress?: (progress: DirectSubtitleProgress) => void,
+): Promise<MkvStructure | null> {
+  onProgress?.({ phase: "probing" });
+
+  let cursor = 0;
+  let segment: ElementHeader | null = null;
+  while (cursor < reader.size) {
+    const header = await readElementHeader(reader, cursor, reader.size);
+    if (header.id === ID.SEGMENT) {
+      segment = header;
+      break;
+    }
+    if (header.size === null) return null;
+    cursor = header.dataOffset + header.size;
+  }
+
+  if (!segment) return null;
+  const segmentDataStart = segment.dataOffset;
+  const segmentEnd = segment.size === null
+    ? reader.size
+    : Math.min(reader.size, segment.dataOffset + segment.size);
+  if (segmentEnd <= segmentDataStart) return null;
+
+  let info: MkvInfo = {
+    timestampScaleNs: DEFAULT_TIMESTAMP_SCALE_NS,
+    durationTicks: null,
+  };
+  let tracks: MkvTrack[] | null = null;
+  let firstClusterOffset: number | null = null;
+  const seekEntries = new Map<number, number>();
+
+  cursor = segmentDataStart;
+  while (cursor < segmentEnd) {
+    const header = await readElementHeader(reader, cursor, segmentEnd);
+    if (header.size === null) return null;
+    const dataEnd = header.dataOffset + header.size;
+
+    if (header.id === ID.INFO) {
+      info = await parseInfo(reader, header);
+    } else if (header.id === ID.TRACKS) {
+      tracks = await parseTracks(reader, header);
+    } else if (header.id === ID.SEEK_HEAD) {
+      await parseSeekHead(reader, header, seekEntries);
+    } else if (header.id === ID.CLUSTER && firstClusterOffset === null) {
+      firstClusterOffset = cursor;
+    }
+
+    if (tracks && firstClusterOffset !== null) break;
+
+    if (header.id === ID.CLUSTER && !tracks) {
+      const trackPosition = seekEntries.get(ID.TRACKS);
+      if (trackPosition !== undefined) {
+        const seekOffset = segmentDataStart + trackPosition;
+        const seekHeader = await readElementHeader(reader, seekOffset, segmentEnd);
+        if (seekHeader.id === ID.TRACKS) tracks = await parseTracks(reader, seekHeader);
+        if (tracks) break;
+      }
+    }
+
+    cursor = dataEnd;
+  }
+
+  if (!tracks) return null;
+
+  return {
+    segmentDataStart,
+    segmentEnd,
+    info,
+    tracks,
+    firstClusterOffset,
+  };
+}
+
+async function parseInfo(reader: RandomAccessReader, header: ElementHeader): Promise<MkvInfo> {
+  let timestampScaleNs = DEFAULT_TIMESTAMP_SCALE_NS;
+  let durationTicks: number | null = null;
+  let cursor = header.dataOffset;
+  const end = header.dataOffset + (header.size ?? 0);
+
+  while (cursor < end) {
+    const child = await readElementHeader(reader, cursor, end);
+    if (child.size === null) throw new MkvParseError("Info child has no size.");
+    const childEnd = child.dataOffset + child.size;
+    if (child.id === ID.TIMESTAMP_SCALE) {
+      const value = readUint(await readExact(reader, child.dataOffset, child.size));
+      if (value > 0) timestampScaleNs = value;
+    } else if (child.id === ID.DURATION) {
+      durationTicks = readFloat(await readExact(reader, child.dataOffset, child.size));
+    }
+    cursor = childEnd;
+  }
+
+  return { timestampScaleNs, durationTicks };
+}
+
+async function parseSeekHead(
+  reader: RandomAccessReader,
+  header: ElementHeader,
+  entries: Map<number, number>,
+): Promise<void> {
+  let cursor = header.dataOffset;
+  const end = header.dataOffset + (header.size ?? 0);
+
+  while (cursor < end) {
+    const child = await readElementHeader(reader, cursor, end);
+    if (child.size === null) return;
+    const childEnd = child.dataOffset + child.size;
+
+    if (child.id === ID.SEEK) {
+      let seekId: number | null = null;
+      let seekPosition: number | null = null;
+      let seekCursor = child.dataOffset;
+      while (seekCursor < childEnd) {
+        const sub = await readElementHeader(reader, seekCursor, childEnd);
+        if (sub.size === null) break;
+        if (sub.id === ID.SEEK_ID) {
+          seekId = readRawUint(await readExact(reader, sub.dataOffset, sub.size));
+        } else if (sub.id === ID.SEEK_POSITION) {
+          seekPosition = readUint(await readExact(reader, sub.dataOffset, sub.size));
+        }
+        seekCursor = sub.dataOffset + sub.size;
+      }
+      if (seekId !== null && seekPosition !== null) entries.set(seekId, seekPosition);
+    }
+
+    cursor = childEnd;
+  }
+}
+
+async function parseTracks(
+  reader: RandomAccessReader,
+  header: ElementHeader,
+): Promise<MkvTrack[]> {
+  const tracks: MkvTrack[] = [];
+  let streamIndex = 0;
+  let cursor = header.dataOffset;
+  const end = header.dataOffset + (header.size ?? 0);
+
+  while (cursor < end) {
+    const entry = await readElementHeader(reader, cursor, end);
+    if (entry.size === null) throw new MkvParseError("Track entry has no size.");
+    if (entry.id === ID.TRACK_ENTRY) {
+      const track = await parseTrackEntry(reader, entry);
+      if (track) {
+        tracks.push({ ...track, index: streamIndex });
+        streamIndex += 1;
+      }
+    }
+    cursor = entry.dataOffset + entry.size;
+  }
+
+  return tracks;
+}
+
+async function parseTrackEntry(
+  reader: RandomAccessReader,
+  entry: ElementHeader,
+): Promise<Omit<MkvTrack, "index"> | null> {
+  let trackNumber: number | null = null;
+  let trackType = 0;
+  let codecId: string | null = null;
+  let language = "eng";
+  let title: string | null = null;
+  let flagDefault = true;
+  let flagForced = false;
+  let defaultDurationNs: number | null = null;
+  let timecodeScaleFactor = 1;
+  let compression: FrameCompression = "none";
+
+  let cursor = entry.dataOffset;
+  const end = entry.dataOffset + (entry.size ?? 0);
+  while (cursor < end) {
+    const child = await readElementHeader(reader, cursor, end);
+    if (child.size === null) throw new MkvParseError("Track child has no size.");
+    const childEnd = child.dataOffset + child.size;
+
+    switch (child.id) {
+      case ID.TRACK_NUMBER:
+        trackNumber = readUint(await readExact(reader, child.dataOffset, child.size));
+        break;
+      case ID.TRACK_TYPE:
+        trackType = readUint(await readExact(reader, child.dataOffset, child.size));
+        break;
+      case ID.CODEC_ID:
+        codecId = decodeString(await readExact(reader, child.dataOffset, child.size));
+        break;
+      case ID.LANGUAGE:
+        language = decodeString(await readExact(reader, child.dataOffset, child.size));
+        break;
+      case ID.NAME:
+        title = decodeString(await readExact(reader, child.dataOffset, child.size)) || null;
+        break;
+      case ID.FLAG_DEFAULT:
+        flagDefault = readUint(await readExact(reader, child.dataOffset, child.size)) !== 0;
+        break;
+      case ID.FLAG_FORCED:
+        flagForced = readUint(await readExact(reader, child.dataOffset, child.size)) !== 0;
+        break;
+      case ID.DEFAULT_DURATION:
+        defaultDurationNs = readUint(await readExact(reader, child.dataOffset, child.size));
+        break;
+      case ID.TRACK_TIMECODE_SCALE:
+        timecodeScaleFactor = readFloat(await readExact(reader, child.dataOffset, child.size));
+        break;
+      case ID.CONTENT_ENCODINGS:
+        compression = await parseCompression(reader, child);
+        break;
+    }
+
+    cursor = childEnd;
+  }
+
+  if (trackNumber === null || codecId === null) return null;
+  if (!isStreamTrackType(trackType)) return null;
+
+  const type = trackTypeName(trackType);
+  if (!type) return null;
+  if (timecodeScaleFactor < 0.01) timecodeScaleFactor = 1;
+
+  return {
+    number: trackNumber,
+    type,
+    codecId,
+    codec: codecName(codecId),
+    language: normalizeLanguage(language),
+    title: title?.trim() || null,
+    default: flagDefault,
+    forced: flagForced,
+    textBased: isTextCodec(codecId),
+    extractable: DIRECT_CODECS.has(codecId),
+    compression,
+    defaultDurationMs: defaultDurationNs !== null ? defaultDurationNs / 1_000_000 : null,
+    timecodeScaleFactor,
+  };
+}
+
+async function parseCompression(
+  reader: RandomAccessReader,
+  header: ElementHeader,
+): Promise<FrameCompression> {
+  const encodings: ElementHeader[] = [];
+  let cursor = header.dataOffset;
+  const end = header.dataOffset + (header.size ?? 0);
+
+  while (cursor < end) {
+    const child = await readElementHeader(reader, cursor, end);
+    if (child.size === null) throw new MkvParseError("Content encoding has no size.");
+    if (child.id === ID.CONTENT_ENCODING) encodings.push(child);
+    cursor = child.dataOffset + child.size;
+  }
+
+  if (encodings.length === 0) return "none";
+  if (encodings.length > 1) return "unsupported";
+
+  const encoding = encodings[0]!;
+  let scope = 1;
+  let encodingType = 0;
+  let algorithm = 0;
+  let settings: Uint8Array | null = null;
+  let encrypted = false;
+
+  cursor = encoding.dataOffset;
+  const encodingEnd = encoding.dataOffset + (encoding.size ?? 0);
+  while (cursor < encodingEnd) {
+    const child = await readElementHeader(reader, cursor, encodingEnd);
+    if (child.size === null) throw new MkvParseError("Content encoding child has no size.");
+    const childEnd = child.dataOffset + child.size;
+
+    if (child.id === ID.CONTENT_ENCODING_SCOPE) {
+      scope = readUint(await readExact(reader, child.dataOffset, child.size));
+    } else if (child.id === ID.CONTENT_ENCODING_TYPE) {
+      encodingType = readUint(await readExact(reader, child.dataOffset, child.size));
+    } else if (child.id === ID.CONTENT_ENCRYPTION) {
+      encrypted = true;
+    } else if (child.id === ID.CONTENT_COMPRESSION) {
+      let compressionCursor = child.dataOffset;
+      while (compressionCursor < childEnd) {
+        const compression = await readElementHeader(reader, compressionCursor, childEnd);
+        if (compression.size === null) break;
+        if (compression.id === ID.CONTENT_COMP_ALGO) {
+          algorithm = readUint(await readExact(reader, compression.dataOffset, compression.size));
+        } else if (compression.id === ID.CONTENT_COMP_SETTINGS) {
+          settings = await readExact(reader, compression.dataOffset, compression.size);
+        }
+        compressionCursor = compression.dataOffset + compression.size;
+      }
+    }
+
+    cursor = childEnd;
+  }
+
+  if (encrypted || encodingType !== 0) return "unsupported";
+  if ((scope & 1) === 0) return "none";
+
+  // 0 = zlib, 3 = header stripping. Text subtitle frames do not need their
+  // codec-private header reconstructed, so header stripping is a no-op here.
+  if (algorithm === 3) return settings && settings.length > 0 ? "unsupported" : "headerstrip";
+  if (algorithm === 0) return "zlib";
+  return "unsupported";
+}
+
+async function scanClusters(
+  reader: RandomAccessReader,
+  structure: MkvStructure,
+  track: MkvTrack,
+  cues: Cue[],
+  onProgress?: (progress: DirectSubtitleProgress) => void,
+): Promise<void> {
+  let cursor = structure.firstClusterOffset;
+  if (cursor === null) return;
+
+  onProgress?.({ phase: "extracting", ratio: 0 });
+  let lastReportAt = 0;
+  const segmentSpan = Math.max(1, structure.segmentEnd - structure.segmentDataStart);
+
+  while (cursor < structure.segmentEnd) {
+    const header = await readElementHeader(reader, cursor, structure.segmentEnd);
+    if (header.size === null) throw new MkvUnsupportedError("Unknown-size top-level element.");
+    const elementEnd = header.dataOffset + header.size;
+
+    if (header.id === ID.CLUSTER) {
+      await scanCluster(
+        reader,
+        header.dataOffset,
+        elementEnd,
+        structure.info.timestampScaleNs,
+        track,
+        cues,
+      );
+    }
+
+    cursor = elementEnd;
+
+    if (header.id === ID.CLUSTER) {
+      const now = Date.now();
+      if (now - lastReportAt > 150 || cursor >= structure.segmentEnd) {
+        onProgress?.({
+          phase: "extracting",
+          ratio: Math.min(1, Math.max(0, (cursor - structure.segmentDataStart) / segmentSpan)),
+        });
+        lastReportAt = now;
+      }
+    }
+  }
+
+  onProgress?.({ phase: "extracting", ratio: 1 });
+}
+
+/**
+ * Walks one cluster by reading element headers only. Video and audio payloads
+ * are skipped with a seek; only the selected subtitle track's frames are read
+ * into memory. Reading the whole cluster would make this as slow as ffmpeg.
+ */
+async function scanCluster(
+  reader: RandomAccessReader,
+  dataStart: number,
+  clusterEnd: number,
+  timestampScaleNs: number,
+  track: MkvTrack,
+  cues: Cue[],
+): Promise<void> {
+  let clusterTimecode: number | null = null;
+  let cursor = dataStart;
+
+  while (cursor < clusterEnd) {
+    const child = await readElementHeader(reader, cursor, clusterEnd);
+    if (child.size === null) throw new MkvUnsupportedError("Unknown-size cluster child.");
+    const childEnd = child.dataOffset + child.size;
+    if (childEnd > clusterEnd) throw new MkvParseError("Cluster child extends past the cluster.");
+
+    if (child.id === ID.CLUSTER_TIMESTAMP) {
+      clusterTimecode = readUint(await readExact(reader, child.dataOffset, child.size));
+    } else if (child.id === ID.SIMPLE_BLOCK) {
+      if (clusterTimecode === null) throw new MkvParseError("Cluster block has no timestamp.");
+      const head = readBlockHead(child.dataPrefix, child.dataOffset, childEnd);
+      if (head.trackNumber === track.number) {
+        assertSubtitleBlockSize(child.dataOffset, childEnd);
+        const payloadStart = child.dataOffset + head.headerLength;
+        const payload = await readExact(reader, payloadStart, childEnd - payloadStart);
+        await appendSubtitleFrames(
+          cues,
+          track,
+          payload,
+          head.flags,
+          clusterTimecode,
+          head.blockTime,
+          timestampScaleNs,
+          null,
+        );
+      }
+    } else if (child.id === ID.BLOCK_GROUP) {
+      if (clusterTimecode === null) throw new MkvParseError("Cluster block has no timestamp.");
+      await scanBlockGroup(
+        reader,
+        child.dataOffset,
+        childEnd,
+        clusterTimecode,
+        timestampScaleNs,
+        track,
+        cues,
+      );
+    }
+
+    cursor = childEnd;
+  }
+}
+
+async function scanBlockGroup(
+  reader: RandomAccessReader,
+  dataStart: number,
+  end: number,
+  clusterTimecode: number,
+  timestampScaleNs: number,
+  track: MkvTrack,
+  cues: Cue[],
+): Promise<void> {
+  let cursor = dataStart;
+  let block: { head: BlockHead; payload: Uint8Array } | null = null;
+  let durationTicks: number | null = null;
+
+  while (cursor < end) {
+    const child = await readElementHeader(reader, cursor, end);
+    if (child.size === null) throw new MkvUnsupportedError("Unknown-size block-group child.");
+    const childEnd = child.dataOffset + child.size;
+    if (childEnd > end) throw new MkvParseError("Block group child extends past the group.");
+
+    if (child.id === ID.BLOCK) {
+      const head = readBlockHead(child.dataPrefix, child.dataOffset, childEnd);
+      if (head.trackNumber === track.number) {
+        assertSubtitleBlockSize(child.dataOffset, childEnd);
+        const payloadStart = child.dataOffset + head.headerLength;
+        block = {
+          head,
+          payload: await readExact(reader, payloadStart, childEnd - payloadStart),
+        };
+      }
+    } else if (child.id === ID.BLOCK_DURATION) {
+      durationTicks = readUint(await readExact(reader, child.dataOffset, child.size));
+    }
+
+    cursor = childEnd;
+  }
+
+  if (!block) return;
+
+  const durationMs = durationTicks !== null && durationTicks > 0
+    ? (durationTicks * timestampScaleNs * track.timecodeScaleFactor) / 1_000_000
+    : null;
+
+  await appendSubtitleFrames(
+    cues,
+    track,
+    block.payload,
+    block.head.flags,
+    clusterTimecode,
+    block.head.blockTime,
+    timestampScaleNs,
+    durationMs,
+  );
+}
+
+async function appendSubtitleFrames(
+  cues: Cue[],
+  track: MkvTrack,
+  payload: Uint8Array,
+  flags: number,
+  clusterTimecode: number,
+  blockTime: number,
+  timestampScaleNs: number,
+  durationMs: number | null,
+): Promise<void> {
+  const frames = splitBlockFrames(payload, flags);
+  const startMs = blockStartMs(clusterTimecode, blockTime, timestampScaleNs, track);
+  // ffmpeg falls back to SimpleBlock/TrackEntry DefaultDuration when a
+  // BlockGroup has no explicit BlockDuration.
+  const cueDurationMs = durationMs !== null && durationMs > 0
+    ? durationMs
+    : track.defaultDurationMs;
+  for (const frame of frames) {
+    const text = await decodeSubtitleFrame(track, frame);
+    if (text) cues.push({ startMs, durationMs: cueDurationMs, text });
+  }
+}
+
+function readBlockHead(
+  prefix: Uint8Array,
+  dataStart: number,
+  end: number,
+): BlockHead {
+  const length = Math.min(MAX_BLOCK_HEADER_BYTES, end - dataStart, prefix.length);
+  if (length < 4) throw new MkvParseError("Block header is truncated.");
+  return parseBlockHead(prefix, 0, length);
+}
+
+function assertSubtitleBlockSize(dataStart: number, end: number): void {
+  if (end - dataStart > MAX_SUBTITLE_BLOCK_BYTES) {
+    throw new MkvUnsupportedError("Subtitle block is too large.");
+  }
+}
+
+function parseBlockHead(bytes: Uint8Array, offset: number, end: number): BlockHead {
+  const trackLength = vintLength(bytes[offset] ?? 0);
+  if (trackLength < 1 || trackLength > 8 || offset + trackLength + 3 > end) {
+    throw new MkvParseError("Block header is truncated.");
+  }
+  return {
+    trackNumber: readVintValue(bytes, offset, trackLength),
+    blockTime: readInt16(bytes, offset + trackLength),
+    flags: bytes[offset + trackLength + 2] ?? 0,
+    headerLength: trackLength + 3,
+  };
+}
+
+function splitBlockFrames(payload: Uint8Array, flags: number): Uint8Array[] {
+  const lacing = (flags & 0x06) >> 1;
+  if (lacing === 0) return [payload];
+
+  let cursor = 0;
+  const countByte = payload[cursor];
+  if (countByte === undefined) throw new MkvParseError("Laced block is empty.");
+  cursor += 1;
+  const frameCount = countByte + 1;
+  const sizes: number[] = [];
+
+  if (lacing === 2) {
+    const frameSize = Math.floor((payload.length - cursor) / frameCount);
+    if (frameSize <= 0) throw new MkvParseError("Fixed lacing has no frame data.");
+    for (let index = 0; index < frameCount - 1; index += 1) sizes.push(frameSize);
+    sizes.push(payload.length - cursor - frameSize * (frameCount - 1));
+  } else if (lacing === 1) {
+    for (let index = 0; index < frameCount - 1; index += 1) {
+      let size = 0;
+      for (;;) {
+        const byte = payload[cursor];
+        if (byte === undefined) throw new MkvParseError("Xiph lacing is truncated.");
+        cursor += 1;
+        size += byte;
+        if (byte !== 255) break;
+      }
+      sizes.push(size);
+    }
+    const used = sizes.reduce((total, size) => total + size, 0);
+    sizes.push(payload.length - cursor - used);
+  } else if (lacing === 3) {
+    let previous = 0;
+    for (let index = 0; index < frameCount - 1; index += 1) {
+      const length = vintLength(payload[cursor] ?? 0);
+      if (length < 1 || cursor + length > payload.length) {
+        throw new MkvParseError("EBML lacing is truncated.");
+      }
+      const unsigned = readVintValue(payload, cursor, length);
+      // The first size is unsigned. Later sizes are signed differences from
+      // the previous frame, biased by half the VINT range.
+      const size = index === 0
+        ? unsigned
+        : previous + unsigned - (2 ** (7 * length - 1) - 1);
+      sizes.push(size);
+      previous = size;
+      cursor += length;
+    }
+    const used = sizes.reduce((total, size) => total + size, 0);
+    sizes.push(payload.length - cursor - used);
+  } else {
+    throw new MkvUnsupportedError("Unsupported block lacing.");
+  }
+
+  const frames: Uint8Array[] = [];
+  let offset = cursor;
+  for (const size of sizes) {
+    if (size < 0 || offset + size > payload.length) {
+      throw new MkvParseError("Laced block frame is out of bounds.");
+    }
+    frames.push(payload.subarray(offset, offset + size));
+    offset += size;
+  }
+  return frames;
+}
+
+async function decodeSubtitleFrame(track: MkvTrack, frame: Uint8Array): Promise<string | null> {
+  let bytes = frame;
+  if (track.compression === "zlib") {
+    bytes = await inflate(bytes);
+  } else if (track.compression === "unsupported") {
+    throw new MkvUnsupportedError("Unsupported subtitle compression.");
+  }
+
+  const raw = utf8Decoder.decode(bytes);
+  switch (track.codecId) {
+    case "S_TEXT/UTF8":
+    case "S_TEXT/ASCII":
+      return normalizeSrtText(raw);
+    case "S_TEXT/ASS":
+    case "S_TEXT/SSA":
+      return normalizeAssText(raw);
+    case "S_TEXT/WEBVTT":
+      return normalizeWebVttText(raw);
+    default:
+      throw new MkvUnsupportedError("Unsupported subtitle codec.");
+  }
+}
+
+async function inflate(bytes: Uint8Array): Promise<Uint8Array> {
+  if (typeof DecompressionStream === "undefined") {
+    throw new MkvUnsupportedError("This browser cannot decompress the subtitle track.");
+  }
+  const copied = new Uint8Array(bytes.byteLength);
+  copied.set(bytes);
+  const stream = new Blob([copied]).stream().pipeThrough(new DecompressionStream("deflate"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+function normalizeSrtText(raw: string): string {
+  return raw
+    .replace(/^\uFEFF/, "")
+    .replace(/\u0000/g, "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/\n{2,}/g, "\n")
+    .trim();
+}
+
+function normalizeAssText(raw: string): string {
+  const fields = raw.split(",");
+  const text = fields.length >= 9 ? fields.slice(8).join(",") : raw;
+  return text
+    .replace(/\{[^}]*\}/g, "")
+    .replace(/\\N/g, "\n")
+    .replace(/\\n/g, "\n")
+    .replace(/\\h/g, " ")
+    .replace(/\r\n?/g, "\n")
+    .replace(/\n{2,}/g, "\n")
+    .split("\n")
+    .map((line) => line.trim())
+    .join("\n")
+    .trim();
+}
+
+function normalizeWebVttText(raw: string): string {
+  const text = raw
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .filter((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return false;
+      if (/^WEBVTT\b/i.test(trimmed)) return false;
+      if (/^\d+$/.test(trimmed)) return false;
+      if (/\d{2}:\d{2}:\d{2}[.,]\d{3}\s*-->/.test(trimmed)) return false;
+      return true;
+    })
+    .join("\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(amp|lt|gt|quot|apos|nbsp|#39);/g, (_match, entity: string) => {
+      switch (entity) {
+        case "amp": return "&";
+        case "lt": return "<";
+        case "gt": return ">";
+        case "quot": return "\"";
+        case "apos": return "'";
+        case "nbsp": return " ";
+        case "#39": return "'";
+        default: return `&${entity};`;
+      }
+    });
+
+  return normalizeSrtText(text);
+}
+
+function buildSrt(cues: Cue[], info: MkvInfo): string {
+  const sorted = [...cues].sort((left, right) => left.startMs - right.startMs);
+  const durationMs = info.durationTicks !== null && info.durationTicks > 0
+    ? (info.durationTicks * info.timestampScaleNs) / 1_000_000
+    : null;
+
+  const lines: string[] = [];
+  let cueNumber = 1;
+
+  for (let index = 0; index < sorted.length; index += 1) {
+    const cue = sorted[index]!;
+    let endMs = cue.durationMs !== null && cue.durationMs > 0
+      ? cue.startMs + cue.durationMs
+      : 0;
+
+    if (endMs <= cue.startMs) {
+      const next = sorted[index + 1];
+      endMs = next && next.startMs > cue.startMs ? next.startMs : cue.startMs + 3_000;
+    }
+
+    if (durationMs !== null && durationMs > cue.startMs) {
+      endMs = Math.min(endMs, durationMs);
+    }
+    if (endMs <= cue.startMs) endMs = cue.startMs + 1_000;
+
+    lines.push(
+      String(cueNumber),
+      `${formatSrtTimestamp(cue.startMs)} --> ${formatSrtTimestamp(endMs)}`,
+      cue.text,
+      "",
+    );
+    cueNumber += 1;
+  }
+
+  return lines.join("\n");
+}
+
+function formatSrtTimestamp(milliseconds: number): string {
+  const total = Math.max(0, Math.round(milliseconds));
+  const hours = Math.floor(total / 3_600_000);
+  const minutes = Math.floor((total % 3_600_000) / 60_000);
+  const seconds = Math.floor((total % 60_000) / 1_000);
+  const millis = total % 1_000;
+  return `${pad(hours, 2)}:${pad(minutes, 2)}:${pad(seconds, 2)},${pad(millis, 3)}`;
+}
+
+function pad(value: number, length: number): string {
+  return String(value).padStart(length, "0");
+}
+
+function blockStartMs(
+  clusterTimecode: number,
+  blockTime: number,
+  timestampScaleNs: number,
+  track: MkvTrack,
+): number {
+  const ticks = clusterTimecode + blockTime;
+  const milliseconds = (ticks * timestampScaleNs * track.timecodeScaleFactor) / 1_000_000;
+  return Math.max(0, Math.round(milliseconds));
+}
+
+function isStreamTrackType(trackType: number): boolean {
+  return trackType === TRACK_TYPE_VIDEO
+    || trackType === TRACK_TYPE_AUDIO
+    || trackType === TRACK_TYPE_SUBTITLE
+    || trackType === TRACK_TYPE_METADATA;
+}
+
+function trackTypeName(trackType: number): MkvTrack["type"] | null {
+  switch (trackType) {
+    case TRACK_TYPE_VIDEO: return "video";
+    case TRACK_TYPE_AUDIO: return "audio";
+    case TRACK_TYPE_SUBTITLE: return "subtitle";
+    case TRACK_TYPE_METADATA: return "metadata";
+    default: return null;
+  }
+}
+
+function codecName(codecId: string): string {
+  const direct = DIRECT_CODECS.get(codecId);
+  if (direct) return direct;
+  if (codecId.startsWith("S_TEXT/")) return codecId.slice("S_TEXT/".length).toLowerCase();
+
+  switch (codecId) {
+    case "S_HDMV/PGS": return "hdmv_pgs_subtitle";
+    case "S_VOBSUB": return "dvd_subtitle";
+    case "S_DVBSUB": return "dvb_subtitle";
+    case "S_HDMV/TEXTST": return "hdmv_text_subtitle";
+    case "S_KATE": return "kate";
+    default: return "unknown";
+  }
+}
+
+function isTextCodec(codecId: string): boolean {
+  return codecId.startsWith("S_TEXT/")
+    || codecId === "S_HDMV/TEXTST"
+    || codecId === "S_KATE";
+}
+
+function normalizeLanguage(language: string): string | null {
+  const value = language.trim();
+  if (!value || value.toLowerCase() === "und") return null;
+  return value;
+}
+
+async function readElementHeader(
+  reader: RandomAccessReader,
+  offset: number,
+  limit: number,
+): Promise<ElementHeader> {
+  // Read enough for the largest header plus a block header. That lets cluster
+  // scanning inspect a block's track number without a second disk read for
+  // every video and audio frame.
+  const available = Math.min(12 + MAX_BLOCK_HEADER_BYTES, limit - offset);
+  if (available <= 0) throw new MkvParseError("Unexpected end of the file.");
+  const bytes = await readExact(reader, offset, available);
+  const header = parseHeader(bytes, 0, bytes.length);
+  const dataOffset = offset + header.headerSize;
+  if (header.size !== null && dataOffset + header.size > limit) {
+    throw new MkvParseError("Element extends past its parent.");
+  }
+  const prefixLength = Math.min(
+    MAX_BLOCK_HEADER_BYTES,
+    bytes.length - header.headerSize,
+    header.size ?? MAX_BLOCK_HEADER_BYTES,
+  );
+  return {
+    ...header,
+    dataOffset,
+    dataPrefix: bytes.subarray(header.headerSize, header.headerSize + prefixLength),
+  };
+}
+
+function parseHeader(bytes: Uint8Array, offset: number, limit: number): HeaderFields {
+  const idLength = vintLength(bytes[offset] ?? 0);
+  if (idLength < 1 || idLength > 4) throw new MkvParseError("Invalid EBML element id.");
+  if (offset + idLength + 1 > limit) throw new MkvParseError("EBML element id is truncated.");
+
+  const sizeLength = vintLength(bytes[offset + idLength] ?? 0);
+  if (sizeLength < 1 || sizeLength > 8) throw new MkvParseError("Invalid EBML element size.");
+  if (offset + idLength + sizeLength > limit) throw new MkvParseError("EBML element size is truncated.");
+
+  const sizeOffset = offset + idLength;
+  return {
+    id: readRawUint(bytes.subarray(offset, offset + idLength)),
+    size: isUnknownSize(bytes, sizeOffset, sizeLength)
+      ? null
+      : readVintValue(bytes, sizeOffset, sizeLength),
+    headerSize: idLength + sizeLength,
+  };
+}
+
+async function readExact(
+  reader: RandomAccessReader,
+  offset: number,
+  length: number,
+): Promise<Uint8Array> {
+  const bytes = await reader.read(offset, length);
+  if (bytes.byteLength !== length) throw new MkvParseError("Unexpected end of the file.");
+  return bytes;
+}
+
+function vintLength(firstByte: number): number {
+  if (firstByte === 0) return 0;
+  let length = 1;
+  let mask = 0x80;
+  while ((firstByte & mask) === 0) {
+    length += 1;
+    mask >>= 1;
+  }
+  return length <= 8 ? length : 0;
+}
+
+function isUnknownSize(bytes: Uint8Array, offset: number, length: number): boolean {
+  const firstValueMask = 0xFF >> length;
+  if (((bytes[offset] ?? 0) & firstValueMask) !== firstValueMask) return false;
+  for (let index = 1; index < length; index += 1) {
+    if (bytes[offset + index] !== 0xFF) return false;
+  }
+  return true;
+}
+
+function readVintValue(bytes: Uint8Array, offset: number, length: number): number {
+  const firstValueMask = 0xFF >> length;
+  let value = (bytes[offset] ?? 0) & firstValueMask;
+  for (let index = 1; index < length; index += 1) {
+    value = value * 256 + (bytes[offset + index] ?? 0);
+  }
+  return value;
+}
+
+function readRawUint(bytes: Uint8Array): number {
+  let value = 0;
+  for (const byte of bytes) value = value * 256 + byte;
+  return value;
+}
+
+function readUint(bytes: Uint8Array): number {
+  return readRawUint(bytes);
+}
+
+function readInt16(bytes: Uint8Array, offset: number): number {
+  const value = ((bytes[offset] ?? 0) << 8) | (bytes[offset + 1] ?? 0);
+  return value >= 0x8000 ? value - 0x10000 : value;
+}
+
+function readFloat(bytes: Uint8Array): number {
+  if (bytes.byteLength === 4) {
+    return new DataView(bytes.buffer, bytes.byteOffset, 4).getFloat32(0, false);
+  }
+  if (bytes.byteLength === 8) {
+    return new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0, false);
+  }
+  throw new MkvParseError("Unsupported float size.");
+}
+
+function decodeString(bytes: Uint8Array): string {
+  return utf8Decoder.decode(bytes).replace(/\u0000+$/g, "").trim();
+}

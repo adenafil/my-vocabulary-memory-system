@@ -141,6 +141,9 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
       : ""}`
     : null;
   const subtitleBusy = tracksStatus === "loading" || embeddedStatus === "reading";
+  const subtitleEngineDownloading = tracksProgress?.phase === "downloading"
+    || embeddedProgress?.phase === "downloading";
+  const matroskaFilm = film !== null && isMatroskaFile(film);
   const chosenSubtitle: PreparedSubtitle | null = subtitleMode === "embedded"
     ? embeddedSubtitle
     : srtFile && srtSummary
@@ -755,10 +758,17 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
           </fieldset>
 
           {subtitleMode === "embedded" && <>
-            <div className="rounded-xl border-2 border-ink/20 bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
-              <DownloadSimple weight="bold" className="mr-1 inline" />
-              The embedded-subtitle engine downloads about 31 MB once. Reading a full track on the phone can take a minute or more. External SRT skips the download and the wait.
-            </div>
+            {matroskaFilm && !subtitleEngineDownloading
+              ? <div className="rounded-xl border-2 border-ink/20 bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+                <DownloadSimple weight="bold" className="mr-1 inline" />
+                Text subtitles inside this MKV or WebM are read directly from this phone. Video and audio are skipped, so it usually takes seconds. An external SRT skips even that.
+              </div>
+              : <div className="rounded-xl border-2 border-ink/20 bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+                <DownloadSimple weight="bold" className="mr-1 inline" />
+                {subtitleEngineDownloading
+                  ? "The subtitle engine is downloading about 31 MB once. Your browser caches it for later imports."
+                  : "The embedded-subtitle engine downloads about 31 MB once. External SRT skips the download and the wait."}
+              </div>}
 
             {tracksStatus === "idle" && <Button type="button" variant="secondary" onClick={() => void readEmbeddedTracks()} disabled={!film || filmStatus !== "ready"}>
               <DownloadSimple weight="bold" /> Read embedded tracks
@@ -999,7 +1009,9 @@ function EngineProgress({ progress, label }: {
   const [startedAt] = useState(() => Date.now());
   const elapsedMs = useElapsedMs(startedAt);
   const percent = enginePercent(progress);
-  const remainingMs = progress?.phase === "extracting" && percent !== null && percent > 0 && percent < 100
+  // At 1-2% the linear estimate is wildly inflated by the initial startup
+  // cost. Wait for a meaningful amount of work before showing a countdown.
+  const remainingMs = progress?.phase === "extracting" && percent !== null && percent >= 10 && percent < 100
     ? Math.max(0, Math.round((elapsedMs * (100 - percent)) / percent))
     : null;
 
@@ -1032,6 +1044,10 @@ function useElapsedMs(startedAt: number): number {
   return Math.max(0, now - startedAt);
 }
 
+function isMatroskaFile(file: File): boolean {
+  return /\.(mkv|webm|mka)$/i.test(file.name);
+}
+
 function enginePercent(progress: SubtitleEngineProgress | null): number | null {
   if (progress?.phase === "downloading" && progress.totalBytes) {
     return Math.min(100, Math.round((progress.loadedBytes / progress.totalBytes) * 100));
@@ -1052,7 +1068,7 @@ function engineProgressDetail(progress: SubtitleEngineProgress): string {
     case "probing":
       return "Inspecting the film for subtitle tracks…";
     case "extracting":
-      return "Reading the whole track on this phone. A full film can take a minute or more.";
+      return "Reading subtitle cues from the film on this phone.";
   }
 }
 

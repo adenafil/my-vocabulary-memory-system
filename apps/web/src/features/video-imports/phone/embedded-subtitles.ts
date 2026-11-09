@@ -1,6 +1,7 @@
 import { FFmpeg, FFFSType } from "@ffmpeg/ffmpeg";
 import classWorkerURL from "@ffmpeg/ffmpeg/worker?worker&url";
 import type { VideoSubtitleTrack } from "@/types/api";
+import { extractMkvSubtitleSrt, listMkvSubtitleTracks } from "./mkv-subtitles";
 import { summarizeSrt } from "./srt-summary";
 
 /**
@@ -23,6 +24,8 @@ const TEXT_SUBTITLE_CODECS = new Set([
   "mov_text",
   "webvtt",
   "text",
+  "hdmv_text_subtitle",
+  "kate",
 ]);
 
 export type SubtitleEngineProgress =
@@ -54,6 +57,11 @@ export async function listEmbeddedTracks(
   file: File,
   onProgress?: (progress: SubtitleEngineProgress) => void,
 ): Promise<VideoSubtitleTrack[]> {
+  // Matroska/WebM can be read directly: the track table is small and the
+  // subtitle frames can be picked out without demuxing video or audio.
+  const direct = await listMkvSubtitleTracks(file, onProgress);
+  if (direct !== null) return direct;
+
   return withMountedFile(file, onProgress, async (ffmpeg, inputPath) => {
     onProgress?.({ phase: "probing" });
     const probePath = `${OUTPUT_DIR}/probe-${crypto.randomUUID()}.json`;
@@ -112,6 +120,23 @@ export async function extractEmbeddedSrt(
   trackIndex: number,
   onProgress?: (progress: SubtitleEngineProgress) => void,
 ): Promise<{ text: string; filename: string }> {
+  const direct = await extractMkvSubtitleSrt(file, trackIndex, onProgress);
+  if (direct?.kind === "image") {
+    throw new EmbeddedSubtitleError(
+      "SUBTITLE_NOT_TEXT",
+      "This subtitle track is image-based (for example PGS or VobSub). Choose an external SRT instead.",
+    );
+  }
+  if (direct?.kind === "srt") {
+    if (summarizeSrt(direct.text).cueCount === 0) {
+      throw new EmbeddedSubtitleError(
+        "SUBTITLE_EMPTY",
+        "This subtitle track did not produce any usable cues. Choose another track or an external SRT.",
+      );
+    }
+    return { text: direct.text, filename: direct.filename };
+  }
+
   return withMountedFile(file, onProgress, async (ffmpeg, inputPath) => {
     const outputPath = `${OUTPUT_DIR}/track-${trackIndex}-${crypto.randomUUID()}.srt`;
     onProgress?.({ phase: "extracting", ratio: null });

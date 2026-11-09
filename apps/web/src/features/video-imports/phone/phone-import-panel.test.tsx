@@ -192,6 +192,8 @@ describe("phone import panel", () => {
 
     expect(screen.getByText("Stays on this device")).toBeInTheDocument();
     expect(screen.getByText("1280 × 720")).toBeInTheDocument();
+    expect(screen.getByText(/read directly from this phone/i)).toBeInTheDocument();
+    expect(screen.queryByText(/31 MB once/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: /SRT file/i }));
     await user.upload(screen.getByLabelText("SRT file"), new File([srt], "film.srt", { type: "application/x-subrip" }));
@@ -244,7 +246,7 @@ describe("phone import panel", () => {
     await user.click(screen.getByRole("button", { name: /read embedded tracks/i }));
 
     expect(await screen.findByText(/reading the selected subtitle track/i)).toBeInTheDocument();
-    expect(screen.getByText(/a full film can take a minute or more/i)).toBeInTheDocument();
+    expect(screen.getByText(/reading subtitle cues from the film/i)).toBeInTheDocument();
     expect(await screen.findByRole("progressbar", { name: /subtitle reading progress/i }))
       .toHaveAttribute("aria-valuenow", "50");
     expect(screen.getByRole("button", { name: /reading subtitles/i })).toBeDisabled();

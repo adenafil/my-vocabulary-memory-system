@@ -486,13 +486,16 @@ Captures as a server-side import.
    seeks through it once to confirm that this phone's browser can decode it.
    Files above 1920 × 1080 are refused; use the Termux client for those.
 3. Choose the subtitle source:
-   - **Embedded track** reads the text subtitle already inside the MKV or MP4.
-     The first run downloads a pinned ffmpeg.wasm engine of about 31 MB; the
-     browser caches it. English or the default full track is preferred, and
-     forced or image-based tracks are called out.
+   - **Embedded track** reads the text subtitle already inside the film. For
+     MKV and WebM, the browser walks the Matroska container directly and skips
+     the video and audio payloads, so a full track usually takes seconds. MP4,
+     MOV, unusual codecs, and unsupported compression fall back to a pinned
+     ffmpeg.wasm engine of about 31 MB; the browser caches it after the first
+     download. English or the default full track is preferred, and forced or
+     image-based tracks are called out.
    - **SRT file** uploads an external SubRip file (up to 10 MB) and skips the
-     engine download. Use this for hardsubbed films, PGS/VobSub tracks, or a
-     better subtitle.
+     embedded reader or engine entirely. Use this for hardsubbed films,
+     PGS/VobSub tracks, or a better subtitle.
 4. Optionally choose a Session, edit the source title, shift the sync offset,
    or mark the film as already hardsubbed. Then choose **Start import**.
 
@@ -913,7 +916,10 @@ origin, including multipart uploads and `Set-Cookie` responses. `API_ORIGIN`
 remains server-side and is not included in the browser bundle.
 
 The phone importer's embedded-subtitle engine is not part of the Pages bundle.
-On the API host, install the pinned core with:
+MKV and WebM text tracks are read directly in the browser, so they never need
+the engine; it is the fallback for MP4, unusual codecs, and subtitle frames with
+an unsupported compression or encryption. On the API host, install the pinned
+core with:
 
 ```sh
 sudo deploy/scripts/install-ffmpeg-core.sh
