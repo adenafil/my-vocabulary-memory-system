@@ -24,6 +24,8 @@ import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
 import { OcrCropDialog, type OcrApplyMode, type OcrDialogMode } from "@/features/captures/ocr-crop-dialog";
 import { downloadImageFile, fetchCaptureImageFile, fileShareSupport, shareImageFile } from "@/features/captures/share-image";
 import { shareTextContent } from "@/features/captures/share-text";
+import { captureSourceText } from "@/features/captures/vocabulary-focus";
+import { VocabularyFocusDialog } from "@/features/captures/vocabulary-focus-dialog";
 import { resolveYouTubeMoment } from "@/features/captures/youtube-moment";
 import { SessionCombobox } from "@/features/sessions/session-combobox";
 import { EncounterList } from "@/features/terms/encounter-list";
@@ -69,6 +71,8 @@ export function CapturePage() {
   useEffect(() => { setDetailsOpen(false); }, [captureId]);
   const [activeFrameId, setActiveFrameId] = useState<string | null>(null);
   useEffect(() => { setActiveFrameId(null); }, [captureId]);
+  const [vocabFocusOpen, setVocabFocusOpen] = useState(false);
+  useEffect(() => { setVocabFocusOpen(false); }, [captureId]);
   const [viewerOpen, setViewerOpen] = useState(false);
   const viewerTrigger = useRef<HTMLElement | null>(null);
   const detailsTrigger = useRef<HTMLButtonElement | null>(null);
@@ -421,16 +425,18 @@ export function CapturePage() {
     queryClient.removeQueries({ queryKey: ["capture", deletedId] });
   }, [deleteNavigation, form, navigate, queryClient]);
   const sessionMutation = useMutation({ mutationFn: (captureSessionId: string | null) => setCaptureSession([captureId], captureSessionId, captureSessionId ? "adopt_destination" : "preserve_current"), onSuccess: async () => { const wasInbox = capture?.status === "inbox"; await Promise.all([queryClient.invalidateQueries({ queryKey: ["capture", captureId] }), queryClient.invalidateQueries({ queryKey: ["captures"] }), queryClient.invalidateQueries({ queryKey: ["capture-counts"] }), queryClient.invalidateQueries({ queryKey: ["sessions"] })]); toast.success(wasInbox ? "Session membership updated. Moved to in progress." : "Session membership updated."); } });
-  const copyAiPrompt = async () => {
-    if (!capture) return;
+  const copyAiPrompt = async (vocabularyItems: string[] = []) => {
+    if (!capture) return false;
     try {
-      await copyTextToClipboard(buildAiAnalysisPrompt(capture));
+      await copyTextToClipboard(buildAiAnalysisPrompt(capture, { vocabularyItems }));
       setPromptCopied(true);
       toast.success(capture.kind === "text" ? "Analysis prompt copied. Paste it in your AI chat." : capture.kind === "moment" ? "Analysis prompt copied. The saved subtitle and timestamp are included." : "Analysis prompt copied. Attach the screenshot in your AI chat.", { id: CAPTURE_COPY_TOAST_ID });
       if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
       copyTimer.current = window.setTimeout(() => setPromptCopied(false), 2000);
+      return true;
     } catch {
       toast.error("Could not copy the prompt.", { id: CAPTURE_COPY_TOAST_ID });
+      return false;
     }
   };
   const openSubtitleExtraction = () => {
@@ -600,7 +606,7 @@ export function CapturePage() {
       onPrevious={() => go(-1)}
       onNext={() => go(1)}
       onFrameChange={(index) => setActiveFrameId(frames[index]?.id ?? null)}
-      onCopyPrompt={() => void copyAiPrompt()}
+      onCopyPrompt={() => setVocabFocusOpen(true)}
       onOpenOcr={openOcrPrompt}
       onShareImage={() => void shareImage()}
       onShareText={() => void shareText()}
@@ -671,6 +677,14 @@ export function CapturePage() {
         onCopyPrompt={copyOcrPrompt}
       />
     )}
+    <VocabularyFocusDialog
+      key={capture.id}
+      open={vocabFocusOpen}
+      onOpenChange={setVocabFocusOpen}
+      sourceText={captureSourceText(capture)}
+      onCopy={items => copyAiPrompt(items)}
+      onSkip={() => copyAiPrompt()}
+    />
     <CaptureDetailsSheet
       capture={capture}
       form={form}

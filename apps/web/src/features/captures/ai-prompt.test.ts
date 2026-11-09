@@ -237,6 +237,30 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).not.toContain("OCR");
     expect(prompt).not.toContain("Transcribe");
   });
+
+  test("restricts section 2 to the vocabulary items the user picked", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture(), { vocabularyItems: ["set aside", "loaf of bread"] });
+    expect(prompt).toContain("Only break down these items selected by the user for section 2:");
+    expect(prompt).toContain("     - set aside");
+    expect(prompt).toContain("     - loaf of bread");
+    expect(prompt).toContain("Do not add other words, phrases, phrasal verbs, idioms, or");
+    expect(prompt).toContain("still analyze it and say that it is not in the source");
+    expect(prompt).not.toContain("Break down important words, phrases, phrasal verbs, idioms, and");
+  });
+
+  test("keeps the AI's own vocabulary picks when no items are selected", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture(), { vocabularyItems: [] });
+    expect(prompt).toContain("Break down important words, phrases, phrasal verbs, idioms, and");
+    expect(prompt).not.toContain("Only break down these items selected");
+  });
+
+  test("trims duplicate and blank vocabulary picks before adding them to the prompt", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture(), { vocabularyItems: ["  set aside  ", "SET ASIDE", "", "keep up"] });
+    expect(prompt).toContain("     - set aside");
+    expect(prompt).toContain("     - keep up");
+    expect(prompt.match(/     - set aside/g)).toHaveLength(1);
+    expect(prompt).not.toContain("     - SET ASIDE");
+  });
 });
 
 describe("copyTextToClipboard", () => {

@@ -499,6 +499,10 @@ describe("capture page session navigation", () => {
     const copyButton = await screen.findByRole("button", { name: /^copy ai prompt$/i });
     await user.click(copyButton);
 
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Choose words for section 2")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: /^copy prompt$/i }));
+
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const copied = writeText.mock.calls[0]?.[0] as string;
     expect(copied).toContain("Explain the result in Indonesian");
@@ -513,6 +517,57 @@ describe("capture page session navigation", () => {
     await waitFor(() => {
       expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Analysis prompt copied. Attach the screenshot in your AI chat.", { id: "capture-copy" });
     });
+  });
+
+  test("copies an AI prompt limited to the words chosen for section 2", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: {
+        ...inbox2,
+        contextText: "Towel and robe upstairs. Go.",
+      },
+    } as never);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(navigator.clipboard, "writeText").mockImplementation(writeText);
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: /^copy ai prompt$/i }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Add towel" }));
+    await user.type(within(dialog).getByLabelText("Words or phrases"), "set aside{Enter}");
+    await user.click(within(dialog).getByRole("button", { name: /^copy prompt \(2\)$/i }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const copied = writeText.mock.calls[0]?.[0] as string;
+    expect(copied).toContain("Only break down these items selected by the user for section 2:");
+    expect(copied).toContain("     - towel");
+    expect(copied).toContain("     - set aside");
+    expect(copied).not.toContain("Break down important words, phrases, phrasal verbs, idioms, and");
+  });
+
+  test("copies the default prompt when the user skips the section 2 picker", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: {
+        ...inbox2,
+        contextText: "Towel and robe upstairs. Go.",
+      },
+    } as never);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(navigator.clipboard, "writeText").mockImplementation(writeText);
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: /^copy ai prompt$/i }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Add towel" }));
+    await user.click(within(dialog).getByRole("button", { name: /skip/i }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const copied = writeText.mock.calls[0]?.[0] as string;
+    expect(copied).toContain("Break down important words, phrases, phrasal verbs, idioms, and");
+    expect(copied).not.toContain("Only break down these items selected by the user");
   });
 
   async function copyOcrPromptFromDialog(user: ReturnType<typeof userEvent.setup>) {

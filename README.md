@@ -248,9 +248,12 @@ runs inside an API request.
 Image captures also offer **Copy AI prompt + OCR**, which puts the same editable
 extraction into the copied AI prompt and
 fills or appends it to Context and saves it there; the screenshot is optional
-in that flow. The regular **Copy AI prompt** action and the **Share text**
-action on text captures use the same four-section, Markdown-formatted prompt,
-so screenshots, OCR text, and saved passages produce comparable notes. Section 2
+in that flow. The regular **Copy AI prompt** action first opens a small picker:
+choose suggested words from the saved source or type phrases for section 2, and
+the prompt is limited to that list; skip the picker to let the AI choose. The
+**Share text** action on text captures uses the same four-section,
+Markdown-formatted prompt without the picker, so screenshots, OCR text, and
+saved passages produce comparable notes. Section 2
 cites the dictionary and sense for each item, adds a short Indonesian
 `Padanan`, and includes at most two usage examples with their source (three only
 when candidate senses need one example each). The prompt also wraps the answer
