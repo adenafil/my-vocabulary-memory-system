@@ -67,6 +67,11 @@ through a Pages Function proxy.
   and edit the extracted text, then place it in Context or include it in a
   copied AI prompt. It never runs during upload and never applies a reading
   without confirmation.
+- The image **Copy AI prompt** picker can copy either a screenshot-reading
+  prompt or a text-only prompt built from saved Context text (falling back to
+  the stored OCR suggestion when Context is empty). The text-only variant never
+  asks the AI to look at an image, and the picker skips section 2 vocabulary
+  selection when the user lets the AI choose.
 - A separate background backfill may read the display image of image captures
   whose Context is empty and fill it only when the reading is trustworthy:
   English, mean confidence at least 60, no weak words, 1–4 lines, at most 300

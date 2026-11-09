@@ -72,9 +72,10 @@ describe("buildAiAnalysisPrompt", () => {
 
   test("embeds extracted OCR text and asks for the three archive sections", () => {
     const prompt = buildAiAnalysisPrompt(makeCapture({ contextText: "Towel and robe upstairs. Go." }), { ocrText: "  Isn't that swell?  " });
-    expect(prompt).toContain("screenshot itself is optional");
+    expect(prompt).toContain("No screenshot is attached; work from the extracted");
     expect(prompt).toContain("Extracted subtitle text (OCR):\nIsn't that swell?");
     expect(prompt).toContain("Treat the extracted text as the primary transcription");
+    expect(prompt).not.toContain("If a screenshot");
     expect(prompt).toContain("Towel and robe upstairs. Go.");
     expect(prompt).toContain("Return only the following four sections");
     expect(prompt).toContain("1. Terjemahan Bahasa Indonesia");
@@ -84,6 +85,48 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).not.toContain("Transcribe the exact visible English text first");
     expect(prompt).not.toContain("Explain the sentence structure");
     expect(prompt).not.toContain("tone, intention, and pragmatics");
+  });
+
+  test("copies a screenshot prompt that assumes the image is attached by default", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture({ contextText: "Towel and robe upstairs. Go." }));
+    expect(prompt).toContain("Analyze the English dialogue or text in the attached screenshot.");
+    expect(prompt).toContain("Read the visible English text in the screenshot carefully first");
+    expect(prompt).toContain("Towel and robe upstairs. Go.");
+    expect(prompt).not.toContain("No screenshot is attached");
+  });
+
+  test("copies a text-only image prompt that never mentions a screenshot", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture({ contextText: "Towel and robe upstairs. Go." }), { imageContext: "none", vocabularyItems: ["set aside"] });
+    expect(prompt).toContain("No screenshot is attached;");
+    expect(prompt).toContain("work only from the text saved with this capture.");
+    expect(prompt).toContain("Saved text:\nTowel and robe upstairs. Go.");
+    expect(prompt).toContain("Only break down these items selected by the user for section 2:");
+    expect(prompt).toContain("     - set aside");
+    expect(prompt).not.toContain("attached screenshot");
+    expect(prompt).not.toContain("Read the visible English text in the screenshot");
+    expect(prompt).not.toContain("cannot be established from the screenshot");
+    expect(prompt).not.toContain("If a screenshot");
+    expect(prompt).toContain("Return only the following four sections");
+  });
+
+  test("falls back to the OCR suggestion in the text-only image prompt", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture({ contextText: null, ocrText: "  Isn't that swell?  " }), { imageContext: "none" });
+    expect(prompt).toContain("OCR suggestion (unverified; treat it as a tentative transcription):");
+    expect(prompt).toContain("Isn't that swell?");
+    expect(prompt).not.toContain("Context:\nIsn't that swell?");
+    expect(prompt).not.toContain("attached screenshot");
+    expect(prompt).not.toContain("Read the visible English text in the screenshot");
+  });
+
+  test("keeps translation and notes in the text-only image prompt without repeating the source", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture({
+      contextText: "Towel and robe upstairs. Go.",
+      translation: "Handuk dan jubah di lantai atas. Ayo.",
+      personalNote: "Heard while watching with mom.",
+    }), { imageContext: "none" });
+    expect(prompt.match(/Towel and robe upstairs\. Go\./g)).toHaveLength(1);
+    expect(prompt).toContain("My translation draft:\nHanduk dan jubah di lantai atas. Ayo.");
+    expect(prompt).toContain("My personal note:\nHeard while watching with mom.");
   });
 
   test("asks for per-word glosses in the translation and vocabulary breakdown", () => {

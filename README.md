@@ -247,13 +247,17 @@ filling of empty Context is a separate scheduled batch described below; it never
 runs inside an API request.
 Image captures also offer **Copy AI prompt + OCR**, which puts the same editable
 extraction into the copied AI prompt and
-fills or appends it to Context and saves it there; the screenshot is optional
-in that flow. The regular **Copy AI prompt** action first opens a small picker:
+fills or appends it to Context and saves it there; that prompt is explicitly
+text-only and never asks for the screenshot. The regular **Copy AI prompt**
+action first opens a small picker:
 choose suggested words from the saved source or type phrases for section 2, and
-the prompt is limited to that list; skip the picker to let the AI choose. The
-**Share text** action on text captures uses the same four-section,
-Markdown-formatted prompt without the picker, so screenshots, OCR text, and
-saved passages produce comparable notes. Section 2
+the prompt is limited to that list; skip the picker to let the AI choose. For
+image captures, the picker then asks whether the copied prompt should assume an
+attached screenshot or work from saved Context text only. The text-only prompt
+never mentions a screenshot and falls back to the stored OCR suggestion when
+Context is empty. The **Share text** action on text captures uses the same
+four-section, Markdown-formatted prompt without the picker, so screenshots, OCR
+text, and saved passages produce comparable notes. Section 2
 cites the dictionary and sense for each item, adds a short Indonesian
 `Padanan`, and includes at most two usage examples with their source (three only
 when candidate senses need one example each). The prompt also wraps the answer

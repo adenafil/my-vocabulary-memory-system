@@ -20,13 +20,13 @@ function formatSourceLine(capture: Capture): string {
   return parts.length > 0 ? parts.join(" · ") : "Not recorded.";
 }
 
-function formatContextLines(capture: Capture, { includeSavedText = true }: { includeSavedText?: boolean } = {}): string[] {
+function formatContextLines(capture: Capture, { includeSavedText = true, includeContextText = true }: { includeSavedText?: boolean; includeContextText?: boolean } = {}): string[] {
   const lines: string[] = [];
   if (includeSavedText && capture.kind === "text") {
     const text = cleaned(capture.textContent);
     if (text) lines.push(`Saved text:\n${text}`);
   }
-  const context = cleaned(capture.contextText);
+  const context = includeContextText ? cleaned(capture.contextText) : null;
   if (context) lines.push(`Context:\n${context}`);
   const translation = cleaned(capture.translation);
   if (translation) lines.push(`My translation draft:\n${translation}`);
@@ -38,6 +38,12 @@ function formatContextLines(capture: Capture, { includeSavedText = true }: { inc
 type AiAnalysisPromptOptions = {
   ocrText?: string | null;
   vocabularyItems?: readonly string[];
+  /**
+   * Image captures only. "attached" keeps the screenshot-reading prompt;
+   * "none" copies the saved text into a prompt that never mentions a
+   * screenshot. Text and moment captures ignore this option.
+   */
+  imageContext?: "attached" | "none";
 };
 
 function normalizeVocabularyItems(items: readonly string[] | undefined): string[] {
@@ -227,8 +233,8 @@ function archiveSectionLines(vocabularyItems: readonly string[] = []): string[] 
   ];
 }
 
-function archiveContextLines(capture: Capture, label: string, { includeSavedText = true }: { includeSavedText?: boolean } = {}): string[] {
-  const contextLines = formatContextLines(capture, { includeSavedText });
+function archiveContextLines(capture: Capture, label: string, { includeSavedText = true, includeContextText = true }: { includeSavedText?: boolean; includeContextText?: boolean } = {}): string[] {
+  const contextLines = formatContextLines(capture, { includeSavedText, includeContextText });
   return [
     "Known source information:",
     formatSourceLine(capture),
@@ -261,7 +267,8 @@ function buildImageAiAnalysisPrompt(capture: Capture, vocabularyItems: readonly 
 function buildImageOcrAiAnalysisPrompt(capture: Capture, ocrText: string, vocabularyItems: readonly string[]): string {
   return [
     "Analyze the English subtitle text below. It was extracted from the",
-    "screenshot with OCR; the screenshot itself is optional.",
+    "screenshot with OCR. No screenshot is attached; work from the extracted",
+    "text only.",
     "Explain the result in Indonesian. Keep the English words and phrases",
     "being analyzed in their original form.",
     "",
@@ -270,16 +277,54 @@ function buildImageOcrAiAnalysisPrompt(capture: Capture, ocrText: string, vocabu
     "",
     "Grounding rules:",
     "",
-    "1. Treat the extracted text as the primary transcription. If a screenshot",
-    "   is attached, use it to verify the text and correct only obvious OCR",
-    "   slips. Do not silently rewrite or complete it. Mark any unreadable or",
-    "   uncertain words.",
+    "1. Treat the extracted text as the primary transcription. Do not ask for",
+    "   the screenshot. Mark any unreadable or uncertain words.",
     "2. Do not invent plot details, speakers, relationships, or background that",
-    "   cannot be established from the text or an attached screenshot.",
+    "   cannot be established from the text.",
     "",
     ...archiveSectionLines(vocabularyItems),
     "",
     ...archiveContextLines(capture, "Existing context or notes:"),
+  ].join("\n");
+}
+
+/**
+ * The text a screenshot capture can fall back to when the user copies the
+ * no-image prompt. Context is the saved reading; the OCR suggestion is only a
+ * tentative transcription kept for readings the backfill did not trust.
+ */
+export function imageTextOnlySourceText(capture: Pick<Capture, "contextText" | "ocrText">): string | null {
+  return cleaned(capture.contextText) ?? cleaned(capture.ocrText);
+}
+
+function buildImageTextAiAnalysisPrompt(capture: Capture, vocabularyItems: readonly string[]): string {
+  const savedText = cleaned(capture.contextText);
+  const ocrSuggestion = savedText ? null : cleaned(capture.ocrText);
+  const sourceLabel = savedText
+    ? "Saved text:"
+    : ocrSuggestion
+      ? "OCR suggestion (unverified; treat it as a tentative transcription):"
+      : "Saved text:";
+  return [
+    "Analyze the English dialogue or text below. No screenshot is attached;",
+    "work only from the text saved with this capture.",
+    "Explain the result in Indonesian. Keep the English words and phrases",
+    "being analyzed in their original form.",
+    "",
+    sourceLabel,
+    savedText ?? ocrSuggestion ?? "None recorded. Ask the user to paste the English text before analyzing.",
+    "",
+    "Grounding rules:",
+    "",
+    "1. Treat the text above as the exact source. Do not silently rewrite or",
+    "   complete it. Mark any unreadable, missing, or uncertain parts.",
+    "2. Do not invent plot details, speakers, relationships, or background that",
+    "   cannot be established from the text.",
+    "3. Do not ask for a screenshot. Analyze only the text provided here.",
+    "",
+    ...archiveSectionLines(vocabularyItems),
+    "",
+    ...archiveContextLines(capture, "Existing translation or notes:", { includeSavedText: false, includeContextText: false }),
   ].join("\n");
 }
 
@@ -344,5 +389,8 @@ export function buildAiAnalysisPrompt(capture: Capture, options: AiAnalysisPromp
   if (capture.kind === "text") return buildTextAiAnalysisPrompt(capture, vocabularyItems);
   if (capture.kind === "moment") return buildMomentAiAnalysisPrompt(capture, vocabularyItems);
   const ocrText = cleaned(options.ocrText);
-  return ocrText ? buildImageOcrAiAnalysisPrompt(capture, ocrText, vocabularyItems) : buildImageAiAnalysisPrompt(capture, vocabularyItems);
+  if (ocrText) return buildImageOcrAiAnalysisPrompt(capture, ocrText, vocabularyItems);
+  return options.imageContext === "none"
+    ? buildImageTextAiAnalysisPrompt(capture, vocabularyItems)
+    : buildImageAiAnalysisPrompt(capture, vocabularyItems);
 }
