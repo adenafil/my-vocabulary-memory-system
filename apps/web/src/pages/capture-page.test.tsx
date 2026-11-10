@@ -29,6 +29,26 @@ vi.mock("@/features/sessions/session-api", async (importOriginal) => {
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
+const preferenceState = vi.hoisted(() => ({
+  mcpName: "lexicon" as string | null,
+  useMcp: true,
+  mutate: vi.fn(),
+}));
+
+vi.mock("@/features/preferences/use-preferences", () => ({
+  usePreferences: () => ({
+    data: {
+      defaultWorkspace: "sessions",
+      reviewDailyGoal: 60,
+      reviewIntervalDays: 7,
+      aiPromptMcpName: preferenceState.mcpName,
+      aiPromptUseMcp: preferenceState.useMcp,
+    },
+    isPending: false,
+  }),
+  useUpdatePreferences: () => ({ mutate: preferenceState.mutate, isPending: false }),
+}));
+
 const mockedNavigateHook = vi.mocked(useNavigate);
 const mockedDelete = vi.mocked(deleteCapture);
 const mockedGet = vi.mocked(getCapture);
@@ -111,6 +131,8 @@ const curated2 = makeCapture("cap-curated-2", "curated");
 beforeEach(() => {
   mockedGetSession.mockResolvedValue({ session: testSession } as never);
   mockedListSessions.mockResolvedValue({ sessions: [], nextCursor: null } as never);
+  preferenceState.mcpName = "lexicon";
+  preferenceState.useMcp = true;
 });
 
 function setupMocks() {
@@ -503,6 +525,8 @@ describe("capture page session navigation", () => {
     await user.click(within(dialog).getByRole("button", { name: /^next$/i }));
     expect(within(dialog).getByText("Use the screenshot?")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: /^with attached screenshot/i }));
+    expect(within(dialog).getByText("Use a dictionary MCP?")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: /^copy prompt/i }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const copied = writeText.mock.calls[0]?.[0] as string;
@@ -515,10 +539,53 @@ describe("capture page session navigation", () => {
     expect(copied).toContain("Towel and robe upstairs. Go.");
     expect(copied).toContain("Shameless");
     expect(copied).toContain("Analyze the English dialogue or text in the attached screenshot.");
+    expect(copied).toContain("dictionary MCP server named \"lexicon\"");
+    expect(copied).toContain("lookup_word");
     expect(await screen.findByRole("button", { name: /copied/i })).toBeInTheDocument();
     await waitFor(() => {
       expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Analysis prompt copied. Attach the screenshot in your AI chat.", { id: "capture-copy" });
     });
+  });
+
+  test("remembers an MCP choice turned off for a single copy", async () => {
+    setupMocks();
+    const writeText = stubClipboard();
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: /^copy ai prompt$/i }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: /^next$/i }));
+    await user.click(within(dialog).getByRole("button", { name: /^with attached screenshot/i }));
+    const toggle = within(dialog).getByRole("switch", { name: "Use a dictionary MCP" });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    await user.click(toggle);
+    await user.click(within(dialog).getByRole("button", { name: /^copy prompt/i }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const copied = writeText.mock.calls[0]?.[0] as string;
+    expect(copied).not.toContain("lookup_word");
+    expect(copied).not.toContain("Dictionary evidence via MCP:");
+    await waitFor(() => expect(preferenceState.mutate).toHaveBeenCalledWith({ aiPromptUseMcp: false }));
+  });
+
+  test("starts the dialog with MCP off when that is the saved default", async () => {
+    preferenceState.useMcp = false;
+    setupMocks();
+    const writeText = stubClipboard();
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: /^copy ai prompt$/i }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: /^next$/i }));
+    await user.click(within(dialog).getByRole("button", { name: /^with attached screenshot/i }));
+    expect(within(dialog).getByRole("switch", { name: "Use a dictionary MCP" })).toHaveAttribute("aria-checked", "false");
+    await user.click(within(dialog).getByRole("button", { name: /^copy prompt/i }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0]?.[0]).not.toContain("lookup_word");
+    expect(preferenceState.mutate).not.toHaveBeenCalled();
   });
 
   test("copies an AI prompt limited to the words chosen for section 2", async () => {
@@ -539,6 +606,7 @@ describe("capture page session navigation", () => {
     await user.type(within(dialog).getByLabelText("Words or phrases"), "set aside{Enter}");
     await user.click(within(dialog).getByRole("button", { name: /^next \(2\)$/i }));
     await user.click(within(dialog).getByRole("button", { name: /^with attached screenshot/i }));
+    await user.click(within(dialog).getByRole("button", { name: /^copy prompt/i }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const copied = writeText.mock.calls[0]?.[0] as string;
@@ -566,6 +634,7 @@ describe("capture page session navigation", () => {
     await user.click(within(dialog).getByRole("button", { name: /skip/i }));
     expect(within(dialog).getByText("Use the screenshot?")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: /^with attached screenshot/i }));
+    await user.click(within(dialog).getByRole("button", { name: /^copy prompt/i }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const copied = writeText.mock.calls[0]?.[0] as string;
@@ -589,6 +658,7 @@ describe("capture page session navigation", () => {
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: /^next$/i }));
     await user.click(within(dialog).getByRole("button", { name: /^text only/i }));
+    await user.click(within(dialog).getByRole("button", { name: /^copy prompt/i }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const copied = writeText.mock.calls[0]?.[0] as string;
@@ -615,6 +685,7 @@ describe("capture page session navigation", () => {
     expect(within(dialog).getByText(/Text only needs saved Context text/i)).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole("button", { name: /^with attached screenshot/i }));
+    await user.click(within(dialog).getByRole("button", { name: /^copy prompt/i }));
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     expect(writeText.mock.calls[0]?.[0]).toContain("Analyze the English dialogue or text in the attached screenshot.");
   });
@@ -633,6 +704,7 @@ describe("capture page session navigation", () => {
     expect(within(dialog).getByText("Isn't that swell?")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: /^next$/i }));
     await user.click(within(dialog).getByRole("button", { name: /^text only/i }));
+    await user.click(within(dialog).getByRole("button", { name: /^copy prompt/i }));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const copied = writeText.mock.calls[0]?.[0] as string;

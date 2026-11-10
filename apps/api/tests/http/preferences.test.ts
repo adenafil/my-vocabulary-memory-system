@@ -11,7 +11,13 @@ import { FakeAuthRepository } from "../helpers/fake-auth-repository";
 import { testConfig } from "../helpers/test-config";
 
 class FakePreferenceRepository {
-  preferences: UserPreferences = { defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7 };
+  preferences: UserPreferences = {
+    defaultWorkspace: "sessions",
+    reviewDailyGoal: 60,
+    reviewIntervalDays: 7,
+    aiPromptMcpName: "lexicon",
+    aiPromptUseMcp: true,
+  };
 
   async get(): Promise<UserPreferences> {
     return this.preferences;
@@ -23,6 +29,8 @@ class FakePreferenceRepository {
       defaultWorkspace?: DefaultWorkspace | undefined;
       reviewDailyGoal?: number | undefined;
       reviewIntervalDays?: number | undefined;
+      aiPromptMcpName?: string | null | undefined;
+      aiPromptUseMcp?: boolean | undefined;
     },
   ): Promise<UserPreferences> {
     this.preferences = {
@@ -30,6 +38,8 @@ class FakePreferenceRepository {
       ...(input.defaultWorkspace !== undefined ? { defaultWorkspace: input.defaultWorkspace } : {}),
       ...(input.reviewDailyGoal !== undefined ? { reviewDailyGoal: input.reviewDailyGoal } : {}),
       ...(input.reviewIntervalDays !== undefined ? { reviewIntervalDays: input.reviewIntervalDays } : {}),
+      ...(input.aiPromptMcpName !== undefined ? { aiPromptMcpName: input.aiPromptMcpName?.trim() || null } : {}),
+      ...(input.aiPromptUseMcp !== undefined ? { aiPromptUseMcp: input.aiPromptUseMcp } : {}),
     };
     return this.preferences;
   }
@@ -105,5 +115,33 @@ describe("preferences API", () => {
       expect(response.status).toBe(400);
       expect(await response.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
     }
+  });
+
+  test("stores the dictionary MCP name and whether prompts use it", async () => {
+    const saved = await app.request("/api/v1/me/preferences", {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ aiPromptMcpName: "  lexicon-remote  ", aiPromptUseMcp: false }),
+    });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ aiPromptMcpName: "lexicon-remote", aiPromptUseMcp: false });
+
+    const cleared = await app.request("/api/v1/me/preferences", {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ aiPromptMcpName: null }),
+    });
+    expect(cleared.status).toBe(200);
+    expect(await cleared.json()).toMatchObject({ aiPromptMcpName: null });
+  });
+
+  test("rejects a dictionary MCP name longer than 80 characters", async () => {
+    const response = await app.request("/api/v1/me/preferences", {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ aiPromptMcpName: "x".repeat(81) }),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
   });
 });

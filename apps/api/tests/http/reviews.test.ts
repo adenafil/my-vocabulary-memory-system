@@ -81,7 +81,7 @@ terms.linkedEncounters = encounters;
 terms.linkedReviews = reviewRepository.reviews;
 encounters.reviewStore = reviewRepository.reviews;
 class FakePreferenceRepository {
-  value: UserPreferences = { defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7 };
+  value: UserPreferences = { defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7, aiPromptMcpName: "lexicon", aiPromptUseMcp: true };
 
   async get(): Promise<UserPreferences> {
     return this.value;
@@ -93,6 +93,8 @@ class FakePreferenceRepository {
       defaultWorkspace?: UserPreferences["defaultWorkspace"] | undefined;
       reviewDailyGoal?: number | undefined;
       reviewIntervalDays?: number | undefined;
+      aiPromptMcpName?: string | null | undefined;
+      aiPromptUseMcp?: boolean | undefined;
     },
   ): Promise<UserPreferences> {
     this.value = {
@@ -100,6 +102,8 @@ class FakePreferenceRepository {
       ...(input.defaultWorkspace !== undefined ? { defaultWorkspace: input.defaultWorkspace } : {}),
       ...(input.reviewDailyGoal !== undefined ? { reviewDailyGoal: input.reviewDailyGoal } : {}),
       ...(input.reviewIntervalDays !== undefined ? { reviewIntervalDays: input.reviewIntervalDays } : {}),
+      ...(input.aiPromptMcpName !== undefined ? { aiPromptMcpName: input.aiPromptMcpName } : {}),
+      ...(input.aiPromptUseMcp !== undefined ? { aiPromptUseMcp: input.aiPromptUseMcp } : {}),
     };
     return this.value;
   }
@@ -120,7 +124,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   captures.captures.clear(); terms.terms.clear(); encounters.encounters.clear(); reviewRepository.reviews.length = 0; storage.reset();
-  preferences.value = { defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7 };
+  preferences.value = { defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7, aiPromptMcpName: "lexicon", aiPromptUseMcp: true };
 });
 
 async function seedEncounterForTerm(term: Awaited<ReturnType<typeof terms.create>>, recognition: "unknown" | "familiar" | "uncertain" | "known", captureSessionId?: string) {

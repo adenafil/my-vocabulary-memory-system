@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiKeysSettings } from "@/features/api-keys/api-keys-dialog";
 import { ReviewCardsSettings } from "@/features/notifications/review-cards-settings";
 import { useReviewCards } from "@/features/notifications/use-review-cards";
+import { AiPromptSettings } from "@/features/preferences/ai-prompt-settings";
 import { usePreferences, useUpdatePreferences } from "@/features/preferences/use-preferences";
 import { DailyGoalSetting, ReviewSpacingSetting } from "@/features/preferences/review-settings";
 import { ZoomLockSetting } from "@/features/preferences/zoom-lock-setting";
@@ -143,6 +144,7 @@ export function SettingsPage() {
 
       <TabsContent value="general" className="mt-0 min-w-0 space-y-6">
         <StartPageSetting />
+        <AiPromptSettings />
         <SettingsCard title="Termux API keys" eyebrow="General" icon={<Key weight="bold" aria-hidden className="size-3.5" />} id="api-keys-title">
           <p className="text-sm leading-relaxed text-muted-foreground">Keys let the Termux video importer upload frames without a browser session. Each key can only use the video import API.</p>
           <div className="mt-4"><ApiKeysSettings /></div>

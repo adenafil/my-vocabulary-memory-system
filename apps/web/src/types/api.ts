@@ -370,6 +370,8 @@ export type UserPreferences = {
   defaultWorkspace: DefaultWorkspace;
   reviewDailyGoal: number;
   reviewIntervalDays: number;
+  aiPromptMcpName: string | null;
+  aiPromptUseMcp: boolean;
 };
 
 export type SearchHit = {
