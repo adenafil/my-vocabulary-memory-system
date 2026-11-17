@@ -272,16 +272,16 @@ cites the dictionary and sense for each item, adds a short Indonesian
 `Padanan`, includes at most two usage examples with their source (three only
 when candidate senses need one example each), and lists paired English and
 Indonesian `Sinonim` for as many synonyms as fit the selected sense. The prompt
-also splits the answer into separate `markdown` code blocks — one for section 1
-plus the section 2 heading, one per vocabulary item, and one for sections 3 and
-4 — so ChatGPT and Gemini give each block its own copy button; WordKeep strips
-those transport fences automatically when a block or the whole answer is
-pasted back. The API requires the `tesseract` CLI with the matching language
-data, runs at most one OCR process at a time with `OMP_THREAD_LIMIT=1` (a
-request may chain up to four sequential Tesseract runs), and enforces a
-15-second deadline; a busy server returns 503. The vendored best model trades
-some runtime over the fast one before the same deadline, and the pipeline sheds
-its optional follow-up passes first.
+also splits the answer into separate `markdown` code blocks — one for each of
+the four section headings and one per vocabulary item — so ChatGPT and Gemini
+give each block its own copy button; WordKeep strips those transport fences
+automatically when a block or the whole answer is pasted back. The API requires
+the `tesseract` CLI with the matching language data, runs at most one OCR
+process at a time with `OMP_THREAD_LIMIT=1` (a request may chain up to four
+sequential Tesseract runs), and enforces a 15-second deadline; a busy server
+returns 503. The vendored best model trades some runtime over the fast one
+before the same deadline, and the pipeline sheds its optional follow-up passes
+first.
 
 To exercise the complete image pipeline against the isolated test database and
 private S3-compatible storage, run the opt-in integration test:
