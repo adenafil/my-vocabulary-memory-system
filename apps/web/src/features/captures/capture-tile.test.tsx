@@ -739,6 +739,40 @@ describe("capture tile selection", () => {
     expect(container.firstElementChild).not.toHaveClass("opacity-60");
   });
 
+  test("wraps a selected capture's full context instead of truncating it", () => {
+    const { rerender } = renderTile(imageWithContext);
+    expect(screen.getByRole("heading", { name: contextText })).toHaveClass("truncate");
+
+    rerender(
+      <MemoryRouter initialEntries={["/"]}>
+        <CaptureTile capture={imageWithContext} selecting selected onToggle={() => {}} />
+      </MemoryRouter>,
+    );
+
+    const heading = screen.getByRole("heading", { name: contextText });
+    expect(heading).not.toHaveClass("truncate");
+    expect(heading).toHaveClass("break-words");
+  });
+
+  test("reveals a long passage in full once it is selected", () => {
+    const longPassage = "Manchester City 5-3 Sunderland: Brobbey hat-trick proves fruitless in an eight-goal extravaganza that kept every supporter on their feet until the final whistle.";
+    const capture: TextCapture = { ...textCapture, textContent: longPassage };
+    const { rerender } = renderTile(capture);
+    const heading = screen.getByRole("heading", { level: 2 });
+    expect(heading).toHaveClass("truncate");
+    expect(heading.textContent).toMatch(/…$/);
+
+    rerender(
+      <MemoryRouter initialEntries={["/"]}>
+        <CaptureTile capture={capture} selecting selected onToggle={() => {}} />
+      </MemoryRouter>,
+    );
+
+    const selectedHeading = screen.getByRole("heading", { level: 2 });
+    expect(selectedHeading).not.toHaveClass("truncate");
+    expect(selectedHeading.textContent).toBe(longPassage);
+  });
+
   test("selecting a capture starts its context loop", async () => {
     const { speak, utterances } = installSpeechMock();
     const onToggle = vi.fn();

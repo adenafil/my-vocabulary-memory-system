@@ -101,8 +101,12 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   const momentTimestamp = capture.kind === "moment" && capture.subtitleStartMs !== null
     ? formatSubtitleTime(capture.subtitleStartMs)
     : null;
+  // A selected card is read in place, so its title reveals the whole Context
+  // instead of ending in a one-line ellipsis. A text capture without Context of
+  // its own falls back to its passage, which is also read in full when selected.
+  const passageTitle = selected ? markdownToPlainText(capture.textContent ?? "") : textExcerpt(capture.textContent ?? "");
   const title = capture.kind === "text"
-    ? contextTitle || textExcerpt(capture.textContent) || "Uncurated encounter"
+    ? contextTitle || passageTitle || "Uncurated encounter"
     : contextTitle || (capture.kind === "moment" ? "YouTube moment" : capture.originalFilename) || "Uncurated encounter";
   const sessionLabel = showSession ? `${capture.sessionName || "No Session"} · ` : "";
   // The looping reader reads the Context typed on the capture page, so it only
@@ -318,7 +322,7 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
 
   const caption = <div className={`min-w-0 py-4 ${canLoop ? "pr-12" : ""}`}>
     <p className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{sessionLabel}{formatDate(capture.uploadedAt)}</p>
-    <h2 className="mt-1 truncate text-base font-bold tracking-[-0.02em]">{title}</h2>
+    <h2 className={cn("mt-1 text-base font-bold tracking-[-0.02em]", selected ? "break-words leading-snug" : "truncate")}>{title}</h2>
   </div>;
 
   // Kept outside the media control and in the same slot in both modes so it is
