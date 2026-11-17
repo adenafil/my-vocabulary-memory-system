@@ -12,7 +12,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: v
 vi.mock("./youtube-moment-player", () => ({
   YouTubeMomentPlayer: ({ soundOn, onSoundChange }: { soundOn?: boolean | undefined; onSoundChange?: ((soundOn: boolean) => void) | undefined }) => (
     <div data-testid="youtube-preview" data-sound={soundOn ? "on" : "off"}>
-      <button type="button" aria-label={soundOn ? "Mute this moment" : "Play this moment with sound"} onClick={() => onSoundChange?.(!soundOn)}>
+      <button type="button" aria-label={soundOn ? "Mute this moment" : "Unmute this moment"} onClick={() => onSoundChange?.(!soundOn)}>
         Toggle preview sound
       </button>
     </div>
@@ -301,7 +301,7 @@ describe("capture tile moments", () => {
     expect(screen.getByRole("link")).toHaveAttribute("href", "/captures/cap-1");
   });
 
-  test("opens a muted preview when the card is hovered", async () => {
+  test("opens a sound-on preview when the card is hovered", async () => {
     const user = userEvent.setup();
     const { container } = renderTile(momentCapture);
     const wrapper = container.firstElementChild as HTMLElement;
@@ -310,10 +310,36 @@ describe("capture tile moments", () => {
     await user.hover(wrapper);
 
     const preview = await screen.findByTestId("youtube-preview");
-    expect(preview).toHaveAttribute("data-sound", "off");
+    expect(preview).toHaveAttribute("data-sound", "on");
 
-    await user.click(screen.getByRole("button", { name: "Play this moment with sound" }));
+    await user.click(screen.getByRole("button", { name: "Mute this moment" }));
+    expect(screen.getByTestId("youtube-preview")).toHaveAttribute("data-sound", "off");
+  });
+
+  test("keeps the preview playing after the pointer leaves", async () => {
+    const user = userEvent.setup();
+    const { container } = renderTile(momentCapture);
+    const wrapper = container.firstElementChild as HTMLElement;
+
+    await user.hover(wrapper);
+    await screen.findByTestId("youtube-preview");
+
+    await user.unhover(wrapper);
+    await new Promise(resolve => window.setTimeout(resolve, 300));
+
     expect(screen.getByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
+  });
+
+  test("keeps the preview playing when focus leaves the card", async () => {
+    const user = userEvent.setup();
+    renderTile(momentCapture);
+
+    await user.tab();
+    await screen.findByTestId("youtube-preview");
+
+    await user.click(document.body);
+
+    expect(screen.getByTestId("youtube-preview")).toBeInTheDocument();
   });
 
   test("opens the preview from keyboard focus", async () => {
@@ -325,7 +351,7 @@ describe("capture tile moments", () => {
     expect(await screen.findByTestId("youtube-preview")).toBeInTheDocument();
   });
 
-  test("keeps sound on when focus moves into the preview controls", async () => {
+  test("keeps a deliberate mute when focus stays in the preview controls", async () => {
     const user = userEvent.setup();
     renderTile(momentCapture);
 
@@ -333,13 +359,13 @@ describe("capture tile moments", () => {
     await screen.findByTestId("youtube-preview");
     await user.tab();
     await user.keyboard("{Enter}");
-    expect(screen.getByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
+    expect(screen.getByTestId("youtube-preview")).toHaveAttribute("data-sound", "off");
 
     // Focusing the sound button schedules the preview's open delay again; it
-    // must not close over the card's newer sound intent and mute the video.
+    // must not close over the card's newer sound intent and unmute the video.
     await new Promise(resolve => window.setTimeout(resolve, 300));
 
-    expect(screen.getByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
+    expect(screen.getByTestId("youtube-preview")).toHaveAttribute("data-sound", "off");
   });
 
   test("previews an imported YouTube frame that still carries cue timing", async () => {
@@ -428,8 +454,9 @@ describe("capture tile moments", () => {
 
     await user.hover(wrappers[1]!);
 
-    await waitFor(() => expect(screen.getAllByTestId("youtube-preview")).toHaveLength(1));
-    expect(wrappers[1]!.contains(screen.getByTestId("youtube-preview"))).toBe(true);
+    await waitFor(() => expect(wrappers[1]!.contains(screen.getByTestId("youtube-preview"))).toBe(true));
+    expect(screen.getAllByTestId("youtube-preview")).toHaveLength(1);
+    expect(wrappers[0]!.contains(screen.getByTestId("youtube-preview"))).toBe(false);
   });
 
   test.each([

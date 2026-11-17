@@ -25,8 +25,9 @@ type YouTubeMomentPlayerProps = {
   /** Pause an active player without unmounting it, so the cue keeps its view. */
   paused?: boolean | undefined;
   /**
-   * Compact hover preview for a card. The preview starts muted so browsers
-   * allow it without a gesture, fills its parent, and hides the control rail.
+   * Compact hover preview for a card. The preview asks for sound, fills its
+   * parent, hides the control rail, and loops the cue until the card changes.
+   * Browsers that block unmuted autoplay show the tap-to-play affordance.
    */
   preview?: boolean | undefined;
   /** Sound state for a preview. Ignored outside preview mode. */
@@ -65,7 +66,7 @@ function markLoopHintSeen(): void {
   }
 }
 
-function buildEmbedUrl(moment: YouTubeMoment, muted = false): string {
+function buildEmbedUrl(moment: YouTubeMoment, muted = false, loop = false): string {
   const params = new URLSearchParams({
     autoplay: "1",
     start: String(Math.floor(moment.startMs / 1_000)),
@@ -76,9 +77,15 @@ function buildEmbedUrl(moment: YouTubeMoment, muted = false): string {
     modestbranding: "1",
     origin: window.location.origin,
   });
-  // A hover preview has no user gesture behind it, so start muted. Browsers
-  // allow muted autoplay and the preview unmutes through the API on demand.
+  // A hover has no user gesture behind it. Unmuted autoplay may be blocked;
+  // muted autoplay is always allowed and the player unmutes through the API.
   if (muted) params.set("mute", "1");
+  // The no-API fallback has no boundary automation, so ask YouTube itself to
+  // repeat the video. The JS API path loops the cue in `handleBoundary`.
+  if (loop) {
+    params.set("loop", "1");
+    params.set("playlist", moment.videoId);
+  }
   return `https://www.youtube-nocookie.com/embed/${moment.videoId}?${params.toString()}`;
 }
 
@@ -100,7 +107,9 @@ export function YouTubeMomentPlayer({
   variant = "card",
   paused = false,
   preview = false,
-  soundOn = false,
+  // Listening practice needs sound; a muted preview is the fallback only when
+  // the browser blocks unmuted autoplay or the reader turns it off.
+  soundOn = true,
   onSoundChange,
 }: YouTubeMomentPlayerProps) {
   const isStage = variant === "stage";
@@ -108,12 +117,12 @@ export function YouTubeMomentPlayer({
   // Freeze the embed document once it exists. Loading a later cue through the
   // iframe `src` would reload the whole player, which is exactly the delay this
   // component avoids; subsequent cues go through the JS API instead.
-  // A preview always mounts muted so autoplay is allowed; a request for sound
-  // is applied through the player API once it is ready, not through the URL.
-  const [iframeSrc, setIframeSrc] = useState<string | null>(() => autoActivate ? buildEmbedUrl(moment, preview) : null);
+  // Preview sound is requested from the first frame. Browsers may block
+  // unmuted autoplay until a gesture, which surfaces as the tap-to-play state.
+  const [iframeSrc, setIframeSrc] = useState<string | null>(() => autoActivate ? buildEmbedUrl(moment, preview && !soundOn) : null);
   const [reloadKey, setReloadKey] = useState(0);
   const [status, setStatus] = useState<PlayerStatus>(autoActivate ? "loading" : "idle");
-  const [loop, setLoop] = useState(false);
+  const [loop, setLoop] = useState(true);
   const [rate, setRate] = useState<number>(1);
   const [needsGesture, setNeedsGesture] = useState(false);
   const [apiUnavailable, setApiUnavailable] = useState(false);
@@ -127,8 +136,8 @@ export function YouTubeMomentPlayer({
   const momentRef = useRef(moment);
   const pausedRef = useRef(paused);
   const soundOnRef = useRef(soundOn);
-  // The fallback iframe mounts muted, so that is the sound state in its URL.
-  const fallbackSoundRef = useRef(false);
+  // The fallback iframe carries this sound state in its URL.
+  const fallbackSoundRef = useRef(soundOn);
   const statusRef = useRef(status);
   const startedRef = useRef(false);
   const boundaryAtRef = useRef(0);
@@ -275,8 +284,8 @@ export function YouTubeMomentPlayer({
             boundaryReadyAtRef.current = Date.now() + (sameVideo ? SAME_VIDEO_SEEK_GUARD_MS : VIDEO_LOAD_GUARD_MS);
 
             target.setPlaybackRate(rateRef.current);
-            // A preview starts muted; a double tap can ask for sound before the
-            // API is ready, so read the latest intent rather than the mount one.
+            // A preview asks for sound by default; a deliberate mute before the
+            // API is ready still has to win, so read the latest intent.
             if (preview) {
               if (soundOnRef.current) target.unMute();
               else target.mute();
@@ -365,7 +374,7 @@ export function YouTubeMomentPlayer({
     const current = momentRef.current;
 
     if (apiUnavailable) {
-      setIframeSrc(buildEmbedUrl(current, preview && !soundOnRef.current));
+      setIframeSrc(buildEmbedUrl(current, preview && !soundOnRef.current, preview));
       setStatus("playing");
       setNeedsGesture(false);
       return;
@@ -455,7 +464,7 @@ export function YouTubeMomentPlayer({
     if (!preview || !apiUnavailable) return;
     if (fallbackSoundRef.current === soundOn) return;
     fallbackSoundRef.current = soundOn;
-    setIframeSrc(buildEmbedUrl(momentRef.current, !soundOn));
+    setIframeSrc(buildEmbedUrl(momentRef.current, !soundOn, true));
     setReloadKey(value => value + 1);
   }, [preview, apiUnavailable, soundOn]);
 
@@ -544,9 +553,15 @@ export function YouTubeMomentPlayer({
     if (!player || !playerReadyRef.current) {
       setNeedsGesture(false);
       setStatus(apiUnavailable ? "playing" : "loading");
-      setIframeSrc(buildEmbedUrl(momentRef.current, preview && !soundOnRef.current));
+      setIframeSrc(buildEmbedUrl(momentRef.current, preview && !soundOnRef.current, apiUnavailable && preview));
       setReloadKey(value => value + 1);
       return;
+    }
+    // The tap that dismisses "Tap to play" is the user gesture the browser
+    // needs, so apply the card's sound intent before starting playback.
+    if (preview) {
+      if (soundOnRef.current) player.unMute();
+      else player.mute();
     }
     boundaryReadyAtRef.current = Date.now() + SAME_VIDEO_SEEK_GUARD_MS;
     player.setPlaybackRate(rateRef.current);
@@ -630,7 +645,7 @@ export function YouTubeMomentPlayer({
                   <span className="absolute left-1/2 top-[calc(50%+2.75rem)] -translate-x-1/2 whitespace-nowrap font-mono text-[10px] font-bold uppercase tracking-[0.14em]">Tap to play</span>
                 </button>
               )}
-              {status === "ended" && (
+              {!preview && status === "ended" && (
                 <button type="button" onClick={replay} className="pointer-events-auto absolute inset-0 grid place-items-center bg-sticker-ink/55 text-sticker-ivory">
                   <span className="grid size-16 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-lg"><ArrowClockwise size={26} weight="bold" /></span>
                   <span className="absolute left-1/2 top-[calc(50%+2.75rem)] -translate-x-1/2 whitespace-nowrap font-mono text-[10px] font-bold uppercase tracking-[0.14em]">Replay moment</span>
@@ -641,7 +656,7 @@ export function YouTubeMomentPlayer({
                   <button
                     type="button"
                     onClick={() => onSoundChange?.(!soundOn)}
-                    aria-label={soundOn ? "Mute this moment" : "Play this moment with sound"}
+                    aria-label={soundOn ? "Mute this moment" : "Unmute this moment"}
                     aria-pressed={soundOn}
                     className="grid size-9 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-sm"
                   >

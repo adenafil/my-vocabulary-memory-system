@@ -1,5 +1,5 @@
 import { Check, ImageSquare, Play, StackPlus, TextAlignLeft } from "@phosphor-icons/react";
-import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { Sticker } from "@/components/ui/sticker";
 import { CompactReadAloudButton } from "@/features/speech/compact-read-aloud-button";
@@ -129,7 +129,9 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
 
   const moment = useMemo(() => resolveYouTubeMoment(capture), [capture]);
   const { active: previewActive, activate: activatePreview, deactivate: deactivatePreview } = useMomentPreview(capture.id);
-  const [previewSound, setPreviewSound] = useState(false);
+  // Listening is the point of the preview, so start with sound. A deliberate
+  // mute sticks until this card's preview closes.
+  const [previewSound, setPreviewSound] = useState(true);
   const hoverTimer = useRef<number | null>(null);
   const lastPointerType = useRef<string | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -143,7 +145,7 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   const closePreview = useCallback(() => {
     clearHoverTimer();
     deactivatePreview();
-    setPreviewSound(false);
+    setPreviewSound(true);
   }, [clearHoverTimer, deactivatePreview]);
 
   const playPreviewWithSound = useCallback(() => {
@@ -167,11 +169,11 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     clearHoverTimer();
     hoverTimer.current = window.setTimeout(() => {
       hoverTimer.current = null;
-      // Focus moving between the card's own controls must not re-open the
-      // preview muted after the user has already asked for sound.
+      // A preview already running belongs to this card: leave its sound state
+      // alone so a deliberate mute survives focus moving between controls.
       if (previewActive) return;
       activatePreview();
-      setPreviewSound(false);
+      setPreviewSound(true);
     }, HOVER_PREVIEW_DELAY_MS);
   };
 
@@ -194,10 +196,11 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
       if (pointerType !== null) return;
       openPreviewSoon();
     },
-    onBlur: (event: ReactFocusEvent<HTMLDivElement>) => {
+    // A preview keeps playing once it starts. Leaving the card only cancels a
+    // pending hover, never the playback the user is listening to.
+    onBlur: () => {
       lastPointerType.current = null;
-      if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-      closePreview();
+      clearHoverTimer();
     },
   } : {};
 
@@ -210,11 +213,11 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     if (!node || !hoverEnabled) return;
     const handlePointerLeave = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return;
-      closePreview();
+      clearHoverTimer();
     };
     node.addEventListener("pointerleave", handlePointerLeave);
     return () => node.removeEventListener("pointerleave", handlePointerLeave);
-  }, [hoverEnabled, closePreview]);
+  }, [hoverEnabled, clearHoverTimer]);
 
   const media = <div className="relative aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink shadow-hard">
     {capture.kind === "text"

@@ -121,26 +121,26 @@ describe("YouTubeMomentPlayer", () => {
     expect(iframe?.getAttribute("allow")).toContain("autoplay");
   });
 
-  test("starts a hover preview muted and unmutes without rebuilding the iframe", async () => {
+  test("starts a hover preview with sound and mutes without rebuilding the iframe", async () => {
     const user = userEvent.setup();
     const onSoundChange = vi.fn();
-    const view = render(<YouTubeMomentPlayer moment={moment} preview autoActivate soundOn={false} onSoundChange={onSoundChange} />);
+    const view = render(<YouTubeMomentPlayer moment={moment} preview autoActivate soundOn onSoundChange={onSoundChange} />);
 
-    await waitFor(() => expect(mockApi.player.mute).toHaveBeenCalled());
-    expect(mockApi.player.unMute).not.toHaveBeenCalled();
-    expect(document.querySelector("iframe")?.getAttribute("src")).toContain("mute=1");
+    await waitFor(() => expect(mockApi.player.unMute).toHaveBeenCalled());
+    expect(mockApi.player.mute).not.toHaveBeenCalled();
+    expect(document.querySelector("iframe")?.getAttribute("src")).not.toContain("mute=1");
     // A preview is chrome-free: the card already carries the title and actions.
     expect(screen.queryByRole("button", { name: /Loop/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Replay/ })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Play this moment with sound" }));
-    expect(onSoundChange).toHaveBeenCalledWith(true);
+    await user.click(screen.getByRole("button", { name: "Mute this moment" }));
+    expect(onSoundChange).toHaveBeenCalledWith(false);
 
     const iframe = document.querySelector("iframe");
-    mockApi.player.unMute.mockClear();
-    view.rerender(<YouTubeMomentPlayer moment={moment} preview autoActivate soundOn onSoundChange={onSoundChange} />);
+    mockApi.player.mute.mockClear();
+    view.rerender(<YouTubeMomentPlayer moment={moment} preview autoActivate soundOn={false} onSoundChange={onSoundChange} />);
 
-    await waitFor(() => expect(mockApi.player.unMute).toHaveBeenCalled());
+    await waitFor(() => expect(mockApi.player.mute).toHaveBeenCalled());
     expect(document.querySelector("iframe")).toBe(iframe);
   });
 
@@ -257,12 +257,10 @@ describe("YouTubeMomentPlayer", () => {
     await waitFor(() => expect(iframe?.getAttribute("src")).toContain("start=200"));
   });
 
-  test("loops back to the cue start when the loop is on", async () => {
-    const user = userEvent.setup();
+  test("loops back to the cue start by default", async () => {
     render(<YouTubeMomentPlayer moment={moment} autoActivate />);
     await waitFor(() => expect(mockApi.state.onStateChange).not.toBeNull());
 
-    await user.click(screen.getByRole("button", { name: /Loop/i }));
     await act(async () => {
       mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
       mockApi.state.onStateChange?.({ target: mockApi.player, data: 0 });
@@ -270,7 +268,22 @@ describe("YouTubeMomentPlayer", () => {
 
     expect(mockApi.player.seekTo).toHaveBeenLastCalledWith(164.8, true);
     expect(mockApi.player.playVideo.mock.calls.length).toBeGreaterThan(1);
-    expect(screen.getByRole("button", { name: /Looping/i })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Looping" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("Replay moment")).not.toBeInTheDocument();
+  });
+
+  test("loops a preview cue without offering a replay", async () => {
+    render(<YouTubeMomentPlayer moment={moment} preview autoActivate soundOn />);
+    await waitFor(() => expect(mockApi.state.onStateChange).not.toBeNull());
+
+    await act(async () => {
+      mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
+      mockApi.state.onStateChange?.({ target: mockApi.player, data: 0 });
+    });
+
+    expect(mockApi.player.seekTo).toHaveBeenLastCalledWith(164.8, true);
+    expect(mockApi.player.playVideo.mock.calls.length).toBeGreaterThan(1);
+    expect(screen.queryByText("Replay moment")).not.toBeInTheDocument();
   });
 
   test("warns once that looping does not survive backgrounding", async () => {
@@ -278,7 +291,8 @@ describe("YouTubeMomentPlayer", () => {
     render(<YouTubeMomentPlayer moment={moment} autoActivate />);
     await waitFor(() => expect(mockApi.state.onStateChange).not.toBeNull());
 
-    await user.click(screen.getByRole("button", { name: /Loop/i }));
+    await user.click(screen.getByRole("button", { name: "Looping" }));
+    await user.click(screen.getByRole("button", { name: "Loop" }));
 
     expect(mockToast.info).toHaveBeenCalledWith(
       "Looping plays only while this screen stays open.",
@@ -289,17 +303,15 @@ describe("YouTubeMomentPlayer", () => {
     );
 
     // Turning the loop off and on again must not repeat the hint.
-    await user.click(screen.getByRole("button", { name: /Looping/i }));
-    await user.click(screen.getByRole("button", { name: /Loop/i }));
+    await user.click(screen.getByRole("button", { name: "Looping" }));
+    await user.click(screen.getByRole("button", { name: "Loop" }));
     expect(mockToast.info).toHaveBeenCalledTimes(1);
   });
 
   test("offers YouTube when a looping cue is paused by backgrounding", async () => {
-    const user = userEvent.setup();
     render(<YouTubeMomentPlayer moment={moment} autoActivate />);
     await waitFor(() => expect(mockApi.state.onStateChange).not.toBeNull());
 
-    await user.click(screen.getByRole("button", { name: /Loop/i }));
     await act(async () => {
       mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
     });
@@ -319,11 +331,9 @@ describe("YouTubeMomentPlayer", () => {
   });
 
   test("does not offer YouTube when a looping cue keeps playing in the background", async () => {
-    const user = userEvent.setup();
     render(<YouTubeMomentPlayer moment={moment} autoActivate />);
     await waitFor(() => expect(mockApi.state.onStateChange).not.toBeNull());
 
-    await user.click(screen.getByRole("button", { name: /Loop/i }));
     await act(async () => {
       mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
     });
@@ -338,9 +348,11 @@ describe("YouTubeMomentPlayer", () => {
   });
 
   test("does not offer YouTube when the loop is off", async () => {
+    const user = userEvent.setup();
     render(<YouTubeMomentPlayer moment={moment} autoActivate />);
     await waitFor(() => expect(mockApi.state.onStateChange).not.toBeNull());
 
+    await user.click(screen.getByRole("button", { name: "Looping" }));
     await act(async () => {
       mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
     });
@@ -355,9 +367,11 @@ describe("YouTubeMomentPlayer", () => {
   });
 
   test("stops at the cue end and offers a replay when the loop is off", async () => {
+    const user = userEvent.setup();
     render(<YouTubeMomentPlayer moment={moment} autoActivate />);
     await waitFor(() => expect(mockApi.state.onStateChange).not.toBeNull());
 
+    await user.click(screen.getByRole("button", { name: "Looping" }));
     await act(async () => {
       mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
       mockApi.state.onStateChange?.({ target: mockApi.player, data: 0 });
@@ -391,11 +405,9 @@ describe("YouTubeMomentPlayer", () => {
   });
 
   test("keeps a looping cue paused when the pause lands on the cue boundary", async () => {
-    const user = userEvent.setup();
     const view = render(<YouTubeMomentPlayer moment={moment} autoActivate />);
     await waitFor(() => expect(mockApi.state.onStateChange).not.toBeNull());
 
-    await user.click(screen.getByRole("button", { name: /Loop/i }));
     await act(async () => {
       mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
     });
