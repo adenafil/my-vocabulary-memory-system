@@ -11,10 +11,12 @@ export type YouTubePlayer = {
   getPlayerState?(): number;
   getVideoData?(): { video_id?: string };
   loadVideoById(options: YouTubePlaybackOptions): void;
+  mute(): void;
   pauseVideo(): void;
   playVideo(): void;
   seekTo(seconds: number, allowSeekAhead: boolean): void;
   setPlaybackRate(rate: number): void;
+  unMute(): void;
 };
 
 export type YouTubePlayerEvent = {

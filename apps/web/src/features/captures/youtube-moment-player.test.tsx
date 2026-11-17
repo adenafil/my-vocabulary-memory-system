@@ -16,10 +16,12 @@ const mockApi = vi.hoisted(() => {
     getPlayerState: vi.fn(() => -1),
     getVideoData: vi.fn(() => ({ video_id: state.videoId ?? undefined })),
     loadVideoById: vi.fn(),
+    mute: vi.fn(),
     pauseVideo: vi.fn(),
     playVideo: vi.fn(),
     seekTo: vi.fn(),
     setPlaybackRate: vi.fn(),
+    unMute: vi.fn(),
   };
   const state: {
     videoId: string | null;
@@ -38,10 +40,12 @@ const mockApi = vi.hoisted(() => {
       state.videoId = options.videoId;
       player.loadVideoById(options);
     });
+    mute = player.mute;
     pauseVideo = player.pauseVideo;
     playVideo = player.playVideo;
     seekTo = player.seekTo;
     setPlaybackRate = player.setPlaybackRate;
+    unMute = player.unMute;
 
     constructor(_element: HTMLElement, options: { events?: { onReady?: typeof state.onReady; onStateChange?: typeof state.onStateChange; onError?: typeof state.onError } }) {
       state.onReady = options.events?.onReady ?? null;
@@ -112,8 +116,43 @@ describe("YouTubeMomentPlayer", () => {
     expect(iframe?.getAttribute("src")).toContain("start=164");
     expect(iframe?.getAttribute("src")).toContain("end=167");
     expect(iframe?.getAttribute("src")).toContain("autoplay=1");
+    expect(iframe?.getAttribute("src")).not.toContain("mute=1");
     expect(iframe?.getAttribute("src")).toContain("enablejsapi=1");
     expect(iframe?.getAttribute("allow")).toContain("autoplay");
+  });
+
+  test("starts a hover preview muted and unmutes without rebuilding the iframe", async () => {
+    const user = userEvent.setup();
+    const onSoundChange = vi.fn();
+    const view = render(<YouTubeMomentPlayer moment={moment} preview autoActivate soundOn={false} onSoundChange={onSoundChange} />);
+
+    await waitFor(() => expect(mockApi.player.mute).toHaveBeenCalled());
+    expect(mockApi.player.unMute).not.toHaveBeenCalled();
+    expect(document.querySelector("iframe")?.getAttribute("src")).toContain("mute=1");
+    // A preview is chrome-free: the card already carries the title and actions.
+    expect(screen.queryByRole("button", { name: /Loop/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Replay/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Play this moment with sound" }));
+    expect(onSoundChange).toHaveBeenCalledWith(true);
+
+    const iframe = document.querySelector("iframe");
+    mockApi.player.unMute.mockClear();
+    view.rerender(<YouTubeMomentPlayer moment={moment} preview autoActivate soundOn onSoundChange={onSoundChange} />);
+
+    await waitFor(() => expect(mockApi.player.unMute).toHaveBeenCalled());
+    expect(document.querySelector("iframe")).toBe(iframe);
+  });
+
+  test("offers to mute a preview again after sound is on", async () => {
+    const user = userEvent.setup();
+    const onSoundChange = vi.fn();
+    render(<YouTubeMomentPlayer moment={moment} preview autoActivate soundOn onSoundChange={onSoundChange} />);
+
+    await waitFor(() => expect(mockApi.player.unMute).toHaveBeenCalled());
+
+    await user.click(screen.getByRole("button", { name: "Mute this moment" }));
+    expect(onSoundChange).toHaveBeenCalledWith(false);
   });
 
   test("starts from the exact cue boundary once the player is ready", async () => {

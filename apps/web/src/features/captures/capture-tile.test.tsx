@@ -4,9 +4,20 @@ import type { ComponentProps } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { CaptureTile } from "./capture-tile";
+import { MomentPreviewProvider } from "./moment-preview-context";
 import type { Capture, ImageCapture, MomentCapture, TextCapture } from "@/types/api";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
+
+vi.mock("./youtube-moment-player", () => ({
+  YouTubeMomentPlayer: ({ soundOn, onSoundChange }: { soundOn?: boolean | undefined; onSoundChange?: ((soundOn: boolean) => void) | undefined }) => (
+    <div data-testid="youtube-preview" data-sound={soundOn ? "on" : "off"}>
+      <button type="button" aria-label={soundOn ? "Mute this moment" : "Play this moment with sound"} onClick={() => onSoundChange?.(!soundOn)}>
+        Toggle preview sound
+      </button>
+    </div>
+  ),
+}));
 
 afterEach(() => {
   cleanup();
@@ -288,6 +299,137 @@ describe("capture tile moments", () => {
     expect(screen.getAllByText("Va-t'en, espèce de crétin.").length).toBeGreaterThan(0);
     expect(document.querySelector("img")).toBeNull();
     expect(screen.getByRole("link")).toHaveAttribute("href", "/captures/cap-1");
+  });
+
+  test("opens a muted preview when the card is hovered", async () => {
+    const user = userEvent.setup();
+    const { container } = renderTile(momentCapture);
+    const wrapper = container.firstElementChild as HTMLElement;
+
+    expect(screen.queryByTestId("youtube-preview")).not.toBeInTheDocument();
+    await user.hover(wrapper);
+
+    const preview = await screen.findByTestId("youtube-preview");
+    expect(preview).toHaveAttribute("data-sound", "off");
+
+    await user.click(screen.getByRole("button", { name: "Play this moment with sound" }));
+    expect(screen.getByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
+  });
+
+  test("opens the preview from keyboard focus", async () => {
+    const user = userEvent.setup();
+    renderTile(momentCapture);
+
+    await user.tab();
+
+    expect(await screen.findByTestId("youtube-preview")).toBeInTheDocument();
+  });
+
+  test("keeps sound on when focus moves into the preview controls", async () => {
+    const user = userEvent.setup();
+    renderTile(momentCapture);
+
+    await user.tab();
+    await screen.findByTestId("youtube-preview");
+    await user.tab();
+    await user.keyboard("{Enter}");
+    expect(screen.getByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
+
+    // Focusing the sound button schedules the preview's open delay again; it
+    // must not close over the card's newer sound intent and mute the video.
+    await new Promise(resolve => window.setTimeout(resolve, 300));
+
+    expect(screen.getByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
+  });
+
+  test("previews an imported YouTube frame that still carries cue timing", async () => {
+    const user = userEvent.setup();
+    const { container } = renderTile({
+      ...imageCapture,
+      sourceType: "YouTube",
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      subtitleStartMs: 12_000,
+      subtitleEndMs: 14_000,
+    });
+
+    await user.hover(container.firstElementChild as HTMLElement);
+
+    expect(await screen.findByTestId("youtube-preview")).toBeInTheDocument();
+  });
+
+  test("does not preview a card without a YouTube moment", async () => {
+    const user = userEvent.setup();
+    const { container } = renderTile(imageCapture);
+
+    await user.hover(container.firstElementChild as HTMLElement);
+    await new Promise(resolve => window.setTimeout(resolve, 300));
+
+    expect(screen.queryByTestId("youtube-preview")).not.toBeInTheDocument();
+  });
+
+  test("keeps selection taps free of the preview", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<CaptureTile capture={momentCapture} selecting selected={false} onToggle={() => {}} />);
+
+    await user.hover(container.firstElementChild as HTMLElement);
+    await new Promise(resolve => window.setTimeout(resolve, 300));
+
+    expect(screen.queryByTestId("youtube-preview")).not.toBeInTheDocument();
+  });
+
+  test("plays with sound on a double click without opening the capture", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route path="/" element={<CaptureTile capture={momentCapture} selecting={false} selected={false} onToggle={() => {}} />} />
+          <Route path="/captures/:captureId" element={<p>Capture detail</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await user.dblClick(screen.getByRole("link"));
+
+    expect(await screen.findByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
+    await new Promise(resolve => window.setTimeout(resolve, 300));
+    expect(screen.queryByText("Capture detail")).not.toBeInTheDocument();
+  });
+
+  test("still opens the capture on a single click", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route path="/" element={<CaptureTile capture={momentCapture} selecting={false} selected={false} onToggle={() => {}} />} />
+          <Route path="/captures/:captureId" element={<p>Capture detail</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole("link"));
+
+    expect(await screen.findByText("Capture detail", {}, { timeout: 1_000 })).toBeInTheDocument();
+  });
+
+  test("keeps one preview mounted when the pointer moves between cards", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <MemoryRouter initialEntries={["/"]}>
+        <MomentPreviewProvider>
+          <CaptureTile capture={momentCapture} selecting={false} selected={false} onToggle={() => {}} />
+          <CaptureTile capture={{ ...momentCapture, id: "cap-2" }} selecting={false} selected={false} onToggle={() => {}} />
+        </MomentPreviewProvider>
+      </MemoryRouter>,
+    );
+
+    const wrappers = container.querySelectorAll<HTMLElement>(".capture-tile");
+    await user.hover(wrappers[0]!);
+    await screen.findByTestId("youtube-preview");
+
+    await user.hover(wrappers[1]!);
+
+    await waitFor(() => expect(screen.getAllByTestId("youtube-preview")).toHaveLength(1));
+    expect(wrappers[1]!.contains(screen.getByTestId("youtube-preview"))).toBe(true);
   });
 
   test.each([

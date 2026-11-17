@@ -1,4 +1,4 @@
-import { ArrowClockwise, ArrowSquareOut, Play, Repeat, YoutubeLogo } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowSquareOut, Play, Repeat, SpeakerHigh, SpeakerSlash, YoutubeLogo } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,15 @@ type YouTubeMomentPlayerProps = {
   variant?: YouTubeMomentPlayerVariant | undefined;
   /** Pause an active player without unmounting it, so the cue keeps its view. */
   paused?: boolean | undefined;
+  /**
+   * Compact hover preview for a card. The preview starts muted so browsers
+   * allow it without a gesture, fills its parent, and hides the control rail.
+   */
+  preview?: boolean | undefined;
+  /** Sound state for a preview. Ignored outside preview mode. */
+  soundOn?: boolean | undefined;
+  /** Lets the preview hand its sound toggle back to the card. */
+  onSoundChange?: ((soundOn: boolean) => void) | undefined;
 };
 
 const SPEEDS = [0.75, 1] as const;
@@ -56,7 +65,7 @@ function markLoopHintSeen(): void {
   }
 }
 
-function buildEmbedUrl(moment: YouTubeMoment): string {
+function buildEmbedUrl(moment: YouTubeMoment, muted = false): string {
   const params = new URLSearchParams({
     autoplay: "1",
     start: String(Math.floor(moment.startMs / 1_000)),
@@ -67,6 +76,9 @@ function buildEmbedUrl(moment: YouTubeMoment): string {
     modestbranding: "1",
     origin: window.location.origin,
   });
+  // A hover preview has no user gesture behind it, so start muted. Browsers
+  // allow muted autoplay and the preview unmutes through the API on demand.
+  if (muted) params.set("mute", "1");
   return `https://www.youtube-nocookie.com/embed/${moment.videoId}?${params.toString()}`;
 }
 
@@ -87,13 +99,18 @@ export function YouTubeMomentPlayer({
   autoActivate = false,
   variant = "card",
   paused = false,
+  preview = false,
+  soundOn = false,
+  onSoundChange,
 }: YouTubeMomentPlayerProps) {
   const isStage = variant === "stage";
   const [activated, setActivated] = useState(autoActivate);
   // Freeze the embed document once it exists. Loading a later cue through the
   // iframe `src` would reload the whole player, which is exactly the delay this
   // component avoids; subsequent cues go through the JS API instead.
-  const [iframeSrc, setIframeSrc] = useState<string | null>(() => autoActivate ? buildEmbedUrl(moment) : null);
+  // A preview always mounts muted so autoplay is allowed; a request for sound
+  // is applied through the player API once it is ready, not through the URL.
+  const [iframeSrc, setIframeSrc] = useState<string | null>(() => autoActivate ? buildEmbedUrl(moment, preview) : null);
   const [reloadKey, setReloadKey] = useState(0);
   const [status, setStatus] = useState<PlayerStatus>(autoActivate ? "loading" : "idle");
   const [loop, setLoop] = useState(false);
@@ -109,6 +126,9 @@ export function YouTubeMomentPlayer({
   const rateRef = useRef(rate);
   const momentRef = useRef(moment);
   const pausedRef = useRef(paused);
+  const soundOnRef = useRef(soundOn);
+  // The fallback iframe mounts muted, so that is the sound state in its URL.
+  const fallbackSoundRef = useRef(false);
   const statusRef = useRef(status);
   const startedRef = useRef(false);
   const boundaryAtRef = useRef(0);
@@ -123,6 +143,7 @@ export function YouTubeMomentPlayer({
   rateRef.current = rate;
   momentRef.current = moment;
   pausedRef.current = paused;
+  soundOnRef.current = soundOn;
   statusRef.current = status;
 
   const momentKey = `${moment.videoId}:${moment.startMs}:${moment.endMs}`;
@@ -254,6 +275,12 @@ export function YouTubeMomentPlayer({
             boundaryReadyAtRef.current = Date.now() + (sameVideo ? SAME_VIDEO_SEEK_GUARD_MS : VIDEO_LOAD_GUARD_MS);
 
             target.setPlaybackRate(rateRef.current);
+            // A preview starts muted; a double tap can ask for sound before the
+            // API is ready, so read the latest intent rather than the mount one.
+            if (preview) {
+              if (soundOnRef.current) target.unMute();
+              else target.mute();
+            }
             if (sameVideo) {
               target.seekTo(current.startMs / 1_000, true);
             } else if (pausedRef.current) {
@@ -326,7 +353,7 @@ export function YouTubeMomentPlayer({
       playerRef.current = null;
       player?.destroy();
     };
-  }, [activated, reloadKey, armGestureTimer, clearGestureTimer, eventMatchesCurrentVideo, handleBoundary, markPlaying]);
+  }, [activated, reloadKey, preview, armGestureTimer, clearGestureTimer, eventMatchesCurrentVideo, handleBoundary, markPlaying]);
 
   /**
    * Reuse the same player when the user moves between captures. A cue from the
@@ -338,7 +365,7 @@ export function YouTubeMomentPlayer({
     const current = momentRef.current;
 
     if (apiUnavailable) {
-      setIframeSrc(buildEmbedUrl(current));
+      setIframeSrc(buildEmbedUrl(current, preview && !soundOnRef.current));
       setStatus("playing");
       setNeedsGesture(false);
       return;
@@ -410,6 +437,27 @@ export function YouTubeMomentPlayer({
     setStatus("paused");
     clearGestureTimer();
   }, [paused, clearGestureTimer]);
+
+  /** A preview's sound follows the card's intent without rebuilding the iframe. */
+  useEffect(() => {
+    if (!preview) return;
+    const player = playerRef.current;
+    if (!player || !playerReadyRef.current) return;
+    if (soundOn) player.unMute();
+    else player.mute();
+  }, [preview, soundOn]);
+
+  /**
+   * The fallback iframe carries its mute flag in the URL, so the rare browser
+   * without the JS API needs a fresh document when the preview asks for sound.
+   */
+  useEffect(() => {
+    if (!preview || !apiUnavailable) return;
+    if (fallbackSoundRef.current === soundOn) return;
+    fallbackSoundRef.current = soundOn;
+    setIframeSrc(buildEmbedUrl(momentRef.current, !soundOn));
+    setReloadKey(value => value + 1);
+  }, [preview, apiUnavailable, soundOn]);
 
   /**
    * YouTube's embedded player pauses when the app is backgrounded on Chrome
@@ -486,7 +534,7 @@ export function YouTubeMomentPlayer({
 
   const activate = () => {
     loadedVideoIdRef.current = momentRef.current.videoId;
-    setIframeSrc(buildEmbedUrl(momentRef.current));
+    setIframeSrc(buildEmbedUrl(momentRef.current, preview && !soundOnRef.current));
     setStatus("loading");
     setActivated(true);
   };
@@ -496,7 +544,7 @@ export function YouTubeMomentPlayer({
     if (!player || !playerReadyRef.current) {
       setNeedsGesture(false);
       setStatus(apiUnavailable ? "playing" : "loading");
-      setIframeSrc(buildEmbedUrl(momentRef.current));
+      setIframeSrc(buildEmbedUrl(momentRef.current, preview && !soundOnRef.current));
       setReloadKey(value => value + 1);
       return;
     }
@@ -533,15 +581,17 @@ export function YouTubeMomentPlayer({
 
   return <div className={cn(
     "overflow-hidden rounded-2xl",
-    isStage
-      ? "border-2 border-white/30 bg-sticker-ink shadow-[6px_6px_0_rgba(255,255,255,0.08)]"
-      : "border-2 border-ink bg-card shadow-hard",
+    preview
+      ? "h-full rounded-none"
+      : isStage
+        ? "border-2 border-white/30 bg-sticker-ink shadow-[6px_6px_0_rgba(255,255,255,0.08)]"
+        : "border-2 border-ink bg-card shadow-hard",
   )}>
-    <div className="relative aspect-video w-full overflow-hidden bg-sticker-ink">
+    <div className={cn("relative w-full overflow-hidden bg-sticker-ink", preview ? "h-full" : "aspect-video")}>
       {activated
         ? <>
           {status === "error"
-            ? <div role="alert" className="grid h-full place-items-center gap-3 px-6 text-center text-sticker-ivory">
+            ? <div role="alert" className="pointer-events-auto grid h-full place-items-center gap-3 px-6 text-center text-sticker-ivory">
               <YoutubeLogo size={40} weight="fill" />
               <div>
                 <p className="font-bold">This video cannot play inside the app.</p>
@@ -575,16 +625,38 @@ export function YouTubeMomentPlayer({
                 </div>
               )}
               {needsGesture && (
-                <button type="button" onClick={replay} className="absolute inset-0 grid place-items-center bg-sticker-ink/55 text-sticker-ivory">
+                <button type="button" onClick={replay} className="pointer-events-auto absolute inset-0 grid place-items-center bg-sticker-ink/55 text-sticker-ivory">
                   <span className="grid size-16 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-lg"><Play size={28} weight="fill" /></span>
                   <span className="absolute left-1/2 top-[calc(50%+2.75rem)] -translate-x-1/2 whitespace-nowrap font-mono text-[10px] font-bold uppercase tracking-[0.14em]">Tap to play</span>
                 </button>
               )}
               {status === "ended" && (
-                <button type="button" onClick={replay} className="absolute inset-0 grid place-items-center bg-sticker-ink/55 text-sticker-ivory">
+                <button type="button" onClick={replay} className="pointer-events-auto absolute inset-0 grid place-items-center bg-sticker-ink/55 text-sticker-ivory">
                   <span className="grid size-16 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-lg"><ArrowClockwise size={26} weight="bold" /></span>
                   <span className="absolute left-1/2 top-[calc(50%+2.75rem)] -translate-x-1/2 whitespace-nowrap font-mono text-[10px] font-bold uppercase tracking-[0.14em]">Replay moment</span>
                 </button>
+              )}
+              {preview && (
+                <div className="pointer-events-auto absolute bottom-2 right-2 z-10 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onSoundChange?.(!soundOn)}
+                    aria-label={soundOn ? "Mute this moment" : "Play this moment with sound"}
+                    aria-pressed={soundOn}
+                    className="grid size-9 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-sm"
+                  >
+                    {soundOn ? <SpeakerHigh size={16} weight="fill" /> : <SpeakerSlash size={16} weight="fill" />}
+                  </button>
+                  <a
+                    href={watchUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label="Open this moment on YouTube"
+                    className="grid size-9 place-items-center rounded-full border-2 border-sticker-ivory bg-sticker-ink/70 text-sticker-ivory"
+                  >
+                    <ArrowSquareOut size={15} weight="bold" />
+                  </a>
+                </div>
               )}
             </>}
         </>
@@ -609,7 +681,7 @@ export function YouTubeMomentPlayer({
         </>}
     </div>
 
-    <div className={cn(
+    {!preview && <div className={cn(
       "flex flex-wrap items-center gap-2 px-3 py-3",
       isStage ? "border-t border-white/15 bg-black/25" : "border-t-2 border-ink bg-card",
     )}>
@@ -626,8 +698,8 @@ export function YouTubeMomentPlayer({
         <span className={isStage ? "hidden sm:inline" : undefined}>Open on YouTube</span>
         <ArrowSquareOut size={12} weight="bold" />
       </a>
-    </div>
+    </div>}
 
-    {!isStage && contextText?.trim() && <div className="border-t-2 border-ink bg-sticker-ivory px-4 py-3 text-sticker-ink"><MarkdownText value={contextText} className="line-clamp-3 text-sm italic" /></div>}
+    {!preview && !isStage && contextText?.trim() && <div className="border-t-2 border-ink bg-sticker-ivory px-4 py-3 text-sticker-ink"><MarkdownText value={contextText} className="line-clamp-3 text-sm italic" /></div>}
   </div>;
 }

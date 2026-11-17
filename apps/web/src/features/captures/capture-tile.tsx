@@ -1,13 +1,22 @@
 import { Check, ImageSquare, Play, StackPlus, TextAlignLeft } from "@phosphor-icons/react";
-import { Link } from "react-router";
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { Link, useNavigate } from "react-router";
 import { Sticker } from "@/components/ui/sticker";
 import { CompactReadAloudButton } from "@/features/speech/compact-read-aloud-button";
 import { isSpeechSupported } from "@/features/speech/speech";
 import { markdownToPlainText } from "@/lib/markdown";
 import { captureStatusLabel, captureStatusTone } from "@/lib/tones";
-import { useLongPress } from "@/lib/use-long-press";
+import { useLongPress, type LongPressHandlers } from "@/lib/use-long-press";
 import { cn, formatDate, formatSubtitleTime } from "@/lib/utils";
 import type { Capture } from "@/types/api";
+import { useMomentPreview } from "./moment-preview-context";
+import { resolveYouTubeMoment } from "./youtube-moment";
+import { YouTubeMomentPlayer } from "./youtube-moment-player";
+
+/** Waits out a cursor crossing a card instead of mounting a player for it. */
+const HOVER_PREVIEW_DELAY_MS = 200;
+/** A second tap inside this window plays with sound instead of opening detail. */
+const DOUBLE_TAP_WINDOW_MS = 260;
 
 function textExcerpt(value: string, limit = 140) {
   const singleLine = value.replace(/\s+/g, " ").trim();
@@ -18,6 +27,57 @@ function momentFrameStatusLabel(status: "queued" | "processing" | "failed") {
   if (status === "queued") return "Frame queued";
   if (status === "processing") return "Rendering frame";
   return "Frame failed";
+}
+
+type MomentCaptureLinkProps = {
+  to: string;
+  onOpen?: (() => void) | undefined;
+  onPlay: () => void;
+  className: string;
+  id: string;
+  children: ReactNode;
+  interactionProps: Partial<LongPressHandlers>;
+};
+
+/**
+ * A playable card keeps one click for curation and two for sound. The first
+ * click waits out the double-tap window, so the second click can cancel the
+ * trip instead of landing on the capture page. Keyboard activation and
+ * modified clicks keep their native behavior.
+ */
+function MomentCaptureLink({ to, onOpen, onPlay, className, id, children, interactionProps }: MomentCaptureLinkProps) {
+  const navigate = useNavigate();
+  const timer = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+  }, []);
+
+  const handleClick = (event: ReactMouseEvent<HTMLAnchorElement>) => {
+    const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+    // Keyboard activation and modified clicks keep their native navigation and
+    // skip the double-tap window, but still record the visit like before.
+    if (modified || event.detail === 0) {
+      onOpen?.();
+      return;
+    }
+
+    event.preventDefault();
+    if (timer.current !== null) {
+      window.clearTimeout(timer.current);
+      timer.current = null;
+      onPlay();
+      return;
+    }
+
+    timer.current = window.setTimeout(() => {
+      timer.current = null;
+      onOpen?.();
+      navigate(to);
+    }, DOUBLE_TAP_WINDOW_MS);
+  };
+
+  return <Link {...interactionProps} to={to} id={id} className={className} onClick={handleClick}>{children}</Link>;
 }
 
 type CaptureTileProps = {
@@ -67,6 +127,95 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     onToggle();
   };
 
+  const moment = useMemo(() => resolveYouTubeMoment(capture), [capture]);
+  const { active: previewActive, activate: activatePreview, deactivate: deactivatePreview } = useMomentPreview(capture.id);
+  const [previewSound, setPreviewSound] = useState(false);
+  const hoverTimer = useRef<number | null>(null);
+  const lastPointerType = useRef<string | null>(null);
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+
+  const clearHoverTimer = useCallback(() => {
+    if (hoverTimer.current === null) return;
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = null;
+  }, []);
+
+  const closePreview = useCallback(() => {
+    clearHoverTimer();
+    deactivatePreview();
+    setPreviewSound(false);
+  }, [clearHoverTimer, deactivatePreview]);
+
+  const playPreviewWithSound = useCallback(() => {
+    if (!moment) return;
+    clearHoverTimer();
+    activatePreview();
+    setPreviewSound(true);
+  }, [moment, clearHoverTimer, activatePreview]);
+
+  useEffect(() => () => clearHoverTimer(), [clearHoverTimer]);
+
+  // Selection mode owns the tap, so a preview left over from hovering must not
+  // reappear when the selection ends or a refetch re-renders the grid.
+  useEffect(() => {
+    if (!selecting) return;
+    closePreview();
+  }, [selecting, closePreview]);
+
+  const openPreviewSoon = () => {
+    if (!moment) return;
+    clearHoverTimer();
+    hoverTimer.current = window.setTimeout(() => {
+      hoverTimer.current = null;
+      // Focus moving between the card's own controls must not re-open the
+      // preview muted after the user has already asked for sound.
+      if (previewActive) return;
+      activatePreview();
+      setPreviewSound(false);
+    }, HOVER_PREVIEW_DELAY_MS);
+  };
+
+  // Touch has no hover. Leaving the preview unmounted keeps the second tap of
+  // a double tap on the link, where it can cancel navigation and ask for sound.
+  const previewHandlers = moment && !selecting ? {
+    onPointerEnter: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.pointerType !== "mouse") return;
+      openPreviewSoon();
+    },
+    onPointerDownCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
+      lastPointerType.current = event.pointerType;
+    },
+    onFocus: () => {
+      // Pointer focus is not a request to preview; keyboard focus is. Use the
+      // same delay as hover so tabbing through a grid does not load a player
+      // for every card it crosses.
+      const pointerType = lastPointerType.current;
+      lastPointerType.current = null;
+      if (pointerType !== null) return;
+      openPreviewSoon();
+    },
+    onBlur: (event: ReactFocusEvent<HTMLDivElement>) => {
+      lastPointerType.current = null;
+      if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+      closePreview();
+    },
+  } : {};
+
+  // Native pointerleave only fires when the pointer truly leaves the card.
+  // React's synthetic leave can fire while the pointer is still inside the
+  // card's own preview, because pointerout may arrive without a relatedTarget.
+  const hoverEnabled = Boolean(moment) && !selecting;
+  useEffect(() => {
+    const node = wrapperRef.current;
+    if (!node || !hoverEnabled) return;
+    const handlePointerLeave = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return;
+      closePreview();
+    };
+    node.addEventListener("pointerleave", handlePointerLeave);
+    return () => node.removeEventListener("pointerleave", handlePointerLeave);
+  }, [hoverEnabled, closePreview]);
+
   const media = <div className="relative aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink shadow-hard">
     {capture.kind === "text"
       ? <div className="grid h-full place-items-center bg-sticker-ivory p-5 text-left text-sticker-ink"><div className="min-w-0"><Sticker tone="cyan"><TextAlignLeft weight="bold" /> Text</Sticker><p className="mt-3 line-clamp-4 text-sm font-bold leading-snug">{textExcerpt(capture.textContent, 220)}</p></div></div>
@@ -112,7 +261,7 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     // Like a phone gallery: only the media toggles the capture. The caption and
     // the rest of the page are dismissal targets, handled by the page. The
     // read-aloud control is a button, so the page leaves it alone.
-    return <div className={wrapperClass}>
+    return <div ref={wrapperRef} className={wrapperClass}>
       <div {...interactionProps} id={`capture-${capture.id}`} className={cn(
         "group block w-full min-w-0 select-none touch-manipulation border-t-2 border-ink pt-3 text-left outline-4 outline-offset-2 transition-[background-color,outline-color] duration-150 motion-reduce:transition-none [-webkit-touch-callout:none]",
         selected ? "rounded-2xl bg-ring/10 outline-ring" : highlighted ? "rounded-xl bg-sticker-yellow/25 outline-transparent" : "rounded-xl outline-transparent hover:bg-secondary/60",
@@ -124,8 +273,21 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     </div>;
   }
 
-  return <div className={wrapperClass}>
-    <Link {...interactionProps} to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onClick={onOpen} className={cn("group block w-full min-w-0 select-none touch-manipulation rounded-xl border-t-2 border-ink pt-3 transition-colors [-webkit-touch-callout:none]", highlighted ? "bg-sticker-yellow/25" : "hover:bg-secondary/60")}>{media}{caption}</Link>
+  const cardClass = cn("group block w-full min-w-0 select-none touch-manipulation rounded-xl border-t-2 border-ink pt-3 transition-colors [-webkit-touch-callout:none]", highlighted ? "bg-sticker-yellow/25" : "hover:bg-secondary/60");
+
+  return <div ref={wrapperRef} className={wrapperClass} {...previewHandlers}>
+    {moment
+      ? <MomentCaptureLink interactionProps={interactionProps} to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onOpen={onOpen} onPlay={playPreviewWithSound} className={cardClass}>{media}{caption}</MomentCaptureLink>
+      : <Link {...interactionProps} to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onClick={onOpen} className={cardClass}>{media}{caption}</Link>}
     {readAloud}
+    {/* The player is a sibling of the link, not a child: embedding interactive
+        controls inside an anchor is invalid and would steal every tap. It also
+        stays after the read-aloud control so selection mode keeps that control
+        in the same slot instead of unmounting it mid-read. Clicks pass through
+        to the link so one click still opens the capture and two clicks can
+        unmute; only the preview's own controls opt back into pointer events. */}
+    {previewActive && moment && !selecting && <div role="group" aria-label="Moment preview" className="pointer-events-none absolute inset-x-0 top-3.5 z-20 aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink bg-sticker-ink shadow-hard">
+      <YouTubeMomentPlayer preview autoActivate moment={moment} posterUrl={capture.imageUrl} title={capture.sourceTitle} channel={capture.sourceDetail} soundOn={previewSound} onSoundChange={setPreviewSound} />
+    </div>}
   </div>;
 }
