@@ -11,12 +11,14 @@ import { MarkdownText } from "@/components/ui/markdown-text";
 import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { LoopContextButton } from "@/features/speech/loop-context-button";
 import { cn, formatSubtitleRange } from "@/lib/utils";
 import type { Capture } from "@/types/api";
 import type { SubtitleContextCue } from "./capture-api";
 import type { CaptureDetailsValues } from "./capture-details-schema";
 import type { StitchDirection } from "./context-text";
 import { SubtitleContextHelp } from "./subtitle-context-help";
+import { isYouTubeCapture } from "./youtube-moment";
 
 type SummaryRow = { label: string; content: ReactNode };
 
@@ -27,7 +29,14 @@ export function hasCaptureDetails(capture: Capture) {
 export function CaptureDetailsSummary({ capture }: { capture: Capture }) {
   const source = [capture.sourceType, capture.sourceTitle, capture.sourceDetail].filter(Boolean).join(" · ");
   const rows: Array<SummaryRow | null> = [
-    capture.contextText ? { label: "Context", content: <MarkdownText value={capture.contextText} className="line-clamp-3" /> } : null,
+    capture.contextText ? {
+      label: "Context",
+      content: <div className="flex min-w-0 items-start gap-2">
+        <MarkdownText value={capture.contextText} className="line-clamp-3 min-w-0 flex-1" />
+        {/* YouTube captures already have a player; the looping reader skips them. */}
+        {!isYouTubeCapture(capture) && <LoopContextButton captureId={capture.id} text={capture.contextText} label="context" className="shrink-0" />}
+      </div>,
+    } : null,
     capture.translation ? { label: "Translation", content: <MarkdownText value={capture.translation} className="line-clamp-2" /> } : null,
     source ? { label: "Source", content: source } : null,
     capture.sourceUrl ? { label: "Link", content: <a href={capture.sourceUrl} target="_blank" rel="noreferrer" className="break-all font-semibold underline decoration-2 underline-offset-2 hover:text-foreground">{capture.sourceUrl}</a> } : null,
@@ -101,11 +110,15 @@ export function CaptureDetailsSheet(props: {
                   </Badge>
                 )}
               </div>
-              {capture.kind === "image" && capture.imageUrl && capture.contextSource !== "subtitle" && capture.contextSource !== "subtitle_auto" && (
-                <Button type="button" variant="secondary" size="sm" onClick={onExtractFromScreenshot}>
-                  <MagicWand weight="bold" /> Extract from screenshot
-                </Button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Reads the saved Context, not the unsaved draft in the editor. */}
+                {!isYouTubeCapture(capture) && <LoopContextButton captureId={capture.id} text={capture.contextText ?? ""} label="saved context" />}
+                {capture.kind === "image" && capture.imageUrl && capture.contextSource !== "subtitle" && capture.contextSource !== "subtitle_auto" && (
+                  <Button type="button" variant="secondary" size="sm" onClick={onExtractFromScreenshot}>
+                    <MagicWand weight="bold" /> Extract from screenshot
+                  </Button>
+                )}
+              </div>
             </div>
             {capture.contextSource === "subtitle_auto" && (
               <p className="rounded-lg border-2 border-sticker-yellow bg-sticker-yellow/30 px-3 py-2 text-xs font-semibold text-sticker-ink">

@@ -29,6 +29,7 @@ import { SubtitleImportProgress } from "@/features/subtitle-imports/subtitle-imp
 import { VideoImportDialog } from "@/features/video-imports/video-import-dialog";
 import { VideoImportProgress } from "@/features/video-imports/video-import-progress";
 import { isNetworkError, useOnlineStatus } from "@/features/pwa/use-online-status";
+import { stopLoopingSpeech } from "@/features/speech/looping-speech-session";
 import type { CaptureStatus } from "@/types/api";
 
 const statuses: Array<{ value: CaptureStatus; label: string }> = [{ value: "inbox", label: "Inbox" }, { value: "in_progress", label: "In progress" }, { value: "curated", label: "Curated" }, { value: "archived", label: "Archived" }];
@@ -63,6 +64,9 @@ function hasQueuedFrames(pages: Array<{ captures: Array<{ kind: string; frameSta
 }
 
 export function InboxPage() {
+  // Leaving the grid removes the only visible looping control, so the reader
+  // must not keep talking from a page the owner can no longer see.
+  useEffect(() => () => stopLoopingSpeech(), []);
   const [params, setParams] = useSearchParams();
   const captureSearch = useCaptureSearch();
   const searchValue = captureSearch.search;

@@ -1,0 +1,149 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useForm } from "react-hook-form";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { CaptureDetailsSheet, CaptureDetailsSummary } from "./capture-details-sheet";
+import type { CaptureDetailsValues } from "./capture-details-schema";
+import { getLoopingSpeech, stopLoopingSpeech } from "@/features/speech/looping-speech-session";
+import type { Capture, ImageCapture, MomentCapture } from "@/types/api";
+
+function installSpeechSupport() {
+  vi.stubGlobal("speechSynthesis", { speak: vi.fn(), cancel: vi.fn(), getVoices: () => [] });
+}
+
+const baseCapture = {
+  id: "cap-1",
+  status: "inbox" as const,
+  originalFilename: null,
+  subtitleStartMs: null,
+  subtitleEndMs: null,
+  contextText: "The rain stopped over the city.",
+  contextSource: "subtitle" as const,
+  ocrStatus: "not_applicable" as const,
+  ocrText: null,
+  ocrConfidence: null,
+  ocrWeakWords: null,
+  translation: null,
+  personalNote: null,
+  sourceType: "film",
+  sourceTitle: "A film",
+  sourceDetail: null,
+  sourceUrl: null,
+  encounteredAt: null,
+  uploadedAt: "2026-09-19T12:00:00.000Z",
+  curatedAt: null,
+  updatedAt: "2026-09-19T12:00:00.000Z",
+  imageUrl: "/api/v1/captures/cap-1/image",
+  captureSessionId: null,
+  sessionName: null,
+  sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
+};
+
+const imageCapture: ImageCapture = {
+  ...baseCapture,
+  kind: "image",
+  textContent: null,
+  mimeType: "image/png",
+  byteSize: 2048,
+  width: 1200,
+  height: 800,
+};
+
+const momentCapture: MomentCapture = {
+  ...baseCapture,
+  kind: "moment",
+  textContent: null,
+  mimeType: null,
+  byteSize: null,
+  width: null,
+  height: null,
+  imageUrl: null,
+  contextSource: "subtitle",
+  sourceType: "YouTube",
+  sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  subtitleStartMs: 12_000,
+  subtitleEndMs: 14_000,
+  frameStatus: null,
+};
+
+function SheetHarness({ capture }: { capture: Capture }) {
+  const form = useForm<CaptureDetailsValues>({
+    defaultValues: {
+      textContent: "",
+      contextText: "An unsaved draft.",
+      translation: "",
+      personalNote: "",
+      sourceType: "",
+      sourceTitle: "",
+      sourceDetail: "",
+      sourceUrl: "",
+      encounteredAt: "",
+    },
+  });
+  return <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <CaptureDetailsSheet
+      capture={capture}
+      form={form}
+      open
+      onOpenChange={() => {}}
+      contextDraft="An unsaved draft."
+      pending={false}
+      errorMessage={null}
+      onSave={event => event.preventDefault()}
+      onExtractFromScreenshot={() => {}}
+      onAddSubtitleCue={() => {}}
+    />
+  </QueryClientProvider>;
+}
+
+afterEach(() => {
+  cleanup();
+  stopLoopingSpeech();
+  vi.unstubAllGlobals();
+  window.localStorage.clear();
+});
+
+describe("capture details summary looping", () => {
+  test("offers to loop the saved Context", async () => {
+    installSpeechSupport();
+    render(<CaptureDetailsSummary capture={imageCapture} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
+
+    expect(getLoopingSpeech()).toEqual({ id: "cap-1", text: "The rain stopped over the city." });
+    expect(screen.getByRole("button", { name: "Stop looping context" })).toBeInTheDocument();
+  });
+
+  test("does not offer looping for a YouTube capture", () => {
+    installSpeechSupport();
+    render(<CaptureDetailsSummary capture={momentCapture} />);
+
+    expect(screen.queryByRole("button", { name: /loop .* aloud/i })).not.toBeInTheDocument();
+  });
+
+  test("does not offer looping when Context is empty", () => {
+    installSpeechSupport();
+    render(<CaptureDetailsSummary capture={{ ...imageCapture, contextText: null }} />);
+
+    expect(screen.queryByRole("button", { name: /loop .* aloud/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("capture details sheet looping", () => {
+  test("loops the saved Context instead of the unsaved draft", async () => {
+    installSpeechSupport();
+    render(<SheetHarness capture={imageCapture} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Loop saved context aloud" }));
+
+    expect(getLoopingSpeech()).toEqual({ id: "cap-1", text: "The rain stopped over the city." });
+  });
+
+  test("does not offer looping for a YouTube capture", () => {
+    installSpeechSupport();
+    render(<SheetHarness capture={momentCapture} />);
+
+    expect(screen.queryByRole("button", { name: /loop .* aloud/i })).not.toBeInTheDocument();
+  });
+});

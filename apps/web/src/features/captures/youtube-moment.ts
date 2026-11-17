@@ -46,6 +46,15 @@ export function parseYouTubeVideoId(value: string | null | undefined): string | 
   return match?.[1] ?? null;
 }
 
+/**
+ * True for any capture that came from YouTube, including an image Frame whose
+ * source URL has no cue timing. These cards already have a video player, so
+ * the looping context reader leaves them alone.
+ */
+export function isYouTubeCapture(source: { sourceType?: string | null | undefined; sourceUrl?: string | null | undefined }): boolean {
+  return source.sourceType?.trim().toLowerCase() === "youtube" || parseYouTubeVideoId(source.sourceUrl) !== null;
+}
+
 /** Parses YouTube's `t` values: `90`, `90s`, `1m30s`, or `1h2m3s`. */
 export function parseYouTubeTime(value: string | null | undefined): number | null {
   if (!value) return null;

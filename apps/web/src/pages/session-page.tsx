@@ -30,6 +30,7 @@ import { SessionEditDialog } from "@/features/sessions/session-edit-dialog";
 import { SubtitleImportProgress } from "@/features/subtitle-imports/subtitle-import-progress";
 import { VideoImportDialog } from "@/features/video-imports/video-import-dialog";
 import { VideoImportProgress } from "@/features/video-imports/video-import-progress";
+import { stopLoopingSpeech } from "@/features/speech/looping-speech-session";
 import type { CaptureStatus } from "@/types/api";
 
 type CaptureFilter = "all" | CaptureStatus;
@@ -66,6 +67,10 @@ function hasQueuedFrames(pages: Array<{ captures: Array<{ kind: string; frameSta
 
 export function SessionPage() {
   const { sessionId = "" } = useParams();
+  // Leaving the grid or opening another Session removes the only visible
+  // looping control, so the reader must not keep talking from a page the owner
+  // can no longer see.
+  useEffect(() => () => stopLoopingSpeech(), [sessionId]);
   const navigate = useNavigate();
   const client = useQueryClient();
   const [params, setParams] = useSearchParams();

@@ -5,6 +5,8 @@ import { transferableAbortController } from "node:util";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { deleteCaptures, getCaptureCounts, listCaptures, mergeCaptureFrames, requestCaptureFrames } from "@/features/captures/capture-api";
+import { LoopingSpeechDriver } from "@/features/speech/looping-speech-driver";
+import { stopLoopingSpeech } from "@/features/speech/looping-speech-session";
 import { InboxPage } from "./inbox-page";
 
 vi.mock("@/features/captures/capture-api", async (importOriginal) => {
@@ -93,6 +95,7 @@ function setupMocks() {
 
 afterEach(() => {
   cleanup();
+  stopLoopingSpeech();
   vi.clearAllMocks();
   vi.restoreAllMocks();
   delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
@@ -104,7 +107,7 @@ function renderInbox(initialEntry: string) {
   vi.stubGlobal("AbortController", transferableAbortController().constructor);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const router = createMemoryRouter([{ path: "/inbox", Component: InboxPage }], { initialEntries: [initialEntry] });
-  render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<QueryClientProvider client={queryClient}><LoopingSpeechDriver /><RouterProvider router={router} /></QueryClientProvider>);
   return router;
 }
 
@@ -397,7 +400,7 @@ describe("inbox page capture selection", () => {
     expect(screen.getByRole("toolbar", { name: "Capture selection" })).toBeInTheDocument();
   });
 
-  test("keeps selection mode when a selected capture is read aloud", async () => {
+  test("keeps selection mode when a selected capture is looped", async () => {
     mockedCounts.mockResolvedValue({ total: 1, byStatus: { inbox: 1, in_progress: 0, curated: 0, archived: 0 } } as never);
     mockedList.mockResolvedValue({ captures: [{ ...makeCapture("cap-1"), contextText: "hello" }], nextCursor: null } as never);
     const speak = vi.fn();
@@ -420,9 +423,10 @@ describe("inbox page capture selection", () => {
     await user.click(await screen.findByRole("button", { name: "Select hello" }));
     const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
 
-    await user.click(screen.getByRole("button", { name: "Read capture aloud" }));
+    await user.click(screen.getByRole("button", { name: "Loop context aloud" }));
 
     expect(speak).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Stop looping context" })).toBeInTheDocument();
     expect(toolbar).toBeInTheDocument();
     expect(within(toolbar).getByRole("status")).toHaveAccessibleName("1 selected");
   });

@@ -1,8 +1,10 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { LoopingSpeechDriver } from "@/features/speech/looping-speech-driver";
+import { stopLoopingSpeech } from "@/features/speech/looping-speech-session";
 import { CaptureTile } from "./capture-tile";
 import { MomentPreviewProvider } from "./moment-preview-context";
 import type { Capture, ImageCapture, MomentCapture, TextCapture } from "@/types/api";
@@ -21,6 +23,8 @@ vi.mock("./youtube-moment-player", () => ({
 
 afterEach(() => {
   cleanup();
+  stopLoopingSpeech();
+  vi.useRealTimers();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   window.localStorage.clear();
@@ -125,6 +129,7 @@ function installSpeechMock() {
 function renderTile(capture: Capture, overrides: Partial<ComponentProps<typeof CaptureTile>> = {}) {
   return render(
     <MemoryRouter initialEntries={["/"]}>
+      <LoopingSpeechDriver />
       <CaptureTile capture={capture} selecting={false} selected={false} onToggle={() => {}} {...overrides} />
     </MemoryRouter>,
   );
@@ -157,21 +162,21 @@ describe("capture tile", () => {
     expect(screen.getByText("Title context")).toBeInTheDocument();
   });
 
-  test("offers read aloud when a text capture has context", async () => {
+  test("loops the context of a text capture", async () => {
     const { speak, utterances } = installSpeechMock();
     renderTile(textWithContext);
 
-    await userEvent.click(screen.getByRole("button", { name: "Read capture aloud" }));
+    await userEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
 
     expect(speak).toHaveBeenCalledTimes(1);
     expect(utterances[0]!.text).toBe(contextText);
   });
 
-  test("offers read aloud when an image capture has context", async () => {
+  test("loops the context of an image capture", async () => {
     const { speak, utterances } = installSpeechMock();
     renderTile(imageWithContext);
 
-    await userEvent.click(screen.getByRole("button", { name: "Read capture aloud" }));
+    await userEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
 
     expect(speak).toHaveBeenCalledTimes(1);
     expect(utterances[0]!.text).toBe(contextText);
@@ -181,50 +186,49 @@ describe("capture tile", () => {
     const { utterances } = installSpeechMock();
     renderTile({ ...textCapture, contextText: `**${contextText}**` });
 
-    await userEvent.click(screen.getByRole("button", { name: "Read capture aloud" }));
+    await userEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
 
     expect(utterances[0]!.text).toBe(contextText);
   });
 
-  test("hides read aloud for a text capture without context", () => {
+  test("hides the loop control for a text capture without context", () => {
     installSpeechMock();
     renderTile(textCapture);
 
-    expect(screen.queryByRole("button", { name: "Read capture aloud" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Loop context aloud" })).not.toBeInTheDocument();
   });
 
-  test("hides read aloud for an image capture without context", () => {
+  test("hides the loop control for an image capture without context", () => {
     installSpeechMock();
     renderTile(imageCapture);
 
-    expect(screen.queryByRole("button", { name: "Read capture aloud" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Loop context aloud" })).not.toBeInTheDocument();
   });
 
-  test("hides read aloud when the context is only whitespace", () => {
+  test("hides the loop control when the context is only whitespace", () => {
     installSpeechMock();
     renderTile({ ...textCapture, contextText: "   " });
 
-    expect(screen.queryByRole("button", { name: "Read capture aloud" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Loop context aloud" })).not.toBeInTheDocument();
   });
 
-  test("pauses and resumes reading from the card", async () => {
+  test("stops looping from the card", async () => {
     const { synth } = installSpeechMock();
     renderTile(textWithContext);
 
-    await userEvent.click(screen.getByRole("button", { name: "Read capture aloud" }));
-    await userEvent.click(screen.getByRole("button", { name: "Pause reading" }));
-    expect(synth.pause).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
+    await userEvent.click(screen.getByRole("button", { name: "Stop looping context" }));
 
-    await userEvent.click(screen.getByRole("button", { name: "Resume reading" }));
-    expect(synth.resume).toHaveBeenCalledTimes(1);
+    expect(synth.cancel).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Loop context aloud" })).toBeInTheDocument();
   });
 
-  test("keeps read aloud available in selection mode without toggling the capture", async () => {
+  test("keeps the loop control available in selection mode without toggling the capture", async () => {
     const { speak } = installSpeechMock();
     const onToggle = vi.fn();
     renderTile(textWithContext, { selecting: true, onToggle });
 
-    await userEvent.click(screen.getByRole("button", { name: "Read capture aloud" }));
+    await userEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
 
     expect(speak).toHaveBeenCalledTimes(1);
     expect(onToggle).not.toHaveBeenCalled();
@@ -234,29 +238,31 @@ describe("capture tile", () => {
     installSpeechMock();
     const { rerender } = render(
       <MemoryRouter initialEntries={["/"]}>
+        <LoopingSpeechDriver />
         <CaptureTile capture={textWithContext} selecting={false} selected={false} onToggle={() => {}} />
       </MemoryRouter>,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "Read capture aloud" }));
+    await userEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
 
     rerender(
       <MemoryRouter initialEntries={["/"]}>
+        <LoopingSpeechDriver />
         <CaptureTile capture={textWithContext} selecting selected={false} onToggle={() => {}} />
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("button", { name: "Pause reading" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop looping context" })).toBeInTheDocument();
   });
 
-  test("hides read aloud when the browser cannot speak", () => {
+  test("hides the loop control when the browser cannot speak", () => {
     vi.stubGlobal("speechSynthesis", undefined);
     renderTile(textWithContext);
 
-    expect(screen.queryByRole("button", { name: "Read capture aloud" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Loop context aloud" })).not.toBeInTheDocument();
   });
 
-  test("reading a card does not open the capture", async () => {
+  test("looping a card does not open the capture", async () => {
     installSpeechMock();
     render(
       <MemoryRouter initialEntries={["/"]}>
@@ -267,7 +273,7 @@ describe("capture tile", () => {
       </MemoryRouter>,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "Read capture aloud" }));
+    await userEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
 
     expect(screen.queryByText("Capture detail")).not.toBeInTheDocument();
   });
@@ -276,17 +282,68 @@ describe("capture tile", () => {
     installSpeechMock();
     render(
       <MemoryRouter initialEntries={["/"]}>
+        <LoopingSpeechDriver />
         <CaptureTile capture={textWithContext} selecting={false} selected={false} onToggle={() => {}} />
         <CaptureTile capture={{ ...textWithContext, id: "cap-2", contextText: "A second passage to read." }} selecting={false} selected={false} onToggle={() => {}} />
       </MemoryRouter>,
     );
 
-    await userEvent.click(screen.getAllByRole("button", { name: "Read capture aloud" })[0]!);
-    expect(screen.getByRole("button", { name: "Pause reading" })).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("button", { name: "Loop context aloud" })[0]!);
+    expect(screen.getByRole("button", { name: "Stop looping context" })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Read capture aloud" }));
-    await waitFor(() => expect(screen.getAllByRole("button", { name: "Read capture aloud" })).toHaveLength(1));
-    expect(screen.getByRole("button", { name: "Pause reading" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Loop context aloud" })).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "Stop looping context" })).toBeInTheDocument();
+  });
+
+  test("loops the context on a double click without opening the capture", async () => {
+    const { speak } = installSpeechMock();
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route path="/" element={<><LoopingSpeechDriver /><CaptureTile capture={textWithContext} selecting={false} selected={false} onToggle={() => {}} /></>} />
+          <Route path="/captures/:captureId" element={<p>Capture detail</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await userEvent.dblClick(screen.getByRole("link"));
+
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Stop looping context" })).toBeInTheDocument();
+    await new Promise(resolve => window.setTimeout(resolve, 300));
+    expect(screen.queryByText("Capture detail")).not.toBeInTheDocument();
+  });
+
+  test("still opens a capture with context on a single click", async () => {
+    installSpeechMock();
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route path="/" element={<CaptureTile capture={textWithContext} selecting={false} selected={false} onToggle={() => {}} />} />
+          <Route path="/captures/:captureId" element={<p>Capture detail</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(screen.getByRole("link"));
+
+    expect(await screen.findByText("Capture detail", {}, { timeout: 1_000 })).toBeInTheDocument();
+  });
+
+  test("loops the context on a long press while starting selection", () => {
+    vi.useFakeTimers();
+    const { speak } = installSpeechMock();
+    const onStartSelection = vi.fn();
+    renderTile(textWithContext, { onStartSelection });
+    const link = screen.getByRole("link");
+
+    fireEvent.pointerDown(link, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+    act(() => vi.advanceTimersByTime(500));
+
+    expect(onStartSelection).toHaveBeenCalledTimes(1);
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Stop looping context" })).toBeInTheDocument();
   });
 });
 
@@ -299,6 +356,21 @@ describe("capture tile moments", () => {
     expect(screen.getAllByText("Va-t'en, espèce de crétin.").length).toBeGreaterThan(0);
     expect(document.querySelector("img")).toBeNull();
     expect(screen.getByRole("link")).toHaveAttribute("href", "/captures/cap-1");
+    expect(screen.queryByRole("button", { name: "Loop context aloud" })).not.toBeInTheDocument();
+  });
+
+  test("does not loop an imported YouTube frame", () => {
+    installSpeechMock();
+    renderTile({
+      ...imageCapture,
+      contextText: "The rain stopped over the city.",
+      sourceType: "YouTube",
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      subtitleStartMs: 12_000,
+      subtitleEndMs: 14_000,
+    });
+
+    expect(screen.queryByRole("button", { name: "Loop context aloud" })).not.toBeInTheDocument();
   });
 
   test("opens a sound-on preview when the card is hovered", async () => {

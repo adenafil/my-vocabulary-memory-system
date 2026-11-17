@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parseYouTubeTime, parseYouTubeVideoId, resolveYouTubeMoment, youtubeMomentWatchUrl } from "./youtube-moment";
+import { isYouTubeCapture, parseYouTubeTime, parseYouTubeVideoId, resolveYouTubeMoment, youtubeMomentWatchUrl } from "./youtube-moment";
 
 describe("parseYouTubeVideoId", () => {
   test("reads every common YouTube URL shape", () => {
@@ -114,5 +114,20 @@ describe("youtubeMomentWatchUrl", () => {
       subtitleEndMs: 166_500,
     });
     expect(youtubeMomentWatchUrl(moment!)).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=165s");
+  });
+});
+
+describe("isYouTubeCapture", () => {
+  test("recognizes the source label and every YouTube URL shape", () => {
+    expect(isYouTubeCapture({ sourceType: "YouTube" })).toBe(true);
+    expect(isYouTubeCapture({ sourceType: " youtube " })).toBe(true);
+    expect(isYouTubeCapture({ sourceUrl: "https://youtu.be/dQw4w9WgXcQ" })).toBe(true);
+    expect(isYouTubeCapture({ sourceUrl: "https://www.youtube.com/shorts/dQw4w9WgXcQ" })).toBe(true);
+  });
+
+  test("leaves films, articles, and other links alone", () => {
+    expect(isYouTubeCapture({ sourceType: "film", sourceUrl: "https://example.com/film" })).toBe(false);
+    expect(isYouTubeCapture({ sourceType: null, sourceUrl: null })).toBe(false);
+    expect(isYouTubeCapture({ sourceType: "YouTube", sourceUrl: null })).toBe(true);
   });
 });

@@ -2,7 +2,8 @@ import { Check, ImageSquare, Play, StackPlus, TextAlignLeft } from "@phosphor-ic
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { Sticker } from "@/components/ui/sticker";
-import { CompactReadAloudButton } from "@/features/speech/compact-read-aloud-button";
+import { LoopContextButton } from "@/features/speech/loop-context-button";
+import { toggleLoopingSpeech } from "@/features/speech/looping-speech-session";
 import { isSpeechSupported } from "@/features/speech/speech";
 import { markdownToPlainText } from "@/lib/markdown";
 import { captureStatusLabel, captureStatusTone } from "@/lib/tones";
@@ -10,12 +11,12 @@ import { useLongPress, type LongPressHandlers } from "@/lib/use-long-press";
 import { cn, formatDate, formatSubtitleTime } from "@/lib/utils";
 import type { Capture } from "@/types/api";
 import { useMomentPreview } from "./moment-preview-context";
-import { resolveYouTubeMoment } from "./youtube-moment";
+import { isYouTubeCapture, resolveYouTubeMoment } from "./youtube-moment";
 import { YouTubeMomentPlayer } from "./youtube-moment-player";
 
 /** Waits out a cursor crossing a card instead of mounting a player for it. */
 const HOVER_PREVIEW_DELAY_MS = 200;
-/** A second tap inside this window plays with sound instead of opening detail. */
+/** A second tap inside this window runs the card's sound action instead of opening detail. */
 const DOUBLE_TAP_WINDOW_MS = 260;
 
 function textExcerpt(value: string, limit = 140) {
@@ -29,10 +30,11 @@ function momentFrameStatusLabel(status: "queued" | "processing" | "failed") {
   return "Frame failed";
 }
 
-type MomentCaptureLinkProps = {
+type CaptureCardLinkProps = {
   to: string;
   onOpen?: (() => void) | undefined;
-  onPlay: () => void;
+  /** Runs on the second tap inside the window instead of opening the capture. */
+  onDoubleTap: () => void;
   className: string;
   id: string;
   children: ReactNode;
@@ -40,12 +42,12 @@ type MomentCaptureLinkProps = {
 };
 
 /**
- * A playable card keeps one click for curation and two for sound. The first
- * click waits out the double-tap window, so the second click can cancel the
- * trip instead of landing on the capture page. Keyboard activation and
- * modified clicks keep their native behavior.
+ * A card with a sound action keeps one click for curation and two for sound.
+ * The first click waits out the double-tap window, so the second click can
+ * cancel the trip instead of landing on the capture page. Keyboard activation
+ * and modified clicks keep their native behavior.
  */
-function MomentCaptureLink({ to, onOpen, onPlay, className, id, children, interactionProps }: MomentCaptureLinkProps) {
+function CaptureCardLink({ to, onOpen, onDoubleTap, className, id, children, interactionProps }: CaptureCardLinkProps) {
   const navigate = useNavigate();
   const timer = useRef<number | null>(null);
 
@@ -66,7 +68,7 @@ function MomentCaptureLink({ to, onOpen, onPlay, className, id, children, intera
     if (timer.current !== null) {
       window.clearTimeout(timer.current);
       timer.current = null;
-      onPlay();
+      onDoubleTap();
       return;
     }
 
@@ -103,17 +105,22 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     ? contextTitle || textExcerpt(capture.textContent) || "Uncurated encounter"
     : contextTitle || (capture.kind === "moment" ? "YouTube moment" : capture.originalFilename) || "Uncurated encounter";
   const sessionLabel = showSession ? `${capture.sessionName || "No Session"} · ` : "";
-  // The control reads the context typed on the capture page, so it only shows
-  // when that field has text. It stays put in selection mode so a card can be
-  // listened to without losing the selection, and so reading continues when
-  // selection begins.
-  const readAloudText = contextTitle.trim();
-  const showReadAloud = isSpeechSupported() && readAloudText.length > 0;
-  // The suppression lives in the hook so the release click that lands on the
+  // The looping reader reads the Context typed on the capture page, so it only
+  // offers itself when that field has text. YouTube captures already have a
+  // video player and are left alone.
+  const loopText = contextTitle.trim();
+  const canLoop = isSpeechSupported() && loopText.length > 0 && !isYouTubeCapture(capture);
+  const toggleContextLoop = useCallback(() => {
+    if (!canLoop) return;
+    toggleLoopingSpeech({ id: capture.id, text: loopText });
+  }, [canLoop, capture.id, loopText]);
+  // A hold is both the selection entry and a request to hear this context. The
+  // suppression lives in the hook so the release click that lands on the
   // replacement selection button is swallowed as well.
   const longPress = useLongPress({
     onLongPress: () => {
       navigator.vibrate?.(8);
+      toggleContextLoop();
       onStartSelection?.();
     },
     disabled: selecting || !onStartSelection,
@@ -246,14 +253,14 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     <Sticker tone={selected ? "pink" : captureStatusTone(capture.status)} className="absolute right-2 top-2 z-10">{selected ? <><Check size={11} weight="bold" aria-hidden /> Selected</> : captureStatusLabel[capture.status]}</Sticker>
   </div>;
 
-  const caption = <div className={`min-w-0 py-4 ${showReadAloud ? "pr-12" : ""}`}>
+  const caption = <div className={`min-w-0 py-4 ${canLoop ? "pr-12" : ""}`}>
     <p className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{sessionLabel}{formatDate(capture.uploadedAt)}</p>
     <h2 className="mt-1 truncate text-base font-bold tracking-[-0.02em]">{title}</h2>
   </div>;
 
   // Kept outside the media control and in the same slot in both modes so it is
   // a stable sibling: selection mode must not unmount a passage mid-read.
-  const readAloud = showReadAloud ? <CompactReadAloudButton text={readAloudText} className="absolute bottom-2 right-0 z-10" /> : null;
+  const loopContext = canLoop ? <LoopContextButton captureId={capture.id} text={loopText} revealOnHover className="absolute bottom-2 right-0 z-10" /> : null;
 
   // Dimming is a selection-mode aid only: it starts once at least one capture
   // is chosen, and keyboard focus restores the tile so a dimmed card is never
@@ -263,7 +270,7 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   if (selecting) {
     // Like a phone gallery: only the media toggles the capture. The caption and
     // the rest of the page are dismissal targets, handled by the page. The
-    // read-aloud control is a button, so the page leaves it alone.
+    // looping control is a button, so the page leaves it alone.
     return <div ref={wrapperRef} className={wrapperClass}>
       <div {...interactionProps} id={`capture-${capture.id}`} className={cn(
         "group block w-full min-w-0 select-none touch-manipulation border-t-2 border-ink pt-3 text-left outline-4 outline-offset-2 transition-[background-color,outline-color] duration-150 motion-reduce:transition-none [-webkit-touch-callout:none]",
@@ -272,7 +279,7 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
         <button type="button" onClick={toggle} aria-pressed={selected} aria-label={`${selected ? "Deselect" : "Select"} ${title}`} className="block w-full min-w-0 rounded-2xl text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/60">{media}</button>
         {caption}
       </div>
-      {readAloud}
+      {loopContext}
     </div>;
   }
 
@@ -280,15 +287,17 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
 
   return <div ref={wrapperRef} className={wrapperClass} {...previewHandlers}>
     {moment
-      ? <MomentCaptureLink interactionProps={interactionProps} to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onOpen={onOpen} onPlay={playPreviewWithSound} className={cardClass}>{media}{caption}</MomentCaptureLink>
-      : <Link {...interactionProps} to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onClick={onOpen} className={cardClass}>{media}{caption}</Link>}
-    {readAloud}
+      ? <CaptureCardLink interactionProps={interactionProps} to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onOpen={onOpen} onDoubleTap={playPreviewWithSound} className={cardClass}>{media}{caption}</CaptureCardLink>
+      : canLoop
+        ? <CaptureCardLink interactionProps={interactionProps} to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onOpen={onOpen} onDoubleTap={toggleContextLoop} className={cardClass}>{media}{caption}</CaptureCardLink>
+        : <Link {...interactionProps} to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onClick={onOpen} className={cardClass}>{media}{caption}</Link>}
+    {loopContext}
     {/* The player is a sibling of the link, not a child: embedding interactive
         controls inside an anchor is invalid and would steal every tap. It also
-        stays after the read-aloud control so selection mode keeps that control
-        in the same slot instead of unmounting it mid-read. Clicks pass through
-        to the link so one click still opens the capture and two clicks can
-        unmute; only the preview's own controls opt back into pointer events. */}
+        stays after the looping control so selection mode keeps that control in
+        the same slot instead of unmounting it mid-read. Clicks pass through to
+        the link so one click still opens the capture and two clicks can unmute;
+        only the preview's own controls opt back into pointer events. */}
     {previewActive && moment && !selecting && <div role="group" aria-label="Moment preview" className="pointer-events-none absolute inset-x-0 top-3.5 z-20 aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink bg-sticker-ink shadow-hard">
       <YouTubeMomentPlayer preview autoActivate moment={moment} posterUrl={capture.imageUrl} title={capture.sourceTitle} channel={capture.sourceDetail} soundOn={previewSound} onSoundChange={setPreviewSound} />
     </div>}

@@ -28,6 +28,7 @@ import { captureSourceText } from "@/features/captures/vocabulary-focus";
 import { VocabularyFocusDialog } from "@/features/captures/vocabulary-focus-dialog";
 import { resolveYouTubeMoment } from "@/features/captures/youtube-moment";
 import { SessionCombobox } from "@/features/sessions/session-combobox";
+import { stopLoopingSpeech } from "@/features/speech/looping-speech-session";
 import { EncounterList } from "@/features/terms/encounter-list";
 import { TermDialog } from "@/features/terms/term-dialog";
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -69,6 +70,9 @@ export function CapturePage() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const openDetails = () => setDetailsOpen(true);
   useEffect(() => { setDetailsOpen(false); }, [captureId]);
+  // Moving to another capture or leaving the page must not leave a looping
+  // reader running with no visible control.
+  useEffect(() => () => stopLoopingSpeech(), [captureId]);
   const [activeFrameId, setActiveFrameId] = useState<string | null>(null);
   useEffect(() => { setActiveFrameId(null); }, [captureId]);
   const [vocabFocusOpen, setVocabFocusOpen] = useState(false);

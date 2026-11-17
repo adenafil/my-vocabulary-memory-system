@@ -150,6 +150,15 @@ clearing Context leaves the capture `dismissed` from further background OCR. An
 OCR suggestion that has not been accepted is stored separately and is not
 Context.
 
+A non-YouTube Capture with non-empty Context can read that Context aloud on a
+loop. Inbox and Session cards offer the control on hover or keyboard focus, and
+a double-click or long-press starts and stops it; the capture detail summary and
+Context editor offer the same control. The loop reads the saved Context with the
+device-local pronunciation voice and read-aloud speed, not the unsaved editor
+draft. YouTube captures, including image Frames imported from YouTube, keep
+their own player and never start the loop. Only one Capture loops at a time, and
+leaving the Inbox, Session, or capture page stops it.
+
 ## OCR
 
 OCR is local Tesseract transcription of the display image. The manual subtitle
