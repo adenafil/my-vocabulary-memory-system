@@ -514,6 +514,7 @@ describe("capture page session navigation", () => {
     expect(copied).toContain("2. Bedah Kosakata dan Frasa Penting");
     expect(copied).toContain("3. Tingkat Keyakinan dan Verifikasi Kamus");
     expect(copied).toContain("4. Catatan Konteks");
+    expect(copied).toContain("**Sinonim:**");
     expect(copied).toContain("Towel and robe upstairs. Go.");
     expect(copied).toContain("Shameless");
     expect(copied).toContain("Analyze the English dialogue or text in the attached screenshot.");
@@ -1963,6 +1964,7 @@ describe("capture page share text", () => {
       expect(payload.text).toContain("2. Bedah Kosakata dan Frasa Penting");
       expect(payload.text).toContain("3. Tingkat Keyakinan dan Verifikasi Kamus");
       expect(payload.text).toContain("4. Catatan Konteks");
+      expect(payload.text).toContain("**Sinonim:**");
       expect(payload.text).not.toContain("screenshot");
       expect(payload.text).not.toContain("OCR");
       expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Text shared. Send it in your AI chat.", { id: "capture-share" });

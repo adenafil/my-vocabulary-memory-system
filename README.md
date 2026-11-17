@@ -259,8 +259,10 @@ Context is empty. The **Share text** action on text captures uses the same
 four-section, Markdown-formatted prompt without the picker, so screenshots, OCR
 text, and saved passages produce comparable notes. Section 2
 cites the dictionary and sense for each item, adds a short Indonesian
-`Padanan`, and includes at most two usage examples with their source (three only
-when candidate senses need one example each). The prompt also wraps the answer
+`Padanan`, includes at most two usage examples with their source (three only
+when candidate senses need one example each), and lists paired English and
+Indonesian `Sinonim` for as many synonyms as fit the selected sense. The prompt
+also wraps the answer
 in one `markdown` code block so ChatGPT and
 Gemini keep the raw Markdown when copied; WordKeep strips that outer fence
 automatically when the answer is pasted back. The API requires the `tesseract`

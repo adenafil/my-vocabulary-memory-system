@@ -183,6 +183,21 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).toContain("bukan verifikasi kamus");
   });
 
+  test("asks for as many paired English and Indonesian synonyms as fit the selected sense", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture());
+    expect(prompt).toContain("- **Sinonim:**");
+    expect(prompt).toContain("  - **strike a chord with** = menyentuh perasaan");
+    expect(prompt).toContain("  - **connect with** = terhubung dengan");
+    expect(prompt).toContain("List as many synonyms as genuinely fit");
+    expect(prompt).toContain("there is no fixed");
+    expect(prompt).toContain("Do not repeat the item itself");
+    expect(prompt).toContain("do not pad the list with");
+    expect(prompt).toContain("synonyms from another sense");
+    expect(prompt).toContain("synonym, omit it instead of inventing one");
+    expect(prompt).toContain("expressions rather than single words");
+    expect(prompt).toContain("explain the mismatch in section 4");
+  });
+
   test("separates dictionary senses from contextual interpretation and refuses silent idiom substitution", () => {
     const prompt = buildAiAnalysisPrompt(makeCapture({
       kind: "moment",
