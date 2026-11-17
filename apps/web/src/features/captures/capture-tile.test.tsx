@@ -741,7 +741,10 @@ describe("capture tile selection", () => {
 
   test("wraps a selected capture's full context instead of truncating it", () => {
     const { rerender } = renderTile(imageWithContext);
-    expect(screen.getByRole("heading", { name: contextText })).toHaveClass("truncate");
+    const resting = screen.getByRole("heading", { name: contextText });
+    expect(resting).toHaveClass("truncate");
+    expect(resting).toHaveClass("group-hover:whitespace-normal");
+    expect(resting).toHaveClass("group-focus-within:whitespace-normal");
 
     rerender(
       <MemoryRouter initialEntries={["/"]}>

@@ -24,6 +24,13 @@ function textExcerpt(value: string, limit = 140) {
   return singleLine.length > limit ? `${singleLine.slice(0, limit).trimEnd()}…` : singleLine;
 }
 
+/**
+ * Reveals the whole caption on hover or keyboard focus while the resting card
+ * keeps its one-line clamp. Tailwind compiles `group-hover` behind
+ * `@media (hover: hover)`, so touch screens never expand a card by tapping it.
+ */
+const titleRevealClasses = "group-hover:overflow-visible group-hover:whitespace-normal group-hover:[text-overflow:clip] group-hover:break-words group-hover:leading-snug group-focus-within:overflow-visible group-focus-within:whitespace-normal group-focus-within:[text-overflow:clip] group-focus-within:break-words group-focus-within:leading-snug";
+
 function momentFrameStatusLabel(status: "queued" | "processing" | "failed") {
   if (status === "queued") return "Frame queued";
   if (status === "processing") return "Rendering frame";
@@ -322,7 +329,7 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
 
   const caption = <div className={`min-w-0 py-4 ${canLoop ? "pr-12" : ""}`}>
     <p className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{sessionLabel}{formatDate(capture.uploadedAt)}</p>
-    <h2 className={cn("mt-1 text-base font-bold tracking-[-0.02em]", selected ? "break-words leading-snug" : "truncate")}>{title}</h2>
+    <h2 className={cn("mt-1 text-base font-bold tracking-[-0.02em]", selected ? "break-words leading-snug" : "truncate", !selected && titleRevealClasses)}>{title}</h2>
   </div>;
 
   // Kept outside the media control and in the same slot in both modes so it is
