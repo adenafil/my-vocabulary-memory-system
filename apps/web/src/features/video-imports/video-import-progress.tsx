@@ -143,7 +143,7 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
               />
               Also remove frames created so far
             </label>
-            <div className="flex shrink-0 gap-2">
+            <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-row">
               {item.status === "queued" && <Button
                 type="button"
                 size="sm"
@@ -172,7 +172,7 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
                     ? `${createdFrames} timestamped moment${createdFrames === 1 ? "" : "s"} in ${destinationName(item)}`
                     : `${createdFrames} frame${createdFrames === 1 ? "" : "s"} in ${destinationName(item)}`}
             </p>
-            <div className="flex shrink-0 gap-2">
+            <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-row">
               <Button asChild type="button" variant="ghost" size="sm"><Link to={destinationPath(item)}>{destinationAction(item)}</Link></Button>
               {retryable && <Button type="button" variant="secondary" size="sm" disabled={pendingId === item.id} onClick={() => void retry(item)}>
                 {pendingId === item.id ? "Retrying…" : item.failedCues > 0 ? "Retry failed" : "Retry import"}

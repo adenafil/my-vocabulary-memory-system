@@ -379,6 +379,26 @@ describe("video import progress", () => {
     expect(toast.success).toHaveBeenCalledWith("Video import canceled. Frames created so far are being removed.");
   });
 
+  test("stacks import actions on phones", async () => {
+    const failedImport = {
+      ...activeImport,
+      id: "import-2",
+      sourceTitle: "Old film",
+      status: "completed" as const,
+      processedCues: 1_012,
+      failedCues: 3,
+    };
+    mockedListImports.mockResolvedValue({ imports: [activeImport, failedImport] });
+    renderWithClient(<VideoImportProgress captureSessionId="session-1" />);
+
+    const cancel = await screen.findByRole("button", { name: /cancel import/i });
+    expect(cancel.parentElement).toHaveClass("grid", "w-full", "grid-cols-1", "sm:flex", "sm:w-auto", "sm:flex-row");
+    expect(cancel.parentElement).not.toHaveClass("shrink-0");
+
+    const retry = screen.getByRole("button", { name: /retry failed/i });
+    expect(retry.parentElement).toHaveClass("grid", "w-full", "grid-cols-1", "sm:flex", "sm:w-auto", "sm:flex-row");
+  });
+
   test("requests an immediate run for a queued import", async () => {
     const user = userEvent.setup();
     const queued = {
