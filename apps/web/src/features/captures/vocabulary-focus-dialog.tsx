@@ -15,8 +15,13 @@ type VocabularyFocusDialogProps = {
    * copy immediately after the word selection.
    */
   imagePrompt?: { textAvailable: boolean } | null;
+  /**
+   * Image captures only. Copies a token-friendly screenshot to the clipboard
+   * before the prompt. Returning false falls back to the prompt-only path.
+   */
+  onCopyScreenshot?: () => Promise<boolean>;
   onOpenChange: (open: boolean) => void;
-  onCopy: (items: string[], options: { includeImage: boolean }) => Promise<boolean>;
+  onCopy: (items: string[], options: { includeImage: boolean; screenshotCopied?: boolean }) => Promise<boolean>;
 };
 
 /**
@@ -25,12 +30,12 @@ type VocabularyFocusDialogProps = {
  * Image captures then choose whether the prompt should assume an attached
  * screenshot or work from the saved text only.
  */
-export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onOpenChange, onCopy }: VocabularyFocusDialogProps) {
+export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScreenshot, onOpenChange, onCopy }: VocabularyFocusDialogProps) {
   const [items, setItems] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
-  const [step, setStep] = useState<"words" | "image-context">("words");
+  const [step, setStep] = useState<"words" | "image-context" | "screenshot">("words");
   const [chosenItems, setChosenItems] = useState<string[]>([]);
-  const [copying, setCopying] = useState<"copy" | "skip" | "image" | "text" | null>(null);
+  const [copying, setCopying] = useState<"copy" | "skip" | "image" | "text" | "screenshot" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -77,16 +82,70 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onOpenCha
     addItems(draft.trim() ? `${draft},${pasted}` : pasted);
   };
 
-  const copy = async (selection: string[], includeImage: boolean, source: "copy" | "skip" | "image" | "text") => {
-    if (copying !== null) return;
+  const runCopy = async (
+    selection: string[],
+    includeImage: boolean,
+    source: "copy" | "skip" | "image" | "text",
+    screenshotCopied = false,
+  ) => {
     setCopying(source);
     setError(null);
     try {
-      const copied = await onCopy(selection, { includeImage });
+      const copied = await onCopy(selection, screenshotCopied ? { includeImage, screenshotCopied } : { includeImage });
       if (copied) onOpenChange(false);
       else setError("Could not copy the prompt. Try again.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not copy the prompt.");
+    } finally {
+      setCopying(null);
+    }
+  };
+
+  const copy = async (
+    selection: string[],
+    includeImage: boolean,
+    source: "copy" | "skip" | "image" | "text",
+    screenshotCopied = false,
+  ) => {
+    if (copying !== null) return;
+    await runCopy(selection, includeImage, source, screenshotCopied);
+  };
+
+  const prepareScreenshot = async () => {
+    if (copying !== null) return;
+    if (!onCopyScreenshot) {
+      await runCopy(chosenItems, true, "image");
+      return;
+    }
+    setCopying("screenshot");
+    setError(null);
+    let prepared = false;
+    try {
+      prepared = await onCopyScreenshot();
+    } catch {
+      prepared = false;
+    } finally {
+      setCopying(null);
+    }
+    if (prepared) {
+      setStep("screenshot");
+      return;
+    }
+    // The clipboard rejected the image (or this browser cannot write images),
+    // so keep the old flow: copy the prompt and let the user attach the image.
+    await runCopy(chosenItems, true, "image");
+  };
+
+  const recopyScreenshot = async () => {
+    if (copying !== null || !onCopyScreenshot) return;
+    setCopying("screenshot");
+    setError(null);
+    try {
+      if (!(await onCopyScreenshot())) {
+        setError("Could not copy the screenshot. Attach the image manually or try again.");
+      }
+    } catch {
+      setError("Could not copy the screenshot. Attach the image manually or try again.");
     } finally {
       setCopying(null);
     }
@@ -109,21 +168,53 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onOpenCha
   };
 
   const askingImage = step === "image-context" && imagePrompt !== undefined;
+  const askingScreenshot = step === "screenshot";
   const textAvailable = imagePrompt?.textAvailable === true;
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{askingImage ? "Use the screenshot?" : "Choose words for section 2"}</DialogTitle>
+          <DialogTitle>{askingScreenshot ? "Screenshot copied" : askingImage ? "Use the screenshot?" : "Choose words for section 2"}</DialogTitle>
           <DialogDescription>
-            {askingImage
-              ? "Choose whether the copied prompt should tell the AI to read the screenshot you attach, or analyze only the text saved in this capture. No image is uploaded automatically."
-              : "Section 2 breaks down vocabulary. Add the exact words or phrases you want analyzed, or skip and let the AI choose."}
+            {askingScreenshot
+              ? "Paste the screenshot into your AI chat first, then come back here for the prompt."
+              : askingImage
+                ? "Choose whether the copied prompt should tell the AI to read the screenshot you attach, or analyze only the text saved in this capture. No image is uploaded automatically."
+                : "Section 2 breaks down vocabulary. Add the exact words or phrases you want analyzed, or skip and let the AI choose."}
           </DialogDescription>
         </DialogHeader>
 
-        {askingImage ? (
+        {askingScreenshot ? (
+          <>
+            <DialogBody className="space-y-4">
+              <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed">
+                <li>Switch to your AI chat and paste the screenshot.</li>
+                <li>Return here and copy the prompt.</li>
+              </ol>
+              <p className="rounded-xl border-2 border-dashed border-ink/40 bg-muted/40 p-3 text-sm leading-relaxed text-muted-foreground">
+                The screenshot is resized to keep image tokens low. If the subtitles look too small to read, attach the original image from this capture instead.
+              </p>
+              {error !== null && <p role="alert" className="text-sm font-semibold text-destructive">{error}</p>}
+            </DialogBody>
+
+            <DialogFooter>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <Button type="button" variant="ghost" onClick={() => { setError(null); setStep("image-context"); }} disabled={copying !== null}>
+                  Back
+                </Button>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Button type="button" variant="secondary" onClick={() => void recopyScreenshot()} disabled={copying !== null}>
+                    {copying === "screenshot" ? "Copying…" : "Copy screenshot again"}
+                  </Button>
+                  <Button type="button" onClick={() => void copy(chosenItems, true, "image", true)} disabled={copying !== null}>
+                    {copying === "image" ? "Copying…" : "Copy prompt"}
+                  </Button>
+                </div>
+              </div>
+            </DialogFooter>
+          </>
+        ) : askingImage ? (
           <>
             <DialogBody className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -131,11 +222,11 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onOpenCha
                   type="button"
                   variant="secondary"
                   className="h-auto min-h-0 flex-col items-start justify-start gap-1 whitespace-normal px-4 py-3 text-left"
-                  onClick={() => void copy(chosenItems, true, "image")}
+                  onClick={() => void prepareScreenshot()}
                   disabled={copying !== null}
                 >
-                  <span>{copying === "image" ? "Copying…" : "With attached screenshot"}</span>
-                  <span className="text-xs font-normal leading-relaxed text-muted-foreground">Paste the prompt, then attach this capture in your AI chat.</span>
+                  <span>{copying === "screenshot" ? "Copying…" : "With attached screenshot"}</span>
+                  <span className="text-xs font-normal leading-relaxed text-muted-foreground">Copies a smaller screenshot to your clipboard first, then the prompt.</span>
                 </Button>
                 <Button
                   type="button"

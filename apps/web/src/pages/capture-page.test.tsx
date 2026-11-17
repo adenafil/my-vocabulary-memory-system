@@ -524,6 +524,55 @@ describe("capture page session navigation", () => {
     });
   });
 
+  test("copies a resized screenshot to the clipboard before the prompt", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: {
+        ...inbox2,
+        contextText: "Towel and robe upstairs. Go.",
+      },
+    } as never);
+    const writeText = stubClipboard();
+    const write = vi.spyOn(navigator.clipboard, "write").mockResolvedValue(undefined);
+    class FakeClipboardItem {
+      static supports() {
+        return true;
+      }
+
+      constructor(readonly data: Record<string, unknown>) {}
+    }
+    vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      blob: async () => new Blob(["image-bytes"], { type: "image/webp" }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue({ width: 1920, height: 1080, close: vi.fn() }));
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(callback => callback(new Blob(["png"], { type: "image/png" })));
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: /^copy ai prompt$/i }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: /^next$/i }));
+    await user.click(within(dialog).getByRole("button", { name: /^with attached screenshot/i }));
+
+    expect(await screen.findByRole("heading", { name: "Screenshot copied" })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/captures/cap-inbox-2/image", { credentials: "include" });
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(drawImage).toHaveBeenCalled();
+    expect(writeText).not.toHaveBeenCalled();
+    const items = write.mock.calls[0]?.[0] as unknown as Array<{ data: Record<string, unknown> }>;
+    expect(items[0]?.data["image/png"]).toBeInstanceOf(Promise);
+
+    await user.click(within(dialog).getByRole("button", { name: /^copy prompt$/i }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Analysis prompt copied. Paste it after the screenshot in your AI chat.", { id: "capture-copy" });
+  });
+
   test("copies an AI prompt limited to the words chosen for section 2", async () => {
     setupMocks();
     mockedGet.mockResolvedValue({

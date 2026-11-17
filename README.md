@@ -253,9 +253,19 @@ action first opens a small picker:
 choose suggested words from the saved source or type phrases for section 2, and
 the prompt is limited to that list; skip the picker to let the AI choose. For
 image captures, the picker then asks whether the copied prompt should assume an
-attached screenshot or work from saved Context text only. The text-only prompt
-never mentions a screenshot and falls back to the stored OCR suggestion when
-Context is empty. The **Share text** action on text captures uses the same
+attached screenshot or work from saved Context text only. Choosing **With
+attached screenshot** in a browser that can write images to the clipboard first
+copies a resized PNG (long edge capped at 1280 px) and keeps the dialog open on
+a **Copy prompt** step, so the screenshot is pasted first and the prompt second;
+**Copy screenshot again** retries that first paste. The resize keeps vision
+tokens low — Claude's standard tier bills a 1920×1080 frame at 1,560 tokens
+versus 1,196 at 1280×720, and Gemini 2.x drops from six tiles to two — while the
+original image stays available from the capture if subtitle text looks too
+small. Browsers without image clipboard support fall back to copying the prompt
+immediately and asking the user to attach the image, exactly as before. The
+capture itself is never uploaded automatically. The text-only prompt never
+mentions a screenshot and falls back to the stored OCR suggestion when Context
+is empty. The **Share text** action on text captures uses the same
 four-section, Markdown-formatted prompt without the picker, so screenshots, OCR
 text, and saved passages produce comparable notes. Section 2
 cites the dictionary and sense for each item, adds a short Indonesian

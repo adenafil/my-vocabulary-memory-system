@@ -22,6 +22,7 @@ import { mergeOcrContext, stitchCueContext, type StitchDirection } from "@/featu
 import { CAPTURE_SEARCH_MAX_LENGTH, CAPTURE_SEARCH_MIN_LENGTH } from "@/features/captures/use-capture-search";
 import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
 import { OcrCropDialog, type OcrApplyMode, type OcrDialogMode } from "@/features/captures/ocr-crop-dialog";
+import { canCopyScreenshotToClipboard, copyScreenshotToClipboard, prepareScreenshotImage } from "@/features/captures/screenshot-clipboard";
 import { downloadImageFile, fetchCaptureImageFile, fileShareSupport, shareImageFile } from "@/features/captures/share-image";
 import { shareTextContent } from "@/features/captures/share-text";
 import { captureSourceText } from "@/features/captures/vocabulary-focus";
@@ -431,7 +432,7 @@ export function CapturePage() {
     queryClient.removeQueries({ queryKey: ["capture", deletedId] });
   }, [deleteNavigation, form, navigate, queryClient]);
   const sessionMutation = useMutation({ mutationFn: (captureSessionId: string | null) => setCaptureSession([captureId], captureSessionId, captureSessionId ? "adopt_destination" : "preserve_current"), onSuccess: async () => { const wasInbox = capture?.status === "inbox"; await Promise.all([queryClient.invalidateQueries({ queryKey: ["capture", captureId] }), queryClient.invalidateQueries({ queryKey: ["captures"] }), queryClient.invalidateQueries({ queryKey: ["capture-counts"] }), queryClient.invalidateQueries({ queryKey: ["sessions"] })]); toast.success(wasInbox ? "Session membership updated. Moved to in progress." : "Session membership updated."); } });
-  const copyAiPrompt = async (vocabularyItems: string[] = [], includeImage = true) => {
+  const copyAiPrompt = async (vocabularyItems: string[] = [], includeImage = true, screenshotCopied = false) => {
     if (!capture) return false;
     try {
       await copyTextToClipboard(buildAiAnalysisPrompt(capture, { vocabularyItems, imageContext: includeImage ? "attached" : "none" }));
@@ -441,7 +442,9 @@ export function CapturePage() {
         : capture.kind === "moment"
           ? "Analysis prompt copied. The saved subtitle and timestamp are included."
           : includeImage
-            ? "Analysis prompt copied. Attach the screenshot in your AI chat."
+            ? screenshotCopied
+              ? "Analysis prompt copied. Paste it after the screenshot in your AI chat."
+              : "Analysis prompt copied. Attach the screenshot in your AI chat."
             : "Analysis prompt copied. The saved text is included; no screenshot needed.";
       toast.success(copyNotice, { id: CAPTURE_COPY_TOAST_ID });
       if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
@@ -449,6 +452,23 @@ export function CapturePage() {
       return true;
     } catch {
       toast.error("Could not copy the prompt.", { id: CAPTURE_COPY_TOAST_ID });
+      return false;
+    }
+  };
+  /**
+   * Copies a resized screenshot so the user can paste it before the prompt.
+   * The clipboard write must start synchronously inside the click handler, so
+   * the fetch promise is handed to ClipboardItem instead of being awaited.
+   */
+  const copyScreenshot = async () => {
+    if (!capture || capture.kind !== "image" || !canCopyScreenshotToClipboard()) return false;
+    const frameId = frames.length > 1 ? activeFrame?.id ?? null : null;
+    try {
+      const png = fetchCaptureImageFile(capture.id, activeFrame?.mimeType ?? capture.mimeType, frameId)
+        .then(file => prepareScreenshotImage(file));
+      await copyScreenshotToClipboard(png);
+      return true;
+    } catch {
       return false;
     }
   };
@@ -696,8 +716,8 @@ export function CapturePage() {
       open={vocabFocusOpen}
       onOpenChange={setVocabFocusOpen}
       sourceText={captureSourceText(capture) ?? textOnlySource}
-      {...(capture.kind === "image" ? { imagePrompt: { textAvailable: textOnlySource !== null } } : {})}
-      onCopy={(items, options) => copyAiPrompt(items, options.includeImage)}
+      {...(capture.kind === "image" ? { imagePrompt: { textAvailable: textOnlySource !== null }, onCopyScreenshot: copyScreenshot } : {})}
+      onCopy={(items, options) => copyAiPrompt(items, options.includeImage, options.screenshotCopied ?? false)}
     />
     <CaptureDetailsSheet
       capture={capture}

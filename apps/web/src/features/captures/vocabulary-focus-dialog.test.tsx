@@ -13,6 +13,7 @@ afterEach(() => {
 function renderDialog(options: {
   sourceText?: string | null;
   imagePrompt?: { textAvailable: boolean };
+  onCopyScreenshot?: () => Promise<boolean>;
   onCopy?: (items: string[], options: CopyOptions) => Promise<boolean>;
   onOpenChange?: (open: boolean) => void;
 } = {}) {
@@ -21,6 +22,7 @@ function renderDialog(options: {
       open
       sourceText={options.sourceText === undefined ? "Towel and robe upstairs. Go." : options.sourceText}
       {...(options.imagePrompt ? { imagePrompt: options.imagePrompt } : {})}
+      {...(options.onCopyScreenshot ? { onCopyScreenshot: options.onCopyScreenshot } : {})}
       onOpenChange={options.onOpenChange ?? (() => {})}
       onCopy={options.onCopy ?? (async () => true)}
     />,
@@ -136,6 +138,54 @@ describe("Vocabulary focus dialog", () => {
     await user.click(screen.getByRole("button", { name: /^with attached screenshot/i }));
 
     await waitFor(() => expect(onCopy).toHaveBeenCalledWith(["towel"], { includeImage: true }));
+  });
+
+  test("copies the screenshot before the prompt when the clipboard path is available", async () => {
+    const user = userEvent.setup();
+    const onCopy = vi.fn().mockResolvedValue(true);
+    const onCopyScreenshot = vi.fn().mockResolvedValue(true);
+    renderDialog({ imagePrompt: { textAvailable: true }, onCopy, onCopyScreenshot });
+
+    await user.click(screen.getByRole("button", { name: "Add towel" }));
+    await user.click(screen.getByRole("button", { name: /^next \(1\)$/i }));
+    await user.click(screen.getByRole("button", { name: /^with attached screenshot/i }));
+
+    await waitFor(() => expect(onCopyScreenshot).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("heading", { name: "Screenshot copied" })).toBeInTheDocument();
+    expect(onCopy).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: /^copy prompt$/i }));
+    await waitFor(() => expect(onCopy).toHaveBeenCalledWith(["towel"], { includeImage: true, screenshotCopied: true }));
+  });
+
+  test("falls back to copying the prompt when the screenshot cannot be copied", async () => {
+    const user = userEvent.setup();
+    const onCopy = vi.fn().mockResolvedValue(true);
+    const onCopyScreenshot = vi.fn().mockResolvedValue(false);
+    renderDialog({ imagePrompt: { textAvailable: true }, onCopy, onCopyScreenshot });
+
+    await user.click(screen.getByRole("button", { name: "Add towel" }));
+    await user.click(screen.getByRole("button", { name: /^next \(1\)$/i }));
+    await user.click(screen.getByRole("button", { name: /^with attached screenshot/i }));
+
+    await waitFor(() => expect(onCopy).toHaveBeenCalledWith(["towel"], { includeImage: true }));
+    expect(screen.queryByRole("heading", { name: "Screenshot copied" })).not.toBeInTheDocument();
+  });
+
+  test("offers another screenshot copy when the first paste is lost", async () => {
+    const user = userEvent.setup();
+    const onCopy = vi.fn().mockResolvedValue(true);
+    const onCopyScreenshot = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    renderDialog({ imagePrompt: { textAvailable: true }, onCopy, onCopyScreenshot });
+
+    await user.click(screen.getByRole("button", { name: /^next$/i }));
+    await user.click(screen.getByRole("button", { name: /^with attached screenshot/i }));
+    expect(await screen.findByRole("heading", { name: "Screenshot copied" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /copy screenshot again/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not copy the screenshot");
+    expect(onCopyScreenshot).toHaveBeenCalledTimes(2);
   });
 
   test("carries a skipped word list into the screenshot choice", async () => {
