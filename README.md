@@ -879,12 +879,16 @@ mode without a hold.
 On the Inbox and Session grids, a capture that is not from YouTube and has
 Context can loop that Context aloud. Hover or focus a card to reveal its speaker
 control, or double-click or long-press the card; the same gesture or control
-stops the loop. The capture detail summary and Context editor offer the same
-control. The loop reads the saved Context at the read-aloud speed with the
-device-local pronunciation voice, and ignores an unsaved Context draft. Only one
-capture loops at a time, YouTube captures (including imported YouTube Frames)
-keep their own player instead, and leaving the Inbox, Session, or capture page
-stops playback.
+stops the loop. In selection mode, tapping a card's media starts its Context
+loop and tapping it again stops it, so selecting another capture replaces the
+reader; opening selection mode or choosing **Select all** stays silent until a
+card is tapped. Deleting the looping capture stops playback after the delete
+succeeds, while deleting other captures leaves it running. The capture detail
+summary and Context editor offer the same control. The loop reads the saved
+Context at the read-aloud speed with the device-local pronunciation voice, and
+ignores an unsaved Context draft. Only one capture loops at a time, YouTube
+captures (including imported YouTube Frames) keep their own player instead, and
+leaving the Inbox, Session, or capture page stops playback.
 
 The web app is an installable PWA. `apps/web/scripts/generate-icons.py` writes a
 manifest for every skin and register under `public/manifests/`, with matching

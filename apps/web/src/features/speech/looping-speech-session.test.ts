@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { getLoopingSpeech, startLoopingSpeech, stopLoopingSpeech, subscribeToLoopingSpeech, toggleLoopingSpeech } from "./looping-speech-session";
+import { getLoopingSpeech, startLoopingSpeech, stopLoopingSpeech, stopLoopingSpeechForIds, subscribeToLoopingSpeech, toggleLoopingSpeech } from "./looping-speech-session";
 
 const first = { id: "capture-1", text: "The rain stopped over the city." };
 const second = { id: "capture-2", text: "A second passage." };
@@ -38,6 +38,16 @@ describe("looping speech session", () => {
   test("stopping without an id clears every owner", () => {
     startLoopingSpeech(second);
     stopLoopingSpeech();
+    expect(getLoopingSpeech()).toBeNull();
+  });
+
+  test("stopping for a set of ids leaves an owner outside the set reading", () => {
+    startLoopingSpeech(first);
+
+    stopLoopingSpeechForIds([second.id]);
+    expect(getLoopingSpeech()).toEqual(first);
+
+    stopLoopingSpeechForIds([first.id, second.id]);
     expect(getLoopingSpeech()).toBeNull();
   });
 

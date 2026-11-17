@@ -4,6 +4,8 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { deleteCaptures, getCaptureCounts, listSessionCaptures, mergeCaptureFrames, setCaptureSession } from "@/features/captures/capture-api";
 import { getSession } from "@/features/sessions/session-api";
+import { LoopingSpeechDriver } from "@/features/speech/looping-speech-driver";
+import { getLoopingSpeech, stopLoopingSpeech } from "@/features/speech/looping-speech-session";
 import { SessionPage } from "./session-page";
 import type { Capture } from "@/types/api";
 
@@ -89,16 +91,37 @@ function setupMocks() {
 
 afterEach(() => {
   cleanup();
+  stopLoopingSpeech();
   vi.clearAllMocks();
   vi.restoreAllMocks();
   delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+  vi.unstubAllGlobals();
 });
 
 function renderSession(initialEntry: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const router = createMemoryRouter([{ path: "/sessions/:sessionId", Component: SessionPage }], { initialEntries: [initialEntry] });
-  render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<QueryClientProvider client={queryClient}><LoopingSpeechDriver /><RouterProvider router={router} /></QueryClientProvider>);
   return router;
+}
+
+class MockUtterance {
+  lang = "";
+  rate = 1;
+  pitch = 0;
+  voice: SpeechSynthesisVoice | null = null;
+  onstart: (() => void) | null = null;
+  onend: (() => void) | null = null;
+  onerror: ((event: { error: string }) => void) | null = null;
+  constructor(public text: string) {}
+}
+
+function installSpeechMock() {
+  const speak = vi.fn();
+  const synth = { speak, cancel: vi.fn(), pause: vi.fn(), resume: vi.fn(), speaking: false, pending: false, getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  vi.stubGlobal("SpeechSynthesisUtterance", MockUtterance);
+  vi.stubGlobal("speechSynthesis", synth);
+  return { speak, synth };
 }
 
 describe("session page capture links", () => {
@@ -304,6 +327,52 @@ describe("session page capture selection", () => {
     await user.click(within(toolbar).getByRole("button", { name: "Detach" }));
 
     await waitFor(() => expect(mockedSetSession).toHaveBeenCalledWith(["cap-1", "cap-2"], null, "preserve_current"));
+  });
+
+  test("stops the looping reader when the deleted capture owns it", async () => {
+    setupMocks();
+    mockedList.mockResolvedValue({ captures: [{ ...makeCapture("cap-1"), contextText: "A looping line" }], nextCursor: null } as never);
+    mockedDelete.mockResolvedValue({ deletedCount: 1 } as never);
+    const { synth } = installSpeechMock();
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderSession("/sessions/session-1");
+    await screen.findByText(/captures/i);
+
+    await user.click(await screen.findByRole("button", { name: "Loop context aloud" }));
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select A looping line" }));
+
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 1 selected capture" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith(["cap-1"]));
+    await waitFor(() => expect(getLoopingSpeech()).toBeNull());
+    expect(synth.cancel).toHaveBeenCalled();
+  });
+
+  test("keeps the loop reading when the deleted capture does not own it", async () => {
+    setupMocks();
+    mockedList.mockResolvedValue({ captures: [{ ...makeCapture("cap-1"), contextText: "A looping line" }, makeCapture("cap-2")], nextCursor: null } as never);
+    mockedDelete.mockResolvedValue({ deletedCount: 1 } as never);
+    const { synth } = installSpeechMock();
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderSession("/sessions/session-1");
+    await screen.findByText(/captures/i);
+
+    await user.click(await screen.findByRole("button", { name: "Loop context aloud" }));
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select cap-2.jpeg" }));
+
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 1 selected capture" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith(["cap-2"]));
+    expect(getLoopingSpeech()).toEqual({ id: "cap-1", text: "A looping line" });
+    expect(synth.cancel).not.toHaveBeenCalled();
   });
 
   test("deletes the held capture after confirming in the bar", async () => {

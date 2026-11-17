@@ -9,6 +9,7 @@ import { ChromeVisibilityProvider } from "@/components/shell/chrome-visibility";
 import { deleteCapture, extractCaptureText, getCapture, getSubtitleContext, listCaptures, listSessionCaptures, mergeCaptureFrames, setCaptureSession, updateCapture } from "@/features/captures/capture-api";
 import { CAPTURE_MEDIA_VIEW_STORAGE_KEY } from "@/features/captures/capture-media-view";
 import { getSession, listSessions } from "@/features/sessions/session-api";
+import { getLoopingSpeech, startLoopingSpeech, stopLoopingSpeech } from "@/features/speech/looping-speech-session";
 import { CapturePage } from "./capture-page";
 import type { Capture, CaptureSession } from "@/types/api";
 
@@ -138,6 +139,7 @@ function setupMocks() {
 
 afterEach(() => {
   cleanup();
+  stopLoopingSpeech();
   vi.clearAllMocks();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -910,6 +912,20 @@ describe("capture page delete navigation", () => {
       expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=inbox&status=inbox&sort=oldest&q=chatty", { replace: true });
     });
     expect(toast.success).toHaveBeenCalledWith("Capture deleted. Next capture.");
+  });
+
+  test("stops the looping reader when the deleted capture owns it", async () => {
+    setupMocks();
+    startLoopingSpeech({ id: "cap-inbox-2", text: "The deleted context." });
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByText("What happened here?");
+    await user.click(screen.getByRole("button", { name: "Delete capture" }));
+    await user.click(await screen.findByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith("cap-inbox-2"));
+    await waitFor(() => expect(getLoopingSpeech()).toBeNull());
   });
 
   test("advances inside the originating session queue", async () => {

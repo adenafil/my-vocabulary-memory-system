@@ -6,7 +6,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { deleteCaptures, getCaptureCounts, listCaptures, mergeCaptureFrames, requestCaptureFrames } from "@/features/captures/capture-api";
 import { LoopingSpeechDriver } from "@/features/speech/looping-speech-driver";
-import { stopLoopingSpeech } from "@/features/speech/looping-speech-session";
+import { getLoopingSpeech, stopLoopingSpeech } from "@/features/speech/looping-speech-session";
 import { InboxPage } from "./inbox-page";
 
 vi.mock("@/features/captures/capture-api", async (importOriginal) => {
@@ -91,6 +91,25 @@ function makeFrame(id: string, position: number, sessionId: string | null = "ses
 function setupMocks() {
   mockedCounts.mockResolvedValue({ total: 1, byStatus: { inbox: 1, in_progress: 0, curated: 0, archived: 0 } } as never);
   mockedList.mockResolvedValue({ captures: [makeCapture("cap-1")], nextCursor: null } as never);
+}
+
+class MockUtterance {
+  lang = "";
+  rate = 1;
+  pitch = 0;
+  voice: SpeechSynthesisVoice | null = null;
+  onstart: (() => void) | null = null;
+  onend: (() => void) | null = null;
+  onerror: ((event: { error: string }) => void) | null = null;
+  constructor(public text: string) {}
+}
+
+function installSpeechMock() {
+  const speak = vi.fn();
+  const synth = { speak, cancel: vi.fn(), pause: vi.fn(), resume: vi.fn(), speaking: false, pending: false, getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  vi.stubGlobal("SpeechSynthesisUtterance", MockUtterance);
+  vi.stubGlobal("speechSynthesis", synth);
+  return { speak, synth };
 }
 
 afterEach(() => {
@@ -328,6 +347,71 @@ describe("inbox page capture selection", () => {
     await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith(["cap-1", "cap-2"]));
   });
 
+  test("stops the looping reader when the deleted capture owns it", async () => {
+    mockedCounts.mockResolvedValue({ total: 1, byStatus: { inbox: 1, in_progress: 0, curated: 0, archived: 0 } } as never);
+    mockedList.mockResolvedValue({ captures: [{ ...makeCapture("cap-1"), contextText: "A looping line" }], nextCursor: null } as never);
+    mockedDelete.mockResolvedValue({ deletedCount: 1 } as never);
+    const { synth } = installSpeechMock();
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Loop context aloud" }));
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select A looping line" }));
+
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 1 selected capture" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith(["cap-1"]));
+    await waitFor(() => expect(getLoopingSpeech()).toBeNull());
+    expect(synth.cancel).toHaveBeenCalled();
+  });
+
+  test("keeps the loop reading when the deleted capture does not own it", async () => {
+    mockedCounts.mockResolvedValue({ total: 2, byStatus: { inbox: 2, in_progress: 0, curated: 0, archived: 0 } } as never);
+    mockedList.mockResolvedValue({ captures: [{ ...makeCapture("cap-1"), contextText: "A looping line" }, makeCapture("cap-2")], nextCursor: null } as never);
+    mockedDelete.mockResolvedValue({ deletedCount: 1 } as never);
+    const { synth } = installSpeechMock();
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Loop context aloud" }));
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select hello" }));
+
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 1 selected capture" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith(["cap-2"]));
+    expect(getLoopingSpeech()).toEqual({ id: "cap-1", text: "A looping line" });
+    expect(synth.cancel).not.toHaveBeenCalled();
+  });
+
+  test("keeps the loop reading when the delete fails", async () => {
+    mockedCounts.mockResolvedValue({ total: 1, byStatus: { inbox: 1, in_progress: 0, curated: 0, archived: 0 } } as never);
+    mockedList.mockResolvedValue({ captures: [{ ...makeCapture("cap-1"), contextText: "A looping line" }], nextCursor: null } as never);
+    mockedDelete.mockRejectedValue(new Error("Delete failed"));
+    installSpeechMock();
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Loop context aloud" }));
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select A looping line" }));
+
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 1 selected capture" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith(["cap-1"]));
+    expect(getLoopingSpeech()).toEqual({ id: "cap-1", text: "A looping line" });
+  });
+
   test("leaves selection mode when the page outside a capture image is tapped", async () => {
     setupMocks();
     const user = userEvent.setup();
@@ -400,22 +484,10 @@ describe("inbox page capture selection", () => {
     expect(screen.getByRole("toolbar", { name: "Capture selection" })).toBeInTheDocument();
   });
 
-  test("keeps selection mode when a selected capture is looped", async () => {
+  test("keeps selection mode when a selected capture starts its loop", async () => {
     mockedCounts.mockResolvedValue({ total: 1, byStatus: { inbox: 1, in_progress: 0, curated: 0, archived: 0 } } as never);
     mockedList.mockResolvedValue({ captures: [{ ...makeCapture("cap-1"), contextText: "hello" }], nextCursor: null } as never);
-    const speak = vi.fn();
-    class MockUtterance {
-      lang = "";
-      rate = 1;
-      pitch = 0;
-      voice: SpeechSynthesisVoice | null = null;
-      onstart: (() => void) | null = null;
-      onend: (() => void) | null = null;
-      onerror: ((event: { error: string }) => void) | null = null;
-      constructor(public text: string) {}
-    }
-    vi.stubGlobal("SpeechSynthesisUtterance", MockUtterance);
-    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn(), pause: vi.fn(), resume: vi.fn(), speaking: false, pending: false, getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    const { speak } = installSpeechMock();
     const user = userEvent.setup();
     renderInbox("/inbox");
 
@@ -423,12 +495,29 @@ describe("inbox page capture selection", () => {
     await user.click(await screen.findByRole("button", { name: "Select hello" }));
     const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
 
-    await user.click(screen.getByRole("button", { name: "Loop context aloud" }));
-
     expect(speak).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Stop looping context" })).toBeInTheDocument();
     expect(toolbar).toBeInTheDocument();
     expect(within(toolbar).getByRole("status")).toHaveAccessibleName("1 selected");
+  });
+
+  test("entering selection mode and selecting every capture stays silent", async () => {
+    mockedCounts.mockResolvedValue({ total: 2, byStatus: { inbox: 2, in_progress: 0, curated: 0, archived: 0 } } as never);
+    mockedList.mockResolvedValue({
+      captures: [{ ...makeCapture("cap-1"), contextText: "First looping line" }, { ...makeCapture("cap-2"), contextText: "Second looping line" }],
+      nextCursor: null,
+    } as never);
+    const { speak } = installSpeechMock();
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Select all 2" }));
+
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName(/^2 selected/);
+    expect(speak).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Stop looping context" })).not.toBeInTheDocument();
   });
 
   test("merges adjacent frames from one Session and the earliest cue wins", async () => {

@@ -43,6 +43,17 @@ export function stopLoopingSpeech(id?: string): void {
   notify();
 }
 
+/**
+ * Stops the reader only when the active Capture is one of `ids`. Ending a
+ * selection must silence the selected reader without touching a loop owned by
+ * a capture outside it.
+ */
+export function stopLoopingSpeechForIds(ids: readonly string[]): void {
+  if (!active || !ids.includes(active.id)) return;
+  active = null;
+  notify();
+}
+
 /** Starts the reader, or stops it when that Capture already owns the reader. */
 export function toggleLoopingSpeech(next: LoopingSpeech): void {
   if (active?.id === next.id) {

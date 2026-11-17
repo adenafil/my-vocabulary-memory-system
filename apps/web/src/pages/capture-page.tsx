@@ -368,6 +368,8 @@ export function CapturePage() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteCapture(id),
     onSuccess: async (_data, deletedId) => {
+      // The deleted Capture may own the looping reader; stop only that owner.
+      stopLoopingSpeech(deletedId);
       const target = deleteTargetRef.current?.id === deletedId ? deleteTargetRef.current : null;
       deleteTargetRef.current = null;
       const refreshAfterDelete = () => {

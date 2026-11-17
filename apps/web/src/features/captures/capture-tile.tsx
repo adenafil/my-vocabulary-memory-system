@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as R
 import { Link, useNavigate } from "react-router";
 import { Sticker } from "@/components/ui/sticker";
 import { LoopContextButton } from "@/features/speech/loop-context-button";
-import { toggleLoopingSpeech } from "@/features/speech/looping-speech-session";
+import { startLoopingSpeech, stopLoopingSpeech, toggleLoopingSpeech } from "@/features/speech/looping-speech-session";
 import { isSpeechSupported } from "@/features/speech/speech";
 import { markdownToPlainText } from "@/lib/markdown";
 import { captureStatusLabel, captureStatusTone } from "@/lib/tones";
@@ -128,9 +128,12 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   const interactionProps = onStartSelection ? longPress : {};
   const dimmed = dimUnselected && !selected;
   // A light tap is the whole selection gesture on a phone, so confirm it the
-  // way the long-press entry does. Browsers without the API simply ignore it.
+  // way the long-press entry does. Selecting also asks for that Context, the
+  // same way a hold does; deselecting silences only this capture's loop.
   const toggle = () => {
     navigator.vibrate?.(8);
+    if (selected) stopLoopingSpeech(capture.id);
+    else if (canLoop) startLoopingSpeech({ id: capture.id, text: loopText });
     onToggle();
   };
 

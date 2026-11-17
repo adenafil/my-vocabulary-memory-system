@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -589,5 +589,101 @@ describe("capture tile selection", () => {
       <CaptureTile capture={{ ...textCapture, contextText: "Title context" }} selecting selected dimUnselected onToggle={() => {}} />,
     );
     expect(container.firstElementChild).not.toHaveClass("opacity-60");
+  });
+
+  test("selecting a capture starts its context loop", async () => {
+    const { speak, utterances } = installSpeechMock();
+    const onToggle = vi.fn();
+    renderTile(textWithContext, { selecting: true, onToggle });
+
+    await userEvent.click(screen.getByRole("button", { name: `Select ${contextText}` }));
+
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(utterances[0]!.text).toBe(contextText);
+  });
+
+  test("selecting a capture that already loops keeps the reader running", async () => {
+    const { speak, synth } = installSpeechMock();
+    renderTile(textWithContext, { selecting: true });
+
+    await userEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
+    await userEvent.click(screen.getByRole("button", { name: `Select ${contextText}` }));
+
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(synth.cancel).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Stop looping context" })).toBeInTheDocument();
+  });
+
+  test("deselecting a capture stops its context loop", async () => {
+    const { synth } = installSpeechMock();
+    const onToggle = vi.fn();
+    renderTile(textWithContext, { selecting: true, selected: true, onToggle });
+
+    await userEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
+    await userEvent.click(screen.getByRole("button", { name: `Deselect ${contextText}` }));
+
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(synth.cancel).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Loop context aloud" })).toBeInTheDocument();
+  });
+
+  test("deselecting another capture leaves the active loop reading", async () => {
+    installSpeechMock();
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <LoopingSpeechDriver />
+        <CaptureTile capture={textWithContext} selecting selected onToggle={() => {}} />
+        <CaptureTile capture={{ ...textWithContext, id: "cap-2", contextText: "A second passage to read." }} selecting selected onToggle={() => {}} />
+      </MemoryRouter>,
+    );
+    const firstTile = document.getElementById("capture-cap-1")!;
+    const secondTile = document.getElementById("capture-cap-2")!;
+
+    await userEvent.click(within(firstTile.parentElement!).getByRole("button", { name: "Loop context aloud" }));
+    await userEvent.click(within(secondTile).getByRole("button", { name: "Deselect A second passage to read." }));
+
+    expect(within(firstTile.parentElement!).getByRole("button", { name: "Stop looping context" })).toBeInTheDocument();
+  });
+
+  test("selecting another capture replaces the looping reader", async () => {
+    const { speak, utterances } = installSpeechMock();
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <LoopingSpeechDriver />
+        <CaptureTile capture={textWithContext} selecting selected={false} onToggle={() => {}} />
+        <CaptureTile capture={{ ...textWithContext, id: "cap-2", contextText: "A second passage to read." }} selecting selected={false} onToggle={() => {}} />
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: `Select ${contextText}` }));
+    await userEvent.click(screen.getByRole("button", { name: "Select A second passage to read." }));
+
+    expect(speak).toHaveBeenCalledTimes(2);
+    expect(utterances.map(utterance => utterance.text)).toEqual([contextText, "A second passage to read."]);
+    expect(within(document.getElementById("capture-cap-1")!.parentElement!).getByRole("button", { name: "Loop context aloud" })).toBeInTheDocument();
+    expect(within(document.getElementById("capture-cap-2")!.parentElement!).getByRole("button", { name: "Stop looping context" })).toBeInTheDocument();
+  });
+
+  test("selecting a YouTube moment does not start the reader", async () => {
+    const { speak } = installSpeechMock();
+    const onToggle = vi.fn();
+    renderTile(momentCapture, { selecting: true, onToggle });
+
+    await userEvent.click(screen.getByRole("button", { name: "Select Va-t'en, espèce de crétin." }));
+
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(speak).not.toHaveBeenCalled();
+  });
+
+  test("selecting a capture without context does not start the reader", async () => {
+    const { speak } = installSpeechMock();
+    const onToggle = vi.fn();
+    renderTile(textCapture, { selecting: true, onToggle });
+
+    await userEvent.click(screen.getByRole("button", { name: /^Select Manchester City/ }));
+
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(speak).not.toHaveBeenCalled();
   });
 });

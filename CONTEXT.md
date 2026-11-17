@@ -152,12 +152,17 @@ Context.
 
 A non-YouTube Capture with non-empty Context can read that Context aloud on a
 loop. Inbox and Session cards offer the control on hover or keyboard focus, and
-a double-click or long-press starts and stops it; the capture detail summary and
-Context editor offer the same control. The loop reads the saved Context with the
-device-local pronunciation voice and read-aloud speed, not the unsaved editor
-draft. YouTube captures, including image Frames imported from YouTube, keep
-their own player and never start the loop. Only one Capture loops at a time, and
-leaving the Inbox, Session, or capture page stops it.
+a double-click or long-press starts and stops it; tapping a card's media in
+selection mode starts its loop and tapping it again stops only that loop, so
+selecting another capture replaces the reader. Entering selection mode or
+choosing **Select all** does not start audio by itself. The capture detail
+summary and Context editor offer the same control. The loop reads the saved
+Context with the device-local pronunciation voice and read-aloud speed, not the
+unsaved editor draft. Deleting a Capture stops the loop only when that Capture
+owns it, and only after the delete succeeds. YouTube captures, including image
+Frames imported from YouTube, keep their own player and never start the loop.
+Only one Capture loops at a time, and leaving the Inbox, Session, or capture
+page stops it.
 
 ## OCR
 
