@@ -144,13 +144,19 @@ describe("buildAiAnalysisPrompt", () => {
 
   test("asks for GitHub-flavored Markdown that renders in the app", () => {
     const prompt = buildAiAnalysisPrompt(makeCapture());
-    expect(prompt).toContain("Format the whole answer as GitHub-flavored Markdown");
-    expect(prompt).toContain("Wrap the entire answer in exactly one fenced code block tagged");
-    expect(prompt).toContain("\"markdown\". The fence is only a transport wrapper");
-    expect(prompt).toContain("Do not add any text before or after the outer fence");
-    expect(prompt).toContain("Inside the fence, write normal Markdown");
-    expect(prompt).toContain("Do not add any other code fence");
-    expect(prompt).toContain("fence, start directly with \"## 1. Terjemahan Bahasa Indonesia\"");
+    expect(prompt).toContain("Format the answer as GitHub-flavored Markdown");
+    expect(prompt).toContain("Split the answer into several fenced code blocks tagged");
+    expect(prompt).toContain("because that gives each block its own copy button in chat UIs");
+    expect(prompt).toContain("fences are only transport wrappers; they are not part of the note");
+    expect(prompt).toContain("Block 1: section 1, starting directly with");
+    expect(prompt).toContain("then the \"## 2. Bedah Kosakata dan Frasa Penting\"");
+    expect(prompt).toContain("Then one block per vocabulary item in section 2");
+    expect(prompt).toContain("Do not repeat the \"## 2.\" heading inside these blocks");
+    expect(prompt).toContain("Last block: section 3 and section 4 together");
+    expect(prompt).toContain("Do not add any text before the first fence or after the last fence");
+    expect(prompt).toContain("Inside each fence, write normal Markdown");
+    expect(prompt).toContain("Do not add any other code fence besides these transport");
+    expect(prompt).toContain("starting directly with \"## 1. Terjemahan Bahasa");
     expect(prompt).not.toContain("Do not wrap the answer in a code fence");
     expect(prompt).toContain("Use \"##\" for the four main section headings");
     expect(prompt).toContain("\"###\" for each");

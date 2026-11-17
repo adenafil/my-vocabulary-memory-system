@@ -89,16 +89,53 @@ describe("stripOuterMarkdownFence", () => {
     expect(stripOuterMarkdownFence("```markdown\n## 2. Bedah\n- **Makna:** ...\n```")).toBe("## 2. Bedah\n- **Makna:** ...");
   });
 
+  test("removes every markdown transport fence in a multi-block answer", () => {
+    const answer = [
+      "```markdown",
+      "## 1. Terjemahan Bahasa Indonesia",
+      "",
+      "## 2. Bedah Kosakata dan Frasa Penting",
+      "```",
+      "```markdown",
+      "### capable of",
+      "- **Makna Kamus:** ...",
+      "```",
+      "```markdown",
+      "### sever",
+      "- **Makna Kamus:** ...",
+      "```",
+      "```markdown",
+      "## 3. Tingkat Keyakinan dan Verifikasi Kamus",
+      "",
+      "## 4. Catatan Konteks",
+      "```",
+    ].join("\n");
+    expect(stripOuterMarkdownFence(answer)).toBe([
+      "## 1. Terjemahan Bahasa Indonesia",
+      "",
+      "## 2. Bedah Kosakata dan Frasa Penting",
+      "### capable of",
+      "- **Makna Kamus:** ...",
+      "### sever",
+      "- **Makna Kamus:** ...",
+      "## 3. Tingkat Keyakinan dan Verifikasi Kamus",
+      "",
+      "## 4. Catatan Konteks",
+    ].join("\n"));
+  });
+
   test("accepts tilde fences and md or gfm tags", () => {
     expect(stripOuterMarkdownFence("~~~md\n## 2. Bedah\n~~~")).toBe("## 2. Bedah");
     expect(stripOuterMarkdownFence("```gfm\n## 2. Bedah\n```")).toBe("## 2. Bedah");
   });
 
-  test("leaves other code blocks, partial wrappers, and unclosed fences alone", () => {
+  test("strips a fence that sits inside surrounding text", () => {
+    expect(stripOuterMarkdownFence("Here is the answer:\n```markdown\n## 2. Bedah\n```")).toBe("Here is the answer:\n## 2. Bedah");
+  });
+
+  test("leaves other code blocks and unclosed fences alone", () => {
     const js = "```js\nconst x = 1;\n```";
     expect(stripOuterMarkdownFence(js)).toBe(js);
-    const prefixed = "Here is the answer:\n```markdown\n## 2. Bedah\n```";
-    expect(stripOuterMarkdownFence(prefixed)).toBe(prefixed);
     const unclosed = "```markdown\n## 2. Bedah";
     expect(stripOuterMarkdownFence(unclosed)).toBe(unclosed);
   });

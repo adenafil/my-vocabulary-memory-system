@@ -6,10 +6,10 @@ const PROTECTED_CODE = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/;
 // such as 1.2 are ignored, and code is never touched.
 const INLINE_NUMBERED_ITEM = /(?<=[:.)!?])(?<![0-9][:.)!?])(\s*)(\d{1,2}[.)])(?=\s*[A-Z])/g;
 const HTML_TAG = /<\/?(?:a|abbr|b|blockquote|br|code|del|div|em|h[1-6]|hr|i|img|input|li|ol|p|pre|s|span|strong|sub|sup|table|tbody|td|th|thead|tr|u|ul)\b[^>]*>/gi;
-// Chat UIs render Markdown, so the AI prompt wraps its whole answer in one
-// fence to keep the source copyable. Only that transport wrapper is removed;
-// real code blocks keep their delimiters.
-const OUTER_MARKDOWN_FENCE = /^(`{3,}|~{3,})[ \t]*(?:markdown|md|gfm)[ \t]*\r?\n([\s\S]*?)\r?\n\1[ \t]*$/i;
+// Chat UIs render Markdown, so the AI prompt splits its answer into one
+// transport fence per part to keep each part copyable. Every transport wrapper
+// is removed; real code blocks keep their delimiters.
+const MARKDOWN_FENCE = /^[ \t]*(`{3,}|~{3,})[ \t]*(?:markdown|md|gfm)[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*\1[ \t]*$/gim;
 
 /** Give pasted one-line numbered lists the blank lines Markdown needs. */
 export function normalizeInlineListMarkers(value: string): string {
@@ -20,14 +20,14 @@ export function normalizeInlineListMarkers(value: string): string {
 }
 
 /**
- * Remove a single outer fenced code block tagged as Markdown. The fence is a
- * transport wrapper, not part of the note, so other code blocks and partially
- * wrapped values are returned unchanged.
+ * Remove every fenced code block tagged as Markdown. The fences are transport
+ * wrappers, not part of the note, so other code blocks and unclosed fences are
+ * returned unchanged.
  */
 export function stripOuterMarkdownFence(value: string): string {
-  const match = OUTER_MARKDOWN_FENCE.exec(value.trim());
-  if (!match) return value;
-  return (match[2] ?? "").replace(/^\r?\n/, "").replace(/\r?\n$/, "");
+  const trimmed = value.trim();
+  const stripped = trimmed.replace(MARKDOWN_FENCE, (_match, _fence: string, body: string) => body.trim());
+  return stripped === trimmed ? value : stripped;
 }
 
 function normalizePlainSegment(value: string): string {

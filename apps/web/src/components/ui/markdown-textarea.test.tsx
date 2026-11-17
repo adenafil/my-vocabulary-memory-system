@@ -53,10 +53,26 @@ describe("MarkdownText", () => {
     expect(labels).toContain("Status Kamus:");
   });
 
-  test("unwraps a single outer markdown fence before rendering", () => {
+  test("unwraps markdown transport fences before rendering", () => {
     const { container } = render(<MarkdownText value={"```markdown\n## 2. Bedah Kosakata\n\n### set aside\n- **Makna Kamus:** ...\n```"} />);
     expect(container.querySelector("h2")).toHaveTextContent("2. Bedah Kosakata");
     expect(container.querySelector("h3")).toHaveTextContent("set aside");
+    expect(container.querySelector("pre")).toBeNull();
+  });
+
+  test("unwraps one fence per vocabulary item before rendering", () => {
+    const { container } = render(<MarkdownText value={[
+      "```markdown",
+      "### set aside",
+      "- **Makna Kamus:** ...",
+      "```",
+      "```markdown",
+      "### put up with",
+      "- **Makna Kamus:** ...",
+      "```",
+    ].join("\n")} />);
+    const headings = [...container.querySelectorAll("h3")].map(node => node.textContent);
+    expect(headings).toEqual(["set aside", "put up with"]);
     expect(container.querySelector("pre")).toBeNull();
   });
 
@@ -147,5 +163,34 @@ describe("MarkdownTextarea", () => {
     });
 
     expect(textarea).toHaveValue("## 2. Bedah\n- **Makna:** ...");
+  });
+
+  test("strips every pasted markdown fence from a multi-block answer", () => {
+    function Harness() {
+      const [value, setValue] = useState("");
+      return <MarkdownTextarea id="meaning" value={value} previewValue={value} onChange={event => setValue(event.target.value)} />;
+    }
+
+    render(<Harness />);
+    const textarea = screen.getByRole("textbox");
+    fireEvent.paste(textarea, {
+      clipboardData: {
+        getData: () => [
+          "```markdown",
+          "## 1. Terjemahan Bahasa Indonesia",
+          "```",
+          "```markdown",
+          "### capable of",
+          "- **Makna:** ...",
+          "```",
+        ].join("\n"),
+      },
+    });
+
+    expect(textarea).toHaveValue([
+      "## 1. Terjemahan Bahasa Indonesia",
+      "### capable of",
+      "- **Makna:** ...",
+    ].join("\n"));
   });
 });
