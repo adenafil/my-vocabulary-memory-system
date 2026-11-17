@@ -16,6 +16,12 @@ vi.mock("@/features/captures/capture-api", async (importOriginal) => {
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
+vi.mock("@/features/captures/youtube-moment-player", () => ({
+  YouTubeMomentPlayer: ({ soundOn }: { soundOn?: boolean | undefined }) => (
+    <div data-testid="youtube-preview" data-sound={soundOn ? "on" : "off"} />
+  ),
+}));
+
 const mockedList = vi.mocked(listCaptures);
 const mockedCounts = vi.mocked(getCaptureCounts);
 const mockedDelete = vi.mocked(deleteCaptures);
@@ -410,6 +416,60 @@ describe("inbox page capture selection", () => {
 
     await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith(["cap-1"]));
     expect(getLoopingSpeech()).toEqual({ id: "cap-1", text: "A looping line" });
+  });
+
+  test("stops the moment preview when the deleted capture owns it", async () => {
+    mockedCounts.mockResolvedValue({ total: 1, byStatus: { inbox: 1, in_progress: 0, curated: 0, archived: 0 } } as never);
+    mockedList.mockResolvedValue({ captures: [makeMomentCapture("cap-moment")], nextCursor: null } as never);
+    mockedDelete.mockResolvedValue({ deletedCount: 1 } as never);
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select Bonjour tout le monde" }));
+    expect(await screen.findByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
+
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 1 selected capture" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith(["cap-moment"]));
+    await waitFor(() => expect(screen.queryByTestId("youtube-preview")).not.toBeInTheDocument());
+  });
+
+  test("keeps the moment preview when the delete fails", async () => {
+    mockedCounts.mockResolvedValue({ total: 1, byStatus: { inbox: 1, in_progress: 0, curated: 0, archived: 0 } } as never);
+    mockedList.mockResolvedValue({ captures: [makeMomentCapture("cap-moment")], nextCursor: null } as never);
+    mockedDelete.mockRejectedValue(new Error("Delete failed"));
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select Bonjour tout le monde" }));
+    expect(await screen.findByTestId("youtube-preview")).toBeInTheDocument();
+
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 1 selected capture" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith(["cap-moment"]));
+    expect(screen.getByTestId("youtube-preview")).toBeInTheDocument();
+  });
+
+  test("Select all never starts a moment video", async () => {
+    mockedCounts.mockResolvedValue({ total: 1, byStatus: { inbox: 1, in_progress: 0, curated: 0, archived: 0 } } as never);
+    mockedList.mockResolvedValue({ captures: [makeMomentCapture("cap-moment")], nextCursor: null } as never);
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Select all" }));
+
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName(/^1 selected/);
+    expect(screen.queryByTestId("youtube-preview")).not.toBeInTheDocument();
   });
 
   test("leaves selection mode when the page outside a capture image is tapped", async () => {

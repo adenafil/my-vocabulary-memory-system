@@ -114,28 +114,6 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     if (!canLoop) return;
     toggleLoopingSpeech({ id: capture.id, text: loopText });
   }, [canLoop, capture.id, loopText]);
-  // A hold is both the selection entry and a request to hear this context. The
-  // suppression lives in the hook so the release click that lands on the
-  // replacement selection button is swallowed as well.
-  const longPress = useLongPress({
-    onLongPress: () => {
-      navigator.vibrate?.(8);
-      toggleContextLoop();
-      onStartSelection?.();
-    },
-    disabled: selecting || !onStartSelection,
-  });
-  const interactionProps = onStartSelection ? longPress : {};
-  const dimmed = dimUnselected && !selected;
-  // A light tap is the whole selection gesture on a phone, so confirm it the
-  // way the long-press entry does. Selecting also asks for that Context, the
-  // same way a hold does; deselecting silences only this capture's loop.
-  const toggle = () => {
-    navigator.vibrate?.(8);
-    if (selected) stopLoopingSpeech(capture.id);
-    else if (canLoop) startLoopingSpeech({ id: capture.id, text: loopText });
-    onToggle();
-  };
 
   const moment = useMemo(() => resolveYouTubeMoment(capture), [capture]);
   const { active: previewActive, activate: activatePreview, deactivate: deactivatePreview } = useMomentPreview(capture.id);
@@ -145,6 +123,11 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   const hoverTimer = useRef<number | null>(null);
   const lastPointerType = useRef<string | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+  // Selection taps own the preview the way they own the Context loop. These
+  // refs separate a preview started by the selection gesture from one left
+  // over from hovering, so entering selection mode can silence the latter.
+  const selectionPreviewRef = useRef(false);
+  const pendingSelectionPlayRef = useRef(false);
 
   const clearHoverTimer = useCallback(() => {
     if (hoverTimer.current === null) return;
@@ -154,6 +137,8 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
 
   const closePreview = useCallback(() => {
     clearHoverTimer();
+    selectionPreviewRef.current = false;
+    pendingSelectionPlayRef.current = false;
     deactivatePreview();
     setPreviewSound(true);
   }, [clearHoverTimer, deactivatePreview]);
@@ -161,17 +146,92 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   const playPreviewWithSound = useCallback(() => {
     if (!moment) return;
     clearHoverTimer();
+    selectionPreviewRef.current = false;
     activatePreview();
     setPreviewSound(true);
   }, [moment, clearHoverTimer, activatePreview]);
 
+  /** Selection asks for the video the way a hold asks for the Context loop. */
+  const startMomentPreview = useCallback(() => {
+    if (!moment) return;
+    clearHoverTimer();
+    selectionPreviewRef.current = true;
+    activatePreview();
+    setPreviewSound(true);
+  }, [moment, clearHoverTimer, activatePreview]);
+
+  /** Stops this card's preview without touching another card's owner. */
+  const stopMomentPreview = useCallback(() => {
+    clearHoverTimer();
+    selectionPreviewRef.current = false;
+    pendingSelectionPlayRef.current = false;
+    deactivatePreview();
+    setPreviewSound(true);
+  }, [clearHoverTimer, deactivatePreview]);
+
+  // A hold is both the selection entry and a request to hear this capture: the
+  // Context loop for a passage, the video for a YouTube moment. The suppression
+  // lives in the hook so the release click that lands on the replacement
+  // selection button is swallowed as well.
+  const longPress = useLongPress({
+    onLongPress: () => {
+      navigator.vibrate?.(8);
+      if (moment) pendingSelectionPlayRef.current = true;
+      else toggleContextLoop();
+      onStartSelection?.();
+    },
+    disabled: selecting || !onStartSelection,
+  });
+  const interactionProps = onStartSelection ? longPress : {};
+  const dimmed = dimUnselected && !selected;
+  // A light tap is the whole selection gesture on a phone, so confirm it the
+  // way the long-press entry does. Selecting also asks for that capture's
+  // sound — the Context loop for a passage, the video for a moment — and
+  // deselecting silences only that capture.
+  const toggle = () => {
+    navigator.vibrate?.(8);
+    if (selected) {
+      if (moment) stopMomentPreview();
+      else stopLoopingSpeech(capture.id);
+    } else if (moment) {
+      startMomentPreview();
+    } else if (canLoop) {
+      startLoopingSpeech({ id: capture.id, text: loopText });
+    }
+    onToggle();
+  };
+
   useEffect(() => () => clearHoverTimer(), [clearHoverTimer]);
 
-  // Selection mode owns the tap, so a preview left over from hovering must not
-  // reappear when the selection ends or a refetch re-renders the grid.
+  // Selection mode owns the tap, so a hover preview must not keep speaking
+  // once the mode starts. A preview requested by the hold itself starts after
+  // the card is actually selected.
   useEffect(() => {
     if (!selecting) return;
-    closePreview();
+    if (pendingSelectionPlayRef.current) {
+      pendingSelectionPlayRef.current = false;
+      if (selected) startMomentPreview();
+      return;
+    }
+    if (previewActive && !selectionPreviewRef.current) closePreview();
+  }, [selecting, selected, previewActive, startMomentPreview, closePreview]);
+
+  // Deselecting this card stops its video; deselecting another card leaves the
+  // active preview alone because the provider only clears a matching owner.
+  // Watching the edge matters: a sibling starting its own preview re-renders
+  // this card with `selected` still false and must not silence the newcomer.
+  const wasSelectedRef = useRef(selected);
+  useEffect(() => {
+    if (wasSelectedRef.current && !selected) stopMomentPreview();
+    wasSelectedRef.current = selected;
+  }, [selected, stopMomentPreview]);
+
+  // Leaving selection mode closes the preview it opened, and any hover preview
+  // that was waiting out the mode change.
+  const wasSelectingRef = useRef(selecting);
+  useEffect(() => {
+    if (wasSelectingRef.current && !selecting) closePreview();
+    wasSelectingRef.current = selecting;
   }, [selecting, closePreview]);
 
   const openPreviewSoon = () => {
@@ -265,6 +325,15 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   // a stable sibling: selection mode must not unmount a passage mid-read.
   const loopContext = canLoop ? <LoopContextButton captureId={capture.id} text={loopText} revealOnHover className="absolute bottom-2 right-0 z-10" /> : null;
 
+  // The player is a sibling of the card control, not a child: embedding
+  // interactive controls inside an anchor is invalid and would steal every tap.
+  // It also renders in selection mode, where selecting the card is what asked
+  // for the video. Clicks pass through to the card control so one tap can stop
+  // it; only the preview's own controls opt back into pointer events.
+  const momentPreview = previewActive && moment ? <div role="group" aria-label="Moment preview" className="pointer-events-none absolute inset-x-0 top-3.5 z-20 aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink bg-sticker-ink shadow-hard">
+    <YouTubeMomentPlayer preview autoActivate moment={moment} posterUrl={capture.imageUrl} title={capture.sourceTitle} channel={capture.sourceDetail} soundOn={previewSound} onSoundChange={setPreviewSound} />
+  </div> : null;
+
   // Dimming is a selection-mode aid only: it starts once at least one capture
   // is chosen, and keyboard focus restores the tile so a dimmed card is never
   // a dead end.
@@ -273,7 +342,7 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   if (selecting) {
     // Like a phone gallery: only the media toggles the capture. The caption and
     // the rest of the page are dismissal targets, handled by the page. The
-    // looping control is a button, so the page leaves it alone.
+    // looping and preview controls are buttons, so the page leaves them alone.
     return <div ref={wrapperRef} className={wrapperClass}>
       <div {...interactionProps} id={`capture-${capture.id}`} className={cn(
         "group block w-full min-w-0 select-none touch-manipulation border-t-2 border-ink pt-3 text-left outline-4 outline-offset-2 transition-[background-color,outline-color] duration-150 motion-reduce:transition-none [-webkit-touch-callout:none]",
@@ -283,6 +352,7 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
         {caption}
       </div>
       {loopContext}
+      {momentPreview}
     </div>;
   }
 
@@ -295,14 +365,6 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
         ? <CaptureCardLink interactionProps={interactionProps} to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onOpen={onOpen} onDoubleTap={toggleContextLoop} className={cardClass}>{media}{caption}</CaptureCardLink>
         : <Link {...interactionProps} to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onClick={onOpen} className={cardClass}>{media}{caption}</Link>}
     {loopContext}
-    {/* The player is a sibling of the link, not a child: embedding interactive
-        controls inside an anchor is invalid and would steal every tap. It also
-        stays after the looping control so selection mode keeps that control in
-        the same slot instead of unmounting it mid-read. Clicks pass through to
-        the link so one click still opens the capture and two clicks can unmute;
-        only the preview's own controls opt back into pointer events. */}
-    {previewActive && moment && !selecting && <div role="group" aria-label="Moment preview" className="pointer-events-none absolute inset-x-0 top-3.5 z-20 aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink bg-sticker-ink shadow-hard">
-      <YouTubeMomentPlayer preview autoActivate moment={moment} posterUrl={capture.imageUrl} title={capture.sourceTitle} channel={capture.sourceDetail} soundOn={previewSound} onSoundChange={setPreviewSound} />
-    </div>}
+    {momentPreview}
   </div>;
 }

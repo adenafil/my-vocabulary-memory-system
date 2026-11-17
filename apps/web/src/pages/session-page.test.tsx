@@ -21,6 +21,12 @@ vi.mock("@/features/sessions/session-api", async (importOriginal) => {
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
+vi.mock("@/features/captures/youtube-moment-player", () => ({
+  YouTubeMomentPlayer: ({ soundOn }: { soundOn?: boolean | undefined }) => (
+    <div data-testid="youtube-preview" data-sound={soundOn ? "on" : "off"} />
+  ),
+}));
+
 const mockedCounts = vi.mocked(getCaptureCounts);
 const mockedList = vi.mocked(listSessionCaptures);
 const mockedSession = vi.mocked(getSession);
@@ -66,6 +72,26 @@ function makeCapture(id: string): Capture {
 
 function makeFrame(id: string, position: number): Capture {
   return { ...makeCapture(id), videoImportId: "import-1", videoCuePosition: position, frameCount: 1 };
+}
+
+function makeMomentCapture(id: string): Capture {
+  return {
+    ...makeCapture(id),
+    kind: "moment",
+    originalFilename: null,
+    textContent: null,
+    mimeType: null,
+    byteSize: null,
+    width: null,
+    height: null,
+    imageUrl: null,
+    contextText: "Bonjour tout le monde",
+    contextSource: "subtitle",
+    subtitleStartMs: 12_000,
+    subtitleEndMs: 14_000,
+    sourceType: "YouTube",
+    sourceUrl: "https://www.youtube.com/watch?v=abcdefghijk&t=12s",
+  };
 }
 
 function setupMocks() {
@@ -373,6 +399,28 @@ describe("session page capture selection", () => {
     await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith(["cap-2"]));
     expect(getLoopingSpeech()).toEqual({ id: "cap-1", text: "A looping line" });
     expect(synth.cancel).not.toHaveBeenCalled();
+  });
+
+  test("stops the moment preview when the deleted capture owns it", async () => {
+    setupMocks();
+    mockedCounts.mockResolvedValue({ total: 1, byStatus: { inbox: 1, in_progress: 0, curated: 0, archived: 0 } } as never);
+    mockedList.mockResolvedValue({ captures: [makeMomentCapture("cap-moment")], nextCursor: null } as never);
+    mockedDelete.mockResolvedValue({ deletedCount: 1 } as never);
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderSession("/sessions/session-1");
+    await screen.findByText(/captures/i);
+
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select Bonjour tout le monde" }));
+    expect(await screen.findByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
+
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 1 selected capture" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith(["cap-moment"]));
+    await waitFor(() => expect(screen.queryByTestId("youtube-preview")).not.toBeInTheDocument());
   });
 
   test("deletes the held capture after confirming in the bar", async () => {

@@ -890,6 +890,15 @@ ignores an unsaved Context draft. Only one capture loops at a time, YouTube
 captures (including imported YouTube Frames) keep their own player instead, and
 leaving the Inbox, Session, or capture page stops playback.
 
+YouTube captures with cue timing play their video when selected, matching the
+way a passage starts its Context loop. In selection mode, tapping such a card's
+media starts its sound-on moment preview and tapping it again stops it, so
+selecting another capture replaces the player; opening selection mode or
+choosing **Select all** stays silent until a card is tapped. Deleting the playing capture stops the video
+after the delete succeeds, while a failed delete leaves it running. Hover,
+focus, and double-click open the same preview outside selection mode, and only
+one moment preview is mounted at a time.
+
 The web app is an installable PWA. `apps/web/scripts/generate-icons.py` writes a
 manifest for every skin and register under `public/manifests/`, with matching
 192/512, maskable, and apple-touch icons; the active skin swaps the manifest

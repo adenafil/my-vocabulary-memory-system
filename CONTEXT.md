@@ -164,6 +164,15 @@ Frames imported from YouTube, keep their own player and never start the loop.
 Only one Capture loops at a time, and leaving the Inbox, Session, or capture
 page stops it.
 
+A YouTube Capture with cue timing instead plays its video when selected, the
+same way a passage starts its Context loop: tapping its media in selection mode
+starts the sound-on cue preview, tapping it again stops only that preview, and
+selecting another Capture replaces it. Hover and focus previews already do this
+outside selection mode. Entering selection mode or choosing **Select all** does
+not autoplay a video, and deleting the playing Capture stops it only after the
+delete succeeds. Only one cue preview is mounted at a time, and leaving the
+grid closes it.
+
 ## OCR
 
 OCR is local Tesseract transcription of the display image. The manual subtitle

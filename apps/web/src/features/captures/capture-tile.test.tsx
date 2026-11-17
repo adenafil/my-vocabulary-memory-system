@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { LoopingSpeechDriver } from "@/features/speech/looping-speech-driver";
@@ -133,6 +133,31 @@ function renderTile(capture: Capture, overrides: Partial<ComponentProps<typeof C
       <CaptureTile capture={capture} selecting={false} selected={false} onToggle={() => {}} {...overrides} />
     </MemoryRouter>,
   );
+}
+
+/** A real selection mode around one card, so taps update the props they own. */
+function SelectionHarness({ capture = momentCapture, selecting: initialSelecting = true, selected: initialSelected = false }: {
+  capture?: Capture;
+  selecting?: boolean;
+  selected?: boolean;
+}) {
+  const [selecting, setSelecting] = useState(initialSelecting);
+  const [selected, setSelected] = useState(initialSelected ? [capture.id] : []);
+
+  return <MemoryRouter initialEntries={["/"]}>
+    <MomentPreviewProvider>
+      <CaptureTile
+        capture={capture}
+        selecting={selecting}
+        selected={selected.includes(capture.id)}
+        onStartSelection={() => {
+          setSelecting(true);
+          setSelected([capture.id]);
+        }}
+        onToggle={() => setSelected(current => current.includes(capture.id) ? current.filter(id => id !== capture.id) : [...current, capture.id])}
+      />
+    </MomentPreviewProvider>
+  </MemoryRouter>;
 }
 
 describe("capture tile", () => {
@@ -551,6 +576,129 @@ describe("capture tile moments", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Select Va-t'en, espèce de crétin." }));
     expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  test("selecting a moment plays its preview with sound", async () => {
+    const user = userEvent.setup();
+    render(<SelectionHarness />);
+
+    await user.click(screen.getByRole("button", { name: "Select Va-t'en, espèce de crétin." }));
+
+    expect(await screen.findByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
+    expect(screen.getByRole("group", { name: "Moment preview" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Deselect Va-t'en, espèce de crétin." })).toBeInTheDocument();
+  });
+
+  test("selecting an imported YouTube frame plays its preview", async () => {
+    const user = userEvent.setup();
+    const frame: ImageCapture = {
+      ...imageCapture,
+      contextText: "The rain stopped over the city.",
+      sourceType: "YouTube",
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      subtitleStartMs: 12_000,
+      subtitleEndMs: 14_000,
+    };
+    render(<SelectionHarness capture={frame} />);
+
+    await user.click(screen.getByRole("button", { name: "Select The rain stopped over the city." }));
+
+    expect(await screen.findByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
+  });
+
+  test("deselecting a moment stops its preview", async () => {
+    const user = userEvent.setup();
+    render(<SelectionHarness selected />);
+
+    await user.click(screen.getByRole("button", { name: "Deselect Va-t'en, espèce de crétin." }));
+    expect(screen.queryByTestId("youtube-preview")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Select Va-t'en, espèce de crétin." }));
+    expect(await screen.findByTestId("youtube-preview")).toBeInTheDocument();
+  });
+
+  test("selecting another moment replaces the playing preview", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <MemoryRouter initialEntries={["/"]}>
+        <MomentPreviewProvider>
+          <CaptureTile capture={momentCapture} selecting selected={false} onToggle={() => {}} />
+          <CaptureTile capture={{ ...momentCapture, id: "cap-2", contextText: "A second moment." }} selecting selected={false} onToggle={() => {}} />
+        </MomentPreviewProvider>
+      </MemoryRouter>,
+    );
+    const wrappers = container.querySelectorAll<HTMLElement>(".capture-tile");
+
+    await user.click(screen.getByRole("button", { name: "Select Va-t'en, espèce de crétin." }));
+    expect(wrappers[0]!.contains(screen.getByTestId("youtube-preview"))).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Select A second moment." }));
+
+    expect(screen.getAllByTestId("youtube-preview")).toHaveLength(1);
+    expect(wrappers[1]!.contains(screen.getByTestId("youtube-preview"))).toBe(true);
+    expect(wrappers[0]!.contains(screen.getByTestId("youtube-preview"))).toBe(false);
+  });
+
+  test("deselecting another moment leaves the active preview playing", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <MemoryRouter initialEntries={["/"]}>
+        <MomentPreviewProvider>
+          <CaptureTile capture={momentCapture} selecting selected={false} onToggle={() => {}} />
+          <CaptureTile capture={{ ...momentCapture, id: "cap-2", contextText: "A second moment." }} selecting selected onToggle={() => {}} />
+        </MomentPreviewProvider>
+      </MemoryRouter>,
+    );
+    const wrappers = container.querySelectorAll<HTMLElement>(".capture-tile");
+
+    await user.click(screen.getByRole("button", { name: "Select Va-t'en, espèce de crétin." }));
+    await user.click(screen.getByRole("button", { name: "Deselect A second moment." }));
+
+    expect(wrappers[0]!.contains(screen.getByTestId("youtube-preview"))).toBe(true);
+  });
+
+  test("entering selection mode closes a hover preview", async () => {
+    const user = userEvent.setup();
+    const { container, rerender } = renderTile(momentCapture);
+    await user.hover(container.firstElementChild as HTMLElement);
+    await screen.findByTestId("youtube-preview");
+
+    rerender(
+      <MemoryRouter initialEntries={["/"]}>
+        <LoopingSpeechDriver />
+        <CaptureTile capture={momentCapture} selecting selected={false} onToggle={() => {}} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.queryByTestId("youtube-preview")).not.toBeInTheDocument());
+  });
+
+  test("selecting every capture stays silent", async () => {
+    const user = userEvent.setup();
+    const { container, rerender } = renderTile(momentCapture);
+    await user.hover(container.firstElementChild as HTMLElement);
+    await screen.findByTestId("youtube-preview");
+
+    rerender(
+      <MemoryRouter initialEntries={["/"]}>
+        <LoopingSpeechDriver />
+        <CaptureTile capture={momentCapture} selecting selected onToggle={() => {}} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.queryByTestId("youtube-preview")).not.toBeInTheDocument());
+  });
+
+  test("long-pressing a moment enters selection and plays it", () => {
+    vi.useFakeTimers();
+    render(<SelectionHarness selecting={false} />);
+    const link = screen.getByRole("link");
+
+    fireEvent.pointerDown(link, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+    act(() => vi.advanceTimersByTime(500));
+
+    expect(screen.getByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
+    expect(screen.getByRole("button", { name: "Deselect Va-t'en, espèce de crétin." })).toBeInTheDocument();
   });
 });
 
