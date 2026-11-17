@@ -12,11 +12,7 @@ export function usePreferences() {
   });
 }
 
-/**
- * @param options.silent Skip the confirmation toast. The copy flow persists the
- * last MCP choice in the background and reports the copy itself.
- */
-export function useUpdatePreferences(options: { silent?: boolean } = {}) {
+export function useUpdatePreferences() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: PreferenceChanges) => updatePreferences(input),
@@ -28,7 +24,6 @@ export function useUpdatePreferences(options: { silent?: boolean } = {}) {
         queryClient.invalidateQueries({ queryKey: ["stats-learning"] }),
         queryClient.invalidateQueries({ queryKey: ["notifications"] }),
       ]);
-      if (options.silent) return;
       if (input.reviewDailyGoal !== undefined) {
         toast.success(`Daily review goal set to ${data.reviewDailyGoal}.`);
       }
@@ -37,12 +32,6 @@ export function useUpdatePreferences(options: { silent?: boolean } = {}) {
       }
       if (input.defaultWorkspace !== undefined) {
         toast.success("Start page updated.");
-      }
-      if (input.aiPromptMcpName !== undefined) {
-        toast.success(data.aiPromptMcpName ? "Dictionary MCP name saved." : "Dictionary MCP name cleared.");
-      }
-      if (input.aiPromptUseMcp !== undefined) {
-        toast.success(data.aiPromptUseMcp ? "MCP lookup enabled by default." : "MCP lookup disabled by default.");
       }
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "The setting could not be saved."),

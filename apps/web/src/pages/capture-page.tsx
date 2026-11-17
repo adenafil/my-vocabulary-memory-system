@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
 import { deleteCapture, getCapture, listCaptures, listSessionCaptures, requestCaptureFrame, setCaptureSession, splitCaptureFrames, uniqueCaptures, updateCapture, type SubtitleContextCue } from "@/features/captures/capture-api";
-import { buildAiAnalysisPrompt, copyTextToClipboard, imageTextOnlySourceText, type AiPromptMcp } from "@/features/captures/ai-prompt";
+import { buildAiAnalysisPrompt, copyTextToClipboard, imageTextOnlySourceText } from "@/features/captures/ai-prompt";
 import { CaptureDetailsSheet, CaptureDetailsSummary, hasCaptureDetails } from "@/features/captures/capture-details-sheet";
 import { captureDetailsSchema, type CaptureDetailsValues } from "@/features/captures/capture-details-schema";
 import { CaptureStage } from "@/features/captures/capture-stage";
@@ -27,7 +27,6 @@ import { shareTextContent } from "@/features/captures/share-text";
 import { captureSourceText } from "@/features/captures/vocabulary-focus";
 import { VocabularyFocusDialog } from "@/features/captures/vocabulary-focus-dialog";
 import { resolveYouTubeMoment } from "@/features/captures/youtube-moment";
-import { usePreferences, useUpdatePreferences } from "@/features/preferences/use-preferences";
 import { SessionCombobox } from "@/features/sessions/session-combobox";
 import { EncounterList } from "@/features/terms/encounter-list";
 import { TermDialog } from "@/features/terms/term-dialog";
@@ -64,8 +63,6 @@ export function CapturePage() {
   const activeCaptureId = useRef(captureId);
   activeCaptureId.current = captureId;
   const queryClient = useQueryClient();
-  const preferences = usePreferences();
-  const updatePreferences = useUpdatePreferences({ silent: true });
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const isMobileStage = useMediaQuery("(max-width: 1023.98px)");
@@ -428,10 +425,10 @@ export function CapturePage() {
     queryClient.removeQueries({ queryKey: ["capture", deletedId] });
   }, [deleteNavigation, form, navigate, queryClient]);
   const sessionMutation = useMutation({ mutationFn: (captureSessionId: string | null) => setCaptureSession([captureId], captureSessionId, captureSessionId ? "adopt_destination" : "preserve_current"), onSuccess: async () => { const wasInbox = capture?.status === "inbox"; await Promise.all([queryClient.invalidateQueries({ queryKey: ["capture", captureId] }), queryClient.invalidateQueries({ queryKey: ["captures"] }), queryClient.invalidateQueries({ queryKey: ["capture-counts"] }), queryClient.invalidateQueries({ queryKey: ["sessions"] })]); toast.success(wasInbox ? "Session membership updated. Moved to in progress." : "Session membership updated."); } });
-  const copyAiPrompt = async (vocabularyItems: string[] = [], includeImage = true, mcp: AiPromptMcp | null = null) => {
+  const copyAiPrompt = async (vocabularyItems: string[] = [], includeImage = true) => {
     if (!capture) return false;
     try {
-      await copyTextToClipboard(buildAiAnalysisPrompt(capture, { vocabularyItems, imageContext: includeImage ? "attached" : "none", mcp }));
+      await copyTextToClipboard(buildAiAnalysisPrompt(capture, { vocabularyItems, imageContext: includeImage ? "attached" : "none" }));
       setPromptCopied(true);
       const copyNotice = capture.kind === "text"
         ? "Analysis prompt copied. Paste it in your AI chat."
@@ -694,9 +691,7 @@ export function CapturePage() {
       onOpenChange={setVocabFocusOpen}
       sourceText={captureSourceText(capture) ?? textOnlySource}
       {...(capture.kind === "image" ? { imagePrompt: { textAvailable: textOnlySource !== null } } : {})}
-      mcp={{ name: preferences.data?.aiPromptMcpName ?? null, useByDefault: preferences.data?.aiPromptUseMcp ?? true }}
-      onCopy={(items, options) => copyAiPrompt(items, options.includeImage, options.mcp)}
-      onMcpEnabledChange={(enabled) => updatePreferences.mutate({ aiPromptUseMcp: enabled })}
+      onCopy={(items, options) => copyAiPrompt(items, options.includeImage)}
     />
     <CaptureDetailsSheet
       capture={capture}

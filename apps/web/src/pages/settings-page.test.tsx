@@ -9,13 +9,7 @@ const { mutate } = vi.hoisted(() => ({ mutate: vi.fn() }));
 
 vi.mock("@/features/preferences/use-preferences", () => ({
   usePreferences: () => ({
-    data: {
-      defaultWorkspace: "sessions",
-      reviewDailyGoal: 60,
-      reviewIntervalDays: 7,
-      aiPromptMcpName: "lexicon",
-      aiPromptUseMcp: true,
-    },
+    data: { defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7 },
     isPending: false,
   }),
   useUpdatePreferences: () => ({ mutate, isPending: false }),
@@ -30,9 +24,9 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderPage(initialEntry = "/settings") {
+function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const router = createMemoryRouter([{ path: "/settings", Component: SettingsPage }], { initialEntries: [initialEntry] });
+  const router = createMemoryRouter([{ path: "/settings", Component: SettingsPage }], { initialEntries: ["/settings"] });
   return render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
 }
 
@@ -83,44 +77,4 @@ test("saves a new daily goal", async () => {
   await user.click(screen.getByRole("button", { name: "Save goal" }));
 
   expect(mutate).toHaveBeenCalledWith({ reviewDailyGoal: 80 });
-});
-
-test("shows the saved dictionary MCP name on the general tab", async () => {
-  renderPage("/settings?tab=general");
-
-  expect(await screen.findByRole("heading", { name: "Point the prompt at your dictionary." })).toBeInTheDocument();
-  expect(screen.getByLabelText("Dictionary MCP name")).toHaveValue("lexicon");
-  expect(screen.getByRole("switch", { name: "Use MCP by default" })).toHaveAttribute("aria-checked", "true");
-});
-
-test("saves a renamed dictionary MCP server", async () => {
-  renderPage("/settings?tab=general");
-  const user = userEvent.setup();
-  const input = await screen.findByLabelText("Dictionary MCP name");
-
-  await user.clear(input);
-  await user.type(input, "my-lexicon");
-  await user.click(screen.getByRole("button", { name: "Save name" }));
-
-  expect(mutate).toHaveBeenCalledWith({ aiPromptMcpName: "my-lexicon" });
-});
-
-test("clears the dictionary MCP name", async () => {
-  renderPage("/settings?tab=general");
-  const user = userEvent.setup();
-  const input = await screen.findByLabelText("Dictionary MCP name");
-
-  await user.clear(input);
-  await user.click(screen.getByRole("button", { name: "Save name" }));
-
-  expect(mutate).toHaveBeenCalledWith({ aiPromptMcpName: null });
-});
-
-test("saves the default MCP choice from the settings switch", async () => {
-  renderPage("/settings?tab=general");
-  const user = userEvent.setup();
-
-  await user.click(await screen.findByRole("switch", { name: "Use MCP by default" }));
-
-  expect(mutate).toHaveBeenCalledWith({ aiPromptUseMcp: false });
 });

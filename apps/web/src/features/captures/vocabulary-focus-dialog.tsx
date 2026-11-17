@@ -4,58 +4,41 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { SwitchRow } from "@/components/ui/switch-row";
-import type { AiPromptMcp } from "./ai-prompt";
 import { MAX_VOCABULARY_ITEMS, mergeVocabularyItems, parseVocabularyItems, suggestVocabularyItems } from "./vocabulary-focus";
-
-type McpSettings = {
-  name: string | null;
-  useByDefault: boolean;
-};
 
 type VocabularyFocusDialogProps = {
   open: boolean;
   sourceText: string | null;
   /**
    * Image captures get a second step that chooses between the screenshot
-   * prompt and a text-only prompt. Every capture then chooses whether the
-   * copied prompt should use a dictionary MCP.
+   * prompt and a text-only prompt. Omit it for text and moment captures, which
+   * copy immediately after the word selection.
    */
   imagePrompt?: { textAvailable: boolean } | null;
-  mcp?: McpSettings | null;
   onOpenChange: (open: boolean) => void;
-  onCopy: (items: string[], options: { includeImage: boolean; mcp: AiPromptMcp | null }) => Promise<boolean>;
-  onMcpEnabledChange?: (enabled: boolean) => void;
+  onCopy: (items: string[], options: { includeImage: boolean }) => Promise<boolean>;
 };
 
 /**
  * Section 2 is the only part of the AI prompt that names the vocabulary to
  * analyze, so this dialog lets the user choose that list before copying.
  * Image captures then choose whether the prompt should assume an attached
- * screenshot or work from the saved text only. Every capture ends on the MCP
- * step, where the prompt can point at a dictionary server before falling back
- * to the model's own knowledge.
+ * screenshot or work from the saved text only.
  */
-export function VocabularyFocusDialog({ open, sourceText, imagePrompt, mcp, onOpenChange, onCopy, onMcpEnabledChange }: VocabularyFocusDialogProps) {
+export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onOpenChange, onCopy }: VocabularyFocusDialogProps) {
   const [items, setItems] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
-  const [step, setStep] = useState<"words" | "image-context" | "mcp">("words");
+  const [step, setStep] = useState<"words" | "image-context">("words");
   const [chosenItems, setChosenItems] = useState<string[]>([]);
-  const [includeImage, setIncludeImage] = useState(true);
-  const [useMcp, setUseMcp] = useState(false);
-  const [copying, setCopying] = useState(false);
+  const [copying, setCopying] = useState<"copy" | "skip" | "image" | "text" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const mcpSettings = mcp ?? { name: null, useByDefault: false };
 
   useEffect(() => {
     if (!open) return;
     setStep("words");
-    setCopying(false);
+    setCopying(null);
     setError(null);
-    setChosenItems([]);
-    setIncludeImage(true);
-    setUseMcp(mcpSettings.useByDefault);
-  }, [open, mcpSettings.useByDefault]);
+  }, [open]);
 
   const suggestions = useMemo(() => {
     const selected = new Set(items.map(item => item.toLowerCase()));
@@ -94,115 +77,53 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, mcp, onOp
     addItems(draft.trim() ? `${draft},${pasted}` : pasted);
   };
 
-  const copy = async () => {
-    if (copying) return;
-    setCopying(true);
+  const copy = async (selection: string[], includeImage: boolean, source: "copy" | "skip" | "image" | "text") => {
+    if (copying !== null) return;
+    setCopying(source);
     setError(null);
     try {
-      const copied = await onCopy(chosenItems, {
-        includeImage,
-        mcp: useMcp ? { name: mcpSettings.name } : null,
-      });
-      if (!copied) {
-        setError("Could not copy the prompt. Try again.");
-        return;
-      }
-      if (useMcp !== mcpSettings.useByDefault) onMcpEnabledChange?.(useMcp);
-      onOpenChange(false);
+      const copied = await onCopy(selection, { includeImage });
+      if (copied) onOpenChange(false);
+      else setError("Could not copy the prompt. Try again.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not copy the prompt.");
     } finally {
-      setCopying(false);
+      setCopying(null);
     }
   };
 
-  const advance = (selection: string[]) => {
-    if (copying) return;
-    setChosenItems(selection);
-    setError(null);
-    setStep(imagePrompt ? "image-context" : "mcp");
-  };
-
-  const chooseImage = (withImage: boolean) => {
-    if (copying) return;
-    setIncludeImage(withImage);
-    setError(null);
-    setStep("mcp");
-  };
-
-  const back = () => {
-    if (copying) return;
-    setError(null);
-    setStep(step === "mcp" && imagePrompt ? "image-context" : "words");
+  const advance = (selection: string[], source: "copy" | "skip") => {
+    if (copying !== null) return;
+    if (imagePrompt) {
+      setChosenItems(selection);
+      setError(null);
+      setStep("image-context");
+      return;
+    }
+    void copy(selection, true, source);
   };
 
   const handleOpenChange = (next: boolean) => {
-    if (copying) return;
+    if (copying !== null) return;
     onOpenChange(next);
   };
 
   const askingImage = step === "image-context" && imagePrompt !== undefined;
-  const askingMcp = step === "mcp";
   const textAvailable = imagePrompt?.textAvailable === true;
-  const mcpName = mcpSettings.name?.trim() || null;
-  const selectionSummary = chosenItems.length > 0
-    ? `Section 2 will use ${chosenItems.length} ${chosenItems.length === 1 ? "word or phrase" : "words or phrases"}.`
-    : "Section 2 will let the AI choose the vocabulary.";
-  const imageSummary = imagePrompt
-    ? includeImage ? "The prompt assumes the screenshot is attached." : "The prompt uses saved text only."
-    : null;
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{askingMcp ? "Use a dictionary MCP?" : askingImage ? "Use the screenshot?" : "Choose words for section 2"}</DialogTitle>
+          <DialogTitle>{askingImage ? "Use the screenshot?" : "Choose words for section 2"}</DialogTitle>
           <DialogDescription>
-            {askingMcp
-              ? "Choose whether the copied prompt should ask your AI app to check a dictionary MCP before using its own knowledge."
-              : askingImage
-                ? "Choose whether the copied prompt should tell the AI to read the screenshot you attach, or analyze only the text saved in this capture. No image is uploaded automatically."
-                : "Section 2 breaks down vocabulary. Add the exact words or phrases you want analyzed, or skip and let the AI choose."}
+            {askingImage
+              ? "Choose whether the copied prompt should tell the AI to read the screenshot you attach, or analyze only the text saved in this capture. No image is uploaded automatically."
+              : "Section 2 breaks down vocabulary. Add the exact words or phrases you want analyzed, or skip and let the AI choose."}
           </DialogDescription>
         </DialogHeader>
 
-        {askingMcp ? (
-          <>
-            <DialogBody className="space-y-4">
-              <div className="rounded-xl border-2 border-ink/20 bg-muted/20 p-3">
-                <SwitchRow
-                  label="Use a dictionary MCP"
-                  help="The prompt calls lookup_word first, then search_terms for misspellings. Make sure the server is connected in your AI app."
-                  checked={useMcp}
-                  onChange={setUseMcp}
-                  disabled={copying}
-                />
-              </div>
-
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                {useMcp
-                  ? mcpName
-                    ? <>The prompt will name <span className="font-mono font-bold text-foreground">{mcpName}</span> and ask for a lookup before any definition.</>
-                    : "No server name is configured, so the prompt will refer to the connected dictionary MCP and name the lookup_word and search_terms tools."
-                  : "The prompt will use the AI's own dictionary knowledge and mark claims it cannot verify."}
-              </p>
-
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {selectionSummary}{imageSummary ? ` ${imageSummary}` : ""}{" "}
-                <a href="/settings?tab=general" target="_blank" rel="noreferrer" className="font-bold underline underline-offset-2 hover:text-foreground">Change MCP settings</a>
-              </p>
-
-              {error !== null && <p role="alert" className="text-sm font-semibold text-destructive">{error}</p>}
-            </DialogBody>
-
-            <DialogFooter>
-              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <Button type="button" variant="ghost" onClick={back} disabled={copying}>Back</Button>
-                <Button type="button" onClick={() => void copy()} disabled={copying}>{copying ? "Copying…" : "Copy prompt"}</Button>
-              </div>
-            </DialogFooter>
-          </>
-        ) : askingImage ? (
+        {askingImage ? (
           <>
             <DialogBody className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -210,20 +131,20 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, mcp, onOp
                   type="button"
                   variant="secondary"
                   className="h-auto min-h-0 flex-col items-start justify-start gap-1 whitespace-normal px-4 py-3 text-left"
-                  onClick={() => chooseImage(true)}
-                  disabled={copying}
+                  onClick={() => void copy(chosenItems, true, "image")}
+                  disabled={copying !== null}
                 >
-                  <span>With attached screenshot</span>
+                  <span>{copying === "image" ? "Copying…" : "With attached screenshot"}</span>
                   <span className="text-xs font-normal leading-relaxed text-muted-foreground">Paste the prompt, then attach this capture in your AI chat.</span>
                 </Button>
                 <Button
                   type="button"
                   variant="secondary"
                   className="h-auto min-h-0 flex-col items-start justify-start gap-1 whitespace-normal px-4 py-3 text-left"
-                  onClick={() => chooseImage(false)}
-                  disabled={copying || !textAvailable}
+                  onClick={() => void copy(chosenItems, false, "text")}
+                  disabled={copying !== null || !textAvailable}
                 >
-                  <span>Text only</span>
+                  <span>{copying === "text" ? "Copying…" : "Text only"}</span>
                   <span className="text-xs font-normal leading-relaxed text-muted-foreground">No screenshot needed. The prompt includes the saved text.</span>
                 </Button>
               </div>
@@ -239,10 +160,14 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, mcp, onOp
 
             <DialogFooter>
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <Button type="button" variant="ghost" onClick={back} disabled={copying}>
+                <Button type="button" variant="ghost" onClick={() => { setError(null); setStep("words"); }} disabled={copying !== null}>
                   Back
                 </Button>
-                <p className="text-xs leading-relaxed text-muted-foreground">{selectionSummary}</p>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {chosenItems.length > 0
+                    ? `Section 2 will use ${chosenItems.length} ${chosenItems.length === 1 ? "word or phrase" : "words or phrases"}.`
+                    : "Section 2 will let the AI choose the vocabulary."}
+                </p>
               </div>
             </DialogFooter>
           </>
@@ -294,13 +219,13 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, mcp, onOp
                     onPaste={handlePaste}
                     placeholder="Type a word or phrase, then press Enter"
                     autoFocus
-                    disabled={copying || items.length >= MAX_VOCABULARY_ITEMS}
+                    disabled={copying !== null || items.length >= MAX_VOCABULARY_ITEMS}
                   />
                   <Button
                     type="button"
                     variant="secondary"
                     onClick={() => addItems(draft)}
-                    disabled={copying || !draft.trim() || items.length >= MAX_VOCABULARY_ITEMS}
+                    disabled={copying !== null || !draft.trim() || items.length >= MAX_VOCABULARY_ITEMS}
                   >
                     Add
                   </Button>
@@ -322,7 +247,7 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, mcp, onOp
                         type="button"
                         onClick={() => addItems(word)}
                         aria-label={`Add ${word}`}
-                        disabled={copying || items.length >= MAX_VOCABULARY_ITEMS}
+                        disabled={copying !== null || items.length >= MAX_VOCABULARY_ITEMS}
                         className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-card px-3 py-1 text-sm font-semibold shadow-hard-sm transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-hard active:translate-y-0 active:shadow-none disabled:pointer-events-none disabled:opacity-45"
                       >
                         <Plus weight="bold" className="size-3" /> {word}
@@ -337,11 +262,17 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, mcp, onOp
 
             <DialogFooter>
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                <Button type="button" variant="ghost" onClick={() => advance([])} disabled={copying}>
-                  Skip — let AI choose
+                <Button type="button" variant="ghost" onClick={() => advance([], "skip")} disabled={copying !== null}>
+                  {copying === "skip" ? "Copying…" : "Skip — let AI choose"}
                 </Button>
-                <Button type="button" onClick={() => advance(items)} disabled={copying}>
-                  {items.length > 0 ? `Next (${items.length})` : "Next"}
+                <Button type="button" onClick={() => advance(items, "copy")} disabled={copying !== null}>
+                  {imagePrompt
+                    ? items.length > 0 ? `Next (${items.length})` : "Next"
+                    : copying === "copy"
+                      ? "Copying…"
+                      : items.length > 0
+                        ? `Copy prompt (${items.length})`
+                        : "Copy prompt"}
                 </Button>
               </div>
             </DialogFooter>

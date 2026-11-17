@@ -2,7 +2,7 @@ import { api } from "@/lib/api-client";
 import type { UserPreferences } from "@/types/api";
 
 export type PreferenceChanges = Partial<
-  Pick<UserPreferences, "defaultWorkspace" | "reviewDailyGoal" | "reviewIntervalDays" | "aiPromptMcpName" | "aiPromptUseMcp">
+  Pick<UserPreferences, "defaultWorkspace" | "reviewDailyGoal" | "reviewIntervalDays">
 >;
 
 export function getPreferences() {

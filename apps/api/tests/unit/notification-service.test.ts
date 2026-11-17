@@ -218,7 +218,7 @@ function serviceFixture(nowValue: Date) {
   const service = new NotificationService({
     repository,
     reviewService: reviews as unknown as Pick<ReviewService, "next" | "progress">,
-    preferences: { get: async () => ({ defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7, aiPromptMcpName: "lexicon", aiPromptUseMcp: true }) },
+    preferences: { get: async () => ({ defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7 }) },
     pushSender: sender,
     vapidPublicKey: "vapid-public-key",
     now: () => nowValue,
@@ -349,7 +349,7 @@ describe("NotificationService.tick", () => {
     const service = new NotificationService({
       repository,
       reviewService: reviews as unknown as Pick<ReviewService, "next" | "progress">,
-      preferences: { get: async () => ({ defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7, aiPromptMcpName: "lexicon", aiPromptUseMcp: true }) },
+      preferences: { get: async () => ({ defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7 }) },
       pushSender: sender,
       vapidPublicKey: "vapid-public-key",
       now: () => now,

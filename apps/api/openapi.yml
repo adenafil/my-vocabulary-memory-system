@@ -1154,7 +1154,7 @@ paths:
     get:
       tags: [Preferences]
       operationId: preferencesGet
-      summary: Get workspace, review, and AI prompt preferences
+      summary: Get workspace and review preferences
       responses:
         "200":
           description: The caller's preferences.
@@ -1167,7 +1167,7 @@ paths:
     patch:
       tags: [Preferences]
       operationId: preferencesUpdate
-      summary: Update workspace, review, and AI prompt preferences
+      summary: Update workspace and review preferences
       requestBody:
         required: true
         content:
@@ -3455,7 +3455,7 @@ components:
 
     UserPreferences:
       type: object
-      required: [defaultWorkspace, reviewDailyGoal, reviewIntervalDays, aiPromptMcpName, aiPromptUseMcp]
+      required: [defaultWorkspace, reviewDailyGoal, reviewIntervalDays]
       properties:
         defaultWorkspace:
           $ref: "#/components/schemas/DefaultWorkspace"
@@ -3467,11 +3467,6 @@ components:
           type: integer
           minimum: 1
           maximum: 365
-        aiPromptMcpName:
-          type: [string, "null"]
-          maxLength: 80
-        aiPromptUseMcp:
-          type: boolean
 
     UpdateUserPreferencesRequest:
       type: object
@@ -3486,11 +3481,6 @@ components:
           type: integer
           minimum: 1
           maximum: 365
-        aiPromptMcpName:
-          type: [string, "null"]
-          maxLength: 80
-        aiPromptUseMcp:
-          type: boolean
 
     NotificationQuietHours:
       type: object
@@ -4640,7 +4630,7 @@ components:
             additionalProperties: true
         preferences:
           type: object
-          required: [defaultWorkspace, reviewDailyGoal, reviewIntervalDays, aiPromptMcpName, aiPromptUseMcp]
+          required: [defaultWorkspace, reviewDailyGoal, reviewIntervalDays]
           properties:
             defaultWorkspace:
               type: [string, "null"]
@@ -4648,10 +4638,6 @@ components:
               type: [integer, "null"]
             reviewIntervalDays:
               type: [integer, "null"]
-            aiPromptMcpName:
-              type: [string, "null"]
-            aiPromptUseMcp:
-              type: [boolean, "null"]
 
     SubtitleImport:
       type: object

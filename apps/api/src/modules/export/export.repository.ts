@@ -12,8 +12,6 @@ export type ExportDump = {
     defaultWorkspace: string | null;
     reviewDailyGoal: number | null;
     reviewIntervalDays: number | null;
-    aiPromptMcpName: string | null;
-    aiPromptUseMcp: boolean | null;
   };
 };
 
@@ -35,8 +33,6 @@ export class DrizzleExportRepository implements ExportRepository {
           defaultWorkspace: users.defaultWorkspace,
           reviewDailyGoal: users.reviewDailyGoal,
           reviewIntervalDays: users.reviewIntervalDays,
-          aiPromptMcpName: users.aiPromptMcpName,
-          aiPromptUseMcp: users.aiPromptUseMcp,
         })
         .from(users)
         .limit(1),
@@ -52,8 +48,6 @@ export class DrizzleExportRepository implements ExportRepository {
         defaultWorkspace: preferenceRows[0]?.defaultWorkspace ?? null,
         reviewDailyGoal: preferenceRows[0]?.reviewDailyGoal ?? null,
         reviewIntervalDays: preferenceRows[0]?.reviewIntervalDays ?? null,
-        aiPromptMcpName: preferenceRows[0]?.aiPromptMcpName ?? null,
-        aiPromptUseMcp: preferenceRows[0]?.aiPromptUseMcp ?? null,
       },
     };
   }

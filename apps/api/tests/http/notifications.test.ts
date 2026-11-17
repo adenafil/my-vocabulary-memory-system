@@ -117,7 +117,7 @@ const reviewService = {
 const notificationService = new NotificationService({
   repository: notificationRepository,
   reviewService: reviewService as unknown as Pick<ReviewService, "next" | "progress">,
-  preferences: { get: async () => ({ defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7, aiPromptMcpName: "lexicon", aiPromptUseMcp: true }) },
+  preferences: { get: async () => ({ defaultWorkspace: "sessions", reviewDailyGoal: 60, reviewIntervalDays: 7 }) },
   pushSender,
   vapidPublicKey: "vapid-public-key",
 });

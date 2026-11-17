@@ -2,7 +2,6 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
-  AI_PROMPT_MCP_NAME_MAX,
   defaultWorkspaceValues,
   REVIEW_DAILY_GOAL_MAX,
   REVIEW_DAILY_GOAL_MIN,
@@ -18,8 +17,6 @@ const updatePreferencesSchema = z.strictObject({
   defaultWorkspace: z.enum(defaultWorkspaceValues).optional(),
   reviewDailyGoal: z.number().int().min(REVIEW_DAILY_GOAL_MIN).max(REVIEW_DAILY_GOAL_MAX).optional(),
   reviewIntervalDays: z.number().int().min(REVIEW_INTERVAL_DAYS_MIN).max(REVIEW_INTERVAL_DAYS_MAX).optional(),
-  aiPromptMcpName: z.string().trim().max(AI_PROMPT_MCP_NAME_MAX).nullable().optional(),
-  aiPromptUseMcp: z.boolean().optional(),
 });
 
 export function createPreferenceRoutes(repository: PreferenceRepository) {

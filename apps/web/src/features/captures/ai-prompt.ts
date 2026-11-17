@@ -8,130 +8,6 @@ function cleaned(value: string | null | undefined): string | null {
   return trimmed ? trimmed : null;
 }
 
-/**
- * The copied prompt can point at a dictionary MCP server. `name` is only a
- * hint for the AI client; the prompt always names the lookup_word and
- * search_terms tools so a renamed server still resolves.
- */
-export type AiPromptMcp = { name: string | null };
-
-const MAX_MCP_NAME_LENGTH = 80;
-
-function normalizeMcpName(value: string | null | undefined): string | null {
-  if (typeof value !== "string") return null;
-  // The name is quoted inside the prompt, so quotes and control characters
-  // must not reach it. They are stripped or flattened to spaces.
-  const normalized = value
-    .replace(/[\u0000-\u001f\u007f]/g, " ")
-    .replace(/"/g, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, MAX_MCP_NAME_LENGTH)
-    .trim();
-  return normalized ? normalized : null;
-}
-
-function mcpEvidenceLines(mcpName: string | null): string[] {
-  const opening = mcpName
-    ? [
-        `- Use the connected dictionary MCP server named "${mcpName}" as the first`,
-        "  source of dictionary truth. If that name is not available in your client,",
-        "  use the MCP server that exposes lookup_word and search_terms. Do not use",
-        "  unrelated MCP servers for dictionary evidence.",
-      ]
-    : [
-        "- Use the connected dictionary MCP server as the first source of",
-        "  dictionary truth. Use the server that exposes lookup_word and",
-        "  search_terms. Do not use unrelated MCP servers for dictionary evidence.",
-      ];
-  return [
-    "Dictionary evidence via MCP:",
-    ...opening,
-    "- For every item in section 2, call lookup_word with the exact form and",
-    "  maxSenses: 4 before writing any definition.",
-    "- If lookup_word reports NOT_FOUND, call search_terms with the exact form",
-    "  or a shorter prefix. Only look up a candidate that is clearly the same",
-    "  lemma.",
-    "- Treat the JSON payload as authoritative: senses[].source is the",
-    "  dictionary name, senses[].definition is the definition to quote, and",
-    "  senses[].sourceUrl is the citation. headword and matchedForm show how",
-    "  the exact form maps to the headword.",
-    "- Never call a provider failure \"not found\". If providerStatus contains",
-    "  timeout, rate_limited, blocked, error, or disabled and senses is empty,",
-    "  say the lookup was incomplete.",
-    "- Do not skip the lookup because you already know the word. If the MCP",
-    "  tools are not available in this chat, say so once in section 3 and mark",
-    "  every dictionary claim \"belum terverifikasi\".",
-    "- Apply the same evidence rules to every dictionary gloss in section 1.",
-    "",
-  ];
-}
-
-function mcpDictionaryPolicyLines(): string[] {
-  return [
-    "   - When MCP is enabled, use only the dictionaries returned by the MCP",
-    "     payload. List each distinct source once, up to three, in the order",
-    "     returned. Do not name a dictionary that is not in the payload.",
-    "   - If MCP returned senses from two or more sources, do not add dictionary",
-    "     knowledge of your own. If it returned exactly one source, you may add",
-    "     at most one supplementary sense only when the MCP sense does not cover",
-    "     the context; label it \"Tambahan model (belum terverifikasi)\" and never",
-    "     put it in quotation marks or attribute it to a dictionary.",
-    "   - If MCP returned no senses and reported NOT_FOUND, write",
-    "     \"Status Kamus: tidak ditemukan\". A best-effort reading from your own",
-    "     knowledge is allowed only with the label \"Perkiraan model (belum",
-    "     terverifikasi)\". If the tool failed or was unavailable, write",
-    "     \"Status Kamus: meragukan\" and explain the failure in section 3.",
-  ];
-}
-
-function dictionaryExampleLines(useMcp: boolean): string[] {
-  const dictionaries = useMcp
-    ? [
-        "  - **Cambridge Dictionary** (via MCP): \"...\" (...). Padanan: ... / ...",
-        "  - **The Free Dictionary — Idioms** (via MCP): \"...\" (...). Padanan: ... / ...",
-      ]
-    : [
-        "  - **McGraw-Hill's Dictionary of American Idioms and Phrasal Verbs:** \"...\" (...). Padanan: ... / ...",
-        "  - **The American Heritage Dictionary of Phrasal Verbs:** \"...\" (...). Padanan: ... / ...",
-        "  - **Farlex Dictionary of Idioms:** \"...\" (...). Padanan: ... / ...",
-      ];
-  const examples = useMcp
-    ? [
-        "  - \"...\" — **Cambridge Dictionary** (via MCP)",
-        "  - \"...\" — contoh susunan sendiri",
-      ]
-    : [
-        "  - \"...\" — **Farlex Dictionary of Idioms**",
-        "  - \"...\" — contoh susunan sendiri",
-      ];
-  return [
-    "### resonate with",
-    "- **Canonical form:** resonate with",
-    "- **Exact form shown:** resonate with",
-    "- **Part of speech:** phrasal verb / idiom (transitive)",
-    "- **Makna Kamus:**",
-    ...dictionaries,
-    "- **Status Kamus:** terverifikasi",
-    "- **Contoh Penggunaan:**",
-    ...examples,
-    "",
-  ];
-}
-
-function verificationReferenceLines(useMcp: boolean): string[] {
-  return useMcp
-    ? [
-        "   - Name the MCP source and its sourceUrl for each checked entry, and",
-        "     list any provider that was blocked, timed out, or disabled.",
-      ]
-    : [
-        "   - Name concrete references, such as Cambridge Dictionary, Oxford",
-        "     Learner's Dictionaries, Merriam-Webster, or an etymology/historical",
-        "     grammar source for archaic forms.",
-      ];
-}
-
 function formatSourceLine(capture: Capture): string {
   const parts = [
     cleaned(capture.sourceType),
@@ -168,8 +44,6 @@ type AiAnalysisPromptOptions = {
    * screenshot. Text and moment captures ignore this option.
    */
   imageContext?: "attached" | "none";
-  /** When set, the prompt asks the AI to check a dictionary MCP first. */
-  mcp?: AiPromptMcp | null;
 };
 
 function normalizeVocabularyItems(items: readonly string[] | undefined): string[] {
@@ -188,9 +62,7 @@ function normalizeVocabularyItems(items: readonly string[] | undefined): string[
   return normalized;
 }
 
-function archiveSectionLines(vocabularyItems: readonly string[] = [], mcp: AiPromptMcp | null = null): string[] {
-  const useMcp = mcp !== null;
-  const mcpName = mcp ? normalizeMcpName(mcp.name) : null;
+function archiveSectionLines(vocabularyItems: readonly string[] = []): string[] {
   const sectionTwoIntro = vocabularyItems.length > 0
     ? [
         "   - Only break down these items selected by the user for section 2:",
@@ -204,7 +76,6 @@ function archiveSectionLines(vocabularyItems: readonly string[] = [], mcp: AiPro
         "     collocations.",
       ];
   return [
-    ...(useMcp ? mcpEvidenceLines(mcpName) : []),
     "Return only the following four sections, starting directly with section 1.",
     "Do not repeat the source text as a separate section and do not add other",
     "sections.",
@@ -262,7 +133,19 @@ function archiveSectionLines(vocabularyItems: readonly string[] = [], mcp: AiPro
     "   - Give each item its own \"###\" heading named with the canonical form.",
     "   - Use this Markdown shape for every item, written at the left margin:",
     "",
-    ...dictionaryExampleLines(useMcp),
+    "### resonate with",
+    "- **Canonical form:** resonate with",
+    "- **Exact form shown:** resonate with",
+    "- **Part of speech:** phrasal verb / idiom (transitive)",
+    "- **Makna Kamus:**",
+    "  - **McGraw-Hill's Dictionary of American Idioms and Phrasal Verbs:** \"...\" (...). Padanan: ... / ...",
+    "  - **The American Heritage Dictionary of Phrasal Verbs:** \"...\" (...). Padanan: ... / ...",
+    "  - **Farlex Dictionary of Idioms:** \"...\" (...). Padanan: ... / ...",
+    "- **Status Kamus:** terverifikasi",
+    "- **Contoh Penggunaan:**",
+    "  - \"...\" — **Farlex Dictionary of Idioms**",
+    "  - \"...\" — contoh susunan sendiri",
+    "",
     "   - **Exact form shown** copies the item exactly as it appears in the",
     "     source, including inflection; do not normalize it.",
     "   - **Part of speech** uses the label the dictionary gives. For a verb,",
@@ -274,19 +157,17 @@ function archiveSectionLines(vocabularyItems: readonly string[] = [], mcp: AiPro
     "     equivalents separated by \" / \". Do not replace the definition with",
     "     an Indonesian paraphrase. Keep Makna Kamus to definitions and",
     "     glosses only; put example sentences in Contoh Penggunaan instead.",
-    ...(useMcp ? mcpDictionaryPolicyLines() : [
-      "   - Choose dictionaries that actually carry the headword. For idioms,",
-      "     phrasal verbs, and fixed phrases, prefer idiom and phrasal-verb",
-      "     dictionaries such as McGraw-Hill's Dictionary of American Idioms and",
-      "     Phrasal Verbs, The American Heritage Dictionary of Phrasal Verbs, and",
-      "     the Farlex Dictionary of Idioms. For single words, use general",
-      "     learner's dictionaries such as Cambridge, Oxford Learner's,",
-      "     Merriam-Webster, Collins, or Longman. List at most three",
-      "     dictionaries, and never invent an entry for a dictionary that does",
-      "     not carry the item; if only one dictionary has it, list only that",
-      "     one. If you cannot reproduce a definition exactly, paraphrase it and",
-      "     write \"belum terverifikasi\" instead of using quotation marks.",
-    ]),
+    "   - Choose dictionaries that actually carry the headword. For idioms,",
+    "     phrasal verbs, and fixed phrases, prefer idiom and phrasal-verb",
+    "     dictionaries such as McGraw-Hill's Dictionary of American Idioms and",
+    "     Phrasal Verbs, The American Heritage Dictionary of Phrasal Verbs, and",
+    "     the Farlex Dictionary of Idioms. For single words, use general",
+    "     learner's dictionaries such as Cambridge, Oxford Learner's,",
+    "     Merriam-Webster, Collins, or Longman. List at most three",
+    "     dictionaries, and never invent an entry for a dictionary that does",
+    "     not carry the item; if only one dictionary has it, list only that",
+    "     one. If you cannot reproduce a definition exactly, paraphrase it and",
+    "     write \"belum terverifikasi\" instead of using quotation marks.",
     "   - **Status Kamus** describes whether a listed dictionary sense matches",
     "     this context, not whether the headword exists. Write exactly one of:",
     "     terverifikasi (a listed sense matches), tidak ditemukan (no listed",
@@ -335,7 +216,9 @@ function archiveSectionLines(vocabularyItems: readonly string[] = [], mcp: AiPro
     "     short reason.",
     "   - **Hal yang Perlu Diverifikasi:** list the exact entries, sense",
     "     numbers, or transcript points to check.",
-    ...verificationReferenceLines(useMcp),
+    "   - Name concrete references, such as Cambridge Dictionary, Oxford",
+    "     Learner's Dictionaries, Merriam-Webster, or an etymology/historical",
+    "     grammar source for archaic forms.",
     "   - Never invent a sense number or a dictionary quotation. If you cannot",
     "     verify it, write \"belum terverifikasi\" and list what to check.",
     "",
@@ -362,7 +245,7 @@ function archiveContextLines(capture: Capture, label: string, { includeSavedText
   ];
 }
 
-function buildImageAiAnalysisPrompt(capture: Capture, vocabularyItems: readonly string[], mcp: AiPromptMcp | null): string {
+function buildImageAiAnalysisPrompt(capture: Capture, vocabularyItems: readonly string[]): string {
   return [
     "Analyze the English dialogue or text in the attached screenshot.",
     "Explain the result in Indonesian. Keep the English words and phrases",
@@ -375,13 +258,13 @@ function buildImageAiAnalysisPrompt(capture: Capture, vocabularyItems: readonly 
     "2. Do not invent plot details, speakers, relationships, or background that",
     "   cannot be established from the screenshot.",
     "",
-    ...archiveSectionLines(vocabularyItems, mcp),
+    ...archiveSectionLines(vocabularyItems),
     "",
     ...archiveContextLines(capture, "Existing context or notes:"),
   ].join("\n");
 }
 
-function buildImageOcrAiAnalysisPrompt(capture: Capture, ocrText: string, vocabularyItems: readonly string[], mcp: AiPromptMcp | null): string {
+function buildImageOcrAiAnalysisPrompt(capture: Capture, ocrText: string, vocabularyItems: readonly string[]): string {
   return [
     "Analyze the English subtitle text below. It was extracted from the",
     "screenshot with OCR. No screenshot is attached; work from the extracted",
@@ -399,7 +282,7 @@ function buildImageOcrAiAnalysisPrompt(capture: Capture, ocrText: string, vocabu
     "2. Do not invent plot details, speakers, relationships, or background that",
     "   cannot be established from the text.",
     "",
-    ...archiveSectionLines(vocabularyItems, mcp),
+    ...archiveSectionLines(vocabularyItems),
     "",
     ...archiveContextLines(capture, "Existing context or notes:"),
   ].join("\n");
@@ -414,7 +297,7 @@ export function imageTextOnlySourceText(capture: Pick<Capture, "contextText" | "
   return cleaned(capture.contextText) ?? cleaned(capture.ocrText);
 }
 
-function buildImageTextAiAnalysisPrompt(capture: Capture, vocabularyItems: readonly string[], mcp: AiPromptMcp | null): string {
+function buildImageTextAiAnalysisPrompt(capture: Capture, vocabularyItems: readonly string[]): string {
   const savedText = cleaned(capture.contextText);
   const ocrSuggestion = savedText ? null : cleaned(capture.ocrText);
   const sourceLabel = savedText
@@ -439,13 +322,13 @@ function buildImageTextAiAnalysisPrompt(capture: Capture, vocabularyItems: reado
     "   cannot be established from the text.",
     "3. Do not ask for a screenshot. Analyze only the text provided here.",
     "",
-    ...archiveSectionLines(vocabularyItems, mcp),
+    ...archiveSectionLines(vocabularyItems),
     "",
     ...archiveContextLines(capture, "Existing translation or notes:", { includeSavedText: false, includeContextText: false }),
   ].join("\n");
 }
 
-function buildTextAiAnalysisPrompt(capture: Capture, vocabularyItems: readonly string[], mcp: AiPromptMcp | null): string {
+function buildTextAiAnalysisPrompt(capture: Capture, vocabularyItems: readonly string[]): string {
   // The saved passage sits at the top here, so the context block skips it.
   return [
     "Analyze the saved English text below.",
@@ -462,13 +345,13 @@ function buildTextAiAnalysisPrompt(capture: Capture, vocabularyItems: readonly s
     "2. Do not invent plot details, speakers, relationships, or background that",
     "   cannot be established from the text.",
     "",
-    ...archiveSectionLines(vocabularyItems, mcp),
+    ...archiveSectionLines(vocabularyItems),
     "",
     ...archiveContextLines(capture, "Existing context, translation, or notes:", { includeSavedText: false }),
   ].join("\n");
 }
 
-function buildMomentAiAnalysisPrompt(capture: Capture, vocabularyItems: readonly string[], mcp: AiPromptMcp | null): string {
+function buildMomentAiAnalysisPrompt(capture: Capture, vocabularyItems: readonly string[]): string {
   const notes = [
     cleaned(capture.translation) ? `My translation draft:\n${capture.translation!.trim()}` : null,
     cleaned(capture.personalNote) ? `My personal note:\n${capture.personalNote!.trim()}` : null,
@@ -490,7 +373,7 @@ function buildMomentAiAnalysisPrompt(capture: Capture, vocabularyItems: readonly
     "2. Do not invent plot details, speakers, relationships, or background that",
     "   cannot be established from the text.",
     "",
-    ...archiveSectionLines(vocabularyItems, mcp),
+    ...archiveSectionLines(vocabularyItems),
     "",
     "Known source information:",
     formatSourceLine(capture),
@@ -503,12 +386,11 @@ function buildMomentAiAnalysisPrompt(capture: Capture, vocabularyItems: readonly
 
 export function buildAiAnalysisPrompt(capture: Capture, options: AiAnalysisPromptOptions = {}): string {
   const vocabularyItems = normalizeVocabularyItems(options.vocabularyItems);
-  const mcp = options.mcp ?? null;
-  if (capture.kind === "text") return buildTextAiAnalysisPrompt(capture, vocabularyItems, mcp);
-  if (capture.kind === "moment") return buildMomentAiAnalysisPrompt(capture, vocabularyItems, mcp);
+  if (capture.kind === "text") return buildTextAiAnalysisPrompt(capture, vocabularyItems);
+  if (capture.kind === "moment") return buildMomentAiAnalysisPrompt(capture, vocabularyItems);
   const ocrText = cleaned(options.ocrText);
-  if (ocrText) return buildImageOcrAiAnalysisPrompt(capture, ocrText, vocabularyItems, mcp);
+  if (ocrText) return buildImageOcrAiAnalysisPrompt(capture, ocrText, vocabularyItems);
   return options.imageContext === "none"
-    ? buildImageTextAiAnalysisPrompt(capture, vocabularyItems, mcp)
-    : buildImageAiAnalysisPrompt(capture, vocabularyItems, mcp);
+    ? buildImageTextAiAnalysisPrompt(capture, vocabularyItems)
+    : buildImageAiAnalysisPrompt(capture, vocabularyItems);
 }

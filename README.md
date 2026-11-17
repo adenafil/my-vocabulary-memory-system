@@ -255,16 +255,9 @@ the prompt is limited to that list; skip the picker to let the AI choose. For
 image captures, the picker then asks whether the copied prompt should assume an
 attached screenshot or work from saved Context text only. The text-only prompt
 never mentions a screenshot and falls back to the stored OCR suggestion when
-Context is empty. Every capture then ends on a dictionary MCP step: when it is
-on, the prompt asks the AI to call `lookup_word` (then `search_terms` for
-misspellings) before writing any definition, cites the MCP source and
-`sourceUrl`, and distinguishes a genuine `NOT_FOUND` from provider failures
-such as `timeout`, `rate_limited`, and `blocked`. The server name is only a
-hint, so a renamed MCP still resolves through the tool names. Set the MCP name
-and its default toggle once in **Settings → General → AI prompt**; the copy
-dialog remembers the last choice. The **Share text** action on text captures
-uses the same four-section, Markdown-formatted prompt without the picker, so
-screenshots, OCR text, and saved passages produce comparable notes. Section 2
+Context is empty. The **Share text** action on text captures uses the same
+four-section, Markdown-formatted prompt without the picker, so screenshots, OCR
+text, and saved passages produce comparable notes. Section 2
 cites the dictionary and sense for each item, adds a short Indonesian
 `Padanan`, and includes at most two usage examples with their source (three only
 when candidate senses need one example each). The prompt also wraps the answer
