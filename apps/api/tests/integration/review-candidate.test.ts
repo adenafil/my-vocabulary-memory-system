@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/bun-sql";
 import { runMigrations } from "../../src/db/migrate";
 import { FakeObjectStorage } from "../helpers/fake-object-storage";
 import * as schema from "../../src/db/schema";
+import { DrizzleCaptureRepository } from "../../src/modules/captures/capture.repository";
 import { DrizzleEncounterRepository } from "../../src/modules/encounters/encounter.repository";
 import { DrizzleReviewRepository } from "../../src/modules/reviews/review.repository";
 import { ReviewService } from "../../src/modules/reviews/review.service";
@@ -27,6 +28,7 @@ integrationTest("builds review candidates from the latest encounter and review s
     repository,
     new DrizzleTermRepository(db),
     new DrizzleEncounterRepository(db),
+    new DrizzleCaptureRepository(db),
     storage,
     60,
     () => new Date("2026-09-24T10:00:00.000Z"),
@@ -162,6 +164,7 @@ integrationTest("scopes review candidates to one capture session", async () => {
     repository,
     new DrizzleTermRepository(db),
     new DrizzleEncounterRepository(db),
+    new DrizzleCaptureRepository(db),
     storage,
     60,
     () => new Date("2026-09-24T10:00:00.000Z"),

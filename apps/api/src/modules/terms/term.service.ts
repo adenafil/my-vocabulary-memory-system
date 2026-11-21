@@ -1,6 +1,7 @@
 import { AppError } from "../../http/errors";
 import { normalizePartOfSpeech, normalizeTerm } from "../../db/schema";
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
+import { presignPublicFrames, resolveEncounterFrameId, type PublicCaptureFrame } from "../captures/capture-frames";
 import type { CaptureRepository } from "../captures/capture.repository";
 import type { EncounterRepository, EncounterSortOrder } from "../encounters/encounter.repository";
 import type { TermRepository } from "./term.repository";
@@ -74,49 +75,81 @@ export class TermService {
 
   async getDetail(id: string, order: EncounterSortOrder = "asc") {
     if (!this.detail) throw new AppError("TERM_TIMELINE_UNAVAILABLE", "Term timelines are not available.", 500);
+    const detail = this.detail;
     const term = await this.getById(id);
-    const encounters = await this.detail.encounters.listByTerm(id, order);
+    const encounters = await detail.encounters.listByTerm(id, order);
     const chronological = order === "asc" ? encounters : [...encounters].reverse();
     const rated = chronological.filter((encounter) => encounter.recognition !== null);
-    const timeline = await Promise.all(encounters.map(async (encounter) => ({
-      id: encounter.id,
-      surfaceForm: encounter.surfaceForm,
-      meaningInContext: encounter.meaningInContext,
-      recognition: encounter.recognition,
-      note: encounter.note,
-      createdAt: encounter.createdAt,
-      updatedAt: encounter.updatedAt,
-      capture: {
-        id: encounter.capture.id,
-        status: encounter.capture.status,
-        kind: encounter.capture.kind,
-        textContent: encounter.capture.textContent,
-        contextText: encounter.capture.contextText,
-        translation: encounter.capture.translation,
-        personalNote: encounter.capture.personalNote,
-        sourceType: encounter.capture.sourceType,
-        sourceTitle: encounter.capture.sourceTitle,
-        sourceDetail: encounter.capture.sourceDetail,
-        sourceUrl: encounter.capture.sourceUrl,
-        subtitleStartMs: encounter.capture.subtitleStartMs,
-        subtitleEndMs: encounter.capture.subtitleEndMs,
-        encounteredAt: encounter.capture.encounteredAt,
-        uploadedAt: encounter.capture.uploadedAt,
-        curatedAt: encounter.capture.curatedAt,
-        imageUrl: encounter.capture.objectKey
-          ? await this.detail!.storage.createTemporaryReadUrl(
-            encounter.capture.objectKey,
-            this.detail!.temporaryUrlTtlSeconds,
-          )
-          : null,
-      },
-    })));
+
+    // One presigned URL per Capture and one bulk frame query keep a long
+    // timeline from repeating work for every encounter of the same moment.
+    const capturesById = new Map(encounters.map((encounter) => [encounter.capture.id, encounter.capture]));
+    const frameRows = await detail.captures.listFramesByCaptureIds([...capturesById.keys()]);
+    const views = new Map<string, { imageUrl: string | null; frames: PublicCaptureFrame[] }>();
+    await Promise.all([...capturesById].map(async ([captureId, capture]) => {
+      const imageUrl = capture.objectKey
+        ? await detail.storage.createTemporaryReadUrl(capture.objectKey, detail.temporaryUrlTtlSeconds)
+        : null;
+      const rows = frameRows.get(captureId) ?? [];
+      const frames = rows.length > 0 && capture.kind === "image"
+        ? await presignPublicFrames({
+          frames: rows,
+          primaryImageUrl: imageUrl,
+          storage: detail.storage,
+          temporaryUrlTtlSeconds: detail.temporaryUrlTtlSeconds,
+        })
+        : [];
+      views.set(captureId, { imageUrl, frames });
+    }));
+
+    const timeline = encounters.map((encounter) => {
+      const view = views.get(encounter.capture.id)!;
+      return {
+        id: encounter.id,
+        surfaceForm: encounter.surfaceForm,
+        meaningInContext: encounter.meaningInContext,
+        recognition: encounter.recognition,
+        note: encounter.note,
+        createdAt: encounter.createdAt,
+        updatedAt: encounter.updatedAt,
+        frameId: resolveEncounterFrameId({
+          frames: view.frames,
+          captureMediaId: encounter.captureMediaId,
+          forms: [encounter.surfaceForm, term.canonicalForm],
+        }),
+        capture: {
+          id: encounter.capture.id,
+          status: encounter.capture.status,
+          kind: encounter.capture.kind,
+          textContent: encounter.capture.textContent,
+          contextText: encounter.capture.contextText,
+          translation: encounter.capture.translation,
+          personalNote: encounter.capture.personalNote,
+          sourceType: encounter.capture.sourceType,
+          sourceTitle: encounter.capture.sourceTitle,
+          sourceDetail: encounter.capture.sourceDetail,
+          sourceUrl: encounter.capture.sourceUrl,
+          subtitleStartMs: encounter.capture.subtitleStartMs,
+          subtitleEndMs: encounter.capture.subtitleEndMs,
+          encounteredAt: encounter.capture.encounteredAt,
+          uploadedAt: encounter.capture.uploadedAt,
+          curatedAt: encounter.capture.curatedAt,
+          imageUrl: view.imageUrl,
+        },
+      };
+    });
+
     return {
       term,
       encounterCount: encounters.length,
       firstSeen: chronological[0]?.createdAt ?? null,
       lastSeen: chronological.at(-1)?.createdAt ?? null,
       recognitionSequence: rated.map((encounter) => encounter.recognition),
+      framesByCapture: Object.fromEntries(
+        [...views]
+          .filter(([, view]) => view.frames.length > 0)
+          .map(([captureId, view]) => [captureId, view.frames]),
+      ),
       encounters: timeline,
     };
   }

@@ -32,6 +32,7 @@ function candidate(overrides: Partial<Candidate> = {}): Candidate {
       recognition: "uncertain",
       note: null,
       createdAt: new Date("2026-10-01T03:00:00.000Z"),
+      frameId: null,
       capture: {
         id: "capture-1",
         status: "curated",
@@ -46,6 +47,7 @@ function candidate(overrides: Partial<Candidate> = {}): Candidate {
         subtitleEndMs: null,
         uploadedAt: new Date("2026-10-01T03:00:00.000Z"),
         imageUrl: "https://cdn.example/image.webp?signature=def",
+        frames: [],
       },
     },
     ...overrides,
@@ -267,6 +269,56 @@ describe("review card payload", () => {
     expect(payload.image).not.toContain("thumb.webp");
     expect(payload.url).toBe("/review/quick/term-1/encounter-1");
     expect(payload.vague).toBeFalse();
+  });
+
+  test("uses the frame the encounter came from for the image and context", () => {
+    const base = candidate();
+    const payload = buildReviewCardPayload({
+      candidate: candidate({
+        encounter: {
+          ...base.encounter,
+          frameId: "frame-2",
+          capture: {
+            ...base.encounter.capture,
+            frames: [
+              {
+                id: "frame-1",
+                isPrimary: true,
+                sourceCaptureId: "capture-1",
+                imageUrl: "https://cdn.example/primary.webp",
+                mimeType: "image/webp",
+                width: 100,
+                height: 50,
+                subtitleStartMs: 0,
+                subtitleEndMs: 1_000,
+                contextText: "The primary frame line.",
+                sourceUrl: null,
+              },
+              {
+                id: "frame-2",
+                isPrimary: false,
+                sourceCaptureId: "source-2",
+                imageUrl: "https://cdn.example/second.webp",
+                mimeType: "image/webp",
+                width: 100,
+                height: 50,
+                subtitleStartMs: 1_000,
+                subtitleEndMs: 2_000,
+                contextText: "The line with ran into it.",
+                sourceUrl: null,
+              },
+            ],
+          },
+        },
+      }),
+      settings: { userId, ...DEFAULT_NOTIFICATION_SETTINGS, enabled: true },
+      deliveryId: "delivery-1",
+      sentOn: "2026-10-20",
+    });
+
+    expect(payload.body).toContain("The line with ran into it.");
+    expect(payload.body).not.toContain("The primary frame line.");
+    expect(payload.image).toBe("https://cdn.example/second.webp");
   });
 
   test("renders meaning as plain text for the lock screen", () => {

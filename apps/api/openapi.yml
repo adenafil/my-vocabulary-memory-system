@@ -3414,6 +3414,10 @@ components:
         termId:
           type: string
           format: uuid
+        captureMediaId:
+          type: [string, "null"]
+          format: uuid
+          description: Frame the term was linked from inside a merged Capture.
         surfaceForm:
           type: [string, "null"]
           maxLength: 200
@@ -3820,6 +3824,10 @@ components:
         updatedAt:
           type: string
           format: date-time
+        frameId:
+          type: [string, "null"]
+          format: uuid
+          description: The frame the encounter came from, resolved to the primary frame when unknown; null when the capture has no frames.
         capture:
           $ref: "#/components/schemas/TimelineCapture"
 
@@ -3841,6 +3849,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Recognition"
+        framesByCapture:
+          type: object
+          description: Frames for every merged Capture in this timeline, keyed by Capture id.
+          additionalProperties:
+            type: array
+            items:
+              $ref: "#/components/schemas/CaptureFrame"
         encounters:
           type: array
           items:
@@ -3974,6 +3989,10 @@ components:
             createdAt:
               type: string
               format: date-time
+            frameId:
+              type: [string, "null"]
+              format: uuid
+              description: The frame the encounter came from, resolved to the primary frame when unknown; null when the capture has no frames.
             capture:
               type: object
               required: [id, status, kind, uploadedAt]
@@ -4007,6 +4026,11 @@ components:
                 imageUrl:
                   type: [string, "null"]
                   format: uri
+                frames:
+                  type: array
+                  description: Merged frames for an image capture; one entry or empty for unmerged captures.
+                  items:
+                    $ref: "#/components/schemas/CaptureFrame"
 
     ReviewNextResponse:
       type: object

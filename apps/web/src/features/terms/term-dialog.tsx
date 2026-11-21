@@ -28,7 +28,7 @@ export const partOfSpeechOptions = ["noun", "pronoun", "verb", "adjective", "adv
 type Values = z.infer<typeof schema>;
 const minimumSearchLength = 2;
 
-export function TermDialog({ captureId }: { captureId: string }) {
+export function TermDialog({ captureId, frameId }: { captureId: string; frameId?: string | null }) {
   const [open, setOpen] = useState(false);
   const [selectedTerm, setSelectedTerm] = useState<Term | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -50,7 +50,7 @@ export function TermDialog({ captureId }: { captureId: string }) {
       const term = selectedTerm && selectedTerm.partOfSpeech === values.partOfSpeech
         ? selectedTerm
         : (await createTerm({ canonicalForm: values.canonicalForm, partOfSpeech: emptyToNull(values.partOfSpeech) })).term;
-      return createEncounter(captureId, { termId: term.id, surfaceForm: emptyToNull(values.surfaceForm), meaningInContext: emptyToNull(values.meaningInContext), recognition: values.recognition as Recognition, note: emptyToNull(values.note) });
+      return createEncounter(captureId, { termId: term.id, captureMediaId: frameId ?? null, surfaceForm: emptyToNull(values.surfaceForm), meaningInContext: emptyToNull(values.meaningInContext), recognition: values.recognition as Recognition, note: emptyToNull(values.note) });
     },
     onSuccess: async () => {
       const cached = queryClient.getQueryData<{ capture: { status: string } }>(["capture", captureId]);

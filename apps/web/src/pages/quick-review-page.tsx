@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Eye, EyeSlash, MagnifyingGlassPlus, Sparkle } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, Eye, EyeSlash, Sparkle } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { MarkdownText } from "@/components/ui/markdown-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
+import { CaptureFrameCarousel } from "@/features/captures/capture-frame-carousel";
 import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
 import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
 import { MomentPreview } from "@/features/captures/moment-preview";
@@ -36,8 +37,8 @@ export function QuickReviewPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [revealed, setRevealed] = useState(false);
-  const [viewerOpen, setViewerOpen] = useState(false);
-  const viewerTrigger = useRef<HTMLButtonElement | null>(null);
+  const [viewer, setViewer] = useState<{ src: string; alt: string } | null>(null);
+  const viewerTrigger = useRef<HTMLElement | null>(null);
 
   const termQuery = useQuery({
     queryKey: ["term-detail", termId],
@@ -50,7 +51,7 @@ export function QuickReviewPage() {
   useEffect(() => {
     if (encounter) {
       setRevealed(false);
-      setViewerOpen(false);
+      setViewer(null);
     }
   }, [encounter?.id]);
 
@@ -97,8 +98,11 @@ export function QuickReviewPage() {
 
   const capture = encounter.capture;
   const source = sourceLine(capture);
-  const image = capture.imageUrl;
-  const imageAlt = markdownToPlainText(capture.contextText ?? "") || "Saved screenshot";
+  const frames = termQuery.data?.framesByCapture?.[capture.id] ?? [];
+  const frameId = encounter.frameId ?? null;
+  const encounterFrame = frames.find((frame) => frame.id === frameId) ?? frames.find((frame) => frame.isPrimary) ?? null;
+  const contextText = encounterFrame?.contextText ?? capture.contextText;
+  const imageAlt = markdownToPlainText(contextText ?? "") || "Saved screenshot";
 
   return <main className="mx-auto w-full max-w-[640px] px-4 py-8 md:px-8">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -127,16 +131,25 @@ export function QuickReviewPage() {
         </div>
         : capture.kind === "moment"
           ? <MomentPreview capture={capture} className="min-h-64 border-b-2 border-ink" />
-          : image ? <div className="border-b-2 border-ink bg-muted">
-          <button type="button" aria-label="Open image viewer" className="group relative grid w-full cursor-zoom-in place-items-center overflow-hidden bg-muted" onClick={event => { viewerTrigger.current = event.currentTarget; setViewerOpen(true); }}>
-            <img src={image} alt={imageAlt} className="max-h-72 w-full object-contain" />
-            <Sticker tone="yellow" className="pointer-events-none absolute right-3 top-3 transition-opacity opacity-0 max-sm:opacity-100 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100"><MagnifyingGlassPlus size={14} weight="bold" /> Tap to zoom</Sticker>
-          </button>
-        </div> : null}
+          : <div className="border-b-2 border-ink bg-muted">
+            <CaptureFrameCarousel
+              key={encounter.id}
+              frames={frames}
+              initialFrameId={frameId}
+              fallbackImageUrl={capture.imageUrl}
+              alt={imageAlt}
+              loading="eager"
+              imageClassName="max-h-72"
+              onOpenViewer={({ src, alt, trigger }) => {
+                viewerTrigger.current = trigger;
+                setViewer({ src, alt });
+              }}
+            />
+          </div>}
 
       <div className="space-y-4 p-5">
         {encounter.surfaceForm && <div className="flex min-w-0 flex-wrap items-center gap-2"><p className="text-lg font-black">“{encounter.surfaceForm}”</p><PronounceButton text={encounter.surfaceForm} label={`Play pronunciation of the form shown “${encounter.surfaceForm}”`} /></div>}
-        {capture.contextText && <div className="flex min-w-0 items-start gap-2"><MarkdownText value={capture.contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /><PronounceButton text={markdownToPlainText(capture.contextText)} label="Play context sentence" className="shrink-0" /></div>}
+        {contextText && <div className="flex min-w-0 items-start gap-2"><MarkdownText value={contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /><PronounceButton text={markdownToPlainText(contextText)} label="Play context sentence" className="shrink-0" /></div>}
 
         {!revealed
           ? <Button variant="secondary" className="w-full" onClick={() => setRevealed(true)}><Eye weight="bold" /> Reveal meaning</Button>
@@ -163,11 +176,11 @@ export function QuickReviewPage() {
           : <p className="text-center text-xs leading-snug text-muted-foreground">Reveal first, then rate. Guessing is the point.</p>}
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
-          <Button asChild variant="ghost" size="sm"><Link to={`/captures/${capture.id}`}>Open capture</Link></Button>
+          <Button asChild variant="ghost" size="sm"><Link to={`/captures/${capture.id}${frameId ? `?frame=${frameId}` : ""}`}>Open capture</Link></Button>
           <Button asChild variant="ghost" size="sm"><Link to="/review">Not now <EyeSlash weight="bold" /></Link></Button>
         </div>
       </div>
     </article>
-    {viewerOpen && image && <ImageZoomViewer src={image} alt={imageAlt} returnFocus={viewerTrigger.current} onClose={() => setViewerOpen(false)} />}
+    {viewer && <ImageZoomViewer src={viewer.src} alt={viewer.alt} returnFocus={viewerTrigger.current} onClose={() => setViewer(null)} />}
   </main>;
 }

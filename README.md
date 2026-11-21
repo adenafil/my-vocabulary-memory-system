@@ -477,6 +477,24 @@ images and Moments. See
 [the deployment runbook](deploy/README.md#timestamp-only-imports-and-on-demand-frames)
 for the worker cron and queue inspection.
 
+A term linked from a merged image frame remembers that frame, so Review, Term
+detail, and Quick Review open on it and let you slide through the rest of the
+moment. The context line stays the merged moment's Context while the carousel
+moves. Encounters created before frame linking fall back to matching their
+surface form against each frame's subtitle text, then to the primary frame. To
+persist the unambiguous matches, run the backfill on the API host:
+
+```sh
+bun run encounters:backfill-frames
+bun run encounters:backfill-frames --apply
+```
+
+Omitting `--apply` is the dry run. The script matches the encounter's surface
+form first, then the term's canonical form, and only writes a result when
+exactly one non-primary frame contains that form as a whole word. Ambiguous
+frames are reported and left alone, and encounters that already point at a
+frame are never touched.
+
 ### Stitching split subtitle cues
 
 A subtitle cue is a display unit, not a sentence unit, so one sentence can span

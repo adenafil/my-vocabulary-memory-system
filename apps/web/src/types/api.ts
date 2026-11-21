@@ -54,6 +54,8 @@ export type TimelineEncounter = {
   note: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Optional because older cached term payloads predate frame linking. */
+  frameId?: string | null;
   capture: TimelineEncounterCapture;
 };
 
@@ -63,6 +65,8 @@ export type TermDetail = {
   firstSeen: string | null;
   lastSeen: string | null;
   recognitionSequence: Array<Recognition>;
+  /** Optional because older cached term payloads predate frame carousels. */
+  framesByCapture?: Record<string, CaptureFrame[]>;
   encounters: TimelineEncounter[];
 };
 
@@ -97,6 +101,8 @@ export type ReviewCandidate = {
     recognition: Recognition | null;
     note: string | null;
     createdAt: string;
+    /** Optional because older cached review payloads predate frame linking. */
+    frameId?: string | null;
     capture: {
       id: string;
       status: CaptureStatus;
@@ -112,6 +118,8 @@ export type ReviewCandidate = {
       subtitleEndMs?: number | null;
       uploadedAt: string;
       imageUrl: string | null;
+      /** Optional because older cached review payloads predate frame carousels. */
+      frames?: CaptureFrame[];
     };
   };
 };
@@ -397,6 +405,8 @@ export type SearchHit = {
 export type Encounter = {
   id: string;
   captureId: string;
+  /** Set when the encounter came from one frame of a merged capture. */
+  captureMediaId?: string | null;
   termId: string;
   surfaceForm: string | null;
   meaningInContext: string | null;

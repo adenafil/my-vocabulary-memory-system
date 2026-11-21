@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { AppError } from "../../http/errors";
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
 import { DAY_MS, startOfAppDay } from "../../lib/app-day";
+import { presignPublicFrames, resolveEncounterFrameId } from "../captures/capture-frames";
+import type { CaptureRepository } from "../captures/capture.repository";
 import type { EncounterRepository } from "../encounters/encounter.repository";
 import type { TermRepository } from "../terms/term.repository";
 import type { NextReviewCandidate, ReviewRepository } from "./review.repository";
@@ -43,6 +45,7 @@ export class ReviewService {
     private readonly repository: ReviewRepository,
     private readonly terms: TermRepository,
     private readonly encounters: EncounterRepository,
+    private readonly captures: CaptureRepository,
     private readonly storage: ObjectStorage,
     private readonly temporaryUrlTtlSeconds: number,
     private readonly now: () => Date = () => new Date(),
@@ -128,6 +131,24 @@ export class ReviewService {
     }
     if (!candidate) return emptyReview("no_rated_encounters");
 
+    const primaryImageUrl = candidate.capture.objectKey
+      ? await this.storage.createTemporaryReadUrl(candidate.capture.objectKey, this.temporaryUrlTtlSeconds)
+      : null;
+    const frameRows = candidate.capture.kind === "image"
+      ? await this.captures.listFrames(candidate.capture.id)
+      : [];
+    const frames = await presignPublicFrames({
+      frames: frameRows,
+      primaryImageUrl,
+      storage: this.storage,
+      temporaryUrlTtlSeconds: this.temporaryUrlTtlSeconds,
+    });
+    const frameId = resolveEncounterFrameId({
+      frames,
+      captureMediaId: candidate.encounter.captureMediaId,
+      forms: [candidate.encounter.surfaceForm, candidate.term.canonicalForm],
+    });
+
     return {
       candidate: {
         term: candidate.term,
@@ -138,6 +159,7 @@ export class ReviewService {
           recognition: candidate.encounter.recognition,
           note: candidate.encounter.note,
           createdAt: candidate.encounter.createdAt,
+          frameId,
           capture: {
             id: candidate.capture.id,
             status: candidate.capture.status,
@@ -151,9 +173,8 @@ export class ReviewService {
             subtitleStartMs: candidate.capture.subtitleStartMs,
             subtitleEndMs: candidate.capture.subtitleEndMs,
             uploadedAt: candidate.capture.uploadedAt,
-            imageUrl: candidate.capture.objectKey
-              ? await this.storage.createTemporaryReadUrl(candidate.capture.objectKey, this.temporaryUrlTtlSeconds)
-              : null,
+            imageUrl: primaryImageUrl,
+            frames,
           },
         },
       },

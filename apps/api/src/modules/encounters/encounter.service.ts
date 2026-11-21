@@ -13,12 +13,17 @@ export class EncounterService {
     private readonly terms: TermRepository,
   ) {}
 
-  async create(captureId: string, input: { termId: string; surfaceForm?: string | null | undefined; meaningInContext?: string | null | undefined; recognition?: Recognition | null | undefined; note?: string | null | undefined }) {
+  async create(captureId: string, input: { termId: string; captureMediaId?: string | null | undefined; surfaceForm?: string | null | undefined; meaningInContext?: string | null | undefined; recognition?: Recognition | null | undefined; note?: string | null | undefined }) {
     const capture = await this.captures.findById(captureId);
     if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
     if (!await this.terms.findById(input.termId)) throw new AppError("TERM_NOT_FOUND", "Term was not found.", 404);
+    if (input.captureMediaId) {
+      const frame = await this.captures.findFrame(captureId, input.captureMediaId);
+      if (!frame) throw new AppError("CAPTURE_FRAME_NOT_FOUND", "Frame was not found on this capture.", 404);
+    }
     const encounter = await this.repository.create({
       id: crypto.randomUUID(), captureId, termId: input.termId,
+      captureMediaId: input.captureMediaId ?? null,
       surfaceForm: input.surfaceForm ?? null,
       meaningInContext: input.meaningInContext ?? null,
       recognition: input.recognition ?? "unknown",

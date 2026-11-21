@@ -316,6 +316,8 @@ export interface CaptureRepository {
   findSubtitleContext(captureId: string, limit?: number): Promise<SubtitleContext | null>;
   findVideoCue(captureId: string): Promise<VideoCueFrame | null>;
   listFrames(captureId: string): Promise<CaptureFrameRecord[]>;
+  /** Bulk variant used by term timelines so one query covers every capture. */
+  listFramesByCaptureIds(captureIds: string[]): Promise<Map<string, CaptureFrameRecord[]>>;
   findFrame(captureId: string, frameId: string): Promise<CaptureFrameRecord | null>;
   mergeFrames(input: MergeFramesInput): Promise<MergedFrames | null>;
   splitFrames(captureId: string): Promise<{ restoredFrameCount: number } | null>;
@@ -884,6 +886,42 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       .from(captureMedia)
       .where(eq(captureMedia.captureId, captureId))
       .orderBy(sql`${captureMedia.subtitleStartMs} asc nulls last`, asc(captureMedia.id));
+  }
+
+  async listFramesByCaptureIds(captureIds: string[]): Promise<Map<string, CaptureFrameRecord[]>> {
+    const grouped = new Map<string, CaptureFrameRecord[]>();
+    if (captureIds.length === 0) return grouped;
+    const rows = await this.db
+      .select({
+        captureId: captureMedia.captureId,
+        id: captureMedia.id,
+        isPrimary: captureMedia.isPrimary,
+        sourceCaptureId: captureMedia.sourceCaptureId,
+        objectKey: captureMedia.objectKey,
+        originalFilename: captureMedia.originalFilename,
+        mimeType: captureMedia.mimeType,
+        byteSize: captureMedia.byteSize,
+        width: captureMedia.width,
+        height: captureMedia.height,
+        mediaVersion: captureMedia.mediaVersion,
+        subtitleStartMs: captureMedia.subtitleStartMs,
+        subtitleEndMs: captureMedia.subtitleEndMs,
+        contextText: captureMedia.contextText,
+        sourceUrl: captureMedia.sourceUrl,
+      })
+      .from(captureMedia)
+      .where(inArray(captureMedia.captureId, captureIds))
+      .orderBy(
+        asc(captureMedia.captureId),
+        sql`${captureMedia.subtitleStartMs} asc nulls last`,
+        asc(captureMedia.id),
+      );
+    for (const { captureId, ...frame } of rows) {
+      const frames = grouped.get(captureId);
+      if (frames) frames.push(frame);
+      else grouped.set(captureId, [frame]);
+    }
+    return grouped;
   }
 
   async findFrame(captureId: string, frameId: string): Promise<CaptureFrameRecord | null> {

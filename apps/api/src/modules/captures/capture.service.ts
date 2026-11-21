@@ -5,11 +5,11 @@ import { detectImageMimeType } from "../../infrastructure/image/image-signature"
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
 import { captureObjectKey } from "../../infrastructure/storage/storage-keys";
 import { decodeCaptureCursor, encodeCaptureCursor, INBOX_DEFAULT_CURSOR_VERSION } from "./capture-cursor";
+import { presignPublicFrames, type PublicCaptureFrame } from "./capture-frames";
 import { appendSourceNotes, DEFAULT_SUBTITLE_CONTEXT_LIMIT, mergeFrameContexts } from "./capture-merge";
 import { deleteMediaObjects } from "./media-deletion";
 import { normalizeCaptureSearch } from "./capture-search";
 import type {
-  CaptureFrameRecord,
   CaptureRepository,
   CaptureSort,
   CaptureStatus,
@@ -377,14 +377,12 @@ export class CaptureService {
         sourceUrl: capture.sourceUrl ?? null,
       }];
     }
-    return Promise.all(frames.map(async (frame) => ({
-      ...toPublicFrame(frame),
-      imageUrl: frame.isPrimary
-        ? primaryImageUrl
-        : frame.objectKey
-          ? await this.storage.createTemporaryReadUrl(frame.objectKey, this.temporaryUrlTtlSeconds)
-          : null,
-    })));
+    return presignPublicFrames({
+      frames,
+      primaryImageUrl,
+      storage: this.storage,
+      temporaryUrlTtlSeconds: this.temporaryUrlTtlSeconds,
+    });
   }
 
   /**
@@ -703,22 +701,6 @@ type PublicCaptureBase = {
   videoCuePosition: number | null;
 };
 
-export type PublicCaptureFrame = Pick<
-  CaptureFrameRecord,
-  | "id"
-  | "isPrimary"
-  | "sourceCaptureId"
-  | "subtitleStartMs"
-  | "subtitleEndMs"
-  | "contextText"
-  | "sourceUrl"
-> & {
-  imageUrl: string | null;
-  mimeType: string | null;
-  width: number | null;
-  height: number | null;
-};
-
 export type PublicImageCapture = PublicCaptureBase & {
   kind: "image";
   textContent: null;
@@ -757,21 +739,6 @@ function extensionForImageContentType(contentType: string): string {
     case "image/png": return "png";
     default: return "webp";
   }
-}
-
-function toPublicFrame(frame: CaptureFrameRecord): Omit<PublicCaptureFrame, "imageUrl"> {
-  return {
-    id: frame.id,
-    isPrimary: frame.isPrimary,
-    sourceCaptureId: frame.sourceCaptureId,
-    subtitleStartMs: frame.subtitleStartMs,
-    subtitleEndMs: frame.subtitleEndMs,
-    contextText: frame.contextText,
-    sourceUrl: frame.sourceUrl,
-    mimeType: frame.mimeType,
-    width: frame.width,
-    height: frame.height,
-  };
 }
 
 function toPublicCapture(capture: CaptureWithCuration): PublicCapture {

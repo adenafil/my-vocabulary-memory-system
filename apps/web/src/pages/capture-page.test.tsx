@@ -1328,6 +1328,19 @@ describe("capture page merged frames", () => {
     expect(screen.getByText("2 / 3")).toBeInTheDocument();
   });
 
+  test("opens a deep-linked frame and keeps the selection when the reader moves", async () => {
+    setupMocks();
+    mockMergedCapture();
+    renderCapture("/captures/cap-merged?frame=frame-3");
+
+    expect(await screen.findByTestId("capture-frame-carousel")).toBeInTheDocument();
+    expect(screen.getByText("3 / 3")).toBeInTheDocument();
+    expect(screen.getByAltText("Frame 3 of 3 being curated")).toHaveAttribute("src", "https://cdn.example/frame-3.webp");
+
+    fireEvent.keyDown(screen.getByRole("region", { name: "Capture media" }), { key: "ArrowLeft" });
+    expect(screen.getByText("2 / 3")).toBeInTheDocument();
+  });
+
   test("selects a frame from the thumbnail strip and shows the split action in Curation details", async () => {
     setupMocks();
     mockMergedCapture();

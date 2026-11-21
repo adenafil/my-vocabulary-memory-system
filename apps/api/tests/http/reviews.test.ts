@@ -106,7 +106,7 @@ class FakePreferenceRepository {
 }
 const preferences = new FakePreferenceRepository();
 const authService = new AuthService(authRepository, testConfig.SESSION_TTL_SECONDS);
-const reviewService = new ReviewService(reviewRepository, terms, encounters, storage, 60, () => reviewRepository.now);
+const reviewService = new ReviewService(reviewRepository, terms, encounters, captures, storage, 60, () => reviewRepository.now);
 const termService = new TermService(terms);
 const encounterService = new EncounterService(encounters, captures, terms);
 const app = createApp({ config: testConfig, authService, readiness: new StaticReadinessCheck(), reviewService, termService, encounterService, preferenceRepository: preferences as unknown as PreferenceRepository, writeLog: () => {} });
@@ -180,6 +180,67 @@ describe("review API", () => {
       subtitleEndMs: 91_500,
     });
     expect(encounters.encounters.get(encounter.id)?.recognition).toBe("uncertain");
+  });
+
+  test("opens a review candidate on the frame its encounter came from", async () => {
+    const seeded = await seedEncounter("uncertain");
+    const primaryFrameId = crypto.randomUUID();
+    const secondFrameId = crypto.randomUUID();
+    const secondObjectKey = `frames/${secondFrameId}.webp`;
+    storage.objects.set(secondObjectKey, { bytes: new Uint8Array([9]), metadata: { contentType: "image/webp" } });
+    captures.frames.set(seeded.capture.id, [
+      {
+        id: primaryFrameId,
+        isPrimary: true,
+        sourceCaptureId: seeded.capture.id,
+        objectKey: seeded.capture.objectKey,
+        originalFilename: "display.webp",
+        mimeType: "image/webp",
+        byteSize: 20,
+        width: 100,
+        height: 100,
+        mediaVersion: 1,
+        subtitleStartMs: 3_000,
+        subtitleEndMs: 4_000,
+        contextText: "Target line.",
+        sourceUrl: null,
+      },
+      {
+        id: secondFrameId,
+        isPrimary: false,
+        sourceCaptureId: "source-capture",
+        objectKey: secondObjectKey,
+        originalFilename: "second.webp",
+        mimeType: "image/webp",
+        byteSize: 9,
+        width: 100,
+        height: 100,
+        mediaVersion: 1,
+        subtitleStartMs: 1_000,
+        subtitleEndMs: 2_000,
+        contextText: "I ran into an old friend.",
+        sourceUrl: null,
+      },
+    ]);
+    encounters.encounters.set(seeded.encounter.id, {
+      ...encounters.encounters.get(seeded.encounter.id)!,
+      captureMediaId: secondFrameId,
+    });
+
+    const response = await app.request("/api/v1/reviews/next?recognition=uncertain", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as {
+      candidate: {
+        encounter: {
+          frameId: string | null;
+          capture: { frames: Array<{ id: string; imageUrl: string | null }> };
+        };
+      } | null;
+    };
+
+    expect(body.candidate?.encounter.frameId).toBe(secondFrameId);
+    expect(body.candidate?.encounter.capture.frames.map((frame) => frame.id)).toEqual([secondFrameId, primaryFrameId]);
+    expect(body.candidate?.encounter.capture.frames.every((frame) => frame.imageUrl !== null)).toBeTrue();
   });
 
   test("excludes terms seen in the current session and terms still inside their review spacing", async () => {

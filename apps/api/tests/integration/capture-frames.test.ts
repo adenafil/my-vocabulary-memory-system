@@ -260,3 +260,42 @@ integrationTest("releases only the claimed attempts back to the queue", async ()
     await client.close();
   }
 });
+
+integrationTest("groups frames by capture in subtitle order", async () => {
+  const { client, db } = connect();
+  await runMigrations(db);
+  const repository = new DrizzleCaptureRepository(db);
+  const first = await insertMoment(db, { frameStatus: null });
+  const second = await insertMoment(db, { frameStatus: null });
+  const unrelated = await insertMoment(db, { frameStatus: null });
+
+  const frame = (captureId: string, subtitleStartMs: number | null) => ({
+    id: crypto.randomUUID(),
+    captureId,
+    sourceCaptureId: crypto.randomUUID(),
+    isPrimary: false,
+    subtitleStartMs,
+    subtitleEndMs: subtitleStartMs === null ? null : subtitleStartMs + 1_000,
+  });
+  const firstLate = frame(first, 3_000);
+  const firstEarly = frame(first, 1_000);
+  const firstWithoutCue = frame(first, null);
+  const secondOnly = frame(second, 2_000);
+  await db.insert(schema.captureMedia).values([firstLate, firstEarly, firstWithoutCue, secondOnly]);
+
+  try {
+    const grouped = await repository.listFramesByCaptureIds([first, second, unrelated]);
+    expect([...grouped.keys()].sort()).toEqual([first, second].sort());
+    expect(grouped.get(first)?.map((row) => row.id)).toEqual([
+      firstEarly.id,
+      firstLate.id,
+      firstWithoutCue.id,
+    ]);
+    expect(grouped.get(second)?.map((row) => row.id)).toEqual([secondOnly.id]);
+    expect(grouped.has(unrelated)).toBeFalse();
+    expect(await repository.listFramesByCaptureIds([])).toEqual(new Map());
+  } finally {
+    await db.delete(schema.captures).where(inArray(schema.captures.id, [first, second, unrelated]));
+    await client.close();
+  }
+});

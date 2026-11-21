@@ -21,9 +21,9 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderDialog() {
+function renderDialog(frameId: string | null = null) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  render(<QueryClientProvider client={queryClient}><TermDialog captureId="cap-1" /></QueryClientProvider>);
+  render(<QueryClientProvider client={queryClient}><TermDialog captureId="cap-1" frameId={frameId} /></QueryClientProvider>);
   return queryClient;
 }
 
@@ -95,6 +95,34 @@ describe("term dialog", () => {
     await user.click(await screen.findByText("cash out", { selector: "strong" }));
 
     expect(screen.getByLabelText("Form shown")).toHaveValue("cash out");
+  });
+
+  test("links the encounter to the frame that was open in the carousel", async () => {
+    mockedSearchTerms.mockResolvedValue({ terms: [{ id: "term-1", canonicalForm: "cash", normalizedForm: "cash", partOfSpeech: "noun" }] });
+    mockedCreateEncounter.mockResolvedValue({ encounter: { id: "encounter-1" } } as never);
+    const user = userEvent.setup();
+    renderDialog("frame-2");
+
+    await user.click(screen.getByRole("button", { name: /add term/i }));
+    await user.type(screen.getByLabelText("Canonical term"), "cash");
+    await user.click(await screen.findByRole("option", { name: /cash/i }));
+    await user.click(screen.getByRole("button", { name: /link existing term/i }));
+
+    await waitFor(() => expect(mockedCreateEncounter).toHaveBeenCalledWith("cap-1", expect.objectContaining({ termId: "term-1", captureMediaId: "frame-2" })));
+  });
+
+  test("leaves the frame empty when the capture has no frame carousel", async () => {
+    mockedSearchTerms.mockResolvedValue({ terms: [{ id: "term-1", canonicalForm: "cash", normalizedForm: "cash", partOfSpeech: "noun" }] });
+    mockedCreateEncounter.mockResolvedValue({ encounter: { id: "encounter-1" } } as never);
+    const user = userEvent.setup();
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: /add term/i }));
+    await user.type(screen.getByLabelText("Canonical term"), "cash");
+    await user.click(await screen.findByRole("option", { name: /cash/i }));
+    await user.click(screen.getByRole("button", { name: /link existing term/i }));
+
+    await waitFor(() => expect(mockedCreateEncounter).toHaveBeenCalledWith("cap-1", expect.objectContaining({ captureMediaId: null })));
   });
 
   test("refreshes recent activity after creating and linking a term", async () => {

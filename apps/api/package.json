@@ -23,6 +23,7 @@
     "media:optimize": "bun --env-file=../../.env scripts/media-optimize.ts",
     "ocr:backfill": "bun --env-file=../../.env scripts/ocr-backfill.ts",
     "ocr:review": "bun --env-file=../../.env scripts/ocr-review.ts",
+    "encounters:backfill-frames": "bun --env-file=../../.env scripts/backfill-encounter-frames.ts",
     "subtitle:import": "bun --env-file=../../.env scripts/subtitle-import.ts",
     "video:import": "bun --env-file=../../.env scripts/video-import.ts",
     "video:frames": "bun --env-file=../../.env scripts/video-frames.ts",

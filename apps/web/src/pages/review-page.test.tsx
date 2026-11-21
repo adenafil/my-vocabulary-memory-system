@@ -158,6 +158,60 @@ describe("review page", () => {
     expect(zoomHint.className).not.toContain("bottom-3");
   });
 
+  test("opens a merged capture on the frame the encounter came from", async () => {
+    const base = imageCandidate.candidate.encounter;
+    mockedNext.mockResolvedValue({
+      candidate: {
+        ...imageCandidate.candidate,
+        encounter: {
+          ...base,
+          frameId: "frame-2",
+          capture: {
+            ...base.capture,
+            contextText: "The merged moment line.",
+            frames: [
+              {
+                id: "frame-1",
+                isPrimary: true,
+                sourceCaptureId: "capture-1",
+                imageUrl: "https://cdn.example/display.webp",
+                mimeType: "image/webp",
+                width: 100,
+                height: 50,
+                subtitleStartMs: 3_000,
+                subtitleEndMs: 4_000,
+                contextText: "The primary frame line.",
+                sourceUrl: null,
+              },
+              {
+                id: "frame-2",
+                isPrimary: false,
+                sourceCaptureId: "source-2",
+                imageUrl: "https://cdn.example/second.webp",
+                mimeType: "image/webp",
+                width: 100,
+                height: 50,
+                subtitleStartMs: 1_000,
+                subtitleEndMs: 2_000,
+                contextText: "shelled out for pay-per-view",
+                sourceUrl: null,
+              },
+            ],
+          },
+        },
+      },
+      reason: null,
+    });
+    renderReview();
+
+    await screen.findByText("shell out");
+    expect(document.querySelector("article img")).toHaveAttribute("src", "https://cdn.example/second.webp");
+    expect(screen.getByText("2 / 2")).toBeInTheDocument();
+    expect(screen.getByText("shelled out for pay-per-view")).toBeInTheDocument();
+    expect(screen.queryByText("The merged moment line.")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open capture/ })).toHaveAttribute("href", "/captures/capture-1?frame=frame-2");
+  });
+
   test("opens an image capture in the zoom viewer", async () => {
     mockedNext.mockResolvedValue(imageCandidate);
     const user = userEvent.setup();

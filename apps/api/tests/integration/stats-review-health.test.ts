@@ -5,6 +5,7 @@ import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
 import { DAY_MS, startOfAppDay } from "../../src/lib/app-day";
 import { DrizzleEncounterRepository } from "../../src/modules/encounters/encounter.repository";
+import { DrizzleCaptureRepository } from "../../src/modules/captures/capture.repository";
 import { DrizzleReviewRepository } from "../../src/modules/reviews/review.repository";
 import { ReviewService } from "../../src/modules/reviews/review.service";
 import { DrizzleStatsRepository } from "../../src/modules/stats/stats.repository";
@@ -37,6 +38,7 @@ integrationTest("aggregates the review queue, pace, spacing, and leakage", async
     reviewRepository,
     new DrizzleTermRepository(db),
     new DrizzleEncounterRepository(db),
+    new DrizzleCaptureRepository(db),
     new FakeObjectStorage(),
     60,
     () => now,

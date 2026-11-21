@@ -102,6 +102,7 @@ const reviewService = new ReviewService(
   new DrizzleReviewRepository(database.db),
   termRepository,
   encounterRepository,
+  captureRepository,
   objectStorage,
   config.S3_PRESIGNED_URL_TTL_SECONDS,
 );

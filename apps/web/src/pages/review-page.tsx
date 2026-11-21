@@ -1,4 +1,4 @@
-import { ArrowRight, Eye, EyeSlash, MagnifyingGlassPlus, Shuffle } from "@phosphor-icons/react";
+import { ArrowRight, Eye, EyeSlash, Shuffle } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -11,6 +11,7 @@ import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { IconSticker, Sticker } from "@/components/ui/sticker";
+import { CaptureFrameCarousel } from "@/features/captures/capture-frame-carousel";
 import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
 import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
 import { MomentPreview } from "@/features/captures/moment-preview";
@@ -62,8 +63,8 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
   const [includeRecent, setIncludeRecent] = useState(() => params.get("includeRecent") === "1");
   const [requestVersion, setRequestVersion] = useState(0);
   const [revealed, setRevealed] = useState(false);
-  const [viewerOpen, setViewerOpen] = useState(false);
-  const viewerTrigger = useRef<HTMLButtonElement | null>(null);
+  const [viewer, setViewer] = useState<{ src: string; alt: string } | null>(null);
+  const viewerTrigger = useRef<HTMLElement | null>(null);
   const [note, setNote] = useState("");
   const [failedTermId, setFailedTermId] = useState<string | null>(null);
   // A fresh id per mount keeps a remount from reusing another session's cached
@@ -131,7 +132,7 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
     if (termId !== currentTermId.current) {
       setRevealed(false);
       setNote("");
-      setViewerOpen(false);
+      setViewer(null);
     }
     currentTermId.current = termId;
   }, [item?.term.id]);
@@ -142,7 +143,7 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
   const resetCard = () => {
     setRevealed(false);
     setNote("");
-    setViewerOpen(false);
+    setViewer(null);
   };
   const advanceReview = (termId = item?.term.id) => {
     markTermSeen(termId);
@@ -174,8 +175,11 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
   });
 
   const isSavingCurrent = save.isPending && save.variables?.termId === item?.term.id;
-  const imageUrl = item?.encounter.capture.imageUrl ?? null;
-  const imageAlt = markdownToPlainText(item?.encounter.capture.contextText ?? "") || "Saved screenshot";
+  const frames = item?.encounter.capture.frames ?? [];
+  const frameId = item?.encounter.frameId ?? null;
+  const encounterFrame = frames.find((frame) => frame.id === frameId) ?? frames.find((frame) => frame.isPrimary) ?? null;
+  const contextText = encounterFrame?.contextText ?? item?.encounter.capture.contextText ?? null;
+  const imageAlt = markdownToPlainText(contextText ?? "") || "Saved screenshot";
 
   const updateParams = (mutate: (next: URLSearchParams) => void, replace = false) => {
     setParams(current => {
@@ -257,15 +261,23 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
                 </div>
                 : item.encounter.capture.kind === "moment"
                   ? <MomentPreview capture={item.encounter.capture} className="min-h-72 border-b-2 border-ink" />
-                  : imageUrl ? <div className="border-b-2 border-ink bg-muted">
-                  <button type="button" aria-label="Open image viewer" className="group relative grid w-full cursor-zoom-in place-items-center overflow-hidden bg-muted" onClick={event => { viewerTrigger.current = event.currentTarget; setViewerOpen(true); }}>
-                    <img src={imageUrl} alt={imageAlt} className="max-h-[70vh] w-full object-contain" />
-                    <Sticker tone="yellow" className="pointer-events-none absolute right-3 top-3 transition-opacity opacity-0 max-sm:opacity-100 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100"><MagnifyingGlassPlus size={14} weight="bold" /> Tap to zoom</Sticker>
-                  </button>
-                </div> : <div className="grid aspect-[16/10] place-items-center bg-muted text-muted-foreground">No image</div>}
+                  : <div className="border-b-2 border-ink bg-muted">
+                    <CaptureFrameCarousel
+                      key={item.encounter.id}
+                      frames={frames}
+                      initialFrameId={frameId}
+                      fallbackImageUrl={item.encounter.capture.imageUrl}
+                      alt={imageAlt}
+                      loading="eager"
+                      onOpenViewer={({ src, alt, trigger }) => {
+                        viewerTrigger.current = trigger;
+                        setViewer({ src, alt });
+                      }}
+                    />
+                  </div>}
               <div className="space-y-4 p-5">
                 {item.encounter.surfaceForm && <div className="flex min-w-0 flex-wrap items-center gap-2"><p className="min-w-0 break-words text-lg font-black">“{item.encounter.surfaceForm}”</p><PronounceButton text={item.encounter.surfaceForm} /></div>}
-                {item.encounter.capture.contextText && <div className="flex min-w-0 items-start gap-2"><MarkdownText value={item.encounter.capture.contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /><PronounceButton text={markdownToPlainText(item.encounter.capture.contextText)} label="Play context sentence" className="shrink-0" /></div>}
+                {contextText && <div className="flex min-w-0 items-start gap-2"><MarkdownText value={contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /><PronounceButton text={markdownToPlainText(contextText)} label="Play context sentence" className="shrink-0" /></div>}
                 {revealed
                   ? <div className="space-y-3 rounded-xl border-2 border-ink bg-sticker-ivory p-4 text-sticker-ink"><div><Sticker tone="purple">Meaning in this context</Sticker><MarkdownText value={item.encounter.meaningInContext} fallback="No contextual meaning was recorded." className="mt-3 text-sm leading-relaxed" /></div>{item.encounter.note?.trim() && <div className="border-t-2 border-sticker-ink/20 pt-3"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-current/70">Encounter note</p><MarkdownText value={item.encounter.note} className="mt-1 text-sm leading-relaxed text-current/80" /></div>}<p className="font-mono text-[10px] uppercase tracking-wider text-current/60">First encountered {formatDate(item.encounter.createdAt, { dateStyle: "medium" })}</p></div>
                   : <Button variant="secondary" className="w-full sm:w-auto" onClick={() => setRevealed(true)}><Eye /> Reveal answer</Button>}
@@ -278,12 +290,12 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
                 <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
                   <MomentPlayButton capture={item.encounter.capture} label="Hear it" />
                   <Button variant="ghost" disabled={isSavingCurrent} onClick={() => advanceReview()}><EyeSlash /> Skip without rating</Button>
-                  <Button asChild variant="secondary"><Link to={`/captures/${item.encounter.capture.id}`}>Open capture <ArrowRight weight="bold" /></Link></Button>
+                  <Button asChild variant="secondary"><Link to={`/captures/${item.encounter.capture.id}${frameId ? `?frame=${frameId}` : ""}`}>Open capture <ArrowRight weight="bold" /></Link></Button>
                 </div>
                 {save.isError && failedTermId === item?.term.id && <Alert>{save.error.message}</Alert>}
               </div>
             </article>}
     </section>
-    {viewerOpen && imageUrl && <ImageZoomViewer src={imageUrl} alt={imageAlt} returnFocus={viewerTrigger.current} onClose={() => setViewerOpen(false)} />}
+    {viewer && <ImageZoomViewer src={viewer.src} alt={viewer.alt} returnFocus={viewerTrigger.current} onClose={() => setViewer(null)} />}
   </main>;
 }

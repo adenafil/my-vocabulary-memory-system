@@ -64,7 +64,7 @@ export function mergeTerms(sourceId: string, input: { targetTermId: string; gene
   return api<{ term: Term; movedEncounters: number; movedReviews: number }>(`/api/v1/terms/${sourceId}/merge`, { method: "POST", body: JSON.stringify(input) });
 }
 
-export function createEncounter(captureId: string, input: { termId: string; surfaceForm: string | null; meaningInContext: string | null; recognition: Recognition | null; note: string | null }) {
+export function createEncounter(captureId: string, input: { termId: string; captureMediaId?: string | null; surfaceForm: string | null; meaningInContext: string | null; recognition: Recognition | null; note: string | null }) {
   return api<{ encounter: Encounter }>(`/api/v1/captures/${captureId}/encounters`, { method: "POST", body: JSON.stringify(input) });
 }
 

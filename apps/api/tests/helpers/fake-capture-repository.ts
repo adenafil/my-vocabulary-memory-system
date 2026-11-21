@@ -182,6 +182,15 @@ export class FakeCaptureRepository implements CaptureRepository {
     });
   }
 
+  async listFramesByCaptureIds(captureIds: string[]): Promise<Map<string, CaptureFrameRecord[]>> {
+    const grouped = new Map<string, CaptureFrameRecord[]>();
+    for (const captureId of captureIds) {
+      const frames = await this.listFrames(captureId);
+      if (frames.length > 0) grouped.set(captureId, frames);
+    }
+    return grouped;
+  }
+
   async findFrame(captureId: string, frameId: string): Promise<CaptureFrameRecord | null> {
     return (this.frames.get(captureId) ?? []).find((frame) => frame.id === frameId) ?? null;
   }

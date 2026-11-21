@@ -137,6 +137,12 @@ function summaryOf(record: Awaited<ReturnType<NotificationRepository["listSubscr
   };
 }
 
+function frameOf(candidate: ReviewCandidate) {
+  const frameId = candidate.encounter.frameId;
+  if (!frameId) return null;
+  return candidate.encounter.capture.frames.find((frame) => frame.id === frameId) ?? null;
+}
+
 function sourceOf(candidate: ReviewCandidate): string | null {
   const capture = candidate.encounter.capture;
   const parts = [capture.sourceTitle, capture.sourceDetail].filter((part): part is string => Boolean(part?.trim()));
@@ -146,7 +152,7 @@ function sourceOf(candidate: ReviewCandidate): string | null {
 
 function contextOf(candidate: ReviewCandidate): string | null {
   const capture = candidate.encounter.capture;
-  const context = markdownToPlainText(capture.contextText?.trim() || "");
+  const context = markdownToPlainText(frameOf(candidate)?.contextText?.trim() || capture.contextText?.trim() || "");
   if (context) return context;
   return capture.kind === "text" ? capture.textContent?.trim() || null : null;
 }
@@ -197,7 +203,9 @@ export function buildReviewCardPayload(input: {
     title: settings.vagueNotifications ? "Wordkeep" : title,
     body: settings.vagueNotifications ? "A word from your archive is waiting." : body,
     meaning,
-    image: settings.showImage && !settings.vagueNotifications ? candidate.encounter.capture.imageUrl : null,
+    image: settings.showImage && !settings.vagueNotifications
+      ? frameOf(candidate)?.imageUrl ?? candidate.encounter.capture.imageUrl
+      : null,
     url: `/review/quick/${term.id}/${candidate.encounter.id}`,
     tag: "wordkeep-review",
     vague: settings.vagueNotifications,

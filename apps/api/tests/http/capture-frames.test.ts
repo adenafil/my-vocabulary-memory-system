@@ -396,6 +396,140 @@ describe("merge frames API", () => {
   });
 });
 
+describe("encounter frames API", () => {
+  async function mergePair() {
+    const source = addVideoFrame({
+      position: 0,
+      startMs: 1_000,
+      endMs: 2_000,
+      text: "First caption.",
+      contextText: "First source line.",
+    });
+    const target = addVideoFrame({
+      position: 1,
+      startMs: 3_000,
+      endMs: 4_000,
+      text: "Target caption.",
+      contextText: "Target line.",
+    });
+    const response = await mergeFrames(target, [source]);
+    expect(response.status).toBe(200);
+    const body = await response.json() as {
+      capture: {
+        frames: Array<{ id: string; sourceCaptureId: string; isPrimary: boolean; contextText: string | null }>;
+      };
+    };
+    const sourceFrame = body.capture.frames.find((frame) => frame.sourceCaptureId === source)!;
+    const targetFrame = body.capture.frames.find((frame) => frame.sourceCaptureId === target)!;
+    return { target, sourceFrame, targetFrame };
+  }
+
+  test("stores the frame an encounter was linked from and exposes it on the term timeline", async () => {
+    const { target, sourceFrame, targetFrame } = await mergePair();
+    const term = await terms.create({
+      id: crypto.randomUUID(),
+      canonicalForm: "source line",
+      normalizedForm: "source line",
+      partOfSpeech: "",
+      generalNote: null,
+    });
+
+    const created = await app.request(`/api/v1/captures/${target}/encounters`, {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({
+        termId: term.id,
+        captureMediaId: sourceFrame.id,
+        surfaceForm: "source line",
+        meaningInContext: "from the first frame",
+        recognition: "uncertain",
+      }),
+    });
+    expect(created.status).toBe(201);
+    expect((await created.json() as { encounter: { captureMediaId: string | null } }).encounter.captureMediaId)
+      .toBe(sourceFrame.id);
+
+    const detail = await app.request(`/api/v1/terms/${term.id}`, { headers: { cookie } });
+    expect(detail.status).toBe(200);
+    const body = await detail.json() as {
+      framesByCapture: Record<string, Array<{ id: string; imageUrl: string | null }>>;
+      encounters: Array<{ frameId: string | null; capture: { contextText: string | null } }>;
+    };
+    expect(body.framesByCapture[target]?.map((frame) => frame.id)).toEqual([sourceFrame.id, targetFrame.id]);
+    expect(body.framesByCapture[target]?.every((frame) => frame.imageUrl !== null)).toBeTrue();
+    expect(body.encounters[0]).toMatchObject({
+      frameId: sourceFrame.id,
+      // The context line stays the merged moment's text, not the frame's.
+      capture: { contextText: "First source line. Target line." },
+    });
+  });
+
+  test("resolves legacy encounters by form and falls back to the primary frame", async () => {
+    const { target, sourceFrame, targetFrame } = await mergePair();
+    const term = await terms.create({
+      id: crypto.randomUUID(),
+      canonicalForm: "source line",
+      normalizedForm: "source line",
+      partOfSpeech: "",
+      generalNote: null,
+    });
+    await encounters.create({
+      id: crypto.randomUUID(),
+      captureId: target,
+      termId: term.id,
+      captureMediaId: null,
+      surfaceForm: "source line",
+      meaningInContext: "legacy match",
+      recognition: "unknown",
+      note: null,
+    });
+    await encounters.create({
+      id: crypto.randomUUID(),
+      captureId: target,
+      termId: term.id,
+      captureMediaId: null,
+      surfaceForm: "target line",
+      meaningInContext: "primary fallback",
+      recognition: "known",
+      note: null,
+    });
+
+    const detail = await app.request(`/api/v1/terms/${term.id}`, { headers: { cookie } });
+    expect(detail.status).toBe(200);
+    const body = await detail.json() as {
+      encounters: Array<{ surfaceForm: string | null; frameId: string | null }>;
+    };
+    expect(body.encounters.map((encounter) => encounter.frameId)).toEqual([sourceFrame.id, targetFrame.id]);
+  });
+
+  test("rejects a frame that belongs to another capture", async () => {
+    const first = await mergePair();
+    const second = await mergePair();
+    const term = await terms.create({
+      id: crypto.randomUUID(),
+      canonicalForm: "source line",
+      normalizedForm: "source line",
+      partOfSpeech: "",
+      generalNote: null,
+    });
+
+    const response = await app.request(`/api/v1/captures/${first.target}/encounters`, {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({
+        termId: term.id,
+        captureMediaId: second.sourceFrame.id,
+        surfaceForm: "source line",
+        recognition: "unknown",
+      }),
+    });
+
+    expect(response.status).toBe(404);
+    expect((await response.json() as { error: { code: string } }).error.code).toBe("CAPTURE_FRAME_NOT_FOUND");
+    expect([...encounters.encounters.values()].some((encounter) => encounter.termId === term.id)).toBeFalse();
+  });
+});
+
 describe("merge moments API", () => {
   test("merges adjacent timestamp-only moments before any still exists", async () => {
     const source = addVideoFrame({

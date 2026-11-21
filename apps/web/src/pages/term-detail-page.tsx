@@ -8,6 +8,7 @@ import { MarkdownText } from "@/components/ui/markdown-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CaptureFrameCarousel } from "@/features/captures/capture-frame-carousel";
 import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
 import { MomentPreview } from "@/features/captures/moment-preview";
 import { PronounceButton } from "@/features/speech/pronounce-button";
@@ -67,30 +68,43 @@ export function TermDetailPage() {
 
     {value.encounters.length === 0 ? <div className="rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-12 text-center text-muted-foreground">No encounters yet for this term.</div>
       : <ol className="relative space-y-6 border-l-2 border-ink pl-5 sm:pl-8">
-        {value.encounters.map((encounter, index) => <li key={encounter.id} id={`encounter-${encounter.id}`} className="relative scroll-mt-24">
-          <span className="absolute -left-[30px] top-6 grid size-5 place-items-center rounded-md border-2 border-sticker-ink bg-sticker-yellow font-mono text-[10px] font-black text-sticker-ink shadow-hard-sm sm:-left-[46px]">{index + 1}</span>
-          <article className="overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-hard">
-            <Link to={`/captures/${encounter.capture.id}`} className="block border-b-2 border-ink bg-muted">
+        {value.encounters.map((encounter, index) => {
+          const frames = value.framesByCapture?.[encounter.capture.id] ?? [];
+          const frameId = encounter.frameId ?? null;
+          const encounterFrame = frames.find((frame) => frame.id === frameId) ?? frames.find((frame) => frame.isPrimary) ?? null;
+          const contextText = encounterFrame?.contextText ?? encounter.capture.contextText;
+          const imageAlt = markdownToPlainText(contextText ?? "") || "Saved screenshot";
+          return <li key={encounter.id} id={`encounter-${encounter.id}`} className="relative scroll-mt-24">
+            <span className="absolute -left-[30px] top-6 grid size-5 place-items-center rounded-md border-2 border-sticker-ink bg-sticker-yellow font-mono text-[10px] font-black text-sticker-ink shadow-hard-sm sm:-left-[46px]">{index + 1}</span>
+            <article className="overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-hard">
               {encounter.capture.kind === "text"
-                ? <div className="max-h-[70vh] overflow-y-auto bg-sticker-ivory p-5 text-sticker-ink md:p-6"><Sticker tone="cyan">Text capture</Sticker><blockquote className="mt-3 whitespace-pre-wrap text-base leading-relaxed md:text-lg">{encounter.capture.textContent}</blockquote></div>
+                ? <Link to={`/captures/${encounter.capture.id}`} className="block border-b-2 border-ink bg-muted"><div className="max-h-[70vh] overflow-y-auto bg-sticker-ivory p-5 text-sticker-ink md:p-6"><Sticker tone="cyan">Text capture</Sticker><blockquote className="mt-3 whitespace-pre-wrap text-base leading-relaxed md:text-lg">{encounter.capture.textContent}</blockquote></div></Link>
                 : encounter.capture.kind === "moment"
-                  ? <MomentPreview capture={encounter.capture} className="min-h-64" />
-                  : encounter.capture.imageUrl ? <img src={encounter.capture.imageUrl} alt="" loading="lazy" className="max-h-[70vh] w-full object-contain" /> : <div className="grid aspect-[16/10] place-items-center text-muted-foreground">No image</div>}
-            </Link>
-            <div className="min-w-0 p-5">
-              <div className="flex flex-wrap items-center gap-2">
-                <RecognitionBadge value={encounter.recognition} />
-                <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{formatDate(encounter.createdAt, { dateStyle: "medium" })}</span>
+                  ? <Link to={`/captures/${encounter.capture.id}`} className="block border-b-2 border-ink bg-muted"><MomentPreview capture={encounter.capture} className="min-h-64" /></Link>
+                  : <div className="border-b-2 border-ink bg-muted">
+                    <CaptureFrameCarousel
+                      frames={frames}
+                      initialFrameId={frameId}
+                      fallbackImageUrl={encounter.capture.imageUrl}
+                      alt={imageAlt}
+                      variant="compact"
+                    />
+                  </div>}
+              <div className="min-w-0 p-5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <RecognitionBadge value={encounter.recognition} />
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{formatDate(encounter.createdAt, { dateStyle: "medium" })}</span>
+                </div>
+                {encounter.surfaceForm && <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2"><p className="min-w-0 break-words text-lg font-black">“{encounter.surfaceForm}”</p><PronounceButton text={encounter.surfaceForm} /></div>}
+                <MarkdownText value={encounter.meaningInContext} fallback="No contextual meaning added." className="mt-2 text-sm leading-relaxed" />
+                {contextText && <div className="mt-3 flex min-w-0 items-start gap-2"><MarkdownText value={contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /><PronounceButton text={markdownToPlainText(contextText)} label="Play context sentence" className="shrink-0" /></div>}
+                <p className="mt-3 truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{[encounter.capture.sourceType, encounter.capture.sourceTitle, encounter.capture.sourceDetail].filter(Boolean).join(" · ") || "No source recorded"}</p>
+                {encounter.note && <div className="mt-3"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Encounter note</p><MarkdownText value={encounter.note} className="mt-1 text-sm text-muted-foreground" /></div>}
+                <div className="mt-4 flex flex-wrap items-center gap-2"><MomentPlayButton capture={encounter.capture} label="Hear it" /><CopyUsagePromptButton term={value.term} encounter={encounter} encounters={value.encounters} /><Button asChild variant="secondary" size="sm"><Link to={`/captures/${encounter.capture.id}${frameId ? `?frame=${frameId}` : ""}`}>Open capture <ArrowRight weight="bold" /></Link></Button></div>
               </div>
-              {encounter.surfaceForm && <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2"><p className="min-w-0 break-words text-lg font-black">“{encounter.surfaceForm}”</p><PronounceButton text={encounter.surfaceForm} /></div>}
-              <MarkdownText value={encounter.meaningInContext} fallback="No contextual meaning added." className="mt-2 text-sm leading-relaxed" />
-              {encounter.capture.contextText && <div className="mt-3 flex min-w-0 items-start gap-2"><MarkdownText value={encounter.capture.contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /><PronounceButton text={markdownToPlainText(encounter.capture.contextText)} label="Play context sentence" className="shrink-0" /></div>}
-              <p className="mt-3 truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{[encounter.capture.sourceType, encounter.capture.sourceTitle, encounter.capture.sourceDetail].filter(Boolean).join(" · ") || "No source recorded"}</p>
-              {encounter.note && <div className="mt-3"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Encounter note</p><MarkdownText value={encounter.note} className="mt-1 text-sm text-muted-foreground" /></div>}
-              <div className="mt-4 flex flex-wrap items-center gap-2"><MomentPlayButton capture={encounter.capture} label="Hear it" /><CopyUsagePromptButton term={value.term} encounter={encounter} encounters={value.encounters} /><Button asChild variant="secondary" size="sm"><Link to={`/captures/${encounter.capture.id}`}>Open capture <ArrowRight weight="bold" /></Link></Button></div>
-            </div>
-          </article>
-        </li>)}
+            </article>
+          </li>;
+        })}
       </ol>}
   </main>;
 }
