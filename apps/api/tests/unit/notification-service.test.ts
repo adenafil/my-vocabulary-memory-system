@@ -39,6 +39,7 @@ function candidate(overrides: Partial<Candidate> = {}): Candidate {
         kind: "image",
         textContent: null,
         contextText: "I ran into an old friend.",
+        translation: null,
         sourceType: "book",
         sourceTitle: "Norwegian Wood",
         sourceDetail: "Chapter 2",

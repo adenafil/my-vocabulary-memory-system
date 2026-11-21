@@ -109,6 +109,8 @@ export type ReviewCandidate = {
       kind: CaptureKind;
       textContent: string | null;
       contextText: string | null;
+      /** Optional because older cached review payloads predate capture translations. */
+      translation?: string | null;
       sourceType: string | null;
       sourceTitle: string | null;
       sourceDetail: string | null;

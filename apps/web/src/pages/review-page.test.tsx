@@ -61,6 +61,7 @@ const imageCandidate = {
         kind: "image" as const,
         textContent: null,
         contextText: "shelled out for pay-per-view",
+        translation: null,
         sourceType: null,
         sourceTitle: null,
         sourceDetail: null,
@@ -88,6 +89,7 @@ const textCandidate = {
         kind: "text" as const,
         textContent: "Manchester City 5-3 Sunderland: Brobbey hat-trick proves fruitless",
         contextText: null,
+        translation: null,
         sourceType: "article",
         sourceTitle: "Football news",
         sourceDetail: null,
@@ -509,6 +511,41 @@ describe("review page", () => {
     expect(screen.getByText("membayar")).toBeInTheDocument();
     expect(screen.getByText("Encounter note")).toBeInTheDocument();
     expect(screen.getByText("Usually reluctant tone")).toBeInTheDocument();
+  });
+
+  test("shows a Markdown translation after the answer is revealed", async () => {
+    mockedNext.mockResolvedValue({
+      candidate: {
+        ...imageCandidate.candidate,
+        encounter: {
+          ...imageCandidate.candidate.encounter,
+          capture: { ...imageCandidate.candidate.encounter.capture, translation: "**Bertemu** tanpa sengaja." },
+        },
+      },
+      reason: null,
+    });
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("shell out");
+    expect(screen.queryByText("Translation")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /reveal answer/i }));
+
+    expect(await screen.findByText("Translation")).toBeInTheDocument();
+    expect(screen.getByText("Bertemu").tagName).toBe("STRONG");
+  });
+
+  test("hides the translation section when none is recorded", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("shell out");
+    await user.click(screen.getByRole("button", { name: /reveal answer/i }));
+
+    expect(await screen.findByText("Meaning in this context")).toBeInTheDocument();
+    expect(screen.queryByText("Translation")).not.toBeInTheDocument();
   });
 
   test("offers the usage prompt only after the answer is revealed", async () => {

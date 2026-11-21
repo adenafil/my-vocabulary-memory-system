@@ -4010,6 +4010,8 @@ components:
                   type: [string, "null"]
                 contextText:
                   type: [string, "null"]
+                translation:
+                  type: [string, "null"]
                 sourceType:
                   type: [string, "null"]
                 sourceTitle:

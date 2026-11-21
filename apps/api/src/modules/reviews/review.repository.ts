@@ -26,7 +26,7 @@ export type NextReviewCandidate = {
   term: Pick<typeof terms.$inferSelect, "id" | "canonicalForm" | "partOfSpeech" | "generalNote">;
   capture: Pick<
     typeof captures.$inferSelect,
-    | "id" | "status" | "kind" | "textContent" | "objectKey" | "contextText"
+    | "id" | "status" | "kind" | "textContent" | "objectKey" | "contextText" | "translation"
     | "sourceType" | "sourceTitle" | "sourceDetail" | "sourceUrl"
     | "subtitleStartMs" | "subtitleEndMs" | "uploadedAt"
   >;
@@ -119,6 +119,7 @@ export class DrizzleReviewRepository implements ReviewRepository {
           textContent: captures.textContent,
           objectKey: captures.objectKey,
           contextText: captures.contextText,
+          translation: captures.translation,
           sourceType: captures.sourceType,
           sourceTitle: captures.sourceTitle,
           sourceDetail: captures.sourceDetail,

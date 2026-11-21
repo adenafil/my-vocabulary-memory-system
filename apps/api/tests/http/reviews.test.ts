@@ -46,7 +46,7 @@ class FakeReviewRepository implements ReviewRepository {
       : matches[0]!;
     const term = this.terms.terms.get(encounter.termId)!;
     const capture = this.captures.captures.get(encounter.captureId)!;
-    return { encounter, term: { id: term.id, canonicalForm: term.canonicalForm, partOfSpeech: term.partOfSpeech, generalNote: term.generalNote }, capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, objectKey: capture.objectKey, contextText: capture.contextText, sourceType: capture.sourceType, sourceTitle: capture.sourceTitle, sourceDetail: capture.sourceDetail, sourceUrl: capture.sourceUrl, subtitleStartMs: capture.subtitleStartMs ?? null, subtitleEndMs: capture.subtitleEndMs ?? null, uploadedAt: capture.uploadedAt } };
+    return { encounter, term: { id: term.id, canonicalForm: term.canonicalForm, partOfSpeech: term.partOfSpeech, generalNote: term.generalNote }, capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, objectKey: capture.objectKey, contextText: capture.contextText, translation: capture.translation, sourceType: capture.sourceType, sourceTitle: capture.sourceTitle, sourceDetail: capture.sourceDetail, sourceUrl: capture.sourceUrl, subtitleStartMs: capture.subtitleStartMs ?? null, subtitleEndMs: capture.subtitleEndMs ?? null, uploadedAt: capture.uploadedAt } };
   }
   async progressCounts(input: { dayStart: Date; dayEnd: Date; cutoff: Date }): Promise<{ today: number; eligible: number; neverReviewed: number }> {
     const reviewable = new Set([...this.encounters.encounters.values()].map(encounter => encounter.termId));
@@ -210,6 +210,18 @@ describe("review API", () => {
     expect(body.candidate.term.generalNote).toBe("Usually means meeting by chance.");
     expect(body.candidate.encounter.id).toBe(current.encounter.id);
     expect(body.candidate.otherEncounters).toEqual([{ meaningInContext: "menabrak" }]);
+  });
+
+  test("returns the capture translation with a candidate", async () => {
+    const seeded = await seedEncounter("uncertain");
+    await captures.update(seeded.capture.id, { translation: "**Bertemu** tanpa sengaja." });
+
+    const response = await app.request("/api/v1/reviews/next?recognition=uncertain", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as {
+      candidate: { encounter: { capture: { translation: string | null } } } | null;
+    };
+    expect(body.candidate?.encounter.capture.translation).toBe("**Bertemu** tanpa sengaja.");
   });
 
   test("opens a review candidate on the frame its encounter came from", async () => {

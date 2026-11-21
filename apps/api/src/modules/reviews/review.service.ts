@@ -171,6 +171,7 @@ export class ReviewService {
             kind: candidate.capture.kind,
             textContent: candidate.capture.textContent,
             contextText: candidate.capture.contextText,
+            translation: candidate.capture.translation,
             sourceType: candidate.capture.sourceType,
             sourceTitle: candidate.capture.sourceTitle,
             sourceDetail: candidate.capture.sourceDetail,
