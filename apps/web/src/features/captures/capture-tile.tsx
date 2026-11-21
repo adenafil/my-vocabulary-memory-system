@@ -26,10 +26,12 @@ function textExcerpt(value: string, limit = 140) {
 
 /**
  * Reveals the whole caption on hover or keyboard focus while the resting card
- * keeps its one-line clamp. Tailwind compiles `group-hover` behind
- * `@media (hover: hover)`, so touch screens never expand a card by tapping it.
+ * keeps its one-line clamp. Text captures opt out: their longer caption would
+ * change the grid's row height on hover, focus, and selection. Tailwind
+ * compiles `group-hover` behind `@media (hover: hover)`, so touch screens never
+ * expand a card by tapping it.
  */
-const titleRevealClasses = "group-hover:overflow-visible group-hover:whitespace-normal group-hover:[text-overflow:clip] group-hover:break-words group-hover:leading-snug group-focus-within:overflow-visible group-focus-within:whitespace-normal group-focus-within:[text-overflow:clip] group-focus-within:break-words group-focus-within:leading-snug";
+const nonTextTitleRevealClasses = "group-hover:overflow-visible group-hover:whitespace-normal group-hover:[text-overflow:clip] group-hover:break-words group-hover:leading-snug group-focus-within:overflow-visible group-focus-within:whitespace-normal group-focus-within:[text-overflow:clip] group-focus-within:break-words group-focus-within:leading-snug";
 
 function momentFrameStatusLabel(status: "queued" | "processing" | "failed") {
   if (status === "queued") return "Frame queued";
@@ -108,11 +110,14 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   const momentTimestamp = capture.kind === "moment" && capture.subtitleStartMs !== null
     ? formatSubtitleTime(capture.subtitleStartMs)
     : null;
-  // A selected card is read in place, so its title reveals the whole Context
-  // instead of ending in a one-line ellipsis. A text capture without Context of
-  // its own falls back to its passage, which is also read in full when selected.
-  const passageTitle = selected ? markdownToPlainText(capture.textContent ?? "") : textExcerpt(capture.textContent ?? "");
-  const title = capture.kind === "text"
+  const isTextCapture = capture.kind === "text";
+  // A text card is a scanning surface, not a reader. Its title stays clamped in
+  // every state so hover, keyboard focus, and selection never change the grid's
+  // row height. Translation stays on the capture detail page; the caption only
+  // shows the original Context or a passage excerpt. Image and moment cards
+  // keep the reveal behavior.
+  const passageTitle = textExcerpt(capture.textContent ?? "");
+  const title = isTextCapture
     ? contextTitle || passageTitle || "Uncurated encounter"
     : contextTitle || (capture.kind === "moment" ? "YouTube moment" : capture.originalFilename) || "Uncurated encounter";
   const sessionLabel = showSession ? `${capture.sessionName || "No Session"} · ` : "";
@@ -329,7 +334,11 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
 
   const caption = <div className={`min-w-0 py-4 ${canLoop ? "pr-12" : ""}`}>
     <p className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{sessionLabel}{formatDate(capture.uploadedAt)}</p>
-    <h2 className={cn("mt-1 text-base font-bold tracking-[-0.02em]", selected ? "break-words leading-snug" : "truncate", !selected && titleRevealClasses)}>{title}</h2>
+    <h2 className={cn(
+      "mt-1 text-base font-bold tracking-[-0.02em]",
+      isTextCapture ? "line-clamp-2 break-words" : selected ? "break-words leading-snug" : "truncate",
+      !isTextCapture && !selected && nonTextTitleRevealClasses,
+    )}>{title}</h2>
   </div>;
 
   // Kept outside the media control and in the same slot in both modes so it is

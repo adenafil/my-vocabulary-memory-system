@@ -757,12 +757,14 @@ describe("capture tile selection", () => {
     expect(heading).toHaveClass("break-words");
   });
 
-  test("reveals a long passage in full once it is selected", () => {
+  test("keeps a text capture's passage clamped in every state", () => {
     const longPassage = "Manchester City 5-3 Sunderland: Brobbey hat-trick proves fruitless in an eight-goal extravaganza that kept every supporter on their feet until the final whistle.";
     const capture: TextCapture = { ...textCapture, textContent: longPassage };
     const { rerender } = renderTile(capture);
     const heading = screen.getByRole("heading", { level: 2 });
-    expect(heading).toHaveClass("truncate");
+    expect(heading).toHaveClass("line-clamp-2");
+    expect(heading).not.toHaveClass("group-hover:whitespace-normal");
+    expect(heading).not.toHaveClass("group-focus-within:whitespace-normal");
     expect(heading.textContent).toMatch(/…$/);
 
     rerender(
@@ -772,8 +774,9 @@ describe("capture tile selection", () => {
     );
 
     const selectedHeading = screen.getByRole("heading", { level: 2 });
-    expect(selectedHeading).not.toHaveClass("truncate");
-    expect(selectedHeading.textContent).toBe(longPassage);
+    expect(selectedHeading).toHaveClass("line-clamp-2");
+    expect(selectedHeading).not.toHaveClass("group-hover:whitespace-normal");
+    expect(selectedHeading.textContent).toBe(heading.textContent);
   });
 
   test("selecting a capture starts its context loop", async () => {
