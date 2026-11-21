@@ -82,7 +82,7 @@ describe("buildUsagePrompt", () => {
   });
 
   test("writes every example at the requested level", () => {
-    for (const level of ["b1", "c1", "c2"] as const) {
+    for (const level of ["a1", "a2", "b1", "c1", "c2"] as const) {
       const prompt = buildUsagePrompt({
         term: makeTerm(),
         encounter: makeEncounter(),
@@ -96,7 +96,7 @@ describe("buildUsagePrompt", () => {
     }
   });
 
-  test("spreads mixed examples across B1 to C2 and labels them", () => {
+  test("spreads mixed examples across A1 to C2 and labels them", () => {
     const prompt = buildUsagePrompt({
       term: makeTerm(),
       encounter: makeEncounter(),
@@ -104,9 +104,10 @@ describe("buildUsagePrompt", () => {
       level: "mixed",
     });
 
-    expect(prompt).toContain("Target CEFR level: Mixed (B1, B2, C1, C2)");
-    expect(prompt).toContain("one at B1, one at B2, one at C1, one at C2, and one extra at B2 or C1");
-    expect(prompt).toContain("Keep the same sense in all five");
+    expect(prompt).toContain("Target CEFR level: Mixed (A1, A2, B1, B2, C1, C2)");
+    expect(prompt).toContain("one at each CEFR level from A1 to C2");
+    expect(prompt).toContain("one A1, one A2, one B1, one B2, one C1, and one C2");
+    expect(prompt).toContain("Keep the same sense in all six");
     expect(prompt).toContain("prefix each numbered example with its CEFR level");
     expect(prompt).toContain("Prefix each numbered example with its CEFR level");
   });

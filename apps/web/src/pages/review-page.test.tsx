@@ -540,7 +540,8 @@ describe("review page", () => {
 
     await screen.findByText("shell out");
     await user.click(screen.getByRole("button", { name: /reveal answer/i }));
-    await user.click(await screen.findByRole("button", { name: "Copy usage prompt for shell out (shelled out) at B2" }));
+    await user.click(await screen.findByRole("button", { name: "Copy usage prompt for shell out (shelled out)" }));
+    await user.click(await screen.findByRole("button", { name: "Copy prompt" }));
 
     const prompt = writeText.mock.calls[0]?.[0] as string;
     expect(prompt).toContain("Definition in this context (my own words, possibly Indonesian): membayar");
@@ -567,7 +568,8 @@ describe("review page", () => {
 
     await screen.findByText("shell out");
     await user.click(screen.getByRole("button", { name: /reveal answer/i }));
-    await user.click(await screen.findByRole("button", { name: /copy usage prompt/i }));
+    await user.click(await screen.findByRole("button", { name: "Copy usage prompt for shell out (shelled out)" }));
+    await user.click(await screen.findByRole("button", { name: "Copy prompt" }));
 
     const prompt = writeText.mock.calls[0]?.[0] as string;
     expect(prompt).toContain("Definition in this context: Not recorded.");
@@ -584,11 +586,13 @@ describe("review page", () => {
 
     await screen.findByText("shell out");
     await user.click(screen.getByRole("button", { name: /reveal answer/i }));
-    await user.click(screen.getByRole("combobox", { name: "Example level" }));
-    await user.click(await screen.findByRole("option", { name: "C1" }));
-    await user.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (shelled out) at C1" }));
+    await user.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (shelled out)" }));
+    const dialog = await screen.findByRole("dialog", { name: "Copy usage prompt" });
+    await user.click(within(dialog).getByRole("radio", { name: "A1" }));
+    await user.click(within(dialog).getByRole("button", { name: "Copy prompt" }));
 
-    expect(writeText.mock.calls[0]?.[0]).toContain("Target CEFR level: C1");
+    expect(writeText.mock.calls[0]?.[0]).toContain("Target CEFR level: A1");
+    expect(window.localStorage.getItem("wordkeep-usage-prompt-level")).toBe("a1");
   });
 
   test("refreshes recent activity and excludes the saved term before loading the next card", async () => {

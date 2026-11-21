@@ -255,13 +255,27 @@ describe("term detail page", () => {
     expect(screen.getAllByRole("button", { name: /^Copy usage prompt for/ })).toHaveLength(3);
   });
 
+  test("offers every CEFR level in the copy dialog", async () => {
+    renderPage();
+    await screen.findByText("Encounters");
+
+    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (hat-trick)" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Copy usage prompt" });
+    for (const level of ["A1", "A2", "B1", "B2", "C1", "C2", "Mixed"]) {
+      expect(within(dialog).getByRole("radio", { name: level })).toBeInTheDocument();
+    }
+    expect(within(dialog).getByRole("radio", { name: "B2" })).toBeChecked();
+  });
+
   test("copies the usage prompt for the clicked encounter", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     renderPage();
     await screen.findByText("Encounters");
 
-    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (hat-trick) at B2" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (hat-trick)" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Copy prompt" }));
 
     expect(writeText).toHaveBeenCalledTimes(1);
     const prompt = writeText.mock.calls[0]?.[0] as string;
@@ -272,7 +286,7 @@ describe("term detail page", () => {
     expect(prompt).toContain("Other recorded senses to avoid:");
     expect(prompt).toContain("- membayar");
     expect(toast.success).toHaveBeenCalledWith("Usage prompt copied at B2. Paste it into your AI chat.", { id: "usage-prompt-encounter-3" });
-    expect(screen.getByRole("button", { name: "Usage prompt copied for shell out (hat-trick) at B2" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   test("uses the remembered example level for the copied prompt", async () => {
@@ -282,22 +296,26 @@ describe("term detail page", () => {
     renderPage();
     await screen.findByText("Encounters");
 
-    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (hat-trick) at C1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (hat-trick)" }));
+    const dialog = await screen.findByRole("dialog", { name: "Copy usage prompt" });
+    expect(within(dialog).getByRole("radio", { name: "C1" })).toBeChecked();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Copy prompt" }));
 
     const prompt = writeText.mock.calls[0]?.[0] as string;
     expect(prompt).toContain("Target CEFR level: C1");
     expect(toast.success).toHaveBeenCalledWith("Usage prompt copied at C1. Paste it into your AI chat.", { id: "usage-prompt-encounter-3" });
   });
 
-  test("remembers a level chosen from the picker", async () => {
+  test("remembers a level chosen in the copy dialog", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     renderPage();
     await screen.findByText("Encounters");
 
-    await userEvent.click(screen.getByRole("combobox", { name: "Example level" }));
-    await userEvent.click(await screen.findByRole("option", { name: "C1" }));
-    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (hat-trick) at C1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (hat-trick)" }));
+    const dialog = await screen.findByRole("dialog", { name: "Copy usage prompt" });
+    await userEvent.click(within(dialog).getByRole("radio", { name: "C1" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Copy prompt" }));
 
     expect(writeText.mock.calls[0]?.[0]).toContain("Target CEFR level: C1");
     expect(window.localStorage.getItem("wordkeep-usage-prompt-level")).toBe("c1");
@@ -309,7 +327,8 @@ describe("term detail page", () => {
     renderPage();
     await screen.findByText("Encounters");
 
-    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (shelled out) at B2" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (shelled out)" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Copy prompt" }));
 
     const prompt = writeText.mock.calls[0]?.[0] as string;
     expect(prompt).toContain('Context sentence: "shelled out for pay-per-view"');
@@ -321,15 +340,16 @@ describe("term detail page", () => {
     expect(block).not.toContain("membayar");
   });
 
-  test("reports a clipboard failure without marking the prompt as copied", async () => {
+  test("reports a clipboard failure and keeps the dialog open", async () => {
     const writeText = vi.fn().mockRejectedValue(new Error("Clipboard denied"));
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     renderPage();
     await screen.findByText("Encounters");
 
-    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (shelled out) at B2" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (shelled out)" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Copy prompt" }));
 
     expect(toast.error).toHaveBeenCalledWith("Could not copy the prompt. Try again.", { id: "usage-prompt-encounter-1" });
-    expect(screen.getByRole("button", { name: "Copy usage prompt for shell out (shelled out) at B2" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Copy usage prompt" })).toBeInTheDocument();
   });
 });

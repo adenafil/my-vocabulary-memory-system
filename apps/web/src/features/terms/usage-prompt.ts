@@ -8,11 +8,13 @@ type PromptCapture = Pick<
   "kind" | "textContent" | "contextText" | "sourceType" | "sourceTitle" | "sourceDetail"
 >;
 
-export const USAGE_PROMPT_LEVELS = ["b1", "b2", "c1", "c2", "mixed"] as const;
+export const USAGE_PROMPT_LEVELS = ["a1", "a2", "b1", "b2", "c1", "c2", "mixed"] as const;
 export type UsagePromptLevel = (typeof USAGE_PROMPT_LEVELS)[number];
 export const DEFAULT_USAGE_PROMPT_LEVEL: UsagePromptLevel = "b2";
 
 const LEVEL_DESCRIPTIONS: Record<Exclude<UsagePromptLevel, "mixed">, string> = {
+  a1: "very short, everyday phrases; the most common words; present tense and simple linking; avoid idioms",
+  a2: "simple sentences about familiar, everyday topics; common vocabulary; basic past and future; avoid idioms",
   b1: "short, everyday sentences; common vocabulary; simple linking words; avoid idioms and rare phrasal verbs",
   b2: "clear, standard English; a mix of simple and some complex sentences; common collocations; a transparent idiom is fine, but avoid rare or literary language",
   c1: "fluent and nuanced; less common vocabulary and natural idioms; complex structures; avoid obscure or archaic words",
@@ -63,12 +65,12 @@ function otherSenses(current: string | null, encounters: UsagePromptInput["other
 }
 
 function levelLabel(level: UsagePromptLevel): string {
-  return level === "mixed" ? "Mixed (B1, B2, C1, C2)" : level.toUpperCase();
+  return level === "mixed" ? "Mixed (A1, A2, B1, B2, C1, C2)" : level.toUpperCase();
 }
 
 function exampleTask(canonical: string, sense: string, level: UsagePromptLevel): string {
   return level === "mixed"
-    ? `2. Write 5 new, natural English example sentences that use "${canonical}" ${sense}: one at B1, one at B2, one at C1, one at C2, and one extra at B2 or C1.`
+    ? `2. Write 6 new, natural English example sentences that use "${canonical}" ${sense}: one at each CEFR level from A1 to C2.`
     : `2. Write 5 new, natural English example sentences that use "${canonical}" ${sense}, all at CEFR ${level.toUpperCase()}.`;
 }
 
@@ -172,8 +174,8 @@ export function buildUsagePrompt({
   );
   if (level === "mixed") {
     lines.push(
-      "- Use the full range in the five examples: one B1, one B2, one C1, one C2, and one extra at B2 or C1. Keep the same sense in all five; only the language around the target term changes.",
-      "- Order the examples from easiest to hardest and prefix each numbered example with its CEFR level in brackets, e.g. [B1].",
+      "- Use the full range in the six examples: one A1, one A2, one B1, one B2, one C1, and one C2. Keep the same sense in all six; only the language around the target term changes.",
+      "- Order the examples from easiest to hardest and prefix each numbered example with its CEFR level in brackets, e.g. [A1].",
       "- If a level would force an unnatural sentence, use the nearest natural level and say so instead of forcing it.",
     );
   } else {
@@ -186,7 +188,7 @@ export function buildUsagePrompt({
     "- The Indonesian translation should be natural Indonesian; it does not need to mirror the English CEFR level.",
     "- Do not copy or lightly reword the context sentence. Each example must be a new situation.",
     level === "mixed"
-      ? "- Vary the subject, situation, and register. Include at least one spoken and one written/formal example across the five."
+      ? "- Vary the subject, situation, and register. Include at least one spoken and one written/formal example across the six."
       : "- Vary the subject and situation. Include at least one spoken example that still fits the requested level.",
     "- If the definition is ambiguous or could cover more than one sense, say so before the examples and label each example with the sense it illustrates. Do not silently pick one.",
     "- If you cannot write examples for this exact sense, say so and stop. Do not drift to another meaning.",
