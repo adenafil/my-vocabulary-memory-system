@@ -93,7 +93,7 @@ export type TermReviewList = {
 };
 
 export type ReviewCandidate = {
-  term: Pick<Term, "id" | "canonicalForm" | "partOfSpeech">;
+  term: Pick<Term, "id" | "canonicalForm" | "partOfSpeech"> & { generalNote?: string | null };
   encounter: {
     id: string;
     surfaceForm: string | null;
@@ -122,6 +122,8 @@ export type ReviewCandidate = {
       frames?: CaptureFrame[];
     };
   };
+  /** Optional because older cached review payloads predate other-sense hints. */
+  otherEncounters?: Array<{ meaningInContext: string | null }>;
 };
 
 export type ReviewUnavailableReason = "no_rated_encounters" | "no_matches" | "all_seen" | "all_recent";

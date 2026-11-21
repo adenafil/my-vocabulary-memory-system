@@ -24,7 +24,7 @@ type Candidate = NonNullable<Awaited<ReturnType<ReviewService["next"]>>["candida
 
 function candidate(overrides: Partial<Candidate> = {}): Candidate {
   return {
-    term: { id: "term-1", canonicalForm: "run into", partOfSpeech: "verb" },
+    term: { id: "term-1", canonicalForm: "run into", partOfSpeech: "verb", generalNote: null },
     encounter: {
       id: "encounter-1",
       surfaceForm: "ran into",
@@ -50,6 +50,7 @@ function candidate(overrides: Partial<Candidate> = {}): Candidate {
         frames: [],
       },
     },
+    otherEncounters: [],
     ...overrides,
   };
 }

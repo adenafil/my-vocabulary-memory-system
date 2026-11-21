@@ -1,4 +1,4 @@
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import { captures, encounters, termReviews, terms } from "../../db/schema";
 
@@ -30,6 +30,8 @@ export interface EncounterRepository {
   listByCapture(captureId: string): Promise<EncounterWithTerm[]>;
   listByCaptures(captureIds: string[]): Promise<Array<EncounterWithTerm & { captureId: string }>>;
   listByTerm(termId: string, order?: EncounterSortOrder): Promise<EncounterWithCapture[]>;
+  /** Distinct contextual meanings recorded for a term, excluding one encounter. */
+  listOtherMeanings(termId: string, excludeEncounterId: string, limit: number): Promise<Array<{ meaningInContext: string | null }>>;
 }
 
 export class DrizzleEncounterRepository implements EncounterRepository {
@@ -106,5 +108,20 @@ export class DrizzleEncounterRepository implements EncounterRepository {
       curatedAt: captures.curatedAt,
     } }).from(encounters).innerJoin(captures, eq(encounters.captureId, captures.id)).where(eq(encounters.termId, termId)).orderBy(...orderBy);
     return rows.map(({ encounter, capture }) => ({ ...encounter, capture }));
+  }
+
+  async listOtherMeanings(termId: string, excludeEncounterId: string, limit: number): Promise<Array<{ meaningInContext: string | null }>> {
+    return this.db
+      .select({ meaningInContext: encounters.meaningInContext })
+      .from(encounters)
+      .where(and(
+        eq(encounters.termId, termId),
+        ne(encounters.id, excludeEncounterId),
+        isNotNull(encounters.meaningInContext),
+        ne(encounters.meaningInContext, ""),
+      ))
+      .groupBy(encounters.meaningInContext)
+      .orderBy(asc(encounters.meaningInContext))
+      .limit(limit);
   }
 }

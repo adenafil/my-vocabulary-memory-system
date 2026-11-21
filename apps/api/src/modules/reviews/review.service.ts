@@ -131,6 +131,11 @@ export class ReviewService {
     }
     if (!candidate) return emptyReview("no_rated_encounters");
 
+    const otherEncounters = await this.encounters.listOtherMeanings(
+      candidate.term.id,
+      candidate.encounter.id,
+      5,
+    );
     const primaryImageUrl = candidate.capture.objectKey
       ? await this.storage.createTemporaryReadUrl(candidate.capture.objectKey, this.temporaryUrlTtlSeconds)
       : null;
@@ -177,6 +182,7 @@ export class ReviewService {
             frames,
           },
         },
+        otherEncounters,
       },
       reason: null,
     };

@@ -3958,7 +3958,7 @@ components:
 
     ReviewCandidate:
       type: object
-      required: [term, encounter]
+      required: [term, encounter, otherEncounters]
       properties:
         term:
           type: object
@@ -3971,6 +3971,8 @@ components:
               type: string
             partOfSpeech:
               type: string
+            generalNote:
+              type: [string, "null"]
         encounter:
           type: object
           required: [id, recognition, createdAt, capture]
@@ -4031,6 +4033,16 @@ components:
                   description: Merged frames for an image capture; one entry or empty for unmerged captures.
                   items:
                     $ref: "#/components/schemas/CaptureFrame"
+        otherEncounters:
+          type: array
+          maxItems: 5
+          description: Other recorded senses for the same term, used to keep the usage prompt anchored to one sense.
+          items:
+            type: object
+            required: [meaningInContext]
+            properties:
+              meaningInContext:
+                type: [string, "null"]
 
     ReviewNextResponse:
       type: object

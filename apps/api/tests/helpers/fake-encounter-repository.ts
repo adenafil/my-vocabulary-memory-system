@@ -35,4 +35,17 @@ export class FakeEncounterRepository implements EncounterRepository {
     rows.sort((a, b) => order === "desc" ? b.createdAt.getTime() - a.createdAt.getTime() || (this.order.get(b.id) ?? 0) - (this.order.get(a.id) ?? 0) : a.createdAt.getTime() - b.createdAt.getTime() || (this.order.get(a.id) ?? 0) - (this.order.get(b.id) ?? 0));
     return rows;
   }
+  async listOtherMeanings(termId: string, excludeEncounterId: string, limit: number): Promise<Array<{ meaningInContext: string | null }>> {
+    const seen = new Set<string>();
+    const meanings: Array<{ meaningInContext: string | null }> = [];
+    for (const encounter of this.encounters.values()) {
+      if (encounter.termId !== termId || encounter.id === excludeEncounterId) continue;
+      const meaning = encounter.meaningInContext?.trim();
+      if (!meaning || seen.has(meaning)) continue;
+      seen.add(meaning);
+      meanings.push({ meaningInContext: encounter.meaningInContext });
+      if (meanings.length >= limit) break;
+    }
+    return meanings.sort((left, right) => (left.meaningInContext ?? "").localeCompare(right.meaningInContext ?? ""));
+  }
 }

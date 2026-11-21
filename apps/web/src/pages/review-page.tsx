@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { InfoHint } from "@/components/ui/info-hint";
 import { MarkdownText } from "@/components/ui/markdown-text";
 import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
 import { Label } from "@/components/ui/label";
@@ -17,7 +18,10 @@ import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
 import { MomentPreview } from "@/features/captures/moment-preview";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
+import { CopyUsagePromptButton } from "@/features/terms/copy-usage-prompt-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
+import { UsagePromptLevelSelect } from "@/features/terms/usage-prompt-level-select";
+import { useUsagePromptLevel } from "@/features/terms/usage-prompt-level";
 import { createReview, createReviewSeed, getReviewProgress, nextReviewCandidate } from "@/features/reviews/review-api";
 import { getSession } from "@/features/sessions/session-api";
 import { sessionSourceParts } from "@/features/sessions/session-display";
@@ -66,6 +70,7 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
   const [viewer, setViewer] = useState<{ src: string; alt: string } | null>(null);
   const viewerTrigger = useRef<HTMLElement | null>(null);
   const [note, setNote] = useState("");
+  const [promptLevel, setPromptLevel] = useUsagePromptLevel();
   const [failedTermId, setFailedTermId] = useState<string | null>(null);
   // A fresh id per mount keeps a remount from reusing another session's cached
   // card. Served IDs and pinned responses live outside the query key so
@@ -281,6 +286,14 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
                 {revealed
                   ? <div className="space-y-3 rounded-xl border-2 border-ink bg-sticker-ivory p-4 text-sticker-ink"><div><Sticker tone="purple">Meaning in this context</Sticker><MarkdownText value={item.encounter.meaningInContext} fallback="No contextual meaning was recorded." className="mt-3 text-sm leading-relaxed" /></div>{item.encounter.note?.trim() && <div className="border-t-2 border-sticker-ink/20 pt-3"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-current/70">Encounter note</p><MarkdownText value={item.encounter.note} className="mt-1 text-sm leading-relaxed text-current/80" /></div>}<p className="font-mono text-[10px] uppercase tracking-wider text-current/60">First encountered {formatDate(item.encounter.createdAt, { dateStyle: "medium" })}</p></div>
                   : <Button variant="secondary" className="w-full sm:w-auto" onClick={() => setRevealed(true)}><Eye /> Reveal answer</Button>}
+                {revealed && <div className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-ink bg-muted/40 p-3">
+                  <span className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+                    Example level
+                    <InfoHint title="Example level">Sets the CEFR level of the generated example sentences. Mixed spreads five sentences across B1–C2. It never changes the term or its sense.</InfoHint>
+                  </span>
+                  <UsagePromptLevelSelect value={promptLevel} onChange={setPromptLevel} />
+                  <CopyUsagePromptButton term={item.term} encounter={item.encounter} capture={item.encounter.capture} otherEncounters={item.otherEncounters} level={promptLevel} />
+                </div>}
                 <div className="space-y-2">
                   <Label htmlFor="review-note">Your review note (optional)</Label>
                   <MarkdownTextarea id="review-note" rows={3} placeholder="Still shaky, mix it up with…" value={note} previewValue={note} onChange={event => setNote(event.target.value)} />

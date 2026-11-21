@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { toast } from "sonner";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { TermDetailPage } from "./term-detail-page";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -107,6 +107,8 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
+
+beforeEach(() => window.localStorage.clear());
 
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -259,7 +261,7 @@ describe("term detail page", () => {
     renderPage();
     await screen.findByText("Encounters");
 
-    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (hat-trick)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (hat-trick) at B2" }));
 
     expect(writeText).toHaveBeenCalledTimes(1);
     const prompt = writeText.mock.calls[0]?.[0] as string;
@@ -269,8 +271,36 @@ describe("term detail page", () => {
     expect(prompt).toContain("Manchester City 5-3 Sunderland: Brobbey hat-trick proves fruitless");
     expect(prompt).toContain("Other recorded senses to avoid:");
     expect(prompt).toContain("- membayar");
-    expect(toast.success).toHaveBeenCalledWith("Usage prompt copied. Paste it into your AI chat.", { id: "usage-prompt-encounter-3" });
-    expect(screen.getByRole("button", { name: "Usage prompt copied for shell out (hat-trick)" })).toBeInTheDocument();
+    expect(toast.success).toHaveBeenCalledWith("Usage prompt copied at B2. Paste it into your AI chat.", { id: "usage-prompt-encounter-3" });
+    expect(screen.getByRole("button", { name: "Usage prompt copied for shell out (hat-trick) at B2" })).toBeInTheDocument();
+  });
+
+  test("uses the remembered example level for the copied prompt", async () => {
+    window.localStorage.setItem("wordkeep-usage-prompt-level", "c1");
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderPage();
+    await screen.findByText("Encounters");
+
+    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (hat-trick) at C1" }));
+
+    const prompt = writeText.mock.calls[0]?.[0] as string;
+    expect(prompt).toContain("Target CEFR level: C1");
+    expect(toast.success).toHaveBeenCalledWith("Usage prompt copied at C1. Paste it into your AI chat.", { id: "usage-prompt-encounter-3" });
+  });
+
+  test("remembers a level chosen from the picker", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderPage();
+    await screen.findByText("Encounters");
+
+    await userEvent.click(screen.getByRole("combobox", { name: "Example level" }));
+    await userEvent.click(await screen.findByRole("option", { name: "C1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (hat-trick) at C1" }));
+
+    expect(writeText.mock.calls[0]?.[0]).toContain("Target CEFR level: C1");
+    expect(window.localStorage.getItem("wordkeep-usage-prompt-level")).toBe("c1");
   });
 
   test("keeps the clicked encounter's sense out of the other-senses list", async () => {
@@ -279,7 +309,7 @@ describe("term detail page", () => {
     renderPage();
     await screen.findByText("Encounters");
 
-    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (shelled out)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (shelled out) at B2" }));
 
     const prompt = writeText.mock.calls[0]?.[0] as string;
     expect(prompt).toContain('Context sentence: "shelled out for pay-per-view"');
@@ -297,9 +327,9 @@ describe("term detail page", () => {
     renderPage();
     await screen.findByText("Encounters");
 
-    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (shelled out)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (shelled out) at B2" }));
 
     expect(toast.error).toHaveBeenCalledWith("Could not copy the prompt. Try again.", { id: "usage-prompt-encounter-1" });
-    expect(screen.getByRole("button", { name: "Copy usage prompt for shell out (shelled out)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy usage prompt for shell out (shelled out) at B2" })).toBeInTheDocument();
   });
 });

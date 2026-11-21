@@ -23,7 +23,7 @@ export type ReviewableTermSummary = {
 
 export type NextReviewCandidate = {
   encounter: typeof encounters.$inferSelect;
-  term: Pick<typeof terms.$inferSelect, "id" | "canonicalForm" | "partOfSpeech">;
+  term: Pick<typeof terms.$inferSelect, "id" | "canonicalForm" | "partOfSpeech" | "generalNote">;
   capture: Pick<
     typeof captures.$inferSelect,
     | "id" | "status" | "kind" | "textContent" | "objectKey" | "contextText"
@@ -111,7 +111,7 @@ export class DrizzleReviewRepository implements ReviewRepository {
     const [row] = await this.db
       .select({
         encounter: encounters,
-        term: { id: terms.id, canonicalForm: terms.canonicalForm, partOfSpeech: terms.partOfSpeech },
+        term: { id: terms.id, canonicalForm: terms.canonicalForm, partOfSpeech: terms.partOfSpeech, generalNote: terms.generalNote },
         capture: {
           id: captures.id,
           status: captures.status,

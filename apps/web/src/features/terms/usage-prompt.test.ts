@@ -69,6 +69,60 @@ describe("buildUsagePrompt", () => {
     expect(prompt).toContain("Output only the one-line sense restatement");
   });
 
+  test("defaults to B2 example sentences", () => {
+    const prompt = buildUsagePrompt({
+      term: makeTerm(),
+      encounter: makeEncounter(),
+      capture: makeCapture(),
+    });
+
+    expect(prompt).toContain("Target CEFR level: B2");
+    expect(prompt).toContain("all at CEFR B2");
+    expect(prompt).toContain("Write every example at CEFR B2");
+  });
+
+  test("writes every example at the requested level", () => {
+    for (const level of ["b1", "c1", "c2"] as const) {
+      const prompt = buildUsagePrompt({
+        term: makeTerm(),
+        encounter: makeEncounter(),
+        capture: makeCapture(),
+        level,
+      });
+
+      expect(prompt).toContain(`Target CEFR level: ${level.toUpperCase()}`);
+      expect(prompt).toContain(`all at CEFR ${level.toUpperCase()}`);
+      expect(prompt).toContain(`Write every example at CEFR ${level.toUpperCase()}`);
+    }
+  });
+
+  test("spreads mixed examples across B1 to C2 and labels them", () => {
+    const prompt = buildUsagePrompt({
+      term: makeTerm(),
+      encounter: makeEncounter(),
+      capture: makeCapture(),
+      level: "mixed",
+    });
+
+    expect(prompt).toContain("Target CEFR level: Mixed (B1, B2, C1, C2)");
+    expect(prompt).toContain("one at B1, one at B2, one at C1, one at C2, and one extra at B2 or C1");
+    expect(prompt).toContain("Keep the same sense in all five");
+    expect(prompt).toContain("prefix each numbered example with its CEFR level");
+    expect(prompt).toContain("Prefix each numbered example with its CEFR level");
+  });
+
+  test("keeps the target term and sense fixed when a level is chosen", () => {
+    const prompt = buildUsagePrompt({
+      term: makeTerm(),
+      encounter: makeEncounter(),
+      capture: makeCapture(),
+      level: "c2",
+    });
+
+    expect(prompt).toContain("Keep the target term and its sense unchanged; do not replace it with a synonym.");
+    expect(prompt).toContain("The Indonesian translation should be natural Indonesian");
+  });
+
   test("names the other recorded senses so the AI avoids them", () => {
     const prompt = buildUsagePrompt({
       term: makeTerm(),

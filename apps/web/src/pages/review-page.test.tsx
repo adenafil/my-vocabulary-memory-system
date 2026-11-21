@@ -3,7 +3,8 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import { transferableAbortController } from "node:util";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createReview, nextReviewCandidate } from "@/features/reviews/review-api";
 import type { ReviewNextResponse } from "@/types/api";
 import { ReviewPage } from "./review-page";
@@ -121,9 +122,12 @@ const youtubeCandidate = {
 
 afterEach(() => {
   cleanup();
+  delete (navigator as unknown as Record<string, unknown>).clipboard;
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
+
+beforeEach(() => window.localStorage.clear());
 
 function renderReview(client?: QueryClient, initialEntry = "/review") {
   vi.stubGlobal("AbortController", transferableAbortController().constructor);
@@ -505,6 +509,86 @@ describe("review page", () => {
     expect(screen.getByText("membayar")).toBeInTheDocument();
     expect(screen.getByText("Encounter note")).toBeInTheDocument();
     expect(screen.getByText("Usually reluctant tone")).toBeInTheDocument();
+  });
+
+  test("offers the usage prompt only after the answer is revealed", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("shell out");
+    expect(screen.queryByRole("button", { name: /copy usage prompt/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /reveal answer/i }));
+
+    expect(await screen.findByRole("button", { name: /copy usage prompt/i })).toBeInTheDocument();
+  });
+
+  test("copies the usage prompt with the other recorded senses", async () => {
+    mockedNext.mockResolvedValue({
+      candidate: {
+        ...imageCandidate.candidate,
+        term: { ...imageCandidate.candidate.term, generalNote: "Usually about money." },
+        otherEncounters: [{ meaningInContext: "mengeluarkan uang untuk sesuatu" }],
+      },
+      reason: null,
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderReview();
+
+    await screen.findByText("shell out");
+    await user.click(screen.getByRole("button", { name: /reveal answer/i }));
+    await user.click(await screen.findByRole("button", { name: "Copy usage prompt for shell out (shelled out) at B2" }));
+
+    const prompt = writeText.mock.calls[0]?.[0] as string;
+    expect(prompt).toContain("Definition in this context (my own words, possibly Indonesian): membayar");
+    expect(prompt).toContain("Other recorded senses to avoid:");
+    expect(prompt).toContain("- mengeluarkan uang untuk sesuatu");
+    expect(prompt).toContain("Target CEFR level: B2");
+    expect(toast.success).toHaveBeenCalledWith("Usage prompt copied at B2. Paste it into your AI chat.", { id: "usage-prompt-encounter-1" });
+  });
+
+  test("uses the general note when the contextual meaning is missing", async () => {
+    mockedNext.mockResolvedValue({
+      candidate: {
+        ...imageCandidate.candidate,
+        term: { ...imageCandidate.candidate.term, generalNote: "Usually about money." },
+        encounter: { ...imageCandidate.candidate.encounter, meaningInContext: null },
+        otherEncounters: [],
+      },
+      reason: null,
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderReview();
+
+    await screen.findByText("shell out");
+    await user.click(screen.getByRole("button", { name: /reveal answer/i }));
+    await user.click(await screen.findByRole("button", { name: /copy usage prompt/i }));
+
+    const prompt = writeText.mock.calls[0]?.[0] as string;
+    expect(prompt).toContain("Definition in this context: Not recorded.");
+    expect(prompt).toContain("General note about this term (may cover other senses; use only as a hint): Usually about money.");
+    expect(prompt).toContain("Infer the most likely sense from the context sentence above, using the general note only as a hint.");
+  });
+
+  test("copies at the selected example level", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderReview();
+
+    await screen.findByText("shell out");
+    await user.click(screen.getByRole("button", { name: /reveal answer/i }));
+    await user.click(screen.getByRole("combobox", { name: "Example level" }));
+    await user.click(await screen.findByRole("option", { name: "C1" }));
+    await user.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (shelled out) at C1" }));
+
+    expect(writeText.mock.calls[0]?.[0]).toContain("Target CEFR level: C1");
   });
 
   test("refreshes recent activity and excludes the saved term before loading the next card", async () => {

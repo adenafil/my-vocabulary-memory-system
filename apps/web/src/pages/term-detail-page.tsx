@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { InfoHint } from "@/components/ui/info-hint";
 import { MarkdownText } from "@/components/ui/markdown-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
@@ -18,6 +19,8 @@ import { RecognitionTrail } from "@/features/terms/recognition-trail";
 import { TermEditDialog } from "@/features/terms/term-edit-dialog";
 import { TermMergeDialog } from "@/features/terms/term-merge-dialog";
 import { getTermDetail } from "@/features/terms/term-api";
+import { UsagePromptLevelSelect } from "@/features/terms/usage-prompt-level-select";
+import { useUsagePromptLevel } from "@/features/terms/usage-prompt-level";
 import { markdownToPlainText } from "@/lib/markdown";
 import { formatDate } from "@/lib/utils";
 
@@ -28,6 +31,7 @@ export function TermDetailPage() {
   const momentsSearch = new URLSearchParams({ sort: params.get("sort") ?? "random", ...(params.get("seed") ? { seed: params.get("seed")! } : "") });
   const momentsCaptureId = params.get("captureId") ?? "";
   const order = params.get("order") === "desc" ? "desc" : "asc";
+  const [promptLevel, setPromptLevel] = useUsagePromptLevel();
   const detail = useQuery({ queryKey: ["term-detail", termId, order], queryFn: () => getTermDetail(termId, order), enabled: Boolean(termId) });
 
   if (detail.isPending) return <main className="mx-auto w-full max-w-[1100px] px-4 py-8 md:px-8 md:py-16"><Skeleton className="h-48" /><Skeleton className="mt-6 h-96" /></main>;
@@ -53,17 +57,24 @@ export function TermDetailPage() {
 
     <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
       <h2 className="text-2xl font-black">Encounters</h2>
-      <Tabs value={order} onValueChange={next => {
-        const updated = new URLSearchParams(params);
-        if (next === "asc") updated.delete("order");
-        else updated.set("order", next);
-        setParams(updated);
-      }}>
-        <TabsList className="flex w-full sm:inline-flex sm:w-auto">
-          <TabsTrigger value="asc" className="flex-1 sm:flex-none">Oldest first</TabsTrigger>
-          <TabsTrigger value="desc" className="flex-1 sm:flex-none">Newest first</TabsTrigger>
-        </TabsList>
-      </Tabs>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+          Example level
+          <InfoHint title="Example level">Sets the CEFR level of the generated example sentences. Mixed spreads five sentences across B1–C2. It never changes the term or its sense.</InfoHint>
+        </span>
+        <UsagePromptLevelSelect value={promptLevel} onChange={setPromptLevel} />
+        <Tabs className="w-full sm:w-auto" value={order} onValueChange={next => {
+          const updated = new URLSearchParams(params);
+          if (next === "asc") updated.delete("order");
+          else updated.set("order", next);
+          setParams(updated);
+        }}>
+          <TabsList className="flex w-full sm:inline-flex sm:w-auto">
+            <TabsTrigger value="asc" className="flex-1 sm:flex-none">Oldest first</TabsTrigger>
+            <TabsTrigger value="desc" className="flex-1 sm:flex-none">Newest first</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
     </div>
 
     {value.encounters.length === 0 ? <div className="rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-12 text-center text-muted-foreground">No encounters yet for this term.</div>
@@ -100,7 +111,7 @@ export function TermDetailPage() {
                 {contextText && <div className="mt-3 flex min-w-0 items-start gap-2"><MarkdownText value={contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /><PronounceButton text={markdownToPlainText(contextText)} label="Play context sentence" className="shrink-0" /></div>}
                 <p className="mt-3 truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{[encounter.capture.sourceType, encounter.capture.sourceTitle, encounter.capture.sourceDetail].filter(Boolean).join(" · ") || "No source recorded"}</p>
                 {encounter.note && <div className="mt-3"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Encounter note</p><MarkdownText value={encounter.note} className="mt-1 text-sm text-muted-foreground" /></div>}
-                <div className="mt-4 flex flex-wrap items-center gap-2"><MomentPlayButton capture={encounter.capture} label="Hear it" /><CopyUsagePromptButton term={value.term} encounter={encounter} encounters={value.encounters} /><Button asChild variant="secondary" size="sm"><Link to={`/captures/${encounter.capture.id}${frameId ? `?frame=${frameId}` : ""}`}>Open capture <ArrowRight weight="bold" /></Link></Button></div>
+                <div className="mt-4 flex flex-wrap items-center gap-2"><MomentPlayButton capture={encounter.capture} label="Hear it" /><CopyUsagePromptButton term={value.term} encounter={encounter} capture={encounter.capture} otherEncounters={value.encounters} level={promptLevel} /><Button asChild variant="secondary" size="sm"><Link to={`/captures/${encounter.capture.id}${frameId ? `?frame=${frameId}` : ""}`}>Open capture <ArrowRight weight="bold" /></Link></Button></div>
               </div>
             </article>
           </li>;
