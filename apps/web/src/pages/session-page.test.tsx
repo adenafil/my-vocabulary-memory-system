@@ -198,6 +198,14 @@ describe("session page review", () => {
     await screen.findByText(/captures/i);
     expect(screen.getByRole("link", { name: /review session/i })).toHaveAttribute("href", "/review?session=session-1");
   });
+
+  test("links to the term list scoped to the Session", async () => {
+    setupMocks();
+    renderSession("/sessions/session-1");
+
+    await screen.findByText(/captures/i);
+    expect(screen.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/sessions/session-1/terms");
+  });
 });
 
 describe("session page long copy", () => {

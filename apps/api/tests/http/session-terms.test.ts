@@ -1,0 +1,225 @@
+import { beforeAll, describe, expect, test } from "bun:test";
+import { createApp } from "../../src/app";
+import { AuthService } from "../../src/modules/auth/auth.service";
+import type { CaptureSessionRecord } from "../../src/modules/capture-sessions/capture-session.repository";
+import { SessionTermService } from "../../src/modules/capture-sessions/session-term.service";
+import type { SessionTermCounts, SessionTermListInput, SessionTermRepository, SessionTermRow } from "../../src/modules/capture-sessions/session-term.repository";
+import { StaticReadinessCheck } from "../../src/modules/health/health.service";
+import { FakeAuthRepository } from "../helpers/fake-auth-repository";
+import { testConfig } from "../helpers/test-config";
+
+const sessionId = crypto.randomUUID();
+const session: CaptureSessionRecord = {
+  id: sessionId,
+  name: "Term session",
+  sourceType: null,
+  sourceTitle: null,
+  sourceDetail: null,
+  sourceUrl: null,
+  encounteredAt: null,
+  pinnedAt: null,
+  createdAt: new Date("2026-09-01T00:00:00.000Z"),
+  updatedAt: new Date("2026-09-01T00:00:00.000Z"),
+};
+
+const captures = {
+  one: {
+    id: crypto.randomUUID(),
+    kind: "image" as const,
+    status: "curated" as const,
+    textContent: null,
+    contextText: "First context",
+    objectKey: "captures/test/one.webp",
+    translation: null,
+    personalNote: null,
+    sourceType: null,
+    sourceTitle: "First source",
+    sourceDetail: null,
+    sourceUrl: null,
+    subtitleStartMs: null,
+    subtitleEndMs: null,
+    uploadedAt: new Date("2026-09-10T00:00:00.000Z"),
+    encounteredAt: null,
+    curatedAt: new Date("2026-09-11T00:00:00.000Z"),
+  },
+  two: {
+    id: crypto.randomUUID(),
+    kind: "text" as const,
+    status: "in_progress" as const,
+    textContent: "Second passage",
+    contextText: null,
+    objectKey: null,
+    translation: null,
+    personalNote: null,
+    sourceType: null,
+    sourceTitle: null,
+    sourceDetail: null,
+    sourceUrl: null,
+    subtitleStartMs: null,
+    subtitleEndMs: null,
+    uploadedAt: new Date("2026-09-12T00:00:00.000Z"),
+    encounteredAt: null,
+    curatedAt: null,
+  },
+};
+
+const term = {
+  id: crypto.randomUUID(),
+  canonicalForm: "alpha",
+  normalizedForm: "alpha",
+  partOfSpeech: "noun",
+};
+
+function makeRow(id: string, createdAt: string, capture: SessionTermRow["capture"] = captures.one): SessionTermRow {
+  return {
+    id,
+    surfaceForm: "alpha form",
+    meaningInContext: `Meaning for ${id}`,
+    recognition: "unknown",
+    note: null,
+    createdAt: new Date(createdAt),
+    term,
+    capture,
+  };
+}
+
+const rows = [
+  makeRow(crypto.randomUUID(), "2026-09-10T12:00:00.000Z", captures.one),
+  makeRow(crypto.randomUUID(), "2026-09-09T12:00:00.000Z", captures.one),
+  makeRow(crypto.randomUUID(), "2026-09-08T12:00:00.000Z", captures.two),
+];
+
+class FakeTermRepository implements SessionTermRepository {
+  readonly requested: SessionTermListInput[] = [];
+  constructor(private readonly values: SessionTermRow[]) {}
+
+  async list(input: SessionTermListInput): Promise<SessionTermRow[]> {
+    this.requested.push(input);
+    const matches = input.query
+      ? this.values.filter(row => [row.term.canonicalForm, row.surfaceForm, row.meaningInContext]
+        .some(value => value?.toLowerCase().includes(input.query!.toLowerCase())))
+      : this.values;
+    const cursor = input.cursor;
+    const after = cursor
+      ? matches.filter(row => row.createdAt.getTime() < cursor.createdAt.getTime()
+        || (row.createdAt.getTime() === cursor.createdAt.getTime() && row.id < cursor.id))
+      : matches;
+    return [...after]
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id))
+      .slice(0, input.limit);
+  }
+
+  async count(input: { sessionId: string; query?: string | undefined }): Promise<SessionTermCounts> {
+    const matches = input.query
+      ? this.values.filter(row => [row.term.canonicalForm, row.surfaceForm, row.meaningInContext]
+        .some(value => value?.toLowerCase().includes(input.query!.toLowerCase())))
+      : this.values;
+    return {
+      termCount: new Set(matches.map(row => row.term.id)).size,
+      encounterCount: matches.length,
+      captureCount: new Set(matches.map(row => row.capture.id)).size,
+    };
+  }
+}
+
+const repository = new FakeTermRepository(rows);
+const presignedKeys: string[] = [];
+const service = new SessionTermService(
+  { findById: async (id: string) => id === sessionId ? session : null },
+  repository,
+  { createTemporaryReadUrl: async (objectKey: string, ttlSeconds: number) => {
+    presignedKeys.push(objectKey);
+    return `https://storage.test/${objectKey}?ttl=${ttlSeconds}`;
+  } },
+  60,
+);
+const authRepository = new FakeAuthRepository();
+const authService = new AuthService(authRepository, testConfig.SESSION_TTL_SECONDS);
+const app = createApp({
+  config: testConfig,
+  authService,
+  readiness: new StaticReadinessCheck(),
+  captureService: {} as never,
+  captureSessionService: {} as never,
+  sessionTermService: service,
+});
+let cookie = "";
+
+beforeAll(async () => {
+  authRepository.users.set("owner", {
+    id: crypto.randomUUID(),
+    username: "owner",
+    passwordHash: await Bun.password.hash("correct horse battery staple"),
+  });
+  const response = await app.request("/api/v1/auth/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "owner", password: "correct horse battery staple" }),
+  });
+  cookie = response.headers.get("set-cookie") ?? "";
+});
+
+describe("Session terms API", () => {
+  test("requires authentication", async () => {
+    const response = await app.request(`/api/v1/capture-sessions/${sessionId}/terms`);
+    expect(response.status).toBe(401);
+  });
+
+  test("pages encounters with counts and presigns each capture once", async () => {
+    presignedKeys.length = 0;
+    const first = await app.request(`/api/v1/capture-sessions/${sessionId}/terms?limit=2`, { headers: { cookie } });
+    expect(first.status).toBe(200);
+    const firstBody = await first.json() as {
+      entries: Array<{ id: string; createdAt: string; capture: { id: string; imageUrl: string | null } }>;
+      counts: SessionTermCounts | null;
+      nextCursor: string | null;
+    };
+    expect(firstBody.entries.map((entry) => entry.id)).toEqual([rows[0]!.id, rows[1]!.id]);
+    expect(firstBody.entries.map((entry) => entry.createdAt)).toEqual([
+      "2026-09-10T12:00:00.000Z",
+      "2026-09-09T12:00:00.000Z",
+    ]);
+    expect(firstBody.counts).toEqual({ termCount: 1, encounterCount: 3, captureCount: 2 });
+    expect(firstBody.nextCursor).not.toBeNull();
+    expect(presignedKeys).toEqual([captures.one.objectKey]);
+    expect(firstBody.entries.every((entry) => entry.capture.imageUrl === `https://storage.test/${captures.one.objectKey}?ttl=60`)).toBe(true);
+
+    presignedKeys.length = 0;
+    const second = await app.request(`/api/v1/capture-sessions/${sessionId}/terms?limit=2&cursor=${encodeURIComponent(firstBody.nextCursor!)}`, { headers: { cookie } });
+    expect(second.status).toBe(200);
+    const secondBody = await second.json() as typeof firstBody;
+    expect(secondBody.entries.map((entry) => entry.id)).toEqual([rows[2]!.id]);
+    expect(secondBody.entries[0]!.capture.imageUrl).toBeNull();
+    expect(secondBody.counts).toBeNull();
+    expect(secondBody.nextCursor).toBeNull();
+    expect(presignedKeys).toEqual([]);
+  });
+
+  test("forwards the search and keeps filtered counts on the first page", async () => {
+    const response = await app.request(`/api/v1/capture-sessions/${sessionId}/terms?query=%20Meaning%20for%20${rows[2]!.id}%20`, { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as { entries: Array<{ id: string }>; counts: SessionTermCounts | null };
+    expect(body.entries.map((entry) => entry.id)).toEqual([rows[2]!.id]);
+    expect(body.counts).toEqual({ termCount: 1, encounterCount: 1, captureCount: 1 });
+    expect(repository.requested.at(-1)?.query).toBe(`Meaning for ${rows[2]!.id}`);
+  });
+
+  test("returns 404 for an unknown Session", async () => {
+    const response = await app.request(`/api/v1/capture-sessions/${crypto.randomUUID()}/terms`, { headers: { cookie } });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ error: { code: "CAPTURE_SESSION_NOT_FOUND" } });
+  });
+
+  test("rejects a cursor issued for another sort", async () => {
+    const first = await app.request(`/api/v1/capture-sessions/${sessionId}/terms?limit=1`, { headers: { cookie } });
+    const { nextCursor } = await first.json() as { nextCursor: string };
+    const response = await app.request(`/api/v1/capture-sessions/${sessionId}/terms?sort=alpha&limit=1&cursor=${encodeURIComponent(nextCursor)}`, { headers: { cookie } });
+    expect(response.status).toBe(400);
+    expect((await response.json() as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+  });
+
+  test("validates list parameters", async () => {
+    const response = await app.request(`/api/v1/capture-sessions/${sessionId}/terms?limit=500&sort=sideways`, { headers: { cookie } });
+    expect(response.status).toBe(400);
+  });
+});

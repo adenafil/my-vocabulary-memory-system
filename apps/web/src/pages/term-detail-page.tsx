@@ -25,8 +25,19 @@ export function TermDetailPage() {
   const { termId = "" } = useParams();
   const [params, setParams] = useSearchParams();
   const returnToMoments = params.get("from") === "moments";
+  const returnToSessionTerms = params.get("from") === "session-terms" && Boolean(params.get("sessionId"));
   const momentsSearch = new URLSearchParams({ sort: params.get("sort") ?? "random", ...(params.get("seed") ? { seed: params.get("seed")! } : "") });
   const momentsCaptureId = params.get("captureId") ?? "";
+  const sessionTermsSearch = new URLSearchParams();
+  if (params.get("q")) sessionTermsSearch.set("q", params.get("q")!);
+  if (params.get("sort") === "alpha") sessionTermsSearch.set("sort", "alpha");
+  const sessionTermsHref = `/sessions/${params.get("sessionId")}/terms${sessionTermsSearch.size > 0 ? `?${sessionTermsSearch}` : ""}`;
+  const backHref = returnToMoments
+    ? `/moments?${momentsSearch}${momentsCaptureId ? `#moment-${encodeURIComponent(momentsCaptureId)}` : ""}`
+    : returnToSessionTerms
+      ? sessionTermsHref
+      : "/terms";
+  const backLabel = returnToMoments ? "Moments" : returnToSessionTerms ? "Session terms" : "Terms";
   const order = params.get("order") === "desc" ? "desc" : "asc";
   const detail = useQuery({ queryKey: ["term-detail", termId, order], queryFn: () => getTermDetail(termId, order), enabled: Boolean(termId) });
 
@@ -36,7 +47,7 @@ export function TermDetailPage() {
   const value = detail.data;
   return <main className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <div className="flex flex-wrap items-center gap-3">
-      <Button asChild variant="ghost"><Link to={returnToMoments ? `/moments?${momentsSearch}${momentsCaptureId ? `#moment-${encodeURIComponent(momentsCaptureId)}` : ""}` : "/terms"}><ArrowLeft /> {returnToMoments ? "Moments" : "Terms"}</Link></Button>
+      <Button asChild variant="ghost"><Link to={backHref}><ArrowLeft /> {backLabel}</Link></Button>
       <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto"><Button asChild variant="secondary" size="sm"><Link to={{ pathname: `/terms/${termId}/reviews`, search: params.toString() }}><ClockCounterClockwise /> Review history</Link></Button><TermMergeDialog term={value.term} encounterCount={value.encounterCount} /><TermEditDialog term={value.term} /></div>
     </div>
     <header className="mt-6 border-b-2 border-ink pb-8">

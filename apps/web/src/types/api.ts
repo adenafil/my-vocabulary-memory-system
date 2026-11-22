@@ -386,6 +386,30 @@ export type UserPreferences = {
   reviewIntervalDays: number;
 };
 
+export type SessionTermEntry = {
+  id: string;
+  surfaceForm: string | null;
+  meaningInContext: string | null;
+  recognition: Recognition;
+  note: string | null;
+  createdAt: string;
+  term: Pick<Term, "id" | "canonicalForm" | "normalizedForm" | "partOfSpeech">;
+  capture: TimelineEncounterCapture;
+};
+
+export type SessionTermCounts = {
+  termCount: number;
+  encounterCount: number;
+  captureCount: number;
+};
+
+export type SessionTermPage = {
+  entries: SessionTermEntry[];
+  /** Null after the first page; counts describe the filtered list. */
+  counts: SessionTermCounts | null;
+  nextCursor: string | null;
+};
+
 export type SearchHit = {
   id: string;
   surfaceForm: string | null;

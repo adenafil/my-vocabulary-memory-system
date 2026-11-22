@@ -1078,6 +1078,51 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/capture-sessions/{sessionId}/terms:
+    get:
+      tags: [Capture sessions]
+      operationId: captureSessionsListTerms
+      summary: List a session's terms
+      description: |
+        One row per encounter (a term on a capture), so a term seen in three
+        captures appears three times. Every capture status is included. `counts`
+        describes the filtered list and is only present on the first page.
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [recent, alpha]
+            default: recent
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - $ref: "#/components/parameters/Cursor"
+        - name: query
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+      responses:
+        "200":
+          description: A page of term encounters in the session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionTermList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/capture-upload-batches:
     post:
       tags: [Capture sessions]
@@ -3351,6 +3396,114 @@ components:
         encounteredAt:
           type: [string, "null"]
           format: date-time
+
+    SessionTermTerm:
+      type: object
+      required: [id, canonicalForm, normalizedForm, partOfSpeech]
+      properties:
+        id:
+          type: string
+          format: uuid
+        canonicalForm:
+          type: string
+        normalizedForm:
+          type: string
+        partOfSpeech:
+          type: string
+
+    SessionTermCapture:
+      type: object
+      required: [id, status, kind, uploadedAt, imageUrl]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/CaptureStatus"
+        kind:
+          $ref: "#/components/schemas/CaptureKind"
+        textContent:
+          type: [string, "null"]
+        contextText:
+          type: [string, "null"]
+        translation:
+          type: [string, "null"]
+        personalNote:
+          type: [string, "null"]
+        sourceType:
+          type: [string, "null"]
+        sourceTitle:
+          type: [string, "null"]
+        sourceDetail:
+          type: [string, "null"]
+        sourceUrl:
+          type: [string, "null"]
+          format: uri
+        subtitleStartMs:
+          type: [integer, "null"]
+        subtitleEndMs:
+          type: [integer, "null"]
+        encounteredAt:
+          type: [string, "null"]
+          format: date-time
+        uploadedAt:
+          type: string
+          format: date-time
+        curatedAt:
+          type: [string, "null"]
+          format: date-time
+        imageUrl:
+          type: [string, "null"]
+          format: uri
+
+    SessionTermEntry:
+      type: object
+      required: [id, recognition, createdAt, term, capture]
+      properties:
+        id:
+          type: string
+          format: uuid
+        surfaceForm:
+          type: [string, "null"]
+        meaningInContext:
+          type: [string, "null"]
+        recognition:
+          $ref: "#/components/schemas/Recognition"
+        note:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        term:
+          $ref: "#/components/schemas/SessionTermTerm"
+        capture:
+          $ref: "#/components/schemas/SessionTermCapture"
+
+    SessionTermCounts:
+      type: object
+      required: [termCount, encounterCount, captureCount]
+      properties:
+        termCount:
+          type: integer
+        encounterCount:
+          type: integer
+        captureCount:
+          type: integer
+
+    SessionTermList:
+      type: object
+      required: [entries, counts, nextCursor]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/SessionTermEntry"
+        counts:
+          oneOf:
+            - $ref: "#/components/schemas/SessionTermCounts"
+            - type: "null"
+        nextCursor:
+          type: [string, "null"]
 
     CreateUploadBatchRequest:
       type: object

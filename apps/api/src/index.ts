@@ -17,6 +17,8 @@ import { DrizzleEncounterRepository } from "./modules/encounters/encounter.repos
 import { EncounterService } from "./modules/encounters/encounter.service";
 import { DrizzleCaptureSessionRepository } from "./modules/capture-sessions/capture-session.repository";
 import { CaptureSessionService } from "./modules/capture-sessions/capture-session.service";
+import { DrizzleSessionTermRepository } from "./modules/capture-sessions/session-term.repository";
+import { SessionTermService } from "./modules/capture-sessions/session-term.service";
 import { PreferenceRepository } from "./modules/preferences/preference.repository";
 import { DrizzleSearchRepository } from "./modules/search/search.repository";
 import { SearchService } from "./modules/search/search.service";
@@ -66,6 +68,12 @@ const captureService = new CaptureService(
   captureSessionRepository,
 );
 const captureSessionService = new CaptureSessionService(captureSessionRepository, captureRepository, objectStorage);
+const sessionTermService = new SessionTermService(
+  captureSessionRepository,
+  new DrizzleSessionTermRepository(database.db),
+  objectStorage,
+  config.S3_PRESIGNED_URL_TTL_SECONDS,
+);
 const subtitleImportService = new SubtitleImportService(
   new DrizzleSubtitleImportRepository(database.db),
   captureSessionRepository,
@@ -131,6 +139,7 @@ const app = createApp({
   termService,
   encounterService,
   captureSessionService,
+  sessionTermService,
   preferenceRepository,
   searchService,
   statsService,

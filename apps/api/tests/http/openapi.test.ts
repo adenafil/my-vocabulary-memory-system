@@ -27,6 +27,7 @@ function createDocumentedApp() {
     termService: stub(),
     encounterService: stub(),
     captureSessionService: stub(),
+    sessionTermService: stub(),
     preferenceRepository: stub(),
     statsService: stub(),
     exportService: stub(),

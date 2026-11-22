@@ -160,6 +160,15 @@ describe("term detail page", () => {
     expect(router.state.location.search).toContain("captureId=capture-1");
   });
 
+  test("returns to the Session term list with its search and sort", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/terms/:termId", Component: TermDetailPage }], { initialEntries: ["/terms/term-1?from=session-terms&sessionId=session-1&q=alpha&sort=alpha"] });
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+
+    const back = await screen.findByRole("link", { name: "Session terms" });
+    expect(back).toHaveAttribute("href", "/sessions/session-1/terms?q=alpha&sort=alpha");
+  });
+
   test("links to the full review history with the current context intact", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const router = createMemoryRouter([

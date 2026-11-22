@@ -4,10 +4,11 @@ import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
 import type { CaptureService } from "../captures/capture.service";
-import { captureSessionIdSchema, captureSessionInputSchema, captureSessionListSchema, captureSessionPinSchema, createUploadBatchSchema, deleteCaptureSessionQuerySchema, sessionCaptureListSchema } from "./capture-session.schemas";
+import { captureSessionIdSchema, captureSessionInputSchema, captureSessionListSchema, captureSessionPinSchema, createUploadBatchSchema, deleteCaptureSessionQuerySchema, sessionCaptureListSchema, sessionTermListSchema } from "./capture-session.schemas";
 import type { CaptureSessionService } from "./capture-session.service";
+import type { SessionTermService } from "./session-term.service";
 
-export function createCaptureSessionRoutes(service: CaptureSessionService, captures: CaptureService) {
+export function createCaptureSessionRoutes(service: CaptureSessionService, captures: CaptureService, terms?: SessionTermService) {
   const routes = new Hono<{ Variables: AppVariables }>();
   routes.use("*", requireSession);
   routes.get("/", zValidator("query", captureSessionListSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }), async (context) => {
@@ -36,6 +37,18 @@ export function createCaptureSessionRoutes(service: CaptureSessionService, captu
     const query = context.req.valid("query");
     return context.json(await captures.list({ ...(query.status !== "all" ? { status: query.status } : {}), limit: query.limit, captureSessionId: context.req.valid("param").sessionId, ...(query.cursor ? { cursor: query.cursor } : {}), sort: query.sort, ...(query.seed ? { seed: query.seed } : {}), ...(query.query ? { query: query.query } : {}) }));
   });
+  if (terms) {
+    routes.get("/:sessionId/terms", zValidator("param", captureSessionIdSchema), zValidator("query", sessionTermListSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }), async (context) => {
+      const query = context.req.valid("query");
+      return context.json(await terms.list({
+        sessionId: context.req.valid("param").sessionId,
+        sort: query.sort,
+        limit: query.limit,
+        ...(query.cursor ? { cursor: query.cursor } : {}),
+        ...(query.query ? { query: query.query } : {}),
+      }));
+    });
+  }
   routes.delete("/:sessionId", zValidator("param", captureSessionIdSchema), zValidator("query", deleteCaptureSessionQuerySchema), async (context) => {
     await service.delete(context.req.valid("param").sessionId, context.req.valid("query").captureDisposition);
     return context.body(null, 204);

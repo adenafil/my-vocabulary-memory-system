@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckSquare, Eye, ImageSquare, LinkBreak, StackPlus, Trash } from "@phosphor-icons/react";
+import { ArrowLeft, BookOpenText, CheckSquare, Eye, ImageSquare, LinkBreak, StackPlus, Trash } from "@phosphor-icons/react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -247,6 +247,7 @@ export function SessionPage() {
       </div>
       <div className="mt-6 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
         <Button asChild><Link to={`/review?session=${value.id}`}><Eye weight="bold" /> Review Session</Link></Button>
+        <Button asChild variant="secondary"><Link to={`/sessions/${value.id}/terms`}><BookOpenText weight="bold" /> Terms</Link></Button>
         <UploadQueue captureSessionId={sessionId} />
         <VideoImportDialog captureSessionId={sessionId} />
         <TextCaptureDialog captureSessionId={sessionId} />

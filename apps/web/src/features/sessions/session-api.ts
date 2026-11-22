@@ -1,5 +1,7 @@
 import { api } from "@/lib/api-client";
-import type { CaptureSession } from "@/types/api";
+import type { CaptureSession, SessionTermPage } from "@/types/api";
+
+export type SessionTermSort = "recent" | "alpha";
 
 export type SessionInput = Pick<CaptureSession, "name" | "sourceType" | "sourceTitle" | "sourceDetail" | "sourceUrl" | "encounteredAt">;
 export function listSessions(input: { cursor?: string; limit?: number; query?: string; signal?: AbortSignal } = {}) {
@@ -11,6 +13,15 @@ export function listSessions(input: { cursor?: string; limit?: number; query?: s
   return api<{ sessions: CaptureSession[]; nextCursor: string | null }>(`/api/v1/capture-sessions${suffix}`, input.signal ? { signal: input.signal } : {});
 }
 export const getSession = (id: string) => api<{ session: CaptureSession }>(`/api/v1/capture-sessions/${id}`);
+export function listSessionTerms(input: { sessionId: string; sort?: SessionTermSort; limit?: number; cursor?: string; query?: string }) {
+  const parameters = new URLSearchParams();
+  if (input.sort) parameters.set("sort", input.sort);
+  if (input.limit) parameters.set("limit", String(input.limit));
+  if (input.cursor) parameters.set("cursor", input.cursor);
+  if (input.query) parameters.set("query", input.query);
+  const suffix = parameters.size > 0 ? `?${parameters}` : "";
+  return api<SessionTermPage>(`/api/v1/capture-sessions/${input.sessionId}/terms${suffix}`);
+}
 export const createSession = (input: SessionInput) => api<{ session: CaptureSession }>("/api/v1/capture-sessions", { method: "POST", body: JSON.stringify(input) });
 export const updateSession = (id: string, input: Partial<SessionInput>) => api<{ session: CaptureSession }>(`/api/v1/capture-sessions/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 export const setSessionPinned = (id: string, pinned: boolean) => api<{ session: CaptureSession }>(`/api/v1/capture-sessions/${id}/pin`, { method: "PATCH", body: JSON.stringify({ pinned }) });
