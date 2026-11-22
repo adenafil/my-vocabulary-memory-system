@@ -248,7 +248,7 @@ export function SessionPage() {
       <div className="mt-6 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
         <Button asChild><Link to={`/review?session=${value.id}`}><Eye weight="bold" /> Review Session</Link></Button>
         <Button asChild variant="secondary"><Link to={`/sessions/${value.id}/terms`}><BookOpenText weight="bold" /> Terms</Link></Button>
-        <UploadQueue captureSessionId={sessionId} />
+        <UploadQueue captureSessionId={sessionId} variant="secondary" />
         <VideoImportDialog captureSessionId={sessionId} />
         <TextCaptureDialog captureSessionId={sessionId} />
       </div>

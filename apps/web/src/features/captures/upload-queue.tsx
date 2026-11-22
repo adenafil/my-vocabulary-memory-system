@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Button, type ButtonProps } from "@/components/ui/button";
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { IconSticker } from "@/components/ui/sticker";
 import { isNetworkError } from "@/features/pwa/use-online-status";
@@ -46,7 +46,7 @@ function sortQueueItems(items: QueueItem[]): QueueItem[] {
   return [...items].sort((a, b) => (order.get(a.groupId) ?? 0) - (order.get(b.groupId) ?? 0) || a.position - b.position);
 }
 
-export function UploadQueue({ captureSessionId = null, label = "Add screenshots" }: { captureSessionId?: string | null; label?: string }) {
+export function UploadQueue({ captureSessionId = null, label = "Add screenshots", variant }: { captureSessionId?: string | null; label?: string; /** Override when the page already has a primary action. */ variant?: ButtonProps["variant"] }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<QueueItem[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -225,7 +225,7 @@ export function UploadQueue({ captureSessionId = null, label = "Add screenshots"
   const pending = items.filter(item => item.status === "waiting" || item.status === "uploading").length;
 
   return <Sheet open={open} onOpenChange={setOpen}>
-    <SheetTrigger asChild><Button className="w-full sm:w-auto"><UploadSimple weight="bold" /> {label}</Button></SheetTrigger>
+    <SheetTrigger asChild><Button variant={variant} className="w-full sm:w-auto"><UploadSimple weight="bold" /> {label}</Button></SheetTrigger>
     <SheetContent>
       <SheetHeader><SheetTitle>Upload encounters</SheetTitle><SheetDescription>Select up to 200 screenshots. Check the story order, then start the upload. Wordkeep uploads three at a time, keeps every file independent, and locks the order once upload starts.</SheetDescription></SheetHeader>
       <SheetBody>
