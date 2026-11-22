@@ -659,7 +659,7 @@ Options:
   --help       Print this message.
 
 The token is printed at startup. Keep the page behind SSH:
-  ssh -N -L ${DEFAULT_PORT}:127.0.0.1:${DEFAULT_PORT} ade`);
+  ssh -N -L ${DEFAULT_PORT}:127.0.0.1:${DEFAULT_PORT} jakarta`);
     return;
   }
 
@@ -908,7 +908,7 @@ The token is printed at startup. Keep the page behind SSH:
   const link = `http://${displayHost(options.host)}:${options.port}/?t=${options.token}`;
   console.log(`OCR review ready: ${link}`);
   console.log(`Queue: ${state.remaining} suggestion(s), oldest first. Mode: ${options.readOnly ? "read-only" : "write"}.`);
-  console.log(`Tunnel: ssh -N -L ${options.port}:127.0.0.1:${options.port} ade`);
+  console.log(`Tunnel: ssh -N -L ${options.port}:127.0.0.1:${options.port} jakarta`);
 
   let closing = false;
   const shutdown = async () => {

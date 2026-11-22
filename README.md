@@ -17,7 +17,7 @@ an installable Vite/React PWA with a Web Share Target.
 
 You need the following software and services before you run the API:
 
-- Bun 1.4.4 or later.
+- Bun 1.4.5 or later.
 - PostgreSQL 13 or newer with a dedicated application database and non-superuser role.
 - A private S3-compatible bucket with bucket-scoped credentials.
 - Tesseract OCR with English language data (`tesseract-ocr` and
@@ -832,7 +832,7 @@ Mode B uses it for redirects and a quick return to Mode A.
 ### CI/CD
 
 `.github/workflows/ci.yml` runs on every pull request, push to `main`, and
-manual dispatch with Bun `1.4.4`:
+manual dispatch with Bun `1.4.5`:
 
 ```text
 bun install --frozen-lockfile

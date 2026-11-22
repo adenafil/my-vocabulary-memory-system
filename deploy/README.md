@@ -27,7 +27,7 @@ ports 80 and 443.
 | `/var/lib/wordkeep/deno-cache` | Persistent Deno cache used by yt-dlp challenges |
 | `/var/lib/wordkeep/yt-dlp-cache` | Persistent yt-dlp cache for player metadata |
 
-Install Bun 1.4.4 at `/usr/local/bin/bun`. Do not point systemd at a Bun binary
+Install Bun 1.4.5 at `/usr/local/bin/bun`. Do not point systemd at a Bun binary
 inside `/home`, because the unit uses `ProtectHome=true`.
 
 Install the OCR engine used by the manual subtitle reader and the scheduled
@@ -924,7 +924,7 @@ The server binds `127.0.0.1:4319` and prints a URL with a random access token.
 Open it through an SSH tunnel from your workstation:
 
 ```sh
-ssh -N -L 4319:127.0.0.1:4319 ade
+ssh -N -L 4319:127.0.0.1:4319 jakarta
 ```
 
 Then open the printed `http://localhost:4319/?t=...` URL. The token changes when
@@ -984,6 +984,10 @@ sudo ufw enable
 
 PostgreSQL listens on `127.0.0.1:5432`; do not expose ports 5432, 3100, 9000,
 or 9001.
+
+Production runs on a Tencent Cloud CVM. UFW alone is not enough: the cloud
+security group must also allow inbound TCP 80 and 443 from `0.0.0.0/0`, or Caddy
+is unreachable from the internet even though it listens locally.
 
 ## CI/CD
 
