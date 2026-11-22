@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createEncounter, createTerm, searchTerms } from "./term-api";
@@ -49,6 +49,23 @@ describe("term dialog", () => {
     await user.click(screen.getByRole("button", { name: /link existing term/i }));
     await waitFor(() => expect(mockedCreateEncounter).toHaveBeenCalledWith("cap-1", expect.objectContaining({ termId: "term-1" })));
     expect(mockedCreateTerm).not.toHaveBeenCalled();
+  });
+
+  test("does not choose a result when Enter confirms an IME composition", async () => {
+    mockedSearchTerms.mockResolvedValue({ terms: [{ id: "term-1", canonicalForm: "cash", normalizedForm: "cash", partOfSpeech: "noun" }] });
+    const user = userEvent.setup();
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: /add term/i }));
+    const input = screen.getByLabelText("Canonical term");
+    await user.type(input, "ca");
+    await screen.findByRole("option", { name: /cash/i });
+
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+
+    expect(screen.queryByTestId("selected-canonical-term")).not.toBeInTheDocument();
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
   });
 
   test("prefills the form shown from the selected term and submits an edited value", async () => {

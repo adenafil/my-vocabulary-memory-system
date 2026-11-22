@@ -12,6 +12,7 @@ import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
 import { HelpLabel } from "@/components/ui/field-help";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { isImeComposing, isImeConfirmingEnter } from "@/lib/ime";
 import { emptyToNull } from "@/lib/utils";
 import type { Recognition, Term } from "@/types/api";
 import { createEncounter, createTerm, searchTerms } from "./term-api";
@@ -92,6 +93,7 @@ export function TermDialog({ captureId, frameId }: { captureId: string; frameId?
     if (term) choose(term);
   };
   const onSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (isImeComposing(event)) return;
     if (event.key === "Escape") { setSearchOpen(false); return; }
     if (!showSearchPanel || visibleResults.length === 0) return;
     if (event.key === "ArrowDown") {
@@ -101,6 +103,7 @@ export function TermDialog({ captureId, frameId }: { captureId: string; frameId?
       event.preventDefault();
       setActiveResultIndex(current => current <= 0 ? visibleResults.length - 1 : current - 1);
     } else if (event.key === "Enter" && activeResultIndex >= 0) {
+      if (isImeConfirmingEnter(event)) return;
       event.preventDefault();
       chooseActiveResult();
     }

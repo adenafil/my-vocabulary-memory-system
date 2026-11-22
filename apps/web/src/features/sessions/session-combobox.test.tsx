@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { CaptureSession } from "@/types/api";
@@ -154,5 +154,21 @@ describe("session combobox", () => {
     await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
     expect(onChange).toHaveBeenCalledWith("session-2");
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  test("ignores Enter while an IME is composing", async () => {
+    const user = userEvent.setup();
+    const onChange = renderCombobox();
+
+    await user.click(screen.getByRole("button", { name: "No Session" }));
+    const search = screen.getByRole("combobox", { name: "Search sessions" });
+    await user.type(search, "atomic");
+    await screen.findByRole("option", { name: /atomic habits/i });
+
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    fireEvent.keyDown(search, { key: "Enter", keyCode: 229, isComposing: true });
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("combobox", { name: "Search sessions" })).toBeInTheDocument();
   });
 });

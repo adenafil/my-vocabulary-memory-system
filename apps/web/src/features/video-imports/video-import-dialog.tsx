@@ -14,6 +14,7 @@ import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFoot
 import { SessionCombobox } from "@/features/sessions/session-combobox";
 import { SrtImportPanel } from "@/features/subtitle-imports/srt-import-panel";
 import type { VideoProbe, YouTubeCaptionTrack, YouTubeInspection } from "@/types/api";
+import { isImeConfirmingEnter } from "@/lib/ime";
 import { formatSubtitleTime } from "@/lib/utils";
 import { PhoneImportPanel, type PhoneImportPanelHandle } from "./phone/phone-import-panel";
 import { createVideoImport, createYouTubeImport, inspectVideo, inspectYouTube, listVideoFiles } from "./video-import-api";
@@ -369,10 +370,9 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
                 value={youtubeInput}
                 onChange={(event) => changeYouTubeInput(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    checkYouTube();
-                  }
+                  if (event.key !== "Enter" || isImeConfirmingEnter(event)) return;
+                  event.preventDefault();
+                  checkYouTube();
                 }}
                 placeholder="https://www.youtube.com/watch?v=…"
                 autoComplete="off"

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { VocabularyFocusDialog } from "./vocabulary-focus-dialog";
@@ -47,6 +47,22 @@ describe("Vocabulary focus dialog", () => {
 
     await waitFor(() => expect(onCopy).toHaveBeenCalledWith(["towel", "set aside"], { includeImage: true }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  test("lets an IME finish composing before treating Enter or a comma as a delimiter", async () => {
+    const user = userEvent.setup();
+    const onCopy = vi.fn().mockResolvedValue(true);
+    renderDialog({ onCopy });
+
+    const input = screen.getByLabelText("Words or phrases");
+    await user.type(input, "keep up");
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+    fireEvent.keyDown(input, { key: ",", isComposing: true });
+
+    expect(screen.queryByRole("button", { name: "Remove keep up" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^copy prompt/i }));
+    await waitFor(() => expect(onCopy).toHaveBeenCalledWith([], { includeImage: true }));
   });
 
   test("splits pasted lists into separate items", async () => {

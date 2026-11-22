@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { isImeComposing, isImeConfirmingEnter } from "@/lib/ime";
 import { cn } from "@/lib/utils";
 import type { CaptureSession } from "@/types/api";
 import { getSession, listSessions } from "./session-api";
@@ -126,6 +127,7 @@ export function SessionCombobox({ value, valueLabel, onChange, disabled = false,
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (isImeComposing(event)) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       if (options.length === 0) return;
@@ -135,6 +137,7 @@ export function SessionCombobox({ value, valueLabel, onChange, disabled = false,
       if (options.length === 0) return;
       setActiveIndex(current => current <= 0 ? options.length - 1 : current - 1);
     } else if (event.key === "Enter") {
+      if (isImeConfirmingEnter(event)) return;
       // Never let Enter submit the curation form from inside the picker.
       event.preventDefault();
       const option = activeIndex >= 0 ? options[activeIndex] : undefined;

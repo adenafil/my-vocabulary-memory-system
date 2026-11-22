@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
@@ -335,6 +335,21 @@ describe("video import dialog", () => {
       captureSessionId: "session-1",
       videoHeight: 480,
     })));
+  });
+
+  test("ignores Enter on the YouTube link while an IME is composing", async () => {
+    const user = userEvent.setup();
+    mockedListFiles.mockResolvedValue({ files: [] });
+    renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
+
+    await user.click(screen.getByRole("button", { name: /^import$/i }));
+    await user.click(screen.getByRole("radio", { name: /youtube url/i }));
+    const input = screen.getByRole("textbox", { name: /youtube url/i });
+    await user.type(input, "https://youtu.be/dQw4w9WgXcQ");
+
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+
+    expect(mockedInspectYouTube).not.toHaveBeenCalled();
   });
 
   test("queues a YouTube import at the selected 720p quality", async () => {

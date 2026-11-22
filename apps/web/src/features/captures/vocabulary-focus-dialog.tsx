@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { isImeComposing, isImeConfirmingEnter } from "@/lib/ime";
 import { MAX_VOCABULARY_ITEMS, mergeVocabularyItems, parseVocabularyItems, suggestVocabularyItems } from "./vocabulary-focus";
 
 type VocabularyFocusDialogProps = {
@@ -64,7 +65,14 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
   };
 
   const handleDraftKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter" || event.key === ",") {
+    if (isImeComposing(event)) return;
+    if (event.key === "Enter") {
+      if (isImeConfirmingEnter(event)) return;
+      event.preventDefault();
+      addItems(draft);
+      return;
+    }
+    if (event.key === ",") {
       event.preventDefault();
       addItems(draft);
       return;
