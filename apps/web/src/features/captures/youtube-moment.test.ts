@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { isYouTubeCapture, parseYouTubeTime, parseYouTubeVideoId, resolveYouTubeMoment, youtubeMomentWatchUrl } from "./youtube-moment";
+import { isYouTubeCapture, parseYouTubeTime, parseYouTubeVideoId, resolveYouTubeMoment, youtubeMomentWatchUrl, youtubeThumbnailUrl } from "./youtube-moment";
 
 describe("parseYouTubeVideoId", () => {
   test("reads every common YouTube URL shape", () => {
@@ -134,6 +134,12 @@ describe("youtubeMomentWatchUrl", () => {
       subtitleEndMs: 166_500,
     });
     expect(youtubeMomentWatchUrl(moment!)).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=165s");
+  });
+});
+
+describe("youtubeThumbnailUrl", () => {
+  test("points at the medium thumbnail for a loading poster", () => {
+    expect(youtubeThumbnailUrl({ videoId: "dQw4w9WgXcQ" })).toBe("https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg");
   });
 });
 

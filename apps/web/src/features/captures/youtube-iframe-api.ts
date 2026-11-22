@@ -58,6 +58,22 @@ declare global {
 const SCRIPT_ID = "youtube-iframe-api";
 let apiPromise: Promise<YouTubeIframeApi> | null = null;
 
+type NetworkInformation = {
+  saveData?: boolean;
+  effectiveType?: string;
+};
+
+/**
+ * Page-load warming spends bandwidth before the reader asks for a video, so
+ * honor Save-Data and the slowest effective connection types.
+ */
+export function shouldWarmYouTubePlayback(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const connection = (navigator as Navigator & { connection?: NetworkInformation }).connection;
+  if (connection?.saveData) return false;
+  return connection?.effectiveType !== "slow-2g" && connection?.effectiveType !== "2g";
+}
+
 /** Loads the YouTube IFrame API once and keeps the promise for later players. */
 export function loadYouTubeIframeApi(timeoutMs = 10_000): Promise<YouTubeIframeApi> {
   if (window.YT?.Player) return Promise.resolve(window.YT);

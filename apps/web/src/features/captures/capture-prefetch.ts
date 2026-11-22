@@ -1,5 +1,5 @@
-import type { QueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { QueryClientContext, type QueryClient } from "@tanstack/react-query";
+import { useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import type { Capture } from "@/types/api";
 import { getCapture } from "./capture-api";
 
@@ -103,4 +103,65 @@ export async function prefetchCaptureDetail(queryClient: QueryClient, captureId:
   } catch {
     return null;
   }
+}
+
+type CaptureIntentPrefetchOptions = {
+  /** Selection taps are curation, not navigation, so they skip prefetching. */
+  enabled?: boolean | undefined;
+  /** Wait out a pointer crossing a grid before spending a request. */
+  delayMs?: number | undefined;
+};
+
+/**
+ * The closest thing this grid has to `next/link` prefetch: hovering, focusing,
+ * or touching a card warms its detail response and image. It deliberately
+ * fetches at most once per card, and becomes a no-op without a QueryClient
+ * provider (standalone tiles in tests).
+ */
+export function useCaptureIntentPrefetch(
+  capture: Pick<Capture, "id" | "imageUrl">,
+  options: CaptureIntentPrefetchOptions = {},
+) {
+  const queryClient = useContext(QueryClientContext);
+  const enabled = options.enabled ?? true;
+  const delayMs = options.delayMs ?? 120;
+  const timerRef = useRef<number | null>(null);
+  const prefetchedRef = useRef(false);
+  const captureIdRef = useRef(capture.id);
+
+  if (captureIdRef.current !== capture.id) {
+    captureIdRef.current = capture.id;
+    prefetchedRef.current = false;
+  }
+
+  const cancel = useCallback(() => {
+    if (timerRef.current === null) return;
+    window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+  }, []);
+
+  const prefetchNow = useCallback(() => {
+    if (!enabled || !queryClient || prefetchedRef.current) return;
+    prefetchedRef.current = true;
+    void preloadCaptureImage(capture.imageUrl);
+    void prefetchCaptureDetail(queryClient, capture.id);
+  }, [enabled, queryClient, capture.id, capture.imageUrl]);
+
+  const schedule = useCallback(() => {
+    if (!enabled || !queryClient || prefetchedRef.current) return;
+    cancel();
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      prefetchNow();
+    }, delayMs);
+  }, [enabled, queryClient, cancel, prefetchNow, delayMs]);
+
+  const now = useCallback(() => {
+    cancel();
+    prefetchNow();
+  }, [cancel, prefetchNow]);
+
+  useEffect(() => () => cancel(), [cancel]);
+
+  return useMemo(() => ({ schedule, now, cancel }), [schedule, now, cancel]);
 }

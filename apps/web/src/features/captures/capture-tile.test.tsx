@@ -12,8 +12,8 @@ import type { Capture, ImageCapture, MomentCapture, TextCapture } from "@/types/
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
 vi.mock("./youtube-moment-player", () => ({
-  YouTubeMomentPlayer: ({ soundOn, onSoundChange }: { soundOn?: boolean | undefined; onSoundChange?: ((soundOn: boolean) => void) | undefined }) => (
-    <div data-testid="youtube-preview" data-sound={soundOn ? "on" : "off"}>
+  YouTubeMomentPlayer: ({ soundOn, onSoundChange, posterUrl, posterFit }: { soundOn?: boolean | undefined; onSoundChange?: ((soundOn: boolean) => void) | undefined; posterUrl?: string | null | undefined; posterFit?: string | undefined }) => (
+    <div data-testid="youtube-preview" data-sound={soundOn ? "on" : "off"} data-poster={posterUrl ?? ""} data-fit={posterFit ?? ""}>
       <button type="button" aria-label={soundOn ? "Mute this moment" : "Unmute this moment"} onClick={() => onSoundChange?.(!soundOn)}>
         Toggle preview sound
       </button>
@@ -480,6 +480,35 @@ describe("capture tile moments", () => {
     expect(await screen.findByTestId("youtube-preview")).toBeInTheDocument();
   });
 
+  test("uses the YouTube thumbnail as the loading poster for a timestamp-only moment", async () => {
+    const user = userEvent.setup();
+    const { container } = renderTile(momentCapture);
+
+    await user.hover(container.firstElementChild as HTMLElement);
+
+    const preview = await screen.findByTestId("youtube-preview");
+    expect(preview).toHaveAttribute("data-poster", "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg");
+    expect(preview).toHaveAttribute("data-fit", "cover");
+  });
+
+  test("keeps a saved frame as the poster instead of the thumbnail", async () => {
+    const user = userEvent.setup();
+    const frame: ImageCapture = {
+      ...imageCapture,
+      sourceType: "YouTube",
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      subtitleStartMs: 12_000,
+      subtitleEndMs: 14_000,
+    };
+    const { container } = renderTile(frame);
+
+    await user.hover(container.firstElementChild as HTMLElement);
+
+    const preview = await screen.findByTestId("youtube-preview");
+    expect(preview).toHaveAttribute("data-poster", "/api/v1/captures/cap-1/image");
+    expect(preview).toHaveAttribute("data-fit", "contain");
+  });
+
   test("does not preview a card without a YouTube moment", async () => {
     const user = userEvent.setup();
     const { container } = renderTile(imageCapture);
@@ -547,13 +576,14 @@ describe("capture tile moments", () => {
 
     const wrappers = container.querySelectorAll<HTMLElement>(".capture-tile");
     await user.hover(wrappers[0]!);
-    await screen.findByTestId("youtube-preview");
+    await waitFor(() => expect(document.querySelector('[data-preview-for="cap-1"]')).not.toBeNull());
 
     await user.hover(wrappers[1]!);
 
-    await waitFor(() => expect(wrappers[1]!.contains(screen.getByTestId("youtube-preview"))).toBe(true));
+    await waitFor(() => expect(document.querySelector('[data-preview-for="cap-2"]')).not.toBeNull());
     expect(screen.getAllByTestId("youtube-preview")).toHaveLength(1);
-    expect(wrappers[0]!.contains(screen.getByTestId("youtube-preview"))).toBe(false);
+    expect(wrappers[1]).toHaveAttribute("data-preview-active");
+    expect(wrappers[0]).not.toHaveAttribute("data-preview-active");
   });
 
   test.each([
@@ -584,7 +614,8 @@ describe("capture tile moments", () => {
 
     await user.click(screen.getByRole("button", { name: "Select Va-t'en, espèce de crétin." }));
 
-    expect(await screen.findByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
+    await waitFor(() => expect(document.querySelector('[data-preview-for="cap-1"]')).not.toBeNull());
+    expect(screen.getByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
     expect(screen.getByRole("group", { name: "Moment preview" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Deselect Va-t'en, espèce de crétin." })).toBeInTheDocument();
   });
@@ -603,7 +634,8 @@ describe("capture tile moments", () => {
 
     await user.click(screen.getByRole("button", { name: "Select The rain stopped over the city." }));
 
-    expect(await screen.findByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
+    await waitFor(() => expect(document.querySelector('[data-preview-for="cap-1"]')).not.toBeNull());
+    expect(screen.getByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
   });
 
   test("deselecting a moment stops its preview", async () => {
@@ -611,10 +643,10 @@ describe("capture tile moments", () => {
     render(<SelectionHarness selected />);
 
     await user.click(screen.getByRole("button", { name: "Deselect Va-t'en, espèce de crétin." }));
-    expect(screen.queryByTestId("youtube-preview")).not.toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector("[data-preview-for]")).toBeNull());
 
     await user.click(screen.getByRole("button", { name: "Select Va-t'en, espèce de crétin." }));
-    expect(await screen.findByTestId("youtube-preview")).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('[data-preview-for="cap-1"]')).not.toBeNull());
   });
 
   test("selecting another moment replaces the playing preview", async () => {
@@ -630,13 +662,14 @@ describe("capture tile moments", () => {
     const wrappers = container.querySelectorAll<HTMLElement>(".capture-tile");
 
     await user.click(screen.getByRole("button", { name: "Select Va-t'en, espèce de crétin." }));
-    expect(wrappers[0]!.contains(screen.getByTestId("youtube-preview"))).toBe(true);
+    await waitFor(() => expect(document.querySelector('[data-preview-for="cap-1"]')).not.toBeNull());
 
     await user.click(screen.getByRole("button", { name: "Select A second moment." }));
 
+    await waitFor(() => expect(document.querySelector('[data-preview-for="cap-2"]')).not.toBeNull());
     expect(screen.getAllByTestId("youtube-preview")).toHaveLength(1);
-    expect(wrappers[1]!.contains(screen.getByTestId("youtube-preview"))).toBe(true);
-    expect(wrappers[0]!.contains(screen.getByTestId("youtube-preview"))).toBe(false);
+    expect(wrappers[1]).toHaveAttribute("data-preview-active");
+    expect(wrappers[0]).not.toHaveAttribute("data-preview-active");
   });
 
   test("deselecting another moment leaves the active preview playing", async () => {
@@ -654,7 +687,8 @@ describe("capture tile moments", () => {
     await user.click(screen.getByRole("button", { name: "Select Va-t'en, espèce de crétin." }));
     await user.click(screen.getByRole("button", { name: "Deselect A second moment." }));
 
-    expect(wrappers[0]!.contains(screen.getByTestId("youtube-preview"))).toBe(true);
+    await waitFor(() => expect(document.querySelector('[data-preview-for="cap-1"]')).not.toBeNull());
+    expect(wrappers[0]).toHaveAttribute("data-preview-active");
   });
 
   test("entering selection mode closes a hover preview", async () => {
@@ -697,6 +731,7 @@ describe("capture tile moments", () => {
     fireEvent.pointerDown(link, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
     act(() => vi.advanceTimersByTime(500));
 
+    expect(document.querySelector('[data-preview-for="cap-1"]')).not.toBeNull();
     expect(screen.getByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
     expect(screen.getByRole("button", { name: "Deselect Va-t'en, espèce de crétin." })).toBeInTheDocument();
   });

@@ -199,7 +199,8 @@ describe("YouTubeMomentPlayer", () => {
 
     await waitFor(() => expect(mockApi.player.seekTo).toHaveBeenLastCalledWith(170, true));
     expect(mockApi.player.playVideo).toHaveBeenCalled();
-    expect(screen.getByRole("status")).toHaveTextContent("Loading cue");
+    // The badge waits out a quick seek instead of flashing on every cue change.
+    expect(await screen.findByRole("status")).toHaveTextContent("Loading cue");
     expect(document.querySelector('img[src="https://cdn.example/frame.webp"]')).not.toBeNull();
     expect(document.querySelector("iframe")).toBe(iframe);
     expect(iframe?.getAttribute("src")).toBe(originalSrc);
@@ -220,12 +221,14 @@ describe("YouTubeMomentPlayer", () => {
       mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
     });
 
-    mockApi.player.getPlayerState.mockReturnValue(1);
+    mockApi.player.getPlayerState.mockReturnValue(-1);
     mockApi.player.getCurrentTime.mockReturnValue(170);
     view.rerender(<YouTubeMomentPlayer moment={{ ...moment, startMs: 170_000, endMs: 172_000 }} posterUrl="https://cdn.example/frame.webp" autoActivate />);
 
     await waitFor(() => expect(mockApi.player.seekTo).toHaveBeenLastCalledWith(170, true));
-    expect(screen.getByRole("status")).toHaveTextContent("Loading cue");
+    expect(await screen.findByRole("status")).toHaveTextContent("Loading cue");
+
+    mockApi.player.getPlayerState.mockReturnValue(1);
     await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
   });
 
@@ -451,6 +454,55 @@ describe("YouTubeMomentPlayer", () => {
 
     await waitFor(() => expect(mockApi.player.pauseVideo).toHaveBeenCalled());
     expect(mockApi.player.playVideo).not.toHaveBeenCalled();
+  });
+
+  test("starts a warm preview muted, paused, and without autoplay", async () => {
+    render(<YouTubeMomentPlayer moment={moment} preview autoActivate paused resumeOnActivate />);
+
+    await waitFor(() => expect(mockApi.player.pauseVideo).toHaveBeenCalled());
+
+    const iframe = document.querySelector("iframe");
+    expect(iframe?.getAttribute("src")).toContain("autoplay=0");
+    expect(iframe?.getAttribute("src")).toContain("mute=1");
+    expect(mockApi.player.mute).toHaveBeenCalled();
+    expect(mockApi.player.playVideo).not.toHaveBeenCalled();
+  });
+
+  test("resumes a warm preview without rebuilding the iframe", async () => {
+    const view = render(<YouTubeMomentPlayer moment={moment} preview autoActivate paused resumeOnActivate />);
+    await waitFor(() => expect(mockApi.player.pauseVideo).toHaveBeenCalled());
+    const iframe = document.querySelector("iframe");
+    mockApi.player.playVideo.mockClear();
+    mockApi.player.unMute.mockClear();
+
+    view.rerender(<YouTubeMomentPlayer moment={moment} preview autoActivate paused={false} resumeOnActivate />);
+
+    await waitFor(() => expect(mockApi.player.playVideo).toHaveBeenCalled());
+    expect(mockApi.player.unMute).toHaveBeenCalled();
+    expect(document.querySelector("iframe")).toBe(iframe);
+    expect(mockApi.player.destroy).not.toHaveBeenCalled();
+  });
+
+  test("does not flash the loading badge for a seek that settles quickly", async () => {
+    const view = render(<YouTubeMomentPlayer moment={moment} autoActivate />);
+    await waitFor(() => expect(mockApi.player.seekTo).toHaveBeenCalledWith(164.8, true));
+    await act(async () => {
+      mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
+    });
+
+    view.rerender(<YouTubeMomentPlayer moment={{ ...moment, startMs: 170_000, endMs: 172_000 }} autoActivate />);
+    await waitFor(() => expect(mockApi.player.seekTo).toHaveBeenLastCalledWith(170, true));
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    await act(async () => {
+      await new Promise(resolve => window.setTimeout(resolve, 200));
+    });
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    await act(async () => {
+      mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
+    });
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   test("keeps the duplicated context out of the capture-stage variant", () => {

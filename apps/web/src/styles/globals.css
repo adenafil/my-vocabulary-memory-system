@@ -1121,6 +1121,12 @@ button:disabled { cursor: not-allowed; }
   [data-skin="album"] .sticker-label.absolute { rotate: 1deg; }
 }
 
+/* A card holding the shared preview is a reading surface, not a tilted object.
+ * The overlay follows the media box, so straightening the card also keeps the
+ * player aligned for keyboard focus and for a preview that outlives hover. */
+[data-skin="album"] .capture-tile:focus-within,
+[data-skin="album"] .capture-tile[data-preview-active] { rotate: 0deg; }
+
 /* Content cards lift 2px on hover and step the hard shadow up one size. */
 @media (hover: hover) {
   [data-skin="album"] :is(.session-card, .capture-tile, .activity-total, .rounded-2xl.border-2.border-ink.bg-card.shadow-hard[class*="hover:-translate"]):hover {

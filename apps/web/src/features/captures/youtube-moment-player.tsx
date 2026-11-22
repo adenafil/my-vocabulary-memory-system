@@ -25,6 +25,12 @@ type YouTubeMomentPlayerProps = {
   /** Pause an active player without unmounting it, so the cue keeps its view. */
   paused?: boolean | undefined;
   /**
+   * Resume playback when `paused` turns false again. The capture stage pauses
+   * for OCR and should stay paused until the reader asks for playback; a
+   * pooled preview is expected to resume when its card becomes active.
+   */
+  resumeOnActivate?: boolean | undefined;
+  /**
    * Compact hover preview for a card. The preview asks for sound, fills its
    * parent, hides the control rail, and loops the cue until the card changes.
    * Browsers that block unmuted autoplay show the tap-to-play affordance.
@@ -34,6 +40,8 @@ type YouTubeMomentPlayerProps = {
   soundOn?: boolean | undefined;
   /** Lets the preview hand its sound toggle back to the card. */
   onSoundChange?: ((soundOn: boolean) => void) | undefined;
+  /** How the loading poster fills the frame. YouTube thumbnails crop well. */
+  posterFit?: "contain" | "cover" | undefined;
 };
 
 const SPEEDS = [0.75, 1] as const;
@@ -48,6 +56,8 @@ const GESTURE_GRACE_MS = 3_500;
 const VISIBILITY_SETTLE_MS = 600;
 const BACKGROUND_TOAST_ID = "youtube-background-playback";
 const LOOP_HINT_STORAGE_KEY = "wordkeep-youtube-loop-hint";
+/** Do not flash a loading badge for a seek that settles quickly. */
+const LOADING_BADGE_DELAY_MS = 500;
 
 function hasSeenLoopHint(): boolean {
   try {
@@ -66,9 +76,9 @@ function markLoopHintSeen(): void {
   }
 }
 
-function buildEmbedUrl(moment: YouTubeMoment, muted = false, loop = false): string {
+function buildEmbedUrl(moment: YouTubeMoment, muted = false, loop = false, autoplay = true): string {
   const params = new URLSearchParams({
-    autoplay: "1",
+    autoplay: autoplay ? "1" : "0",
     start: String(Math.floor(moment.startMs / 1_000)),
     end: String(Math.ceil(moment.endMs / 1_000)),
     playsinline: "1",
@@ -106,11 +116,13 @@ export function YouTubeMomentPlayer({
   autoActivate = false,
   variant = "card",
   paused = false,
+  resumeOnActivate = false,
   preview = false,
   // Listening practice needs sound; a muted preview is the fallback only when
   // the browser blocks unmuted autoplay or the reader turns it off.
   soundOn = true,
   onSoundChange,
+  posterFit = "contain",
 }: YouTubeMomentPlayerProps) {
   const isStage = variant === "stage";
   const embedBlocked = !moment.playableInEmbed;
@@ -120,12 +132,17 @@ export function YouTubeMomentPlayer({
   // component avoids; subsequent cues go through the JS API instead.
   // Preview sound is requested from the first frame. Browsers may block
   // unmuted autoplay until a gesture, which surfaces as the tap-to-play state.
+  // A warm, paused preview starts muted and without autoplay so a hidden player
+  // never makes noise or asks the browser for a gesture before it is visible.
   // An embed-blocked video never gets an iframe to begin with.
   const [iframeSrc, setIframeSrc] = useState<string | null>(() =>
-    autoActivate && moment.playableInEmbed ? buildEmbedUrl(moment, preview && !soundOn) : null
+    autoActivate && moment.playableInEmbed
+      ? buildEmbedUrl(moment, preview && (!soundOn || paused), preview, !paused)
+      : null
   );
   const [reloadKey, setReloadKey] = useState(0);
-  const [status, setStatus] = useState<PlayerStatus>(autoActivate ? "loading" : "idle");
+  const [status, setStatus] = useState<PlayerStatus>(autoActivate ? (paused ? "paused" : "loading") : "idle");
+  const [showLoadingBadge, setShowLoadingBadge] = useState(false);
   const [loop, setLoop] = useState(true);
   const [rate, setRate] = useState<number>(1);
   const [needsGesture, setNeedsGesture] = useState(false);
@@ -266,7 +283,7 @@ export function YouTubeMomentPlayer({
    */
   useEffect(() => {
     if (!activated || !moment.playableInEmbed) return;
-    setIframeSrc(current => current ?? buildEmbedUrl(momentRef.current, preview && !soundOnRef.current));
+    setIframeSrc(current => current ?? buildEmbedUrl(momentRef.current, preview && (!soundOnRef.current || pausedRef.current), preview, !pausedRef.current));
   }, [activated, moment.playableInEmbed, preview]);
 
   useEffect(() => {
@@ -300,9 +317,10 @@ export function YouTubeMomentPlayer({
 
             target.setPlaybackRate(rateRef.current);
             // A preview asks for sound by default; a deliberate mute before the
-            // API is ready still has to win, so read the latest intent.
+            // API is ready still has to win, so read the latest intent. A warm
+            // player stays muted until its card actually becomes visible.
             if (preview) {
-              if (soundOnRef.current) target.unMute();
+              if (!pausedRef.current && soundOnRef.current) target.unMute();
               else target.mute();
             }
             if (sameVideo) {
@@ -389,8 +407,12 @@ export function YouTubeMomentPlayer({
     const current = momentRef.current;
 
     if (apiUnavailable) {
-      setIframeSrc(buildEmbedUrl(current, preview && !soundOnRef.current, preview));
-      setStatus("playing");
+      setIframeSrc(buildEmbedUrl(current, preview && (!soundOnRef.current || pausedRef.current), preview, !pausedRef.current));
+      if (pausedRef.current) {
+        setStatus("paused");
+      } else {
+        setStatus("playing");
+      }
       setNeedsGesture(false);
       return;
     }
@@ -454,17 +476,54 @@ export function YouTubeMomentPlayer({
   }, [status, apiUnavailable, eventMatchesCurrentVideo, markPlaying]);
 
   useEffect(() => {
-    if (!paused) return;
+    if (status !== "loading" || needsGesture || paused) {
+      setShowLoadingBadge(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setShowLoadingBadge(true), LOADING_BADGE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [status, needsGesture, paused]);
+
+  useEffect(() => {
+    if (paused) {
+      const player = playerRef.current;
+      if (!player) return;
+      player.pauseVideo();
+      // A pooled preview can stay mounted for a long time while hidden. Muting
+      // it as well means a slow pause can never leak a moment of audio.
+      if (preview) player.mute();
+      setStatus("paused");
+      clearGestureTimer();
+      return;
+    }
+    if (!resumeOnActivate) return;
+    if (statusRef.current === "playing" || statusRef.current === "loading" || statusRef.current === "error") return;
+
+    if (apiUnavailable) {
+      // Without the JS API the embed URL owns autoplay and mute. Rebuild it for
+      // the now-visible card; the same URL bails out if another effect already
+      // did the work.
+      setIframeSrc(buildEmbedUrl(momentRef.current, preview && !soundOnRef.current, preview, true));
+      setStatus("playing");
+      setNeedsGesture(false);
+      return;
+    }
+
     const player = playerRef.current;
-    if (!player) return;
-    player.pauseVideo();
-    setStatus("paused");
-    clearGestureTimer();
-  }, [paused, clearGestureTimer]);
+    if (!player || !playerReadyRef.current) return;
+    if (preview) {
+      if (soundOnRef.current) player.unMute();
+      else player.mute();
+    }
+    player.setPlaybackRate(rateRef.current);
+    player.playVideo();
+    setStatus("loading");
+    armGestureTimer();
+  }, [paused, resumeOnActivate, apiUnavailable, preview, clearGestureTimer, armGestureTimer]);
 
   /** A preview's sound follows the card's intent without rebuilding the iframe. */
   useEffect(() => {
-    if (!preview) return;
+    if (!preview || pausedRef.current) return;
     const player = playerRef.current;
     if (!player || !playerReadyRef.current) return;
     if (soundOn) player.unMute();
@@ -479,7 +538,7 @@ export function YouTubeMomentPlayer({
     if (!preview || !apiUnavailable) return;
     if (fallbackSoundRef.current === soundOn) return;
     fallbackSoundRef.current = soundOn;
-    setIframeSrc(buildEmbedUrl(momentRef.current, !soundOn, true));
+    setIframeSrc(buildEmbedUrl(momentRef.current, !soundOn, true, !pausedRef.current));
     setReloadKey(value => value + 1);
   }, [preview, apiUnavailable, soundOn]);
 
@@ -558,7 +617,7 @@ export function YouTubeMomentPlayer({
 
   const activate = () => {
     loadedVideoIdRef.current = momentRef.current.videoId;
-    setIframeSrc(buildEmbedUrl(momentRef.current, preview && !soundOnRef.current));
+    setIframeSrc(buildEmbedUrl(momentRef.current, preview && (!soundOnRef.current || pausedRef.current), preview, !pausedRef.current));
     setStatus("loading");
     setActivated(true);
   };
@@ -568,7 +627,7 @@ export function YouTubeMomentPlayer({
     if (!player || !playerReadyRef.current) {
       setNeedsGesture(false);
       setStatus(apiUnavailable ? "playing" : "loading");
-      setIframeSrc(buildEmbedUrl(momentRef.current, preview && !soundOnRef.current, apiUnavailable && preview));
+      setIframeSrc(buildEmbedUrl(momentRef.current, preview && (!soundOnRef.current || pausedRef.current), apiUnavailable && preview, !pausedRef.current));
       setReloadKey(value => value + 1);
       return;
     }
@@ -653,9 +712,9 @@ export function YouTubeMomentPlayer({
                 src={posterUrl}
                 alt=""
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                className={cn("pointer-events-none absolute inset-0 h-full w-full", posterFit === "cover" ? "object-cover" : "object-contain")}
               />}
-              {status === "loading" && !needsGesture && (
+              {showLoadingBadge && (
                 <div role="status" className="pointer-events-none absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-md border border-sticker-ivory/25 bg-sticker-ink/70 px-2 py-1 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-sticker-ivory/80">
                   <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-sticker-yellow" />
                   Loading cue…
@@ -699,7 +758,7 @@ export function YouTubeMomentPlayer({
         </>
         : <>
           {posterUrl
-            ? <img src={posterUrl} alt="" className="h-full w-full object-contain" />
+            ? <img src={posterUrl} alt="" className={cn("h-full w-full", posterFit === "cover" ? "object-cover" : "object-contain")} />
             : <div className="grid h-full place-items-center text-sticker-ivory/70"><YoutubeLogo size={64} weight="fill" /></div>}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-sticker-ink/85 via-sticker-ink/10 to-transparent" />
           <div className="pointer-events-none absolute left-3 top-3"><Sticker tone="pink"><YoutubeLogo size={12} weight="fill" /> YouTube moment</Sticker></div>

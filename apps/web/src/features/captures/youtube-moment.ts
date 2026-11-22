@@ -120,3 +120,12 @@ export function resolveYouTubeMoment(source: YouTubeMomentSource): YouTubeMoment
 export function youtubeMomentWatchUrl(moment: YouTubeMoment) {
   return `https://www.youtube.com/watch?v=${moment.videoId}&t=${Math.floor(moment.startMs / 1_000)}s`;
 }
+
+/**
+ * A lightweight poster for a timestamp-only moment. The saved frame is better
+ * when one exists; this thumbnail gives the player something to show while the
+ * cue buffers instead of a black rectangle.
+ */
+export function youtubeThumbnailUrl(moment: Pick<YouTubeMoment, "videoId">): string {
+  return `https://i.ytimg.com/vi/${moment.videoId}/mqdefault.jpg`;
+}

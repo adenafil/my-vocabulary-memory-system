@@ -1,7 +1,14 @@
-import { cleanup, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, test, vi } from "vitest";
-import { captureImageObjectPath, LIST_IMAGE_URL_REUSE_MS, preferCaptureImageUrl, useListImageSeenAt } from "./capture-prefetch";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { captureImageObjectPath, LIST_IMAGE_URL_REUSE_MS, preferCaptureImageUrl, useCaptureIntentPrefetch, useListImageSeenAt } from "./capture-prefetch";
+import { getCapture } from "./capture-api";
 import type { Capture } from "@/types/api";
+
+vi.mock("./capture-api", () => ({ getCapture: vi.fn() }));
+
+const mockedGetCapture = vi.mocked(getCapture);
 
 function imageCapture(id: string, imageUrl: string | null): Capture {
   return { id, imageUrl } as Capture;
@@ -89,5 +96,61 @@ describe("list image ages", () => {
 
     expect(result.current.get(url)).toBe(cachedAt);
     expect(preferCaptureImageUrl(imageCapture("capture-1", "https://cdn.example/display/capture-1.webp?X-Amz-Signature=detail"), imageCapture("capture-1", url), result.current.get(url)!, now).imageUrl).toContain("Signature=detail");
+  });
+});
+
+describe("capture intent prefetch", () => {
+  beforeEach(() => {
+    mockedGetCapture.mockReset();
+    mockedGetCapture.mockResolvedValue({ capture: imageCapture("capture-1", null) } as never);
+  });
+
+  function wrapper(client: QueryClient) {
+    return ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+  }
+
+  function testClient() {
+    return new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  }
+
+  test("warms the detail query immediately for a deliberate intent", async () => {
+    const client = testClient();
+    const { result } = renderHook(() => useCaptureIntentPrefetch(imageCapture("capture-1", null)), { wrapper: wrapper(client) });
+
+    act(() => result.current.now());
+
+    await waitFor(() => expect(mockedGetCapture).toHaveBeenCalledTimes(1));
+    expect(mockedGetCapture).toHaveBeenCalledWith("capture-1");
+    expect(client.getQueryData(["capture", "capture-1"])).toEqual({ capture: imageCapture("capture-1", null) });
+  });
+
+  test("waits out a pointer crossing before spending the request", async () => {
+    const client = testClient();
+    const { result } = renderHook(() => useCaptureIntentPrefetch(imageCapture("capture-1", null), { delayMs: 10 }), { wrapper: wrapper(client) });
+
+    act(() => result.current.schedule());
+    expect(mockedGetCapture).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(mockedGetCapture).toHaveBeenCalledTimes(1));
+  });
+
+  test("cancels a scheduled prefetch when the pointer leaves", async () => {
+    const client = testClient();
+    const { result } = renderHook(() => useCaptureIntentPrefetch(imageCapture("capture-1", null), { delayMs: 10 }), { wrapper: wrapper(client) });
+
+    act(() => result.current.schedule());
+    act(() => result.current.cancel());
+
+    await new Promise(resolve => window.setTimeout(resolve, 40));
+    expect(mockedGetCapture).not.toHaveBeenCalled();
+  });
+
+  test("is a no-op without a QueryClient", async () => {
+    const { result } = renderHook(() => useCaptureIntentPrefetch(imageCapture("capture-1", null)));
+
+    act(() => result.current.now());
+    await new Promise(resolve => window.setTimeout(resolve, 20));
+
+    expect(mockedGetCapture).not.toHaveBeenCalled();
   });
 });

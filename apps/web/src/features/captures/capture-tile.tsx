@@ -1,5 +1,5 @@
 import { Check, ImageSquare, Play, StackPlus, TextAlignLeft } from "@phosphor-icons/react";
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { Sticker } from "@/components/ui/sticker";
 import { LoopContextButton } from "@/features/speech/loop-context-button";
@@ -10,8 +10,9 @@ import { captureStatusLabel, captureStatusTone } from "@/lib/tones";
 import { useLongPress, type LongPressHandlers } from "@/lib/use-long-press";
 import { cn, formatDate, formatSubtitleTime } from "@/lib/utils";
 import type { Capture } from "@/types/api";
-import { useMomentPreview } from "./moment-preview-context";
-import { isYouTubeCapture, resolveYouTubeMoment } from "./youtube-moment";
+import { useCaptureIntentPrefetch } from "./capture-prefetch";
+import { useMomentPreview, type MomentPreviewTarget } from "./moment-preview-context";
+import { isYouTubeCapture, resolveYouTubeMoment, youtubeThumbnailUrl } from "./youtube-moment";
 import { YouTubeMomentPlayer } from "./youtube-moment-player";
 
 /** Waits out a cursor crossing a card instead of mounting a player for it. */
@@ -132,18 +133,45 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   }, [canLoop, capture.id, loopText]);
 
   const moment = useMemo(() => resolveYouTubeMoment(capture), [capture]);
-  const { active: previewActive, activate: activatePreview, deactivate: deactivatePreview } = useMomentPreview(capture.id);
-  // Listening is the point of the preview, so start with sound. A deliberate
-  // mute sticks until this card's preview closes.
-  const [previewSound, setPreviewSound] = useState(true);
+  const preview = useMomentPreview(capture.id);
+  const { active: previewActive, activate: activatePreview, deactivate: deactivatePreview, register: registerPreview, unregister: unregisterPreview, warm: warmPreview, setSoundOn: setPreviewSound } = preview;
+  // A timestamp-only moment has no saved frame. The YouTube thumbnail keeps
+  // the loading poster from becoming a black rectangle.
+  const previewPosterUrl = capture.imageUrl ?? (moment ? youtubeThumbnailUrl(moment) : null);
+  const previewPosterFit = capture.imageUrl ? "contain" as const : "cover" as const;
   const hoverTimer = useRef<number | null>(null);
   const lastPointerType = useRef<string | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const mediaRef = useRef<HTMLDivElement | null>(null);
   // Selection taps own the preview the way they own the Context loop. These
   // refs separate a preview started by the selection gesture from one left
   // over from hovering, so entering selection mode can silence the latter.
   const selectionPreviewRef = useRef(false);
   const pendingSelectionPlayRef = useRef(false);
+  const intentPrefetch = useCaptureIntentPrefetch(capture, { enabled: !selecting });
+
+  const previewTarget = useCallback((): MomentPreviewTarget | null => {
+    const anchor = mediaRef.current;
+    if (!moment || !anchor) return null;
+    return {
+      captureId: capture.id,
+      moment,
+      posterUrl: previewPosterUrl,
+      posterFit: previewPosterFit,
+      title: capture.sourceTitle,
+      channel: capture.sourceDetail,
+      anchor,
+    };
+  }, [capture.id, capture.sourceDetail, capture.sourceTitle, moment, previewPosterFit, previewPosterUrl]);
+
+  // The shared provider needs every moment card in the grid before page-load
+  // warming can choose the first videos. Registration updates in place so a
+  // refetch does not close the card's open preview.
+  useEffect(() => {
+    const target = previewTarget();
+    if (target) registerPreview(target);
+    else unregisterPreview();
+  }, [previewTarget, registerPreview, unregisterPreview]);
 
   const clearHoverTimer = useCallback(() => {
     if (hoverTimer.current === null) return;
@@ -156,25 +184,28 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     selectionPreviewRef.current = false;
     pendingSelectionPlayRef.current = false;
     deactivatePreview();
-    setPreviewSound(true);
   }, [clearHoverTimer, deactivatePreview]);
 
   const playPreviewWithSound = useCallback(() => {
-    if (!moment) return;
+    const target = previewTarget();
+    if (!target) return;
     clearHoverTimer();
     selectionPreviewRef.current = false;
-    activatePreview();
+    // A double tap or a selection is an explicit request for sound even when
+    // the hover preview was muted or the card was not the previous owner.
     setPreviewSound(true);
-  }, [moment, clearHoverTimer, activatePreview]);
+    activatePreview(target);
+  }, [previewTarget, clearHoverTimer, setPreviewSound, activatePreview]);
 
   /** Selection asks for the video the way a hold asks for the Context loop. */
   const startMomentPreview = useCallback(() => {
-    if (!moment) return;
+    const target = previewTarget();
+    if (!target) return;
     clearHoverTimer();
     selectionPreviewRef.current = true;
-    activatePreview();
     setPreviewSound(true);
-  }, [moment, clearHoverTimer, activatePreview]);
+    activatePreview(target);
+  }, [previewTarget, clearHoverTimer, setPreviewSound, activatePreview]);
 
   /** Stops this card's preview without touching another card's owner. */
   const stopMomentPreview = useCallback(() => {
@@ -182,7 +213,6 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     selectionPreviewRef.current = false;
     pendingSelectionPlayRef.current = false;
     deactivatePreview();
-    setPreviewSound(true);
   }, [clearHoverTimer, deactivatePreview]);
 
   // A hold is both the selection entry and a request to hear this capture: the
@@ -253,25 +283,39 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   const openPreviewSoon = () => {
     if (!moment) return;
     clearHoverTimer();
+    // Start the player and its poster immediately. The delay only decides when
+    // the overlay appears, not when the video begins loading.
+    const warmTarget = previewTarget();
+    if (warmTarget) warmPreview(warmTarget);
     hoverTimer.current = window.setTimeout(() => {
       hoverTimer.current = null;
       // A preview already running belongs to this card: leave its sound state
       // alone so a deliberate mute survives focus moving between controls.
       if (previewActive) return;
-      activatePreview();
-      setPreviewSound(true);
+      const target = previewTarget();
+      if (target) activatePreview(target);
     }, HOVER_PREVIEW_DELAY_MS);
   };
 
   // Touch has no hover. Leaving the preview unmounted keeps the second tap of
   // a double tap on the link, where it can cancel navigation and ask for sound.
-  const previewHandlers = moment && !selecting ? {
+  // The same handlers warm the detail query on intent, so a tap that becomes a
+  // navigation does not wait for the capture page's first request.
+  const previewHandlers = selecting ? {} : {
     onPointerEnter: (event: ReactPointerEvent<HTMLDivElement>) => {
       if (event.pointerType !== "mouse") return;
+      intentPrefetch.schedule();
       openPreviewSoon();
     },
     onPointerDownCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
       lastPointerType.current = event.pointerType;
+      intentPrefetch.now();
+      // A phone hold takes ~500ms to become selection. Start the player at
+      // touch-down so the cue has a head start by the time it is visible.
+      if (event.pointerType !== "mouse" && moment) {
+        const target = previewTarget();
+        if (target) warmPreview(target);
+      }
     },
     onFocus: () => {
       // Pointer focus is not a request to preview; keyboard focus is. Use the
@@ -280,6 +324,7 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
       const pointerType = lastPointerType.current;
       lastPointerType.current = null;
       if (pointerType !== null) return;
+      intentPrefetch.now();
       openPreviewSoon();
     },
     // A preview keeps playing once it starts. Leaving the card only cancels a
@@ -287,25 +332,26 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     onBlur: () => {
       lastPointerType.current = null;
       clearHoverTimer();
+      intentPrefetch.cancel();
     },
-  } : {};
+  };
 
   // Native pointerleave only fires when the pointer truly leaves the card.
   // React's synthetic leave can fire while the pointer is still inside the
   // card's own preview, because pointerout may arrive without a relatedTarget.
-  const hoverEnabled = Boolean(moment) && !selecting;
   useEffect(() => {
     const node = wrapperRef.current;
-    if (!node || !hoverEnabled) return;
+    if (!node || selecting) return;
     const handlePointerLeave = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return;
       clearHoverTimer();
+      intentPrefetch.cancel();
     };
     node.addEventListener("pointerleave", handlePointerLeave);
     return () => node.removeEventListener("pointerleave", handlePointerLeave);
-  }, [hoverEnabled, clearHoverTimer]);
+  }, [selecting, clearHoverTimer, intentPrefetch]);
 
-  const media = <div className="relative aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink shadow-hard">
+  const media = <div ref={mediaRef} className="relative aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink shadow-hard">
     {capture.kind === "text"
       ? <div className="grid h-full place-items-center bg-sticker-ivory p-5 text-left text-sticker-ink"><div className="min-w-0"><Sticker tone="cyan"><TextAlignLeft weight="bold" /> Text</Sticker><p className="mt-3 line-clamp-4 text-sm font-bold leading-snug">{textExcerpt(capture.textContent, 220)}</p></div></div>
       : capture.kind === "moment"
@@ -345,13 +391,10 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   // a stable sibling: selection mode must not unmount a passage mid-read.
   const loopContext = canLoop ? <LoopContextButton captureId={capture.id} text={loopText} revealOnHover className="absolute bottom-2 right-0 z-10" /> : null;
 
-  // The player is a sibling of the card control, not a child: embedding
-  // interactive controls inside an anchor is invalid and would steal every tap.
-  // It also renders in selection mode, where selecting the card is what asked
-  // for the video. Clicks pass through to the card control so one tap can stop
-  // it; only the preview's own controls opt back into pointer events.
-  const momentPreview = previewActive && moment ? <div role="group" aria-label="Moment preview" className="pointer-events-none absolute inset-x-0 top-3.5 z-20 aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink bg-sticker-ink shadow-hard">
-    <YouTubeMomentPlayer preview autoActivate moment={moment} posterUrl={capture.imageUrl} title={capture.sourceTitle} channel={capture.sourceDetail} soundOn={previewSound} onSoundChange={setPreviewSound} />
+  // The shared provider draws one overlay over the active card. A standalone
+  // tile (tests, embedded surfaces without the provider) keeps its own player.
+  const momentPreview = !preview.shared && previewActive && moment ? <div role="group" aria-label="Moment preview" className="pointer-events-none absolute inset-x-0 top-3.5 z-20 aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink bg-sticker-ink shadow-hard">
+    <YouTubeMomentPlayer preview autoActivate moment={moment} posterUrl={previewPosterUrl} posterFit={previewPosterFit} title={capture.sourceTitle} channel={capture.sourceDetail} soundOn={preview.soundOn} onSoundChange={preview.setSoundOn} />
   </div> : null;
 
   // Dimming is a selection-mode aid only: it starts once at least one capture
@@ -363,7 +406,7 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     // Like a phone gallery: only the media toggles the capture. The caption and
     // the rest of the page are dismissal targets, handled by the page. The
     // looping and preview controls are buttons, so the page leaves them alone.
-    return <div ref={wrapperRef} className={wrapperClass}>
+    return <div ref={wrapperRef} className={wrapperClass} data-preview-active={previewActive ? "" : undefined}>
       <div {...interactionProps} id={`capture-${capture.id}`} className={cn(
         "group block w-full min-w-0 select-none touch-manipulation border-t-2 border-ink pt-3 text-left outline-4 outline-offset-2 transition-[background-color,outline-color] duration-150 motion-reduce:transition-none [-webkit-touch-callout:none]",
         selected ? "rounded-2xl bg-ring/10 outline-ring" : highlighted ? "rounded-xl bg-sticker-yellow/25 outline-transparent" : "rounded-xl outline-transparent hover:bg-secondary/60",
@@ -378,7 +421,7 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
 
   const cardClass = cn("group block w-full min-w-0 select-none touch-manipulation rounded-xl border-t-2 border-ink pt-3 transition-colors [-webkit-touch-callout:none]", highlighted ? "bg-sticker-yellow/25" : "hover:bg-secondary/60");
 
-  return <div ref={wrapperRef} className={wrapperClass} {...previewHandlers}>
+  return <div ref={wrapperRef} className={wrapperClass} data-preview-active={previewActive ? "" : undefined} {...previewHandlers}>
     {moment
       ? <CaptureCardLink interactionProps={interactionProps} to={`/captures/${capture.id}${search}`} id={`capture-${capture.id}`} onOpen={onOpen} onDoubleTap={playPreviewWithSound} className={cardClass}>{media}{caption}</CaptureCardLink>
       : canLoop

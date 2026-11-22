@@ -427,7 +427,8 @@ describe("inbox page capture selection", () => {
 
     await user.click(await screen.findByRole("button", { name: "Select" }));
     await user.click(await screen.findByRole("button", { name: "Select Bonjour tout le monde" }));
-    expect(await screen.findByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
+    await waitFor(() => expect(document.querySelector('[data-preview-for="cap-moment"]')).not.toBeNull());
+    expect(screen.getByTestId("youtube-preview")).toHaveAttribute("data-sound", "on");
 
     const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
     await user.click(within(toolbar).getByRole("button", { name: "Delete 1 selected capture" }));
@@ -435,7 +436,7 @@ describe("inbox page capture selection", () => {
     await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
 
     await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith(["cap-moment"]));
-    await waitFor(() => expect(screen.queryByTestId("youtube-preview")).not.toBeInTheDocument());
+    await waitFor(() => expect(document.querySelector("[data-preview-for]")).toBeNull());
   });
 
   test("keeps the moment preview when the delete fails", async () => {
@@ -447,7 +448,7 @@ describe("inbox page capture selection", () => {
 
     await user.click(await screen.findByRole("button", { name: "Select" }));
     await user.click(await screen.findByRole("button", { name: "Select Bonjour tout le monde" }));
-    expect(await screen.findByTestId("youtube-preview")).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('[data-preview-for="cap-moment"]')).not.toBeNull());
 
     const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
     await user.click(within(toolbar).getByRole("button", { name: "Delete 1 selected capture" }));
@@ -455,7 +456,7 @@ describe("inbox page capture selection", () => {
     await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
 
     await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith(["cap-moment"]));
-    expect(screen.getByTestId("youtube-preview")).toBeInTheDocument();
+    expect(document.querySelector('[data-preview-for="cap-moment"]')).not.toBeNull();
   });
 
   test("Select all never starts a moment video", async () => {
@@ -469,7 +470,7 @@ describe("inbox page capture selection", () => {
     await user.click(within(toolbar).getByRole("button", { name: "Select all" }));
 
     expect(within(toolbar).getByRole("status")).toHaveAccessibleName(/^1 selected/);
-    expect(screen.queryByTestId("youtube-preview")).not.toBeInTheDocument();
+    expect(document.querySelector("[data-preview-for]")).toBeNull();
   });
 
   test("leaves selection mode when the page outside a capture image is tapped", async () => {
