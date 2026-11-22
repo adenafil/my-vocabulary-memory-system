@@ -2,6 +2,8 @@ import { ArrowUpRight, ImageSquare, Play, TextAlignLeft } from "@phosphor-icons/
 import { Link } from "react-router";
 import { ExpandableMarkdown } from "@/components/ui/expandable-markdown";
 import { Sticker } from "@/components/ui/sticker";
+import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
+import { resolveYouTubeMoment } from "@/features/captures/youtube-moment";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { markdownToPlainText } from "@/lib/markdown";
@@ -67,6 +69,7 @@ export function SessionTermRow({ entry, sessionId, sort, query }: {
   const captureHref = `/captures/${entry.capture.id}?from=session&sessionId=${encodeURIComponent(sessionId)}`;
   const surfaceForm = entry.surfaceForm?.trim() ?? "";
   const note = markdownToPlainText(entry.note ?? "").trim();
+  const playableMoment = entry.capture.kind === "moment" ? resolveYouTubeMoment(entry.capture) : null;
 
   return <article className="grid gap-4 rounded-2xl border-2 border-ink bg-card p-4 shadow-hard sm:p-5 md:grid-cols-[minmax(0,1fr)_minmax(13rem,18rem)] md:gap-6">
     <div className="min-w-0">
@@ -102,6 +105,7 @@ export function SessionTermRow({ entry, sessionId, sort, query }: {
           <p className="mt-1 line-clamp-3 break-words text-sm leading-relaxed text-muted-foreground">{note}</p>
         </div>}
       </div>
+      {playableMoment && <div className="mt-3"><MomentPlayButton capture={entry.capture} label="Hear it" /></div>}
     </div>
 
     <Link

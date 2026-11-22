@@ -101,6 +101,33 @@ describe("session terms page", () => {
     expect(screen.getByText("meaning").tagName).toBe("STRONG");
   });
 
+  test("offers Hear it only for a playable YouTube moment", async () => {
+    setupMocks();
+    const moment = makeEntry({
+      id: "encounter-moment",
+      term: { id: "term-moment", canonicalForm: "beta", normalizedForm: "beta", partOfSpeech: "" },
+      capture: {
+        ...makeEntry().capture,
+        id: "cap-moment",
+        kind: "moment",
+        sourceType: "youtube",
+        sourceTitle: "A talk",
+        sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        subtitleStartMs: 90_000,
+        subtitleEndMs: 93_000,
+        imageUrl: null,
+      },
+    });
+    mockedTerms.mockResolvedValue({
+      entries: [makeEntry(), moment],
+      counts: { termCount: 2, encounterCount: 2, captureCount: 2 },
+      nextCursor: null,
+    } as never);
+    renderPage("/sessions/session-1/terms");
+
+    expect(await screen.findAllByRole("button", { name: "Hear it" })).toHaveLength(1);
+  });
+
   test("renders long contextual meanings as Markdown with an expand control", async () => {
     setupMocks();
     const longMeaning = ["**First sense**", ...Array.from({ length: 20 }, (_, index) => `Sense ${index + 1}: a long dictionary explanation that keeps going.`)].join("\n\n");
