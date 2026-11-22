@@ -53,7 +53,7 @@ export function createReviewRoutes(service: ReviewService, preferences?: Prefere
       return context.json(await service.next({
         recognitions: input.recognition,
         excludedTermIds: input.excludedTermIds,
-        includeRecent: input.includeRecent,
+        queue: input.queue,
         seed: input.seed,
         captureSessionId: input.captureSessionId,
       }, stored?.reviewIntervalDays ?? DEFAULT_REVIEW_INTERVAL_DAYS));

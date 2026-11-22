@@ -1,4 +1,4 @@
-import { ArrowRight, Eye, EyeSlash, Shuffle } from "@phosphor-icons/react";
+import { ArrowRight, Eye, EyeSlash, Shuffle, SlidersHorizontal } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -19,15 +19,21 @@ import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { CopyUsagePromptDialog } from "@/features/terms/copy-usage-prompt-dialog";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
+import { ReviewSetupDialog, type ReviewSetup } from "@/features/reviews/review-setup-dialog";
 import { createReview, createReviewSeed, getReviewProgress, nextReviewCandidate } from "@/features/reviews/review-api";
 import { getSession } from "@/features/sessions/session-api";
 import { sessionSourceParts } from "@/features/sessions/session-display";
 import { markdownToPlainText } from "@/lib/markdown";
 import { emptyToNull, formatDate } from "@/lib/utils";
-import type { Recognition, ReviewNextResponse, ReviewRecognitionFilter, ReviewUnavailableReason } from "@/types/api";
+import type { Recognition, ReviewNextResponse, ReviewQueue, ReviewRecognitionFilter, ReviewUnavailableReason } from "@/types/api";
 
 const ratingOptions: Recognition[] = ["unknown", "familiar", "uncertain", "known"];
 const filterOptions: ReviewRecognitionFilter[] = ratingOptions;
+const queueLabels: Record<ReviewQueue, string> = {
+  waiting: "Waiting",
+  never: "Never reviewed",
+  all: "All terms",
+};
 
 function parseInitial(params: URLSearchParams): ReviewRecognitionFilter[] {
   const raw = params.get("recognition");
@@ -35,15 +41,36 @@ function parseInitial(params: URLSearchParams): ReviewRecognitionFilter[] {
   return raw.split(",").map(part => part.trim()).filter((part): part is ReviewRecognitionFilter => (filterOptions as string[]).includes(part));
 }
 
-function ReviewEmptyState({ reason, onIncludeRecent, onClearFilters, captureSessionId }: { reason: ReviewUnavailableReason; onIncludeRecent: () => void; onClearFilters: () => void; captureSessionId?: string | null }) {
+function parseQueue(params: URLSearchParams): ReviewQueue {
+  const raw = params.get("queue");
+  if (raw === "waiting" || raw === "never" || raw === "all") return raw;
+  // Older links used includeRecent=1 to override the review spacing.
+  return params.get("includeRecent") === "1" ? "all" : "waiting";
+}
+
+function sameRecognitions(left: ReviewRecognitionFilter[], right: ReviewRecognitionFilter[]) {
+  return left.length === right.length && left.every(value => right.includes(value));
+}
+
+function ReviewEmptyState({ reason, hasRecognitionFilter, onQueueChange, onClearFilters, captureSessionId }: {
+  reason: ReviewUnavailableReason;
+  hasRecognitionFilter: boolean;
+  onQueueChange: (queue: ReviewQueue) => void;
+  onClearFilters: () => void;
+  captureSessionId?: string | null;
+}) {
   const scoped = Boolean(captureSessionId);
+  const backTo = scoped ? `/sessions/${captureSessionId}` : "/terms";
+  const backLabel = scoped ? "Back to Session" : "Browse terms";
   let content: ReactNode;
   if (reason === "all_recent") {
-    content = <><h2 className="mt-4 text-2xl font-black">Resting, not forgotten.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">{scoped ? "Every matching term in this Session is inside its review spacing after a recent review. You can include those terms again if you want to keep going." : "Every matching term is inside its review spacing after a recent review. You can include those terms again if you want to keep going."}</p><div className="mt-5 flex flex-wrap justify-center gap-2"><Button onClick={onIncludeRecent}><Shuffle /> Include recently reviewed terms</Button><Button asChild variant="secondary"><Link to={scoped ? `/sessions/${captureSessionId}` : "/terms"}>{scoped ? "Back to Session" : "Browse terms"}</Link></Button></div></>;
+    content = <><h2 className="mt-4 text-2xl font-black">Resting, not forgotten.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">{scoped ? "Every matching term in this Session is inside its review spacing after a recent review. You can include those terms again if you want to keep going." : "Every matching term is inside its review spacing after a recent review. You can include those terms again if you want to keep going."}</p><div className="mt-5 flex flex-wrap justify-center gap-2"><Button onClick={() => onQueueChange("all")}><Shuffle /> Include recently reviewed terms</Button><Button asChild variant="secondary"><Link to={backTo}>{backLabel}</Link></Button></div></>;
+  } else if (reason === "no_never_reviewed") {
+    content = <><h2 className="mt-4 text-2xl font-black">{scoped ? "Every matching term in this Session has a review." : "No never-reviewed terms match this filter."}</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">{scoped ? "Switch to Waiting for terms whose spacing has ended, or All terms to include ones still resting." : "Every matching term already has a saved review. Switch to Waiting for terms whose spacing has ended, or All terms to include ones still resting."}</p><div className="mt-5 flex flex-wrap justify-center gap-2"><Button onClick={() => onQueueChange("waiting")}>Review waiting</Button><Button variant="secondary" onClick={() => onQueueChange("all")}>Review all terms</Button>{hasRecognitionFilter && <Button variant="ghost" onClick={onClearFilters}>Clear filters</Button>}<Button asChild variant="ghost"><Link to={backTo}>{backLabel}</Link></Button></div></>;
   } else if (reason === "all_seen") {
-    content = <><h2 className="mt-4 text-2xl font-black">End of this review round.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">You have seen every matching term in this round. Return later or choose another recognition filter.</p><Button asChild variant="secondary" className="mt-5"><Link to={scoped ? `/sessions/${captureSessionId}` : "/terms"}>{scoped ? "Back to Session" : "Browse terms"}</Link></Button></>;
+    content = <><h2 className="mt-4 text-2xl font-black">End of this review round.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">You have seen every matching term in this round. Return later or choose another recognition filter.</p><Button asChild variant="secondary" className="mt-5"><Link to={backTo}>{backLabel}</Link></Button></>;
   } else if (reason === "no_matches") {
-    content = <><h2 className="mt-4 text-2xl font-black">No terms match this filter.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">Try clearing the recognition filter to see terms with other recognition states.</p><div className="mt-5 flex flex-wrap justify-center gap-2"><Button onClick={onClearFilters}>Clear filters</Button><Button asChild variant="secondary"><Link to={scoped ? `/sessions/${captureSessionId}` : "/terms"}>{scoped ? "Back to Session" : "Browse terms"}</Link></Button></div></>;
+    content = <><h2 className="mt-4 text-2xl font-black">No terms match this filter.</h2><p className="mx-auto mt-2 max-w-md text-muted-foreground">Try clearing the recognition filter to see terms with other recognition states.</p><div className="mt-5 flex flex-wrap justify-center gap-2"><Button onClick={onClearFilters}>Clear filters</Button><Button asChild variant="secondary"><Link to={backTo}>{backLabel}</Link></Button></div></>;
   } else {
     content = scoped
       ? <><h2 className="mt-4 text-2xl font-black">Nothing to review in this Session.</h2><p className="mt-2 text-muted-foreground">Curate a capture in this Session and link a term to it first.</p><Button asChild variant="secondary" className="mt-5"><Link to={`/sessions/${captureSessionId}`}>Back to Session</Link></Button></>
@@ -61,7 +88,8 @@ export function ReviewPage() {
 function ReviewRunner({ captureSessionId }: { captureSessionId: string | null }) {
   const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState<ReviewRecognitionFilter[]>(() => parseInitial(params));
-  const [includeRecent, setIncludeRecent] = useState(() => params.get("includeRecent") === "1");
+  const [queue, setQueue] = useState<ReviewQueue>(() => parseQueue(params));
+  const [setupOpen, setSetupOpen] = useState(false);
   const [requestVersion, setRequestVersion] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [viewer, setViewer] = useState<{ src: string; alt: string } | null>(null);
@@ -85,7 +113,7 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
   const currentTermId = useRef<string | null>(null);
   const queryClient = useQueryClient();
 
-  const queryKey = ["review-next", captureSessionId ?? "all", reviewRoundId, reviewSeed, selected, includeRecent, requestVersion] as const;
+  const queryKey = ["review-next", captureSessionId ?? "all", reviewRoundId, reviewSeed, selected, queue, requestVersion] as const;
   const cacheKey = JSON.stringify(queryKey);
   renderedKeyRef.current = cacheKey;
   const fetchCandidate = async () => {
@@ -96,7 +124,7 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
       const result = await nextReviewCandidate({
         recognitions: selected,
         excludedTermIds: [...seenTermIds.current],
-        includeRecent,
+        queue,
         seed: reviewSeed,
         ...(captureSessionId ? { captureSessionId } : {}),
       });
@@ -190,28 +218,64 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
       return next;
     }, { replace });
   };
+  // Older links used includeRecent=1; rewrite them once so the URL always
+  // names the active queue and can be shared.
+  const legacyIncludeRecent = params.get("includeRecent") === "1";
+  useEffect(() => {
+    if (!legacyIncludeRecent) return;
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      if (queue === "waiting") next.delete("queue");
+      else next.set("queue", queue);
+      next.delete("includeRecent");
+      return next;
+    }, { replace: true });
+  }, [legacyIncludeRecent, queue, setParams]);
   const changeFilters = (next: ReviewRecognitionFilter[]) => {
     advanceReview(item?.term.id);
     setSelected(next);
     updateParams(nextParams => {
       if (next.length) nextParams.set("recognition", next.join(","));
       else nextParams.delete("recognition");
+      if (queue === "waiting") nextParams.delete("queue");
+      else nextParams.set("queue", queue);
+      nextParams.delete("includeRecent");
     });
   };
-  const changeCooldown = (ignore: boolean) => {
-    setIncludeRecent(ignore);
+  const changeQueue = (next: ReviewQueue) => {
+    if (next === queue) return;
+    advanceReview(item?.term.id);
+    setQueue(next);
     updateParams(nextParams => {
-      if (ignore) nextParams.set("includeRecent", "1");
-      else nextParams.delete("includeRecent");
-    }, true);
+      if (next === "waiting") nextParams.delete("queue");
+      else nextParams.set("queue", next);
+      nextParams.delete("includeRecent");
+    });
   };
-  const toggle = (value: ReviewRecognitionFilter) => {
-    changeFilters(selected.includes(value) ? selected.filter(item => item !== value) : [...selected, value]);
+  const applySetup = (next: ReviewSetup) => {
+    const sessionChanged = next.captureSessionId !== captureSessionId;
+    const queueChanged = next.queue !== queue;
+    const filtersChanged = !sameRecognitions(next.recognitions, selected);
+    if (!sessionChanged && !queueChanged && !filtersChanged) return;
+    if (!sessionChanged) advanceReview(item?.term.id);
+    if (!sessionChanged) {
+      setQueue(next.queue);
+      setSelected(next.recognitions);
+    }
+    updateParams(nextParams => {
+      if (next.captureSessionId) nextParams.set("session", next.captureSessionId);
+      else nextParams.delete("session");
+      if (next.queue === "waiting") nextParams.delete("queue");
+      else nextParams.set("queue", next.queue);
+      if (next.recognitions.length) nextParams.set("recognition", next.recognitions.join(","));
+      else nextParams.delete("recognition");
+      nextParams.delete("includeRecent");
+    });
   };
-  const allTermsParams = new URLSearchParams(params);
-  allTermsParams.delete("session");
-  allTermsParams.delete("includeRecent");
-  const allTermsTo = `/review${allTermsParams.size > 0 ? `?${allTermsParams.toString()}` : ""}`;
+
+  const recognitionSummary = selected.length ? selected.join(", ") : "All states";
+  const sessionSummary = captureSessionId ? (scopedSession ? sessionName : "Session") : "All sessions";
+  const setupSummary = `${queueLabels[queue]} · ${sessionSummary} · ${recognitionSummary}`;
 
   return <main className="mx-auto w-full max-w-[900px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <section className="border-b-2 border-ink pb-8">
@@ -219,9 +283,8 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Sticker tone="cyan">Session review</Sticker>
           <Link to={`/sessions/${captureSessionId}`} className="min-w-0 break-words text-sm font-bold underline decoration-2 underline-offset-4 hover:text-foreground">{sessionQuery.isPending ? "Loading Session…" : sessionName}</Link>
-          <Link to={allTermsTo} className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground underline decoration-2 underline-offset-4 hover:text-foreground">Review all terms</Link>
         </div>
-        {sessionQuery.isError && <Alert className="mt-4">This Session could not be loaded. You can still review all terms.</Alert>}
+        {sessionQuery.isError && <Alert className="mt-4">This Session could not be loaded. Use Review setup to review across all sessions.</Alert>}
       </>}
       <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em]">Meet an old friend.</h1>
       <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Guess the meaning before revealing the answer. Each term appears once per review round, and a saved review starts its rest period.</p>
@@ -235,22 +298,26 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
           <Link to="/stats" className="self-center font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground underline decoration-2 underline-offset-4 hover:text-foreground">Review health</Link>
         </>}
       </div>
-      <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Filter by latest recognition">
-        {filterOptions.map(value => <Button key={value} variant={!selected.includes(value) ? "secondary" : value === "unknown" ? "destructive" : value === "familiar" ? "cyan" : value === "known" ? "lime" : "default"} size="sm" onClick={() => toggle(value)} aria-pressed={selected.includes(value)}>{value}</Button>)}
-        {selected.length > 0 ? <Button variant="ghost" size="sm" onClick={() => changeFilters([])}>Clear</Button> : <Sticker tone="paper" className="self-center">All states included</Sticker>}
-      </div>
-      {captureSessionId && <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Review cooldown">
-        <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Cooldown</span>
-        <Button size="sm" variant={!includeRecent ? "default" : "secondary"} aria-pressed={!includeRecent} onClick={() => changeCooldown(false)}>Respect cooldown</Button>
-        <Button size="sm" variant={includeRecent ? "default" : "secondary"} aria-pressed={includeRecent} onClick={() => changeCooldown(true)}>Ignore cooldown</Button>
-        {progress.data && <span className="text-xs text-muted-foreground">Terms normally rest for {progress.data.intervalDays} {progress.data.intervalDays === 1 ? "day" : "days"}.</span>}
-      </div>}
+      <button
+        type="button"
+        onClick={() => setSetupOpen(true)}
+        className="mt-5 flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border-2 border-ink bg-card px-4 py-3 text-left shadow-hard-sm transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-hard active:translate-y-0 active:shadow-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
+        aria-haspopup="dialog"
+        aria-expanded={setupOpen}
+      >
+        <IconSticker tone="yellow" size="sm"><SlidersHorizontal size={16} weight="bold" /></IconSticker>
+        <span className="min-w-0 flex-1">
+          <span className="block font-heading text-sm font-bold tracking-[-0.01em]">Review setup</span>
+          <span className="mt-0.5 block break-words text-xs leading-relaxed text-muted-foreground">{setupSummary}</span>
+        </span>
+        <span className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Change</span>
+      </button>
     </section>
 
     <section className="mt-8">
       {candidate.isPending ? <Skeleton className="h-96 rounded-2xl border-2 border-ink/20" />
         : candidate.isError ? <Alert>{candidate.error.message}</Alert>
-          : !item ? <ReviewEmptyState reason={candidate.data?.reason ?? "no_rated_encounters"} onIncludeRecent={() => changeCooldown(true)} onClearFilters={() => changeFilters([])} captureSessionId={captureSessionId} />
+          : !item ? <ReviewEmptyState reason={candidate.data?.reason ?? "no_rated_encounters"} hasRecognitionFilter={selected.length > 0} onQueueChange={changeQueue} onClearFilters={() => changeFilters([])} captureSessionId={captureSessionId} />
             : <article key={item.encounter.id} className="overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-hard">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink p-4">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><p className="min-w-0 break-words text-2xl font-black tracking-[-0.03em]"><Link to={`/terms/${item.term.id}`} className="underline decoration-sticker-purple decoration-2 underline-offset-4 hover:bg-sticker-purple hover:text-sticker-ink">{item.term.canonicalForm}</Link></p><PronounceButton text={item.term.canonicalForm} /><Badge variant={item.term.partOfSpeech ? "secondary" : "outline"}>{item.term.partOfSpeech || "Unspecified"}</Badge></div>
@@ -299,6 +366,13 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
               </div>
             </article>}
     </section>
+    <ReviewSetupDialog
+      open={setupOpen}
+      onOpenChange={setSetupOpen}
+      value={{ queue, captureSessionId, recognitions: selected }}
+      sessionLabel={scopedSession ? sessionName : null}
+      onApply={applySetup}
+    />
     {viewer && <ImageZoomViewer src={viewer.src} alt={viewer.alt} returnFocus={viewerTrigger.current} onClose={() => setViewer(null)} />}
   </main>;
 }

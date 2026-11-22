@@ -97,9 +97,10 @@ through a Pages Function proxy.
   `unknown`.
 - Reviews are stored apart from encounters, cap one appearance per term per
   review round, and hold a global review spacing — 7 days by default,
-  configurable from 1 to 365 — that can be explicitly overridden per request.
-  A Session can be reviewed from its detail page; the scope includes only Terms
-  encountered there and can respect or ignore the global spacing.
+  configurable from 1 to 365. The Review setup dialog offers Waiting, Never
+  reviewed, and All terms queues; All terms overrides the spacing for the round.
+  A Session can be reviewed from its detail page or picked on the Review page;
+  the scope includes only Terms encountered there and combines with any queue.
 - Settings is a dedicated page behind the account menu: Review (daily goal and
   spacing), Notifications (review cards), Appearance (skin, register, voice,
   page zoom lock, install), and General (start page, Termux API keys). The page

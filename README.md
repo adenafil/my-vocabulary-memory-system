@@ -172,18 +172,20 @@ command after editing the spec.
 
 Validate the document with `bun run openapi:check`.
 
-`POST /api/v1/reviews/next` accepts `recognition`, `excludedTermIds`,
-`includeRecent`, and an optional `captureSessionId` in its JSON body. A term
-appears at most once during the current review round. A saved review also starts
-that term's review spacing, which defaults to seven days and is configurable
-from 1 to 365 days in Settings; Skip only excludes it for the current round.
-When `captureSessionId` is present, candidates come from Terms encountered in
-that Session, the latest Encounter inside that Session supplies the recognition,
-and the displayed Encounter comes from that Session. Spacing stays global, so a
-scoped review can still ignore it with `includeRecent`. Changing the spacing applies to every term
-immediately, counted from its latest review. If all matching terms are still
-resting, the response explains that state and the UI can explicitly include
-recent reviews without repeating terms already seen in the round.
+`POST /api/v1/reviews/next` accepts `recognition`, `excludedTermIds`, `queue`,
+and an optional `captureSessionId` in its JSON body. A term appears at most once
+during the current review round. A saved review also starts that term's review
+spacing, which defaults to seven days and is configurable from 1 to 365 days in
+Settings; Skip only excludes it for the current round. `queue` picks the card
+pool: `waiting` serves terms outside their spacing, including terms never
+reviewed; `never` serves only terms with no saved review; and `all` includes
+terms still resting. When `captureSessionId` is present, candidates come from
+Terms encountered in that Session, the latest Encounter inside that Session
+supplies the recognition, and the displayed Encounter comes from that Session.
+Changing the spacing applies to every term immediately, counted from its latest
+review. If no matching terms are waiting, the response explains that state; the
+Review setup dialog can widen the queue without repeating terms already seen in
+the round.
 
 There is no signup, OAuth, JWT, public password-reset, automatic translation,
 automatic tagging or term extraction, or AI processing endpoint. Password

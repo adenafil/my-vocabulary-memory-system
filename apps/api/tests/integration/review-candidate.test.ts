@@ -92,7 +92,7 @@ integrationTest("builds review candidates from the latest encounter and review s
     const unrelatedTermIds = states.map(state => state.termId).filter(termId => !fixtureTermIds.includes(termId));
 
     expect((await service.next({ recognitions: ["known"], excludedTermIds: unrelatedTermIds })).reason).toBe("all_recent");
-    expect((await service.next({ recognitions: ["known"], includeRecent: true, excludedTermIds: unrelatedTermIds })).candidate?.term.id).toBe(ids.recentTerm);
+    expect((await service.next({ recognitions: ["known"], queue: "all", excludedTermIds: unrelatedTermIds })).candidate?.term.id).toBe(ids.recentTerm);
     const available = await service.next({ recognitions: ["familiar"], excludedTermIds: unrelatedTermIds });
     expect(available.candidate?.term.id).toBe(ids.availableTerm);
     expect(available.candidate?.encounter.recognition).toBe("familiar");

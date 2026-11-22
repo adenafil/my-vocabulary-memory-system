@@ -294,7 +294,7 @@ describe("review API", () => {
     const response = await app.request("/api/v1/reviews/next", {
       method: "POST",
       headers: { cookie, "content-type": "application/json" },
-      body: JSON.stringify({ recognition: ["uncertain"], excludedTermIds: [seen.term.id], includeRecent: false }),
+      body: JSON.stringify({ recognition: ["uncertain"], excludedTermIds: [seen.term.id], queue: "waiting" }),
     });
 
     expect(response.status).toBe(200);
@@ -346,7 +346,7 @@ describe("review API", () => {
     expect(await latestOutsideScope.json()).toEqual({ candidate: null, reason: "no_matches" });
   });
 
-  test("applies the recent-review cooldown inside a Session unless overridden", async () => {
+  test("applies the recent-review cooldown inside a Session unless the all queue is used", async () => {
     const sessionId = crypto.randomUUID();
     const term = await seedEncounter("uncertain", "session term", sessionId);
     await reviewRepository.create({ id: crypto.randomUUID(), termId: term.term.id, encounterId: term.encounter.id, recognition: "known", note: null });
@@ -354,16 +354,56 @@ describe("review API", () => {
     const blocked = await app.request("/api/v1/reviews/next", {
       method: "POST",
       headers: { cookie, "content-type": "application/json" },
-      body: JSON.stringify({ recognition: ["uncertain"], captureSessionId: sessionId, includeRecent: false }),
+      body: JSON.stringify({ recognition: ["uncertain"], captureSessionId: sessionId, queue: "waiting" }),
     });
     expect(await blocked.json()).toEqual({ candidate: null, reason: "all_recent" });
 
     const included = await app.request("/api/v1/reviews/next", {
       method: "POST",
       headers: { cookie, "content-type": "application/json" },
-      body: JSON.stringify({ recognition: ["uncertain"], captureSessionId: sessionId, includeRecent: true }),
+      body: JSON.stringify({ recognition: ["uncertain"], captureSessionId: sessionId, queue: "all" }),
     });
     expect(await included.json()).toMatchObject({ candidate: { term: { id: term.term.id } }, reason: null });
+  });
+
+  test("serves only never-reviewed terms in the never queue", async () => {
+    const reviewed = await seedEncounter("uncertain", "reviewed term");
+    const fresh = await seedEncounter("uncertain", "fresh term");
+    await reviewRepository.create({ id: crypto.randomUUID(), termId: reviewed.term.id, encounterId: reviewed.encounter.id, recognition: "known", note: null, createdAt: new Date(reviewRepository.now.getTime() - 30 * 24 * 60 * 60 * 1_000) });
+
+    const response = await app.request("/api/v1/reviews/next", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ recognition: ["uncertain"], queue: "never" }),
+    });
+    expect(await response.json()).toMatchObject({ candidate: { term: { id: fresh.term.id } }, reason: null });
+  });
+
+  test("explains when the never queue has no unreviewed terms left", async () => {
+    const reviewed = await seedEncounter("uncertain", "reviewed term");
+    await reviewRepository.create({ id: crypto.randomUUID(), termId: reviewed.term.id, encounterId: reviewed.encounter.id, recognition: "known", note: null, createdAt: new Date(reviewRepository.now.getTime() - 30 * 24 * 60 * 60 * 1_000) });
+
+    const response = await app.request("/api/v1/reviews/next", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ recognition: ["uncertain"], queue: "never" }),
+    });
+    expect(await response.json()).toEqual({ candidate: null, reason: "no_never_reviewed" });
+  });
+
+  test("scopes the never queue to a Session", async () => {
+    const sessionId = crypto.randomUUID();
+    const inside = await seedEncounter("uncertain", "inside term", sessionId);
+    const reviewedInside = await seedEncounter("uncertain", "reviewed inside", sessionId);
+    await seedEncounter("uncertain", "outside term");
+    await reviewRepository.create({ id: crypto.randomUUID(), termId: reviewedInside.term.id, encounterId: reviewedInside.encounter.id, recognition: "known", note: null });
+
+    const response = await app.request("/api/v1/reviews/next", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ recognition: ["uncertain"], captureSessionId: sessionId, queue: "never" }),
+    });
+    expect(await response.json()).toMatchObject({ candidate: { term: { id: inside.term.id } }, reason: null });
   });
 
   test("reports an empty requested Session without leaking other terms", async () => {
@@ -399,7 +439,7 @@ describe("review API", () => {
       const response = await app.request("/api/v1/reviews/next", {
         method: "POST",
         headers: { cookie, "content-type": "application/json" },
-        body: JSON.stringify({ recognition: ["uncertain"], excludedTermIds: seen, includeRecent: false, seed }),
+        body: JSON.stringify({ recognition: ["uncertain"], excludedTermIds: seen, queue: "waiting", seed }),
       });
       expect(response.status).toBe(200);
       const body = await response.json() as { candidate: { term: { id: string } } | null; reason: string | null };
@@ -411,7 +451,7 @@ describe("review API", () => {
     const exhausted = await app.request("/api/v1/reviews/next", {
       method: "POST",
       headers: { cookie, "content-type": "application/json" },
-      body: JSON.stringify({ recognition: ["uncertain"], excludedTermIds: seen, includeRecent: false, seed }),
+      body: JSON.stringify({ recognition: ["uncertain"], excludedTermIds: seen, queue: "waiting", seed }),
     });
     expect(await exhausted.json()).toEqual({ candidate: null, reason: "all_seen" });
   });
@@ -431,7 +471,7 @@ describe("review API", () => {
       const response = await app.request("/api/v1/reviews/next", {
         method: "POST",
         headers: { cookie, "content-type": "application/json" },
-        body: JSON.stringify({ recognition: ["uncertain"], excludedTermIds: [], includeRecent: false, seed }),
+        body: JSON.stringify({ recognition: ["uncertain"], excludedTermIds: [], queue: "waiting", seed }),
       });
       expect(await response.json()).toMatchObject({ candidate: { term: { id: expectedTermId } }, reason: null });
     }
@@ -453,7 +493,7 @@ describe("review API", () => {
       const response = await app.request("/api/v1/reviews/next", {
         method: "POST",
         headers: { cookie, "content-type": "application/json" },
-        body: JSON.stringify({ recognition: ["uncertain"], excludedTermIds: [], includeRecent: false, seed }),
+        body: JSON.stringify({ recognition: ["uncertain"], excludedTermIds: [], queue: "waiting", seed }),
       });
       expect(await response.json()).toMatchObject({ candidate: { term: { id: term.id }, encounter: { id: expectedEncounterId } } });
     }
@@ -474,7 +514,7 @@ describe("review API", () => {
     const response = await app.request("/api/v1/reviews/next", {
       method: "POST",
       headers: { cookie, "content-type": "application/json" },
-      body: JSON.stringify({ excludedTermIds: ["not-a-uuid"], includeRecent: "yes" }),
+      body: JSON.stringify({ excludedTermIds: ["not-a-uuid"], queue: "sometimes" }),
     });
     expect(response.status).toBe(400);
 
@@ -518,7 +558,7 @@ describe("review API", () => {
       createdAt: new Date(reviewRepository.now.getTime() - 7 * 24 * 60 * 60 * 1_000),
     });
 
-    const response = await app.request("/api/v1/reviews/next", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ recognition: [], excludedTermIds: [], includeRecent: false }) });
+    const response = await app.request("/api/v1/reviews/next", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ recognition: [], excludedTermIds: [], queue: "waiting" }) });
     expect(await response.json()).toMatchObject({ candidate: { term: { id: available.term.id } }, reason: null });
   });
 
@@ -574,11 +614,11 @@ describe("review API", () => {
     const recent = await seedEncounter("uncertain", "recent term");
     const seen = await seedEncounter("uncertain", "seen term");
     await reviewRepository.create({ id: crypto.randomUUID(), termId: recent.term.id, encounterId: recent.encounter.id, recognition: "known", note: null });
-    const request = { recognition: ["uncertain"], excludedTermIds: [seen.term.id], includeRecent: false };
+    const request = { recognition: ["uncertain"], excludedTermIds: [seen.term.id], queue: "waiting" };
     const blocked = await app.request("/api/v1/reviews/next", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(request) });
     expect(await blocked.json()).toEqual({ candidate: null, reason: "all_recent" });
 
-    const included = await app.request("/api/v1/reviews/next", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ ...request, includeRecent: true }) });
+    const included = await app.request("/api/v1/reviews/next", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ ...request, queue: "all" }) });
     expect(await included.json()).toMatchObject({ candidate: { term: { id: recent.term.id } }, reason: null });
   });
 

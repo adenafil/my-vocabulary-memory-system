@@ -31,11 +31,14 @@ function sessionMeta(session: CaptureSession) {
   return parts.join(" · ");
 }
 
-export function SessionCombobox({ value, valueLabel, onChange, disabled = false }: {
+export function SessionCombobox({ value, valueLabel, onChange, disabled = false, emptyLabel = "No Session", emptyOptionLabel = "No Session", emptyOptionMeta = "Detach from any session" }: {
   value: string | null;
   valueLabel?: string | null;
   onChange: (value: string | null) => void;
   disabled?: boolean;
+  emptyLabel?: string;
+  emptyOptionLabel?: string;
+  emptyOptionMeta?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -80,7 +83,7 @@ export function SessionCombobox({ value, valueLabel, onChange, disabled = false 
   const currentSession = currentSessionQuery.data?.session;
   const selectedLabel = value
     ? currentSession ? sessionLabel(currentSession) : valueLabel || "Session"
-    : "No Session";
+    : emptyLabel;
 
   // Never show the previous query's matches while the next query is settling.
   const searchSessions = debouncedQuery === trimmedQuery ? searchQuery.data?.sessions ?? [] : [];
@@ -101,7 +104,7 @@ export function SessionCombobox({ value, valueLabel, onChange, disabled = false 
 
   const seen = new Set<string | null>();
   const options: SessionOption[] = [
-    { id: null, label: "No Session", meta: "Detach from any session", pinned: false },
+    { id: null, label: emptyOptionLabel, meta: emptyOptionMeta, pinned: false },
     ...pinnedOptions,
     ...sourceSessions.map(session => ({ id: session.id, label: sessionLabel(session), meta: sessionMeta(session), pinned: Boolean(session.pinnedAt) })),
   ].filter(option => {

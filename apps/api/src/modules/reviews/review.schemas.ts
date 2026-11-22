@@ -10,6 +10,7 @@ export const createReviewSchema = z.strictObject({
 });
 
 const reviewFilterValues = recognitionValues;
+const reviewQueueValues = ["waiting", "never", "all"] as const;
 const parseRecognitionFilter = (value: unknown) => typeof value === "string"
   ? value.split(",").map((part) => part.trim()).filter(Boolean)
   : value;
@@ -21,7 +22,7 @@ export const nextReviewQuerySchema = z.strictObject({ recognition: recognitionFi
 export const nextReviewRequestSchema = z.strictObject({
   recognition: requestRecognitionFilter,
   excludedTermIds: z.array(z.uuid()).max(10_000).default([]),
-  includeRecent: z.boolean().default(false),
+  queue: z.enum(reviewQueueValues).default("waiting"),
   seed: z.string().trim().min(1).max(100).optional(),
   captureSessionId: z.uuid().optional(),
 });

@@ -213,15 +213,20 @@ summary by `term_reviews.createdAt`.
 Review candidate selection is per Term, not per Encounter. A Term appears at
 most once during one review round, whether the user rates it or skips it. A
 saved Review places that Term in review spacing based on its latest
-`term_reviews.createdAt`. The spacing can be explicitly overridden for a
-request, but Terms already seen in the current round remain excluded.
+`term_reviews.createdAt`. The Review page offers three queues: Waiting (terms
+outside their spacing, including terms never reviewed), Never reviewed (terms
+with no saved Review yet), and All terms (every reviewable Term, including
+those still resting). All terms overrides the spacing for the round, but Terms
+already seen in the current round remain excluded.
 
-A Session-scoped review starts from an open Capture Session and includes only
-Terms with an Encounter in that Session. The latest Encounter inside the
-Session supplies the recognition that selects the card, and the displayed
-Encounter also comes from that Session. Review spacing stays global: a scoped
-review respects cooldown by default, and the user can explicitly ignore it for
-the round. Reviews saved from either scope are ordinary Reviews.
+A Session-scoped review includes only Terms with an Encounter in that Session.
+The latest Encounter inside the Session supplies the recognition that selects
+the card, and the displayed Encounter also comes from that Session. The Review
+setup dialog chooses the Session and the queue; a Session can be opened from its
+detail page or picked directly on the Review page. Review spacing stays global:
+Waiting respects it, Never reviewed narrows Waiting to Terms with no saved
+Review, and All terms includes Terms still resting. Reviews saved from either
+scope are ordinary Reviews.
 
 ## Review spacing
 

@@ -11,7 +11,9 @@ import { DEFAULT_REVIEW_INTERVAL_DAYS, type recognitionValues } from "../../db/s
 
 type Recognition = (typeof recognitionValues)[number];
 
-export type ReviewUnavailableReason = "no_rated_encounters" | "no_matches" | "all_seen" | "all_recent";
+export type ReviewQueue = "waiting" | "never" | "all";
+
+export type ReviewUnavailableReason = "no_rated_encounters" | "no_matches" | "all_seen" | "all_recent" | "no_never_reviewed";
 
 export type ReviewProgress = {
   today: number;
@@ -28,7 +30,7 @@ const emptyReview = (reason: ReviewUnavailableReason) => ({ candidate: null, rea
 export type NextReviewInput = {
   recognitions?: ReviewRecognitionFilter[] | undefined;
   excludedTermIds?: string[] | undefined;
-  includeRecent?: boolean | undefined;
+  queue?: ReviewQueue | undefined;
   seed?: string | undefined;
   captureSessionId?: string | undefined;
 };
@@ -109,10 +111,13 @@ export class ReviewService {
     if (unseen.length === 0) return emptyReview("all_seen");
 
     const reviewedAfter = new Date(this.now().getTime() - intervalDays * DAY_MS);
-    const eligible = input.includeRecent
+    const queue = input.queue ?? "waiting";
+    const eligible = queue === "all"
       ? unseen
-      : unseen.filter(state => !state.lastReviewedAt || state.lastReviewedAt.getTime() <= reviewedAfter.getTime());
-    if (eligible.length === 0) return emptyReview("all_recent");
+      : queue === "never"
+        ? unseen.filter(state => !state.lastReviewedAt)
+        : unseen.filter(state => !state.lastReviewedAt || state.lastReviewedAt.getTime() <= reviewedAfter.getTime());
+    if (eligible.length === 0) return emptyReview(queue === "never" ? "no_never_reviewed" : "all_recent");
 
     const seed = input.seed?.trim() || undefined;
     const ordered = seed

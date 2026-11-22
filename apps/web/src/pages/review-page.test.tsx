@@ -37,6 +37,21 @@ vi.mock("@/features/sessions/session-api", async (importOriginal) => {
         updatedAt: "2026-09-19T12:00:00.000Z",
       },
     })),
+    listSessions: vi.fn(async () => ({
+      sessions: [{
+        id: "session-1",
+        name: "La Boum",
+        sourceType: "film",
+        sourceTitle: null,
+        sourceDetail: null,
+        sourceUrl: null,
+        encounteredAt: null,
+        pinnedAt: null,
+        createdAt: "2026-09-19T12:00:00.000Z",
+        updatedAt: "2026-09-19T12:00:00.000Z",
+      }],
+      nextCursor: null,
+    })),
   };
 });
 
@@ -137,6 +152,23 @@ function renderReview(client?: QueryClient, initialEntry = "/review") {
   const router = createMemoryRouter([{ path: "/review", Component: ReviewPage }], { initialEntries: [initialEntry] });
   render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
   return queryClient;
+}
+
+async function openReviewSetup(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: /review setup/i }));
+  return screen.findByRole("dialog", { name: "Review setup" });
+}
+
+async function chooseRecognition(user: ReturnType<typeof userEvent.setup>, value: string) {
+  const dialog = await openReviewSetup(user);
+  await user.click(within(dialog).getByRole("button", { name: value }));
+  await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+}
+
+async function chooseQueue(user: ReturnType<typeof userEvent.setup>, label: RegExp) {
+  const dialog = await openReviewSetup(user);
+  await user.click(within(dialog).getByRole("radio", { name: label }));
+  await user.click(within(dialog).getByRole("button", { name: "Apply" }));
 }
 
 function stubSpeech() {
@@ -312,7 +344,7 @@ describe("review page", () => {
     await user.click(screen.getByRole("button", { name: /skip without rating/i }));
     await screen.findByText("adjective");
     expect(screen.getByText("adjective")).toBeInTheDocument();
-    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-light-noun"], includeRecent: false, seed: expect.any(String) });
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-light-noun"], queue: "waiting", seed: expect.any(String) });
   });
 
   test("ignores a candidate request abandoned by a filter change", async () => {
@@ -322,7 +354,7 @@ describe("review page", () => {
     const user = userEvent.setup();
     renderReview();
 
-    await user.click(within(screen.getByRole("group", { name: "Filter by latest recognition" })).getByRole("button", { name: "familiar" }));
+    await chooseRecognition(user, "familiar");
     await screen.findByText("hat-trick");
 
     resolveFirst(imageCandidate);
@@ -333,7 +365,7 @@ describe("review page", () => {
 
     await user.click(screen.getByRole("button", { name: /skip without rating/i }));
     await screen.findByText("shell out");
-    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: ["familiar"], excludedTermIds: ["term-2"], includeRecent: false, seed: expect.any(String) });
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: ["familiar"], excludedTermIds: ["term-2"], queue: "waiting", seed: expect.any(String) });
   });
 
   test("preserves the displayed card across background refetches", async () => {
@@ -369,7 +401,7 @@ describe("review page", () => {
 
     await screen.findByText("shell out");
     expect(mockedNext).toHaveBeenCalledTimes(3);
-    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: [], includeRecent: false, seed: expect.any(String) });
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: [], queue: "waiting", seed: expect.any(String) });
   });
 
   test("disables skip while a review save is pending and advances once it succeeds", async () => {
@@ -392,7 +424,7 @@ describe("review page", () => {
     resolveSave({ review: { id: "review-1" } });
     await screen.findByText("hat-trick");
     expect(mockedNext).toHaveBeenCalledTimes(2);
-    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], includeRecent: false, seed: expect.any(String) });
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], queue: "waiting", seed: expect.any(String) });
   });
 
   test("re-enables skip after a failed save without creating another review", async () => {
@@ -414,7 +446,7 @@ describe("review page", () => {
     await user.click(screen.getByRole("button", { name: /skip without rating/i }));
     await screen.findByText("hat-trick");
     expect(mockedCreate).toHaveBeenCalledTimes(1);
-    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], includeRecent: false, seed: expect.any(String) });
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], queue: "waiting", seed: expect.any(String) });
   });
 
   test("ignores a save that resolves after filters changed during the pending save", async () => {
@@ -430,7 +462,7 @@ describe("review page", () => {
     await waitFor(() => expect(mockedCreate).toHaveBeenCalled());
     expect(mockedNext).toHaveBeenCalledTimes(1);
 
-    await user.click(within(screen.getByRole("group", { name: "Filter by latest recognition" })).getByRole("button", { name: "familiar" }));
+    await chooseRecognition(user, "familiar");
     await screen.findByText("hat-trick");
     expect(mockedNext).toHaveBeenCalledTimes(2);
 
@@ -645,7 +677,7 @@ describe("review page", () => {
 
     await waitFor(() => expect(mockedCreate).toHaveBeenCalled());
     await screen.findByText("hat-trick");
-    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], includeRecent: false, seed: expect.any(String) });
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], queue: "waiting", seed: expect.any(String) });
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["stats-activity"] }));
     invalidate.mockRestore();
   });
@@ -661,7 +693,7 @@ describe("review page", () => {
     await user.click(screen.getByRole("button", { name: /skip without rating/i }));
 
     await screen.findByText("hat-trick");
-    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], includeRecent: false, seed: expect.any(String) });
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: ["term-1"], queue: "waiting", seed: expect.any(String) });
     expect(mockedCreate).not.toHaveBeenCalled();
     expect(screen.queryByText("Temporary note")).not.toBeInTheDocument();
   });
@@ -672,10 +704,10 @@ describe("review page", () => {
     renderReview();
 
     await screen.findByText("shell out");
-    await user.click(within(screen.getByRole("group", { name: "Filter by latest recognition" })).getByRole("button", { name: "familiar" }));
+    await chooseRecognition(user, "familiar");
 
     await screen.findByText("hat-trick");
-    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: ["familiar"], excludedTermIds: ["term-1"], includeRecent: false, seed: expect.any(String) });
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: ["familiar"], excludedTermIds: ["term-1"], queue: "waiting", seed: expect.any(String) });
   });
 
   test("does not advance the session when saving a review fails", async () => {
@@ -700,7 +732,7 @@ describe("review page", () => {
     expect(await screen.findByText(/review spacing/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /include recently reviewed terms/i }));
 
-    await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: [], includeRecent: true, seed: expect.any(String) }));
+    await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: [], queue: "all", seed: expect.any(String) }));
   });
 
   test("scopes the review to a Session and hides global queue badges", async () => {
@@ -708,35 +740,115 @@ describe("review page", () => {
     renderReview(undefined, "/review?session=session-1");
 
     await screen.findByText("shell out");
-    expect(screen.getByText("La Boum")).toBeInTheDocument();
+    expect(screen.getAllByText("La Boum").length).toBeGreaterThan(0);
     expect(mockedNext).toHaveBeenLastCalledWith({
       recognitions: [],
       excludedTermIds: [],
-      includeRecent: false,
+      queue: "waiting",
       seed: expect.any(String),
       captureSessionId: "session-1",
     });
     expect(screen.getByText("12 / 60 today")).toBeInTheDocument();
-    expect(screen.queryByText(/waiting/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/never reviewed/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/1,011 waiting/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/700 never reviewed/i)).not.toBeInTheDocument();
   });
 
-  test("lets a Session review ignore the cooldown", async () => {
+  test("lets a Session review include terms in cooldown through All terms", async () => {
     mockedNext.mockResolvedValue(imageCandidate);
     const user = userEvent.setup();
     renderReview(undefined, "/review?session=session-1");
 
     await screen.findByText("shell out");
-    const cooldown = screen.getByRole("group", { name: "Review cooldown" });
-    await user.click(within(cooldown).getByRole("button", { name: "Ignore cooldown" }));
+    await chooseQueue(user, /all terms/i);
 
-    expect(within(cooldown).getByRole("button", { name: "Ignore cooldown" })).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({
       recognitions: [],
       excludedTermIds: ["term-1"],
-      includeRecent: true,
+      queue: "all",
       seed: expect.any(String),
       captureSessionId: "session-1",
+    }));
+    expect(screen.getByText(/All terms · La Boum · All states/)).toBeInTheDocument();
+  });
+
+  test("applies the never queue from Review setup", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("shell out");
+    await chooseQueue(user, /never reviewed/i);
+
+    await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({
+      recognitions: [],
+      excludedTermIds: ["term-1"],
+      queue: "never",
+      seed: expect.any(String),
+    }));
+    expect(screen.getByText(/Never reviewed · All sessions · All states/)).toBeInTheDocument();
+  });
+
+  test("applies recognition filters from the Review setup dialog", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    const user = userEvent.setup();
+    renderReview();
+
+    await screen.findByText("shell out");
+    await chooseRecognition(user, "familiar");
+
+    await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({
+      recognitions: ["familiar"],
+      excludedTermIds: ["term-1"],
+      queue: "waiting",
+      seed: expect.any(String),
+    }));
+    expect(screen.getByText(/Waiting · All sessions · familiar/)).toBeInTheDocument();
+  });
+
+  test("clears recognition filters from the Review setup dialog", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    const user = userEvent.setup();
+    renderReview(undefined, "/review?recognition=familiar");
+
+    await screen.findByText("shell out");
+    const dialog = await openReviewSetup(user);
+    await user.click(within(dialog).getByRole("button", { name: "Clear recognition" }));
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({
+      recognitions: [],
+      excludedTermIds: ["term-1"],
+      queue: "waiting",
+      seed: expect.any(String),
+    }));
+    expect(screen.getByText(/Waiting · All sessions · All states/)).toBeInTheDocument();
+  });
+
+  test("maps the legacy includeRecent link to the all queue", async () => {
+    mockedNext.mockResolvedValue(imageCandidate);
+    renderReview(undefined, "/review?includeRecent=1");
+
+    await screen.findByText("shell out");
+    expect(mockedNext).toHaveBeenLastCalledWith({
+      recognitions: [],
+      excludedTermIds: [],
+      queue: "all",
+      seed: expect.any(String),
+    });
+  });
+
+  test("explains when the never queue has no unreviewed terms left", async () => {
+    mockedNext.mockResolvedValue({ candidate: null, reason: "no_never_reviewed" } as never);
+    const user = userEvent.setup();
+    renderReview(undefined, "/review?queue=never");
+
+    expect(await screen.findByText(/no never-reviewed terms match this filter/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Review all terms" }));
+    await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({
+      recognitions: [],
+      excludedTermIds: [],
+      queue: "all",
+      seed: expect.any(String),
     }));
   });
 
@@ -749,20 +861,26 @@ describe("review page", () => {
     expect(screen.getByRole("link", { name: "Back to Session" })).toHaveAttribute("href", "/sessions/session-1");
   });
 
-  test("returns from a Session review to the global round", async () => {
+  test("returns from a Session review to the global round through Review setup", async () => {
     mockedNext.mockResolvedValue(imageCandidate);
     const user = userEvent.setup();
     renderReview(undefined, "/review?session=session-1");
 
     await screen.findByText("shell out");
-    await user.click(screen.getByRole("link", { name: "Review all terms" }));
+    const scopedSeed = mockedNext.mock.calls[0]?.[0].seed;
+    const dialog = await openReviewSetup(user);
+    await user.click(within(dialog).getByRole("button", { name: /La Boum/ }));
+    const sessions = await screen.findByRole("listbox", { name: "Sessions" });
+    await user.click(within(sessions).getByRole("option", { name: /All sessions/i }));
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
 
     await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({
       recognitions: [],
       excludedTermIds: [],
-      includeRecent: false,
+      queue: "waiting",
       seed: expect.any(String),
     }));
+    expect(mockedNext.mock.calls[mockedNext.mock.calls.length - 1]?.[0].seed).not.toBe(scopedSeed);
     expect(screen.queryByText("La Boum")).not.toBeInTheDocument();
   });
 
@@ -781,7 +899,7 @@ describe("review page", () => {
 
     expect(await screen.findByText(/no terms match this filter/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /clear filters/i }));
-    await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: [], includeRecent: false, seed: expect.any(String) }));
+    await waitFor(() => expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: [], excludedTermIds: [], queue: "waiting", seed: expect.any(String) }));
   });
 
   test("explains when every matching term has been seen in the session", async () => {
@@ -798,10 +916,10 @@ describe("review page", () => {
     renderReview();
 
     await screen.findByText("shell out");
-    await user.click(within(screen.getByRole("group", { name: "Filter by latest recognition" })).getByRole("button", { name: "unknown" }));
+    await chooseRecognition(user, "unknown");
 
     await screen.findByText("hat-trick");
-    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: ["unknown"], excludedTermIds: ["term-1"], includeRecent: false, seed: expect.any(String) });
+    expect(mockedNext).toHaveBeenLastCalledWith({ recognitions: ["unknown"], excludedTermIds: ["term-1"], queue: "waiting", seed: expect.any(String) });
   });
 
   test("labels an encounter without a stored rating as unknown", async () => {
@@ -833,7 +951,7 @@ describe("review page", () => {
     await screen.findByText("shell out");
     await user.click(screen.getByRole("button", { name: /skip without rating/i }));
     await screen.findByText("hat-trick");
-    await user.click(within(screen.getByRole("group", { name: "Filter by latest recognition" })).getByRole("button", { name: "familiar" }));
+    await chooseRecognition(user, "familiar");
     await screen.findByText("spill the beans");
 
     const seeds = mockedNext.mock.calls.map(call => (call[0] as { seed: string }).seed);

@@ -1,10 +1,10 @@
 import { api } from "@/lib/api-client";
-import type { Recognition, ReviewNextResponse, ReviewProgress, ReviewRecognitionFilter, TermReview, TermReviewList } from "@/types/api";
+import type { Recognition, ReviewNextResponse, ReviewProgress, ReviewQueue, ReviewRecognitionFilter, TermReview, TermReviewList } from "@/types/api";
 
 export type NextReviewOptions = {
   recognitions: ReviewRecognitionFilter[];
   excludedTermIds: string[];
-  includeRecent: boolean;
+  queue: ReviewQueue;
   seed: string;
   captureSessionId?: string;
 };
@@ -21,7 +21,7 @@ export function nextReviewCandidate(input: NextReviewOptions) {
     body: JSON.stringify({
       recognition: input.recognitions,
       excludedTermIds: input.excludedTermIds,
-      includeRecent: input.includeRecent,
+      queue: input.queue,
       seed: input.seed,
       ...(input.captureSessionId ? { captureSessionId: input.captureSessionId } : {}),
     }),

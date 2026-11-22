@@ -128,7 +128,9 @@ export type ReviewCandidate = {
   otherEncounters?: Array<{ meaningInContext: string | null }>;
 };
 
-export type ReviewUnavailableReason = "no_rated_encounters" | "no_matches" | "all_seen" | "all_recent";
+export type ReviewQueue = "waiting" | "never" | "all";
+
+export type ReviewUnavailableReason = "no_rated_encounters" | "no_matches" | "all_seen" | "all_recent" | "no_never_reviewed";
 
 export type ReviewNextResponse = {
   candidate: ReviewCandidate | null;

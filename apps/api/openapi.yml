@@ -1504,7 +1504,9 @@ paths:
       description: |
         A term appears at most once during a review round via `excludedTermIds`.
         An optional `captureSessionId` limits candidates to terms encountered
-        in that session. `includeRecent` overrides the review spacing.
+        in that session. `queue` chooses the card pool: `waiting` serves terms
+        that are outside their review spacing, `never` serves only terms with
+        no saved review, and `all` includes terms still resting.
       requestBody:
         required: true
         content:
@@ -4064,6 +4066,7 @@ components:
             - no_matches
             - all_seen
             - all_recent
+            - no_never_reviewed
             - null
 
     NextReviewRequest:
@@ -4083,9 +4086,11 @@ components:
           items:
             type: string
             format: uuid
-        includeRecent:
-          type: boolean
-          default: false
+        queue:
+          type: string
+          enum: [waiting, never, all]
+          default: waiting
+          description: Card pool to draw from. `all` includes terms still inside their review spacing.
         seed:
           type: string
           minLength: 1
