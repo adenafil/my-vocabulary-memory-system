@@ -220,17 +220,22 @@ enabled.
 ## Object storage (RustFS)
 
 The API uses generic S3 settings, so production can use RustFS and fail over to
-Cloudflare R2 without a code change. Production currently runs the pinned
-RustFS 1.0.3 package on this host. R2 is kept as a live sync replica for
-failover; it is not a separate backup.
+Cloudflare R2 without a code change. Production currently runs RustFS 1.0.6 on
+this host. R2 is kept as a live sync replica for failover; it is not a separate
+backup.
 
-Install the x86_64 Debian package from the RustFS 1.0.3 GitHub release, verify
-its published SHA-256, then hold the version:
+Install the x86_64 Debian package from the RustFS GitHub release and verify its
+published SHA-256. `--force-confold` keeps the existing `/etc/default/rustfs`
+credentials, which dpkg would otherwise prompt to replace:
 
 ```sh
-sudo dpkg -i rustfs-linux-x86_64-gnu-v1.0.3.deb
-sudo apt-mark hold rustfs
+curl -fsSLO https://github.com/rustfs/rustfs/releases/download/1.0.6/rustfs-linux-x86_64-gnu-v1.0.6.deb
+# SHA-256: 6082672973699ddd6fdd01485a6d8e0db678e28b3ab305259a9dac4385049eb4
+sudo dpkg --force-confold -i rustfs-linux-x86_64-gnu-v1.0.6.deb
 ```
+
+The package is not held. There is no RustFS apt repository on the host, so
+`apt upgrade` will not move it; upgrade by installing the next `.deb`.
 
 Configure `/etc/default/rustfs` (`root:root`, `600`) with generated credentials
 and loopback-only listeners:
@@ -325,10 +330,10 @@ better kept outside Cloudflare's request limits.
 Use `mc` for R2 <-> RustFS copies. Always use `ALIAS/BUCKET` paths, not
 `ALIAS:BUCKET`: the colon form is treated as a local filesystem path and can
 silently create a local copy instead of touching R2. Do not use
-`mc mirror --preserve` against RustFS 1.0.3: it requests metadata during listing
-and fails with `ListObjectsV2 search parameter metadata not implemented`.
-Content types are preserved by a normal mirror. Verify object counts and sizes
-after each run.
+`mc mirror --preserve` against RustFS: it requests metadata during listing and
+failed on 1.0.3 with `ListObjectsV2 search parameter metadata not implemented`.
+Re-test before relying on it on a newer release. Content types are preserved by
+a normal mirror. Verify object counts and sizes after each run.
 
 The initial migration copied R2 into RustFS:
 
