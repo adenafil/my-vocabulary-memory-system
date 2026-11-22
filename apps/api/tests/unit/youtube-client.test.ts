@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { VideoImportRecord } from "../../src/modules/video-imports/video-import.repository";
 import {
+  fullDownloadTimeoutMs,
   YouTubeClient,
   YouTubeError,
   type YouTubeCommandInput,
@@ -282,6 +283,26 @@ describe("YouTubeClient.lookup", () => {
     });
     await expect(auth.client.lookup(`https://youtu.be/${VIDEO_ID}`)).rejects
       .toMatchObject({ code: "YOUTUBE_AUTH_REQUIRED" });
+  });
+
+  test("accepts a six-hour video at the six-hour limit", async () => {
+    const { client } = await makeClient({
+      behavior: { metadata: { stdout: metadata({ duration: 6 * 60 * 60 }) } },
+      maxDurationMs: 6 * 60 * 60_000,
+    });
+
+    const result = await client.lookup(`https://youtu.be/${VIDEO_ID}`);
+    expect(result.video.durationMs).toBe(6 * 60 * 60_000);
+  });
+
+  test("rejects a video just over six hours", async () => {
+    const { client } = await makeClient({
+      behavior: { metadata: { stdout: metadata({ duration: 6 * 60 * 60 + 1 }) } },
+      maxDurationMs: 6 * 60 * 60_000,
+    });
+
+    await expect(client.lookup(`https://youtu.be/${VIDEO_ID}`)).rejects
+      .toMatchObject({ code: "YOUTUBE_TOO_LONG" });
   });
 
   test("fails when the master cookie file cannot be copied", async () => {
@@ -684,5 +705,13 @@ describe("YouTubeClient.downloadVideo", () => {
     expect(seen[0]!.input.args).toContain("res:720,codec:h264");
     expect(download.offsetMs).toBe(2_000);
     await download.cleanup();
+  });
+});
+
+describe("fullDownloadTimeoutMs", () => {
+  test("keeps a thirty-minute floor and scales with the byte cap", () => {
+    expect(fullDownloadTimeoutMs(1024 * 1024)).toBe(30 * 60_000);
+    expect(fullDownloadTimeoutMs(2 * 1024 ** 3)).toBe(2_048_000);
+    expect(fullDownloadTimeoutMs(8 * 1024 ** 3)).toBe(8_192_000);
   });
 });

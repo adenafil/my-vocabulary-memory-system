@@ -161,8 +161,8 @@ YOUTUBE_TEMP_DIR=/tmp/wordkeep-youtube
 YOUTUBE_COOKIES_PATH=/var/lib/wordkeep/youtube-downloads/cookies.txt
 YOUTUBE_DENO_DIR=/var/lib/wordkeep/deno-cache
 YOUTUBE_CACHE_DIR=/var/lib/wordkeep/yt-dlp-cache
-YOUTUBE_MAX_DURATION_MINUTES=120
-YOUTUBE_MAX_BYTES=2147483648
+YOUTUBE_MAX_DURATION_MINUTES=360
+YOUTUBE_MAX_BYTES=8589934592
 YOUTUBE_MAX_HEIGHT=720
 YOUTUBE_JS_RUNTIME=deno
 ```
@@ -642,11 +642,13 @@ Limits and behavior:
   streams, private, age-restricted, and region-blocked videos are rejected.
   Raw user input is never passed to yt-dlp; the worker only sees the canonical
   `https://www.youtube.com/watch?v=<id>` URL.
-- Videos must be SDR and at most `YOUTUBE_MAX_DURATION_MINUTES` (120 by
-  default). The dialog offers 480p (default) and 720p. Downloads use the short
-  side of the frame (`res`), so portrait videos are handled correctly. Downloads
-  target `YOUTUBE_MAX_HEIGHT` (720p by default) and are rejected above
-  `YOUTUBE_MAX_BYTES` (2 GB by default); audio is never downloaded.
+- Videos must be SDR and at most `YOUTUBE_MAX_DURATION_MINUTES` (360 by
+  default, six hours). The dialog offers 480p (default) and 720p. Downloads use
+  the short side of the frame (`res`), so portrait videos are handled correctly.
+  Downloads target `YOUTUBE_MAX_HEIGHT` (720p by default) and are rejected above
+  `YOUTUBE_MAX_BYTES` (8 GB by default); audio is never downloaded. A six-hour
+  720p frame import can download several gigabytes, while a timestamp-only
+  import skips the video entirely.
 - Only one active import per YouTube video is allowed. Completed imports can be
   repeated later.
 - The API inspection runs inside the systemd sandbox and uses

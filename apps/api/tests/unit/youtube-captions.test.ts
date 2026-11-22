@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { MAX_SUBTITLE_CUES } from "../../src/modules/subtitle-imports/subtitle-parser";
 import {
   cleanYouTubeCaptions,
   collectEnglishCaptionTracks,
   isEnglishCaptionLanguage,
+  MAX_YOUTUBE_CUES,
   orderEnglishCaptionTracks,
   pickEnglishCaptionTrack,
   type YouTubeCaptionTrack,
@@ -208,5 +210,18 @@ describe("cleanYouTubeCaptions", () => {
       { position: 0, startMs: 1_000, endMs: 2_000, text: "Hello & welcome" },
       { position: 1, startMs: 5_000, endMs: 6_000, text: "Second" },
     ]);
+  });
+
+  test("accepts more cues than an uploaded SRT for long podcasts", () => {
+    expect(MAX_YOUTUBE_CUES).toBeGreaterThan(MAX_SUBTITLE_CUES);
+
+    const content = srt(Array.from({ length: MAX_SUBTITLE_CUES + 1 }, (_, index) => ({
+      startMs: index * 1_000,
+      endMs: index * 1_000 + 900,
+      text: `Cue ${index + 1}`,
+    })));
+    const cleaned = cleanYouTubeCaptions(content, "manual");
+
+    expect(cleaned.cues).toHaveLength(MAX_SUBTITLE_CUES + 1);
   });
 });

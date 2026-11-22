@@ -450,11 +450,13 @@ signed-in browser profile. The jar is stored on the server at mode `0600`,
 replaced atomically, and never shown again. The import dialog links straight to
 that card when authentication is required.
 
-YouTube imports are limited to 120 minutes, 2 GB, and 720p SDR, and only one
-active import per video is allowed. Each import can download at 480p (default)
-or 720p; quality only affects the stored stills because the text always comes
-from subtitles. A failed cue keeps the download for the usual 48-hour retry
-window; retrying reuses it instead of downloading again.
+YouTube imports are limited to 360 minutes (6 hours), 8 GB, and 720p SDR, and
+only one active import per video is allowed. Each import can download at 480p
+(default) or 720p; quality only affects the stored stills because the text
+always comes from subtitles. A failed cue keeps the download for the usual
+48-hour retry window; retrying reuses it instead of downloading again.
+Timestamp-only imports skip the video download entirely, which is the cheapest
+way to study a multi-hour podcast.
 Playlists, live streams, and private or age-restricted videos are rejected with
 a clear error. See [the deployment runbook](deploy/README.md#import-from-youtube)
 for yt-dlp, Deno, cookies, directory, and environment setup.

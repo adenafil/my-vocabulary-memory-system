@@ -1,5 +1,8 @@
-import { MAX_SUBTITLE_CUES, parseSrtDocument } from "../subtitle-imports/subtitle-parser";
+import { parseSrtDocument } from "../subtitle-imports/subtitle-parser";
 import { normalizeSubtitleText, type VideoCue } from "./video-subtitle";
+
+/** Long podcasts can produce more cues than an uploaded SRT is allowed to. */
+export const MAX_YOUTUBE_CUES = 20_000;
 
 export type YouTubeCaptionOrigin = "manual" | "auto";
 
@@ -165,9 +168,9 @@ export function cleanYouTubeCaptions(
   srt: string,
   origin: YouTubeCaptionOrigin,
 ): CleanedYouTubeCaptions {
-  const parsed = parseSrtDocument(srt);
+  const parsed = parseSrtDocument(srt, { maxCues: MAX_YOUTUBE_CUES });
   if (parsed.truncated) {
-    throw new Error(`YOUTUBE_TOO_MANY_CUES: The track has more than ${MAX_SUBTITLE_CUES} cues.`);
+    throw new Error(`YOUTUBE_TOO_MANY_CUES: The track has more than ${MAX_YOUTUBE_CUES} cues.`);
   }
 
   const cues: YouTubeCaptionCue[] = [];
@@ -201,8 +204,8 @@ export function cleanYouTubeCaptions(
     previousText = text;
   }
 
-  if (cues.length > MAX_SUBTITLE_CUES) {
-    throw new Error(`YOUTUBE_TOO_MANY_CUES: The track has more than ${MAX_SUBTITLE_CUES} cues.`);
+  if (cues.length > MAX_YOUTUBE_CUES) {
+    throw new Error(`YOUTUBE_TOO_MANY_CUES: The track has more than ${MAX_YOUTUBE_CUES} cues.`);
   }
   return { cues, soundCueCount, duplicateCueCount };
 }

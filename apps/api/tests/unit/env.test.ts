@@ -22,6 +22,8 @@ describe("parseEnvironment", () => {
     expect(config.S3_REGION).toBe("us-east-1");
     expect(config.S3_FORCE_PATH_STYLE).toBeTrue();
     expect(config.S3_PRESIGNED_URL_TTL_SECONDS).toBe(900);
+    expect(config.YOUTUBE_MAX_DURATION_MINUTES).toBe(360);
+    expect(config.YOUTUBE_MAX_BYTES).toBe(8 * 1024 * 1024 * 1024);
   });
 
   test("parses path-style false as a boolean", () => {

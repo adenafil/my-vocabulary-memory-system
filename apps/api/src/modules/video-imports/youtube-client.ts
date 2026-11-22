@@ -398,7 +398,7 @@ export class YouTubeClient implements YouTubeSource {
     const result = await this.execute(
       this.videoArgs(videoId, context, range, maxHeight),
       context,
-      range ? 15 * 60_000 : 30 * 60_000,
+      range ? 15 * 60_000 : fullDownloadTimeoutMs(this.options.maxBytes),
       signal,
     );
     throwIfCanceled(signal);
@@ -854,6 +854,19 @@ function formatDuration(milliseconds: number): string {
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
   return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+}
+
+const MIN_FULL_DOWNLOAD_TIMEOUT_MS = 30 * 60_000;
+const DOWNLOAD_THROUGHPUT_FLOOR_BYTES_PER_SECOND = 1024 * 1024;
+
+/**
+ * Give a full-video download more time as the byte cap grows. The floor is one
+ * MiB per second, so the shipped 8 GiB cap gets roughly 2 hours 16 minutes
+ * while a tiny test cap still fails fast at the 30-minute minimum.
+ */
+export function fullDownloadTimeoutMs(maxBytes: number): number {
+  const scaled = Math.ceil(maxBytes / DOWNLOAD_THROUGHPUT_FLOOR_BYTES_PER_SECOND) * 1_000;
+  return Math.max(MIN_FULL_DOWNLOAD_TIMEOUT_MS, scaled);
 }
 
 function seconds(milliseconds: number): string {

@@ -53,8 +53,8 @@ export const envSchema = z
     YOUTUBE_COOKIES_PATH: z.string().min(1).default("/var/lib/wordkeep/youtube-downloads/cookies.txt"),
     YOUTUBE_DENO_DIR: z.string().min(1).optional(),
     YOUTUBE_CACHE_DIR: z.string().min(1).optional(),
-    YOUTUBE_MAX_DURATION_MINUTES: z.coerce.number().int().min(1).max(600).default(120),
-    YOUTUBE_MAX_BYTES: z.coerce.number().int().positive().default(2 * 1024 * 1024 * 1024),
+    YOUTUBE_MAX_DURATION_MINUTES: z.coerce.number().int().min(1).max(600).default(360),
+    YOUTUBE_MAX_BYTES: z.coerce.number().int().positive().default(8 * 1024 * 1024 * 1024),
     /** Cap for the short side (`res`) of a downloaded stream; imports offer 480p and 720p. */
     YOUTUBE_MAX_HEIGHT: z.coerce.number().int().min(144).max(1080).default(720),
     /** yt-dlp uses Deno for YouTube's JS challenges; blank disables the flag. */

@@ -88,6 +88,23 @@ ${"😀".repeat(700)}
     expect(over.truncated).toBe(true);
   });
 
+  test("honors a caller-provided cue limit", () => {
+    const cue = (index: number) => `${index + 1}\n00:00:01,000 --> 00:00:02,000\nCue ${index + 1}`;
+    const exact = parseSrtDocument(
+      Array.from({ length: 2 }, (_, index) => cue(index)).join("\n\n"),
+      { maxCues: 2 },
+    );
+    expect(exact.cues).toHaveLength(2);
+    expect(exact.truncated).toBe(false);
+
+    const over = parseSrtDocument(
+      Array.from({ length: 3 }, (_, index) => cue(index)).join("\n\n"),
+      { maxCues: 2 },
+    );
+    expect(over.cues).toHaveLength(2);
+    expect(over.truncated).toBe(true);
+  });
+
   test("decodes UTF-8 and rejects invalid UTF-8", () => {
     expect(decodeSubtitleFile(new TextEncoder().encode("\uFEFFhello"))).toBe("hello");
     expect(() => decodeSubtitleFile(new Uint8Array([0xff, 0xfe]))).toThrow();

@@ -15,6 +15,11 @@ export type ParsedSubtitleDocument = {
   truncated: boolean;
 };
 
+export type ParseSrtOptions = {
+  /** Maximum number of cues to keep; defaults to MAX_SUBTITLE_CUES. */
+  maxCues?: number;
+};
+
 const TIMESTAMP_TOKEN = String.raw`(?:\d{1,3}:)?\d{1,2}:\d{2}[,.]\d{1,3}`;
 const TIMESTAMP_LINE = new RegExp(`^\\s*(${TIMESTAMP_TOKEN})\\s*-->\\s*(${TIMESTAMP_TOKEN})(?:\\s+.*)?$`);
 
@@ -44,7 +49,11 @@ export function parseSrt(content: string): ParsedSubtitleCue[] {
   return parseSrtDocument(content).cues;
 }
 
-export function parseSrtDocument(content: string): ParsedSubtitleDocument {
+export function parseSrtDocument(
+  content: string,
+  options: ParseSrtOptions = {},
+): ParsedSubtitleDocument {
+  const maxCues = options.maxCues ?? MAX_SUBTITLE_CUES;
   const normalizedContent = content.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const blocks = normalizedContent.split(/\n{2,}/);
   const cues: ParsedSubtitleCue[] = [];
@@ -66,7 +75,7 @@ export function parseSrtDocument(content: string): ParsedSubtitleDocument {
 
     // Reaching the limit only after finding another valid cue means the file
     // has more cues than we accept, not exactly the maximum.
-    if (cues.length >= MAX_SUBTITLE_CUES) {
+    if (cues.length >= maxCues) {
       return { cues, truncated: true };
     }
     cues.push({
