@@ -857,10 +857,24 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 ::selection { background: var(--sticker-yellow); color: var(--sticker-ink); }
-::-webkit-scrollbar { width: 14px; height: 14px; }
-::-webkit-scrollbar-track { background: var(--muted); }
-::-webkit-scrollbar-thumb { border: 3px solid var(--muted); border-radius: 999px; background: color-mix(in oklab, var(--muted-foreground) 80%, var(--muted)); }
-::-webkit-scrollbar-thumb:hover { background: color-mix(in oklab, var(--muted-foreground) 100%, var(--muted)); }
+/* Standard scrollbar theming comes first so Firefox and current engines get a
+   themed bar. The thumb mix stays at 90% because 80% drops editorial and
+   studio (light) to ~2.95:1 against the track; 90% clears 3:1 everywhere. */
+html {
+  --scrollbar-thumb: color-mix(in oklab, var(--muted-foreground) 90%, var(--muted));
+  --scrollbar-track: var(--muted);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: auto;
+}
+/* Legacy WebKit fallback for engines without scrollbar-color. The width reset
+   keeps scrollbar-width from suppressing the pseudo-element styling. */
+@supports not (scrollbar-color: auto) {
+  html { scrollbar-width: auto; }
+  ::-webkit-scrollbar { width: 14px; height: 14px; }
+  ::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+  ::-webkit-scrollbar-thumb { border: 3px solid var(--scrollbar-track); border-radius: 999px; background: var(--scrollbar-thumb); }
+  ::-webkit-scrollbar-thumb:hover { background: color-mix(in oklab, var(--muted-foreground) 100%, var(--muted)); }
+}
 
 .paper-grid {
   background-color: var(--background);
