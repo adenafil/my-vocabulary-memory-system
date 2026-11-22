@@ -1,0 +1,1 @@
+ALTER TABLE "video_imports" ADD COLUMN "playable_in_embed" boolean;

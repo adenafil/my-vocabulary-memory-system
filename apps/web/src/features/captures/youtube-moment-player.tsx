@@ -113,13 +113,17 @@ export function YouTubeMomentPlayer({
   onSoundChange,
 }: YouTubeMomentPlayerProps) {
   const isStage = variant === "stage";
+  const embedBlocked = !moment.playableInEmbed;
   const [activated, setActivated] = useState(autoActivate);
   // Freeze the embed document once it exists. Loading a later cue through the
   // iframe `src` would reload the whole player, which is exactly the delay this
   // component avoids; subsequent cues go through the JS API instead.
   // Preview sound is requested from the first frame. Browsers may block
   // unmuted autoplay until a gesture, which surfaces as the tap-to-play state.
-  const [iframeSrc, setIframeSrc] = useState<string | null>(() => autoActivate ? buildEmbedUrl(moment, preview && !soundOn) : null);
+  // An embed-blocked video never gets an iframe to begin with.
+  const [iframeSrc, setIframeSrc] = useState<string | null>(() =>
+    autoActivate && moment.playableInEmbed ? buildEmbedUrl(moment, preview && !soundOn) : null
+  );
   const [reloadKey, setReloadKey] = useState(0);
   const [status, setStatus] = useState<PlayerStatus>(autoActivate ? "loading" : "idle");
   const [loop, setLoop] = useState(true);
@@ -249,13 +253,24 @@ export function YouTubeMomentPlayer({
   }, [boundaryIsReady]);
 
   useEffect(() => {
+    if (!moment.playableInEmbed) return;
     // Warm the SDK while the facade is visible so the first deliberate play
     // only waits for the video stream, not for the API script.
     void loadYouTubeIframeApi().catch(() => undefined);
-  }, []);
+  }, [moment.playableInEmbed]);
+
+  /**
+   * A capture page can swap from an embed-blocked video to a playable one
+   * without remounting this component. Seed the embed document again so the
+   * player below has an iframe to attach to.
+   */
+  useEffect(() => {
+    if (!activated || !moment.playableInEmbed) return;
+    setIframeSrc(current => current ?? buildEmbedUrl(momentRef.current, preview && !soundOnRef.current));
+  }, [activated, moment.playableInEmbed, preview]);
 
   useEffect(() => {
-    if (!activated) return;
+    if (!activated || !moment.playableInEmbed) return;
     const iframe = iframeRef.current;
     if (!iframe) return;
 
@@ -362,7 +377,7 @@ export function YouTubeMomentPlayer({
       playerRef.current = null;
       player?.destroy();
     };
-  }, [activated, reloadKey, preview, armGestureTimer, clearGestureTimer, eventMatchesCurrentVideo, handleBoundary, markPlaying]);
+  }, [activated, iframeSrc, moment.playableInEmbed, reloadKey, preview, armGestureTimer, clearGestureTimer, eventMatchesCurrentVideo, handleBoundary, markPlaying]);
 
   /**
    * Reuse the same player when the user moves between captures. A cue from the
@@ -370,7 +385,7 @@ export function YouTubeMomentPlayer({
    * `loadVideoById` swap, not an iframe reload.
    */
   useEffect(() => {
-    if (!activated) return;
+    if (!activated || !moment.playableInEmbed) return;
     const current = momentRef.current;
 
     if (apiUnavailable) {
@@ -603,14 +618,21 @@ export function YouTubeMomentPlayer({
         : "border-2 border-ink bg-card shadow-hard",
   )}>
     <div className={cn("relative w-full overflow-hidden bg-sticker-ink", preview ? "h-full" : "aspect-video")}>
-      {activated
+      {embedBlocked
+        ? <EmbedBlockedPanel
+          posterUrl={posterUrl}
+          preview={preview}
+          rangeLabel={rangeLabel}
+          watchUrl={watchUrl}
+        />
+        : activated
         ? <>
           {status === "error"
             ? <div role="alert" className="pointer-events-auto grid h-full place-items-center gap-3 px-6 text-center text-sticker-ivory">
               <YoutubeLogo size={40} weight="fill" />
               <div>
-                <p className="font-bold">This video cannot play inside the app.</p>
-                <p className="mt-1 text-sm text-sticker-ivory/75">It may be private, age-restricted, or set to disallow embedding.</p>
+                <p className="font-bold">YouTube refused to play this moment in the app.</p>
+                <p className="mt-1 text-sm text-sticker-ivory/75">The video may be private, age-restricted, or the channel may have changed its embedding settings.</p>
               </div>
               <Button asChild variant="ivory" size="sm"><a href={watchUrl} target="_blank" rel="noreferrer">Open on YouTube <ArrowSquareOut weight="bold" /></a></Button>
             </div>
@@ -696,25 +718,84 @@ export function YouTubeMomentPlayer({
         </>}
     </div>
 
-    {!preview && <div className={cn(
-      "flex flex-wrap items-center gap-2 px-3 py-3",
-      isStage ? "border-t border-white/15 bg-black/25" : "border-t-2 border-ink bg-card",
-    )}>
-      <Button type="button" size="sm" variant={isStage ? "ghost" : "secondary"} className={isStage ? "border-white/30 text-white hover:border-white/50 hover:bg-white/10" : undefined} onClick={replay} disabled={!activated || status === "error"}>
-        <ArrowClockwise weight="bold" /> Replay
-      </Button>
-      <Button type="button" size="sm" variant={loop ? "pink" : isStage ? "ghost" : "secondary"} className={isStage && !loop ? "border-white/30 text-white hover:border-white/50 hover:bg-white/10" : undefined} aria-pressed={loop} onClick={toggleLoop} disabled={!activated || status === "error" || apiUnavailable} title="Loop this cue. YouTube pauses embedded playback when the app is in the background.">
-        <Repeat weight="bold" /> {loop ? "Looping" : "Loop"}
-      </Button>
-      <div role="group" aria-label="Playback speed" className="flex items-center gap-1">
-        {SPEEDS.map(value => <Button key={value} type="button" size="sm" variant={rate === value ? "cyan" : "ghost"} className={isStage && rate !== value ? "border-white/30 text-white hover:border-white/50 hover:bg-white/10" : undefined} aria-pressed={rate === value} onClick={() => changeRate(value)} disabled={!activated || status === "error" || apiUnavailable}>{value}×</Button>)}
+    {!preview && (embedBlocked
+      ? <div className={cn(
+        "flex flex-wrap items-center justify-between gap-2 px-3 py-3",
+        isStage ? "border-t border-white/15 bg-black/25" : "border-t-2 border-ink bg-card",
+      )}>
+        <p className={cn("text-xs", isStage ? "text-sticker-ivory/70" : "text-muted-foreground")}>
+          Embedding is disabled for this video, so this moment opens on YouTube.
+        </p>
+        <a href={watchUrl} target="_blank" rel="noreferrer" aria-label="Watch this moment on YouTube" className={cn("inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] underline decoration-2 underline-offset-4", isStage ? "text-sticker-ivory/75 hover:text-sticker-ivory" : "hover:text-foreground")}>
+          Watch at {rangeLabel}
+          <ArrowSquareOut size={12} weight="bold" />
+        </a>
       </div>
-      <a href={watchUrl} target="_blank" rel="noreferrer" aria-label="Open on YouTube" className={cn("ml-auto inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] underline decoration-2 underline-offset-4", isStage ? "text-sticker-ivory/75 hover:text-sticker-ivory" : "hover:text-foreground")}>
-        <span className={isStage ? "hidden sm:inline" : undefined}>Open on YouTube</span>
-        <ArrowSquareOut size={12} weight="bold" />
-      </a>
-    </div>}
+      : <div className={cn(
+        "flex flex-wrap items-center gap-2 px-3 py-3",
+        isStage ? "border-t border-white/15 bg-black/25" : "border-t-2 border-ink bg-card",
+      )}>
+        <Button type="button" size="sm" variant={isStage ? "ghost" : "secondary"} className={isStage ? "border-white/30 text-white hover:border-white/50 hover:bg-white/10" : undefined} onClick={replay} disabled={!activated || status === "error"}>
+          <ArrowClockwise weight="bold" /> Replay
+        </Button>
+        <Button type="button" size="sm" variant={loop ? "pink" : isStage ? "ghost" : "secondary"} className={isStage && !loop ? "border-white/30 text-white hover:border-white/50 hover:bg-white/10" : undefined} aria-pressed={loop} onClick={toggleLoop} disabled={!activated || status === "error" || apiUnavailable} title="Loop this cue. YouTube pauses embedded playback when the app is in the background.">
+          <Repeat weight="bold" /> {loop ? "Looping" : "Loop"}
+        </Button>
+        <div role="group" aria-label="Playback speed" className="flex items-center gap-1">
+          {SPEEDS.map(value => <Button key={value} type="button" size="sm" variant={rate === value ? "cyan" : "ghost"} className={isStage && rate !== value ? "border-white/30 text-white hover:border-white/50 hover:bg-white/10" : undefined} aria-pressed={rate === value} onClick={() => changeRate(value)} disabled={!activated || status === "error" || apiUnavailable}>{value}×</Button>)}
+        </div>
+        <a href={watchUrl} target="_blank" rel="noreferrer" aria-label="Open on YouTube" className={cn("ml-auto inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] underline decoration-2 underline-offset-4", isStage ? "text-sticker-ivory/75 hover:text-sticker-ivory" : "hover:text-foreground")}>
+          <span className={isStage ? "hidden sm:inline" : undefined}>Open on YouTube</span>
+          <ArrowSquareOut size={12} weight="bold" />
+        </a>
+      </div>)}
 
     {!preview && !isStage && contextText?.trim() && <div className="border-t-2 border-ink bg-sticker-ivory px-4 py-3 text-sticker-ink"><MarkdownText value={contextText} className="line-clamp-3 text-sm italic" /></div>}
+  </div>;
+}
+
+type EmbedBlockedPanelProps = {
+  posterUrl?: string | null | undefined;
+  preview: boolean;
+  rangeLabel: string;
+  watchUrl: string;
+};
+
+/**
+ * Replaces the iframe when the channel disallows embedding. The still frame
+ * still gives the cue a visual anchor; the only playback path is YouTube.
+ */
+function EmbedBlockedPanel({ posterUrl, preview, rangeLabel, watchUrl }: EmbedBlockedPanelProps) {
+  if (preview) {
+    return <div className="relative h-full w-full overflow-hidden bg-sticker-ink">
+      {posterUrl && <img src={posterUrl} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover opacity-60" />}
+      <div className="absolute inset-0 bg-gradient-to-t from-sticker-ink/90 via-sticker-ink/35 to-sticker-ink/10" />
+      <div className="absolute left-3 top-3"><Sticker tone="pink"><YoutubeLogo size={12} weight="fill" /> Plays on YouTube</Sticker></div>
+      <a
+        href={watchUrl}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={`Watch ${rangeLabel} on YouTube`}
+        className="pointer-events-auto absolute bottom-2 right-2 inline-flex items-center gap-1.5 rounded-md border border-sticker-ivory/35 bg-sticker-ink/80 px-2 py-1 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-sticker-ivory hover:bg-sticker-ink"
+      >
+        {rangeLabel}
+        <ArrowSquareOut size={12} weight="bold" />
+      </a>
+    </div>;
+  }
+
+  return <div role="group" aria-label="Playback on YouTube" className="relative grid h-full w-full place-items-center overflow-hidden px-6 text-center text-sticker-ivory">
+    {posterUrl && <img src={posterUrl} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-contain opacity-35" />}
+    <div className="absolute inset-0 bg-sticker-ink/65" />
+    <div className="relative grid justify-items-center gap-3">
+      <YoutubeLogo size={40} weight="fill" />
+      <div>
+        <p className="font-bold">This moment plays on YouTube.</p>
+        <p className="mt-1 text-sm text-sticker-ivory/75">Embedding is disabled for this video, so the player stays closed here.</p>
+      </div>
+      <Button asChild variant="ivory" size="sm">
+        <a href={watchUrl} target="_blank" rel="noreferrer">Watch on YouTube at {rangeLabel} <ArrowSquareOut weight="bold" /></a>
+      </Button>
+    </div>
   </div>;
 }

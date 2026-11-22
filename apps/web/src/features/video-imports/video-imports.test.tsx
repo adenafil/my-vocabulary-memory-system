@@ -133,6 +133,7 @@ const youtubeInspection: YouTubeInspection = {
     durationMs: 754_500,
     publishedAt: null,
     isLive: false,
+    playableInEmbed: true,
   },
   tracks: [youtubeTrack],
   selectedTrack: youtubeTrack,
@@ -370,6 +371,44 @@ describe("video import dialog", () => {
     await waitFor(() => expect(mockedCreateYouTube).toHaveBeenCalledWith(expect.objectContaining({
       videoHeight: 720,
     })));
+  });
+
+  test("warns when embedding is disabled but still queues the import", async () => {
+    const user = userEvent.setup();
+    mockedListFiles.mockResolvedValue({ files: [] });
+    mockedInspectYouTube.mockResolvedValue({
+      youtube: {
+        ...youtubeInspection,
+        video: { ...youtubeInspection.video, playableInEmbed: false },
+      },
+    });
+    mockedCreateYouTube.mockResolvedValue({
+      import: {
+        ...activeImport,
+        id: "youtube-import",
+        sourceKind: "youtube_url",
+        sourceFilename: "dQw4w9WgXcQ.mp4",
+        sourceVideoId: "dQw4w9WgXcQ",
+        sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        subtitleSource: "youtube",
+        playableInEmbed: false,
+        totalCues: 12,
+        processedCues: 0,
+        status: "queued",
+      },
+    });
+    renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
+
+    await user.click(screen.getByRole("button", { name: /^import$/i }));
+    await user.click(screen.getByRole("radio", { name: /youtube url/i }));
+    await user.type(screen.getByRole("textbox", { name: /youtube url/i }), "https://youtu.be/dQw4w9WgXcQ");
+    await user.click(screen.getByRole("button", { name: /check video/i }));
+
+    expect(await screen.findByText(/embedding is disabled for this video/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /queue import/i })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: /queue import/i }));
+    await waitFor(() => expect(mockedCreateYouTube).toHaveBeenCalled());
   });
 
   test("disables 720p when the server caps downloads at 480p", async () => {

@@ -52,6 +52,7 @@ describe("resolveYouTubeMoment", () => {
       startMs: 164_800,
       endMs: 166_500,
       hasCueRange: true,
+      playableInEmbed: true,
     });
   });
 
@@ -78,6 +79,7 @@ describe("resolveYouTubeMoment", () => {
       startMs: 90_000,
       endMs: 96_000,
       hasCueRange: false,
+      playableInEmbed: true,
     });
   });
 
@@ -98,6 +100,24 @@ describe("resolveYouTubeMoment", () => {
     });
 
     expect(moment?.endMs).toBe(16_500);
+  });
+
+  test("carries the channel's embedding permission", () => {
+    const blocked = resolveYouTubeMoment({
+      sourceUrl: "https://youtu.be/dQw4w9WgXcQ",
+      playableInEmbed: false,
+    });
+    expect(blocked?.playableInEmbed).toBe(false);
+
+    const allowed = resolveYouTubeMoment({
+      sourceUrl: "https://youtu.be/dQw4w9WgXcQ",
+      playableInEmbed: true,
+    });
+    expect(allowed?.playableInEmbed).toBe(true);
+
+    // Older payloads predate the flag; they keep the normal player.
+    const legacy = resolveYouTubeMoment({ sourceUrl: "https://youtu.be/dQw4w9WgXcQ" });
+    expect(legacy?.playableInEmbed).toBe(true);
   });
 
   test("returns null for non-YouTube sources", () => {

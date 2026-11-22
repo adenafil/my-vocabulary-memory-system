@@ -59,6 +59,7 @@ const lookup: YouTubeLookup = {
     durationMs: 754_500,
     publishedAt: "2024-01-02T00:00:00.000Z",
     isLive: false,
+    playableInEmbed: true,
   },
   tracks: [manualTrack, autoTrack],
   maxHeight: 720,
@@ -72,6 +73,7 @@ const youtubeCalls: Array<{ action: string; value: unknown }> = [];
 let currentTracks = [manualTrack, autoTrack];
 let inspectFailure: YouTubeError | null = null;
 let lookupMaxHeight = 720;
+let lookupPlayableInEmbed = true;
 
 const sessionsStub = {
   findById: async (id: string) => sessions.get(id) ?? null,
@@ -107,7 +109,12 @@ const youtube: YouTubeSource = {
       ...lookup,
       maxHeight: lookupMaxHeight,
       tracks: currentTracks,
-      video: { ...lookup.video, videoId: parsed.videoId, url: parsed.canonicalUrl },
+      video: {
+        ...lookup.video,
+        videoId: parsed.videoId,
+        url: parsed.canonicalUrl,
+        playableInEmbed: lookupPlayableInEmbed,
+      },
     };
   },
   async inspect(url: string, preferred) {
@@ -192,6 +199,7 @@ beforeEach(() => {
   currentTracks = [manualTrack, autoTrack];
   inspectFailure = null;
   lookupMaxHeight = 720;
+  lookupPlayableInEmbed = true;
 });
 
 function createYouTube(body: Record<string, unknown>) {
@@ -214,6 +222,7 @@ type YouTubeImportBody = {
     sourceVideoId: string | null;
     sourceChannel: string | null;
     sourceDurationMs: number | null;
+    playableInEmbed: boolean | null;
     videoHeight: number | null;
     subtitleSource: string;
     subtitleTrackIndex: number | null;
@@ -253,6 +262,7 @@ describe("YouTube import API", () => {
       title: "A French film",
       channel: "A channel",
       durationMs: 754_500,
+      playableInEmbed: true,
     });
     expect(body.youtube.tracks.map((track) => track.origin)).toEqual(["manual", "auto"]);
     expect(body.youtube.selectedTrack).toMatchObject({ origin: "auto" });
@@ -333,6 +343,7 @@ describe("YouTube import API", () => {
       sourceVideoId: VIDEO_ID,
       sourceChannel: "A channel",
       sourceDurationMs: 754_500,
+      playableInEmbed: true,
       videoHeight: 480,
       subtitleSource: "youtube",
       subtitleTrackIndex: null,
@@ -355,6 +366,15 @@ describe("YouTube import API", () => {
     expect(response.status).toBe(201);
     const body = await response.json() as YouTubeImportBody;
     expect(body.import.videoHeight).toBe(720);
+  });
+
+  test("stores an embedding block on the queued import", async () => {
+    lookupPlayableInEmbed = false;
+    const response = await createYouTube({ url: `https://youtu.be/${VIDEO_ID}` });
+
+    expect(response.status).toBe(201);
+    const body = await response.json() as YouTubeImportBody;
+    expect(body.import.playableInEmbed).toBeFalse();
   });
 
   test("rejects a quality the server does not allow", async () => {

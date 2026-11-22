@@ -8,6 +8,8 @@ export type YouTubeMomentSource = {
   sourceUrl?: string | null | undefined;
   subtitleStartMs?: number | null | undefined;
   subtitleEndMs?: number | null | undefined;
+  /** False when the source video disallows embedding. */
+  playableInEmbed?: boolean | null | undefined;
 };
 
 export type YouTubeMoment = {
@@ -16,6 +18,11 @@ export type YouTubeMoment = {
   endMs: number;
   /** True when the capture carries subtitle cue timing, not just a bare link. */
   hasCueRange: boolean;
+  /**
+   * False when the channel owner disallows embedding. Unknown values stay
+   * permissive so legacy captures keep trying the normal player.
+   */
+  playableInEmbed: boolean;
 };
 
 /** Reads a YouTube video id from watch, short, embed, live, or shorts URLs. */
@@ -100,7 +107,13 @@ export function resolveYouTubeMoment(source: YouTubeMomentSource): YouTubeMoment
   const startMs = Math.max(0, baseStart - (hasCueRange ? LEAD_PADDING_MS : 0));
   const endMs = Math.max(startMs + MIN_WINDOW_MS, baseEnd + (hasCueRange ? TAIL_PADDING_MS : 0));
 
-  return { videoId, startMs, endMs, hasCueRange };
+  return {
+    videoId,
+    startMs,
+    endMs,
+    hasCueRange,
+    playableInEmbed: source.playableInEmbed !== false,
+  };
 }
 
 /** A canonical watch URL that keeps working outside the embed. */

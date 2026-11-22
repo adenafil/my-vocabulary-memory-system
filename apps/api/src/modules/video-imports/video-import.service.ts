@@ -413,6 +413,7 @@ export class VideoImportService {
         sourceVideoId: lookup.video.videoId,
         sourceChannel: lookup.video.channel,
         sourceDurationMs: lookup.video.durationMs,
+        playableInEmbed: lookup.video.playableInEmbed,
         videoHeight,
         subtitleSource: "youtube",
         subtitleTrackIndex: null,

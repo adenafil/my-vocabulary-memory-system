@@ -49,6 +49,8 @@ export type YouTubeVideoMetadata = {
   durationMs: number;
   publishedAt: string | null;
   isLive: boolean;
+  /** False when the channel owner disallows embedding this video. */
+  playableInEmbed: boolean;
 };
 
 export type YouTubeLookup = {
@@ -158,6 +160,7 @@ type RawMetadata = {
   duration?: number;
   is_live?: boolean;
   live_status?: string;
+  playable_in_embed?: boolean;
   subtitles?: RawYouTubeCaptionMap;
   automatic_captions?: RawYouTubeCaptionMap;
 };
@@ -743,6 +746,9 @@ export class YouTubeClient implements YouTubeSource {
       durationMs,
       publishedAt: parseUploadDate(metadata.upload_date),
       isLive: false,
+      // yt-dlp omits the flag when YouTube does not report it. Only an
+      // explicit false blocks playback, so unknown stays permissive.
+      playableInEmbed: metadata.playable_in_embed !== false,
     };
   }
 

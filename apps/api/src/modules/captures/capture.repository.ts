@@ -152,6 +152,11 @@ export type CaptureWithCuration = Omit<CaptureRecord, "contentHash"> & {
   videoImportId?: string | null;
   /** Position of this capture's cue inside its video import, when it has one. */
   videoCuePosition?: number | null;
+  /**
+   * YouTube embed permission from the owning import. False means the player
+   * should link out instead of mounting an iframe. Null for non-YouTube rows.
+   */
+  playableInEmbed?: boolean | null;
 };
 
 export type CaptureFrameRecord = {
@@ -416,6 +421,7 @@ const captureSelection = {
   // client needs to know which video each visible frame came from.
   videoImportId: sql<string | null>`(select ${videoCues.videoImportId} from ${videoCues} where ${videoCues.id} = ${captures.id})`,
   videoCuePosition: sql<number | null>`(select ${videoCues.position} from ${videoCues} where ${videoCues.id} = ${captures.id})`,
+  playableInEmbed: sql<boolean | null>`(select ${videoImports.playableInEmbed} from ${videoCues} inner join ${videoImports} on ${videoImports.id} = ${videoCues.videoImportId} where ${videoCues.id} = ${captures.id})`,
 };
 
 const frameRequestSelection = {

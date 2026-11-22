@@ -47,6 +47,7 @@ export type CreateVideoImportInput = {
   sourceVideoId?: string | null;
   sourceChannel?: string | null;
   sourceDurationMs?: number | null;
+  playableInEmbed?: boolean | null;
   videoHeight?: number | null;
   subtitleSource: VideoSubtitleSource;
   subtitleTrackIndex: number | null;
@@ -155,6 +156,7 @@ const importViewSelection = {
   sourceVideoId: videoImports.sourceVideoId,
   sourceChannel: videoImports.sourceChannel,
   sourceDurationMs: videoImports.sourceDurationMs,
+  playableInEmbed: videoImports.playableInEmbed,
   videoHeight: videoImports.videoHeight,
   downloadedAt: videoImports.downloadedAt,
   subtitleSource: videoImports.subtitleSource,
@@ -213,6 +215,7 @@ export class DrizzleVideoImportRepository implements VideoImportRepository {
         sourceVideoId: input.sourceVideoId ?? null,
         sourceChannel: input.sourceChannel ?? null,
         sourceDurationMs: input.sourceDurationMs ?? null,
+        playableInEmbed: input.playableInEmbed ?? null,
         videoHeight: input.videoHeight ?? null,
         subtitleSource: input.subtitleSource,
         subtitleTrackIndex: input.subtitleTrackIndex,

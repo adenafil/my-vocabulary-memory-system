@@ -399,6 +399,10 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
               </Badge>
             </div>
             <div><p className="font-semibold leading-snug">{inspection.video.title}</p><p className="text-xs text-muted-foreground">{inspection.video.channel ?? "Unknown channel"} · {inspection.cueCount.toLocaleString("en-US")} usable cues</p></div>
+            {inspection.video.playableInEmbed === false && <Alert>
+              <WarningCircle weight="bold" className="mr-2 inline" />
+              Embedding is disabled for this video. Captions and still frames import normally, but moments open on YouTube instead of playing inside the app.
+            </Alert>}
             <div className="space-y-2">
               <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Caption track</p>
               {inspection.tracks.map((track) => <label key={`${track.origin}:${track.language}`} className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/15 bg-card p-3 text-sm">

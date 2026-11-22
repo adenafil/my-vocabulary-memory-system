@@ -52,6 +52,12 @@ export const videoImports = pgTable(
     sourceVideoId: text("source_video_id"),
     sourceChannel: text("source_channel"),
     sourceDurationMs: integer("source_duration_ms"),
+    /**
+     * YouTube's embed permission. `false` means the channel owner disabled
+     * embedding, so moments open on YouTube instead of playing in the app.
+     * Null for local files, device imports, and legacy rows.
+     */
+    playableInEmbed: boolean("playable_in_embed"),
     /** Selected YouTube download quality; null for local files and legacy rows. */
     videoHeight: integer("video_height"),
     downloadedAt: timestamp("downloaded_at", { withTimezone: true }),

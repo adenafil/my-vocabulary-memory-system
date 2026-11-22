@@ -699,6 +699,8 @@ type PublicCaptureBase = {
   /** Video import id and cue position when this capture comes from a video cue. */
   videoImportId: string | null;
   videoCuePosition: number | null;
+  /** False when the source video disallows embedding; null when not a video cue. */
+  playableInEmbed: boolean | null;
 };
 
 export type PublicImageCapture = PublicCaptureBase & {
@@ -778,6 +780,7 @@ function toPublicCapture(capture: CaptureWithCuration): PublicCapture {
         : 1,
     videoImportId: capture.videoImportId ?? null,
     videoCuePosition: capture.videoCuePosition ?? null,
+    playableInEmbed: capture.playableInEmbed ?? null,
   };
   if (capture.kind === "text") {
     return {

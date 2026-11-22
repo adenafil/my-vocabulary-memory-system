@@ -72,6 +72,7 @@ const moment: YouTubeMoment = {
   startMs: 164_800,
   endMs: 166_500,
   hasCueRange: true,
+  playableInEmbed: true,
 };
 
 let visibilityState: DocumentVisibilityState = "visible";
@@ -119,6 +120,24 @@ describe("YouTubeMomentPlayer", () => {
     expect(iframe?.getAttribute("src")).not.toContain("mute=1");
     expect(iframe?.getAttribute("src")).toContain("enablejsapi=1");
     expect(iframe?.getAttribute("allow")).toContain("autoplay");
+  });
+
+  test("links out instead of mounting an iframe when the channel disables embedding", () => {
+    render(<YouTubeMomentPlayer
+      moment={{ ...moment, playableInEmbed: false }}
+      posterUrl="https://cdn.example/frame.webp"
+      title="A scene"
+      autoActivate
+    />);
+
+    expect(screen.getByRole("group", { name: "Playback on YouTube" })).toBeInTheDocument();
+    expect(screen.getByText("This moment plays on YouTube.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Watch on YouTube at 00:02:44–00:02:46/ }))
+      .toHaveAttribute("href", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=164s");
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(mockApi.load).not.toHaveBeenCalled();
+    // Loop and speed would be dead controls, so the rail becomes a link.
+    expect(screen.queryByRole("button", { name: /Replay/ })).not.toBeInTheDocument();
   });
 
   test("starts a hover preview with sound and mutes without rebuilding the iframe", async () => {
@@ -389,7 +408,7 @@ describe("YouTubeMomentPlayer", () => {
       mockApi.state.onError?.({ target: mockApi.player, data: 150 });
     });
 
-    expect(screen.getByRole("alert")).toHaveTextContent("This video cannot play inside the app.");
+    expect(screen.getByRole("alert")).toHaveTextContent("YouTube refused to play this moment in the app.");
     const link = within(screen.getByRole("alert")).getByRole("link", { name: /Open on YouTube/i });
     expect(link).toHaveAttribute("href", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=164s");
   });

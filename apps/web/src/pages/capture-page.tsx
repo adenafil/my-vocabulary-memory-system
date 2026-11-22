@@ -249,6 +249,7 @@ export function CapturePage() {
         sourceUrl: activeFrame.sourceUrl ?? capture.sourceUrl,
         subtitleStartMs: activeFrame.subtitleStartMs,
         subtitleEndMs: activeFrame.subtitleEndMs,
+        playableInEmbed: capture.playableInEmbed,
       });
     }
     return resolveYouTubeMoment(capture);

@@ -129,6 +129,8 @@ function record(overrides: Partial<VideoImportRecord> = {}): VideoImportRecord {
     sourceVideoId: VIDEO_ID,
     sourceChannel: "A channel",
     sourceDurationMs: 754_500,
+    playableInEmbed: null,
+    videoHeight: null,
     downloadedAt: null,
     subtitleSource: "youtube",
     subtitleTrackIndex: null,
@@ -223,6 +225,7 @@ describe("YouTubeClient.lookup", () => {
       durationMs: 754_500,
       publishedAt: "2024-01-02T00:00:00.000Z",
       isLive: false,
+      playableInEmbed: true,
     });
     expect(result.tracks.map((track) => `${track.origin}:${track.language}`)).toEqual([
       "manual:en",
@@ -233,6 +236,16 @@ describe("YouTubeClient.lookup", () => {
     // Inspection works in a throwaway directory that is removed afterwards.
     expect(await stat(input.cwd).catch(() => null)).toBeNull();
     expect(await stat(tempDir).then((entry) => entry.isDirectory())).toBeTrue();
+  });
+
+  test("records an explicit embedding block from YouTube metadata", async () => {
+    const { client } = await makeClient({
+      behavior: { metadata: { stdout: metadata({ playable_in_embed: false }) } },
+    });
+
+    const result = await client.lookup(`https://youtu.be/${VIDEO_ID}`);
+
+    expect(result.video.playableInEmbed).toBeFalse();
   });
 
   test("rejects a playlist before spawning yt-dlp", async () => {

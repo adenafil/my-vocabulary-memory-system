@@ -470,6 +470,8 @@ type CaptureBase = {
   videoImportId?: string | null;
   /** Position of this capture's cue inside its video import. */
   videoCuePosition?: number | null;
+  /** False when the source video disallows embedding; older cached payloads may omit it. */
+  playableInEmbed?: boolean | null;
   /** Present on capture detail responses. */
   frames?: CaptureFrame[];
   captureSessionId: string | null;
@@ -636,6 +638,8 @@ export type YouTubeInspection = {
     durationMs: number;
     publishedAt: string | null;
     isLive: boolean;
+    /** False when the channel owner disallows embedding this video. */
+    playableInEmbed: boolean;
   };
   tracks: YouTubeCaptionTrack[];
   selectedTrack: YouTubeCaptionTrack;
@@ -659,6 +663,7 @@ export type VideoImport = {
   sourceVideoId: string | null;
   sourceChannel: string | null;
   sourceDurationMs: number | null;
+  playableInEmbed?: boolean | null;
   videoHeight: 480 | 720 | null;
   downloadedAt: string | null;
   subtitleSource: "embedded" | "upload" | "youtube";
