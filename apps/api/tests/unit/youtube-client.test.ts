@@ -72,9 +72,9 @@ type Behavior = {
 };
 
 type BehaviorMap = {
-  metadata?: Behavior;
-  subtitle?: Behavior;
-  video?: Behavior;
+  metadata?: Behavior | Behavior[];
+  subtitle?: Behavior | Behavior[];
+  video?: Behavior | Behavior[];
 };
 
 function callKind(args: string[]): CallKind {
@@ -86,10 +86,15 @@ function callKind(args: string[]): CallKind {
 
 function createRunner(behavior: BehaviorMap, onCall?: (input: YouTubeCommandInput, kind: CallKind) => Promise<void> | void) {
   const seen: Array<{ kind: CallKind; input: YouTubeCommandInput }> = [];
+  const callCounts: Record<CallKind, number> = { metadata: 0, subtitle: 0, video: 0 };
   const runner = async (input: YouTubeCommandInput): Promise<YouTubeCommandResult> => {
     const kind = callKind(input.args);
     seen.push({ kind, input });
-    const options = behavior[kind];
+    const configured = behavior[kind];
+    const options = Array.isArray(configured)
+      ? configured[Math.min(callCounts[kind], configured.length - 1)]
+      : configured;
+    callCounts[kind] += 1;
     if (!options) throw new Error(`Unexpected ${kind} call.`);
     await onCall?.(input, kind);
     if (kind === "subtitle" && options.writeFile !== false) {
@@ -345,6 +350,59 @@ describe("YouTubeClient.inspect", () => {
       .toMatchObject({ code: "YOUTUBE_SUBTITLES_UNAVAILABLE" });
   });
 
+  test("reports rate limiting separately from missing captions", async () => {
+    const { client } = await makeClient({
+      behavior: {
+        metadata: {
+          stdout: metadata({ subtitles: {}, automatic_captions: { en: [{ ext: "vtt" }] } }),
+        },
+        subtitle: {
+          exitCode: 1,
+          stderr: "ERROR: Unable to download video subtitles for 'en': HTTP Error 429: Too Many Requests",
+        },
+      },
+    });
+
+    await expect(client.inspect(`https://youtu.be/${VIDEO_ID}`)).rejects
+      .toMatchObject({ code: "YOUTUBE_RATE_LIMITED" });
+  });
+
+  test("retries the original English auto track when a translated track is rate-limited", async () => {
+    const { client, seen } = await makeClient({
+      behavior: {
+        metadata: {
+          stdout: metadata({
+            subtitles: {},
+            automatic_captions: {
+              en: [{ ext: "vtt" }],
+              "en-orig": [{ ext: "vtt" }],
+            },
+          }),
+        },
+        subtitle: [
+          {
+            exitCode: 1,
+            stderr: "ERROR: Unable to download video subtitles for 'en': HTTP Error 429: Too Many Requests",
+          },
+          { writeFile: true },
+        ],
+      },
+    });
+
+    const result = await client.inspect(`https://youtu.be/${VIDEO_ID}`, {
+      origin: "auto",
+      language: "en",
+    });
+
+    expect(seen.map((call) => call.kind)).toEqual(["metadata", "subtitle", "subtitle"]);
+    expect(seen[1]!.input.args).toContain("^en$");
+    expect(seen[2]!.input.args).toContain("^en-orig$");
+    expect(result.selectedTrack).toMatchObject({ origin: "auto", language: "en-orig" });
+    // The track that already failed is hidden from the caller's choices.
+    expect(result.tracks.map((track) => track.language)).toEqual(["en-orig"]);
+    expect(result.cueCount).toBe(1);
+  });
+
   test("fails when yt-dlp exits cleanly but writes no SRT", async () => {
     const { client } = await makeClient({
       behavior: {
@@ -408,6 +466,42 @@ describe("YouTubeClient.prepare", () => {
     // The work folder survives for frame extraction and contains both files.
     expect(await stat(join(workDir, IMPORT_ID, "caption.srt"))).toBeTruthy();
     expect(await stat(join(workDir, IMPORT_ID, `${VIDEO_ID}.mp4`))).toBeTruthy();
+  });
+
+  test("falls back to the original auto track when the stored track is rate-limited", async () => {
+    const { client, seen } = await makeClient({
+      behavior: {
+        metadata: {
+          stdout: metadata({
+            subtitles: {},
+            automatic_captions: {
+              en: [{ ext: "vtt" }],
+              "en-orig": [{ ext: "vtt" }],
+            },
+          }),
+        },
+        subtitle: [
+          {
+            exitCode: 1,
+            stderr: "ERROR: Unable to download video subtitles for 'en': HTTP Error 429: Too Many Requests",
+          },
+          { writeFile: true },
+        ],
+        video: { writeFile: true },
+      },
+    });
+
+    const prepared = await client.prepare(record({
+      subtitleOrigin: "auto",
+      subtitleLanguage: "en",
+    }));
+
+    expect(seen.map((call) => call.kind)).toEqual(["subtitle", "metadata", "subtitle", "video"]);
+    expect(seen[0]!.input.args).toContain("^en$");
+    expect(seen[2]!.input.args).toContain("^en-orig$");
+    expect(prepared.subtitleLanguage).toBe("en-orig");
+    expect(prepared.subtitleOrigin).toBe("auto");
+    expect(prepared.cues.map((cue) => cue.text)).toEqual(["Bonjour tout le monde"]);
   });
 
   test("reuses a prepared work folder without calling yt-dlp again", async () => {

@@ -437,7 +437,8 @@ the API inspects it with yt-dlp, previews the English captions, and queues the
 import. The worker downloads the subtitles and a video-only 720p stream, turns
 each cue into one image Capture, and deletes the download after a clean run.
 Creator captions are preferred. When a video only has auto-generated captions,
-the import shows a warning, marks every frame with the `subtitle_auto` context
+the original English track is used rather than a translated English variant.
+The import shows a warning, marks every frame with the `subtitle_auto` context
 source, and adds an auto-caption badge in the tile and details sheet. Each frame
 also links to the exact YouTube timestamp. Auto-translated English tracks are
 not imported in v1.

@@ -5,7 +5,7 @@ import type { NewVideoCue, VideoImportRecord } from "./video-import.repository";
 import {
   cleanYouTubeCaptions,
   collectEnglishCaptionTracks,
-  pickEnglishCaptionTrack,
+  orderEnglishCaptionTracks,
   type RawYouTubeCaptionMap,
   type YouTubeCaptionOrigin,
   type YouTubeCaptionTrack,
@@ -25,6 +25,7 @@ export type YouTubeErrorCode =
   | "YOUTUBE_TOO_LONG"
   | "YOUTUBE_DURATION_UNKNOWN"
   | "YOUTUBE_SUBTITLES_UNAVAILABLE"
+  | "YOUTUBE_RATE_LIMITED"
   | "YOUTUBE_CAPTION_TRACK_NOT_FOUND"
   | "YOUTUBE_FORMAT_UNAVAILABLE"
   | "YOUTUBE_DOWNLOAD_TOO_LARGE"
@@ -198,8 +199,8 @@ export class YouTubeClient implements YouTubeSource {
     preferred?: { language?: string | null; origin?: YouTubeCaptionOrigin | null },
   ): Promise<YouTubeInspection> {
     const lookup = await this.lookup(url);
-    const selectedTrack = pickEnglishCaptionTrack(lookup.tracks, preferred);
-    if (!selectedTrack) {
+    const candidates = orderEnglishCaptionTracks(lookup.tracks, preferred);
+    if (candidates.length === 0) {
       const requested = preferred?.origin === "auto"
         ? "original English auto-generated captions"
         : "English captions";
@@ -209,32 +210,47 @@ export class YouTubeClient implements YouTubeSource {
       );
     }
 
-    const context = await this.createContext();
-    try {
-      const srt = await this.downloadSubtitle(context, lookup.video.videoId, selectedTrack);
-      const cleaned = cleanYouTubeCaptions(srt, selectedTrack.origin);
-      if (cleaned.cues.length === 0) {
-        throw new YouTubeError(
-          "YOUTUBE_SUBTITLES_UNAVAILABLE",
-          "The English caption track has no usable cues after cleanup.",
-        );
+    const failed = new Set<YouTubeCaptionTrack>();
+    let firstError: unknown = null;
+    for (const track of candidates) {
+      const context = await this.createContext();
+      try {
+        const srt = await this.downloadSubtitle(context, lookup.video.videoId, track);
+        const cleaned = cleanYouTubeCaptions(srt, track.origin);
+        if (cleaned.cues.length === 0) {
+          throw new YouTubeError(
+            "YOUTUBE_SUBTITLES_UNAVAILABLE",
+            "The English caption track has no usable cues after cleanup.",
+          );
+        }
+        return {
+          ...lookup,
+          // Tracks that already failed in this run are hidden so the UI cannot
+          // offer a track that would fail again.
+          tracks: lookup.tracks.filter((candidate) => !failed.has(candidate)),
+          selectedTrack: track,
+          cueCount: cleaned.cues.length,
+          sampleCues: cleaned.cues.slice(0, 5).map((cue) => ({
+            position: cue.position,
+            startMs: cue.startMs,
+            endMs: cue.endMs,
+            text: cue.text,
+          })),
+          soundCueCount: cleaned.soundCueCount,
+          duplicateCueCount: cleaned.duplicateCueCount,
+        };
+      } catch (error) {
+        if (!isRetryableCaptionError(error)) throw error;
+        failed.add(track);
+        firstError ??= error;
+      } finally {
+        await this.dispose(context);
       }
-      return {
-        ...lookup,
-        selectedTrack,
-        cueCount: cleaned.cues.length,
-        sampleCues: cleaned.cues.slice(0, 5).map((cue) => ({
-          position: cue.position,
-          startMs: cue.startMs,
-          endMs: cue.endMs,
-          text: cue.text,
-        })),
-        soundCueCount: cleaned.soundCueCount,
-        duplicateCueCount: cleaned.duplicateCueCount,
-      };
-    } finally {
-      await this.dispose(context);
     }
+    throw firstError ?? new YouTubeError(
+      "YOUTUBE_SUBTITLES_UNAVAILABLE",
+      "The English captions could not be downloaded.",
+    );
   }
 
   /**
@@ -255,15 +271,19 @@ export class YouTubeClient implements YouTubeSource {
     const context = await this.createContext(this.importDirectory(record.id), true);
     try {
       const captionPath = join(context.root, "caption.srt");
-      const srt = await this.readExisting(captionPath)
-        ?? await this.downloadSubtitleInto(context, record.sourceVideoId, {
-          language,
-          name: null,
-          origin,
-          formats: [],
-        }, captionPath, signal);
+      const preferredTrack: YouTubeCaptionTrack = { language, name: null, origin, formats: [] };
+      const existing = await this.readExisting(captionPath);
+      const downloaded = existing
+        ? { srt: existing, track: preferredTrack }
+        : await this.downloadSubtitleWithFallback(
+            context,
+            record.sourceVideoId,
+            preferredTrack,
+            captionPath,
+            signal,
+          );
       throwIfCanceled(signal);
-      const cleaned = cleanYouTubeCaptions(srt, origin);
+      const cleaned = cleanYouTubeCaptions(downloaded.srt, downloaded.track.origin);
       if (cleaned.cues.length === 0) {
         throw new YouTubeError(
           "YOUTUBE_SUBTITLES_UNAVAILABLE",
@@ -287,8 +307,8 @@ export class YouTubeClient implements YouTubeSource {
           filename: "",
           sizeBytes: 0,
           cues,
-          subtitleLanguage: language,
-          subtitleOrigin: origin,
+          subtitleLanguage: downloaded.track.language,
+          subtitleOrigin: downloaded.track.origin,
           subtitleTranslated: false,
         };
       }
@@ -297,8 +317,8 @@ export class YouTubeClient implements YouTubeSource {
       return {
         ...video,
         cues,
-        subtitleLanguage: language,
-        subtitleOrigin: origin,
+        subtitleLanguage: downloaded.track.language,
+        subtitleOrigin: downloaded.track.origin,
         subtitleTranslated: false,
       };
     } finally {
@@ -443,6 +463,69 @@ export class YouTubeClient implements YouTubeSource {
       throw new YouTubeError("YOUTUBE_SUBTITLES_UNAVAILABLE", "The selected caption track is empty.");
     }
     return content;
+  }
+
+  /**
+   * The stored track can become unavailable (YouTube rate-limits translated
+   * auto captions with HTTP 429). Try the remaining tracks of the same origin so
+   * an import queued with `en` can still finish from the original `en-orig`
+   * track. The origin is kept stable because it decides the capture context.
+   */
+  private async downloadSubtitleWithFallback(
+    context: CommandContext,
+    videoId: string,
+    preferred: YouTubeCaptionTrack,
+    targetPath: string,
+    signal?: AbortSignal,
+  ): Promise<{ srt: string; track: YouTubeCaptionTrack }> {
+    try {
+      return {
+        srt: await this.downloadSubtitleInto(context, videoId, preferred, targetPath, signal),
+        track: preferred,
+      };
+    } catch (error) {
+      if (!isRetryableCaptionError(error)) throw error;
+      throwIfCanceled(signal);
+      const lookup = await this.lookup(`https://www.youtube.com/watch?v=${videoId}`);
+      const candidates = orderEnglishCaptionTracks(lookup.tracks, { origin: preferred.origin })
+        .filter((track) => track.origin === preferred.origin)
+        .filter((track) =>
+          track.language.toLocaleLowerCase("en-US")
+          !== preferred.language.toLocaleLowerCase("en-US")
+        );
+      let lastError: unknown = error;
+      for (const track of candidates) {
+        throwIfCanceled(signal);
+        await this.clearSubtitleArtifacts(context.root, videoId);
+        try {
+          return {
+            srt: await this.downloadSubtitleInto(context, videoId, track, targetPath, signal),
+            track,
+          };
+        } catch (nextError) {
+          if (!isRetryableCaptionError(nextError)) throw nextError;
+          lastError = nextError;
+        }
+      }
+      throw lastError;
+    }
+  }
+
+  private async clearSubtitleArtifacts(root: string, videoId: string): Promise<void> {
+    const prefix = `${videoId}.`.toLocaleLowerCase("en-US");
+    for (const entry of await readdir(root).catch(() => [] as string[])) {
+      const lower = entry.toLocaleLowerCase("en-US");
+      if (lower !== "caption.srt" && !lower.startsWith(prefix)) continue;
+      if (
+        lower.endsWith(".srt")
+        || lower.endsWith(".vtt")
+        || lower.endsWith(".ass")
+        || lower.endsWith(".json3")
+        || lower.endsWith(".part")
+      ) {
+        await rm(join(root, entry), { force: true });
+      }
+    }
   }
 
   private async readExisting(path: string): Promise<string | null> {
@@ -668,6 +751,12 @@ export class YouTubeClient implements YouTubeSource {
         "YouTube asked for a sign-in check. Refresh the cookie file and try again.",
       );
     }
+    if (stderr.includes("429") || stderr.includes("too many requests")) {
+      return new YouTubeError(
+        "YOUTUBE_RATE_LIMITED",
+        "YouTube is rate-limiting requests from this server. Wait a few minutes and try again.",
+      );
+    }
     if (stderr.includes("live event") || stderr.includes("is live")) {
       return new YouTubeError("YOUTUBE_LIVE_UNSUPPORTED", "Live videos are not supported.");
     }
@@ -677,7 +766,7 @@ export class YouTubeClient implements YouTubeSource {
         "No video-only stream up to the configured height was available.",
       );
     }
-    if (stderr.includes("no subtitles") || stderr.includes("there are no subtitles") || stderr.includes("unable to download video subtitles")) {
+    if (stderr.includes("no subtitles") || stderr.includes("there are no subtitles")) {
       return new YouTubeError("YOUTUBE_SUBTITLES_UNAVAILABLE", "This video has no English captions.");
     }
     if (stderr.includes("video unavailable") || stderr.includes("this video is unavailable") || stderr.includes("not available")) {
@@ -685,6 +774,14 @@ export class YouTubeClient implements YouTubeSource {
     }
     return new YouTubeError(fallbackCode, `yt-dlp could not ${action}.`);
   }
+}
+
+function isRetryableCaptionError(error: unknown): boolean {
+  if (error instanceof YouTubeError) {
+    return error.code === "YOUTUBE_SUBTITLES_UNAVAILABLE"
+      || error.code === "YOUTUBE_RATE_LIMITED";
+  }
+  return error instanceof Error && error.message.startsWith("YOUTUBE_TOO_MANY_CUES");
 }
 
 function parseMetadata(stdout: string, expectedId: string): RawMetadata {

@@ -3,6 +3,7 @@ import {
   cleanYouTubeCaptions,
   collectEnglishCaptionTracks,
   isEnglishCaptionLanguage,
+  orderEnglishCaptionTracks,
   pickEnglishCaptionTrack,
   type YouTubeCaptionTrack,
 } from "../../src/modules/video-imports/youtube-captions";
@@ -77,6 +78,8 @@ describe("collectEnglishCaptionTracks", () => {
 describe("pickEnglishCaptionTrack", () => {
   const manual = track("en", "manual", "English");
   const auto = track("en", "auto", "English (auto-generated)");
+  const translated = track("en", "auto", "English (translated)");
+  const original = track("en-orig", "auto", "English (original)");
   const tracks = [manual, auto];
 
   test("prefers creator captions unless another choice is explicit", () => {
@@ -84,6 +87,16 @@ describe("pickEnglishCaptionTrack", () => {
     expect(pickEnglishCaptionTrack(tracks, { origin: "auto" })).toBe(auto);
     expect(pickEnglishCaptionTrack(tracks, { language: "en" })).toBe(manual);
     expect(pickEnglishCaptionTrack(tracks, { language: "EN", origin: "auto" })).toBe(auto);
+  });
+
+  test("prefers the original auto track over translated English variants", () => {
+    expect(pickEnglishCaptionTrack([translated, original], { origin: "auto" })).toBe(original);
+    expect(pickEnglishCaptionTrack([translated, original])).toBe(original);
+    // An explicit choice is still honoured, even when it is a translation.
+    expect(pickEnglishCaptionTrack([translated, original], {
+      origin: "auto",
+      language: "en",
+    })).toBe(translated);
   });
 
   test("falls back to auto captions when that is all a video has", () => {
@@ -95,6 +108,30 @@ describe("pickEnglishCaptionTrack", () => {
     expect(pickEnglishCaptionTrack(tracks, { language: "en-GB", origin: "manual" })).toBeNull();
     expect(pickEnglishCaptionTrack([manual], { origin: "auto" })).toBeNull();
     expect(pickEnglishCaptionTrack([])).toBeNull();
+  });
+});
+
+describe("orderEnglishCaptionTracks", () => {
+  const manual = track("en", "manual", "English");
+  const translated = track("en", "auto", "English (translated)");
+  const original = track("en-orig", "auto", "English (original)");
+
+  test("tries the preferred track first, then the original auto track", () => {
+    expect(orderEnglishCaptionTracks([translated, original], {
+      origin: "auto",
+      language: "en",
+    }).map((item) => item.language)).toEqual(["en", "en-orig"]);
+  });
+
+  test("never switches origin while retrying", () => {
+    expect(orderEnglishCaptionTracks([manual, translated, original], {
+      origin: "auto",
+      language: "en",
+    }).map((item) => `${item.origin}:${item.language}`)).toEqual(["auto:en", "auto:en-orig"]);
+  });
+
+  test("returns no candidates when the requested track does not exist", () => {
+    expect(orderEnglishCaptionTracks([manual], { origin: "auto" })).toEqual([]);
   });
 });
 

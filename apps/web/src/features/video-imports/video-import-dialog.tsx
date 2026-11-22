@@ -401,7 +401,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
                   className="mt-1 size-4 accent-current"
                 />
                 <span>
-                  <span className="font-bold">{track.origin === "manual" ? "Creator captions" : "Auto-generated captions"} · {track.language}</span>
+                  <span className="font-bold">{track.origin === "manual" ? "Creator captions" : "Auto-generated captions"} · {youtubeTrackLanguage(track.language)}</span>
                   <span className="mt-0.5 block text-xs text-muted-foreground">
                     {track.origin === "manual"
                       ? "Written or reviewed by the channel owner."
@@ -492,6 +492,14 @@ function isYouTubeCookieError(error: unknown): boolean {
   return code === "YOUTUBE_AUTH_REQUIRED"
     || code === "YOUTUBE_NOT_CONFIGURED"
     || code === "YOUTUBE_COOKIES_NOT_CONFIGURED";
+}
+
+function youtubeTrackLanguage(language: string): string {
+  const normalized = language.trim().toLowerCase().replace(/_/g, "-");
+  if (normalized === "en-orig") return "English (original)";
+  if (normalized === "en") return "English";
+  if (normalized.startsWith("en-")) return `English (${normalized.slice(3).toUpperCase()})`;
+  return language;
 }
 
 function findYouTubeTrack(

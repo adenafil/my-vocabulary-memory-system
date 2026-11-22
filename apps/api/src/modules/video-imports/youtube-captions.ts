@@ -27,12 +27,15 @@ export type RawYouTubeCaption = {
 
 export type RawYouTubeCaptionMap = Record<string, RawYouTubeCaption[]>;
 
-const LANGUAGE_PRIORITY = ["en", "en-us", "en-gb", "en-au", "en-ca", "en-nz", "en-ie", "en-in"];
+const LANGUAGE_PRIORITY = ["en-orig", "en", "en-us", "en-gb", "en-au", "en-ca", "en-nz", "en-ie", "en-in"];
 
 /**
- * The original English automatic track uses a normal English language key.
- * YouTube's translated automatic tracks use keys such as `en-en-US` or
- * `id-en-US`; those never match, so v1 cannot silently import a translation.
+ * English keys are either plain (`en`, `en-US`) or the original ASR key
+ * `en-orig`. YouTube's translated automatic tracks use keys such as `en-en-US`
+ * or `id-en-US`; those never match, so v1 cannot silently import a translation.
+ * When a video also exposes translations under `en`, yt-dlp can pick one of
+ * those and YouTube answers with HTTP 429. The `en-orig` key always points at
+ * the original English ASR track, so it is the safest default.
  */
 export function isEnglishCaptionLanguage(language: string): boolean {
   const normalized = language.trim().toLocaleLowerCase("en-US").replace(/_/g, "-");
@@ -90,6 +93,11 @@ function languageScore(language: string): number {
   return index < 0 ? LANGUAGE_PRIORITY.length + 1 : index;
 }
 
+/** The original English ASR track, present when YouTube also offers translations. */
+export function isOriginalEnglishCaption(language: string): boolean {
+  return language.trim().toLocaleLowerCase("en-US") === "en-orig";
+}
+
 export function pickEnglishCaptionTrack(
   tracks: readonly YouTubeCaptionTrack[],
   preferred?: { language?: string | null; origin?: YouTubeCaptionOrigin | null },
@@ -107,10 +115,45 @@ export function pickEnglishCaptionTrack(
     return tracks.find((track) => track.language.toLocaleLowerCase("en-US") === language) ?? null;
   }
 
-  if (origin) return tracks.find((track) => track.origin === origin) ?? null;
+  if (origin) {
+    const matching = tracks.filter((track) => track.origin === origin);
+    if (origin === "auto") {
+      return matching.find((track) => isOriginalEnglishCaption(track.language))
+        ?? matching[0]
+        ?? null;
+    }
+    return matching[0] ?? null;
+  }
+
   return tracks.find((track) => track.origin === "manual")
+    ?? tracks.find((track) => track.origin === "auto" && isOriginalEnglishCaption(track.language))
     ?? tracks.find((track) => track.origin === "auto")
     ?? null;
+}
+
+/**
+ * Candidate order for inspection and downloads: the preferred track first, then
+ * creator captions, then the original English auto track, then the remaining
+ * auto tracks. A rate-limited translated track therefore cannot block a video
+ * whose original English track is still available.
+ */
+export function orderEnglishCaptionTracks(
+  tracks: readonly YouTubeCaptionTrack[],
+  preferred?: { language?: string | null; origin?: YouTubeCaptionOrigin | null },
+): YouTubeCaptionTrack[] {
+  const selected = pickEnglishCaptionTrack(tracks, preferred);
+  if (!selected) return [];
+  const origin = preferred?.origin ?? null;
+  // An explicit origin is part of the request: never silently switch between
+  // creator captions and auto captions while retrying.
+  const candidates = origin ? tracks.filter((track) => track.origin === origin) : tracks;
+  const remaining = candidates.filter((track) => track !== selected);
+  return [
+    selected,
+    ...remaining.filter((track) => track.origin === "manual"),
+    ...remaining.filter((track) => track.origin === "auto" && isOriginalEnglishCaption(track.language)),
+    ...remaining.filter((track) => track.origin === "auto" && !isOriginalEnglishCaption(track.language)),
+  ];
 }
 
 /**

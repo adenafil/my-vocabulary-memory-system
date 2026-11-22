@@ -69,6 +69,7 @@ const imports = new FakeVideoImportRepository();
 const sessions = new Map<string, CaptureSessionRecord>();
 const youtubeCalls: Array<{ action: string; value: unknown }> = [];
 let currentTracks = [manualTrack, autoTrack];
+let inspectFailure: YouTubeError | null = null;
 
 const sessionsStub = {
   findById: async (id: string) => sessions.get(id) ?? null,
@@ -109,6 +110,7 @@ const youtube: YouTubeSource = {
   async inspect(url: string, preferred) {
     youtubeCalls.push({ action: "inspect", value: preferred ?? null });
     const result = await youtube.lookup(url);
+    if (inspectFailure) throw inspectFailure;
     const selected = pickEnglishCaptionTrack(result.tracks, preferred);
     if (!selected) {
       throw new YouTubeError("YOUTUBE_SUBTITLES_UNAVAILABLE", "This video has no English captions.");
@@ -185,6 +187,7 @@ beforeEach(() => {
   sessions.clear();
   youtubeCalls.length = 0;
   currentTracks = [manualTrack, autoTrack];
+  inspectFailure = null;
 });
 
 function createYouTube(body: Record<string, unknown>) {
@@ -257,6 +260,20 @@ describe("YouTube import API", () => {
       action: "inspect",
       value: { language: "en", origin: "auto" },
     });
+  });
+
+  test("returns 429 when YouTube rate-limits a caption download", async () => {
+    inspectFailure = new YouTubeError(
+      "YOUTUBE_RATE_LIMITED",
+      "YouTube is rate-limiting requests from this server. Wait a few minutes and try again.",
+    );
+    const response = await app.request(
+      `/api/v1/video-files/youtube?url=${encodeURIComponent(`https://youtu.be/${VIDEO_ID}`)}`,
+      { headers: { cookie } },
+    );
+
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({ error: { code: "YOUTUBE_RATE_LIMITED" } });
   });
 
   test("rejects malformed, playlist, and live URLs with 400-level errors", async () => {
