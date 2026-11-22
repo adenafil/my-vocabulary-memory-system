@@ -5,6 +5,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { isImeComposing, isImeConfirmingEnter } from "@/lib/ime";
+import { useFinePointer } from "@/lib/use-fine-pointer";
 import { MAX_VOCABULARY_ITEMS, mergeVocabularyItems, parseVocabularyItems, suggestVocabularyItems } from "./vocabulary-focus";
 
 type VocabularyFocusDialogProps = {
@@ -32,6 +33,7 @@ type VocabularyFocusDialogProps = {
  * screenshot or work from the saved text only.
  */
 export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScreenshot, onOpenChange, onCopy }: VocabularyFocusDialogProps) {
+  const finePointer = useFinePointer();
   const [items, setItems] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
   const [step, setStep] = useState<"words" | "image-context" | "screenshot">("words");
@@ -274,7 +276,7 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
           <>
             <DialogBody className="space-y-5">
               <div>
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Source text</p>
+                <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Source text</p>
                 {sourceText ? (
                   <p className="mt-2 max-h-36 overflow-y-auto whitespace-pre-wrap rounded-xl border-2 border-dashed border-ink/40 bg-muted/40 p-3 text-sm leading-relaxed">{sourceText}</p>
                 ) : (
@@ -287,7 +289,7 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
               <div className="space-y-3">
                 <div className="flex items-baseline justify-between gap-3">
                   <Label htmlFor="vocabulary-focus-input">Words or phrases</Label>
-                  <span className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{items.length}/{MAX_VOCABULARY_ITEMS}</span>
+                  <span className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">{items.length}/{MAX_VOCABULARY_ITEMS}</span>
                 </div>
                 {items.length > 0 && (
                   <div className="flex flex-wrap gap-2">
@@ -317,7 +319,7 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
                     onKeyDown={handleDraftKeyDown}
                     onPaste={handlePaste}
                     placeholder="Type a word or phrase, then press Enter"
-                    autoFocus
+                    autoFocus={finePointer}
                     disabled={copying !== null || items.length >= MAX_VOCABULARY_ITEMS}
                   />
                   <Button
@@ -336,7 +338,7 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
 
               {suggestions.length > 0 && (
                 <div>
-                  <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+                  <p className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">
                     <Sparkle weight="bold" className="size-3" /> Words from this capture
                   </p>
                   <div className="mt-2 flex flex-wrap gap-2">

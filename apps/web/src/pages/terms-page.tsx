@@ -105,10 +105,10 @@ export function TermsPage() {
           </div>
         </div>
         <div className="space-y-2">
-          <Label>Sort terms</Label>
+          <Label htmlFor="terms-sort">Sort terms</Label>
           <div className="flex gap-2">
             <Select value={sort} onValueChange={value => handleSortChange(value as TermsSort)}>
-              <SelectTrigger className="w-full sm:w-44"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="terms-sort" className="w-full sm:w-44"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="frequent">Most frequent</SelectItem>
                 <SelectItem value="recent">Recently seen</SelectItem>
@@ -138,22 +138,22 @@ export function TermsPage() {
         : stats.isError && terms.length === 0 ? <div className="space-y-4"><Alert>{stats.error.message}</Alert><Button variant="secondary" onClick={() => void stats.refetch()}>Try again</Button></div>
           : terms.length === 0 ? <div className="grid min-h-64 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="purple" size="lg" className="mx-auto"><BookOpenText size={30} weight="bold" /></IconSticker><h2 className="mt-4 text-2xl font-black">No terms yet.</h2><p className="mt-2 text-muted-foreground">Link a term from any capture to start its timeline.</p></div></div>
             : <>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{terms.map(term => <div key={term.termId} className="group relative rounded-2xl border-2 border-ink bg-card p-5 shadow-hard transition-transform hover:-translate-y-1">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{terms.map(term => <div key={term.termId} className="cv-auto group relative rounded-2xl border-2 border-ink bg-card p-5 shadow-hard transition-transform hover:-translate-y-1">
                 <div className="flex items-start justify-between gap-3"><div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><h2 className="min-w-0 break-words text-2xl font-black tracking-[-0.03em]"><Link to={`/terms/${term.termId}`} className="after:absolute after:inset-0 after:content-['']">{term.canonicalForm}</Link></h2><PronounceButton text={term.canonicalForm} className="relative z-10" /></div><Badge>{term.encounterCount}×</Badge></div>
                 <div className="mt-3 flex flex-wrap gap-2"><Badge variant={term.partOfSpeech ? "secondary" : "outline"}>{term.partOfSpeech || "Unspecified"}</Badge></div>
-                <p className="mt-2 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">First {term.firstSeen ? formatDate(term.firstSeen, { dateStyle: "medium" }) : "—"} · Last {term.lastSeen ? formatDate(term.lastSeen, { dateStyle: "medium" }) : "—"}</p>
+                <p className="mt-2 font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">First {term.firstSeen ? formatDate(term.firstSeen, { dateStyle: "medium" }) : "—"} · Last {term.lastSeen ? formatDate(term.lastSeen, { dateStyle: "medium" }) : "—"}</p>
                 <div className="mt-3 rounded-xl border-2 border-ink bg-sticker-purple/15 p-3">
                   <Sticker tone="purple">Meaning in this context</Sticker>
                   <p className="mt-2 break-words line-clamp-3 text-sm leading-relaxed">{markdownToPlainText(term.latestEncounter?.meaningInContext ?? "") || "No contextual meaning recorded."}</p>
                   {term.latestEncounter?.note?.trim() && <div className="mt-2 border-t-2 border-ink/20 pt-2">
-                    <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Encounter note</p>
+                    <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Encounter note</p>
                     <p className="mt-1 break-words line-clamp-2 text-sm leading-relaxed text-muted-foreground">{markdownToPlainText(term.latestEncounter.note)}</p>
                   </div>}
                 </div>
                 <div className="mt-3"><RecognitionTrail sequence={term.recognitionSequence} /></div>
               </div>)}</div>
               <div className="mt-8 flex flex-col items-center gap-3">
-                <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-muted-foreground" role="status">Showing {terms.length} of {total} terms</p>
+                <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground" role="status">Showing {terms.length} of {total} terms</p>
                 {(stats.isFetchNextPageError || (stats.isError && terms.length > 0)) && (
                   isListChangedError(stats.error)
                     ? <Alert>The terms list changed while you were browsing. Refresh to see the latest.</Alert>

@@ -91,7 +91,7 @@ function VoiceOption({ label, hint, selected, onSelect }: { label: string; hint:
   >
     <span className="min-w-0">
       <span className="block truncate text-sm font-bold">{label}</span>
-      <span className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{hint}</span>
+      <span className="block font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">{hint}</span>
     </span>
     {selected && <Check weight="bold" className="shrink-0" aria-hidden />}
   </button>;

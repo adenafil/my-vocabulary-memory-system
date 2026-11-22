@@ -8,6 +8,7 @@ import { z } from "zod";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { FieldError, fieldA11y, focusFirstError } from "@/components/ui/form-field";
 import { HelpLabel } from "@/components/ui/field-help";
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -203,7 +204,7 @@ export function TextCaptureDialog({ captureSessionId = null }: { captureSessionI
     }));
   };
 
-  const onSubmit = form.handleSubmit((values) => {
+  const submit = form.handleSubmit((values) => {
     if (values.mode === "single") {
       singleMutation.mutate(values);
       return;
@@ -238,7 +239,7 @@ export function TextCaptureDialog({ captureSessionId = null }: { captureSessionI
         textContent: card.textContent.trim(),
       })),
     });
-  });
+  }, errors => focusFirstError(form, errors));
 
   const mutation = mode === "single" ? singleMutation : batchMutation;
   const saving = mutation.isPending;
@@ -250,7 +251,7 @@ export function TextCaptureDialog({ captureSessionId = null }: { captureSessionI
         <SheetTitle>{mode === "split" ? "Split a page into cards" : "Save a text"}</SheetTitle>
         <SheetDescription>{mode === "split" ? "Paste a page, split it by sentence or paragraph, then keep only the cards worth saving. Each card joins the same inbox and curation flow as a screenshot." : "Paste a headline, quote, or passage you can copy — no screenshot needed. It joins the same inbox and curation flow as screenshots."}</SheetDescription>
       </SheetHeader>
-      <form noValidate className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <form noValidate className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
         <SheetBody className="grid content-start gap-5">
         <Tabs value={mode} onValueChange={switchMode} className="w-full">
           <TabsList className="flex w-full" aria-label="Text capture mode">
@@ -260,12 +261,12 @@ export function TextCaptureDialog({ captureSessionId = null }: { captureSessionI
         </Tabs>
 
         {mode === "single"
-          ? <div className="space-y-2"><HelpLabel htmlFor="text-content" label="text" help="The exact words you found, in the original language. Up to 10,000 characters.">Text</HelpLabel><Textarea id="text-content" rows={6} placeholder="Manchester City 5-3 Sunderland: Brobbey hat-trick proves fruitless…" {...form.register("textContent")} />{form.formState.errors.textContent && <p className="text-sm font-semibold text-destructive">{form.formState.errors.textContent.message}</p>}</div>
+          ? <div className="space-y-2"><HelpLabel htmlFor="text-content" label="text" help="The exact words you found, in the original language. Up to 10,000 characters.">Text</HelpLabel><Textarea id="text-content" rows={6} placeholder="Manchester City 5-3 Sunderland: Brobbey hat-trick proves fruitless…" {...form.register("textContent")} {...fieldA11y("text-content", form.formState.errors.textContent)} /><FieldError id="text-content" error={form.formState.errors.textContent} /></div>
           : <div className="grid gap-4">
             <div className="space-y-2">
               <HelpLabel htmlFor="split-source" label="page text" help="Paste one page, article, or chapter section. The text stays on this device until you save the cards.">Page text</HelpLabel>
-              <Textarea id="split-source" rows={7} placeholder="Paste the page here. Paragraphs can be separated by blank lines…" {...form.register("splitSource")} />
-              {form.formState.errors.splitSource && <p className="text-sm font-semibold text-destructive">{form.formState.errors.splitSource.message}</p>}
+              <Textarea id="split-source" rows={7} placeholder="Paste the page here. Paragraphs can be separated by blank lines…" {...form.register("splitSource")} {...fieldA11y("split-source", form.formState.errors.splitSource)} />
+              <FieldError id="split-source" error={form.formState.errors.splitSource} />
             </div>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <Tabs value={splitMode} onValueChange={(value) => setSplitMode(value as TextSplitMode)} className="w-full sm:w-auto">
@@ -290,7 +291,7 @@ export function TextCaptureDialog({ captureSessionId = null }: { captureSessionI
                     </label>
                     <div className="flex items-center gap-2">
                       {index > 0 && <Button type="button" variant="ghost" size="sm" onClick={() => mergeUp(index)} aria-label={`Merge card ${index + 1} into card ${index}`}>Merge up</Button>}
-                      <span className="font-mono text-[10px] text-muted-foreground">{card.textContent.length.toLocaleString("en-US")}</span>
+                      <span className="font-mono text-[0.6875rem] text-muted-foreground">{card.textContent.length.toLocaleString("en-US")}</span>
                     </div>
                   </div>
                   <Textarea aria-label={`Card ${index + 1} text`} rows={3} className="min-h-20" value={card.textContent} onChange={(event) => updateCard(card.id, event.target.value)} />
@@ -304,7 +305,7 @@ export function TextCaptureDialog({ captureSessionId = null }: { captureSessionI
           <div className="space-y-2"><HelpLabel htmlFor="text-source-type" label="source type" help="What kind of source this is — article, book, conversation, and so on.">Source type</HelpLabel><Input id="text-source-type" placeholder="Article, book…" {...form.register("sourceType")} /></div>
           <div className="space-y-2"><HelpLabel htmlFor="text-source-title" label="source title" help="The title of the source, for example the article headline or book name.">Source title</HelpLabel><Input id="text-source-title" placeholder="Football news" {...form.register("sourceTitle")} /></div>
         </div>
-        <div className="space-y-2"><HelpLabel htmlFor="text-source-url" label="source URL" help="Optional link back to the source. It applies to every card in a split.">Source URL</HelpLabel><Input id="text-source-url" type="url" placeholder="https://…" {...form.register("sourceUrl")} />{form.formState.errors.sourceUrl && <p className="text-sm font-semibold text-destructive">{form.formState.errors.sourceUrl.message}</p>}</div>
+        <div className="space-y-2"><HelpLabel htmlFor="text-source-url" label="source URL" help="Optional link back to the source. It applies to every card in a split.">Source URL</HelpLabel><Input id="text-source-url" type="url" placeholder="https://…" {...form.register("sourceUrl")} {...fieldA11y("text-source-url", form.formState.errors.sourceUrl)} /><FieldError id="text-source-url" error={form.formState.errors.sourceUrl} /></div>
         </SheetBody>
         <SheetFooter>
           {splitError && <Alert className="mb-3">{splitError}</Alert>}

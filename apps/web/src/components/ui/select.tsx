@@ -7,7 +7,7 @@ export const Select = SelectPrimitive.Root;
 export const SelectValue = SelectPrimitive.Value;
 
 export function SelectTrigger({ className, children, ...props }: React.ComponentProps<typeof SelectPrimitive.Trigger>) {
-  return <SelectPrimitive.Trigger className={cn("flex h-11 w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-xl border-2 border-ink bg-input px-3 text-sm outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-50", className)} {...props}><span className="min-w-0 max-w-full flex-1 truncate text-left">{children}</span><SelectPrimitive.Icon className="shrink-0"><CaretDown /></SelectPrimitive.Icon></SelectPrimitive.Trigger>;
+  return <SelectPrimitive.Trigger className={cn("flex min-h-11 w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-xl border-2 border-ink bg-input px-3 text-sm outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-50", className)} {...props}><span className="min-w-0 max-w-full flex-1 truncate text-left">{children}</span><SelectPrimitive.Icon className="shrink-0"><CaretDown /></SelectPrimitive.Icon></SelectPrimitive.Trigger>;
 }
 
 export function SelectContent({ className, children, position = "popper", collisionPadding = 16, ...props }: React.ComponentProps<typeof SelectPrimitive.Content>) {

@@ -76,7 +76,7 @@ describe("session combobox", () => {
     const user = userEvent.setup();
     const onChange = renderCombobox();
 
-    await user.click(screen.getByRole("button", { name: "No Session" }));
+    await user.click(screen.getByRole("button", { name: /Session: No Session/ }));
     expect(await screen.findByText("Recent sessions")).toBeInTheDocument();
     expect(await screen.findByRole("option", { name: /shameless · s01e02/i })).toBeInTheDocument();
 
@@ -90,7 +90,7 @@ describe("session combobox", () => {
     const user = userEvent.setup();
     renderCombobox();
 
-    await user.click(screen.getByRole("button", { name: "No Session" }));
+    await user.click(screen.getByRole("button", { name: /Session: No Session/ }));
 
     expect(await screen.findByText("Pinned & recent")).toBeInTheDocument();
     const options = screen.getAllByRole("option");
@@ -103,7 +103,7 @@ describe("session combobox", () => {
     const user = userEvent.setup();
     const onChange = renderCombobox();
 
-    await user.click(screen.getByRole("button", { name: "No Session" }));
+    await user.click(screen.getByRole("button", { name: /Session: No Session/ }));
     const search = screen.getByRole("combobox", { name: "Search sessions" });
     await user.type(search, "shameless");
 
@@ -146,7 +146,7 @@ describe("session combobox", () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={queryClient}><form onSubmit={onSubmit}><SessionCombobox value={null} onChange={onChange} /></form></QueryClientProvider>);
 
-    await user.click(screen.getByRole("button", { name: "No Session" }));
+    await user.click(screen.getByRole("button", { name: /Session: No Session/ }));
     const search = screen.getByRole("combobox", { name: "Search sessions" });
     await user.type(search, "atomic");
     await screen.findByRole("option", { name: /atomic habits/i });
@@ -160,7 +160,7 @@ describe("session combobox", () => {
     const user = userEvent.setup();
     const onChange = renderCombobox();
 
-    await user.click(screen.getByRole("button", { name: "No Session" }));
+    await user.click(screen.getByRole("button", { name: /Session: No Session/ }));
     const search = screen.getByRole("combobox", { name: "Search sessions" });
     await user.type(search, "atomic");
     await screen.findByRole("option", { name: /atomic habits/i });

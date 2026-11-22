@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { extractCaptureText, type OcrRegion } from "@/features/captures/capture-api";
+import { useFinePointer } from "@/lib/use-fine-pointer";
 
 export type OcrApplyMode = "fill" | "replace" | "append";
 export type OcrDialogMode = "context" | "prompt";
@@ -63,6 +64,7 @@ function clamp(value: number, minimum: number, maximum: number): number {
 }
 
 export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "", mode = "context", onOpenChange, onApply, onCopyPrompt }: OcrCropDialogProps) {
+  const finePointer = useFinePointer();
   const [step, setStep] = useState<"crop" | "result">("crop");
   const [region, setRegion] = useState<OcrRegion>(DEFAULT_REGION);
   const [text, setText] = useState("");
@@ -269,7 +271,7 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "",
               </div>
             </div>
 
-            <p className="text-center font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+            <p className="text-center font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-muted-foreground">
               Drag to redraw · drag the box to move · corners to resize
             </p>
 
@@ -326,7 +328,7 @@ export function OcrCropDialog({ open, captureId, imageUrl, existingContext = "",
                 <Textarea
                   aria-label="Extracted subtitle text"
                   rows={4}
-                  autoFocus
+                  autoFocus={finePointer}
                   value={text}
                   onChange={event => setText(event.target.value)}
                 />

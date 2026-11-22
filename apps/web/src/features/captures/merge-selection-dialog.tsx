@@ -32,7 +32,7 @@ function CapturePreview({ capture, role }: { capture: Capture; role: "target" | 
         {role === "target"
           ? <Badge>Stays</Badge>
           : <Badge variant="secondary">Folds in</Badge>}
-        {capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">{formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}</span>}
+        {capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && <span className="font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-muted-foreground">{formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}</span>}
       </span>
       <span className="mt-1 line-clamp-2 block text-sm font-semibold leading-snug">{captureTitle(capture)}</span>
     </span>
@@ -96,9 +96,9 @@ export function MergeSelectionDialog(props: {
 
       <DialogBody data-testid="merge-selection-scroll" className="space-y-4">
         <div className="rounded-xl border-2 border-dashed border-ink/35 bg-muted/35 p-3">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Target</p>
+          <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">Target</p>
           <ul className="mt-2"><CapturePreview capture={plan.target} role="target" /></ul>
-          <p className="mt-4 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Folded in</p>
+          <p className="mt-4 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">Folded in</p>
           <ul className="mt-2 space-y-2">{plan.sources.map((source) => <CapturePreview key={source.id} capture={source} role="source" />)}</ul>
         </div>
 

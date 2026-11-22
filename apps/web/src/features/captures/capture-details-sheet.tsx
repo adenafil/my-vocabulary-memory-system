@@ -5,6 +5,7 @@ import { Alert } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FieldError, fieldA11y } from "@/components/ui/form-field";
 import { HelpLabel } from "@/components/ui/field-help";
 import { Input } from "@/components/ui/input";
 import { MarkdownText } from "@/components/ui/markdown-text";
@@ -49,7 +50,7 @@ export function CaptureDetailsSummary({ capture }: { capture: Capture }) {
   return <dl className="grid gap-x-5 gap-y-3 border-l-2 border-ink/15 pl-4 text-sm sm:grid-cols-[5.5rem_minmax(0,1fr)]">
     {visibleRows.map(row => (
       <div key={row.label} className="contents">
-        <dt className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground sm:pt-1">{row.label}</dt>
+        <dt className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground sm:pt-1">{row.label}</dt>
         <dd className="min-w-0 break-words text-muted-foreground">{row.content}</dd>
       </div>
     ))}
@@ -88,24 +89,24 @@ export function CaptureDetailsSheet(props: {
       </SheetHeader>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSave}>
         <SheetBody className="grid content-start gap-6 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden">
-          {capture.kind === "text" && <div className="space-y-2"><HelpLabel htmlFor="textContent" label="text" help="The saved passage itself. It must not be empty.">Text</HelpLabel><Textarea id="textContent" rows={6} placeholder="The passage you saved" {...form.register("textContent")} /></div>}
+          {capture.kind === "text" && <div className="space-y-2"><HelpLabel htmlFor="textContent" label="text" help="The saved passage itself. It must not be empty.">Text</HelpLabel><Textarea id="textContent" rows={6} placeholder="The passage you saved" {...form.register("textContent")} {...fieldA11y("textContent", form.formState.errors.textContent)} /><FieldError id="textContent" error={form.formState.errors.textContent} /></div>}
 
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <HelpLabel htmlFor="contextText" label="context" help="The sentence or dialogue around the term in this capture. Write what you saw or heard, in the original language, or extract it from the screenshot.">Context</HelpLabel>
                 {capture.contextSource === "ocr" && (
-                  <Badge variant="secondary" className="font-mono text-[10px] uppercase tracking-[0.08em]" title="This Context was read from the screenshot by OCR. Edit it to make it yours.">
+                  <Badge variant="secondary" className="font-mono text-[0.6875rem] uppercase tracking-[0.08em]" title="This Context was read from the screenshot by OCR. Edit it to make it yours.">
                     Auto-extracted
                   </Badge>
                 )}
                 {capture.contextSource === "subtitle" && (
-                  <Badge variant="secondary" className="font-mono text-[10px] uppercase tracking-[0.08em]" title="This Context is the subtitle cue burned into the frame.">
+                  <Badge variant="secondary" className="font-mono text-[0.6875rem] uppercase tracking-[0.08em]" title="This Context is the subtitle cue burned into the frame.">
                     From subtitle
                   </Badge>
                 )}
                 {capture.contextSource === "subtitle_auto" && (
-                  <Badge variant="destructive" className="font-mono text-[10px] uppercase tracking-[0.08em]" title="This Context comes from YouTube's auto-generated captions. Check the wording against the linked timestamp; it can be wrong.">
+                  <Badge variant="destructive" className="font-mono text-[0.6875rem] uppercase tracking-[0.08em]" title="This Context comes from YouTube's auto-generated captions. Check the wording against the linked timestamp; it can be wrong.">
                     Auto caption
                   </Badge>
                 )}
@@ -129,7 +130,7 @@ export function CaptureDetailsSheet(props: {
             {capture.kind === "image" && capture.ocrStatus === "suggested" && capture.ocrText && !contextDraft?.trim() && (
               <div className="rounded-xl border-2 border-dashed border-ink/40 bg-muted/40 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                  <p className="font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-muted-foreground">
                     OCR suggestion{capture.ocrConfidence !== null ? ` · ${capture.ocrConfidence}% confidence` : ""}
                   </p>
                   <Button type="button" variant="secondary" size="sm" onClick={() => form.setValue("contextText", capture.ocrText ?? "", { shouldDirty: true, shouldValidate: true })}>
@@ -154,14 +155,14 @@ export function CaptureDetailsSheet(props: {
           {frames.length > 1 && <section className="space-y-3 rounded-xl border-2 border-ink bg-sticker-cyan/10 p-3" aria-labelledby="merged-frames-title">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <p id="merged-frames-title" className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground"><Images weight="bold" /> {frameTitle}</p>
+                <p id="merged-frames-title" className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground"><Images weight="bold" /> {frameTitle}</p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {framesAreMoments
                     ? "Review each folded cue. Split restores every source moment as its own capture, and a still generated after the merge is discarded."
                     : "Choose a slide to inspect it. Split restores every source frame as its own capture."}
                 </p>
                 {capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && (
-                  <p className="mt-2 inline-flex items-center rounded-lg border border-ink/20 bg-muted/40 px-2 py-1 font-mono text-[10px] tracking-[0.08em] text-muted-foreground">
+                  <p className="mt-2 inline-flex items-center rounded-lg border border-ink/20 bg-muted/40 px-2 py-1 font-mono text-[0.6875rem] tracking-[0.08em] text-muted-foreground">
                     {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}
                   </p>
                 )}
@@ -193,15 +194,15 @@ export function CaptureDetailsSheet(props: {
                 const row = <>
                   <span className="h-12 w-20 shrink-0 overflow-hidden rounded-lg border border-ink/30 bg-muted">
                     {frame.imageUrl
-                      ? <img src={frame.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+                      ? <img src={frame.imageUrl} alt="" width={frame.width ?? 1600} height={frame.height ?? 1000} loading="lazy" className="h-full w-full object-cover" />
                       : <span className="grid h-full place-items-center text-muted-foreground"><Images size={18} /></span>}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-[10px] font-bold uppercase tracking-[0.08em]">{framesAreMoments ? "Moment" : "Frame"} {index + 1}</span>
-                      {frame.isPrimary && <Badge variant="secondary" className="font-mono text-[9px] uppercase tracking-[0.08em]">Main</Badge>}
+                      <span className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.08em]">{framesAreMoments ? "Moment" : "Frame"} {index + 1}</span>
+                      {frame.isPrimary && <Badge variant="secondary" className="font-mono text-[0.6875rem] uppercase tracking-[0.08em]">Main</Badge>}
                     </span>
-                    {frame.subtitleStartMs !== null && frame.subtitleEndMs !== null && <span className="mt-1 block font-mono text-[10px] tracking-[0.08em] text-muted-foreground">{formatSubtitleRange(frame.subtitleStartMs, frame.subtitleEndMs)}</span>}
+                    {frame.subtitleStartMs !== null && frame.subtitleEndMs !== null && <span className="mt-1 block font-mono text-[0.6875rem] tracking-[0.08em] text-muted-foreground">{formatSubtitleRange(frame.subtitleStartMs, frame.subtitleEndMs)}</span>}
                     {frame.contextText && <span className="mt-1 line-clamp-2 block text-xs text-muted-foreground">{frame.contextText}</span>}
                   </span>
                 </>;
@@ -219,12 +220,12 @@ export function CaptureDetailsSheet(props: {
           {capture.captureSessionId && <p className="min-w-0 break-words rounded-xl border-2 border-ink bg-sticker-cyan/20 p-3 text-sm text-muted-foreground">These fields are capture-specific overrides. Blank fields inherit from <strong className="break-words">{capture.sessionName || "the Session"}</strong>.</p>}
 
           <div className="space-y-5 border-t-2 border-ink/10 pt-5">
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Source &amp; moment</p>
+            <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Source &amp; moment</p>
             <div className="space-y-2"><HelpLabel htmlFor="sourceType" label="source type" help="What kind of source this is — film, series, article, book, conversation, and so on. Blank inherits the Session value.">Source type</HelpLabel><Input id="sourceType" placeholder={capture.sourceType || "Film, article, conversation…"} {...form.register("sourceType")} /></div>
             <div className="space-y-2"><HelpLabel htmlFor="sourceTitle" label="source title" help="The title of the source, for example the series or book name. Blank inherits the Session value.">Source title</HelpLabel><Input id="sourceTitle" placeholder={capture.sourceTitle ?? undefined} {...form.register("sourceTitle")} /></div>
             <div className="space-y-2"><HelpLabel htmlFor="sourceDetail" label="source detail" help="Episode, chapter, timestamp, or any detail locating the moment. Blank inherits the Session value.">Source detail</HelpLabel><Input id="sourceDetail" placeholder="Episode, timestamp, chapter…" {...form.register("sourceDetail")} /></div>
             <div className="space-y-2"><HelpLabel htmlFor="encounteredAt" label="encountered at" help="When you encountered this moment, if you know it. Blank inherits the Session value.">Encountered at</HelpLabel><Input id="encounteredAt" type="datetime-local" {...form.register("encounteredAt")} /></div>
-            <div className="space-y-2"><HelpLabel htmlFor="sourceUrl" label="source URL" help="Optional link to the source. Blank inherits the Session value.">Source URL</HelpLabel><Input id="sourceUrl" type="url" placeholder="https://…" {...form.register("sourceUrl")} />{form.formState.errors.sourceUrl && <p className="text-sm font-semibold text-destructive">{form.formState.errors.sourceUrl.message}</p>}</div>
+            <div className="space-y-2"><HelpLabel htmlFor="sourceUrl" label="source URL" help="Optional link to the source. Blank inherits the Session value.">Source URL</HelpLabel><Input id="sourceUrl" type="url" placeholder="https://…" {...form.register("sourceUrl")} {...fieldA11y("sourceUrl", form.formState.errors.sourceUrl)} /><FieldError id="sourceUrl" error={form.formState.errors.sourceUrl} /></div>
           </div>
 
           <div className="space-y-2"><HelpLabel htmlFor="personalNote" label="personal note" help="Anything you want to remember about this whole screenshot, as opposed to one specific term.">Personal note</HelpLabel><MarkdownTextarea id="personalNote" previewValue={form.watch("personalNote")} {...form.register("personalNote")} /></div>
@@ -233,7 +234,7 @@ export function CaptureDetailsSheet(props: {
         <SheetFooter>
           {errorMessage !== null && <Alert className="mb-3">{errorMessage}</Alert>}
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p aria-live="polite" className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{pending ? "Saving…" : form.formState.isDirty ? "Unsaved changes" : "No unsaved changes"}</p>
+            <p aria-live="polite" className="font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">{pending ? "Saving…" : form.formState.isDirty ? "Unsaved changes" : "No unsaved changes"}</p>
             <div className="flex flex-col-reverse gap-3 sm:flex-row">
               <SheetClose asChild><Button type="button" variant="secondary">Close</Button></SheetClose>
               <Button type="submit" disabled={pending}><FloppyDisk weight="bold" /> Save changes</Button>

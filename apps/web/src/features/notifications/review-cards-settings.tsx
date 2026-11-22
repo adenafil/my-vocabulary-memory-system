@@ -130,7 +130,7 @@ export function ReviewCardsSettings({ cards }: { cards: ReviewCardsController })
             <Label htmlFor="quiet-end">Until</Label>
             <Input id="quiet-end" type="time" value={quietEnd} onChange={(event) => setQuietEnd(event.target.value)} disabled={busy} className="mt-1 w-32" />
           </div>
-          <span className="pb-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">WIB</span>
+          <span className="pb-2 font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">WIB</span>
         </div>}
         <Button variant="secondary" size="sm" className="mt-3" disabled={busy} onClick={quietSave}>{saveSettings.isPending ? "Saving…" : "Save quiet hours"}</Button>
       </div>

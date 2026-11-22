@@ -847,10 +847,10 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
           </div>
 
           {!captureSessionId && <div className="space-y-2">
-            <HelpLabel label="session" help="Optional. Leave as No Session to send these frames to the ungrouped Inbox. Choosing a Session keeps the whole film together there.">
+            <HelpLabel htmlFor="phone-session" label="session" help="Optional. Leave as No Session to send these frames to the ungrouped Inbox. Choosing a Session keeps the whole film together there.">
               Session (optional)
             </HelpLabel>
-            <SessionCombobox value={sessionId} onChange={setSessionId} />
+            <SessionCombobox id="phone-session" label="Session (optional)" value={sessionId} onChange={setSessionId} />
           </div>}
 
           <label htmlFor="phone-hardsub" className="flex items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
@@ -900,7 +900,7 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
             <div className="mt-4 h-2 overflow-hidden rounded-full border border-ink bg-input" role="progressbar" aria-valuemin={0} aria-valuemax={Math.max(1, progress?.total ?? 1)} aria-valuenow={progress?.processed ?? 0} aria-label="Phone import progress">
               <div className="h-full bg-sticker-lime transition-[width]" style={{ width: `${progressPercent}%` }} />
             </div>
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">
               <span>{progress ? `${progress.processed} / ${progress.total || "?"} frames` : "0 frames"}</span>
               {(progress?.failed ?? 0) > 0 && <span className="text-destructive">{progress?.failed} failed</span>}
               <span>{progressPercent}%</span>
@@ -1017,11 +1017,11 @@ function EngineProgress({ progress, label }: {
 
   return <div className="rounded-xl border-2 border-ink/20 bg-muted/40 p-3">
     <div className="flex flex-wrap items-start justify-between gap-2">
-      <p role="status" aria-live="polite" className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-foreground">
+      <p role="status" aria-live="polite" className="flex items-center gap-2 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-foreground">
         {percent === null && <SpinnerGap className="animate-spin" size={13} weight="bold" aria-hidden="true" />}
         {label}
       </p>
-      <span className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground" aria-hidden="true">
+      <span className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground" aria-hidden="true">
         {formatElapsed(elapsedMs)}
       </span>
     </div>

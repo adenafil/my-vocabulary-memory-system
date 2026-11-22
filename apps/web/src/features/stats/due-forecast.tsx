@@ -23,7 +23,7 @@ export function DueForecastPanel({ forecast, intervalDays }: { forecast: StatsDu
   return <section aria-labelledby="due-forecast-title" className="flex h-full flex-col rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <p className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Scheduled by the {restLabel} review spacing <StatsHint term="cooldown" /></p>
+        <p className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">Scheduled by the {restLabel} review spacing <StatsHint term="cooldown" /></p>
         <h2 id="due-forecast-title" className="mt-1 text-2xl font-black">Coming due</h2>
       </div>
       <Sticker tone="cyan">
@@ -34,15 +34,15 @@ export function DueForecastPanel({ forecast, intervalDays }: { forecast: StatsDu
 
     <dl className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
       <div className="col-span-2 rounded-xl border-2 border-ink bg-sticker-lime p-3 text-sticker-ink sm:col-span-1">
-        <dt className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-current/70">Ready now <StatsHint term="readyNow" /></dt>
+        <dt className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-current/70">Ready now <StatsHint term="readyNow" /></dt>
         <dd className="mt-1 text-2xl font-black leading-none">{forecast.readyNow.toLocaleString()}</dd>
       </div>
       <div className="rounded-xl border-2 border-ink bg-muted/20 p-3">
-        <dt className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Never reviewed <StatsHint term="neverReviewed" /></dt>
+        <dt className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">Never reviewed <StatsHint term="neverReviewed" /></dt>
         <dd className="mt-1 text-2xl font-black leading-none">{forecast.neverReviewed.toLocaleString()}</dd>
       </div>
       <div className="rounded-xl border-2 border-ink bg-muted/20 p-3">
-        <dt className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Overdue <StatsHint term="overdue" /></dt>
+        <dt className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">Overdue <StatsHint term="overdue" /></dt>
         <dd className="mt-1 text-2xl font-black leading-none">{forecast.overdue.toLocaleString()}</dd>
       </div>
     </dl>
@@ -56,16 +56,16 @@ export function DueForecastPanel({ forecast, intervalDays }: { forecast: StatsDu
               style={{ height: day.due === 0 ? "2px" : `${Math.max(4, (day.due / max) * 100)}%` }}
             />
           </span>
-          <span aria-hidden className={`font-mono text-[10px] font-bold uppercase ${day.isToday ? "text-foreground" : "text-muted-foreground"}`}>{day.isToday ? "Today" : weekdayLabel(day.date)}</span>
-          <span aria-hidden className="font-mono text-[10px] uppercase tracking-wide text-muted-foreground">{monthDay(day.date)}</span>
-          <span aria-hidden className="font-mono text-[10px] font-black">{day.due.toLocaleString()}</span>
+          <span aria-hidden className={`font-mono text-[0.6875rem] font-bold uppercase ${day.isToday ? "text-foreground" : "text-muted-foreground"}`}>{day.isToday ? "Today" : weekdayLabel(day.date)}</span>
+          <span aria-hidden className="font-mono text-[0.6875rem] uppercase tracking-wide text-muted-foreground">{monthDay(day.date)}</span>
+          <span aria-hidden className="font-mono text-[0.6875rem] font-black">{day.due.toLocaleString()}</span>
         </li>
       ))}
     </ol>
 
     <Button asChild variant="secondary" size="sm" className="mt-4 self-start"><Link to="/review">Start a review session</Link></Button>
 
-    <p className="mt-auto flex items-start gap-1.5 pt-4 text-[11px] leading-snug text-muted-foreground">
+    <p className="mt-auto flex items-start gap-1.5 pt-4 text-[0.6875rem] leading-snug text-muted-foreground">
       <Hourglass weight="bold" aria-hidden className="mt-0.5 size-3.5 shrink-0" />
       Bars show how many terms leave their rest each day, so you can plan the load before it arrives.
     </p>

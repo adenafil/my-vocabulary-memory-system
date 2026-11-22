@@ -136,7 +136,7 @@ export function CopyUsagePromptDialog({
       </DialogHeader>
       <DialogBody className="space-y-6">
         <fieldset className="min-w-0 border-0 p-0">
-          <legend className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Example level</legend>
+          <legend className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">Example level</legend>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             {USAGE_PROMPT_LEVELS.map(option => {
               const selected = option === level;
@@ -181,7 +181,7 @@ export function CopyUsagePromptDialog({
         </fieldset>
 
         <fieldset className="min-w-0 border-0 p-0">
-          <legend className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Meaning breakdown</legend>
+          <legend className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">Meaning breakdown</legend>
           <div className="mt-2 grid gap-2 sm:grid-cols-3">
             {USAGE_GLOSS_MODES.map(option => {
               const selected = option === glossMode;

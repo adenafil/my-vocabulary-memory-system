@@ -48,9 +48,9 @@ export function CaptureSelectionBar({ count, pending = false, onDelete, onCancel
   return <div role="toolbar" aria-label="Capture selection" aria-busy={pending || undefined} className="animate-in fade-in duration-200 fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-40 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1.5 rounded-[22px] border-2 border-ink bg-card p-1.5 shadow-hard-lg md:inset-x-auto md:bottom-5 md:left-1/2 md:flex md:w-max md:max-w-[calc(100vw-2rem)] md:-translate-x-1/2 md:gap-2">
     <span role="status" aria-live="polite" aria-atomic="true" aria-label={statusLabel} className="col-start-1 row-start-1 min-w-0 pl-2">
       {count > 0
-        ? <span aria-hidden className="flex min-w-0 items-center gap-2"><span className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-sticker-pink font-mono text-sm font-black leading-none text-sticker-ink">{count}</span><span className="truncate font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">selected</span></span>
-        : <span aria-hidden className="block truncate font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Tap captures to select</span>}
-      {hint && <span aria-hidden className="mt-1 line-clamp-2 block text-[10px] font-medium leading-snug text-muted-foreground" title={hint}>{hint}</span>}
+        ? <span aria-hidden className="flex min-w-0 items-center gap-2"><span className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-sticker-pink font-mono text-sm font-black leading-none text-sticker-ink">{count}</span><span className="truncate font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">selected</span></span>
+        : <span aria-hidden className="block truncate font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">Tap captures to select</span>}
+      {hint && <span aria-hidden className="mt-1 line-clamp-2 block text-[0.6875rem] font-medium leading-snug text-muted-foreground" title={hint}>{hint}</span>}
     </span>
 
     {showActions && <span className="col-span-3 row-start-2 flex items-stretch gap-1.5 md:col-auto md:row-auto md:flex-none">
@@ -62,7 +62,7 @@ export function CaptureSelectionBar({ count, pending = false, onDelete, onCancel
         aria-label={action.label}
         disabled={action.disabled}
         onClick={action.onClick}
-        className="h-14 min-h-14 min-w-0 flex-1 basis-0 flex-col gap-1 whitespace-normal rounded-xl px-1 py-1 text-[10px] font-bold uppercase leading-[1.05] tracking-wider md:h-9 md:min-h-9 md:flex-none md:flex-row md:gap-2 md:px-3 md:text-sm md:whitespace-nowrap"
+        className="min-h-14 min-w-0 flex-1 basis-0 flex-col gap-1 whitespace-normal rounded-xl px-1 py-1 text-[0.6875rem] font-bold uppercase leading-[1.05] tracking-wider md:min-h-9 md:flex-none md:flex-row md:gap-2 md:px-3 md:text-sm md:whitespace-nowrap"
       >
         {action.icon}
         <span className="max-w-full text-center">{action.pending ? action.pendingLabel ?? action.label : action.label}</span>

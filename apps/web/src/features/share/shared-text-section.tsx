@@ -442,11 +442,11 @@ export function SharedTextSection({ onCountChange }: { onCountChange?: (count: n
                 <p className="text-sm font-bold leading-relaxed">{preview(item.textContent)}</p>
                 {item.sourceTitle && <p className="mt-1 truncate text-xs text-muted-foreground">Source: {item.sourceTitle}</p>}
                 {item.sourceUrl && (
-                  <p className="mt-1 truncate font-mono text-[11px] text-muted-foreground">
+                  <p className="mt-1 truncate font-mono text-[0.6875rem] text-muted-foreground">
                     <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">{item.sourceUrl}</a>
                   </p>
                 )}
-                <p className={`mt-1 truncate font-mono text-[10px] uppercase tracking-wider ${item.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}>
+                <p className={`mt-1 truncate font-mono text-[0.6875rem] uppercase tracking-wider ${item.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}>
                   {item.message ?? item.status}
                 </p>
                 {item.status === "failed" && item.invalid && (
@@ -488,7 +488,7 @@ export function SharedTextSection({ onCountChange }: { onCountChange?: (count: n
           );
         })}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-ink p-4 font-mono text-[11px] font-bold uppercase tracking-wider">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-ink p-4 font-mono text-[0.6875rem] font-bold uppercase tracking-wider">
         <span>{items.length} texts · {saved} saved{duplicates > 0 && ` · ${duplicates} duplicate`} · {failed} failed</span>
         <Button asChild variant="ghost" size="sm"><Link to="/inbox">Open inbox</Link></Button>
       </div>

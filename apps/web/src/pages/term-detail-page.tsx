@@ -43,7 +43,7 @@ export function TermDetailPage() {
       <div className="mt-4 flex flex-wrap items-center gap-3"><h1 className="min-w-0 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{value.term.canonicalForm}</h1><PronounceButton text={value.term.canonicalForm} /></div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {value.term.partOfSpeech && <Badge variant="secondary">{value.term.partOfSpeech}</Badge>}
-        <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">First {value.firstSeen ? formatDate(value.firstSeen, { dateStyle: "medium" }) : "—"} · Last {value.lastSeen ? formatDate(value.lastSeen, { dateStyle: "medium" }) : "—"}</span>
+        <span className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">First {value.firstSeen ? formatDate(value.firstSeen, { dateStyle: "medium" }) : "—"} · Last {value.lastSeen ? formatDate(value.lastSeen, { dateStyle: "medium" }) : "—"}</span>
       </div>
       {value.term.generalNote && <MarkdownText value={value.term.generalNote} className="mt-4 max-w-3xl leading-relaxed text-muted-foreground" />}
       <div className="mt-5 rounded-xl border-2 border-ink bg-sticker-purple/15 p-3">
@@ -75,7 +75,7 @@ export function TermDetailPage() {
           const contextText = encounterFrame?.contextText ?? encounter.capture.contextText;
           const imageAlt = markdownToPlainText(contextText ?? "") || "Saved screenshot";
           return <li key={encounter.id} id={`encounter-${encounter.id}`} className="relative scroll-mt-24">
-            <span className="absolute -left-[30px] top-6 grid size-5 place-items-center rounded-md border-2 border-sticker-ink bg-sticker-yellow font-mono text-[10px] font-black text-sticker-ink shadow-hard-sm sm:-left-[46px]">{index + 1}</span>
+            <span className="absolute -left-[30px] top-6 grid size-5 place-items-center rounded-md border-2 border-sticker-ink bg-sticker-yellow font-mono text-[0.6875rem] font-black text-sticker-ink shadow-hard-sm sm:-left-[46px]">{index + 1}</span>
             <article className="overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-hard">
               {encounter.capture.kind === "text"
                 ? <Link to={`/captures/${encounter.capture.id}`} className="block border-b-2 border-ink bg-muted"><div className="max-h-[70vh] overflow-y-auto bg-sticker-ivory p-5 text-sticker-ink md:p-6"><Sticker tone="cyan">Text capture</Sticker><blockquote className="mt-3 whitespace-pre-wrap text-base leading-relaxed md:text-lg">{encounter.capture.textContent}</blockquote></div></Link>
@@ -93,13 +93,13 @@ export function TermDetailPage() {
               <div className="min-w-0 p-5">
                 <div className="flex flex-wrap items-center gap-2">
                   <RecognitionBadge value={encounter.recognition} />
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{formatDate(encounter.createdAt, { dateStyle: "medium" })}</span>
+                  <span className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">{formatDate(encounter.createdAt, { dateStyle: "medium" })}</span>
                 </div>
                 {encounter.surfaceForm && <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2"><p className="min-w-0 break-words text-lg font-black">“{encounter.surfaceForm}”</p><PronounceButton text={encounter.surfaceForm} /></div>}
                 <MarkdownText value={encounter.meaningInContext} fallback="No contextual meaning added." className="mt-2 text-sm leading-relaxed" />
                 {contextText && <div className="mt-3 flex min-w-0 items-start gap-2"><MarkdownText value={contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /><PronounceButton text={markdownToPlainText(contextText)} label="Play context sentence" className="shrink-0" /></div>}
-                <p className="mt-3 truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{[encounter.capture.sourceType, encounter.capture.sourceTitle, encounter.capture.sourceDetail].filter(Boolean).join(" · ") || "No source recorded"}</p>
-                {encounter.note && <div className="mt-3"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Encounter note</p><MarkdownText value={encounter.note} className="mt-1 text-sm text-muted-foreground" /></div>}
+                <p className="mt-3 truncate font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">{[encounter.capture.sourceType, encounter.capture.sourceTitle, encounter.capture.sourceDetail].filter(Boolean).join(" · ") || "No source recorded"}</p>
+                {encounter.note && <div className="mt-3"><p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Encounter note</p><MarkdownText value={encounter.note} className="mt-1 text-sm text-muted-foreground" /></div>}
                 <div className="mt-4 flex flex-wrap items-center gap-2"><MomentPlayButton capture={encounter.capture} label="Hear it" /><CopyUsagePromptDialog term={value.term} encounter={encounter} capture={encounter.capture} otherEncounters={value.encounters} /><Button asChild variant="secondary" size="sm"><Link to={`/captures/${encounter.capture.id}${frameId ? `?frame=${frameId}` : ""}`}>Open capture <ArrowRight weight="bold" /></Link></Button></div>
               </div>
             </article>

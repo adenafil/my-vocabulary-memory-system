@@ -1150,7 +1150,7 @@ export function SharePage() {
                     <FileImage className="shrink-0" weight="bold" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-bold">{item.file.name}</p>
-                      <p className={`truncate font-mono text-[10px] uppercase tracking-wider ${item.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}>
+                      <p className={`truncate font-mono text-[0.6875rem] uppercase tracking-wider ${item.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}>
                         {item.message ?? item.status}
                       </p>
                     </div>
@@ -1198,7 +1198,7 @@ export function SharePage() {
           </>
         )}
         {items.length > 0 && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] font-bold uppercase tracking-wider">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 font-mono text-[0.6875rem] font-bold uppercase tracking-wider">
             <span>{items.length} files · {saved} saved{duplicates > 0 && ` · ${duplicates} duplicate`} · {failed} failed</span>
             <Button asChild variant="ghost" size="sm"><Link to="/inbox">Open inbox</Link></Button>
           </div>

@@ -404,7 +404,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
               Embedding is disabled for this video. Captions and still frames import normally, but moments open on YouTube instead of playing inside the app.
             </Alert>}
             <div className="space-y-2">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Caption track</p>
+              <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Caption track</p>
               {inspection.tracks.map((track) => <label key={`${track.origin}:${track.language}`} className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/15 bg-card p-3 text-sm">
                 <input
                   type="radio"
@@ -425,7 +425,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
               </label>)}
             </div>
             <div className="space-y-2">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Video quality</p>
+              <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Video quality</p>
               <div className="grid gap-2 sm:grid-cols-2">
                 <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/15 bg-card p-3 text-sm">
                   <input
@@ -467,10 +467,10 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
           </Alert>}
 
           {inspection && inspection.sampleCues.length > 0 && <div className="space-y-2">
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Sample cues after cleanup</p>
+            <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Sample cues after cleanup</p>
             <ul className="grid gap-2">
               {inspection.sampleCues.map((cue) => <li key={cue.position} className="rounded-xl border-2 border-ink/15 bg-card p-3 text-sm">
-                <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{formatSubtitleTime(cue.startMs)}</p>
+                <p className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">{formatSubtitleTime(cue.startMs)}</p>
                 <p className="mt-1 break-words">{cue.text}</p>
               </li>)}
             </ul>
@@ -500,8 +500,8 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
         </>}
 
         {!captureSessionId && <div className="space-y-2">
-          <HelpLabel label="session" help="Optional. Leave as No Session to send these frames to the ungrouped Inbox. Choosing a Session keeps the whole film together there.">Session (optional)</HelpLabel>
-          <SessionCombobox value={sessionId} onChange={setSessionId} />
+          <HelpLabel htmlFor="video-session" label="session" help="Optional. Leave as No Session to send these frames to the ungrouped Inbox. Choosing a Session keeps the whole film together there.">Session (optional)</HelpLabel>
+          <SessionCombobox id="video-session" label="Session (optional)" value={sessionId} onChange={setSessionId} />
           {mode === "youtube" && !sessionId && <label className="flex items-start gap-3 rounded-xl border-2 border-ink/15 bg-muted/30 p-3 text-sm">
             <input type="checkbox" checked={createSession} onChange={(event) => setCreateSession(event.target.checked)} className="mt-1 size-4 accent-current" />
             <span><span className="font-bold">Create a Session for this video</span><span className="mt-0.5 block text-xs text-muted-foreground">Uses the YouTube title, channel, and link as the Session source.</span></span>

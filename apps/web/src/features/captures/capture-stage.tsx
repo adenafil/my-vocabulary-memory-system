@@ -220,7 +220,7 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
           <div className="ml-auto flex items-center gap-2">
             {navEnabled && navIndex >= 0 && <div className="flex items-center gap-2">
               <Button variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" disabled={navIndex <= 0} onClick={onPrevious} aria-label="Previous capture"><ArrowLeft weight="bold" /></Button>
-              <span className="min-w-16 text-center font-mono text-[10px] uppercase tracking-[0.12em] text-white/70">{navIndex + 1} / {navHasNextPage ? `${navItemCount}+` : navItemCount}</span>
+              <span className="min-w-16 text-center font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-white/70">{navIndex + 1} / {navHasNextPage ? `${navItemCount}+` : navItemCount}</span>
               <Button variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" disabled={navIndex >= navItemCount - 1 && !navHasNextPage} onClick={onNext} aria-label="Next capture"><ArrowRight weight="bold" /></Button>
             </div>}
             {isMobile && <Button ref={hideButton} type="button" variant="ghost" size="iconSm" className="border-white/35 text-white hover:bg-white/10" onClick={() => setDetails(false)} aria-expanded="true" aria-label="Hide capture"><CaretDown weight="bold" className="rotate-180" /></Button>}
@@ -251,7 +251,7 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
             : capture.kind === "text"
               ? <figure className="flex max-h-full w-full flex-col overflow-hidden rounded-2xl border-2 border-sticker-ink bg-sticker-ivory p-6 text-sticker-ink shadow-hard-lg md:p-8">
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-                  <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-current/60">Text capture</p>
+                  <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-current/60">Text capture</p>
                   <ReadAloudButton text={capture.textContent} />
                 </div>
                 <div className="mt-3 min-h-0 overflow-y-auto">
@@ -263,12 +263,12 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
                   ? <>
                     <button type="button" className="flex max-h-full min-h-0 w-full min-w-0 cursor-zoom-in flex-col items-center justify-center" aria-label={hasMultipleFrames ? `Enlarge frame ${safeFrameIndex + 1}` : "Enlarge screenshot"} onClick={event => onOpenViewer(event.currentTarget)}>
                       <span className="capture-stage-shot" style={{ aspectRatio: activeWidth && activeHeight ? `${activeWidth} / ${activeHeight}` : undefined }}>
-                        <img src={activeImageUrl} alt={hasMultipleFrames ? `Frame ${safeFrameIndex + 1} of ${imageFrames.length} being curated` : "Screenshot being curated"} decoding="async" fetchPriority="high" className="min-h-0 max-h-full max-w-full border-2 border-white/30 object-contain shadow-[6px_6px_0_rgba(255,255,255,0.08)] lg:shadow-[10px_10px_0_rgba(255,255,255,0.08)]" />
+                        <img src={activeImageUrl} alt={hasMultipleFrames ? `Frame ${safeFrameIndex + 1} of ${imageFrames.length} being curated` : "Screenshot being curated"} width={activeWidth ?? 1600} height={activeHeight ?? 1000} decoding="async" fetchPriority="high" className="min-h-0 max-h-full max-w-full border-2 border-white/30 object-contain shadow-[6px_6px_0_rgba(255,255,255,0.08)] lg:shadow-[10px_10px_0_rgba(255,255,255,0.08)]" />
                       </span>
                     </button>
                     {hasMultipleFrames && <div className="flex w-full min-w-0 max-w-2xl flex-col items-center gap-2">
                       {capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && (
-                        <p className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-2 py-1 text-center font-mono text-[10px] tracking-[0.08em] text-white/75">
+                        <p className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-2 py-1 text-center font-mono text-[0.6875rem] tracking-[0.08em] text-white/75">
                           <Subtitles weight="bold" /> {imageFrames.length} frames · {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}
                         </p>
                       )}
@@ -281,15 +281,15 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
                             onClick={() => onFrameChange(index)}
                             aria-label={`Show frame ${index + 1}${frame.subtitleStartMs !== null && frame.subtitleEndMs !== null ? `, ${formatSubtitleRange(frame.subtitleStartMs, frame.subtitleEndMs)}` : ""}`}
                             aria-pressed={index === safeFrameIndex}
-                            className={`h-10 w-16 shrink-0 overflow-hidden rounded-md border-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${index === safeFrameIndex ? "border-sticker-ivory opacity-100 shadow-[2px_2px_0_rgba(255,255,255,0.28)]" : "border-white/25 opacity-60 hover:opacity-90"}`}
+                            className={`h-10 w-16 shrink-0 overflow-hidden rounded-md border-2 transition-[border-color,opacity,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${index === safeFrameIndex ? "border-sticker-ivory opacity-100 shadow-[2px_2px_0_rgba(255,255,255,0.28)]" : "border-white/25 opacity-60 hover:opacity-90"}`}
                           >
                             {frame.imageUrl
-                              ? <img src={frame.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+                              ? <img src={frame.imageUrl} alt="" width={frame.width ?? 1600} height={frame.height ?? 1000} loading="lazy" className="h-full w-full object-cover" />
                               : <span className="grid h-full place-items-center bg-white/10"><ImageBroken size={14} /></span>}
                           </button>)}
                         </div>
                         <Button type="button" variant="ghost" size="iconSm" className="shrink-0 border-white/30 text-white hover:bg-white/10" disabled={safeFrameIndex === imageFrames.length - 1} onClick={() => onFrameChange(safeFrameIndex + 1)} aria-label="Next frame"><ArrowRight weight="bold" /></Button>
-                        <span className="min-w-10 shrink-0 text-center font-mono text-[10px] tracking-[0.08em] text-white/65" aria-live="polite">{safeFrameIndex + 1} / {imageFrames.length}</span>
+                        <span className="min-w-10 shrink-0 text-center font-mono text-[0.6875rem] tracking-[0.08em] text-white/65" aria-live="polite">{safeFrameIndex + 1} / {imageFrames.length}</span>
                       </div>
                     </div>}
                   </>
@@ -316,7 +316,7 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
                 tabIndex={effectiveMediaMode === "primary" ? 0 : -1}
                 data-media-mode="primary"
                 onClick={() => chooseMediaMode("primary")}
-                className={`relative z-10 h-9 rounded-full px-3.5 text-[11px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${effectiveMediaMode === "primary" ? "text-sticker-ink" : "text-white/70 hover:text-white"}`}
+                className={`relative z-10 min-h-9 rounded-full px-3.5 text-[0.6875rem] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${effectiveMediaMode === "primary" ? "text-sticker-ink" : "text-white/70 hover:text-white"}`}
               >{primaryMediaLabel}</button>
               <button
                 type="button"
@@ -325,16 +325,19 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
                 tabIndex={effectiveMediaMode === "video" ? 0 : -1}
                 data-media-mode="video"
                 onClick={() => chooseMediaMode("video")}
-                className={`relative z-10 h-9 rounded-full px-3.5 text-[11px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${effectiveMediaMode === "video" ? "text-sticker-ink" : "text-white/70 hover:text-white"}`}
+                className={`relative z-10 min-h-9 rounded-full px-3.5 text-[0.6875rem] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${effectiveMediaMode === "video" ? "text-sticker-ink" : "text-white/70 hover:text-white"}`}
               >Video</button>
             </div>}
-            <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onCopyPrompt} aria-live="polite">{promptCopied ? <><Check weight="bold" /> Copied</> : <><Copy weight="bold" /> Copy AI prompt</>}</Button>
+            <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onCopyPrompt}>{promptCopied ? <><Check weight="bold" /> Copied</> : <><Copy weight="bold" /> Copy AI prompt</>}</Button>
             {capture.kind === "image" && activeImageUrl && activeFrameIsPrimary && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onOpenOcr}><Scan weight="bold" /> Copy AI prompt + OCR</Button>}
-            {capture.kind === "image" && activeImageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onShareImage} disabled={sharePhase === "preparing"} aria-live="polite">{sharePhase === "preparing" ? "Preparing image…" : sharePhase === "ready" ? "Tap to share" : <><ShareNetwork weight="bold" /> Share image</>}</Button>}
-            {capture.kind === "text" && capture.textContent && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onShareText} disabled={textSharePending} aria-live="polite"><ShareNetwork weight="bold" /> Share text</Button>}
+            {capture.kind === "image" && activeImageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onShareImage} disabled={sharePhase === "preparing"}>{sharePhase === "preparing" ? "Preparing image…" : sharePhase === "ready" ? "Tap to share" : <><ShareNetwork weight="bold" /> Share image</>}</Button>}
+            {capture.kind === "text" && capture.textContent && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onShareText} disabled={textSharePending}><ShareNetwork weight="bold" /> Share text</Button>}
           </div>
+          <p className="sr-only" aria-live="polite">
+            {promptCopied ? "AI prompt copied." : sharePhase === "preparing" ? "Preparing image to share." : sharePhase === "ready" ? "Image ready to share." : textSharePending ? "Preparing text to share." : ""}
+          </p>
           {!isMobile && (moment || (capture.kind === "image" && capture.imageUrl) || (capture.kind === "text" && capture.textContent))
-            ? <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-white/60">{effectiveMediaMode === "video" ? "Loop the cue while you shadow the speaker, or open YouTube for the full player" : capture.kind === "text" ? "Share the text to your AI chat — the prompt is included" : "Share the image for visual analysis, or use the OCR prompt without it"}</p>
+            ? <p className="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-white/60">{effectiveMediaMode === "video" ? "Loop the cue while you shadow the speaker, or open YouTube for the full player" : capture.kind === "text" ? "Share the text to your AI chat — the prompt is included" : "Share the image for visual analysis, or use the OCR prompt without it"}</p>
             : null}
         </div>
       </>}

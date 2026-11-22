@@ -23,7 +23,7 @@ export function CaptureSearchField({ id, query, onQueryChange, onClear, busy = f
   return <div className={className}>
     <div className="flex min-h-5 items-center justify-between gap-3">
       <Label htmlFor={id}>Search text</Label>
-      <span aria-live="polite" className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">{busy ? "Searching…" : ""}</span>
+      <span aria-live="polite" className="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-muted-foreground">{busy ? "Searching…" : ""}</span>
     </div>
     <div className="relative mt-2">
       <MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -31,6 +31,8 @@ export function CaptureSearchField({ id, query, onQueryChange, onClear, busy = f
         id={id}
         className="pl-10 pr-11"
         autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
         maxLength={CAPTURE_SEARCH_MAX_LENGTH}
         placeholder="Search context or capture text…"
         value={query}

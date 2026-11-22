@@ -85,7 +85,7 @@ export function ImageZoomViewer({ src, alt, onClose, returnFocus }: { src: strin
       <Button type="button" variant="ghost" size="icon" aria-label="Reset zoom" className="text-white hover:bg-white/15" onClick={() => changeZoom(1)}>1:1</Button>
       <button ref={closeButton} type="button" aria-label="Close image viewer" className="inline-flex size-11 items-center justify-center text-white hover:bg-white/15" onClick={onClose}><X weight="bold" /></button>
     </div>
-    <div ref={area} tabIndex={0} role="application" aria-label="Image zoom area. Use arrow keys to pan, plus and minus to zoom, and 0 to reset." className="relative grid min-h-0 flex-1 touch-none place-items-center overflow-hidden" onClick={event => {
+    <div ref={area} tabIndex={0} role="group" aria-label="Image zoom area. Use arrow keys to pan, plus and minus to zoom, and 0 to reset." className="relative grid min-h-0 flex-1 touch-none place-items-center overflow-hidden" onClick={event => {
       event.stopPropagation();
       const startedOnBackdrop = pointerDownTarget.current === null || pointerDownTarget.current === event.currentTarget;
       pointerDownTarget.current = null;
@@ -116,7 +116,7 @@ export function ImageZoomViewer({ src, alt, onClose, returnFocus }: { src: strin
       else if (zoomRef.current > 1 && pointerStart.current) changeOffset(clamp({ x: pointerStart.current.offset.x + event.clientX - pointerStart.current.x, y: pointerStart.current.offset.y + event.clientY - pointerStart.current.y }, zoomRef.current));
     }} onPointerUp={event => endPointer(event.pointerId)} onPointerCancel={event => endPointer(event.pointerId)}>
       <img ref={image} src={src} alt={alt} draggable={false} className="max-h-full max-w-full select-none object-contain transition-transform duration-150" style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})` }} />
-      <p className="pointer-events-none absolute bottom-2 left-1/2 hidden -translate-x-1/2 font-mono text-[10px] uppercase tracking-[0.12em] text-white/50 sm:block">Double-click to zoom · drag to pan · Esc to close</p>
+      <p className="pointer-events-none absolute bottom-2 left-1/2 hidden -translate-x-1/2 font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-white/50 sm:block">Double-click to zoom · drag to pan · Esc to close</p>
     </div>
   </div>;
   return typeof document === "undefined" ? null : createPortal(viewer, document.body);

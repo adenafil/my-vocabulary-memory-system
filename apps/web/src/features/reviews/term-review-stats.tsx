@@ -32,7 +32,7 @@ function RecognitionMixPanel({ stats }: { stats: ReviewStats }) {
       : `Most check-ins landed on ${recognitionLabel[top]}.`;
 
   return <div className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
-    <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Recognition mix</p>
+    <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">Recognition mix</p>
     <h2 className="mt-1 text-xl font-black">How it has felt</h2>
     <div
       className="mt-4 flex h-4 overflow-hidden rounded-full border-2 border-ink bg-muted"
@@ -79,7 +79,7 @@ function ReturnRhythmPanel({ stats, buckets }: { stats: ReviewStats; buckets: We
   return <div className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Last 12 weeks</p>
+        <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">Last 12 weeks</p>
         <h2 className="mt-1 text-xl font-black">Return rhythm</h2>
       </div>
       <Sticker tone="cyan">{activeWeeks} active {activeWeeks === 1 ? "week" : "weeks"}</Sticker>
@@ -92,8 +92,8 @@ function ReturnRhythmPanel({ stats, buckets }: { stats: ReviewStats; buckets: We
             style={{ height: bucket.reviews === 0 ? "2px" : `${Math.max(4, (bucket.reviews / max) * 100)}%` }}
           />
         </span>
-        <span aria-hidden className="font-mono text-[8px] uppercase leading-none tracking-wide text-muted-foreground sm:text-[9px]">{bucket.showMonth ? bucket.month : ""}</span>
-        <span aria-hidden className="font-mono text-[9px] font-black sm:text-[10px]">{bucket.reviews.toLocaleString()}</span>
+        <span aria-hidden className="font-mono text-[0.6875rem] uppercase leading-none tracking-wide text-muted-foreground sm:text-[0.6875rem]">{bucket.showMonth ? bucket.month : ""}</span>
+        <span aria-hidden className="font-mono text-[0.6875rem] font-black sm:text-[0.6875rem]">{bucket.reviews.toLocaleString()}</span>
       </li>)}
     </ol>
     <dl className="mt-5 grid grid-cols-2 gap-3">

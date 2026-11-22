@@ -30,11 +30,11 @@ export function StatTile({
 }) {
   const accent = tone === "accent";
   return <div className={cn("min-w-0 rounded-xl border-2 border-ink p-3", TONE_CLASS[tone], className)}>
-    <dt className={cn("flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 font-mono text-[10px] font-bold uppercase tracking-[0.1em]", accent ? "text-current/70" : "text-muted-foreground")}>
+    <dt className={cn("flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em]", accent ? "text-current/70" : "text-muted-foreground")}>
       <span className="min-w-0">{label}</span>
       {term ? <StatsHint term={term} /> : null}
     </dt>
     <dd className={cn("mt-1 text-2xl font-black leading-none tracking-[-0.02em]", accent && "text-sticker-ink")}>{value}</dd>
-    {hint ? <div className={cn("mt-2 text-[11px] leading-snug", accent ? "text-current/80" : "text-muted-foreground")}>{hint}</div> : null}
+    {hint ? <div className={cn("mt-2 text-[0.6875rem] leading-snug", accent ? "text-current/80" : "text-muted-foreground")}>{hint}</div> : null}
   </div>;
 }

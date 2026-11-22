@@ -47,9 +47,9 @@ export function TermReviewHistory({ reviews, termId, termSearch }: { reviews: Te
 
     {reviews.length > 0 && <Tabs value={filter} onValueChange={(value) => setFilter(value as ReviewFilter)} className="mt-4">
       <TabsList className="flex w-full sm:inline-flex sm:w-auto">
-        <TabsTrigger value="all" className="flex-1 sm:flex-none">All <span className="ml-1.5 font-mono text-[10px] opacity-70">{reviews.length}</span></TabsTrigger>
+        <TabsTrigger value="all" className="flex-1 sm:flex-none">All <span className="ml-1.5 font-mono text-[0.6875rem] opacity-70">{reviews.length}</span></TabsTrigger>
         {RECOGNITION_ORDER.map((recognition) => <TabsTrigger key={recognition} value={recognition} className="flex-1 sm:flex-none">
-          {recognitionLabel[recognition]} <span className="ml-1.5 font-mono text-[10px] opacity-70">{counts[recognition]}</span>
+          {recognitionLabel[recognition]} <span className="ml-1.5 font-mono text-[0.6875rem] opacity-70">{counts[recognition]}</span>
         </TabsTrigger>)}
       </TabsList>
     </Tabs>}
@@ -67,12 +67,12 @@ export function TermReviewHistory({ reviews, termId, termSearch }: { reviews: Te
         </div>
       : <div className="mt-6 space-y-8">
         {groups.map((group) => <section key={group.label}>
-          <h3 className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{group.label}</h3>
+          <h3 className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">{group.label}</h3>
           <ol className="mt-3 divide-y-2 divide-border border-y-2 border-border">
             {group.reviews.map((review) => <li key={review.id} className="py-4">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <RecognitionBadge value={review.recognition} />
-                <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{formatDate(review.createdAt, { dateStyle: "medium", timeStyle: "short" })}</span>
+                <span className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">{formatDate(review.createdAt, { dateStyle: "medium", timeStyle: "short" })}</span>
                 {review.encounter && <Link
                   to={{ pathname: `/terms/${termId}`, search: termSearch, hash: `#encounter-${review.encounter.id}` }}
                   className="min-w-0 truncate text-sm text-muted-foreground underline decoration-2 underline-offset-4 hover:text-foreground"

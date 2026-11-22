@@ -853,8 +853,21 @@ html[data-zoom-lock="on"] body { touch-action: pan-x pan-y; }
   html { scroll-padding-bottom: 0; scroll-padding-top: calc(76px + env(safe-area-inset-top)); }
 }
 body { margin: 0; min-width: 320px; min-height: 100dvh; background: var(--background); }
-button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
+/* Keep the focused skip link fixed: the shared not-sr-only utility resets
+   position to static, which would insert it into the page flow. */
+.skip-link:focus { position: fixed; }
+button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 button { cursor: pointer; }
+/* Short headings read better balanced; paragraphs avoid orphans. Both are
+   progressive: engines without support keep normal wrapping. */
+:is(h1, h2, h3, h4, h5, h6) { text-wrap: balance; }
+p { text-wrap: pretty; }
+/* Counts and timestamps should not jitter as digits change. */
+:is(dd, .font-mono) { font-variant-numeric: tabular-nums; }
+/* Long paginated feeds: skip layout and paint for cards that are still well
+   below the viewport, while reserving their approximate height for the
+   scrollbar. The intrinsic size is a hint, not a fixed height. */
+.cv-auto { content-visibility: auto; contain-intrinsic-size: auto 20rem; }
 button:disabled { cursor: not-allowed; }
 ::selection { background: var(--sticker-yellow); color: var(--sticker-ink); }
 /* Standard scrollbar theming comes first so Firefox and current engines get a

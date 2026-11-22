@@ -16,7 +16,7 @@ function CueRow(props: {
   return (
     <div className="min-w-0 border-t-2 border-ink/10 pt-3 first:border-t-0 first:pt-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+        <p className="font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-muted-foreground">
           {label} · {formatSubtitleRange(cue.startMs, cue.endMs)}
         </p>
         <Button type="button" variant="secondary" size="sm" onClick={() => onAdd(cue)}>
@@ -46,7 +46,7 @@ export function SubtitleContextHelp(props: {
   });
 
   if (query.isPending) {
-    return <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">Reading nearby cues…</p>;
+    return <p className="font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-muted-foreground">Reading nearby cues…</p>;
   }
   if (query.isError) {
     return <p className="text-xs text-muted-foreground">Nearby subtitle cues are unavailable.</p>;
@@ -71,7 +71,7 @@ export function SubtitleContextHelp(props: {
 
   return <div className="rounded-xl border-2 border-dashed border-ink/40 bg-muted/40 p-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Subtitle context</p>
+      <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-muted-foreground">Subtitle context</p>
       {canMerge && <MergeFramesDialog
         capture={capture}
         current={query.data.current}

@@ -9,6 +9,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
+import { FieldError, fieldA11y, focusFirstError } from "@/components/ui/form-field";
 import { HelpLabel } from "@/components/ui/field-help";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -59,9 +60,9 @@ export function TermEditDialog({ term }: { term: Term }) {
     <SheetTrigger asChild><Button variant="secondary" size="sm"><PencilSimple /> Edit term</Button></SheetTrigger>
     <SheetContent>
       <SheetHeader><SheetTitle>Edit term</SheetTitle><SheetDescription>Renaming or reclassifying keeps every encounter — the timeline follows the term. Moving onto an existing form and part of speech is rejected; use “Merge term” on this page to combine duplicates instead.</SheetDescription></SheetHeader>
-      <form className="flex min-h-0 flex-1 flex-col" onSubmit={form.handleSubmit(values => mutation.mutate(values))}>
+      <form className="flex min-h-0 flex-1 flex-col" onSubmit={form.handleSubmit(values => mutation.mutate(values), errors => focusFirstError(form, errors))}>
         <SheetBody className="grid content-start gap-5 sm:grid-cols-2">
-        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="edit-canonical" label="canonical term" help="The base form you want to remember. Renaming updates how it displays everywhere.">Canonical term</HelpLabel><Input id="edit-canonical" {...form.register("canonicalForm")} />{form.formState.errors.canonicalForm && <p className="text-sm font-semibold text-destructive">{form.formState.errors.canonicalForm.message}</p>}</div>
+        <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="edit-canonical" label="canonical term" help="The base form you want to remember. Renaming updates how it displays everywhere.">Canonical term</HelpLabel><Input id="edit-canonical" {...form.register("canonicalForm")} {...fieldA11y("edit-canonical", form.formState.errors.canonicalForm)} /><FieldError id="edit-canonical" error={form.formState.errors.canonicalForm} /></div>
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="edit-pos" label="part of speech" help="Pick the grammar role. Each spelling plus part of speech is its own timeline.">Part of speech</HelpLabel><Select value={form.watch("partOfSpeech") || "unspecified"} onValueChange={value => form.setValue("partOfSpeech", value === "unspecified" ? "" : value)}><SelectTrigger id="edit-pos"><SelectValue placeholder="Not specified" /></SelectTrigger><SelectContent><SelectItem value="unspecified">Not specified</SelectItem>{partOfSpeechOptions.map(option => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select></div>
         <div className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="edit-note" label="general note" help="A note about the term in general, shown on its timeline — separate from per-encounter meanings and notes. Markdown is supported: **bold**, *italic*, lists, and links. Line breaks are kept.">General note</HelpLabel><MarkdownTextarea id="edit-note" previewValue={form.watch("generalNote")} {...form.register("generalNote")} /></div>
         </SheetBody>

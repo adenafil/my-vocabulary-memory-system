@@ -463,7 +463,7 @@ describe("capture page session navigation", () => {
     renderCapture("/captures/cap-inbox-2");
 
     await user.click(await screen.findByRole("button", { name: "Enlarge screenshot" }));
-    fireEvent.click(screen.getByRole("application", { name: /image zoom area/i }));
+    fireEvent.click(screen.getByRole("group", { name: /image zoom area/i }));
 
     expect(screen.queryByRole("dialog", { name: "Image detail viewer" })).not.toBeInTheDocument();
   });
@@ -1114,7 +1114,7 @@ describe("capture page session picker", () => {
     const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
 
-    await user.click(await screen.findByRole("button", { name: "Test Session" }));
+    await user.click(await screen.findByRole("button", { name: /Session: Test Session/ }));
     await user.click(await screen.findByRole("option", { name: /atomic habits/i }));
 
     await waitFor(() => expect(mockedSetSession).toHaveBeenCalledWith(["cap-inbox-2"], "session-2", "adopt_destination"));

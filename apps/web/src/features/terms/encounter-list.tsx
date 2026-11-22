@@ -57,10 +57,10 @@ function EncounterCard({ captureId, encounter, onRemove, removePending }: {
           <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
             {surfaceForm
               ? <>
-                <span className="font-mono text-[10px] font-bold uppercase tracking-[0.08em]">Form shown</span>
+                <span className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.08em]">Form shown</span>
                 <span className="break-words font-semibold text-foreground">“{surfaceForm}”</span>
               </>
-              : <span className="font-mono text-[10px] font-bold uppercase tracking-[0.08em]">Canonical form</span>}
+              : <span className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.08em]">Canonical form</span>}
             {encounter.term.partOfSpeech && <>
               <span aria-hidden="true">·</span>
               <span>{encounter.term.partOfSpeech}</span>

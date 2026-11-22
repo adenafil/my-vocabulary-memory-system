@@ -11,7 +11,7 @@ export function ZoomLockSetting() {
   const enabled = useZoomLockEnabled();
 
   return <section aria-labelledby="page-zoom-title" className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
-    <p className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground"><CornersIn weight="bold" aria-hidden className="size-3.5" />Display</p>
+    <p className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground"><CornersIn weight="bold" aria-hidden className="size-3.5" />Display</p>
     <h2 id="page-zoom-title" className="mt-1 text-xl font-black">Page zoom</h2>
     <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Keep the page from changing size when a pinch or scroll was meant to move it.</p>
     <div className="mt-3 rounded-xl border-2 border-ink/20 bg-muted/20 p-3">

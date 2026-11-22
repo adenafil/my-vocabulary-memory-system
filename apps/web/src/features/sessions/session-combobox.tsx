@@ -32,11 +32,13 @@ function sessionMeta(session: CaptureSession) {
   return parts.join(" · ");
 }
 
-export function SessionCombobox({ value, valueLabel, onChange, disabled = false, emptyLabel = "No Session", emptyOptionLabel = "No Session", emptyOptionMeta = "Detach from any session" }: {
+export function SessionCombobox({ id, value, valueLabel, onChange, disabled = false, label = "Session", emptyLabel = "No Session", emptyOptionLabel = "No Session", emptyOptionMeta = "Detach from any session" }: {
+  id?: string;
   value: string | null;
   valueLabel?: string | null;
   onChange: (value: string | null) => void;
   disabled?: boolean;
+  label?: string;
   emptyLabel?: string;
   emptyOptionLabel?: string;
   emptyOptionMeta?: string;
@@ -159,11 +161,14 @@ export function SessionCombobox({ value, valueLabel, onChange, disabled = false,
   return <Popover open={open} onOpenChange={onOpenChange}>
     <PopoverTrigger asChild>
       <button
+        id={id}
         type="button"
-        className="flex h-11 w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-xl border-2 border-ink bg-input px-3 text-left text-sm outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-50"
+        className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-xl border-2 border-ink bg-input px-3 text-left text-sm outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-50"
         disabled={disabled}
+        aria-label={`${label}: ${selectedLabel}`}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={open ? listId : undefined}
       >
         <span className="min-w-0 flex-1 truncate">{selectedLabel}</span>
         <CaretDown className="shrink-0" />
@@ -187,6 +192,8 @@ export function SessionCombobox({ value, valueLabel, onChange, disabled = false,
             aria-label="Search sessions"
             className="pl-10"
             autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
             maxLength={200}
             placeholder="Search sessions…"
             value={query}
@@ -195,7 +202,7 @@ export function SessionCombobox({ value, valueLabel, onChange, disabled = false,
           />
         </div>
       </div>
-      <div className="px-3 pb-1 pt-2 font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+      <div className="px-3 pb-1 pt-2 font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-muted-foreground">
         {canSearch ? "Search results" : hasPinned ? "Pinned & recent" : "Recent sessions"}
       </div>
       <div id={listId} role="listbox" aria-label="Sessions" className="max-h-64 min-h-0 flex-1 overflow-y-auto overscroll-contain p-1 pt-0">
@@ -214,7 +221,7 @@ export function SessionCombobox({ value, valueLabel, onChange, disabled = false,
         >
           <span className="min-w-0 flex-1">
             <span className="block truncate font-bold">{option.label}</span>
-            {option.meta && <span className="mt-0.5 block truncate font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">{option.meta}</span>}
+            {option.meta && <span className="mt-0.5 block truncate font-mono text-[0.6875rem] uppercase tracking-[0.06em] text-muted-foreground">{option.meta}</span>}
           </span>
           {option.id === value && <Check weight="bold" className="shrink-0" />}
           {option.pinned && <span role="img" aria-label="Pinned" title="Pinned" className="shrink-0 text-muted-foreground"><PushPin weight="fill" /></span>}
@@ -223,7 +230,7 @@ export function SessionCombobox({ value, valueLabel, onChange, disabled = false,
       {sourcePending && <div role="status" className="flex items-center gap-2 border-t-2 border-ink px-3 py-2 text-xs text-muted-foreground"><SpinnerGap className="animate-spin" /> {canSearch ? "Searching sessions…" : "Loading sessions…"}</div>}
       {sourceError && <div role="alert" className="border-t-2 border-ink px-3 py-2 text-xs font-semibold text-destructive">Couldn’t search sessions. Try again.</div>}
       {!sourcePending && !sourceError && sourceSessions.length === 0 && <div className="border-t-2 border-ink px-3 py-2 text-xs text-muted-foreground">{canSearch ? "No matching sessions." : "No sessions yet. Create one from the Sessions page."}</div>}
-      <div className="border-t-2 border-ink px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+      <div className="border-t-2 border-ink px-3 py-2 text-[0.6875rem] leading-relaxed text-muted-foreground">
         {canSearch ? "Searching by session name and source details." : "Type at least 2 characters to search."}
       </div>
     </PopoverContent>

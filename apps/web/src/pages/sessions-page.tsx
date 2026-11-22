@@ -121,7 +121,7 @@ export function SessionsPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <h2 className="text-2xl font-black tracking-[-0.03em]">Search results</h2>
-          <p className="mt-1 break-words font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">{searchBusy ? "Searching…" : `${searchResults.length} ${searchResults.length === 1 ? "match" : "matches"} for “${searchValue}”`}</p>
+          <p className="mt-1 break-words font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-muted-foreground">{searchBusy ? "Searching…" : `${searchResults.length} ${searchResults.length === 1 ? "match" : "matches"} for “${searchValue}”`}</p>
         </div>
         <Button variant="ghost" onClick={clearSearch}>Clear search</Button>
       </div>

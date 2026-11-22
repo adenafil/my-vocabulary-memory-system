@@ -112,7 +112,7 @@ export function QuickReviewPage() {
 
     <article className="mt-4 overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-hard">
       <div className="border-b-2 border-ink p-5">
-        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">What does this mean here?</p>
+        <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">What does this mean here?</p>
         <div className="mt-2 flex min-w-0 flex-wrap items-center gap-3">
           <h1 className="min-w-0 break-words text-[clamp(2rem,8vw,3rem)] font-black leading-[0.95] tracking-[-0.04em]">{termQuery.data.term.canonicalForm}</h1>
           <PronounceButton text={termQuery.data.term.canonicalForm} />
@@ -154,14 +154,14 @@ export function QuickReviewPage() {
         {!revealed
           ? <Button variant="secondary" className="w-full" onClick={() => setRevealed(true)}><Eye weight="bold" /> Reveal meaning</Button>
           : <div className="rounded-xl border-2 border-ink bg-sticker-ivory p-4 text-sticker-ink">
-            <div className="flex items-center gap-2"><Sparkle weight="fill" /><p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em]">Meaning in this context</p></div>
+            <div className="flex items-center gap-2"><Sparkle weight="fill" /><p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.14em]">Meaning in this context</p></div>
             <MarkdownText value={encounter.meaningInContext} fallback="No contextual meaning was recorded." className="mt-3 text-sm leading-relaxed" />
             {encounter.note?.trim() && <MarkdownText value={encounter.note} className="mt-3 border-t-2 border-sticker-ink/20 pt-3 text-sm leading-relaxed text-current/80" />}
           </div>}
 
         {revealed
           ? <div className="space-y-2">
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">How did that feel?</p>
+            <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">How did that feel?</p>
             <div className="grid grid-cols-2 gap-2">
               {ratingOptions.map((value) => <Button
                 key={value}

@@ -29,7 +29,7 @@ export function ReviewSpacingSetting() {
   const valid = Number.isInteger(parsed) && parsed >= REVIEW_INTERVAL_MIN && parsed <= REVIEW_INTERVAL_MAX;
 
   return <section className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard" aria-labelledby="review-spacing-title">
-    <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Review spacing</p>
+    <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">Review spacing</p>
     <h2 id="review-spacing-title" className="mt-1 text-xl font-black">Every term rests for {dayLabel(current)}.</h2>
     <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">After you rate a term, it stays out of the queue for this long. Changing the setting applies to every term immediately, counted from its latest review.</p>
 
@@ -97,7 +97,7 @@ export function DailyGoalSetting() {
   const suggested = health.data?.projection.suggestedDailyReviews;
 
   return <section className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard" aria-labelledby="daily-goal-title">
-    <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Daily review goal</p>
+    <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">Daily review goal</p>
     <h2 id="daily-goal-title" className="mt-1 text-xl font-black">{current.toLocaleString()} reviews a day.</h2>
     <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">A personal target for how many reviews you want to finish each day. It shapes the progress bar and projections; it never hides terms from you.</p>
 

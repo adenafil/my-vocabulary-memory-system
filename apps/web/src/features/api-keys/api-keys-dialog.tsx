@@ -111,6 +111,8 @@ export function ApiKeysSettings({ enabled = true }: { enabled?: boolean }) {
               onChange={(event) => setName(event.target.value)}
               maxLength={100}
               placeholder="Pixel 7"
+              autoCapitalize="none"
+              spellCheck={false}
               required
             />
           </div>

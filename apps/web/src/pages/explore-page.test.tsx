@@ -209,7 +209,7 @@ describe("explore page", () => {
     await userEvent.keyboard("{Enter}");
     const dialog = screen.getByRole("dialog", { name: "Image detail viewer" });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close image viewer" })));
-    const zoomArea = screen.getByRole("application", { name: /image zoom area/i });
+    const zoomArea = screen.getByRole("group", { name: /image zoom area/i });
     zoomArea.focus();
     fireEvent.keyDown(zoomArea, { key: "Tab" });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Zoom out" }));
@@ -233,7 +233,7 @@ describe("explore page", () => {
     fireEvent.click(await screen.findByRole("button", { name: /open image viewer/i }));
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
-    const area = screen.getByRole("application", { name: /image zoom area/i });
+    const area = screen.getByRole("group", { name: /image zoom area/i });
     area.setPointerCapture = vi.fn();
     const image = screen.getByRole("img", { name: "Saved screenshot" });
     fireEvent.pointerDown(area, { pointerId: 1, clientX: 10, clientY: 10 });
@@ -262,7 +262,7 @@ describe("explore page", () => {
     mockedList.mockResolvedValue({ nextCursor: null, captures: [{ id: "capture-image", kind: "image", imageUrl: "https://cdn.example/image.webp", textContent: null, encounters: [], uploadedAt: "2026-09-19T12:00:00Z" }] } as never);
     renderExplore();
     fireEvent.click(await screen.findByRole("button", { name: /open image viewer/i }));
-    const area = screen.getByRole("application", { name: /image zoom area/i });
+    const area = screen.getByRole("group", { name: /image zoom area/i });
     const image = screen.getByRole("img", { name: "Saved screenshot" });
     area.setPointerCapture = vi.fn();
     Object.defineProperty(area, "offsetWidth", { configurable: true, value: 200 });
@@ -283,7 +283,7 @@ describe("explore page", () => {
     mockedList.mockResolvedValue({ nextCursor: null, captures: [{ id: "capture-image", kind: "image", imageUrl: "https://cdn.example/image.webp", textContent: null, encounters: [], uploadedAt: "2026-09-19T12:00:00Z" }] } as never);
     renderExplore();
     fireEvent.click(await screen.findByRole("button", { name: /open image viewer/i }));
-    const area = screen.getByRole("application", { name: /image zoom area/i });
+    const area = screen.getByRole("group", { name: /image zoom area/i });
     const image = screen.getByRole("img", { name: "Saved screenshot" });
     area.setPointerCapture = vi.fn();
     Object.defineProperty(area, "offsetWidth", { configurable: true, value: 200 });
@@ -307,7 +307,7 @@ describe("explore page", () => {
     fireEvent.click(await screen.findByRole("button", { name: /open image viewer/i }));
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
-    const area = screen.getByRole("application", { name: /image zoom area/i });
+    const area = screen.getByRole("group", { name: /image zoom area/i });
     const image = screen.getByRole("img", { name: "Saved screenshot" });
     area.setPointerCapture = vi.fn();
     Object.defineProperty(area, "offsetWidth", { configurable: true, value: 200 });

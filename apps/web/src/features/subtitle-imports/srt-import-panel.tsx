@@ -51,8 +51,8 @@ export function SrtImportPanel({ captureSessionId, onClose, sourcePicker }: SrtI
         {file && <p className="text-xs text-muted-foreground">{file.name} · {(file.size / 1024).toFixed(file.size < 1024 * 1024 ? 0 : 1)} KB</p>}
       </div>
       {!captureSessionId && <div className="space-y-2">
-        <HelpLabel label="session" help="Optional. Leave as No Session to send these cues to the ungrouped Inbox. Choosing a Session keeps the whole subtitle import together there.">Session (optional)</HelpLabel>
-        <SessionCombobox value={sessionId} onChange={setSessionId} />
+        <HelpLabel htmlFor="srt-session" label="session" help="Optional. Leave as No Session to send these cues to the ungrouped Inbox. Choosing a Session keeps the whole subtitle import together there.">Session (optional)</HelpLabel>
+        <SessionCombobox id="srt-session" label="Session (optional)" value={sessionId} onChange={setSessionId} />
       </div>}
       <p className="text-sm leading-relaxed text-muted-foreground">Watermarks and sound cues stay in by default. Filtering them reliably is hard, and deleting a stray cue later is safer than dropping real dialogue.</p>
     </SheetBody>

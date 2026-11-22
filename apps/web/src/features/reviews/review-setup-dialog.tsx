@@ -69,7 +69,7 @@ export function ReviewSetupDialog({ open, onOpenChange, value, sessionLabel, onA
       </DialogHeader>
       <DialogBody className="space-y-6">
         <fieldset className="min-w-0 border-0 p-0">
-          <legend className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Queue</legend>
+          <legend className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">Queue</legend>
           <div className="mt-2 grid gap-2">
             {queueOptions.map(option => {
               const selected = draft.queue === option.value;
@@ -110,7 +110,7 @@ export function ReviewSetupDialog({ open, onOpenChange, value, sessionLabel, onA
         </fieldset>
 
         <fieldset className="min-w-0 border-0 p-0">
-          <legend className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Session</legend>
+          <legend className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">Session</legend>
           <div className="mt-2 space-y-2">
             <SessionCombobox
               value={draft.captureSessionId}
@@ -125,7 +125,7 @@ export function ReviewSetupDialog({ open, onOpenChange, value, sessionLabel, onA
         </fieldset>
 
         <fieldset className="min-w-0 border-0 p-0">
-          <legend className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Recognition</legend>
+          <legend className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">Recognition</legend>
           <div className="mt-2 flex flex-wrap gap-2">
             {recognitionOptions.map(value => {
               const selected = draft.recognitions.includes(value);

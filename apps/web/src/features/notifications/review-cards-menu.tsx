@@ -82,7 +82,7 @@ export function ReviewCardsMenu() {
           </Button>
         </div>
 
-        <p className="mt-3 text-[11px] leading-snug text-muted-foreground">
+        <p className="mt-3 text-[0.6875rem] leading-snug text-muted-foreground">
           {enabledDevices} device{enabledDevices === 1 ? "" : "s"} receiving cards. Timing and privacy live in Setup.
         </p>
       </PopoverContent>

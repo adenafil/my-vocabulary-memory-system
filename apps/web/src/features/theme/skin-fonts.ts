@@ -1,0 +1,45 @@
+import type { SkinId } from "./skins";
+
+/**
+ * Album is the default skin and owns the eager font imports in main.tsx.
+ * Every other family is fetched only when a skin that uses it is selected.
+ * The CSS chunks are tiny and font-display: swap keeps the fallback readable
+ * while they arrive.
+ */
+const loaders = {
+  spaceGrotesk: () => import("@fontsource-variable/space-grotesk/wght.css"),
+  ibmPlexMono: () => Promise.all([
+    import("@fontsource/ibm-plex-mono/latin-400.css"),
+    import("@fontsource/ibm-plex-mono/latin-600.css"),
+    import("@fontsource/ibm-plex-mono/latin-700.css"),
+  ]),
+  newsreader: () => import("@fontsource-variable/newsreader/wght.css"),
+  lora: () => import("@fontsource-variable/lora/wght.css"),
+} satisfies Record<string, () => Promise<unknown>>;
+
+type FontKey = keyof typeof loaders;
+
+const skinFonts: Record<SkinId, FontKey[]> = {
+  album: [],
+  terminal: ["spaceGrotesk", "ibmPlexMono"],
+  editorial: ["spaceGrotesk", "ibmPlexMono", "newsreader"],
+  studio: ["spaceGrotesk", "ibmPlexMono", "newsreader"],
+  cinema: ["spaceGrotesk", "ibmPlexMono"],
+  midnight: ["spaceGrotesk", "ibmPlexMono"],
+  sakura: ["spaceGrotesk", "ibmPlexMono", "lora"],
+};
+
+const pending = new Map<FontKey, Promise<unknown>>();
+
+function load(key: FontKey) {
+  const existing = pending.get(key);
+  if (existing) return existing;
+  const request = loaders[key]().catch(() => undefined);
+  pending.set(key, request);
+  return request;
+}
+
+/** Warm the families a skin needs. Safe to call repeatedly. */
+export function ensureSkinFonts(skin: SkinId) {
+  for (const key of skinFonts[skin]) void load(key);
+}

@@ -120,7 +120,7 @@ export function ActivitySection() {
             value={range.kind === "year" ? String(range.year) : ""}
             onChange={(event) => chooseYear(event.target.value)}
             disabled={years.isPending || (years.data?.years.length ?? 0) === 0}
-            className={`h-9 appearance-none rounded-full border-2 border-ink pl-3 pr-8 font-mono text-xs font-bold uppercase tracking-wider shadow-hard-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 ${range.kind === "year" ? "bg-primary text-sticker-ink" : "bg-background"}`}
+            className={`min-h-9 appearance-none rounded-full border-2 border-ink pl-3 pr-8 font-mono text-xs font-bold uppercase tracking-wider shadow-hard-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 ${range.kind === "year" ? "bg-primary text-sticker-ink" : "bg-background"}`}
           >
             <option value="" disabled>Year</option>
             {(years.data?.years ?? []).map((year) => <option key={year} value={year}>{year}</option>)}
@@ -152,13 +152,13 @@ export function ActivitySection() {
           : total === 0
             ? <p className="mt-5 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-6 text-center text-sm text-muted-foreground">No activity {phrase}. Captures, curation, new terms, encounters, and reviews will appear here.</p>
             : <>
-              <p className="mt-5 font-mono text-[11px] font-bold uppercase tracking-[0.16em]">{total.toLocaleString()} recorded events {phrase}</p>
+              <p className="mt-5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em]">{total.toLocaleString()} recorded events {phrase}</p>
               <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-                <div className="activity-total rounded-xl border-2 border-ink bg-sticker-yellow p-4 text-sticker-ink shadow-hard-sm"><dt className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-current/80">Captures <StatsHint term="capture" /></dt><dd className="mt-1 text-3xl font-black">{data.totals.captures}</dd></div>
-                <div className="activity-total rounded-xl border-2 border-ink bg-sticker-lime p-4 text-sticker-ink shadow-hard-sm"><dt className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-current/80">Curated <StatsHint term="curated" /></dt><dd className="mt-1 text-3xl font-black">{data.totals.curated}</dd></div>
-                <div className="activity-total rounded-xl border-2 border-ink bg-sticker-purple p-4 text-sticker-ink shadow-hard-sm"><dt className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-current/80">New terms <StatsHint term="newTerm" /></dt><dd className="mt-1 text-3xl font-black">{data.totals.terms}</dd></div>
-                <div className="activity-total rounded-xl border-2 border-ink bg-sticker-cyan p-4 text-sticker-ink shadow-hard-sm"><dt className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-current/80">New encounters <StatsHint term="encounter" /></dt><dd className="mt-1 text-3xl font-black">{data.totals.encounters}</dd></div>
-                <div className="activity-total rounded-xl border-2 border-ink bg-sticker-pink p-4 text-sticker-ink shadow-hard-sm"><dt className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-current/80">Reviews <StatsHint term="review" /></dt><dd className="mt-1 text-3xl font-black">{data.totals.reviews}</dd></div>
+                <div className="activity-total rounded-xl border-2 border-ink bg-sticker-yellow p-4 text-sticker-ink shadow-hard-sm"><dt className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-current/80">Captures <StatsHint term="capture" /></dt><dd className="mt-1 text-3xl font-black">{data.totals.captures}</dd></div>
+                <div className="activity-total rounded-xl border-2 border-ink bg-sticker-lime p-4 text-sticker-ink shadow-hard-sm"><dt className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-current/80">Curated <StatsHint term="curated" /></dt><dd className="mt-1 text-3xl font-black">{data.totals.curated}</dd></div>
+                <div className="activity-total rounded-xl border-2 border-ink bg-sticker-purple p-4 text-sticker-ink shadow-hard-sm"><dt className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-current/80">New terms <StatsHint term="newTerm" /></dt><dd className="mt-1 text-3xl font-black">{data.totals.terms}</dd></div>
+                <div className="activity-total rounded-xl border-2 border-ink bg-sticker-cyan p-4 text-sticker-ink shadow-hard-sm"><dt className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-current/80">New encounters <StatsHint term="encounter" /></dt><dd className="mt-1 text-3xl font-black">{data.totals.encounters}</dd></div>
+                <div className="activity-total rounded-xl border-2 border-ink bg-sticker-pink p-4 text-sticker-ink shadow-hard-sm"><dt className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-current/80">Reviews <StatsHint term="review" /></dt><dd className="mt-1 text-3xl font-black">{data.totals.reviews}</dd></div>
               </dl>
               <div className="mt-5"><ActivityHeatmap buckets={data.buckets} days={data.days} rangeKey={`${data.startDate}:${data.endDate}`} /></div>
             </>}

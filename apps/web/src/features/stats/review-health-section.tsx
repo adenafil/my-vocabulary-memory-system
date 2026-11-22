@@ -24,7 +24,7 @@ const recognitionRow: Array<{ key: Recognition; label: string; tone: Tone }> = [
 
 function Panel({ title, eyebrow, children, className = "" }: { title: string; eyebrow: string; children: ReactNode; className?: string }) {
   return <div className={`rounded-2xl border-2 border-ink bg-card p-5 shadow-hard ${className}`}>
-    <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{eyebrow}</p>
+    <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">{eyebrow}</p>
     <h3 className="mt-1 text-xl font-black">{title}</h3>
     {children}
   </div>;
@@ -58,7 +58,7 @@ function ProjectionTable({ health }: { health: StatsReviewHealth }) {
       <table className="w-full min-w-[38rem] border-collapse text-sm">
         <caption className="sr-only">Queue turnaround and backlog projection at different daily review counts</caption>
         <thead>
-          <tr className="border-b-2 border-ink bg-muted/60 text-left font-mono text-[10px] uppercase tracking-[0.14em]">
+          <tr className="border-b-2 border-ink bg-muted/60 text-left font-mono text-[0.6875rem] uppercase tracking-[0.14em]">
             <th scope="col" className="px-3 py-2 font-bold">Pace</th>
             <th scope="col" className="px-3 py-2 font-bold"><span className="inline-flex items-center gap-1.5">Queue turnover <StatsHint term="queueTurnover" /></span></th>
             <th scope="col" className="px-3 py-2 font-bold"><span className="inline-flex items-center gap-1.5">Backlog clears <StatsHint term="backlogClears" /></span></th>
@@ -67,7 +67,7 @@ function ProjectionTable({ health }: { health: StatsReviewHealth }) {
         </thead>
         <tbody>
           <tr className="border-b-2 border-border bg-sticker-yellow/30">
-            <th scope="row" className="px-3 py-2 text-left font-bold">{current.rate}/day <span className="ml-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">now</span></th>
+            <th scope="row" className="px-3 py-2 text-left font-bold">{current.rate}/day <span className="ml-1 font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">now</span></th>
             <td className="px-3 py-2 font-mono">{current.turnaroundDays === null ? "—" : `${current.turnaroundDays} days`}</td>
             <td className="px-3 py-2 font-mono">{current.backlogDaysToClear === null ? "Stalls" : `${current.backlogDaysToClear} days`}</td>
             <td className="px-3 py-2 font-mono text-muted-foreground">—</td>
@@ -75,7 +75,7 @@ function ProjectionTable({ health }: { health: StatsReviewHealth }) {
           {scenarios.map((scenario) => <tr key={scenario.reviewsPerDay} className={`border-b-2 border-border last:border-b-0 ${scenario.isGoal ? "bg-sticker-lime/40" : ""}`}>
             <th scope="row" className="px-3 py-2 text-left font-bold">
               {scenario.reviewsPerDay}/day
-              {scenario.isGoal && <Badge className="ml-2 px-2 py-0.5 text-[10px]">Goal</Badge>}
+              {scenario.isGoal && <Badge className="ml-2 px-2 py-0.5 text-[0.6875rem]">Goal</Badge>}
             </th>
             <td className="px-3 py-2 font-mono">{scenario.turnaroundDays} days</td>
             <td className="px-3 py-2 font-mono">{scenario.backlogDaysToClear === null ? "Stalls" : `${scenario.backlogDaysToClear} days`}</td>
@@ -110,7 +110,7 @@ export function ReviewHealthSection() {
         <h2 className="text-2xl font-black">Review health</h2>
         <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground">What is waiting, how fast the queue moves, and how often reviews repeat the same term. Every number comes from your review history.</p>
       </div>
-      <p className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{value.pace.activeDaysLast30Days} active {value.pace.activeDaysLast30Days === 1 ? "day" : "days"} in the last 30 <StatsHint term="activeDay" /></p>
+      <p className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">{value.pace.activeDaysLast30Days} active {value.pace.activeDaysLast30Days === 1 ? "day" : "days"} in the last 30 <StatsHint term="activeDay" /></p>
     </div>
 
     {!hasQueue && <p className="mt-5 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-6 text-center text-sm text-muted-foreground">No reviewable terms yet. Curate a capture to start the queue.</p>}
@@ -119,7 +119,7 @@ export function ReviewHealthSection() {
       <div className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Queue</p>
+            <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">Queue</p>
             <h3 className="mt-1 text-xl font-black">{number(queue.eligible)} ready to review</h3>
           </div>
           <div className="flex items-center gap-1.5">
@@ -138,7 +138,7 @@ export function ReviewHealthSection() {
       <div className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Today</p>
+            <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">Today</p>
             <h3 className="mt-1 text-xl font-black">{number(today)} / {number(goal)} reviews</h3>
           </div>
           <Badge className={value.pace.goalMet ? "bg-sticker-lime text-sticker-ink" : "bg-sticker-yellow text-sticker-ink"}>{value.pace.goalMet ? "Goal met" : `${fill}%`}</Badge>

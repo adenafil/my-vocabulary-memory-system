@@ -146,6 +146,8 @@ export function CaptureFrameCarousel({
   const image = <img
     src={active.imageUrl ?? undefined}
     alt={imageAlt}
+    width={active.width ?? 1600}
+    height={active.height ?? 1000}
     loading={loading}
     decoding="async"
     fetchPriority={loading === "eager" ? "high" : undefined}
@@ -176,13 +178,13 @@ export function CaptureFrameCarousel({
         </button>
         : <div className="grid w-full place-items-center overflow-hidden bg-muted">{image}</div>}
 
-      {activeRange && <p className="pointer-events-none absolute left-3 top-3 rounded-lg border-2 border-ink bg-card px-2 py-1 font-mono text-[10px] font-bold tracking-[0.08em] text-foreground shadow-hard-sm">{activeRange}</p>}
+      {activeRange && <p className="pointer-events-none absolute left-3 top-3 rounded-lg border-2 border-ink bg-card px-2 py-1 font-mono text-[0.6875rem] font-bold tracking-[0.08em] text-foreground shadow-hard-sm">{activeRange}</p>}
     </div>
 
     {hasMultiple && <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-ink/10 px-4 py-3">
       <div className="flex items-center gap-2">
         <Button type="button" variant="secondary" size="iconSm" disabled={safeIndex === 0} onClick={() => goTo(safeIndex - 1)} aria-label="Previous frame"><ArrowLeft weight="bold" /></Button>
-        <span className="min-w-10 text-center font-mono text-[10px] font-bold tracking-[0.08em] text-muted-foreground" aria-live="polite">{safeIndex + 1} / {imageFrames.length}</span>
+        <span className="min-w-10 text-center font-mono text-[0.6875rem] font-bold tracking-[0.08em] text-muted-foreground" aria-live="polite">{safeIndex + 1} / {imageFrames.length}</span>
         <Button type="button" variant="secondary" size="iconSm" disabled={safeIndex === imageFrames.length - 1} onClick={() => goTo(safeIndex + 1)} aria-label="Next frame"><ArrowRight weight="bold" /></Button>
       </div>
       {showReturn && <Button type="button" variant="ghost" size="sm" onClick={() => goTo(initialSlideIndex)}>Back to this term&apos;s frame</Button>}
@@ -195,10 +197,10 @@ export function CaptureFrameCarousel({
         onClick={() => goTo(frameIndex)}
         aria-label={`Show frame ${frameIndex + 1}${frame.subtitleStartMs !== null && frame.subtitleEndMs !== null ? `, ${formatSubtitleRange(frame.subtitleStartMs, frame.subtitleEndMs)}` : ""}`}
         aria-pressed={frameIndex === safeIndex}
-        className={`relative h-12 w-20 shrink-0 overflow-hidden rounded-md border-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${frameIndex === safeIndex ? "border-ink opacity-100 shadow-hard-sm" : "border-ink/20 opacity-60 hover:opacity-90"}`}
+        className={`relative h-12 w-20 shrink-0 overflow-hidden rounded-md border-2 transition-[border-color,opacity,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${frameIndex === safeIndex ? "border-ink opacity-100 shadow-hard-sm" : "border-ink/20 opacity-60 hover:opacity-90"}`}
       >
         {frame.imageUrl
-          ? <img src={frame.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+          ? <img src={frame.imageUrl} alt="" width={frame.width ?? 1600} height={frame.height ?? 1000} loading="lazy" className="h-full w-full object-cover" />
           : <span className="grid h-full place-items-center bg-muted"><ImageBroken size={14} /></span>}
         {frame.id === initialFrameId && <span aria-hidden="true" className="absolute bottom-1 right-1 size-1.5 rounded-full bg-sticker-purple ring-1 ring-card" />}
       </button>)}

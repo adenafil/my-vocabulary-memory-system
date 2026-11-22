@@ -28,10 +28,10 @@ function rangeLabel(week: StatsRecapWeek): string {
 
 function Delta({ current, previous, suffix = "vs last wk", goodDirection = "up" }: { current: number; previous: number; suffix?: string; goodDirection?: "up" | "down" }) {
   const delta = current - previous;
-  if (delta === 0) return <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">same as last wk</span>;
+  if (delta === 0) return <span className="font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-muted-foreground">same as last wk</span>;
   const good = goodDirection === "up" ? delta > 0 : delta < 0;
   const Icon = delta > 0 ? ArrowUpRight : ArrowDownRight;
-  return <span className={`inline-flex items-center gap-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.08em] ${good ? "text-foreground" : "text-destructive"}`}>
+  return <span className={`inline-flex items-center gap-0.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.08em] ${good ? "text-foreground" : "text-destructive"}`}>
     <Icon weight="bold" aria-hidden className="size-3" />
     {delta > 0 ? "+" : ""}{delta.toLocaleString()} {suffix}
   </span>;
@@ -53,7 +53,7 @@ function ReviewBars({ current, previous }: { current: StatsRecapWeek; previous: 
   return <div className="min-w-0">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h3 className="text-sm font-black uppercase tracking-[0.06em]">Reviews by day</h3>
-      <div className="flex items-center gap-3 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+      <div className="flex items-center gap-3 font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">
         <span className="inline-flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-sm border border-ink/30 bg-primary" /> This week</span>
         <span className="inline-flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-sm border border-ink/30 bg-muted-foreground/25" /> Last week</span>
       </div>
@@ -68,8 +68,8 @@ function ReviewBars({ current, previous }: { current: StatsRecapWeek; previous: 
             <span aria-hidden className="w-2 rounded-t-sm bg-muted-foreground/25" style={{ height: previousHeight }} />
             <span aria-hidden className={`w-3.5 rounded-t-sm border border-ink/30 ${day.reviews > 0 ? "bg-primary" : "bg-muted"}`} style={{ height: currentHeight }} />
           </div>
-          <span aria-hidden className="font-mono text-[10px] font-bold uppercase text-muted-foreground">{weekdayLabel(day.date)}</span>
-          <span aria-hidden className="font-mono text-[10px] font-bold">{day.reviews.toLocaleString()}</span>
+          <span aria-hidden className="font-mono text-[0.6875rem] font-bold uppercase text-muted-foreground">{weekdayLabel(day.date)}</span>
+          <span aria-hidden className="font-mono text-[0.6875rem] font-bold">{day.reviews.toLocaleString()}</span>
         </li>;
       })}
     </ol>
@@ -85,7 +85,7 @@ export function WeeklyRecap({ current, previous, streak }: { current: StatsRecap
   return <section aria-labelledby="weekly-recap-title" className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Week of {rangeLabel(current)}</p>
+        <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">Week of {rangeLabel(current)}</p>
         <h2 id="weekly-recap-title" className="mt-1 text-2xl font-black">This week</h2>
       </div>
       <div className="flex flex-col items-end gap-1">
@@ -96,14 +96,14 @@ export function WeeklyRecap({ current, previous, streak }: { current: StatsRecap
           </Sticker>
           <StatsHint term="streak" />
         </div>
-        <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">Best {streak.longest} {streak.longest === 1 ? "day" : "days"}</span>
+        <span className="font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-muted-foreground">Best {streak.longest} {streak.longest === 1 ? "day" : "days"}</span>
       </div>
     </div>
 
     <dl className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
       <StatTile label="Reviews" value={totals.reviews.toLocaleString()} term="review" tone="accent" hint={<Delta current={totals.reviews} previous={before.reviews} suffix={comparisonLabel} />} />
       <StatTile label="New terms" value={totals.newTerms.toLocaleString()} term="newTerm" hint={<Delta current={totals.newTerms} previous={before.newTerms} suffix={comparisonLabel} />} />
-      <StatTile label="Active days" value={`${totals.activeDays}/${elapsed}`} term="activeDay" hint={<span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">days with a review</span>} />
+      <StatTile label="Active days" value={`${totals.activeDays}/${elapsed}`} term="activeDay" hint={<span className="font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-muted-foreground">days with a review</span>} />
       <StatTile label="Sessions" value={totals.sessions.toLocaleString()} term="session" hint={<Delta current={totals.sessions} previous={before.sessions} suffix={comparisonLabel} />} />
       <StatTile label="Moved up" value={totals.up.toLocaleString()} hint={<Delta current={totals.up} previous={before.up} suffix={comparisonLabel} />} />
       <StatTile label="Moved down" value={totals.down.toLocaleString()} hint={<Delta current={totals.down} previous={before.down} suffix={comparisonLabel} goodDirection="down" />} />
@@ -116,7 +116,7 @@ export function WeeklyRecap({ current, previous, streak }: { current: StatsRecap
         <dl className="mt-3 space-y-2.5 text-sm">
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-muted-foreground"><StatsLabel term="capture">Captures</StatsLabel></dt>
-            <dd className="font-mono font-bold">{totals.captures.toLocaleString()} <span className="text-[10px] font-normal text-muted-foreground">/ {totals.curated.toLocaleString()} curated</span></dd>
+            <dd className="font-mono font-bold">{totals.captures.toLocaleString()} <span className="text-[0.6875rem] font-normal text-muted-foreground">/ {totals.curated.toLocaleString()} curated</span></dd>
           </div>
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-muted-foreground"><StatsLabel term="encounter">Encounters</StatsLabel></dt>
@@ -128,14 +128,14 @@ export function WeeklyRecap({ current, previous, streak }: { current: StatsRecap
           </div>
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-muted-foreground"><StatsLabel term="reachedKnown">Reached known</StatsLabel></dt>
-            <dd className="font-mono font-bold">+{totals.gainedKnown.toLocaleString()} <span className="text-[10px] font-normal text-muted-foreground">−{totals.lostKnown.toLocaleString()} slipped</span></dd>
+            <dd className="font-mono font-bold">+{totals.gainedKnown.toLocaleString()} <span className="text-[0.6875rem] font-normal text-muted-foreground">−{totals.lostKnown.toLocaleString()} slipped</span></dd>
           </div>
           <div className="flex items-baseline justify-between gap-3 border-t-2 border-border pt-2.5">
             <dt className="text-muted-foreground"><StatsLabel term="netMovement">Net movement</StatsLabel></dt>
             <dd className={`font-mono font-black ${totals.up - totals.down < 0 ? "text-destructive" : ""}`}>{totals.up - totals.down > 0 ? "+" : ""}{(totals.up - totals.down).toLocaleString()}</dd>
           </div>
         </dl>
-        <p className="mt-3 text-[11px] leading-snug text-muted-foreground">Net movement counts only reviews saved this week: up moves minus down moves.</p>
+        <p className="mt-3 text-[0.6875rem] leading-snug text-muted-foreground">Net movement counts only reviews saved this week: up moves minus down moves.</p>
       </div>
     </div>
   </section>;

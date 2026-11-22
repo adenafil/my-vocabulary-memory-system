@@ -34,7 +34,7 @@ function SettingsCard({ title, eyebrow, icon, children, id }: {
   id: string;
 }) {
   return <section aria-labelledby={id} className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
-    <p className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{icon}{eyebrow}</p>
+    <p className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">{icon}{eyebrow}</p>
     <h2 id={id} className="mt-1 text-xl font-black">{title}</h2>
     <div className="mt-4">{children}</div>
   </section>;
@@ -91,7 +91,7 @@ function InstallSetting() {
   </SettingsCard>;
 }
 
-const settingsTabClass = "w-full min-h-14 justify-start gap-2 rounded-2xl border-ink bg-card px-3 text-left text-[13px] text-foreground data-[state=inactive]:hover:bg-secondary sm:px-4 sm:text-sm md:min-h-12";
+const settingsTabClass = "w-full min-h-14 justify-start gap-2 rounded-2xl border-ink bg-card px-3 text-left text-[0.8125rem] text-foreground data-[state=inactive]:hover:bg-secondary sm:px-4 sm:text-sm md:min-h-12";
 
 const SETTINGS_TABS = ["review", "notifications", "appearance", "general"] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
@@ -103,17 +103,24 @@ function settingsTabFromParam(value: string | null): SettingsTab {
 }
 
 export function SettingsPage() {
-  const [params] = useSearchParams();
-  const initialTab = settingsTabFromParam(params.get("tab"));
+  const [params, setParams] = useSearchParams();
+  const tab = settingsTabFromParam(params.get("tab"));
+  const changeTab = (value: string) => {
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      next.set("tab", value);
+      return next;
+    }, { replace: true });
+  };
 
   return <main className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <header className="border-b-2 border-ink pb-8">
-      <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground"><GearSix weight="bold" aria-hidden /> Settings</div>
+      <div className="flex items-center gap-2 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground"><GearSix weight="bold" aria-hidden /> Settings</div>
       <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em]">Make it yours.</h1>
       <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Review rhythm, cards, appearance, and the tools that connect Wordkeep to your devices — all in one place.</p>
     </header>
 
-    <Tabs defaultValue={initialTab} orientation="vertical" className="mt-8 grid gap-6 md:grid-cols-[220px_minmax(0,1fr)] md:items-start">
+    <Tabs value={tab} onValueChange={changeTab} orientation="vertical" className="mt-8 grid gap-6 md:grid-cols-[220px_minmax(0,1fr)] md:items-start">
       <TabsList aria-label="Settings sections" className="grid w-full grid-cols-2 gap-2 overflow-visible rounded-none border-0 bg-transparent p-0 shadow-none md:flex md:flex-col md:gap-1.5">
         <TabsTrigger value="review" className={settingsTabClass}><Eye weight="bold" aria-hidden /> Review</TabsTrigger>
         <TabsTrigger value="notifications" className={settingsTabClass}><Bell weight="bold" aria-hidden /> Notifications</TabsTrigger>

@@ -49,12 +49,12 @@ function CueChoice(props: {
     <span className="h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 border-ink/25 bg-muted">
       {cue.kind === "image"
         ? <img src={`/api/v1/captures/${cue.id}/image`} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" />
-        : <span className="flex h-full flex-col items-center justify-center gap-1 text-muted-foreground"><Play size={16} weight="fill" /><span className="font-mono text-[8px] font-bold uppercase tracking-[0.06em]">No still</span></span>}
+        : <span className="flex h-full flex-col items-center justify-center gap-1 text-muted-foreground"><Play size={16} weight="fill" /><span className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.06em]">No still</span></span>}
     </span>
     <span className="min-w-0 flex-1">
       <span className="flex flex-wrap items-center gap-2">
-        <Badge variant="secondary" className="font-mono text-[9px] uppercase tracking-[0.08em]">{direction === "previous" ? "Previous" : "Next"}</Badge>
-        <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">{formatSubtitleRange(cue.startMs, cue.endMs)}</span>
+        <Badge variant="secondary" className="font-mono text-[0.6875rem] uppercase tracking-[0.08em]">{direction === "previous" ? "Previous" : "Next"}</Badge>
+        <span className="font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-muted-foreground">{formatSubtitleRange(cue.startMs, cue.endMs)}</span>
       </span>
       <span className="mt-2 block whitespace-pre-wrap break-words text-sm italic text-muted-foreground">{cue.text}</span>
     </span>
@@ -240,7 +240,7 @@ export function MergeFramesDialog(props: {
 
         <DialogBody data-testid="merge-frames-scroll" className="space-y-5">
           {selectablePrevious.length > 0 && <div className="space-y-2" role="group" aria-label="Cues before">
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Cues before</p>
+            <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">Cues before</p>
             {chronologicalPrevious.map((cue) => {
               const index = selectablePrevious.indexOf(cue);
               return <CueChoice
@@ -259,12 +259,12 @@ export function MergeFramesDialog(props: {
               <span className="h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 border-ink/25 bg-muted">
                 {capture.imageUrl
                   ? <img src={capture.imageUrl} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" />
-                  : <span className="flex h-full flex-col items-center justify-center gap-1 text-muted-foreground"><Play size={16} weight="fill" /><span className="font-mono text-[8px] font-bold uppercase tracking-[0.06em]">No still</span></span>}
+                  : <span className="flex h-full flex-col items-center justify-center gap-1 text-muted-foreground"><Play size={16} weight="fill" /><span className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.06em]">No still</span></span>}
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">This capture</p>
-                  <span className="font-mono text-[10px] uppercase tracking-[0.08em]">{formatSubtitleRange(current.startMs, current.endMs)}</span>
+                  <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">This capture</p>
+                  <span className="font-mono text-[0.6875rem] uppercase tracking-[0.08em]">{formatSubtitleRange(current.startMs, current.endMs)}</span>
                 </div>
                 <p className="mt-2 whitespace-pre-wrap break-words text-sm italic">{current.text}</p>
               </div>
@@ -272,7 +272,7 @@ export function MergeFramesDialog(props: {
           </div>
 
           {selectableNext.length > 0 && <div className="space-y-2" role="group" aria-label="Cues after">
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Cues after</p>
+            <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">Cues after</p>
             {visibleNext.map((cue, index) => <CueChoice
               key={cue.id}
               cue={cue}
@@ -285,10 +285,10 @@ export function MergeFramesDialog(props: {
 
           <div className="rounded-xl border-2 border-dashed border-ink/35 bg-muted/35 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Merged preview</p>
+              <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">Merged preview</p>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge>{mergedCount} {mergedUnits}</Badge>
-                <span className="font-mono text-[10px] uppercase tracking-[0.08em]">{formatSubtitleRange(range.startMs, range.endMs)}</span>
+                <span className="font-mono text-[0.6875rem] uppercase tracking-[0.08em]">{formatSubtitleRange(range.startMs, range.endMs)}</span>
               </div>
             </div>
             <p className={`mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed ${preview.trim() ? "" : "italic text-muted-foreground"}`}>

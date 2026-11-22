@@ -2,9 +2,14 @@ import { Fragment, useEffect, useRef, useState, type CSSProperties } from "react
 import type { StatsActivityDay } from "@/types/api";
 import { formatCalendarDate } from "@/lib/utils";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const ROW_LABELS: Record<number, string> = { 1: "Mon", 3: "Wed", 5: "Fri" };
+// The chart is built from UTC calendar dates, so label them in UTC too. Using
+// Intl keeps the abbreviations in the reader's own language and format.
+const monthFormat = new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" });
+const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" });
+const MONTHS = Array.from({ length: 12 }, (_, month) => monthFormat.format(new Date(Date.UTC(2024, month, 1))));
+// 2024-01-07 was a Sunday, which gives a stable index for 0–6.
+const WEEKDAYS = Array.from({ length: 7 }, (_, day) => weekdayFormat.format(new Date(Date.UTC(2024, 0, 7 + day))));
+const ROW_LABELS: Record<number, string> = { 1: WEEKDAYS[1]!, 3: WEEKDAYS[3]!, 5: WEEKDAYS[5]! };
 
 function dayOfWeek(date: string): number {
   return new Date(`${date}T00:00:00Z`).getUTCDay();
@@ -104,11 +109,11 @@ function ActivityDetails({ day }: { day: StatsActivityDay | null }) {
   return <div role="status" className="mb-3 min-h-[58px] border-y-2 border-ink/60 py-2.5" aria-live="polite" aria-atomic="true">
     {day
       ? <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.12em]"><span className="text-foreground">{dateOf(day)}</span> · {totalOf(day)} event{totalOf(day) === 1 ? "" : "s"}</p>
+        <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em]"><span className="text-foreground">{dateOf(day)}</span> · {totalOf(day)} event{totalOf(day) === 1 ? "" : "s"}</p>
         <p className="text-xs leading-relaxed text-muted-foreground">{day.captures} captures · {day.curated} curated · {day.terms} terms · {day.encounters} encounters · {day.reviews} reviews</p>
       </div>
       : <div>
-        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.12em]">Select a day for details</p>
+        <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em]">Select a day for details</p>
         <p className="mt-1 text-xs text-muted-foreground">Tap a square, or use arrow keys when the chart is focused.</p>
       </div>}
   </div>;
@@ -118,7 +123,7 @@ function ActivityDetails({ day }: { day: StatsActivityDay | null }) {
 function WeekStrip({ buckets, max, interaction }: { buckets: StatsActivityDay[]; max: number; interaction: CellInteraction }) {
   return <ol aria-label="Daily activity" className="flex gap-1.5">
     {buckets.map((bucket) => <li key={bucket.date} className="min-w-0 flex-1">
-      <p aria-hidden="true" className="h-4 truncate text-center font-mono text-[10px] leading-none text-muted-foreground">{WEEKDAYS[dayOfWeek(bucket.date)]}</p>
+      <p aria-hidden="true" className="h-4 truncate text-center font-mono text-[0.6875rem] leading-none text-muted-foreground">{WEEKDAYS[dayOfWeek(bucket.date)]}</p>
       <div className="mt-1"><div className="h-10 w-full"><DayCell day={bucket} max={max} interaction={interaction} /></div></div>
     </li>)}
   </ol>;
@@ -144,12 +149,12 @@ function MonthYearGrid({ buckets, max, interaction }: { buckets: StatsActivityDa
     <ol aria-label="Daily activity" className="activity-heatmap-grid grid min-w-full gap-1" style={{ "--activity-week-count": weeks.length } as CSSProperties}>
       {years.length > 1 && <>
         <span aria-hidden="true" />
-        {years.map((run) => <span aria-hidden="true" key={run.year} style={{ gridColumn: `span ${run.count}` }} className="h-4 whitespace-nowrap border-l-2 border-ink/20 pl-1 font-mono text-[10px] font-bold leading-none text-muted-foreground">{run.year}</span>)}
+        {years.map((run) => <span aria-hidden="true" key={run.year} style={{ gridColumn: `span ${run.count}` }} className="h-4 whitespace-nowrap border-l-2 border-ink/20 pl-1 font-mono text-[0.6875rem] font-bold leading-none text-muted-foreground">{run.year}</span>)}
       </>}
       <span aria-hidden="true" />
-      {monthLabels.map((label, index) => <span aria-hidden="true" key={index} className="h-4 truncate font-mono text-[10px] leading-none text-muted-foreground">{label}</span>)}
+      {monthLabels.map((label, index) => <span aria-hidden="true" key={index} className="h-4 truncate font-mono text-[0.6875rem] leading-none text-muted-foreground">{label}</span>)}
       {[0, 1, 2, 3, 4, 5, 6].map((row) => <Fragment key={row}>
-        <span aria-hidden="true" className="grid h-[18px] items-center font-mono text-[10px] leading-none text-muted-foreground sm:h-5">{ROW_LABELS[row] ?? ""}</span>
+        <span aria-hidden="true" className="grid h-[18px] items-center font-mono text-[0.6875rem] leading-none text-muted-foreground sm:h-5">{ROW_LABELS[row] ?? ""}</span>
         {weeks.map((column, columnIndex) => {
           const day = column[row] ?? null;
           return day === null
@@ -208,7 +213,7 @@ export function ActivityHeatmap({ buckets, days, rangeKey }: { buckets: StatsAct
     {days <= 10
       ? <WeekStrip buckets={buckets} max={max} interaction={interaction} />
       : <MonthYearGrid buckets={buckets} max={max} interaction={interaction} />}
-    <div className="mt-3 flex items-center justify-end gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+    <div className="mt-3 flex items-center justify-end gap-1.5 font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">
       <span>Less</span>
       {[0, 1, 2, 3, 4].map((level) => <span key={level} data-level={level} aria-hidden="true" className="activity-heatmap-swatch size-3 rounded-[4px] border border-ink/40" />)}
       <span>More</span>

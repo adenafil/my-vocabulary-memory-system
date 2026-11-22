@@ -715,7 +715,7 @@ export function YouTubeMomentPlayer({
                 className={cn("pointer-events-none absolute inset-0 h-full w-full", posterFit === "cover" ? "object-cover" : "object-contain")}
               />}
               {showLoadingBadge && (
-                <div role="status" className="pointer-events-none absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-md border border-sticker-ivory/25 bg-sticker-ink/70 px-2 py-1 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-sticker-ivory/80">
+                <div role="status" className="pointer-events-none absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-md border border-sticker-ivory/25 bg-sticker-ink/70 px-2 py-1 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-sticker-ivory/80">
                   <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-sticker-yellow" />
                   Loading cue…
                 </div>
@@ -723,13 +723,13 @@ export function YouTubeMomentPlayer({
               {needsGesture && (
                 <button type="button" onClick={replay} className="pointer-events-auto absolute inset-0 grid place-items-center bg-sticker-ink/55 text-sticker-ivory">
                   <span className="grid size-16 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-lg"><Play size={28} weight="fill" /></span>
-                  <span className="absolute left-1/2 top-[calc(50%+2.75rem)] -translate-x-1/2 whitespace-nowrap font-mono text-[10px] font-bold uppercase tracking-[0.14em]">Tap to play</span>
+                  <span className="absolute left-1/2 top-[calc(50%+2.75rem)] -translate-x-1/2 whitespace-nowrap font-mono text-[0.6875rem] font-bold uppercase tracking-[0.14em]">Tap to play</span>
                 </button>
               )}
               {!preview && status === "ended" && (
                 <button type="button" onClick={replay} className="pointer-events-auto absolute inset-0 grid place-items-center bg-sticker-ink/55 text-sticker-ivory">
                   <span className="grid size-16 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-lg"><ArrowClockwise size={26} weight="bold" /></span>
-                  <span className="absolute left-1/2 top-[calc(50%+2.75rem)] -translate-x-1/2 whitespace-nowrap font-mono text-[10px] font-bold uppercase tracking-[0.14em]">Replay moment</span>
+                  <span className="absolute left-1/2 top-[calc(50%+2.75rem)] -translate-x-1/2 whitespace-nowrap font-mono text-[0.6875rem] font-bold uppercase tracking-[0.14em]">Replay moment</span>
                 </button>
               )}
               {preview && (
@@ -772,7 +772,7 @@ export function YouTubeMomentPlayer({
           </button>
           <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex min-w-0 flex-wrap items-end justify-between gap-2 text-sticker-ivory">
             <p className="min-w-0 truncate text-sm font-bold">{title ?? "YouTube"}{channel ? <span className="font-normal text-sticker-ivory/70"> · {channel}</span> : null}</p>
-            <span className="shrink-0 rounded-md border border-sticker-ivory/35 bg-sticker-ink/55 px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.08em]">{rangeLabel}</span>
+            <span className="shrink-0 rounded-md border border-sticker-ivory/35 bg-sticker-ink/55 px-2 py-0.5 font-mono text-[0.6875rem] font-bold tracking-[0.08em]">{rangeLabel}</span>
           </div>
         </>}
     </div>
@@ -785,7 +785,7 @@ export function YouTubeMomentPlayer({
         <p className={cn("text-xs", isStage ? "text-sticker-ivory/70" : "text-muted-foreground")}>
           Embedding is disabled for this video, so this moment opens on YouTube.
         </p>
-        <a href={watchUrl} target="_blank" rel="noreferrer" aria-label="Watch this moment on YouTube" className={cn("inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] underline decoration-2 underline-offset-4", isStage ? "text-sticker-ivory/75 hover:text-sticker-ivory" : "hover:text-foreground")}>
+        <a href={watchUrl} target="_blank" rel="noreferrer" aria-label="Watch this moment on YouTube" className={cn("inline-flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] underline decoration-2 underline-offset-4", isStage ? "text-sticker-ivory/75 hover:text-sticker-ivory" : "hover:text-foreground")}>
           Watch at {rangeLabel}
           <ArrowSquareOut size={12} weight="bold" />
         </a>
@@ -803,7 +803,7 @@ export function YouTubeMomentPlayer({
         <div role="group" aria-label="Playback speed" className="flex items-center gap-1">
           {SPEEDS.map(value => <Button key={value} type="button" size="sm" variant={rate === value ? "cyan" : "ghost"} className={isStage && rate !== value ? "border-white/30 text-white hover:border-white/50 hover:bg-white/10" : undefined} aria-pressed={rate === value} onClick={() => changeRate(value)} disabled={!activated || status === "error" || apiUnavailable}>{value}×</Button>)}
         </div>
-        <a href={watchUrl} target="_blank" rel="noreferrer" aria-label="Open on YouTube" className={cn("ml-auto inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] underline decoration-2 underline-offset-4", isStage ? "text-sticker-ivory/75 hover:text-sticker-ivory" : "hover:text-foreground")}>
+        <a href={watchUrl} target="_blank" rel="noreferrer" aria-label="Open on YouTube" className={cn("ml-auto inline-flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] underline decoration-2 underline-offset-4", isStage ? "text-sticker-ivory/75 hover:text-sticker-ivory" : "hover:text-foreground")}>
           <span className={isStage ? "hidden sm:inline" : undefined}>Open on YouTube</span>
           <ArrowSquareOut size={12} weight="bold" />
         </a>
@@ -835,7 +835,7 @@ function EmbedBlockedPanel({ posterUrl, preview, rangeLabel, watchUrl }: EmbedBl
         target="_blank"
         rel="noreferrer"
         aria-label={`Watch ${rangeLabel} on YouTube`}
-        className="pointer-events-auto absolute bottom-2 right-2 inline-flex items-center gap-1.5 rounded-md border border-sticker-ivory/35 bg-sticker-ink/80 px-2 py-1 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-sticker-ivory hover:bg-sticker-ink"
+        className="pointer-events-auto absolute bottom-2 right-2 inline-flex items-center gap-1.5 rounded-md border border-sticker-ivory/35 bg-sticker-ink/80 px-2 py-1 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-sticker-ivory hover:bg-sticker-ink"
       >
         {rangeLabel}
         <ArrowSquareOut size={12} weight="bold" />

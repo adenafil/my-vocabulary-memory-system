@@ -31,12 +31,12 @@ export function MomentPreview({ capture, className = "", showPlay = false }: Mom
   return <div className={`flex min-h-0 flex-col justify-between gap-4 bg-sticker-ink p-5 text-sticker-ivory ${className}`}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <Sticker tone="yellow"><Play weight="fill" /> Moment</Sticker>
-      {timestamp && <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-sticker-ivory/80">{timestamp}</span>}
+      {timestamp && <span className="font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-sticker-ivory/80">{timestamp}</span>}
     </div>
     <p className="max-w-prose text-base font-bold leading-snug">{caption || "A timestamped moment from YouTube."}</p>
     {showFooter && <div className="flex flex-wrap items-center gap-2">
       {showPlay && <MomentPlayButton capture={capture} label="Play moment" />}
-      {capture.frameStatus && <span className="font-mono text-[10px] uppercase tracking-wider text-sticker-ivory/70">{momentFrameStatusLabel(capture.frameStatus)}</span>}
+      {capture.frameStatus && <span className="font-mono text-[0.6875rem] uppercase tracking-wider text-sticker-ivory/70">{momentFrameStatusLabel(capture.frameStatus)}</span>}
     </div>}
   </div>;
 }

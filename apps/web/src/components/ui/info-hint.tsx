@@ -86,7 +86,7 @@ export function InfoHint({
       onPointerEnter={handleContentPointerEnter}
       onPointerLeave={handlePointerLeave}
     >
-      {showTitle && <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">{title}</p>}
+      {showTitle && <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">{title}</p>}
       <div className={cn("text-xs leading-relaxed text-foreground", showTitle && "mt-1")}>{children}</div>
     </PopoverContent>
   </Popover>;

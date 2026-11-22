@@ -79,14 +79,14 @@ function MovementSpread({ movement, buckets }: { movement: StatsMovement; bucket
   return <div className="min-w-0">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h3 className="flex items-center gap-2 text-sm font-black uppercase tracking-[0.06em]">How far ratings moved <StatsHint term="movementSpread" /></h3>
-      <span className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">All time</span>
+      <span className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">All time</span>
     </div>
-    <p className="mt-1 text-[11px] leading-snug text-muted-foreground">Each bar counts repeat reviews by how many rungs the rating moved. A rung is one step on Unknown → Familiar → Uncertain → Known.</p>
+    <p className="mt-1 text-[0.6875rem] leading-snug text-muted-foreground">Each bar counts repeat reviews by how many rungs the rating moved. A rung is one step on Unknown → Familiar → Uncertain → Known.</p>
     <dl className="mt-3 space-y-1.5" aria-label="Rating moves by size">
       {buckets.map((bucket) => {
         const width = bucket.count === 0 ? 0 : Math.max(2, (bucket.count / max) * 100);
         return <div key={bucket.key} className="grid grid-cols-[6rem_minmax(0,1fr)_3.5rem] items-center gap-2">
-          <dt className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{bucket.label}</dt>
+          <dt className="font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">{bucket.label}</dt>
           <dd className="min-w-0">
             <div aria-hidden className="h-4 overflow-hidden rounded-sm border border-ink/25 bg-muted/30">
               <div className={`h-full ${bucket.bar}`} style={{ width: `${width}%` }} />
@@ -96,7 +96,7 @@ function MovementSpread({ movement, buckets }: { movement: StatsMovement; bucket
         </div>;
       })}
     </dl>
-    {(climb || slip) && <p className="mt-3 text-[11px] leading-snug text-muted-foreground">
+    {(climb || slip) && <p className="mt-3 text-[0.6875rem] leading-snug text-muted-foreground">
       {climb ? <>Most common climb: <strong className="font-bold text-foreground">{recognitionLabel[climb.previous]} → {recognitionLabel[climb.next]}</strong> ({climb.count.toLocaleString()}).</> : null}
       {climb && slip ? " " : null}
       {slip ? <>Most common slip: <strong className="font-bold text-foreground">{recognitionLabel[slip.previous]} → {recognitionLabel[slip.next]}</strong> ({slip.count.toLocaleString()}).</> : null}
@@ -110,10 +110,10 @@ function WeeklyButterfly({ weeks }: { weeks: StatsMovementWeek[] }) {
   return <div className="min-w-0">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h3 className="flex items-center gap-2 text-sm font-black uppercase tracking-[0.06em]">Climbs vs slips by week <StatsHint term="lastEightWeeks" /></h3>
-      <span className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">Last 8 weeks</span>
+      <span className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">Last 8 weeks</span>
     </div>
-    <p className="mt-1 text-[11px] leading-snug text-muted-foreground">Each row counts moves by the week of the later review. Flat reviews are left out; the current week is still in progress.</p>
-    <div className="mt-3 grid grid-cols-[3.5rem_minmax(0,1fr)_3.5rem] items-center gap-2 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
+    <p className="mt-1 text-[0.6875rem] leading-snug text-muted-foreground">Each row counts moves by the week of the later review. Flat reviews are left out; the current week is still in progress.</p>
+    <div className="mt-3 grid grid-cols-[3.5rem_minmax(0,1fr)_3.5rem] items-center gap-2 font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">
       <span aria-hidden />
       <span className="flex items-center justify-between">
         <span className="inline-flex items-center gap-1"><span aria-hidden className="size-2 rounded-sm border border-ink/30 bg-destructive/70" /> Slipped</span>
@@ -128,7 +128,7 @@ function WeeklyButterfly({ weeks }: { weeks: StatsMovementWeek[] }) {
         const netClass = empty ? "text-muted-foreground" : net < 0 ? "text-destructive" : "text-foreground";
         const label = week.isCurrent ? "This week so far" : `Week of ${weekLabel(week.startDate)}`;
         return <li key={week.startDate} aria-label={`${label}: ${week.up} climbed, ${week.flat} flat, ${week.down} slipped, net ${signed(net)}`} className={`grid grid-cols-[3.5rem_minmax(0,1fr)_3.5rem] items-center gap-2 rounded-sm px-1 py-0.5 ${week.isCurrent ? "bg-sticker-yellow/25" : ""}`}>
-          <span aria-hidden className={`truncate font-mono text-[9px] uppercase leading-none ${week.isCurrent ? "font-black" : "text-muted-foreground"}`}>{week.isCurrent ? "Now*" : weekLabel(week.startDate)}</span>
+          <span aria-hidden className={`truncate font-mono text-[0.6875rem] uppercase leading-none ${week.isCurrent ? "font-black" : "text-muted-foreground"}`}>{week.isCurrent ? "Now*" : weekLabel(week.startDate)}</span>
           <span aria-hidden className="relative flex h-4 items-center">
             <span className="absolute inset-y-0 left-1/2 w-px bg-ink/20" />
             <span className="flex h-4 w-1/2 items-center justify-end">
@@ -138,11 +138,11 @@ function WeeklyButterfly({ weeks }: { weeks: StatsMovementWeek[] }) {
               {week.up > 0 && <span className="h-2.5 rounded-r-sm border border-l-0 border-ink/30 bg-sticker-lime" style={{ width: `${Math.max(2, (week.up / max) * 100)}%` }} />}
             </span>
           </span>
-          <span aria-hidden className={`text-right font-mono text-[10px] font-bold ${netClass}`}>{empty ? "—" : signed(net)}</span>
+          <span aria-hidden className={`text-right font-mono text-[0.6875rem] font-bold ${netClass}`}>{empty ? "—" : signed(net)}</span>
         </li>;
       })}
     </ol>
-    <p className="mt-2 text-[10px] leading-snug text-muted-foreground">* This week is still in progress. The number on the right is climbs minus slips.</p>
+    <p className="mt-2 text-[0.6875rem] leading-snug text-muted-foreground">* This week is still in progress. The number on the right is climbs minus slips.</p>
   </div>;
 }
 
@@ -157,7 +157,7 @@ export function MovementPanel({ movement }: { movement: StatsMovement }) {
 
   if (total === 0) return <section aria-labelledby="movement-title" className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
     <div>
-      <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Every repeat, measured</p>
+      <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">Every repeat, measured</p>
       <h2 id="movement-title" className="mt-1 flex items-center gap-2 text-2xl font-black">How ratings move <StatsHint term="ratingLadder" /></h2>
     </div>
     <p className="mt-5 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-6 text-center text-sm text-muted-foreground">No repeat reviews yet. Rate the same term twice and its move will appear here.</p>
@@ -166,10 +166,10 @@ export function MovementPanel({ movement }: { movement: StatsMovement }) {
   return <section aria-labelledby="movement-title" className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Every repeat, measured</p>
+        <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">Every repeat, measured</p>
         <h2 id="movement-title" className="mt-1 flex items-center gap-2 text-2xl font-black">How ratings move <StatsHint term="ratingLadder" /></h2>
       </div>
-      <p className={`flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.1em] ${net < 0 ? "text-destructive" : "text-muted-foreground"}`}>Net {signed(net)} all time <StatsHint term="netMovement" /></p>
+      <p className={`flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] ${net < 0 ? "text-destructive" : "text-muted-foreground"}`}>Net {signed(net)} all time <StatsHint term="netMovement" /></p>
     </div>
 
     <p className="mt-3 rounded-xl border-2 border-ink bg-sticker-yellow/30 px-3 py-2 text-sm leading-snug">{leadSentence(allTime, total)}</p>
@@ -186,6 +186,6 @@ export function MovementPanel({ movement }: { movement: StatsMovement }) {
       <div className="min-w-0 border-t-2 border-border pt-4 lg:border-l-2 lg:border-t-0 lg:pl-5 lg:pt-0"><WeeklyButterfly weeks={movement.weeks} /></div>
     </div>
 
-    <p className="mt-4 text-[11px] leading-snug text-muted-foreground">A move compares one saved review with the previous saved review of the same term. A term can contribute several moves; first reviews have no previous rating, so they are not counted.</p>
+    <p className="mt-4 text-[0.6875rem] leading-snug text-muted-foreground">A move compares one saved review with the previous saved review of the same term. A term can contribute several moves; first reviews have no previous rating, so they are not counted.</p>
   </section>;
 }

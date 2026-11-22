@@ -1,5 +1,6 @@
-import { createContext, use, useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { appleTouchIconPath, manifestPath } from "./pwa-assets";
+import { ensureSkinFonts } from "./skin-fonts";
 import { DEFAULT_SKIN, isSkinId, isThemeMode, SKINS, type SkinId, type ThemeMode } from "./skins";
 
 const SKIN_KEY = "wordkeep-skin";
@@ -81,6 +82,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const setSkin = useCallback((next: SkinId) => {
     setSkinState(next);
   }, []);
+
+  // Fetch the new skin's families as soon as it is chosen; Album needs none.
+  useEffect(() => {
+    ensureSkinFonts(skin);
+  }, [skin]);
 
   // useLayoutEffect keeps the attributes in sync before paint; index.html also
   // applies the saved skin and mode synchronously so there is never a flash.

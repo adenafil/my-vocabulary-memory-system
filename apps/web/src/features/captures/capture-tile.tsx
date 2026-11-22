@@ -358,14 +358,14 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
         ? <div className="flex h-full flex-col justify-between bg-sticker-ink p-4 text-left text-sticker-ivory">
             <div className="flex min-w-0 items-center justify-between gap-2">
               <Sticker tone="yellow"><Play weight="fill" /> Moment</Sticker>
-              <span className="shrink-0 font-mono text-[11px] font-bold uppercase tracking-wider text-sticker-ivory/80">{momentTimestamp ?? "YouTube"}</span>
+              <span className="shrink-0 font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-sticker-ivory/80">{momentTimestamp ?? "YouTube"}</span>
             </div>
             <div className="flex min-w-0 items-center gap-3">
               <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-sticker-ivory bg-sticker-yellow text-sticker-ink"><Play size={18} weight="fill" /></span>
               <p className="line-clamp-3 min-w-0 text-sm font-bold leading-snug">{textExcerpt(contextTitle || "Listen to this timestamped moment", 180)}</p>
             </div>
           </div>
-        : capture.imageUrl ? <img src={capture.imageUrl} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" /> : <div className="grid h-full place-items-center bg-muted text-muted-foreground"><ImageSquare size={40} /></div>}
+        : capture.imageUrl ? <img src={capture.imageUrl} alt="" width={capture.width ?? 1600} height={capture.height ?? 1000} loading="lazy" draggable={false} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" /> : <div className="grid h-full place-items-center bg-muted text-muted-foreground"><ImageSquare size={40} /></div>}
     {/* The selected wash covers the largest surface of the tile, so the state
         survives a busy screenshot and sunlit phone screens. It sits below the
         badges, which keep their own contrast. */}
@@ -379,7 +379,7 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   </div>;
 
   const caption = <div className={`min-w-0 py-4 ${canLoop ? "pr-12" : ""}`}>
-    <p className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{sessionLabel}{formatDate(capture.uploadedAt)}</p>
+    <p className="truncate font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">{sessionLabel}{formatDate(capture.uploadedAt)}</p>
     <h2 className={cn(
       "mt-1 text-base font-bold tracking-[-0.02em]",
       isTextCapture ? "line-clamp-2 break-words" : selected ? "break-words leading-snug" : "truncate",
@@ -400,7 +400,7 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   // Dimming is a selection-mode aid only: it starts once at least one capture
   // is chosen, and keyboard focus restores the tile so a dimmed card is never
   // a dead end.
-  const wrapperClass = cn("capture-tile group relative w-full min-w-0 transition-opacity duration-150 motion-reduce:transition-none", dimmed && "opacity-60 focus-within:opacity-100");
+  const wrapperClass = cn("capture-tile cv-auto group relative w-full min-w-0 transition-opacity duration-150 motion-reduce:transition-none", dimmed && "opacity-60 focus-within:opacity-100");
 
   if (selecting) {
     // Like a phone gallery: only the media toggles the capture. The caption and

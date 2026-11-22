@@ -29,7 +29,7 @@ export function ReadAloudButton({ text, className }: { text: string; className?:
           type="button"
           variant="ghost"
           size="sm"
-          className={cn(controlClassName, "px-2 font-mono text-[11px]")}
+          className={cn(controlClassName, "px-2 font-mono text-[0.6875rem]")}
           aria-label={`Reading speed ${formatRate(rate)}`}
           title="Reading speed"
         >
