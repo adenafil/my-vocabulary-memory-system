@@ -16,12 +16,16 @@ import {
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import {
+  DEFAULT_USAGE_GLOSS_MODE,
   DEFAULT_USAGE_PROMPT_LEVEL,
+  USAGE_GLOSS_MODES,
   USAGE_PROMPT_LEVELS,
   buildUsagePrompt,
+  type UsageGlossMode,
   type UsagePromptInput,
   type UsagePromptLevel,
 } from "./usage-prompt";
+import { getStoredUsagePromptGloss, setStoredUsagePromptGloss } from "./usage-prompt-gloss";
 import { getStoredUsagePromptLevel, setStoredUsagePromptLevel } from "./usage-prompt-level";
 
 const LEVEL_LABELS: Record<UsagePromptLevel, string> = {
@@ -44,6 +48,18 @@ const LEVEL_SUMMARIES: Record<UsagePromptLevel, string> = {
   mixed: "Six sentences, one at each level from A1 to C2.",
 };
 
+const GLOSS_LABELS: Record<UsageGlossMode, string> = {
+  off: "None",
+  phrases: "Phrases",
+  "phrases-and-words": "Phrases + words",
+};
+
+const GLOSS_SUMMARIES: Record<UsageGlossMode, string> = {
+  off: "Sentence and translation only.",
+  phrases: "Add Indonesian meanings for meaningful phrases.",
+  "phrases-and-words": "Add phrase meanings and content-word meanings.",
+};
+
 export function CopyUsagePromptDialog({
   term,
   encounter,
@@ -53,6 +69,7 @@ export function CopyUsagePromptDialog({
 }: UsagePromptInput & { className?: string }) {
   const [open, setOpen] = useState(false);
   const [level, setLevel] = useState<UsagePromptLevel>(DEFAULT_USAGE_PROMPT_LEVEL);
+  const [glossMode, setGlossMode] = useState<UsageGlossMode>(DEFAULT_USAGE_GLOSS_MODE);
   const [copying, setCopying] = useState(false);
   const toastId = `usage-prompt-${encounter.id}`;
   const surface = encounter.surfaceForm?.trim() ?? "";
@@ -62,12 +79,20 @@ export function CopyUsagePromptDialog({
 
   const changeOpen = (next: boolean) => {
     setOpen(next);
-    if (next) setLevel(getStoredUsagePromptLevel());
+    if (next) {
+      setLevel(getStoredUsagePromptLevel());
+      setGlossMode(getStoredUsagePromptGloss());
+    }
   };
 
   const chooseLevel = (next: UsagePromptLevel) => {
     setLevel(next);
     setStoredUsagePromptLevel(next);
+  };
+
+  const chooseGloss = (next: UsageGlossMode) => {
+    setGlossMode(next);
+    setStoredUsagePromptGloss(next);
   };
 
   const copyPrompt = async () => {
@@ -79,9 +104,15 @@ export function CopyUsagePromptDialog({
         capture,
         otherEncounters,
         level,
+        glossMode,
       }));
+      const glossNote = glossMode === "off"
+        ? ""
+        : glossMode === "phrases"
+          ? " with phrase meanings"
+          : " with phrase and word meanings";
       toast.success(
-        `Usage prompt copied at ${level === "mixed" ? "mixed levels" : level.toUpperCase()}. Paste it into your AI chat.`,
+        `Usage prompt copied at ${level === "mixed" ? "mixed levels" : level.toUpperCase()}${glossNote}. Paste it into your AI chat.`,
         { id: toastId },
       );
       setOpen(false);
@@ -101,12 +132,12 @@ export function CopyUsagePromptDialog({
     <DialogContent>
       <DialogHeader>
         <DialogTitle>Copy usage prompt</DialogTitle>
-        <DialogDescription>Choose the CEFR level for the example sentences. The term and its sense stay the same.</DialogDescription>
+        <DialogDescription>Choose the CEFR level and how much meaning breakdown each example should include. The term and its sense stay the same.</DialogDescription>
       </DialogHeader>
-      <DialogBody>
+      <DialogBody className="space-y-6">
         <fieldset className="min-w-0 border-0 p-0">
-          <legend className="sr-only">Example level</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <legend className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Example level</legend>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
             {USAGE_PROMPT_LEVELS.map(option => {
               const selected = option === level;
               const id = `usage-prompt-level-${encounter.id}-${option}`;
@@ -142,6 +173,51 @@ export function CopyUsagePromptDialog({
                     className={cn("mt-0.5 block text-xs leading-relaxed", selected ? "text-primary-foreground/80" : "text-muted-foreground")}
                   >
                     {LEVEL_SUMMARIES[option]}
+                  </span>
+                </span>
+              </label>;
+            })}
+          </div>
+        </fieldset>
+
+        <fieldset className="min-w-0 border-0 p-0">
+          <legend className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Meaning breakdown</legend>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            {USAGE_GLOSS_MODES.map(option => {
+              const selected = option === glossMode;
+              const id = `usage-prompt-gloss-${encounter.id}-${option}`;
+              return <label
+                key={option}
+                htmlFor={id}
+                className={cn(
+                  "flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink p-3 transition-colors focus-within:ring-4 focus-within:ring-ring/50",
+                  selected ? "bg-primary text-primary-foreground" : "bg-card hover:bg-secondary",
+                )}
+              >
+                <input
+                  id={id}
+                  type="radio"
+                  name={`usage-prompt-gloss-${encounter.id}`}
+                  value={option}
+                  checked={selected}
+                  onChange={() => chooseGloss(option)}
+                  aria-label={GLOSS_LABELS[option]}
+                  aria-describedby={`${id}-description`}
+                  className="sr-only"
+                />
+                <span className={cn(
+                  "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 border-current",
+                  selected && "bg-primary-foreground text-primary",
+                )}>
+                  {selected && <Check weight="bold" className="size-3" />}
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-black">{GLOSS_LABELS[option]}</span>
+                  <span
+                    id={`${id}-description`}
+                    className={cn("mt-0.5 block text-xs leading-relaxed", selected ? "text-primary-foreground/80" : "text-muted-foreground")}
+                  >
+                    {GLOSS_SUMMARIES[option]}
                   </span>
                 </span>
               </label>;

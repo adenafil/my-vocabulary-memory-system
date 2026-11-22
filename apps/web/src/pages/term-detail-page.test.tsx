@@ -268,6 +268,64 @@ describe("term detail page", () => {
     expect(within(dialog).getByRole("radio", { name: "B2" })).toBeChecked();
   });
 
+  test("can add phrase meanings to every example", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderPage();
+    await screen.findByText("Encounters");
+
+    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (hat-trick)" }));
+    const dialog = await screen.findByRole("dialog", { name: "Copy usage prompt" });
+    expect(within(dialog).getByRole("radio", { name: "None" })).toBeChecked();
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Phrases" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Copy prompt" }));
+
+    const prompt = writeText.mock.calls[0]?.[0] as string;
+    expect(prompt).toContain("**Makna per frasa:**");
+    expect(prompt).not.toContain("**Makna per kata:**");
+    expect(window.localStorage.getItem("wordkeep-usage-prompt-gloss")).toBe("phrases");
+    expect(toast.success).toHaveBeenCalledWith(
+      "Usage prompt copied at B2 with phrase meanings. Paste it into your AI chat.",
+      { id: "usage-prompt-encounter-3" },
+    );
+  });
+
+  test("can add phrase and content-word meanings to every example", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderPage();
+    await screen.findByText("Encounters");
+
+    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (hat-trick)" }));
+    const dialog = await screen.findByRole("dialog", { name: "Copy usage prompt" });
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Phrases + words" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Copy prompt" }));
+
+    const prompt = writeText.mock.calls[0]?.[0] as string;
+    expect(prompt).toContain("**Makna per frasa:**");
+    expect(prompt).toContain("**Makna per kata:**");
+    expect(window.localStorage.getItem("wordkeep-usage-prompt-gloss")).toBe("phrases-and-words");
+    expect(toast.success).toHaveBeenCalledWith(
+      "Usage prompt copied at B2 with phrase and word meanings. Paste it into your AI chat.",
+      { id: "usage-prompt-encounter-3" },
+    );
+  });
+
+  test("uses the remembered meaning breakdown for the copied prompt", async () => {
+    window.localStorage.setItem("wordkeep-usage-prompt-gloss", "phrases-and-words");
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderPage();
+    await screen.findByText("Encounters");
+
+    await userEvent.click(screen.getByRole("button", { name: "Copy usage prompt for shell out (hat-trick)" }));
+    const dialog = await screen.findByRole("dialog", { name: "Copy usage prompt" });
+    expect(within(dialog).getByRole("radio", { name: "Phrases + words" })).toBeChecked();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Copy prompt" }));
+
+    expect(writeText.mock.calls[0]?.[0]).toContain("**Makna per kata:**");
+  });
+
   test("copies the usage prompt for the clicked encounter", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });

@@ -12,6 +12,10 @@ export const USAGE_PROMPT_LEVELS = ["a1", "a2", "b1", "b2", "c1", "c2", "mixed"]
 export type UsagePromptLevel = (typeof USAGE_PROMPT_LEVELS)[number];
 export const DEFAULT_USAGE_PROMPT_LEVEL: UsagePromptLevel = "b2";
 
+export const USAGE_GLOSS_MODES = ["off", "phrases", "phrases-and-words"] as const;
+export type UsageGlossMode = (typeof USAGE_GLOSS_MODES)[number];
+export const DEFAULT_USAGE_GLOSS_MODE: UsageGlossMode = "off";
+
 const LEVEL_DESCRIPTIONS: Record<Exclude<UsagePromptLevel, "mixed">, string> = {
   a1: "very short, everyday phrases; the most common words; present tense and simple linking; avoid idioms",
   a2: "simple sentences about familiar, everyday topics; common vocabulary; basic past and future; avoid idioms",
@@ -29,6 +33,8 @@ export type UsagePromptInput = {
   otherEncounters?: Array<Pick<TimelineEncounter, "meaningInContext">> | undefined;
   /** CEFR level for the generated example sentences. Defaults to B2. */
   level?: UsagePromptLevel | undefined;
+  /** Extra meaning breakdown for each example. Defaults to off. */
+  glossMode?: UsageGlossMode | undefined;
 };
 
 function plain(value: string | null | undefined): string | null {
@@ -74,6 +80,43 @@ function exampleTask(canonical: string, sense: string, level: UsagePromptLevel):
     : `2. Write 5 new, natural English example sentences that use "${canonical}" ${sense}, all at CEFR ${level.toUpperCase()}.`;
 }
 
+function glossRules(mode: UsageGlossMode): string[] {
+  if (mode === "off") return [];
+  const rules = [
+    "- Keep the meaning breakdown inside each numbered example; it is part of the example, not an extra section.",
+    "- The extra meaning breakdown is contextual, not a dictionary entry. Do not name a dictionary as the source of a gloss. If you are unsure, write \"tidak yakin\" instead of guessing.",
+    "- Keep every gloss consistent with the one-line sense restatement and with the Indonesian translation.",
+    "- In **Makna per frasa**, keep phrasal verbs and fixed phrases inside one chunk; do not break the target term across chunks.",
+  ];
+  if (mode === "phrases-and-words") {
+    rules.push(
+      "- In **Makna per kata**, list the content words and the target term itself. Skip other articles, pronouns, auxiliaries, and basic prepositions; they belong to the phrase gloss.",
+      "- In **Makna per kata**, never split the target term when it is a phrasal verb or idiom; list it once as a whole unit.",
+      "- In **Makna per kata**, do not list the same word twice; group repeated forms.",
+    );
+  }
+  return rules;
+}
+
+function exampleFields(mode: UsageGlossMode): string[] {
+  const fields = [
+    "  - the English sentence,",
+    "  - a natural Indonesian translation,",
+  ];
+  if (mode !== "off") {
+    fields.push(
+      "  - **Makna per frasa:** the sentence split into meaningful chunks (usually 2–5 words), one chunk per nested bullet in the form \"**chunk** = Indonesian meaning\"; do not gloss function words separately,",
+    );
+  }
+  if (mode === "phrases-and-words") {
+    fields.push(
+      "  - **Makna per kata:** each content word (noun, verb, adjective, adverb) on its own nested bullet in the form \"**word** (part of speech, base form when inflected) = contextual Indonesian meaning\"; always include the target term, even when it is a phrasal verb, idiom, or function word, and list it once as a whole unit; skip other articles, pronouns, auxiliaries, and basic prepositions,",
+    );
+  }
+  fields.push("  - one short line in Indonesian explaining why it matches the definition.");
+  return fields;
+}
+
 /**
  * Build a prompt for one encounter, not for the term in general. The
  * contextual meaning is the anchor so a phrasal verb with several senses does
@@ -85,6 +128,7 @@ export function buildUsagePrompt({
   capture,
   otherEncounters = [],
   level = DEFAULT_USAGE_PROMPT_LEVEL,
+  glossMode = DEFAULT_USAGE_GLOSS_MODE,
 }: UsagePromptInput): string {
   const canonical = plain(term.canonicalForm) ?? term.canonicalForm.trim();
   const surface = plain(encounter.surfaceForm) ?? canonical;
@@ -192,10 +236,9 @@ export function buildUsagePrompt({
       : "- Vary the subject and situation. Include at least one spoken example that still fits the requested level.",
     "- If the definition is ambiguous or could cover more than one sense, say so before the examples and label each example with the sense it illustrates. Do not silently pick one.",
     "- If you cannot write examples for this exact sense, say so and stop. Do not drift to another meaning.",
+    ...glossRules(glossMode),
     "- For each example, give:",
-    "  - the English sentence,",
-    "  - a natural Indonesian translation,",
-    "  - one short line in Indonesian explaining why it matches the definition.",
+    ...exampleFields(glossMode),
     level === "mixed"
       ? "- Output only the one-line sense restatement and the numbered examples in Markdown. Prefix each numbered example with its CEFR level. No preamble, no summary, no extra sections."
       : "- Output only the one-line sense restatement and the numbered examples in Markdown. No preamble, no summary, no extra sections.",

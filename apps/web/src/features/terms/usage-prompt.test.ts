@@ -124,6 +124,63 @@ describe("buildUsagePrompt", () => {
     expect(prompt).toContain("The Indonesian translation should be natural Indonesian");
   });
 
+  test("leaves the example format unchanged by default", () => {
+    const prompt = buildUsagePrompt({
+      term: makeTerm(),
+      encounter: makeEncounter(),
+      capture: makeCapture(),
+    });
+
+    expect(prompt).not.toContain("**Makna per frasa:**");
+    expect(prompt).not.toContain("**Makna per kata:**");
+  });
+
+  test("adds phrase meanings only when requested", () => {
+    const prompt = buildUsagePrompt({
+      term: makeTerm(),
+      encounter: makeEncounter(),
+      capture: makeCapture(),
+      glossMode: "phrases",
+    });
+
+    expect(prompt).toContain("**Makna per frasa:**");
+    expect(prompt).toContain("meaningful chunks");
+    expect(prompt).not.toContain("**Makna per kata:**");
+  });
+
+  test("adds phrase and content-word meanings when requested", () => {
+    const prompt = buildUsagePrompt({
+      term: makeTerm(),
+      encounter: makeEncounter(),
+      capture: makeCapture(),
+      glossMode: "phrases-and-words",
+    });
+
+    expect(prompt).toContain("**Makna per frasa:**");
+    expect(prompt).toContain("**Makna per kata:**");
+    expect(prompt).toContain("Keep the meaning breakdown inside each numbered example");
+    expect(prompt).toContain("each content word (noun, verb, adjective, adverb)");
+    expect(prompt).toContain("base form when inflected");
+    expect(prompt).toContain("Skip other articles, pronouns, auxiliaries, and basic prepositions");
+    expect(prompt).toContain("always include the target term");
+    expect(prompt).toContain("never split the target term when it is a phrasal verb or idiom");
+    expect(prompt).toContain('write "tidak yakin"');
+  });
+
+  test("keeps the meaning breakdown when examples span mixed levels", () => {
+    const prompt = buildUsagePrompt({
+      term: makeTerm(),
+      encounter: makeEncounter(),
+      capture: makeCapture(),
+      level: "mixed",
+      glossMode: "phrases-and-words",
+    });
+
+    expect(prompt).toContain("one at each CEFR level from A1 to C2");
+    expect(prompt).toContain("**Makna per frasa:**");
+    expect(prompt).toContain("**Makna per kata:**");
+  });
+
   test("names the other recorded senses so the AI avoids them", () => {
     const prompt = buildUsagePrompt({
       term: makeTerm(),

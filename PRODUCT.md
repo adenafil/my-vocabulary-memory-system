@@ -72,6 +72,9 @@ through a Pages Function proxy.
   the stored OCR suggestion when Context is empty). The text-only variant never
   asks the AI to look at an image, and the picker skips section 2 vocabulary
   selection when the user lets the AI choose.
+- **Copy usage prompt** builds a CEFR-graded request for one Encounter's sense.
+  An optional meaning breakdown adds Indonesian glosses for meaningful phrases
+  and, when chosen, for content words only; phrasal verbs and idioms stay whole.
 - A separate background backfill may read the display image of image captures
   whose Context is empty and fill it only when the reading is trustworthy:
   English, mean confidence at least 60, no weak words, 1–4 lines, at most 300
