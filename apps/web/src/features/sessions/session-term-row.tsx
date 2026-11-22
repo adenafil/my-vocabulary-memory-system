@@ -1,5 +1,6 @@
 import { ArrowUpRight, ImageSquare, Play, TextAlignLeft } from "@phosphor-icons/react";
 import { Link } from "react-router";
+import { ExpandableMarkdown } from "@/components/ui/expandable-markdown";
 import { Sticker } from "@/components/ui/sticker";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
@@ -65,7 +66,6 @@ export function SessionTermRow({ entry, sessionId, sort, query }: {
   if (sort !== "recent") termSearch.set("sort", sort);
   const captureHref = `/captures/${entry.capture.id}?from=session&sessionId=${encodeURIComponent(sessionId)}`;
   const surfaceForm = entry.surfaceForm?.trim() ?? "";
-  const meaning = markdownToPlainText(entry.meaningInContext ?? "");
   const note = markdownToPlainText(entry.note ?? "").trim();
 
   return <article className="grid gap-4 rounded-2xl border-2 border-ink bg-card p-4 shadow-hard sm:p-5 md:grid-cols-[minmax(0,1fr)_minmax(13rem,18rem)] md:gap-6">
@@ -90,8 +90,13 @@ export function SessionTermRow({ entry, sessionId, sort, query }: {
         </>}
       </p>
       <div className="mt-3 rounded-xl border-2 border-ink bg-sticker-purple/15 p-3">
-        <Sticker tone="purple">Meaning here</Sticker>
-        <p className="mt-2 line-clamp-4 break-words text-sm leading-relaxed">{meaning || "No contextual meaning recorded."}</p>
+        <ExpandableMarkdown
+          value={entry.meaningInContext}
+          label={<Sticker tone="purple">Meaning here</Sticker>}
+          className="text-sm leading-relaxed text-foreground"
+          collapsedClassName="max-h-28"
+          fallback={<p className="text-sm text-muted-foreground">No contextual meaning recorded.</p>}
+        />
         {note && <div className="mt-2 border-t-2 border-ink/20 pt-2">
           <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Encounter note</p>
           <p className="mt-1 line-clamp-3 break-words text-sm leading-relaxed text-muted-foreground">{note}</p>

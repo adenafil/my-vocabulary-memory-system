@@ -98,6 +98,35 @@ describe("session terms page", () => {
     expect(captureLink).toBeDefined();
     expect(screen.getByAltText("The alpha passage.")).toBeInTheDocument();
     expect(screen.getByText("A source page")).toBeInTheDocument();
+    expect(screen.getByText("meaning").tagName).toBe("STRONG");
+  });
+
+  test("renders long contextual meanings as Markdown with an expand control", async () => {
+    setupMocks();
+    const longMeaning = ["**First sense**", ...Array.from({ length: 20 }, (_, index) => `Sense ${index + 1}: a long dictionary explanation that keeps going.`)].join("\n\n");
+    mockedTerms.mockResolvedValue({
+      entries: [makeEntry({ meaningInContext: longMeaning })],
+      counts: { termCount: 1, encounterCount: 1, captureCount: 1 },
+      nextCursor: null,
+    } as never);
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderPage("/sessions/session-1/terms");
+
+    expect((await screen.findByText("First sense")).tagName).toBe("STRONG");
+    await user.click(await screen.findByRole("button", { name: "Show full meaning" }));
+    expect(screen.getByRole("button", { name: "Show less" })).toBeInTheDocument();
+  });
+
+  test("shows the fallback when the contextual meaning is empty", async () => {
+    setupMocks();
+    mockedTerms.mockResolvedValue({
+      entries: [makeEntry({ meaningInContext: null })],
+      counts: { termCount: 1, encounterCount: 1, captureCount: 1 },
+      nextCursor: null,
+    } as never);
+    renderPage("/sessions/session-1/terms");
+
+    expect(await screen.findByText("No contextual meaning recorded.")).toBeInTheDocument();
   });
 
   test("passes the search and sort to the API and keeps them in term links", async () => {
