@@ -229,6 +229,7 @@ describe("YouTubeClient.lookup", () => {
       "manual:en-GB",
       "auto:en",
     ]);
+    expect(result.maxHeight).toBe(720);
     // Inspection works in a throwaway directory that is removed afterwards.
     expect(await stat(input.cwd).catch(() => null)).toBeNull();
     expect(await stat(tempDir).then((entry) => entry.isDirectory())).toBeTrue();
@@ -446,7 +447,9 @@ describe("YouTubeClient.prepare", () => {
     expect(seen.map((call) => call.kind)).toEqual(["subtitle", "video"]);
     const videoArgs = seen[1]!.input.args;
     expect(videoArgs).toContain("-f");
-    expect(videoArgs).toContain("bv*[height<=720]");
+    expect(videoArgs).toContain("bv*");
+    expect(videoArgs).toContain("-S");
+    expect(videoArgs).toContain("res:720,codec:h264");
     expect(videoArgs).toContain("--max-filesize");
     expect(cookieCopyPath).toBe(join(workDir, IMPORT_ID, "cookies.txt"));
     expect(cookieCopyPath).not.toBe(masterCookies);
@@ -466,6 +469,21 @@ describe("YouTubeClient.prepare", () => {
     // The work folder survives for frame extraction and contains both files.
     expect(await stat(join(workDir, IMPORT_ID, "caption.srt"))).toBeTruthy();
     expect(await stat(join(workDir, IMPORT_ID, `${VIDEO_ID}.mp4`))).toBeTruthy();
+  });
+
+  test("uses the stored quality and clamps it to the server cap", async () => {
+    const low = await makeClient({
+      behavior: { subtitle: { writeFile: true }, video: { writeFile: true } },
+    });
+    await low.client.prepare(record({ videoHeight: 480 }));
+    expect(low.seen[1]!.input.args).toContain("res:480,codec:h264");
+
+    const capped = await makeClient({
+      maxHeight: 480,
+      behavior: { subtitle: { writeFile: true }, video: { writeFile: true } },
+    });
+    await capped.client.prepare(record({ videoHeight: 720 }));
+    expect(capped.seen[1]!.input.args).toContain("res:480,codec:h264");
   });
 
   test("falls back to the original auto track when the stored track is rate-limited", async () => {
@@ -615,5 +633,43 @@ describe("YouTubeClient.prepare", () => {
     expect(await stat(join(workDir, IMPORT_ID)).catch(() => null)).toBeNull();
     // Deleting twice is safe for stale cleanup.
     await client.delete(IMPORT_ID);
+  });
+});
+
+describe("YouTubeClient.downloadVideo", () => {
+  test("uses the requested quality for on-demand frames", async () => {
+    const { client, seen } = await makeClient({
+      behavior: { video: { writeFile: true, videoBytes: 32 } },
+    });
+
+    const download = await client.downloadVideo({ videoId: VIDEO_ID, maxHeight: 480 });
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.input.args).toContain("res:480,codec:h264");
+    expect(download.offsetMs).toBe(0);
+    expect(download.sizeBytes).toBe(32);
+    expect(await stat(download.path)).toBeTruthy();
+
+    await download.cleanup();
+    expect(await stat(download.path).catch(() => null)).toBeNull();
+  });
+
+  test("downloads only the requested section and keeps its source offset", async () => {
+    const { client, seen } = await makeClient({
+      behavior: { video: { writeFile: true } },
+    });
+
+    const download = await client.downloadVideo({
+      videoId: VIDEO_ID,
+      startMs: 2_000,
+      endMs: 5_500,
+      maxHeight: 720,
+    });
+
+    expect(seen[0]!.input.args).toContain("--download-sections");
+    expect(seen[0]!.input.args).toContain("*2.000-5.500");
+    expect(seen[0]!.input.args).toContain("res:720,codec:h264");
+    expect(download.offsetMs).toBe(2_000);
+    await download.cleanup();
   });
 });

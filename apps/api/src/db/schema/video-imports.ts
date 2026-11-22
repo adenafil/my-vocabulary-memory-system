@@ -52,6 +52,8 @@ export const videoImports = pgTable(
     sourceVideoId: text("source_video_id"),
     sourceChannel: text("source_channel"),
     sourceDurationMs: integer("source_duration_ms"),
+    /** Selected YouTube download quality; null for local files and legacy rows. */
+    videoHeight: integer("video_height"),
     downloadedAt: timestamp("downloaded_at", { withTimezone: true }),
     subtitleSource: videoSubtitleSourceEnum("subtitle_source").notNull(),
     subtitleTrackIndex: integer("subtitle_track_index"),
@@ -101,6 +103,10 @@ export const videoImports = pgTable(
     check(
       "video_imports_youtube_duration_check",
       sql`${table.sourceDurationMs} IS NULL OR ${table.sourceDurationMs} > 0`,
+    ),
+    check(
+      "video_imports_video_height_check",
+      sql`${table.videoHeight} IS NULL OR (${table.sourceKind} = 'youtube_url' AND ${table.videoHeight} IN (480, 720))`,
     ),
     index("video_imports_status_created_at_idx").on(table.status, table.createdAt),
     index("video_imports_capture_session_id_idx").on(table.captureSessionId),

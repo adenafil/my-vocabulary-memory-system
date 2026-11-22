@@ -10,6 +10,7 @@ import {
   mediaDeletionJobs,
   subtitleCues,
   videoCues,
+  videoImports,
   captureKindValues,
   captureStatusValues,
   captureFrameStatusValues,
@@ -283,6 +284,8 @@ export type FrameRequest = {
   contextText: string | null;
   subtitleStartMs: number | null;
   subtitleEndMs: number | null;
+  /** Selected YouTube quality for the import that owns this cue, when known. */
+  videoHeight: number | null;
   frameRequestedAt: Date | null;
   frameAttemptId: string | null;
 };
@@ -423,6 +426,9 @@ const frameRequestSelection = {
   contextText: captures.contextText,
   subtitleStartMs: captures.subtitleStartMs,
   subtitleEndMs: captures.subtitleEndMs,
+  // YouTube moments share their id with the video cue, so this finds the
+  // quality chosen when the import was queued.
+  videoHeight: sql<number | null>`(select ${videoImports.videoHeight} from ${videoCues} inner join ${videoImports} on ${videoImports.id} = ${videoCues.videoImportId} where ${videoCues.id} = ${captures.id})`,
   frameRequestedAt: captures.frameRequestedAt,
   frameAttemptId: captures.frameAttemptId,
 };

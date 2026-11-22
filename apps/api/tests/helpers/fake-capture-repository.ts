@@ -597,6 +597,7 @@ function toFrameRequest(capture: CaptureWithCuration, frameAttemptId: string | n
     contextText: capture.contextText,
     subtitleStartMs: capture.subtitleStartMs ?? null,
     subtitleEndMs: capture.subtitleEndMs ?? null,
+    videoHeight: null,
     frameRequestedAt: capture.frameRequestedAt,
     frameAttemptId,
   };

@@ -434,8 +434,9 @@ setup.
 
 The same dialog accepts a YouTube link. Paste a watch, share, or Shorts URL and
 the API inspects it with yt-dlp, previews the English captions, and queues the
-import. The worker downloads the subtitles and a video-only 720p stream, turns
-each cue into one image Capture, and deletes the download after a clean run.
+import. The worker downloads the subtitles and a video-only 480p or 720p stream
+(480p by default), turns each cue into one image Capture, and deletes the
+download after a clean run.
 Creator captions are preferred. When a video only has auto-generated captions,
 the original English track is used rather than a translated English variant.
 The import shows a warning, marks every frame with the `subtitle_auto` context
@@ -450,8 +451,10 @@ replaced atomically, and never shown again. The import dialog links straight to
 that card when authentication is required.
 
 YouTube imports are limited to 120 minutes, 2 GB, and 720p SDR, and only one
-active import per video is allowed. A failed cue keeps the download for the
-usual 48-hour retry window; retrying reuses it instead of downloading again.
+active import per video is allowed. Each import can download at 480p (default)
+or 720p; quality only affects the stored stills because the text always comes
+from subtitles. A failed cue keeps the download for the usual 48-hour retry
+window; retrying reuses it instead of downloading again.
 Playlists, live streams, and private or age-restricted videos are rejected with
 a clear error. See [the deployment runbook](deploy/README.md#import-from-youtube)
 for yt-dlp, Deno, cookies, directory, and environment setup.

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { captureObjectKey } from "../../src/infrastructure/storage/storage-keys";
 import type { ClaimedFrameRequest, CompleteFrameInput, FrameRequest } from "../../src/modules/captures/capture.repository";
 import type { VideoProbe } from "../../src/modules/video-imports/video-frame-extractor";
+import { frameMaximumDimension } from "../../src/modules/video-imports/video-frame-renderer";
 import { VideoFrameWorker } from "../../src/modules/video-imports/video-frame.worker";
 import {
   YouTubeError,
@@ -36,6 +37,7 @@ class FakeFrameRepository {
       contextText: overrides.contextText ?? null,
       subtitleStartMs: overrides.subtitleStartMs ?? null,
       subtitleEndMs: overrides.subtitleEndMs ?? null,
+      videoHeight: overrides.videoHeight ?? null,
       frameRequestedAt: overrides.frameRequestedAt ?? new Date("2026-11-06T00:00:00Z"),
       frameAttemptId: overrides.frameAttemptId ?? null,
       frameAttemptedAt: overrides.frameAttemptedAt ?? null,
@@ -56,6 +58,7 @@ class FakeFrameRepository {
       contextText: row.contextText,
       subtitleStartMs: row.subtitleStartMs,
       subtitleEndMs: row.subtitleEndMs,
+      videoHeight: row.videoHeight,
       frameRequestedAt: row.frameRequestedAt,
       frameAttemptId: row.frameAttemptId,
     };
@@ -213,6 +216,7 @@ function runWorker(
 ) {
   const storage = options.storage ?? new FakeObjectStorage();
   const renderedTexts: Array<string | null | undefined> = [];
+  const renderedDimensions: Array<number | undefined> = [];
   const extracted: Array<{ path: string; timeMs: number }> = [];
   const worker = new VideoFrameWorker(
     {
@@ -238,6 +242,7 @@ function runWorker(
       },
       renderFrame: async (_png, renderOptions) => {
         renderedTexts.push(renderOptions?.subtitleText);
+        renderedDimensions.push(renderOptions?.maximumDimension);
         return {
           bytes: new Uint8Array([9, 8, 7, 6]),
           mimeType: "image/webp",
@@ -252,10 +257,16 @@ function runWorker(
       ...(options.now ? { now: options.now } : {}),
     },
   );
-  return { worker, storage, renderedTexts, extracted };
+  return { worker, storage, renderedTexts, renderedDimensions, extracted };
 }
 
 describe("VideoFrameWorker", () => {
+  test("maps YouTube quality to the longest still side and keeps the legacy cap", () => {
+    expect(frameMaximumDimension(480)).toBe(854);
+    expect(frameMaximumDimension(720)).toBe(1_280);
+    expect(frameMaximumDimension(null)).toBe(1_280);
+  });
+
   test("groups captures by video and downloads one section for the whole group", async () => {
     const repository = new FakeFrameRepository();
     repository.add({
@@ -308,6 +319,34 @@ describe("VideoFrameWorker", () => {
     expect(youtube.cleaned).toHaveLength(2);
   });
 
+  test("downloads the group at its highest quality and renders each frame at its own cap", async () => {
+    const repository = new FakeFrameRepository();
+    repository.add({
+      id: "cap-a1",
+      sourceUrl: VIDEO_A,
+      contextText: "Small",
+      subtitleStartMs: 10_000,
+      subtitleEndMs: 12_000,
+      videoHeight: 480,
+    });
+    repository.add({
+      id: "cap-a2",
+      sourceUrl: VIDEO_A,
+      contextText: "Large",
+      subtitleStartMs: 20_000,
+      subtitleEndMs: 22_000,
+      videoHeight: 720,
+    });
+    const youtube = fakeYouTube();
+    const { worker, renderedDimensions } = runWorker(repository, youtube);
+
+    await worker.run();
+
+    expect(youtube.downloads).toHaveLength(1);
+    expect(youtube.downloads[0]).toMatchObject({ videoId: "aaaaaaaaaaa", maxHeight: 720 });
+    expect(renderedDimensions).toEqual([854, 1_280]);
+  });
+
   test("falls back to the full video when the section download fails", async () => {
     const repository = new FakeFrameRepository();
     repository.add({
@@ -352,7 +391,7 @@ describe("VideoFrameWorker", () => {
     expect(report.completedFrames).toBe(1);
     expect(youtube.downloads).toHaveLength(2);
     expect(youtube.downloads[0]).toMatchObject({ videoId: "aaaaaaaaaaa", startMs: 2_000, endMs: 20_000 });
-    expect(youtube.downloads[1]).toEqual({ videoId: "aaaaaaaaaaa" });
+    expect(youtube.downloads[1]).toEqual({ videoId: "aaaaaaaaaaa", maxHeight: null });
     expect(youtube.cleaned).toHaveLength(2);
     expect(storage.objects.size).toBe(1);
     expect(repository.rows.get("cap-a1")?.kind).toBe("image");

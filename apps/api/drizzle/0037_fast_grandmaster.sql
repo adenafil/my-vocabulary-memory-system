@@ -1,0 +1,2 @@
+ALTER TABLE "video_imports" ADD COLUMN "video_height" integer;--> statement-breakpoint
+ALTER TABLE "video_imports" ADD CONSTRAINT "video_imports_video_height_check" CHECK ("video_imports"."video_height" IS NULL OR ("video_imports"."source_kind" = 'youtube_url' AND "video_imports"."video_height" IN (480, 720)));

@@ -49,6 +49,8 @@ export type CreateYouTubeImportInput = {
   createSession?: boolean;
   language?: string | null;
   origin?: "manual" | "auto" | null;
+  /** 480 or 720; defaults to 480 when omitted. */
+  videoHeight?: 480 | 720 | null;
   /** When false, only timestamped moments are created; frames stay on demand. */
   captureFrames?: boolean;
 };
@@ -62,6 +64,7 @@ export function createYouTubeImport(input: CreateYouTubeImportInput) {
       ...(input.createSession ? { createSession: true } : {}),
       ...(input.language ? { language: input.language } : {}),
       ...(input.origin ? { origin: input.origin } : {}),
+      ...(input.videoHeight ? { videoHeight: input.videoHeight } : {}),
       ...(input.captureFrames !== undefined ? { captureFrames: input.captureFrames } : {}),
     }),
   });

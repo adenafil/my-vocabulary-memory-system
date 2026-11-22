@@ -4858,7 +4858,7 @@ components:
 
     YouTubeInspection:
       type: object
-      required: [video, tracks, selectedTrack, cueCount, sampleCues, soundCueCount, duplicateCueCount]
+      required: [video, tracks, selectedTrack, maxHeight, cueCount, sampleCues, soundCueCount, duplicateCueCount]
       properties:
         video:
           $ref: "#/components/schemas/YouTubeVideoMetadata"
@@ -4868,6 +4868,9 @@ components:
             $ref: "#/components/schemas/YouTubeCaptionTrack"
         selectedTrack:
           $ref: "#/components/schemas/YouTubeCaptionTrack"
+        maxHeight:
+          type: integer
+          description: Highest short-side quality this server will download.
         cueCount:
           type: integer
         sampleCues:
@@ -4946,6 +4949,10 @@ components:
           type: [string, "null"]
         sourceDurationMs:
           type: [integer, "null"]
+        videoHeight:
+          type: [integer, "null"]
+          enum: [480, 720, null]
+          description: Selected YouTube download quality; null for local files and legacy rows.
         downloadedAt:
           type: [string, "null"]
           format: date-time
@@ -5065,6 +5072,11 @@ components:
         origin:
           type: string
           enum: [manual, auto]
+        videoHeight:
+          type: integer
+          enum: [480, 720]
+          default: 480
+          description: Download quality. Defaults to 480p when omitted.
         captureSessionId:
           type: string
           format: uuid

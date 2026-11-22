@@ -639,6 +639,8 @@ export type YouTubeInspection = {
   };
   tracks: YouTubeCaptionTrack[];
   selectedTrack: YouTubeCaptionTrack;
+  /** Highest quality this server will download, in short-side pixels. */
+  maxHeight: number;
   cueCount: number;
   sampleCues: Array<{ position: number; startMs: number; endMs: number; text: string }>;
   soundCueCount: number;
@@ -657,6 +659,7 @@ export type VideoImport = {
   sourceVideoId: string | null;
   sourceChannel: string | null;
   sourceDurationMs: number | null;
+  videoHeight: 480 | 720 | null;
   downloadedAt: string | null;
   subtitleSource: "embedded" | "upload" | "youtube";
   subtitleTrackIndex: number | null;

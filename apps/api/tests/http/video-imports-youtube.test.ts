@@ -61,6 +61,7 @@ const lookup: YouTubeLookup = {
     isLive: false,
   },
   tracks: [manualTrack, autoTrack],
+  maxHeight: 720,
 };
 
 const authRepository = new FakeAuthRepository();
@@ -70,6 +71,7 @@ const sessions = new Map<string, CaptureSessionRecord>();
 const youtubeCalls: Array<{ action: string; value: unknown }> = [];
 let currentTracks = [manualTrack, autoTrack];
 let inspectFailure: YouTubeError | null = null;
+let lookupMaxHeight = 720;
 
 const sessionsStub = {
   findById: async (id: string) => sessions.get(id) ?? null,
@@ -103,6 +105,7 @@ const youtube: YouTubeSource = {
     const parsed = parseYouTubeUrl(url);
     return {
       ...lookup,
+      maxHeight: lookupMaxHeight,
       tracks: currentTracks,
       video: { ...lookup.video, videoId: parsed.videoId, url: parsed.canonicalUrl },
     };
@@ -188,6 +191,7 @@ beforeEach(() => {
   youtubeCalls.length = 0;
   currentTracks = [manualTrack, autoTrack];
   inspectFailure = null;
+  lookupMaxHeight = 720;
 });
 
 function createYouTube(body: Record<string, unknown>) {
@@ -210,6 +214,7 @@ type YouTubeImportBody = {
     sourceVideoId: string | null;
     sourceChannel: string | null;
     sourceDurationMs: number | null;
+    videoHeight: number | null;
     subtitleSource: string;
     subtitleTrackIndex: number | null;
     subtitleLanguage: string | null;
@@ -251,6 +256,7 @@ describe("YouTube import API", () => {
     });
     expect(body.youtube.tracks.map((track) => track.origin)).toEqual(["manual", "auto"]);
     expect(body.youtube.selectedTrack).toMatchObject({ origin: "auto" });
+    expect(body.youtube.maxHeight).toBe(720);
     expect(body.youtube.cueCount).toBe(2);
     expect(body.youtube.sampleCues.map((cue) => cue.text)).toEqual([
       "Bonjour tout le monde",
@@ -327,6 +333,7 @@ describe("YouTube import API", () => {
       sourceVideoId: VIDEO_ID,
       sourceChannel: "A channel",
       sourceDurationMs: 754_500,
+      videoHeight: 480,
       subtitleSource: "youtube",
       subtitleTrackIndex: null,
       subtitleLanguage: "en",
@@ -337,6 +344,39 @@ describe("YouTube import API", () => {
     });
     // Work is only queued; the API must not download the video.
     expect(youtubeCalls.map((call) => call.action)).toEqual(["lookup"]);
+  });
+
+  test("stores the selected 720p quality", async () => {
+    const response = await createYouTube({
+      url: `https://youtu.be/${VIDEO_ID}`,
+      videoHeight: 720,
+    });
+
+    expect(response.status).toBe(201);
+    const body = await response.json() as YouTubeImportBody;
+    expect(body.import.videoHeight).toBe(720);
+  });
+
+  test("rejects a quality the server does not allow", async () => {
+    lookupMaxHeight = 480;
+    const response = await createYouTube({
+      url: `https://youtu.be/${VIDEO_ID}`,
+      videoHeight: 720,
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { code: "YOUTUBE_HEIGHT_UNSUPPORTED" } });
+    expect(imports.imports.size).toBe(0);
+  });
+
+  test("rejects a quality outside the two offered choices", async () => {
+    const response = await createYouTube({
+      url: `https://youtu.be/${VIDEO_ID}`,
+      videoHeight: 1080,
+    });
+
+    expect(response.status).toBe(400);
+    expect(imports.imports.size).toBe(0);
   });
 
   test("falls back to auto captions only when that is all the video has", async () => {

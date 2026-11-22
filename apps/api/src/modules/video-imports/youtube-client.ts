@@ -54,6 +54,8 @@ export type YouTubeVideoMetadata = {
 export type YouTubeLookup = {
   video: YouTubeVideoMetadata;
   tracks: YouTubeCaptionTrack[];
+  /** Highest quality this server will download, in yt-dlp `res` (short side) pixels. */
+  maxHeight: number;
 };
 
 export type YouTubePreviewCue = {
@@ -96,6 +98,8 @@ export type YouTubeFrameDownloadInput = {
   /** Download only a section around this range. Omit for the full video. */
   startMs?: number | undefined;
   endMs?: number | undefined;
+  /** yt-dlp `res` cap for this download; null/omitted uses the server cap. */
+  maxHeight?: number | null | undefined;
   signal?: AbortSignal | undefined;
 };
 
@@ -188,6 +192,7 @@ export class YouTubeClient implements YouTubeSource {
       return {
         video,
         tracks: collectEnglishCaptionTracks(metadata.subtitles, metadata.automatic_captions),
+        maxHeight: this.options.maxHeight,
       };
     } finally {
       await this.dispose(context);
@@ -313,7 +318,7 @@ export class YouTubeClient implements YouTubeSource {
         };
       }
 
-      const video = await this.ensureVideo(context, record.sourceVideoId, signal);
+      const video = await this.ensureVideo(context, record.sourceVideoId, signal, undefined, record.videoHeight);
       return {
         ...video,
         cues,
@@ -332,7 +337,7 @@ export class YouTubeClient implements YouTubeSource {
     }
     const context = await this.createContext(this.importDirectory(record.id), true);
     try {
-      return await this.ensureVideo(context, record.sourceVideoId);
+      return await this.ensureVideo(context, record.sourceVideoId, undefined, undefined, record.videoHeight);
     } finally {
       await this.dispose(context);
     }
@@ -357,6 +362,7 @@ export class YouTubeClient implements YouTubeSource {
         input.videoId,
         input.signal,
         hasRange ? { startMs: rangeStartMs, endMs: input.endMs! } : undefined,
+        input.maxHeight,
       );
       return {
         ...video,
@@ -374,6 +380,7 @@ export class YouTubeClient implements YouTubeSource {
     videoId: string,
     signal?: AbortSignal,
     range?: { startMs: number; endMs: number },
+    maxHeight?: number | null,
   ): Promise<{ path: string; filename: string; sizeBytes: number }> {
     throwIfCanceled(signal);
     const existing = range ? null : await findVideo(context.root);
@@ -386,7 +393,7 @@ export class YouTubeClient implements YouTubeSource {
     }
 
     const result = await this.execute(
-      this.videoArgs(videoId, context, range),
+      this.videoArgs(videoId, context, range, maxHeight),
       context,
       range ? 15 * 60_000 : 30 * 60_000,
       signal,
@@ -574,9 +581,15 @@ export class YouTubeClient implements YouTubeSource {
     videoId: string,
     context: CommandContext,
     range?: { startMs: number; endMs: number },
+    maxHeight?: number | null,
   ): string[] {
     const url = `https://www.youtube.com/watch?v=${videoId}`;
-    const height = Math.max(144, Math.floor(this.options.maxHeight));
+    // `res` is the short side, so 720p means 1280x720 landscape and 720x1280
+    // portrait. A hard height filter would under-download Shorts.
+    const height = Math.max(
+      144,
+      Math.min(Math.floor(maxHeight ?? this.options.maxHeight), this.options.maxHeight),
+    );
     const sectionArgs = range
       ? [
           "--download-sections",
@@ -588,7 +601,7 @@ export class YouTubeClient implements YouTubeSource {
       ...this.commonArgs(context),
       ...sectionArgs,
       "-f",
-      `bv*[height<=${height}]`,
+      "bv*",
       "-S",
       `res:${height},codec:h264`,
       "--max-filesize",

@@ -98,6 +98,7 @@ const completedImport: VideoImport = {
   sourceVideoId: null,
   sourceChannel: null,
   sourceDurationMs: null,
+  videoHeight: null,
   downloadedAt: null,
   subtitleSource: "upload",
   subtitleTrackIndex: null,

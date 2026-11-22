@@ -91,6 +91,7 @@ const activeImport: VideoImport = {
   sourceVideoId: null,
   sourceChannel: null,
   sourceDurationMs: null,
+  videoHeight: null,
   downloadedAt: null,
   subtitleSource: "embedded",
   subtitleTrackIndex: 2,
@@ -135,6 +136,7 @@ const youtubeInspection: YouTubeInspection = {
   },
   tracks: [youtubeTrack],
   selectedTrack: youtubeTrack,
+  maxHeight: 720,
   cueCount: 12,
   sampleCues: [{ position: 0, startMs: 0, endMs: 2_000, text: "Bonjour." }],
   soundCueCount: 0,
@@ -304,6 +306,7 @@ describe("video import dialog", () => {
     expect(await screen.findByText("A French film scene")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /queue import/i })).toBeEnabled();
 
+    await user.click(screen.getByRole("radio", { name: /720p/i }));
     await user.clear(input);
     await user.type(input, "https://youtu.be/abcdefghijk");
 
@@ -323,12 +326,68 @@ describe("video import dialog", () => {
     });
     await user.click(screen.getByRole("button", { name: /check video/i }));
     expect(await screen.findByText("Second film")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /^480p/ })).toBeChecked();
 
     await user.click(screen.getByRole("button", { name: /queue import/i }));
     await waitFor(() => expect(mockedCreateYouTube).toHaveBeenCalledWith(expect.objectContaining({
       url: "https://youtu.be/abcdefghijk",
       captureSessionId: "session-1",
+      videoHeight: 480,
     })));
+  });
+
+  test("queues a YouTube import at the selected 720p quality", async () => {
+    const user = userEvent.setup();
+    mockedListFiles.mockResolvedValue({ files: [] });
+    mockedInspectYouTube.mockResolvedValue({ youtube: youtubeInspection });
+    mockedCreateYouTube.mockResolvedValue({
+      import: {
+        ...activeImport,
+        id: "youtube-import",
+        sourceKind: "youtube_url",
+        sourceFilename: "dQw4w9WgXcQ.mp4",
+        sourceVideoId: "dQw4w9WgXcQ",
+        sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        subtitleSource: "youtube",
+        subtitleOrigin: "manual",
+        videoHeight: 720,
+        totalCues: 12,
+        processedCues: 0,
+        status: "queued",
+      },
+    });
+    renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
+
+    await user.click(screen.getByRole("button", { name: /^import$/i }));
+    await user.click(screen.getByRole("radio", { name: /youtube url/i }));
+    await user.type(screen.getByRole("textbox", { name: /youtube url/i }), "https://youtu.be/dQw4w9WgXcQ");
+    await user.click(screen.getByRole("button", { name: /check video/i }));
+
+    expect(await screen.findByText("A French film scene")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: /720p/i }));
+    await user.click(screen.getByRole("button", { name: /queue import/i }));
+
+    await waitFor(() => expect(mockedCreateYouTube).toHaveBeenCalledWith(expect.objectContaining({
+      videoHeight: 720,
+    })));
+  });
+
+  test("disables 720p when the server caps downloads at 480p", async () => {
+    const user = userEvent.setup();
+    mockedListFiles.mockResolvedValue({ files: [] });
+    mockedInspectYouTube.mockResolvedValue({
+      youtube: { ...youtubeInspection, maxHeight: 480 },
+    });
+    renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
+
+    await user.click(screen.getByRole("button", { name: /^import$/i }));
+    await user.click(screen.getByRole("radio", { name: /youtube url/i }));
+    await user.type(screen.getByRole("textbox", { name: /youtube url/i }), "https://youtu.be/dQw4w9WgXcQ");
+    await user.click(screen.getByRole("button", { name: /check video/i }));
+
+    expect(await screen.findByText("A French film scene")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /720p/i })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /^480p/ })).toBeChecked();
   });
 
   test("opens the phone importer inside the same video sheet", async () => {

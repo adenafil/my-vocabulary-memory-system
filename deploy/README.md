@@ -607,8 +607,9 @@ The same **Import** dialog accepts a YouTube watch URL through **YouTube URL**.
 Paste a canonical link and the API asks yt-dlp for the title, channel,
 duration, and English caption tracks, writes a small caption preview, and
 queues the import. The
-worker downloads the selected subtitles first, then a video-only 720p stream;
-each cue becomes one image Capture in the Inbox or the chosen Session. After a
+worker downloads the selected subtitles first, then a video-only 480p or 720p
+stream (480p by default); each cue becomes one image Capture in the Inbox or
+the chosen Session. After a
 clean run it deletes the downloaded video and its work folder. The source video
 is never kept in `VIDEO_INBOX_DIR`, and the browser never uploads it.
 
@@ -637,8 +638,10 @@ Limits and behavior:
   Raw user input is never passed to yt-dlp; the worker only sees the canonical
   `https://www.youtube.com/watch?v=<id>` URL.
 - Videos must be SDR and at most `YOUTUBE_MAX_DURATION_MINUTES` (120 by
-  default). The worker downloads at most `YOUTUBE_MAX_HEIGHT` (720p) and
-  `YOUTUBE_MAX_BYTES` (2 GB by default), with no audio track.
+  default). The dialog offers 480p (default) and 720p. Downloads use the short
+  side of the frame (`res`), so portrait videos are handled correctly. Downloads
+  target `YOUTUBE_MAX_HEIGHT` (720p by default) and are rejected above
+  `YOUTUBE_MAX_BYTES` (2 GB by default); audio is never downloaded.
 - Only one active import per YouTube video is allowed. Completed imports can be
   repeated later.
 - The API inspection runs inside the systemd sandbox and uses

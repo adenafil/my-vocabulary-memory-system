@@ -11,7 +11,7 @@ import {
   probeVideo,
   type VideoProbe,
 } from "./video-frame-extractor";
-import { renderVideoFrame } from "./video-frame-renderer";
+import { frameMaximumDimension, renderVideoFrame } from "./video-frame-renderer";
 import {
   applyCueOffset,
   normalizeSubtitleText,
@@ -384,6 +384,7 @@ export class VideoImportWorker {
     const png = await this.extractFrame(path, sampleMs);
     return this.renderFrame(png, {
       subtitleText: record.burnSubtitle ? text : null,
+      maximumDimension: frameMaximumDimension(record.videoHeight),
     });
   }
 

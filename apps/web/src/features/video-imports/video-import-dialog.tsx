@@ -39,6 +39,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
   const [youtubeInput, setYoutubeInput] = useState("");
   const [youtubeUrl, setYoutubeUrl] = useState("");
   const [youtubeTrack, setYoutubeTrack] = useState<{ origin: "manual" | "auto"; language: string } | null>(null);
+  const [youtubeHeight, setYoutubeHeight] = useState<480 | 720>(480);
   const [captureFrames, setCaptureFrames] = useState(true);
   const [confirmPhoneClose, setConfirmPhoneClose] = useState(false);
   const phonePanelRef = useRef<PhoneImportPanelHandle>(null);
@@ -78,6 +79,10 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
     : null;
 
   useEffect(() => {
+    if (inspection && inspection.maxHeight < 720) setYoutubeHeight(480);
+  }, [inspection]);
+
+  useEffect(() => {
     if (!probe) return;
     const preferred = probe.subtitleTracks
       .filter((track) => track.textBased && !isForcedLike(track))
@@ -96,6 +101,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
           createSession: !captureSessionId && !sessionId && createSession,
           language: selectedYouTubeTrack?.language ?? null,
           origin: selectedYouTubeTrack?.origin ?? null,
+          videoHeight: youtubeHeight,
           captureFrames,
         })
       : createVideoImport({
@@ -145,6 +151,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
     setYoutubeInput("");
     setYoutubeUrl("");
     setYoutubeTrack(null);
+    setYoutubeHeight(480);
     setCaptureFrames(true);
     setConfirmPhoneClose(false);
   };
@@ -181,6 +188,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
     const value = youtubeInput.trim();
     if (!value) return;
     setYoutubeTrack(null);
+    setYoutubeHeight(480);
     setYoutubeUrl(value);
     mutation.reset();
   };
@@ -192,6 +200,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
     if (youtubeUrl && value.trim() !== youtubeUrl) {
       setYoutubeUrl("");
       setYoutubeTrack(null);
+      setYoutubeHeight(480);
       mutation.reset();
     }
   };
@@ -384,7 +393,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
           {inspection && <div className="space-y-3 rounded-xl border-2 border-ink/20 bg-muted/40 p-3">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="outline">{formatDuration(inspection.video.durationMs)}</Badge>
-              <Badge variant="secondary">720p max</Badge>
+              <Badge variant="secondary">{inspection.maxHeight >= 720 ? "480p / 720p" : "480p"}</Badge>
               <Badge variant={selectedYouTubeTrack?.origin === "auto" ? "destructive" : "outline"}>
                 {selectedYouTubeTrack?.origin === "auto" ? "Auto-generated captions" : "Creator captions"}
               </Badge>
@@ -411,6 +420,41 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
                 </span>
               </label>)}
             </div>
+            <div className="space-y-2">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Video quality</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/15 bg-card p-3 text-sm">
+                  <input
+                    type="radio"
+                    name="youtube-height"
+                    checked={youtubeHeight === 480}
+                    onChange={() => setYoutubeHeight(480)}
+                    className="mt-1 size-4 accent-current"
+                  />
+                  <span>
+                    <span className="font-bold">480p</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">Smaller stills and less storage. Default.</span>
+                  </span>
+                </label>
+                <label className={`flex items-start gap-3 rounded-xl border-2 border-ink/15 bg-card p-3 text-sm ${inspection.maxHeight < 720 ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
+                  <input
+                    type="radio"
+                    name="youtube-height"
+                    checked={youtubeHeight === 720}
+                    onChange={() => setYoutubeHeight(720)}
+                    disabled={inspection.maxHeight < 720}
+                    className="mt-1 size-4 accent-current"
+                  />
+                  <span>
+                    <span className="font-bold">720p</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {inspection.maxHeight < 720 ? "This server caps downloads at 480p." : "Sharper stills, roughly twice the storage."}
+                    </span>
+                  </span>
+                </label>
+              </div>
+              <p className="text-xs text-muted-foreground">Captions always come from subtitles; quality only affects the still image. If YouTube does not offer the selected quality, the closest lower one is used.</p>
+            </div>
           </div>}
 
           {selectedYouTubeTrack?.origin === "auto" && <Alert>
@@ -432,7 +476,11 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
             </p>}
           </div>}
 
-          <p className="text-xs text-muted-foreground">The server downloads video-only 720p, writes one still per cue, then deletes the download after a clean run. The source stays for 48 hours if any cue fails so you can retry.</p>
+          <p className="text-xs text-muted-foreground">
+            {captureFrames
+              ? `The server downloads video-only ${youtubeHeight}p, writes one still per cue, then deletes the download after a clean run. The source stays for 48 hours if any cue fails so you can retry.`
+              : `Stills will be generated later at ${youtubeHeight}p. The server downloads the captions now and only fetches the video when you request a frame.`}
+          </p>
 
           <label htmlFor="youtube-capture-frames" className="flex items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
             <input id="youtube-capture-frames" type="checkbox" checked={captureFrames} onChange={(event) => setCaptureFrames(event.target.checked)} className="mt-1 size-4 accent-current" />

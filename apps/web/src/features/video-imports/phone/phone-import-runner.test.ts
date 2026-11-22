@@ -22,6 +22,7 @@ function makeImport(overrides: Partial<VideoImport> = {}): VideoImport {
     sourceVideoId: null,
     sourceChannel: null,
     sourceDurationMs: null,
+    videoHeight: null,
     downloadedAt: null,
     subtitleSource: "embedded",
     subtitleTrackIndex: null,

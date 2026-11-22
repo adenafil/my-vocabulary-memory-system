@@ -45,6 +45,14 @@ const DEFAULT_BOTTOM_MARGIN = 28;
  */
 const SUBTITLE_WIDTH_RATIO = 0.82;
 
+/**
+ * Longest side to keep for a still rendered from a YouTube quality cap. `res`
+ * is the short side, so 480p becomes 854px and 720p becomes 1280px for 16:9.
+ */
+export function frameMaximumDimension(videoHeight: number | null | undefined): number {
+  return videoHeight && videoHeight > 0 ? Math.ceil((videoHeight * 16) / 9) : 1_280;
+}
+
 export async function renderVideoFrame(
   png: Uint8Array,
   options: RenderVideoFrameOptions = {},

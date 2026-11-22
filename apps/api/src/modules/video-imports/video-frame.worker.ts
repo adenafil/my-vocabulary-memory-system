@@ -11,7 +11,7 @@ import {
   probeVideo,
   type VideoProbe,
 } from "./video-frame-extractor";
-import { renderVideoFrame } from "./video-frame-renderer";
+import { renderVideoFrame, frameMaximumDimension } from "./video-frame-renderer";
 import { sampleTimeMs } from "./video-subtitle";
 import {
   parseYouTubeUrl,
@@ -117,6 +117,8 @@ type RenderBatch = {
 
 type FrameGroup = {
   videoId: string;
+  /** Highest quality requested by the group; null means the server cap. */
+  videoHeight: number | null;
   requests: FrameRequest[];
 };
 
@@ -183,7 +185,7 @@ export class VideoFrameWorker {
 
       processedVideos += 1;
       this.log(`Generating ${claimed.length} frame${claimed.length === 1 ? "" : "s"} from ${group.videoId}.`);
-      const outcome = await this.processGroup(group.videoId, claimed, deadline);
+      const outcome = await this.processGroup(group.videoId, group.videoHeight, claimed, deadline);
       processedFrames += outcome.processed;
       completedFrames += outcome.completed;
       failedFrames += outcome.failed;
@@ -217,9 +219,20 @@ export class VideoFrameWorker {
         invalid.push(request);
         continue;
       }
-      const group = groups.get(parsed.videoId) ?? { videoId: parsed.videoId, requests: [] };
+      const group = groups.get(parsed.videoId);
+      if (!group) {
+        groups.set(parsed.videoId, {
+          videoId: parsed.videoId,
+          videoHeight: request.videoHeight,
+          requests: [request],
+        });
+        continue;
+      }
       group.requests.push(request);
-      groups.set(parsed.videoId, group);
+      // A null height means "use the server cap", so it wins over any number.
+      group.videoHeight = group.videoHeight === null || request.videoHeight === null
+        ? null
+        : Math.max(group.videoHeight, request.videoHeight);
     }
 
     if (invalid.length > 0) {
@@ -248,6 +261,7 @@ export class VideoFrameWorker {
 
   private async processGroup(
     videoId: string,
+    videoHeight: number | null,
     requests: ClaimedFrameRequest[],
     deadline: number | null,
   ): Promise<{ processed: number; completed: number; failed: number; stopped: boolean }> {
@@ -261,7 +275,7 @@ export class VideoFrameWorker {
     try {
       if (range) {
         try {
-          source = await this.downloadSection(videoId, range);
+          source = await this.downloadSection(videoId, range, videoHeight);
         } catch (error) {
           this.log(`Section download failed for ${videoId}; falling back to the full video: ${describeError(error)}`);
           await source?.cleanup().catch(() => {});
@@ -269,7 +283,7 @@ export class VideoFrameWorker {
         }
       }
       if (!source) {
-        source = await this.dependencies.youtube.downloadVideo({ videoId });
+        source = await this.dependencies.youtube.downloadVideo({ videoId, maxHeight: videoHeight });
       }
       await this.renewClaims(requests);
 
@@ -290,7 +304,7 @@ export class VideoFrameWorker {
       if (range && failedRequests.length > 0 && skipped.size === 0) {
         this.log(`Retrying ${failedRequests.length} frame${failedRequests.length === 1 ? "" : "s"} from the full video.`);
         await source.cleanup().catch(() => {});
-        source = await this.dependencies.youtube.downloadVideo({ videoId });
+        source = await this.dependencies.youtube.downloadVideo({ videoId, maxHeight: videoHeight });
         await this.renewClaims(requests);
         const retried = await this.renderAll(source, failedRequests, deadline, requests);
         for (const [id, attempt] of retried.attempts) attempts.set(id, attempt);
@@ -437,11 +451,13 @@ export class VideoFrameWorker {
   private async downloadSection(
     videoId: string,
     range: { startMs: number; endMs: number },
+    videoHeight: number | null,
   ): Promise<YouTubeFrameDownload> {
     const source = await this.dependencies.youtube.downloadVideo({
       videoId,
       startMs: range.startMs,
       endMs: range.endMs,
+      maxHeight: videoHeight,
     });
     try {
       const probe = await this.probe(source.path);
@@ -576,7 +592,10 @@ export class VideoFrameWorker {
       localMs,
       request.subtitleEndMs - source.offsetMs,
     );
-    const rendered = await this.renderFrame(png, { subtitleText: request.contextText });
+    const rendered = await this.renderFrame(png, {
+      subtitleText: request.contextText,
+      maximumDimension: frameMaximumDimension(request.videoHeight),
+    });
     const objectKey = captureFrameObjectKey(request.id, request.frameAttemptId);
     await this.dependencies.storage.put(objectKey, rendered.bytes, {
       contentType: rendered.mimeType,

@@ -81,6 +81,8 @@ export type CreateYouTubeImportInput = InspectYouTubeInput & {
   captureSessionId?: string | null;
   createSession?: boolean;
   captureFrames?: boolean;
+  /** 480 or 720; defaults to 480 when omitted. */
+  videoHeight?: number | null;
 };
 
 export type CreateRemoteVideoImportInput = {
@@ -331,6 +333,18 @@ export class VideoImportService {
       throw mapYouTubeError(error);
     }
 
+    const videoHeight = input.videoHeight ?? 480;
+    if (videoHeight !== 480 && videoHeight !== 720) {
+      throw new AppError("YOUTUBE_HEIGHT_UNSUPPORTED", "Choose 480p or 720p.", 400);
+    }
+    if (videoHeight > lookup.maxHeight) {
+      throw new AppError(
+        "YOUTUBE_HEIGHT_UNSUPPORTED",
+        `This server allows at most ${lookup.maxHeight}p downloads.`,
+        400,
+      );
+    }
+
     const track = pickEnglishCaptionTrack(lookup.tracks, {
       language: input.language ?? null,
       origin: input.origin ?? null,
@@ -399,6 +413,7 @@ export class VideoImportService {
         sourceVideoId: lookup.video.videoId,
         sourceChannel: lookup.video.channel,
         sourceDurationMs: lookup.video.durationMs,
+        videoHeight,
         subtitleSource: "youtube",
         subtitleTrackIndex: null,
         subtitleLanguage: track.language,

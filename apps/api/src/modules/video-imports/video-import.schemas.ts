@@ -43,6 +43,7 @@ export const inspectYouTubeQuerySchema = z.strictObject({
 export const createYouTubeImportSchema = z.strictObject({
   url: youtubeUrlSchema,
   ...youtubeCaptionPreference,
+  videoHeight: z.union([z.literal(480), z.literal(720)]).optional(),
   captureSessionId: z.uuid().optional(),
   createSession: z.boolean().optional(),
   captureFrames: z.boolean().optional(),
