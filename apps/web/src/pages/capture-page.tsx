@@ -1,20 +1,20 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CheckCircle, FloppyDisk, ImageSquare, NotePencil, PencilSimple, Subtitles, Trash } from "@phosphor-icons/react";
+import { FloppyDisk, NotePencil, PlusCircle, Subtitles } from "@phosphor-icons/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { focusFirstError } from "@/components/ui/form-field";
 import { HelpLabel } from "@/components/ui/field-help";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
 import { deleteCapture, getCapture, listCaptures, listSessionCaptures, requestCaptureFrame, setCaptureSession, splitCaptureFrames, uniqueCaptures, updateCapture, type SubtitleContextCue } from "@/features/captures/capture-api";
 import { buildAiAnalysisPrompt, copyTextToClipboard, imageTextOnlySourceText } from "@/features/captures/ai-prompt";
+import { CaptureActionRail, CaptureRailButton } from "@/features/captures/capture-action-rail";
 import { CaptureDetailsSheet, CaptureDetailsSummary, hasCaptureDetails } from "@/features/captures/capture-details-sheet";
 import { captureDetailsSchema, type CaptureDetailsValues } from "@/features/captures/capture-details-schema";
 import { CaptureStage } from "@/features/captures/capture-stage";
@@ -72,6 +72,9 @@ export function CapturePage() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const openDetails = () => setDetailsOpen(true);
   useEffect(() => { setDetailsOpen(false); }, [captureId]);
+  // The read-only details panel is a browsing mode, so it follows the user
+  // across captures instead of snapping shut on every navigation.
+  const [detailsPanelOpen, setDetailsPanelOpen] = useState(false);
   // Moving to another capture or leaving the page must not leave a looping
   // reader running with no visible control.
   useEffect(() => () => stopLoopingSpeech(), [captureId]);
@@ -184,7 +187,7 @@ export function CapturePage() {
       if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
       if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       const target = event.target;
-      if (target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable || target.closest('[role="tablist"], [role="radiogroup"]'))) return;
+      if (target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable || target.closest('[role="tablist"], [role="radiogroup"], [role="listbox"], [role="menu"], [data-capture-actions]'))) return;
       event.preventDefault();
       go(event.key === "ArrowRight" ? 1 : -1);
     };
@@ -322,6 +325,7 @@ export function CapturePage() {
       await queryClient.invalidateQueries({ queryKey: ["stats-activity"] });
       toast.success("Status updated. Your unsaved fields are still here.");
     },
+    onError: error => toast.error(error.message),
   });
   const splitMutation = useMutation({
     mutationFn: () => splitCaptureFrames(captureId),
@@ -536,7 +540,7 @@ export function CapturePage() {
           : "AI prompt copied. Context already matched the subtitle and is now saved.", { id: CAPTURE_COPY_TOAST_ID });
       return true;
     } catch {
-      toast.error("AI prompt copied, but Context couldn't be saved. Open Curation details to review and save.", { id: CAPTURE_COPY_TOAST_ID });
+      toast.error("AI prompt copied, but Context couldn't be saved. Open Edit details to review and save.", { id: CAPTURE_COPY_TOAST_ID });
       return true;
     }
   };
@@ -625,6 +629,13 @@ export function CapturePage() {
   const hasDetails = hasCaptureDetails(capture);
   const encountersLoading = capture.encounters === undefined && !captureQuery.isError;
   const textOnlySource = capture.kind === "image" ? imageTextOnlySourceText(capture) : null;
+  // Session changes apply immediately rather than on Save, so the control lives
+  // in the details sheet but outside the form fields.
+  const sessionControl = <div className="min-w-0 space-y-2 rounded-xl border-2 border-ink/20 bg-muted/30 p-3">
+    <HelpLabel htmlFor="capture-session" label="session" help="Group this capture with one activity or source. Moving adopts that Session's source info; detaching keeps the current values on this capture.">Session</HelpLabel>
+    <SessionCombobox id="capture-session" label="Session" value={capture.captureSessionId} valueLabel={capture.sessionName} onChange={value => sessionMutation.mutate(value)} disabled={sessionMutation.isPending} />
+    <p className="min-w-0 break-words text-xs leading-relaxed text-muted-foreground">Changing Session applies immediately. Moving adopts the destination Session metadata; detaching preserves the current effective source fields.</p>
+  </div>;
 
   return <main className="block min-h-[calc(100dvh-80px)] w-full min-w-0 overflow-x-clip lg:grid lg:grid-cols-[minmax(0,1.03fr)_minmax(0,0.97fr)]">
     <CaptureStage
@@ -652,55 +663,48 @@ export function CapturePage() {
       onOpenViewer={openViewer}
     />
 
-    <section className={`min-w-0 px-5 pt-5 md:px-9 md:pt-9 xl:px-14 xl:pt-14 ${showSaveBar ? "pb-44 md:pb-36" : "pb-5 md:pb-9 xl:pb-14"}`}>
-      <header className="flex min-w-0 flex-col gap-6 border-b-2 border-ink pb-8 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><h1 className="mt-4 text-[clamp(2.5rem,5vw,4.6rem)] font-black leading-[0.92] tracking-[-0.04em]">What happened here?</h1><p className="mt-3 font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-muted-foreground">Added {formatDate(capture.uploadedAt, { dateStyle: "medium", timeStyle: "short" })}</p>{capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg border-2 border-ink/20 bg-muted/50 px-2 py-1 font-mono text-[0.6875rem] tracking-[0.08em] text-muted-foreground"><Subtitles weight="bold" /> {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}</p>}</div><div className="min-w-40"><HelpLabel htmlFor="capture-status" label="capture status" help="Where this capture sits in your workflow: inbox, in progress, curated, or archived. Editing an inbox capture — fields, Session, or linked terms — moves it to in progress automatically.">Status</HelpLabel><Select value={capture.status} onValueChange={value => statusMutation.mutate(value as CaptureStatus)} disabled={statusMutation.isPending}><SelectTrigger id="capture-status" className="mt-2"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="inbox">Inbox</SelectItem><SelectItem value="in_progress">In progress</SelectItem><SelectItem value="curated">Curated</SelectItem><SelectItem value="archived">Archived</SelectItem></SelectContent></Select>{capture.status !== "curated" && <Button type="button" className="mt-3 w-full" disabled={mutation.isPending} onClick={handleMarkCurated}><CheckCircle weight="bold" /> Mark curated</Button>}{saveErrorMessage !== null && capture.status !== "curated" && !detailsOpen && <p className="mt-2 text-sm font-semibold text-destructive">{saveErrorMessage}</p>}</div></header>
-      {capture.kind === "moment" && (
-        <section className="mt-8 rounded-2xl border-2 border-ink bg-sticker-ivory p-5 text-sticker-ink shadow-hard-sm" aria-labelledby="moment-frame-title">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0">
-              <Sticker tone="yellow"><ImageSquare weight="bold" /> Still frame</Sticker>
-              <h2 id="moment-frame-title" className="mt-3 text-xl font-black tracking-[-0.03em]">Keep a frame from this moment.</h2>
-              <p className="mt-2 max-w-prose text-sm leading-relaxed">
-                {capture.subtitleStartMs !== null && capture.subtitleEndMs !== null
-                  ? `The worker re-downloads this section around ${formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}, burns the saved caption into the image, then deletes the video again.`
-                  : "The worker re-downloads the video around this timestamp, burns the saved caption into the image, then deletes the video again."}
-              </p>
-              {capture.frameStatus === "queued" && <p className="mt-3 text-sm font-semibold">Queued. The video worker will pick it up on its next run.</p>}
-              {capture.frameStatus === "processing" && <p className="mt-3 text-sm font-semibold">Rendering now. This page refreshes when the image is ready.</p>}
-              {capture.frameStatus === "failed" && <p className="mt-3 text-sm font-semibold text-destructive">The last attempt failed. You can try again.</p>}
-              {capture.frameError && <p className="mt-2 break-words text-xs text-destructive">{capture.frameError}</p>}
-            </div>
-            <Button
-              type="button"
-              className="shrink-0"
-              disabled={frameMutation.isPending || capture.frameStatus === "queued" || capture.frameStatus === "processing"}
-              onClick={() => frameMutation.mutate()}
-            >
-              <ImageSquare weight="bold" />
-              {frameMutation.isPending
-                ? "Queueing…"
-                : capture.frameStatus === "queued"
-                  ? "Queued"
-                  : capture.frameStatus === "processing"
-                    ? "Rendering…"
-                    : capture.frameStatus === "failed"
-                      ? "Try again"
-                      : "Generate still frame"}
-            </Button>
-          </div>
-        </section>
-      )}
-      <section className="mt-8 border-b-2 border-ink pb-6" aria-labelledby="curation-details-title">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0"><h2 id="curation-details-title" className="text-xl font-black tracking-[-0.03em]">Curation details</h2><p className="mt-1 text-sm text-muted-foreground">Optional context, source, and notes for this capture.</p></div>
-          <Button ref={detailsTrigger} type="button" variant="secondary" size="sm" className="shrink-0 self-start" onClick={openDetails} aria-haspopup="dialog"><PencilSimple weight="bold" /> {hasDetails ? "Edit details" : "Add details"}</Button>
+    <section className={`min-w-0 pl-5 pr-[5.5rem] pt-5 md:pl-9 md:pr-28 md:pt-9 xl:pl-14 xl:pr-32 xl:pt-14 ${showSaveBar ? "pb-44 md:pb-36" : "pb-5 md:pb-9 xl:pb-14"}`}>
+      <header className="min-w-0 border-b-2 border-ink pb-6">
+        <h1 className="mt-4 text-[clamp(2rem,4vw,3.6rem)] font-black leading-[0.94] tracking-[-0.04em]">What happened here?</h1>
+        <p className="mt-3 font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-muted-foreground">Added {formatDate(capture.uploadedAt, { dateStyle: "medium", timeStyle: "short" })}</p>
+        {capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg border-2 border-ink/20 bg-muted/50 px-2 py-1 font-mono text-[0.6875rem] tracking-[0.08em] text-muted-foreground"><Subtitles weight="bold" /> {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}</p>}
+      </header>
+
+      <CaptureActionRail
+        capture={capture}
+        addTermAction={<TermDialog captureId={captureId} frameId={frames.length > 1 ? activeFrame?.id ?? null : null} trigger={<CaptureRailButton icon={<PlusCircle weight="bold" aria-hidden />} label="Add term" />} />}
+        onStatusChange={status => statusMutation.mutate(status)}
+        statusPending={statusMutation.isPending}
+        onMarkCurated={handleMarkCurated}
+        markCuratedPending={mutation.isPending}
+        detailsOpen={detailsPanelOpen}
+        onToggleDetails={() => setDetailsPanelOpen(open => !open)}
+        onEditDetails={openDetails}
+        editDetailsRef={detailsTrigger}
+        hasDetails={hasDetails}
+        errorMessage={saveErrorMessage !== null && capture.status !== "curated" && !detailsOpen ? saveErrorMessage : null}
+        onRequestFrame={() => frameMutation.mutate()}
+        framePending={frameMutation.isPending}
+        frameError={capture.kind === "moment" ? capture.frameError ?? null : null}
+        onDelete={handleDelete}
+        deletePending={deleteMutation.isPending}
+      />
+
+      {detailsPanelOpen && <section id="capture-details-panel" aria-labelledby="capture-details-panel-title" className="mt-6 rounded-2xl border-2 border-ink bg-card p-5 shadow-hard-sm">
+        <h2 id="capture-details-panel-title" className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Capture details</h2>
+        <div className="mt-3"><CaptureDetailsSummary capture={capture} expanded showCurationMeta /></div>
+      </section>}
+
+      <section className="mt-8" aria-labelledby="terms-title">
+        <div>
+          <Sticker tone="purple"><NotePencil weight="bold" /> Terms in this moment</Sticker>
+          <h2 id="terms-title" className="mt-4 text-3xl font-black tracking-[-0.035em]">Language worth keeping.</h2>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">Link this moment to a canonical term while preserving the exact form and meaning you encountered.</p>
         </div>
-        <div className="mt-6 min-w-0 space-y-2"><HelpLabel htmlFor="capture-session" label="session" help="Group this capture with one activity or source. Moving adopts that Session's source info; detaching keeps the current values on this capture.">Session</HelpLabel><SessionCombobox id="capture-session" label="Session" value={capture.captureSessionId} valueLabel={capture.sessionName} onChange={value => sessionMutation.mutate(value)} disabled={sessionMutation.isPending} /><p className="min-w-0 break-words text-xs text-muted-foreground">Moving adopts the destination Session metadata. Detaching preserves the current effective source fields.</p></div>
-        <div className="mt-6"><CaptureDetailsSummary capture={capture} /></div>
+        <div className="mt-7">{encountersLoading ? <div role="status" aria-label="Loading linked terms" className="grid gap-3 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8"><Skeleton className="mx-auto h-4 w-52" /><Skeleton className="mx-auto h-3 w-36" /></div> : <EncounterList captureId={captureId} encounters={capture.encounters ?? []} />}</div>
       </section>
-      <section className="border-t-2 border-ink pt-9"><div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-end"><div><Sticker tone="purple"><NotePencil weight="bold" /> Terms in this moment</Sticker><h2 className="mt-4 text-3xl font-black tracking-[-0.035em]">Language worth keeping.</h2><p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">Link this moment to a canonical term while preserving the exact form and meaning you encountered.</p></div><TermDialog captureId={captureId} frameId={frames.length > 1 ? activeFrame?.id ?? null : null} /></div><div className="mt-7">{encountersLoading ? <div role="status" aria-label="Loading linked terms" className="grid gap-3 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8"><Skeleton className="mx-auto h-4 w-52" /><Skeleton className="mx-auto h-3 w-36" /></div> : <EncounterList captureId={captureId} encounters={capture.encounters ?? []} />}</div></section>
-      <section className="mt-10 border-t-2 border-destructive pt-6"><AlertDialog><AlertDialogTrigger asChild><Button variant="destructive"><Trash /> Delete capture</Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete this capture permanently?</AlertDialogTitle><AlertDialogDescription>This removes the {capture.kind === "text" ? "text" : capture.kind === "moment" ? "timestamped moment" : "image"}, notes, source overrides, and {capture.encounters?.length ?? 0} linked encounters. Canonical terms remain available.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel><AlertDialogAction disabled={deleteMutation.isPending} onClick={handleDelete}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></section>
-      {showSaveBar && <div className="fixed left-3 right-3 bottom-[calc(92px_+_env(safe-area-inset-bottom))] z-20 flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-card px-3 py-2 shadow-hard-lg md:bottom-[calc(16px_+_env(safe-area-inset-bottom))] lg:bottom-5 lg:left-[calc(50.75%+2.25rem)] lg:right-9 xl:left-[calc(50.75%+3.5rem)] xl:right-14"><span role="status" className="min-w-0 truncate font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">{detailsSavePending ? "Saving…" : detailsSaveError !== null ? "Save failed — try again" : "Draft has unsaved changes"}</span><Button size="sm" className="shrink-0" disabled={mutation.isPending} onClick={handleSave}><FloppyDisk /> Save details</Button></div>}
+
+      {showSaveBar && <div className="fixed left-3 right-[5.5rem] bottom-[calc(92px_+_env(safe-area-inset-bottom))] z-30 flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-card px-3 py-2 shadow-hard-lg md:bottom-[calc(16px_+_env(safe-area-inset-bottom))] md:right-28 lg:bottom-5 lg:left-[calc(50.75%+2.25rem)] lg:right-[7.5rem] xl:left-[calc(50.75%+3.5rem)] xl:right-[8rem]"><span role="status" className="min-w-0 truncate font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">{detailsSavePending ? "Saving…" : detailsSaveError !== null ? "Save failed — try again" : "Draft has unsaved changes"}</span><Button size="sm" className="shrink-0" disabled={mutation.isPending} onClick={handleSave}><FloppyDisk /> Save details</Button></div>}
     </section>
     <AlertDialog open={blocker.state === "blocked"}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Leave with unsaved changes?</AlertDialogTitle><AlertDialogDescription>Your edits to this capture have not been saved. Leaving now will discard them.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel onClick={() => blocker.reset?.()}>Keep editing</AlertDialogCancel><AlertDialogAction onClick={() => blocker.proceed?.()}>Discard and leave</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     {viewerOpen && capture.kind === "image" && activeFrameImageUrl && <ImageZoomViewer src={activeFrameImageUrl} alt={frames.length > 1 ? `Frame ${activeFrameIndex + 1} enlarged` : "Screenshot enlarged"} returnFocus={viewerTrigger.current} onClose={() => setViewerOpen(false)} />}
@@ -735,6 +739,7 @@ export function CapturePage() {
       onSave={handleSaveFromSheet}
       onExtractFromScreenshot={openSubtitleExtraction}
       onAddSubtitleCue={addSubtitleCue}
+      sessionControl={sessionControl}
       activeFrameId={activeFrame?.id ?? null}
       onSelectFrame={setActiveFrameId}
       onSplitFrames={() => splitMutation.mutate()}

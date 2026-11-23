@@ -825,7 +825,7 @@ describe("capture page session navigation", () => {
     const context = await screen.findByPlaceholderText("The sentence or surrounding dialogue");
     await waitFor(() => expect(context).toHaveValue("Isn't that swell?"));
     await waitFor(() => {
-      expect(vi.mocked(toast.error)).toHaveBeenCalledWith("AI prompt copied, but Context couldn't be saved. Open Curation details to review and save.", { id: "capture-copy" });
+      expect(vi.mocked(toast.error)).toHaveBeenCalledWith("AI prompt copied, but Context couldn't be saved. Open Edit details to review and save.", { id: "capture-copy" });
     });
     expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
   });
@@ -854,7 +854,7 @@ describe("capture page session navigation", () => {
     expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
   });
 
-  test("renders Markdown in the Curation details summary", async () => {
+  test("renders full Markdown and read-only metadata in the Show details panel", async () => {
     setupMocks();
     mockedGet.mockResolvedValue({
       capture: {
@@ -864,14 +864,27 @@ describe("capture page session navigation", () => {
         personalNote: "Ingat:\n- satu\n- dua",
       },
     } as never);
+    const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2");
 
+    await user.click(await screen.findByRole("button", { name: "Show details" }));
     const summary = (await screen.findByText("Context")).closest("dl");
     expect(summary).not.toBeNull();
     expect(within(summary!).getByText("Note:").tagName).toBe("STRONG");
     expect(summary!.querySelectorAll("br")).toHaveLength(1);
     expect(summary!.querySelector("em")).toHaveTextContent("halus");
     expect(summary!.querySelectorAll("li")).toHaveLength(2);
+    // Show details is a browsing mode: no clamped previews and no editable fields.
+    expect(summary!.querySelector(".line-clamp-2, .line-clamp-3")).toBeNull();
+    const panel = document.getElementById("capture-details-panel")!;
+    expect(within(panel).getByText("Status")).toBeInTheDocument();
+    expect(within(panel).getByText("Inbox")).toBeInTheDocument();
+    expect(within(panel).getByText("Session")).toBeInTheDocument();
+    expect(within(panel).getByRole("link", { name: "View Session" })).toHaveAttribute("href", "/sessions/session-1");
+    expect(within(panel).queryByRole("textbox")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Hide details" }));
+    expect(document.getElementById("capture-details-panel")).not.toBeInTheDocument();
   });
 
   test("previews Markdown in Context, Translation, and Personal note", async () => {
@@ -1114,6 +1127,7 @@ describe("capture page session picker", () => {
     const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
 
+    await openCaptureDetails(user);
     await user.click(await screen.findByRole("button", { name: /Session: Test Session/ }));
     await user.click(await screen.findByRole("option", { name: /atomic habits/i }));
 
@@ -2372,8 +2386,10 @@ describe("capture page curation details sheet", () => {
     mockedGet.mockResolvedValue({ capture: { ...inbox2, sourceUrl: "https://example.com/notes" } } as never);
     renderCapture("/captures/cap-inbox-2");
 
+    const user = userEvent.setup();
     await screen.findByText("What happened here?");
     expect(screen.getByRole("button", { name: "Edit details" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show details" }));
     expect(screen.getByText("https://example.com/notes")).toBeInTheDocument();
   });
 

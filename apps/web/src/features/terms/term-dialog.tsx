@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowRight, Check, MagnifyingGlass, Plus, SpinnerGap, X } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -30,7 +30,7 @@ export const partOfSpeechOptions = ["noun", "pronoun", "verb", "adjective", "adv
 type Values = z.infer<typeof schema>;
 const minimumSearchLength = 2;
 
-export function TermDialog({ captureId, frameId }: { captureId: string; frameId?: string | null }) {
+export function TermDialog({ captureId, frameId, trigger }: { captureId: string; frameId?: string | null; /** Optional custom trigger, e.g. the capture action rail tile. */ trigger?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [selectedTerm, setSelectedTerm] = useState<Term | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -111,7 +111,7 @@ export function TermDialog({ captureId, frameId }: { captureId: string; frameId?
   };
 
   return <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetTrigger asChild><Button><Plus weight="bold" /> Add term</Button></SheetTrigger>
+    <SheetTrigger asChild>{trigger ?? <Button><Plus weight="bold" /> Add term</Button>}</SheetTrigger>
     <SheetContent className="sm:w-[min(720px,calc(100%-2rem))]">
       <SheetHeader><SheetTitle>Link a term</SheetTitle><SheetDescription>Choose an existing canonical term, or create one before recording how it appeared here.</SheetDescription></SheetHeader>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={form.handleSubmit(values => mutation.mutate(values), errors => focusFirstError(form, errors))}>

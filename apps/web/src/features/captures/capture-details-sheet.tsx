@@ -1,6 +1,7 @@
 import { ArrowsOutLineVertical, FloppyDisk, Images, MagicWand } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import type { UseFormReturn } from "react-hook-form";
+import { Link } from "react-router";
 import { Alert } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -11,8 +12,10 @@ import { Input } from "@/components/ui/input";
 import { MarkdownText } from "@/components/ui/markdown-text";
 import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sticker } from "@/components/ui/sticker";
 import { Textarea } from "@/components/ui/textarea";
 import { LoopContextButton } from "@/features/speech/loop-context-button";
+import { captureStatusLabel, captureStatusTone } from "@/lib/tones";
 import { cn, formatSubtitleRange } from "@/lib/utils";
 import type { Capture } from "@/types/api";
 import type { SubtitleContextCue } from "./capture-api";
@@ -27,34 +30,45 @@ export function hasCaptureDetails(capture: Capture) {
   return Boolean(capture.contextText || capture.translation || capture.personalNote || capture.sourceType || capture.sourceTitle || capture.sourceDetail || capture.sourceUrl);
 }
 
-export function CaptureDetailsSummary({ capture }: { capture: Capture }) {
+export function CaptureDetailsSummary({ capture, expanded = false, showCurationMeta = false }: { capture: Capture; expanded?: boolean; showCurationMeta?: boolean }) {
   const source = [capture.sourceType, capture.sourceTitle, capture.sourceDetail].filter(Boolean).join(" · ");
   const rows: Array<SummaryRow | null> = [
+    showCurationMeta ? { label: "Status", content: <Sticker tone={captureStatusTone(capture.status)}>{captureStatusLabel[capture.status]}</Sticker> } : null,
+    showCurationMeta ? {
+      label: "Session",
+      content: capture.captureSessionId
+        ? <Link to={`/sessions/${capture.captureSessionId}`} className="font-semibold underline decoration-2 underline-offset-2 hover:text-foreground">{capture.sessionName || "View Session"}</Link>
+        : "No Session",
+    } : null,
     capture.contextText ? {
       label: "Context",
       content: <div className="flex min-w-0 items-start gap-2">
-        <MarkdownText value={capture.contextText} className="line-clamp-3 min-w-0 flex-1" />
+        <MarkdownText value={capture.contextText} className={cn("min-w-0 flex-1", !expanded && "line-clamp-3")} />
         {/* YouTube captures already have a player; the looping reader skips them. */}
         {!isYouTubeCapture(capture) && <LoopContextButton captureId={capture.id} text={capture.contextText} label="context" className="shrink-0" />}
       </div>,
     } : null,
-    capture.translation ? { label: "Translation", content: <MarkdownText value={capture.translation} className="line-clamp-2" /> } : null,
+    capture.translation ? { label: "Translation", content: <MarkdownText value={capture.translation} className={cn(!expanded && "line-clamp-2")} /> } : null,
     source ? { label: "Source", content: source } : null,
     capture.sourceUrl ? { label: "Link", content: <a href={capture.sourceUrl} target="_blank" rel="noreferrer" className="break-all font-semibold underline decoration-2 underline-offset-2 hover:text-foreground">{capture.sourceUrl}</a> } : null,
-    capture.personalNote ? { label: "Note", content: <MarkdownText value={capture.personalNote} className="line-clamp-2" /> } : null,
+    capture.personalNote ? { label: "Note", content: <MarkdownText value={capture.personalNote} className={cn(!expanded && "line-clamp-2")} /> } : null,
   ];
   const visibleRows = rows.filter((row): row is SummaryRow => row !== null);
+  const hasContent = hasCaptureDetails(capture);
 
-  if (!hasCaptureDetails(capture)) return <p className="text-sm leading-relaxed text-muted-foreground">No context, translation, or source yet. Add details when you are ready.</p>;
+  if (!hasContent && !showCurationMeta) return <p className="text-sm leading-relaxed text-muted-foreground">No context, translation, or source yet. Add details when you are ready.</p>;
 
-  return <dl className="grid gap-x-5 gap-y-3 border-l-2 border-ink/15 pl-4 text-sm sm:grid-cols-[5.5rem_minmax(0,1fr)]">
-    {visibleRows.map(row => (
-      <div key={row.label} className="contents">
-        <dt className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground sm:pt-1">{row.label}</dt>
-        <dd className="min-w-0 break-words text-muted-foreground">{row.content}</dd>
-      </div>
-    ))}
-  </dl>;
+  return <div>
+    <dl className="grid gap-x-5 gap-y-3 border-l-2 border-ink/15 pl-4 text-sm sm:grid-cols-[5.5rem_minmax(0,1fr)]">
+      {visibleRows.map(row => (
+        <div key={row.label} className="contents">
+          <dt className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground sm:pt-1">{row.label}</dt>
+          <dd className="min-w-0 break-words text-muted-foreground">{row.content}</dd>
+        </div>
+      ))}
+    </dl>
+    {!hasContent && <p className="mt-3 text-sm leading-relaxed text-muted-foreground">No context, translation, or source yet. Add details when you are ready.</p>}
+  </div>;
 }
 
 export function CaptureDetailsSheet(props: {
@@ -68,13 +82,15 @@ export function CaptureDetailsSheet(props: {
   onSave: (event: React.FormEvent<HTMLFormElement>) => void;
   onExtractFromScreenshot: () => void;
   onAddSubtitleCue: (direction: StitchDirection, cue: SubtitleContextCue) => void;
+  /** Session changes apply immediately, so this control sits outside the form fields. */
+  sessionControl?: ReactNode;
   activeFrameId?: string | null;
   onSelectFrame?: (frameId: string) => void;
   onSplitFrames?: () => void;
   splitPending?: boolean;
   returnFocus?: React.RefObject<HTMLElement | null>;
 }) {
-  const { capture, form, open, onOpenChange, contextDraft, pending, errorMessage, onSave, onExtractFromScreenshot, onAddSubtitleCue, activeFrameId, onSelectFrame, onSplitFrames, splitPending = false, returnFocus } = props;
+  const { capture, form, open, onOpenChange, contextDraft, pending, errorMessage, onSave, onExtractFromScreenshot, onAddSubtitleCue, sessionControl, activeFrameId, onSelectFrame, onSplitFrames, splitPending = false, returnFocus } = props;
   const frames = capture.kind === "text" ? [] : capture.frames ?? [];
   // Source moments stay image-less even after one still is generated for the
   // merged capture, so a single null URL is enough to switch the wording.
@@ -89,6 +105,8 @@ export function CaptureDetailsSheet(props: {
       </SheetHeader>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSave}>
         <SheetBody className="grid content-start gap-6 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden">
+          {sessionControl}
+
           {capture.kind === "text" && <div className="space-y-2"><HelpLabel htmlFor="textContent" label="text" help="The saved passage itself. It must not be empty.">Text</HelpLabel><Textarea id="textContent" rows={6} placeholder="The passage you saved" {...form.register("textContent")} {...fieldA11y("textContent", form.formState.errors.textContent)} /><FieldError id="textContent" error={form.formState.errors.textContent} /></div>}
 
           <div className="space-y-2">

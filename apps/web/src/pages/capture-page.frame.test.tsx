@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { toast } from "sonner";
@@ -88,13 +88,17 @@ test("queues a still frame for a timestamp-only moment and shows the queued stat
   ], { initialEntries: ["/captures/moment-1"] });
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
 
-  expect(await screen.findByText(/The worker re-downloads this section around 00:00:12–00:00:14/)).toBeInTheDocument();
-  expect(screen.getByText("Va-t'en, espèce de crétin.")).toBeInTheDocument();
+  const user = userEvent.setup();
+  await screen.findByRole("button", { name: "Generate still frame" });
+  await user.click(screen.getByRole("button", { name: "Show details" }));
+  expect(await screen.findByText("Va-t'en, espèce de crétin.")).toBeInTheDocument();
 
-  await userEvent.setup().click(screen.getByRole("button", { name: "Generate still frame" }));
+  await user.click(screen.getByRole("button", { name: "Generate still frame" }));
+  const confirm = await screen.findByRole("alertdialog");
+  expect(within(confirm).getByText(/The video worker re-downloads this section around 00:00:12–00:00:14/)).toBeInTheDocument();
+  await user.click(within(confirm).getByRole("button", { name: "Generate still frame" }));
 
   await waitFor(() => expect(requestCaptureFrame).toHaveBeenCalledWith("moment-1"));
-  expect(await screen.findByText("Queued. The video worker will pick it up on its next run.")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Queued" })).toBeDisabled();
+  expect(await screen.findByRole("button", { name: "Still frame queued" })).toBeDisabled();
   expect(toast.success).toHaveBeenCalledWith("Still frame queued. The video worker will download this section and render it.");
 });
