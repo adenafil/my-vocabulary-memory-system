@@ -854,7 +854,7 @@ describe("capture page session navigation", () => {
     expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
   });
 
-  test("renders full Markdown and read-only metadata in the Show details panel", async () => {
+  test("renders full Markdown and read-only metadata in the Show details sheet", async () => {
     setupMocks();
     mockedGet.mockResolvedValue({
       capture: {
@@ -867,8 +867,10 @@ describe("capture page session navigation", () => {
     const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2");
 
-    await user.click(await screen.findByRole("button", { name: "Show details" }));
-    const summary = (await screen.findByText("Context")).closest("dl");
+    const railButton = await screen.findByRole("button", { name: "Show details" });
+    await user.click(railButton);
+    const dialog = await screen.findByRole("dialog", { name: "Capture details" });
+    const summary = (await within(dialog).findByText("Context")).closest("dl");
     expect(summary).not.toBeNull();
     expect(within(summary!).getByText("Note:").tagName).toBe("STRONG");
     expect(summary!.querySelectorAll("br")).toHaveLength(1);
@@ -876,15 +878,15 @@ describe("capture page session navigation", () => {
     expect(summary!.querySelectorAll("li")).toHaveLength(2);
     // Show details is a browsing mode: no clamped previews and no editable fields.
     expect(summary!.querySelector(".line-clamp-2, .line-clamp-3")).toBeNull();
-    const panel = document.getElementById("capture-details-panel")!;
-    expect(within(panel).getByText("Status")).toBeInTheDocument();
-    expect(within(panel).getByText("Inbox")).toBeInTheDocument();
-    expect(within(panel).getByText("Session")).toBeInTheDocument();
-    expect(within(panel).getByRole("link", { name: "View Session" })).toHaveAttribute("href", "/sessions/session-1");
-    expect(within(panel).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(within(dialog).getByText("Status")).toBeInTheDocument();
+    expect(within(dialog).getByText("Inbox")).toBeInTheDocument();
+    expect(within(dialog).getByText("Session")).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "View Session" })).toHaveAttribute("href", "/sessions/session-1");
+    expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Hide details" }));
-    expect(document.getElementById("capture-details-panel")).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Capture details" })).not.toBeInTheDocument());
+    expect(railButton).toHaveFocus();
   });
 
   test("previews Markdown in Context, Translation, and Personal note", async () => {
@@ -2390,7 +2392,8 @@ describe("capture page curation details sheet", () => {
     await screen.findByText("What happened here?");
     expect(screen.getByRole("button", { name: "Edit details" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show details" }));
-    expect(screen.getByText("https://example.com/notes")).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog", { name: "Capture details" });
+    expect(within(dialog).getByText("https://example.com/notes")).toBeInTheDocument();
   });
 
   test("adds the previous and next subtitle cues to Context and marks the form dirty", async () => {

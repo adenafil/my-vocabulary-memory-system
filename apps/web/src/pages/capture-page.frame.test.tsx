@@ -91,7 +91,10 @@ test("queues a still frame for a timestamp-only moment and shows the queued stat
   const user = userEvent.setup();
   await screen.findByRole("button", { name: "Generate still frame" });
   await user.click(screen.getByRole("button", { name: "Show details" }));
-  expect(await screen.findByText("Va-t'en, espèce de crétin.")).toBeInTheDocument();
+  const details = await screen.findByRole("dialog", { name: "Capture details" });
+  expect(within(details).getByText("Va-t'en, espèce de crétin.")).toBeInTheDocument();
+  await user.click(within(details).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Capture details" })).not.toBeInTheDocument());
 
   await user.click(screen.getByRole("button", { name: "Generate still frame" }));
   const confirm = await screen.findByRole("alertdialog");

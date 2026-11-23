@@ -15,7 +15,7 @@ import { Sticker } from "@/components/ui/sticker";
 import { deleteCapture, getCapture, listCaptures, listSessionCaptures, requestCaptureFrame, setCaptureSession, splitCaptureFrames, uniqueCaptures, updateCapture, type SubtitleContextCue } from "@/features/captures/capture-api";
 import { buildAiAnalysisPrompt, copyTextToClipboard, imageTextOnlySourceText } from "@/features/captures/ai-prompt";
 import { CaptureActionRail, CaptureRailButton } from "@/features/captures/capture-action-rail";
-import { CaptureDetailsSheet, CaptureDetailsSummary, hasCaptureDetails } from "@/features/captures/capture-details-sheet";
+import { CaptureDetailsSheet, CaptureDetailsViewSheet, hasCaptureDetails } from "@/features/captures/capture-details-sheet";
 import { captureDetailsSchema, type CaptureDetailsValues } from "@/features/captures/capture-details-schema";
 import { CaptureStage } from "@/features/captures/capture-stage";
 import { CAPTURE_DETAIL_STALE_TIME, captureDetailQueryKey, captureImageObjectPath, preferCaptureImageUrl, preloadCaptureImage, prefetchCaptureDetail, useListImageSeenAt } from "@/features/captures/capture-prefetch";
@@ -71,10 +71,8 @@ export function CapturePage() {
   const isMobileStage = useMediaQuery("(max-width: 1023.98px)");
   const [detailsOpen, setDetailsOpen] = useState(false);
   const openDetails = () => setDetailsOpen(true);
-  useEffect(() => { setDetailsOpen(false); }, [captureId]);
-  // The read-only details panel is a browsing mode, so it follows the user
-  // across captures instead of snapping shut on every navigation.
-  const [detailsPanelOpen, setDetailsPanelOpen] = useState(false);
+  const [detailsViewOpen, setDetailsViewOpen] = useState(false);
+  useEffect(() => { setDetailsOpen(false); setDetailsViewOpen(false); }, [captureId]);
   // Moving to another capture or leaving the page must not leave a looping
   // reader running with no visible control.
   useEffect(() => () => stopLoopingSpeech(), [captureId]);
@@ -88,6 +86,7 @@ export function CapturePage() {
   const [viewerOpen, setViewerOpen] = useState(false);
   const viewerTrigger = useRef<HTMLElement | null>(null);
   const detailsTrigger = useRef<HTMLButtonElement | null>(null);
+  const showDetailsTrigger = useRef<HTMLButtonElement | null>(null);
   const openViewer = (trigger: HTMLElement) => { viewerTrigger.current = trigger; setViewerOpen(true); };
   const [promptCopied, setPromptCopied] = useState(false);
   const [ocrOpen, setOcrOpen] = useState(false);
@@ -677,8 +676,8 @@ export function CapturePage() {
         statusPending={statusMutation.isPending}
         onMarkCurated={handleMarkCurated}
         markCuratedPending={mutation.isPending}
-        detailsOpen={detailsPanelOpen}
-        onToggleDetails={() => setDetailsPanelOpen(open => !open)}
+        onShowDetails={() => setDetailsViewOpen(true)}
+        showDetailsRef={showDetailsTrigger}
         onEditDetails={openDetails}
         editDetailsRef={detailsTrigger}
         hasDetails={hasDetails}
@@ -689,11 +688,6 @@ export function CapturePage() {
         onDelete={handleDelete}
         deletePending={deleteMutation.isPending}
       />
-
-      {detailsPanelOpen && <section id="capture-details-panel" aria-labelledby="capture-details-panel-title" className="mt-6 rounded-2xl border-2 border-ink bg-card p-5 shadow-hard-sm">
-        <h2 id="capture-details-panel-title" className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Capture details</h2>
-        <div className="mt-3"><CaptureDetailsSummary capture={capture} expanded showCurationMeta /></div>
-      </section>}
 
       <section className="mt-8" aria-labelledby="terms-title">
         <div>
@@ -727,6 +721,12 @@ export function CapturePage() {
       sourceText={captureSourceText(capture) ?? textOnlySource}
       {...(capture.kind === "image" ? { imagePrompt: { textAvailable: textOnlySource !== null }, onCopyScreenshot: copyScreenshot } : {})}
       onCopy={(items, options) => copyAiPrompt(items, options.includeImage, options.screenshotCopied ?? false)}
+    />
+    <CaptureDetailsViewSheet
+      capture={capture}
+      open={detailsViewOpen}
+      onOpenChange={setDetailsViewOpen}
+      returnFocus={showDetailsTrigger}
     />
     <CaptureDetailsSheet
       capture={capture}

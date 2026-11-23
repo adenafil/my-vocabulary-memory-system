@@ -71,6 +71,32 @@ export function CaptureDetailsSummary({ capture, expanded = false, showCurationM
   </div>;
 }
 
+/** A read-only view of a capture's saved details. Editing stays in CaptureDetailsSheet. */
+export function CaptureDetailsViewSheet({ capture, open, onOpenChange, returnFocus }: {
+  capture: Capture;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  returnFocus?: React.RefObject<HTMLElement | null>;
+}) {
+  return <Sheet open={open} onOpenChange={onOpenChange}>
+    <SheetContent closeLabel="Close details" onCloseAutoFocus={event => { event.preventDefault(); returnFocus?.current?.focus(); }}>
+      <SheetHeader>
+        <SheetTitle>Capture details</SheetTitle>
+        <SheetDescription>Saved status, Session, context, source, and notes for this capture, in read-only form.</SheetDescription>
+      </SheetHeader>
+      <SheetBody className="max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden">
+        <CaptureDetailsSummary capture={capture} expanded showCurationMeta />
+      </SheetBody>
+      <SheetFooter>
+        <div className="flex items-center justify-between gap-3">
+          <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">Read-only</p>
+          <SheetClose asChild><Button type="button" variant="secondary">Close</Button></SheetClose>
+        </div>
+      </SheetFooter>
+    </SheetContent>
+  </Sheet>;
+}
+
 export function CaptureDetailsSheet(props: {
   capture: Capture;
   form: UseFormReturn<CaptureDetailsValues>;

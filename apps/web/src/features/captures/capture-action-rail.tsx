@@ -1,5 +1,5 @@
 import * as SelectPrimitive from "@radix-ui/react-select";
-import { Eye, EyeSlash, FlagPennant, ImageSquare, PencilSimple, SealCheck, Trash } from "@phosphor-icons/react";
+import { Eye, FlagPennant, ImageSquare, PencilSimple, SealCheck, Trash } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem } from "@/components/ui/select";
@@ -10,10 +10,9 @@ import type { Capture, CaptureStatus } from "@/types/api";
 const RAIL_TILE_CLASS = "flex min-h-[3.75rem] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-2xl border-2 px-1 py-1.5 text-center font-mono text-[0.5625rem] font-bold uppercase leading-[1.12] tracking-[0.08em] transition-[transform,box-shadow,background-color,color] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-45 md:text-[0.625rem] [&_svg]:size-5 [&_svg]:shrink-0";
 
 /** Shared tile used by the rail and by dialogs that need a custom trigger. */
-export function CaptureRailButton({ icon, label, active = false, danger = false, className, ref, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+export function CaptureRailButton({ icon, label, danger = false, className, ref, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
   icon: ReactNode;
   label: ReactNode;
-  active?: boolean;
   danger?: boolean;
   ref?: React.Ref<HTMLButtonElement> | undefined;
 }) {
@@ -22,11 +21,9 @@ export function CaptureRailButton({ icon, label, active = false, danger = false,
     type="button"
     className={cn(
       RAIL_TILE_CLASS,
-      active
-        ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm"
-        : danger
-          ? "border-transparent text-destructive hover:bg-destructive/10 hover:text-destructive"
-          : "border-transparent text-muted-foreground hover:bg-secondary hover:text-foreground",
+      danger
+        ? "border-transparent text-destructive hover:bg-destructive/10 hover:text-destructive"
+        : "border-transparent text-muted-foreground hover:bg-secondary hover:text-foreground",
       className,
     )}
     {...props}
@@ -44,8 +41,8 @@ type CaptureActionRailProps = {
   statusPending?: boolean;
   onMarkCurated: () => void;
   markCuratedPending?: boolean;
-  detailsOpen: boolean;
-  onToggleDetails: () => void;
+  onShowDetails: () => void;
+  showDetailsRef?: React.Ref<HTMLButtonElement> | undefined;
   onEditDetails: () => void;
   editDetailsRef?: React.Ref<HTMLButtonElement> | undefined;
   hasDetails: boolean;
@@ -71,8 +68,8 @@ export function CaptureActionRail({
   statusPending = false,
   onMarkCurated,
   markCuratedPending = false,
-  detailsOpen,
-  onToggleDetails,
+  onShowDetails,
+  showDetailsRef,
   onEditDetails,
   editDetailsRef,
   hasDetails,
@@ -129,13 +126,12 @@ export function CaptureActionRail({
       />
 
       <CaptureRailButton
-        icon={detailsOpen ? <EyeSlash weight="bold" aria-hidden /> : <Eye weight="bold" aria-hidden />}
-        label={detailsOpen ? "Hide details" : "Show details"}
-        aria-label={detailsOpen ? "Hide details" : "Show details"}
-        aria-expanded={detailsOpen}
-        aria-controls={detailsOpen ? "capture-details-panel" : undefined}
-        active={detailsOpen}
-        onClick={onToggleDetails}
+        ref={showDetailsRef}
+        icon={<Eye weight="bold" aria-hidden />}
+        label="Show details"
+        aria-label="Show details"
+        aria-haspopup="dialog"
+        onClick={onShowDetails}
       />
 
       {addTermAction}

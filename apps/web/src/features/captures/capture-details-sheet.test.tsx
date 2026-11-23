@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useForm } from "react-hook-form";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { CaptureDetailsSheet, CaptureDetailsSummary } from "./capture-details-sheet";
+import { CaptureDetailsSheet, CaptureDetailsSummary, CaptureDetailsViewSheet } from "./capture-details-sheet";
 import type { CaptureDetailsValues } from "./capture-details-schema";
 import { getLoopingSpeech, stopLoopingSpeech } from "@/features/speech/looping-speech-session";
 import type { Capture, ImageCapture, MomentCapture } from "@/types/api";
@@ -127,6 +127,22 @@ describe("capture details summary looping", () => {
     render(<CaptureDetailsSummary capture={{ ...imageCapture, contextText: null }} />);
 
     expect(screen.queryByRole("button", { name: /loop .* aloud/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("capture details view sheet", () => {
+  test("shows saved details without editable fields", () => {
+    render(<CaptureDetailsViewSheet
+      capture={{ ...imageCapture, personalNote: "Keep **this**." }}
+      open
+      onOpenChange={() => {}}
+    />);
+
+    const dialog = screen.getByRole("dialog", { name: "Capture details" });
+    expect(within(dialog).getByText("this").tagName).toBe("STRONG");
+    expect(within(dialog).getByText("Read-only")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Close" })).toBeInTheDocument();
   });
 });
 
