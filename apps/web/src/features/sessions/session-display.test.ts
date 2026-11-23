@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { SESSION_SYNOPSIS_MIN_LENGTH, sessionSourceParts } from "./session-display";
+import { SESSION_SYNOPSIS_MIN_LENGTH, sessionSourceParts, sessionYouTubeVideoId } from "./session-display";
 
 describe("session source presentation", () => {
   test("prefers the session name and drops a duplicated source title", () => {
@@ -53,5 +53,17 @@ describe("session source presentation", () => {
 
     expect(source.detail).toBeNull();
     expect(source.synopsis).toBe(synopsis);
+  });
+});
+
+describe("session YouTube cover", () => {
+  test("reads the video id from a YouTube source link", () => {
+    expect(sessionYouTubeVideoId({ sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90s" })).toBe("dQw4w9WgXcQ");
+    expect(sessionYouTubeVideoId({ sourceUrl: "https://youtu.be/dQw4w9WgXcQ" })).toBe("dQw4w9WgXcQ");
+  });
+
+  test("ignores other or missing source links", () => {
+    expect(sessionYouTubeVideoId({ sourceUrl: "https://example.com/watch?v=dQw4w9WgXcQ" })).toBeNull();
+    expect(sessionYouTubeVideoId({ sourceUrl: null })).toBeNull();
   });
 });

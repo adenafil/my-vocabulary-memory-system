@@ -1,3 +1,4 @@
+import { parseYouTubeVideoId } from "@/features/captures/youtube-moment";
 import type { CaptureSession } from "@/types/api";
 
 /**
@@ -27,4 +28,13 @@ export function sessionSourceParts(session: SessionSource) {
     detail: isSynopsis ? null : detail || null,
     synopsis: isSynopsis ? detail : null,
   };
+}
+
+/**
+ * The YouTube video whose still marks a Session card. Sessions created by the
+ * video importer carry the source link; a manually created Session can add one
+ * too. Any other source, or a missing link, gets no cover.
+ */
+export function sessionYouTubeVideoId(session: Pick<CaptureSession, "sourceUrl">): string | null {
+  return parseYouTubeVideoId(session.sourceUrl);
 }

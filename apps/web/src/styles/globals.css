@@ -1020,6 +1020,36 @@ html {
 .session-stat + .session-stat::before { content: "· "; }
 
 /*
+ * A YouTube Session prints its video still into the card as a ghost: the
+ * thumbnail is a texture under the title and meta, never a cover that replaces
+ * them. Multiply keeps the tone fill reading as the sticker; dark paper skins
+ * switch to screen so the still lifts off the dark card. Album's dark register
+ * keeps its bright sticker fills, so it stays multiply.
+ */
+.session-cover-image {
+  --session-cover-opacity: 0.2;
+  --session-cover-hover-opacity: 0.32;
+  opacity: var(--session-cover-opacity);
+  filter: grayscale(1) contrast(1.12);
+  mix-blend-mode: multiply;
+  transition: opacity 200ms ease;
+}
+.dark .session-cover-image {
+  --session-cover-opacity: 0.16;
+  --session-cover-hover-opacity: 0.26;
+  mix-blend-mode: screen;
+}
+[data-skin="album"].dark .session-cover-image {
+  --session-cover-opacity: 0.18;
+  --session-cover-hover-opacity: 0.3;
+  mix-blend-mode: multiply;
+}
+.session-card:hover .session-cover-image { opacity: var(--session-cover-hover-opacity); }
+@media (prefers-reduced-motion: reduce) {
+  .session-cover-image { transition: none; }
+}
+
+/*
  * Album structural overrides. Strict neubrutalism: a visible 28px graph-paper
  * grid, square corners, 3px ink outlines, flat canonical sticker fills, and
  * hard zero-blur shadows. Content cards keep a slight hand-placed tilt; forms,

@@ -96,6 +96,31 @@ describe("sessions page pin", () => {
   });
 });
 
+describe("sessions page YouTube cover", () => {
+  test("prints the video still behind a YouTube Session card", async () => {
+    mockedList.mockResolvedValue({
+      sessions: [{ ...session, name: "Rickroll notes", sourceType: "YouTube", sourceTitle: "Never Gonna Give You Up", sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }],
+      nextCursor: null,
+    } as never);
+    renderSessions();
+
+    const heading = await screen.findByRole("heading", { name: "Rickroll notes" });
+    const cover = document.querySelector("img.session-cover-image");
+    expect(cover).toHaveAttribute("src", "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg");
+    expect(cover).toHaveAttribute("alt", "");
+    expect(heading.closest("article")).toHaveAttribute("data-cover", "youtube");
+  });
+
+  test("leaves a non-YouTube Session without a cover", async () => {
+    mockedList.mockResolvedValue({ sessions: [session], nextCursor: null } as never);
+    renderSessions();
+
+    await screen.findByText("Shameless night");
+    expect(document.querySelector(".session-cover-image")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Shameless night" }).closest("article")).not.toHaveAttribute("data-cover");
+  });
+});
+
 describe("sessions page search", () => {
   test("waits for two characters before searching", async () => {
     vi.stubGlobal("AbortController", transferableAbortController().constructor);
