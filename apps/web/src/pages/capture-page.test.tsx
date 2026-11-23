@@ -168,7 +168,7 @@ async function openCaptureDetails(user = userEvent.setup()) {
   await screen.findByRole("heading", { name: "What happened here?" });
   let trigger = screen.queryByRole("button", { name: /^(edit|add) details$/i });
   if (!trigger) {
-    // On phones the rail lives behind the floating Actions sheet.
+    // On phones the rail starts folded behind its Actions tab.
     await user.click(screen.getByRole("button", { name: "Capture actions" }));
     trigger = await screen.findByRole("button", { name: /^(edit|add) details$/i });
   }
@@ -179,11 +179,6 @@ async function openCaptureDetails(user = userEvent.setup()) {
 async function closeCaptureDetails(user = userEvent.setup()) {
   await user.click(screen.getByRole("button", { name: "Close details" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Curation details" })).not.toBeInTheDocument());
-  const actions = screen.queryByRole("dialog", { name: "Capture actions" });
-  if (actions) {
-    await user.click(within(actions).getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Capture actions" })).not.toBeInTheDocument());
-  }
 }
 
 describe("capture page session navigation", () => {
@@ -1784,7 +1779,7 @@ describe("capture page stage visibility", () => {
     expect(screen.getByRole("button", { name: "Hide capture" })).toHaveFocus();
   });
 
-  test("folds capture actions into one floating Actions sheet on mobile", async () => {
+  test("unfolds capture actions in place on mobile", async () => {
     setupMocks();
     const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2");
@@ -1794,15 +1789,16 @@ describe("capture page stage visibility", () => {
     expect(screen.queryByRole("button", { name: "Mark curated" })).not.toBeInTheDocument();
 
     await user.click(trigger);
-    const sheet = await screen.findByRole("dialog", { name: "Capture actions" });
     expect(trigger).toHaveAttribute("aria-expanded", "true");
-    expect(within(sheet).getByRole("button", { name: "Mark curated" })).toBeInTheDocument();
-    expect(within(sheet).getByRole("button", { name: "Show details" })).toBeInTheDocument();
-    expect(within(sheet).getByRole("button", { name: "Add term" })).toBeInTheDocument();
-    expect(within(sheet).getByRole("button", { name: "Delete capture" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark curated" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show details" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add term" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete capture" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    await user.click(within(sheet).getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Capture actions" })).not.toBeInTheDocument());
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Mark curated" })).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
   });
 

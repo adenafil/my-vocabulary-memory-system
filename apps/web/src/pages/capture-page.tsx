@@ -636,7 +636,7 @@ export function CapturePage() {
     <p className="min-w-0 break-words text-xs leading-relaxed text-muted-foreground">Changing Session applies immediately. Moving adopts the destination Session metadata; detaching preserves the current effective source fields.</p>
   </div>;
 
-  return <main className="block min-h-[calc(100dvh-80px)] w-full min-w-0 overflow-x-clip lg:grid lg:grid-cols-[minmax(0,1.03fr)_minmax(0,0.97fr)_auto]">
+  return <main className="block min-h-[calc(100dvh-80px)] w-full min-w-0 overflow-x-clip lg:grid lg:grid-cols-[minmax(0,1.03fr)_minmax(0,0.97fr)]">
     <CaptureStage
       capture={capture}
       frames={frames}
@@ -680,10 +680,9 @@ export function CapturePage() {
       frameError={capture.kind === "moment" ? capture.frameError ?? null : null}
       onDelete={handleDelete}
       deletePending={deleteMutation.isPending}
-      raised={showSaveBar}
     />
 
-    <section className={`min-w-0 px-5 pt-5 md:px-9 md:pt-9 lg:col-start-2 lg:row-start-1 lg:pr-6 xl:pl-14 xl:pr-6 xl:pt-14 ${showSaveBar ? "pb-44 md:pb-36" : "pb-5 md:pb-24 lg:pb-9 xl:pb-14"}`}>
+    <section className={`min-w-0 px-5 pt-5 md:px-9 md:pt-9 xl:px-14 xl:pt-14 ${showSaveBar ? "pb-44 md:pb-36" : "pb-5 md:pb-24 lg:pb-9 xl:pb-14"}`}>
       <header className="min-w-0 border-b-2 border-ink pb-6">
         <h1 className="mt-4 text-[clamp(2rem,4vw,3.6rem)] font-black leading-[0.94] tracking-[-0.04em]">What happened here?</h1>
         <p className="mt-3 font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-muted-foreground">Added {formatDate(capture.uploadedAt, { dateStyle: "medium", timeStyle: "short" })}</p>
@@ -699,7 +698,7 @@ export function CapturePage() {
         <div className="mt-7">{encountersLoading ? <div role="status" aria-label="Loading linked terms" className="grid gap-3 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8"><Skeleton className="mx-auto h-4 w-52" /><Skeleton className="mx-auto h-3 w-36" /></div> : <EncounterList captureId={captureId} encounters={capture.encounters ?? []} />}</div>
       </section>
 
-      {showSaveBar && <div className="fixed left-3 right-3 bottom-[calc(92px_+_env(safe-area-inset-bottom))] z-30 flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-card px-3 py-2 shadow-hard-lg md:bottom-[calc(16px_+_env(safe-area-inset-bottom))] lg:bottom-5 lg:left-[calc(48.5%+2.25rem)] lg:right-[calc(5.75rem+2.25rem)] xl:left-[calc(48.5%+3.5rem)] xl:right-[calc(5.75rem+2.25rem)]"><span role="status" className="min-w-0 truncate font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">{detailsSavePending ? "Saving…" : detailsSaveError !== null ? "Save failed — try again" : "Draft has unsaved changes"}</span><Button size="sm" className="shrink-0" disabled={mutation.isPending} onClick={handleSave}><FloppyDisk /> Save details</Button></div>}
+      {showSaveBar && <div className="fixed left-3 right-3 bottom-[calc(92px_+_env(safe-area-inset-bottom))] z-30 flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-card px-3 py-2 shadow-hard-lg md:bottom-[calc(16px_+_env(safe-area-inset-bottom))] lg:bottom-5 lg:left-[calc(51.5%+2.25rem)] lg:right-[2.25rem] xl:left-[calc(51.5%+3.5rem)] xl:right-[3.5rem]"><span role="status" className="min-w-0 truncate font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">{detailsSavePending ? "Saving…" : detailsSaveError !== null ? "Save failed — try again" : "Draft has unsaved changes"}</span><Button size="sm" className="shrink-0" disabled={mutation.isPending} onClick={handleSave}><FloppyDisk /> Save details</Button></div>}
     </section>
     <AlertDialog open={blocker.state === "blocked"}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Leave with unsaved changes?</AlertDialogTitle><AlertDialogDescription>Your edits to this capture have not been saved. Leaving now will discard them.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel onClick={() => blocker.reset?.()}>Keep editing</AlertDialogCancel><AlertDialogAction onClick={() => blocker.proceed?.()}>Discard and leave</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     {viewerOpen && capture.kind === "image" && activeFrameImageUrl && <ImageZoomViewer src={activeFrameImageUrl} alt={frames.length > 1 ? `Frame ${activeFrameIndex + 1} enlarged` : "Screenshot enlarged"} returnFocus={viewerTrigger.current} onClose={() => setViewerOpen(false)} />}
