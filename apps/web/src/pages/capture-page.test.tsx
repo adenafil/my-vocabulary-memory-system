@@ -1802,6 +1802,38 @@ describe("capture page stage visibility", () => {
     expect(trigger).toHaveFocus();
   });
 
+  test("folds the unfolded actions when tapping outside the rail", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const trigger = await screen.findByRole("button", { name: "Capture actions" });
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+
+    const backdrop = document.querySelector("[data-capture-actions-backdrop]");
+    if (!(backdrop instanceof HTMLElement)) throw new Error("Expected the capture actions backdrop");
+    await user.click(backdrop);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Mark curated" })).not.toBeInTheDocument();
+    expect(document.querySelector("[data-capture-actions-backdrop]")).not.toBeInTheDocument();
+  });
+
+  test("folds the unfolded actions with Escape and returns focus to its tab", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const trigger = await screen.findByRole("button", { name: "Capture actions" });
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+
+    await user.keyboard("{Escape}");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Mark curated" })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
   test("keeps the floating save bar visible while the stage is hidden", async () => {
     setupMocks();
     const user = userEvent.setup();

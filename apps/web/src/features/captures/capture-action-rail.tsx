@@ -87,6 +87,19 @@ export function CaptureActionRail({
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
   // Moving to another capture must not leave the rail unfolded over it.
   useEffect(() => { setActionsOpen(false); }, [capture.id]);
+  // The unfolded rail behaves like a popover: Escape folds it and returns
+  // focus to its tab, but an open select or dialog above it keeps the key.
+  useEffect(() => {
+    if (!isCompact || !actionsOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]') !== null) return;
+      setActionsOpen(false);
+      actionsTriggerRef.current?.focus();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isCompact, actionsOpen]);
   const statusTone = captureStatusTone(capture.status);
   const frameStatus = capture.kind === "moment" ? capture.frameStatus : null;
   const frameBusy = framePending || frameStatus === "queued" || frameStatus === "processing";
@@ -204,7 +217,14 @@ export function CaptureActionRail({
   const errorAlert = errorMessage !== null && <p role="alert" className="mt-1.5 rounded-xl border-2 border-destructive bg-card px-2 py-1.5 text-[0.625rem] font-semibold leading-snug text-destructive shadow-hard-sm">{errorMessage}</p>;
 
   if (isCompact) {
-    return <aside aria-label="Capture actions" data-capture-actions className="fixed right-2 top-1/2 z-20 w-[5rem] -translate-y-1/2">
+    return <>
+      {actionsOpen && <div
+        aria-hidden
+        data-capture-actions-backdrop
+        className="fixed inset-0 z-[35]"
+        onClick={() => setActionsOpen(false)}
+      />}
+      <aside aria-label="Capture actions" data-capture-actions className="fixed right-2 top-1/2 z-[36] w-[5rem] -translate-y-1/2">
       <div className="overflow-hidden rounded-[22px] border-2 border-ink bg-card shadow-hard-lg">
         <button
           ref={actionsTriggerRef}
@@ -228,7 +248,8 @@ export function CaptureActionRail({
         {actionsOpen && <div id="capture-action-tiles" data-capture-actions className="grid max-h-[calc(100dvh-13rem)] gap-1 overflow-y-auto overscroll-contain p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{tiles}</div>}
       </div>
       {actionsOpen && errorAlert}
-    </aside>;
+    </aside>
+    </>;
   }
 
   return <aside aria-label="Capture actions" data-capture-actions className="fixed right-2 top-1/2 z-20 w-[5.25rem] -translate-y-1/2 md:right-4 xl:right-6">
