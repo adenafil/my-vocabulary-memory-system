@@ -134,10 +134,13 @@ export function YouTubeMomentPlayer({
   // unmuted autoplay until a gesture, which surfaces as the tap-to-play state.
   // A warm, paused preview starts muted and without autoplay so a hidden player
   // never makes noise or asks the browser for a gesture before it is visible.
+  // The embed's own loop is reserved for the fallback player: once the JS API
+  // is available, `handleBoundary` owns the loop, and letting YouTube restart
+  // the whole video at 0 behind our back loses the cue.
   // An embed-blocked video never gets an iframe to begin with.
   const [iframeSrc, setIframeSrc] = useState<string | null>(() =>
     autoActivate && moment.playableInEmbed
-      ? buildEmbedUrl(moment, preview && (!soundOn || paused), preview, !paused)
+      ? buildEmbedUrl(moment, preview && (!soundOn || paused), false, !paused)
       : null
   );
   const [reloadKey, setReloadKey] = useState(0);
@@ -230,6 +233,10 @@ export function YouTubeMomentPlayer({
     if (!player) return false;
     const current = momentRef.current;
     const timeMs = player.getCurrentTime() * 1_000;
+    // The guard only exists to ignore a stale clock while a seek or video swap
+    // settles. A clock at the cue end is not stale: blocking here would let the
+    // embed's own end/loop restart the video from 0 before the cue can loop.
+    if (timeMs >= current.endMs - 250) return true;
     if (timeMs < current.startMs - 1_000 || timeMs > current.startMs + 1_500) return false;
     boundaryReadyAtRef.current = 0;
     return true;
@@ -283,7 +290,7 @@ export function YouTubeMomentPlayer({
    */
   useEffect(() => {
     if (!activated || !moment.playableInEmbed) return;
-    setIframeSrc(current => current ?? buildEmbedUrl(momentRef.current, preview && (!soundOnRef.current || pausedRef.current), preview, !pausedRef.current));
+    setIframeSrc(current => current ?? buildEmbedUrl(momentRef.current, preview && (!soundOnRef.current || pausedRef.current), false, !pausedRef.current));
   }, [activated, moment.playableInEmbed, preview]);
 
   useEffect(() => {
@@ -516,6 +523,11 @@ export function YouTubeMomentPlayer({
       else player.mute();
     }
     player.setPlaybackRate(rateRef.current);
+    // The pool keeps a player paused where it stopped. Restart the cue itself so
+    // a card always previews its own timestamp, and so a pause near the cue end
+    // can never leave playback to the embed's own loop.
+    boundaryReadyAtRef.current = Date.now() + SAME_VIDEO_SEEK_GUARD_MS;
+    player.seekTo(momentRef.current.startMs / 1_000, true);
     player.playVideo();
     setStatus("loading");
     armGestureTimer();
@@ -617,7 +629,7 @@ export function YouTubeMomentPlayer({
 
   const activate = () => {
     loadedVideoIdRef.current = momentRef.current.videoId;
-    setIframeSrc(buildEmbedUrl(momentRef.current, preview && (!soundOnRef.current || pausedRef.current), preview, !pausedRef.current));
+    setIframeSrc(buildEmbedUrl(momentRef.current, preview && (!soundOnRef.current || pausedRef.current), apiUnavailable && preview, !pausedRef.current));
     setStatus("loading");
     setActivated(true);
   };

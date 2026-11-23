@@ -148,6 +148,9 @@ describe("YouTubeMomentPlayer", () => {
     await waitFor(() => expect(mockApi.player.unMute).toHaveBeenCalled());
     expect(mockApi.player.mute).not.toHaveBeenCalled();
     expect(document.querySelector("iframe")?.getAttribute("src")).not.toContain("mute=1");
+    // The JS API owns the cue loop; the embed must not loop the whole video.
+    expect(document.querySelector("iframe")?.getAttribute("src")).not.toContain("loop=1");
+    expect(document.querySelector("iframe")?.getAttribute("src")).not.toContain("playlist=");
     // A preview is chrome-free: the card already carries the title and actions.
     expect(screen.queryByRole("button", { name: /Loop/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Replay/ })).not.toBeInTheDocument();
@@ -468,19 +471,61 @@ describe("YouTubeMomentPlayer", () => {
     expect(mockApi.player.playVideo).not.toHaveBeenCalled();
   });
 
-  test("resumes a warm preview without rebuilding the iframe", async () => {
+  test("keeps the embed loop as the fallback when the JS API is unavailable", async () => {
+    mockApi.load
+      .mockRejectedValueOnce(new Error("blocked"))
+      .mockRejectedValueOnce(new Error("blocked"))
+      .mockRejectedValueOnce(new Error("blocked"));
+    render(<YouTubeMomentPlayer moment={moment} preview autoActivate soundOn />);
+
+    await waitFor(() => {
+      const src = document.querySelector("iframe")?.getAttribute("src") ?? "";
+      expect(src).toContain("loop=1");
+      expect(src).toContain("playlist=dQw4w9WgXcQ");
+    });
+    // The player still opens on the cue while the fallback document loads.
+    expect(document.querySelector("iframe")?.getAttribute("src")).toContain("start=164");
+  });
+
+  test("resumes a warm preview from the cue start without rebuilding the iframe", async () => {
     const view = render(<YouTubeMomentPlayer moment={moment} preview autoActivate paused resumeOnActivate />);
     await waitFor(() => expect(mockApi.player.pauseVideo).toHaveBeenCalled());
     const iframe = document.querySelector("iframe");
     mockApi.player.playVideo.mockClear();
     mockApi.player.unMute.mockClear();
+    mockApi.player.seekTo.mockClear();
 
     view.rerender(<YouTubeMomentPlayer moment={moment} preview autoActivate paused={false} resumeOnActivate />);
 
     await waitFor(() => expect(mockApi.player.playVideo).toHaveBeenCalled());
+    expect(mockApi.player.seekTo).toHaveBeenCalledWith(164.8, true);
     expect(mockApi.player.unMute).toHaveBeenCalled();
     expect(document.querySelector("iframe")).toBe(iframe);
     expect(mockApi.player.destroy).not.toHaveBeenCalled();
+  });
+
+  test("loops at the cue end even while the seek guard is still armed", async () => {
+    render(<YouTubeMomentPlayer moment={moment} autoActivate />);
+    await waitFor(() => expect(mockApi.state.onStateChange).not.toBeNull());
+    await waitFor(() => expect(mockApi.player.playVideo).toHaveBeenCalled());
+
+    mockApi.player.getCurrentTime.mockReturnValue(164.8);
+    await act(async () => {
+      mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
+    });
+
+    mockApi.player.seekTo.mockClear();
+    mockApi.player.playVideo.mockClear();
+    // A preview resumed just before the end must still loop the cue instead of
+    // letting the embed restart the whole video at 0.
+    mockApi.player.getCurrentTime.mockReturnValue(166.4);
+
+    await act(async () => {
+      await new Promise(resolve => window.setTimeout(resolve, 650));
+    });
+
+    expect(mockApi.player.seekTo).toHaveBeenCalledWith(164.8, true);
+    expect(mockApi.player.playVideo).toHaveBeenCalled();
   });
 
   test("does not flash the loading badge for a seek that settles quickly", async () => {
