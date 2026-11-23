@@ -5,7 +5,7 @@ import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { formatSubtitleRange } from "@/lib/utils";
 import type { Capture, CaptureFrame } from "@/types/api";
 import { readCaptureMediaViewPreference, writeCaptureMediaViewPreference } from "./capture-media-view";
-import type { YouTubeMoment } from "./youtube-moment";
+import { youtubeThumbnailUrl, type YouTubeMoment } from "./youtube-moment";
 import { YouTubeMomentPlayer } from "./youtube-moment-player";
 
 export type SharePhase = "idle" | "preparing" | "ready";
@@ -69,6 +69,11 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
   const activeWidth = activeFrame ? activeFrame.width : (capture.kind === "image" ? capture.width : null);
   const activeHeight = activeFrame ? activeFrame.height : (capture.kind === "image" ? capture.height : null);
   const activeFrameIsPrimary = activeFrame?.isPrimary ?? true;
+  // A timestamp-only moment has no saved frame. The YouTube cover is only a
+  // poster; the cue itself still comes from Generate still frame.
+  const momentPosterUrl = activeImageUrl ?? (moment ? youtubeThumbnailUrl(moment, "maxresdefault") : null);
+  const momentPosterFallbackUrl = activeImageUrl || !moment ? null : youtubeThumbnailUrl(moment);
+  const momentPosterFit = activeImageUrl ? "contain" as const : "cover" as const;
   const hasPrimary = hasPrimaryMedia(capture);
   const momentKey = moment ? `${moment.videoId}:${moment.startMs}:${moment.endMs}` : "";
   const initialMediaMode = useMemo(
@@ -241,7 +246,9 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
             ? <div className="w-full">
               <YouTubeMomentPlayer
                 moment={moment}
-                posterUrl={activeImageUrl}
+                posterUrl={momentPosterUrl}
+                posterFallbackUrl={momentPosterFallbackUrl}
+                posterFit={momentPosterFit}
                 title={capture.sourceTitle}
                 channel={capture.sourceDetail}
                 paused={momentPaused}

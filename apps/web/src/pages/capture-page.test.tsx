@@ -1277,6 +1277,9 @@ describe("capture page YouTube moment", () => {
 
     expect(await screen.findByRole("button", { name: /Play this moment/ })).toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: "Media view" })).not.toBeInTheDocument();
+    const poster = document.querySelector("img");
+    expect(poster).toHaveAttribute("src", "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg");
+    expect(poster).toHaveClass("object-cover");
   });
 
   test("does not show a media switch for a non-YouTube capture", async () => {

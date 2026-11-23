@@ -466,12 +466,15 @@ for yt-dlp, Deno, cookies, directory, and environment setup.
 The dialog's **Capture frames now** checkbox is on by default. Clear it to
 import timestamps only: the worker downloads the captions but no video, and each
 cue becomes a `moment` Capture with its cue text, subtitle timing, and YouTube
-link. A moment shows a play button and timestamp instead of an image. On the
-capture page choose **Generate still frame**, or select moments in the Inbox or
-a Session and choose **Generate stills**. The `video:frames` worker downloads a
-section around the timestamp, falls back to the full video when needed, burns
-the saved cue subtitle, stores the WebP, and turns the moment into an image.
-The source video is deleted again after the run.
+link. A moment shows the video's YouTube cover, a play button, and its rounded
+cue-start chip instead of a saved image; the cover is hotlinked from YouTube and
+adds nothing to storage. On the capture page choose **Generate
+still frame**, or select moments in the Inbox or a Session and choose **Generate
+stills**. The `video:frames` worker downloads a section around the timestamp,
+falls back to the full video when needed, burns the saved cue subtitle, stores
+the WebP, and turns the moment into an image. The source video is deleted again
+after the run. If YouTube's thumbnail cannot load, the cover falls back to the
+ink panel and the moment still works.
 
 Adjacent Moments from the same import and Session can be folded with **Merge
 moments** in Curation details, or by selecting them in the Inbox or a Session and

@@ -35,7 +35,9 @@ Adjacent Frames from one video import can be folded into a single Capture; see
 
 A Moment is a timestamp-only Capture created from one subtitle cue when a video
 import skips frame extraction. It keeps the cue text, subtitle timing, and
-YouTube source URL, and shows a player instead of an image. A still can be
+YouTube source URL, and shows a player instead of an image. Its cover is the
+video's own YouTube thumbnail, hotlinked rather than stored, with the cue start
+on a rounded chip; generating a still replaces that cover. A still can be
 generated later with **Generate still frame**, or in bulk with **Generate
 stills**; the worker downloads the timestamp, burns the saved cue subtitle,
 stores the WebP, and turns the Moment into an image Capture. Adjacent Moments

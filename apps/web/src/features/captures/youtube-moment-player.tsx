@@ -42,6 +42,11 @@ type YouTubeMomentPlayerProps = {
   onSoundChange?: ((soundOn: boolean) => void) | undefined;
   /** How the loading poster fills the frame. YouTube thumbnails crop well. */
   posterFit?: "contain" | "cover" | undefined;
+  /**
+   * A second poster to try when `posterUrl` fails. YouTube has no HD still for
+   * every video, so a large cover steps down to the medium one.
+   */
+  posterFallbackUrl?: string | null | undefined;
 };
 
 const SPEEDS = [0.75, 1] as const;
@@ -123,6 +128,7 @@ export function YouTubeMomentPlayer({
   soundOn = true,
   onSoundChange,
   posterFit = "contain",
+  posterFallbackUrl,
 }: YouTubeMomentPlayerProps) {
   const isStage = variant === "stage";
   const embedBlocked = !moment.playableInEmbed;
@@ -150,6 +156,14 @@ export function YouTubeMomentPlayer({
   const [rate, setRate] = useState<number>(1);
   const [needsGesture, setNeedsGesture] = useState(false);
   const [apiUnavailable, setApiUnavailable] = useState(false);
+  // A saved frame has no fallback and is simply hidden if it fails. A YouTube
+  // cover tries its next quality once, then leaves the ink panel showing.
+  const [posterAttempt, setPosterAttempt] = useState(0);
+  useEffect(() => {
+    setPosterAttempt(0);
+  }, [posterUrl, posterFallbackUrl]);
+  const resolvedPosterUrl = posterAttempt === 0 ? posterUrl : posterAttempt === 1 ? posterFallbackUrl : null;
+  const failPoster = useCallback(() => setPosterAttempt(attempt => attempt + 1), []);
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
@@ -720,10 +734,11 @@ export function YouTubeMomentPlayer({
               />}
               {/* The saved frame stands in while the next cue seeks or buffers,
                   so Next never looks like a blank player. */}
-              {posterUrl && status === "loading" && <img
-                src={posterUrl}
+              {resolvedPosterUrl && status === "loading" && <img
+                src={resolvedPosterUrl}
                 alt=""
                 aria-hidden="true"
+                onError={failPoster}
                 className={cn("pointer-events-none absolute inset-0 h-full w-full", posterFit === "cover" ? "object-cover" : "object-contain")}
               />}
               {showLoadingBadge && (
@@ -769,8 +784,8 @@ export function YouTubeMomentPlayer({
             </>}
         </>
         : <>
-          {posterUrl
-            ? <img src={posterUrl} alt="" className={cn("h-full w-full", posterFit === "cover" ? "object-cover" : "object-contain")} />
+          {resolvedPosterUrl
+            ? <img src={resolvedPosterUrl} alt="" onError={failPoster} className={cn("h-full w-full", posterFit === "cover" ? "object-cover" : "object-contain")} />
             : <div className="grid h-full place-items-center text-sticker-ivory/70"><YoutubeLogo size={64} weight="fill" /></div>}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-sticker-ink/85 via-sticker-ink/10 to-transparent" />
           <div className="pointer-events-none absolute left-3 top-3"><Sticker tone="pink"><YoutubeLogo size={12} weight="fill" /> YouTube moment</Sticker></div>

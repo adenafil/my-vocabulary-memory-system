@@ -3,12 +3,13 @@ import { Link } from "react-router";
 import { ExpandableMarkdown } from "@/components/ui/expandable-markdown";
 import { Sticker } from "@/components/ui/sticker";
 import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
-import { resolveYouTubeMoment } from "@/features/captures/youtube-moment";
+import { MomentTimestampBadge, YouTubeMomentThumbnail } from "@/features/captures/moment-thumbnail";
+import { formatMomentTimestamp, resolveYouTubeMoment } from "@/features/captures/youtube-moment";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { markdownToPlainText } from "@/lib/markdown";
 import { captureStatusLabel, captureStatusTone } from "@/lib/tones";
-import { formatDate, formatSubtitleTime } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
 import type { SessionTermEntry } from "@/types/api";
 import type { SessionTermSort } from "./session-api";
 
@@ -41,15 +42,18 @@ function capturePreview(entry: SessionTermEntry) {
     </div>;
   }
   if (entry.capture.kind === "moment") {
+    const moment = resolveYouTubeMoment(entry.capture);
     const timestamp = entry.capture.subtitleStartMs !== null && entry.capture.subtitleStartMs !== undefined
-      ? formatSubtitleTime(entry.capture.subtitleStartMs)
-      : "YouTube";
-    return <div className="flex min-h-36 flex-col justify-between bg-sticker-ink p-4 text-left text-sticker-ivory">
-      <div className="flex items-center justify-between gap-2">
+      ? formatMomentTimestamp(entry.capture.subtitleStartMs)
+      : null;
+    return <div className="relative flex min-h-36 flex-col justify-between overflow-hidden bg-sticker-ink p-4 text-left text-sticker-ivory">
+      {moment && <YouTubeMomentThumbnail moment={moment} className="absolute inset-0 h-full w-full object-cover" />}
+      <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-sticker-ink/80 via-sticker-ink/20 to-sticker-ink/25" />
+      <div className="relative flex items-center justify-between gap-2">
         <Sticker tone="yellow"><Play weight="fill" /> Moment</Sticker>
-        <span className="font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-sticker-ivory/80">{timestamp}</span>
+        {timestamp && <MomentTimestampBadge timestamp={timestamp} />}
       </div>
-      <p className="mt-4 line-clamp-3 break-words text-sm font-bold leading-snug">{label || "Listen to this timestamped moment"}</p>
+      <p className="relative mt-4 line-clamp-3 break-words text-sm font-bold leading-snug">{label || "Listen to this timestamped moment"}</p>
     </div>;
   }
   return entry.capture.imageUrl

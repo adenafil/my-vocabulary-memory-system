@@ -373,13 +373,13 @@ describe("capture tile", () => {
 });
 
 describe("capture tile moments", () => {
-  test("renders a timestamped YouTube moment without an image", () => {
+  test("renders a timestamped YouTube moment with its cover and list metadata", () => {
     renderTile(momentCapture);
 
     expect(screen.getByText("Moment")).toBeInTheDocument();
-    expect(screen.getByText("00:00:12")).toBeInTheDocument();
+    expect(screen.getByText("00:12")).toBeInTheDocument();
     expect(screen.getAllByText("Va-t'en, espèce de crétin.").length).toBeGreaterThan(0);
-    expect(document.querySelector("img")).toBeNull();
+    expect(document.querySelector("img")).toHaveAttribute("src", "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg");
     expect(screen.getByRole("link")).toHaveAttribute("href", "/captures/cap-1");
     expect(screen.queryByRole("button", { name: "Loop context aloud" })).not.toBeInTheDocument();
   });

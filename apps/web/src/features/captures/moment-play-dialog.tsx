@@ -1,7 +1,7 @@
 import { Play } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { resolveYouTubeMoment, type YouTubeMomentSource } from "./youtube-moment";
+import { resolveYouTubeMoment, youtubeThumbnailUrl, type YouTubeMomentSource } from "./youtube-moment";
 import { YouTubeMomentPlayer } from "./youtube-moment-player";
 
 type MomentPlayButtonProps = {
@@ -26,6 +26,9 @@ export function MomentPlayButton({ capture, label = "Play moment", variant = "se
   const title = capture.sourceTitle?.trim() || "YouTube video";
   const sourceLine = [title, capture.sourceDetail?.trim()].filter(Boolean).join(" · ");
   const cueCopy = moment.hasCueRange ? "The player starts at the saved subtitle cue." : "The player starts at the saved timestamp.";
+  const posterUrl = capture.imageUrl ?? youtubeThumbnailUrl(moment, "maxresdefault");
+  const posterFallbackUrl = capture.imageUrl ? null : youtubeThumbnailUrl(moment);
+  const posterFit = capture.imageUrl ? "contain" as const : "cover" as const;
 
   return <Dialog>
     <DialogTrigger asChild>
@@ -41,7 +44,9 @@ export function MomentPlayButton({ capture, label = "Play moment", variant = "se
       <DialogBody>
         <YouTubeMomentPlayer
           moment={moment}
-          posterUrl={capture.imageUrl}
+          posterUrl={posterUrl}
+          posterFallbackUrl={posterFallbackUrl}
+          posterFit={posterFit}
           title={capture.sourceTitle}
           channel={capture.sourceDetail}
           contextText={capture.contextText}

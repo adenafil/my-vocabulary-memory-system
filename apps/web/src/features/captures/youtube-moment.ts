@@ -121,11 +121,28 @@ export function youtubeMomentWatchUrl(moment: YouTubeMoment) {
   return `https://www.youtube.com/watch?v=${moment.videoId}&t=${Math.floor(moment.startMs / 1_000)}s`;
 }
 
+export type YouTubeThumbnailQuality = "mqdefault" | "maxresdefault";
+
 /**
  * A lightweight poster for a timestamp-only moment. The saved frame is better
  * when one exists; this thumbnail gives the player something to show while the
- * cue buffers instead of a black rectangle.
+ * cue buffers instead of a black rectangle. Large surfaces ask for the HD
+ * still and fall back to the medium one when YouTube has no HD thumbnail.
  */
-export function youtubeThumbnailUrl(moment: Pick<YouTubeMoment, "videoId">): string {
-  return `https://i.ytimg.com/vi/${moment.videoId}/mqdefault.jpg`;
+export function youtubeThumbnailUrl(moment: Pick<YouTubeMoment, "videoId">, quality: YouTubeThumbnailQuality = "mqdefault"): string {
+  return `https://i.ytimg.com/vi/${moment.videoId}/${quality}.jpg`;
+}
+
+/**
+ * YouTube's own clock, used on a Moment cover: `03:25` below an hour and
+ * `1:02:03` past it. The stored cue time keeps its full `HH:MM:SS` form in the
+ * details copy; only the cover chips are shortened.
+ */
+export function formatMomentTimestamp(milliseconds: number): string {
+  const totalSeconds = Math.max(0, Math.floor(milliseconds / 1_000));
+  const hours = Math.floor(totalSeconds / 3_600);
+  const minutes = Math.floor((totalSeconds % 3_600) / 60);
+  const seconds = totalSeconds % 60;
+  const clock = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  return hours > 0 ? `${hours}:${clock}` : clock;
 }

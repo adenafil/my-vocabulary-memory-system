@@ -8,11 +8,12 @@ import { isSpeechSupported } from "@/features/speech/speech";
 import { markdownToPlainText } from "@/lib/markdown";
 import { captureStatusLabel, captureStatusTone } from "@/lib/tones";
 import { useLongPress, type LongPressHandlers } from "@/lib/use-long-press";
-import { cn, formatDate, formatSubtitleTime } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 import type { Capture } from "@/types/api";
 import { useCaptureIntentPrefetch } from "./capture-prefetch";
+import { MomentTimestampBadge, YouTubeMomentThumbnail } from "./moment-thumbnail";
 import { useMomentPreview, type MomentPreviewTarget } from "./moment-preview-context";
-import { isYouTubeCapture, resolveYouTubeMoment, youtubeThumbnailUrl } from "./youtube-moment";
+import { formatMomentTimestamp, isYouTubeCapture, resolveYouTubeMoment, youtubeThumbnailUrl } from "./youtube-moment";
 import { YouTubeMomentPlayer } from "./youtube-moment-player";
 
 /** Waits out a cursor crossing a card instead of mounting a player for it. */
@@ -109,7 +110,7 @@ type CaptureTileProps = {
 export function CaptureTile({ capture, selected, selecting, onToggle, onStartSelection, showSession = true, search = "", highlighted = false, dimUnselected = false, onOpen }: CaptureTileProps) {
   const contextTitle = markdownToPlainText(capture.contextText ?? "");
   const momentTimestamp = capture.kind === "moment" && capture.subtitleStartMs !== null
-    ? formatSubtitleTime(capture.subtitleStartMs)
+    ? formatMomentTimestamp(capture.subtitleStartMs)
     : null;
   const isTextCapture = capture.kind === "text";
   // A text card is a scanning surface, not a reader. Its title stays clamped in
@@ -355,15 +356,11 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     {capture.kind === "text"
       ? <div className="grid h-full place-items-center bg-sticker-ivory p-5 text-left text-sticker-ink"><div className="min-w-0"><Sticker tone="cyan"><TextAlignLeft weight="bold" /> Text</Sticker><p className="mt-3 line-clamp-4 text-sm font-bold leading-snug">{textExcerpt(capture.textContent, 220)}</p></div></div>
       : capture.kind === "moment"
-        ? <div className="flex h-full flex-col justify-between bg-sticker-ink p-4 text-left text-sticker-ivory">
-            <div className="flex min-w-0 items-center justify-between gap-2">
-              <Sticker tone="yellow"><Play weight="fill" /> Moment</Sticker>
-              <span className="shrink-0 font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-sticker-ivory/80">{momentTimestamp ?? "YouTube"}</span>
-            </div>
-            <div className="flex min-w-0 items-center gap-3">
-              <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-sticker-ivory bg-sticker-yellow text-sticker-ink"><Play size={18} weight="fill" /></span>
-              <p className="line-clamp-3 min-w-0 text-sm font-bold leading-snug">{textExcerpt(contextTitle || "Listen to this timestamped moment", 180)}</p>
-            </div>
+        ? <div className="relative h-full overflow-hidden bg-sticker-ink text-left text-sticker-ivory">
+            {moment && <YouTubeMomentThumbnail moment={moment} className="absolute inset-0 h-full w-full object-cover" />}
+            <Sticker tone="yellow" className="absolute left-3 top-3"><Play weight="fill" /> Moment</Sticker>
+            <span aria-hidden className="absolute left-1/2 top-1/2 grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-sm"><Play size={18} weight="fill" /></span>
+            {momentTimestamp && <MomentTimestampBadge timestamp={momentTimestamp} className="absolute bottom-3 right-3" />}
           </div>
         : capture.imageUrl ? <img src={capture.imageUrl} alt="" width={capture.width ?? 1600} height={capture.height ?? 1000} loading="lazy" draggable={false} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" /> : <div className="grid h-full place-items-center bg-muted text-muted-foreground"><ImageSquare size={40} /></div>}
     {/* The selected wash covers the largest surface of the tile, so the state

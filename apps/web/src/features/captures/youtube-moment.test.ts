@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { isYouTubeCapture, parseYouTubeTime, parseYouTubeVideoId, resolveYouTubeMoment, youtubeMomentWatchUrl, youtubeThumbnailUrl } from "./youtube-moment";
+import { formatMomentTimestamp, isYouTubeCapture, parseYouTubeTime, parseYouTubeVideoId, resolveYouTubeMoment, youtubeMomentWatchUrl, youtubeThumbnailUrl } from "./youtube-moment";
 
 describe("parseYouTubeVideoId", () => {
   test("reads every common YouTube URL shape", () => {
@@ -140,6 +140,22 @@ describe("youtubeMomentWatchUrl", () => {
 describe("youtubeThumbnailUrl", () => {
   test("points at the medium thumbnail for a loading poster", () => {
     expect(youtubeThumbnailUrl({ videoId: "dQw4w9WgXcQ" })).toBe("https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg");
+  });
+
+  test("asks for the HD still on a large cover", () => {
+    expect(youtubeThumbnailUrl({ videoId: "dQw4w9WgXcQ" }, "maxresdefault")).toBe("https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg");
+  });
+});
+
+describe("formatMomentTimestamp", () => {
+  test("uses YouTube's shortened clock under an hour", () => {
+    expect(formatMomentTimestamp(205_000)).toBe("03:25");
+    expect(formatMomentTimestamp(12_000)).toBe("00:12");
+  });
+
+  test("keeps the hour past sixty minutes", () => {
+    expect(formatMomentTimestamp(3_723_000)).toBe("1:02:03");
+    expect(formatMomentTimestamp(3_600_000)).toBe("1:00:00");
   });
 });
 

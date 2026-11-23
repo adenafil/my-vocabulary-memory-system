@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { MomentPlayButton } from "./moment-play-dialog";
@@ -94,5 +94,20 @@ describe("MomentPlayButton", () => {
 
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/starts at the saved timestamp/i)).toBeInTheDocument();
+  });
+
+  test("uses the YouTube cover as the poster when no still has been generated", async () => {
+    const user = userEvent.setup();
+    render(<MomentPlayButton capture={{ ...youtubeCapture, imageUrl: null }} />);
+
+    await user.click(screen.getByRole("button", { name: "Play moment" }));
+    await waitFor(() => expect(document.querySelector("iframe")).not.toBeNull());
+
+    const poster = document.querySelector("img");
+    expect(poster).toHaveAttribute("src", "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg");
+    expect(poster).toHaveClass("object-cover");
+
+    fireEvent.error(poster!);
+    expect(document.querySelector("img")).toHaveAttribute("src", "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg");
   });
 });
