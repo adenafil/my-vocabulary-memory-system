@@ -636,7 +636,7 @@ export function CapturePage() {
     <p className="min-w-0 break-words text-xs leading-relaxed text-muted-foreground">Changing Session applies immediately. Moving adopts the destination Session metadata; detaching preserves the current effective source fields.</p>
   </div>;
 
-  return <main className="block min-h-[calc(100dvh-80px)] w-full min-w-0 overflow-x-clip lg:grid lg:grid-cols-[minmax(0,1.03fr)_minmax(0,0.97fr)]">
+  return <main className="block min-h-[calc(100dvh-80px)] w-full min-w-0 overflow-x-clip lg:grid lg:grid-cols-[minmax(0,1.03fr)_minmax(0,0.97fr)_auto]">
     <CaptureStage
       capture={capture}
       frames={frames}
@@ -662,32 +662,33 @@ export function CapturePage() {
       onOpenViewer={openViewer}
     />
 
-    <section className={`min-w-0 pl-5 pr-[5.5rem] pt-5 md:pl-9 md:pr-28 md:pt-9 xl:pl-14 xl:pr-32 xl:pt-14 ${showSaveBar ? "pb-44 md:pb-36" : "pb-5 md:pb-9 xl:pb-14"}`}>
+    <CaptureActionRail
+      capture={capture}
+      addTermAction={<TermDialog captureId={captureId} frameId={frames.length > 1 ? activeFrame?.id ?? null : null} trigger={<CaptureRailButton icon={<PlusCircle weight="bold" aria-hidden />} label="Add term" />} />}
+      onStatusChange={status => statusMutation.mutate(status)}
+      statusPending={statusMutation.isPending}
+      onMarkCurated={handleMarkCurated}
+      markCuratedPending={mutation.isPending}
+      onShowDetails={() => setDetailsViewOpen(true)}
+      showDetailsRef={showDetailsTrigger}
+      onEditDetails={openDetails}
+      editDetailsRef={detailsTrigger}
+      hasDetails={hasDetails}
+      errorMessage={saveErrorMessage !== null && capture.status !== "curated" && !detailsOpen ? saveErrorMessage : null}
+      onRequestFrame={() => frameMutation.mutate()}
+      framePending={frameMutation.isPending}
+      frameError={capture.kind === "moment" ? capture.frameError ?? null : null}
+      onDelete={handleDelete}
+      deletePending={deleteMutation.isPending}
+      raised={showSaveBar}
+    />
+
+    <section className={`min-w-0 px-5 pt-5 md:px-9 md:pt-9 lg:col-start-2 lg:row-start-1 lg:pr-6 xl:pl-14 xl:pr-6 xl:pt-14 ${showSaveBar ? "pb-44 md:pb-36" : "pb-5 md:pb-24 lg:pb-9 xl:pb-14"}`}>
       <header className="min-w-0 border-b-2 border-ink pb-6">
         <h1 className="mt-4 text-[clamp(2rem,4vw,3.6rem)] font-black leading-[0.94] tracking-[-0.04em]">What happened here?</h1>
         <p className="mt-3 font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-muted-foreground">Added {formatDate(capture.uploadedAt, { dateStyle: "medium", timeStyle: "short" })}</p>
         {capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg border-2 border-ink/20 bg-muted/50 px-2 py-1 font-mono text-[0.6875rem] tracking-[0.08em] text-muted-foreground"><Subtitles weight="bold" /> {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}</p>}
       </header>
-
-      <CaptureActionRail
-        capture={capture}
-        addTermAction={<TermDialog captureId={captureId} frameId={frames.length > 1 ? activeFrame?.id ?? null : null} trigger={<CaptureRailButton icon={<PlusCircle weight="bold" aria-hidden />} label="Add term" />} />}
-        onStatusChange={status => statusMutation.mutate(status)}
-        statusPending={statusMutation.isPending}
-        onMarkCurated={handleMarkCurated}
-        markCuratedPending={mutation.isPending}
-        onShowDetails={() => setDetailsViewOpen(true)}
-        showDetailsRef={showDetailsTrigger}
-        onEditDetails={openDetails}
-        editDetailsRef={detailsTrigger}
-        hasDetails={hasDetails}
-        errorMessage={saveErrorMessage !== null && capture.status !== "curated" && !detailsOpen ? saveErrorMessage : null}
-        onRequestFrame={() => frameMutation.mutate()}
-        framePending={frameMutation.isPending}
-        frameError={capture.kind === "moment" ? capture.frameError ?? null : null}
-        onDelete={handleDelete}
-        deletePending={deleteMutation.isPending}
-      />
 
       <section className="mt-8" aria-labelledby="terms-title">
         <div>
@@ -698,7 +699,7 @@ export function CapturePage() {
         <div className="mt-7">{encountersLoading ? <div role="status" aria-label="Loading linked terms" className="grid gap-3 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8"><Skeleton className="mx-auto h-4 w-52" /><Skeleton className="mx-auto h-3 w-36" /></div> : <EncounterList captureId={captureId} encounters={capture.encounters ?? []} />}</div>
       </section>
 
-      {showSaveBar && <div className="fixed left-3 right-[5.5rem] bottom-[calc(92px_+_env(safe-area-inset-bottom))] z-30 flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-card px-3 py-2 shadow-hard-lg md:bottom-[calc(16px_+_env(safe-area-inset-bottom))] md:right-28 lg:bottom-5 lg:left-[calc(50.75%+2.25rem)] lg:right-[7.5rem] xl:left-[calc(50.75%+3.5rem)] xl:right-[8rem]"><span role="status" className="min-w-0 truncate font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">{detailsSavePending ? "Saving…" : detailsSaveError !== null ? "Save failed — try again" : "Draft has unsaved changes"}</span><Button size="sm" className="shrink-0" disabled={mutation.isPending} onClick={handleSave}><FloppyDisk /> Save details</Button></div>}
+      {showSaveBar && <div className="fixed left-3 right-3 bottom-[calc(92px_+_env(safe-area-inset-bottom))] z-30 flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-card px-3 py-2 shadow-hard-lg md:bottom-[calc(16px_+_env(safe-area-inset-bottom))] lg:bottom-5 lg:left-[calc(48.5%+2.25rem)] lg:right-[calc(5.75rem+2.25rem)] xl:left-[calc(48.5%+3.5rem)] xl:right-[calc(5.75rem+2.25rem)]"><span role="status" className="min-w-0 truncate font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">{detailsSavePending ? "Saving…" : detailsSaveError !== null ? "Save failed — try again" : "Draft has unsaved changes"}</span><Button size="sm" className="shrink-0" disabled={mutation.isPending} onClick={handleSave}><FloppyDisk /> Save details</Button></div>}
     </section>
     <AlertDialog open={blocker.state === "blocked"}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Leave with unsaved changes?</AlertDialogTitle><AlertDialogDescription>Your edits to this capture have not been saved. Leaving now will discard them.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel onClick={() => blocker.reset?.()}>Keep editing</AlertDialogCancel><AlertDialogAction onClick={() => blocker.proceed?.()}>Discard and leave</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     {viewerOpen && capture.kind === "image" && activeFrameImageUrl && <ImageZoomViewer src={activeFrameImageUrl} alt={frames.length > 1 ? `Frame ${activeFrameIndex + 1} enlarged` : "Screenshot enlarged"} returnFocus={viewerTrigger.current} onClose={() => setViewerOpen(false)} />}

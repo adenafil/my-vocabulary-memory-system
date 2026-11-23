@@ -165,7 +165,13 @@ function renderCaptureWithClient(initialEntry: string) {
 }
 
 async function openCaptureDetails(user = userEvent.setup()) {
-  const trigger = await screen.findByRole("button", { name: /^(edit|add) details$/i });
+  await screen.findByRole("heading", { name: "What happened here?" });
+  let trigger = screen.queryByRole("button", { name: /^(edit|add) details$/i });
+  if (!trigger) {
+    // On phones the rail lives behind the floating Actions sheet.
+    await user.click(screen.getByRole("button", { name: "Capture actions" }));
+    trigger = await screen.findByRole("button", { name: /^(edit|add) details$/i });
+  }
   await user.click(trigger);
   return screen.findByRole("dialog", { name: "Curation details" });
 }
@@ -173,6 +179,11 @@ async function openCaptureDetails(user = userEvent.setup()) {
 async function closeCaptureDetails(user = userEvent.setup()) {
   await user.click(screen.getByRole("button", { name: "Close details" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Curation details" })).not.toBeInTheDocument());
+  const actions = screen.queryByRole("dialog", { name: "Capture actions" });
+  if (actions) {
+    await user.click(within(actions).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Capture actions" })).not.toBeInTheDocument());
+  }
 }
 
 describe("capture page session navigation", () => {
@@ -1771,6 +1782,28 @@ describe("capture page stage visibility", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Enlarge screenshot" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hide capture" })).toHaveFocus();
+  });
+
+  test("folds capture actions into one floating Actions sheet on mobile", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const trigger = await screen.findByRole("button", { name: "Capture actions" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Mark curated" })).not.toBeInTheDocument();
+
+    await user.click(trigger);
+    const sheet = await screen.findByRole("dialog", { name: "Capture actions" });
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(within(sheet).getByRole("button", { name: "Mark curated" })).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: "Show details" })).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: "Add term" })).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: "Delete capture" })).toBeInTheDocument();
+
+    await user.click(within(sheet).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Capture actions" })).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
   });
 
   test("keeps the floating save bar visible while the stage is hidden", async () => {
