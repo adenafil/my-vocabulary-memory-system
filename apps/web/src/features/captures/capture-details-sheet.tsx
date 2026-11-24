@@ -221,8 +221,8 @@ export function CaptureDetailsSheet(props: {
                     <AlertDialogTitle>Split these {frameNoun} back into separate captures?</AlertDialogTitle>
                     <AlertDialogDescription>
                       {framesAreMoments
-                        ? `This capture returns to its pre-merge moment, Context, timestamps, notes, and status. All ${frames.length} moments become individual captures again with their pre-merge status, and linked terms return to the moment they came from. A still generated after the merge is discarded. Edits made after the merge to this capture's Context, translation, and note will be lost.`
-                        : `This capture returns to its pre-merge Context, timestamps, notes, and status. All ${frames.length} frames become individual captures again with their pre-merge status, and linked terms return to the frame they came from. Edits made after the merge to this capture's Context, translation, and note will be lost.`}
+                        ? `This capture returns to its pre-merge moment, Context, timestamps, notes, and status. All ${frames.length} moments become individual captures again with their pre-merge status, and linked terms return to the moment they came from. A still generated after the merge is discarded. Edits made after the merge to this capture's timing, Context, translation, and note will be lost.`
+                        : `This capture returns to its pre-merge Context, timestamps, notes, and status. All ${frames.length} frames become individual captures again with their pre-merge status, and linked terms return to the frame they came from. Edits made after the merge to this capture's timing, Context, translation, and note will be lost.`}
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
@@ -341,57 +341,54 @@ function MomentTimingEditor({ capture, form, merged }: {
   return <section className="space-y-3 rounded-xl border-2 border-dashed border-ink/35 bg-muted/30 p-3" aria-labelledby="moment-timing-title">
     <div>
       <p id="moment-timing-title" className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground"><Subtitles weight="bold" /> Moment timing</p>
-      <p className="mt-1 text-sm text-muted-foreground">Trim the cue this card plays. Only this capture changes.</p>
+      <p className="mt-1 text-sm text-muted-foreground">{merged ? "Trim the whole merged card. Only this capture changes." : "Trim the cue this card plays. Only this capture changes."}</p>
+      {merged && <p className="mt-2 rounded-lg border border-ink/20 bg-card px-3 py-2 text-sm text-muted-foreground">This card plays as one continuous window from its first cue to its last. Split it if you need to adjust individual cues.</p>}
     </div>
 
-    {merged
-      ? <p className="rounded-lg border border-ink/20 bg-card px-3 py-2 text-sm text-muted-foreground">This is a merged capture. Its timing comes from the folded moments, so split it first to adjust individual cues.</p>
-      : <>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-2">
-            <HelpLabel htmlFor="subtitleStart" label="cue start" help="The moment this card starts playing. Use HH:MM:SS or HH:MM:SS.mmm; the millisecond part is optional.">Start</HelpLabel>
-            <Input id="subtitleStart" autoComplete="off" inputMode="decimal" placeholder="00:02:45.120" className="font-mono tabular-nums" {...form.register("subtitleStart")} {...fieldA11y("subtitleStart", form.formState.errors.subtitleStart)} />
-            <FieldError id="subtitleStart" error={form.formState.errors.subtitleStart} />
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button type="button" variant="secondary" size="sm" aria-label="Move start 0.5 seconds earlier" onClick={() => nudge("subtitleStart", -TIMING_NUDGE_MS)} disabled={startMs === null || startMs <= 0}>−0.5s</Button>
-              <Button type="button" variant="secondary" size="sm" aria-label="Move start 0.5 seconds later" onClick={() => nudge("subtitleStart", TIMING_NUDGE_MS)} disabled={startMs === null || endMs === null || startMs + TIMING_NUDGE_MS >= endMs}>+0.5s</Button>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <HelpLabel htmlFor="subtitleEnd" label="cue end" help="The moment this card stops. It must be after the start. The player adds a short tail so the last syllable is not cut off.">End</HelpLabel>
-            <Input id="subtitleEnd" autoComplete="off" inputMode="decimal" placeholder="00:02:46.120" className="font-mono tabular-nums" {...form.register("subtitleEnd")} {...fieldA11y("subtitleEnd", form.formState.errors.subtitleEnd)} />
-            <FieldError id="subtitleEnd" error={form.formState.errors.subtitleEnd} />
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button type="button" variant="secondary" size="sm" aria-label="Move end 0.5 seconds earlier" onClick={() => nudge("subtitleEnd", -TIMING_NUDGE_MS)} disabled={startMs === null || endMs === null || endMs - TIMING_NUDGE_MS <= startMs}>−0.5s</Button>
-              <Button type="button" variant="secondary" size="sm" aria-label="Move end 0.5 seconds later" onClick={() => nudge("subtitleEnd", TIMING_NUDGE_MS)} disabled={endMs === null}>+0.5s</Button>
-            </div>
-          </div>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="space-y-2">
+        <HelpLabel htmlFor="subtitleStart" label={merged ? "window start" : "cue start"} help={merged ? "Where the whole merged card starts playing. Use HH:MM:SS or HH:MM:SS.mmm; the millisecond part is optional." : "The moment this card starts playing. Use HH:MM:SS or HH:MM:SS.mmm; the millisecond part is optional."}>Start</HelpLabel>
+        <Input id="subtitleStart" autoComplete="off" inputMode="decimal" placeholder="00:02:45.120" className="font-mono tabular-nums" {...form.register("subtitleStart")} {...fieldA11y("subtitleStart", form.formState.errors.subtitleStart)} />
+        <FieldError id="subtitleStart" error={form.formState.errors.subtitleStart} />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button type="button" variant="secondary" size="sm" aria-label="Move start 0.5 seconds earlier" onClick={() => nudge("subtitleStart", -TIMING_NUDGE_MS)} disabled={startMs === null || startMs <= 0}>−0.5s</Button>
+          <Button type="button" variant="secondary" size="sm" aria-label="Move start 0.5 seconds later" onClick={() => nudge("subtitleStart", TIMING_NUDGE_MS)} disabled={startMs === null || endMs === null || startMs + TIMING_NUDGE_MS >= endMs}>+0.5s</Button>
         </div>
+      </div>
 
-        {cueLength !== null && draftMoment && <div className="space-y-1">
-          <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-muted-foreground">{cueLength.toFixed(1)}s cue · plays {formatSubtitleTimecode(draftMoment.startMs)}–{formatSubtitleTimecode(draftMoment.endMs)}</p>
-          <p className="text-xs text-muted-foreground">Playback adds 0.2s before the cue and 0.5s after it, with a 1.5s minimum window.</p>
-        </div>}
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="secondary" size="sm" onClick={startPreview} disabled={!draftMoment}><Play weight="bold" /> {previewNonce === null ? "Preview timing" : "Replay preview"}</Button>
-          <Button type="button" variant="ghost" size="sm" onClick={resetTiming} disabled={startValue === savedStart && endValue === savedEnd}>Reset</Button>
+      <div className="space-y-2">
+        <HelpLabel htmlFor="subtitleEnd" label={merged ? "window end" : "cue end"} help={merged ? "Where the whole merged card stops. It must be after the start. The player adds a short tail so the last syllable is not cut off." : "The moment this card stops. It must be after the start. The player adds a short tail so the last syllable is not cut off."}>End</HelpLabel>
+        <Input id="subtitleEnd" autoComplete="off" inputMode="decimal" placeholder="00:02:46.120" className="font-mono tabular-nums" {...form.register("subtitleEnd")} {...fieldA11y("subtitleEnd", form.formState.errors.subtitleEnd)} />
+        <FieldError id="subtitleEnd" error={form.formState.errors.subtitleEnd} />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button type="button" variant="secondary" size="sm" aria-label="Move end 0.5 seconds earlier" onClick={() => nudge("subtitleEnd", -TIMING_NUDGE_MS)} disabled={startMs === null || endMs === null || endMs - TIMING_NUDGE_MS <= startMs}>−0.5s</Button>
+          <Button type="button" variant="secondary" size="sm" aria-label="Move end 0.5 seconds later" onClick={() => nudge("subtitleEnd", TIMING_NUDGE_MS)} disabled={endMs === null}>+0.5s</Button>
         </div>
+      </div>
+    </div>
 
-        {previewNonce !== null && draftMoment && <div className="space-y-2">
-          <YouTubeMomentPlayer
-            key={previewNonce}
-            moment={draftMoment}
-            variant="stage"
-            autoActivate
-            posterUrl={youtubeThumbnailUrl(draftMoment, "maxresdefault")}
-            posterFallbackUrl={youtubeThumbnailUrl(draftMoment, "mqdefault")}
-            posterFit="cover"
-            title={capture.sourceTitle}
-          />
-          <p className="text-xs text-muted-foreground">Preview follows the timing above. Save changes to keep it.</p>
-        </div>}
-      </>}
+    {cueLength !== null && draftMoment && <div className="space-y-1">
+      <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-muted-foreground">{cueLength.toFixed(1)}s {merged ? "window" : "cue"} · plays {formatSubtitleTimecode(draftMoment.startMs)}–{formatSubtitleTimecode(draftMoment.endMs)}</p>
+      <p className="text-xs text-muted-foreground">Playback adds 0.2s before the cue and 0.5s after it, with a 1.5s minimum window.</p>
+    </div>}
+
+    <div className="flex flex-wrap items-center gap-2">
+      <Button type="button" variant="secondary" size="sm" onClick={startPreview} disabled={!draftMoment}><Play weight="bold" /> {previewNonce === null ? "Preview timing" : "Replay preview"}</Button>
+      <Button type="button" variant="ghost" size="sm" onClick={resetTiming} disabled={startValue === savedStart && endValue === savedEnd}>Reset</Button>
+    </div>
+
+    {previewNonce !== null && draftMoment && <div className="space-y-2">
+      <YouTubeMomentPlayer
+        key={previewNonce}
+        moment={draftMoment}
+        variant="stage"
+        autoActivate
+        posterUrl={youtubeThumbnailUrl(draftMoment, "maxresdefault")}
+        posterFallbackUrl={youtubeThumbnailUrl(draftMoment, "mqdefault")}
+        posterFit="cover"
+        title={capture.sourceTitle}
+      />
+      <p className="text-xs text-muted-foreground">Preview follows the timing above. Save changes to keep it.</p>
+    </div>}
   </section>;
 }

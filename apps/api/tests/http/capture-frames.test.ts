@@ -288,6 +288,37 @@ describe("merge frames API", () => {
     expect(captureRepository.videoCues.get(source)).toMatchObject({ startMs: 1_000, endMs: 2_000 });
   });
 
+  test("edits a merged window and restores pre-merge timing on split", async () => {
+    const source = addVideoFrame({ position: 0, startMs: 1_000, endMs: 2_000, text: "Source caption." });
+    const target = addVideoFrame({ position: 1, startMs: 3_000, endMs: 4_000, text: "Target caption." });
+
+    expect((await mergeFrames(target, [source])).status).toBe(200);
+
+    const trimmed = await app.request(`/api/v1/captures/${target}`, {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ subtitleStartMs: 1_500, subtitleEndMs: 4_500 }),
+    });
+    expect(trimmed.status).toBe(200);
+    expect(await trimmed.json()).toMatchObject({
+      capture: { subtitleStartMs: 1_500, subtitleEndMs: 4_500 },
+    });
+
+    const split = await app.request(`/api/v1/captures/${target}/split`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(split.status).toBe(200);
+    expect(captureRepository.captures.get(target)).toMatchObject({
+      subtitleStartMs: 3_000,
+      subtitleEndMs: 4_000,
+    });
+    expect(captureRepository.captures.get(source)).toMatchObject({
+      subtitleStartMs: 1_000,
+      subtitleEndMs: 2_000,
+    });
+  });
+
   test("restores every frame and the target's pre-merge state on split", async () => {
     const source = addVideoFrame({
       position: 0,

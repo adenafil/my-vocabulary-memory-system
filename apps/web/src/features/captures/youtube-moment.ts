@@ -63,8 +63,8 @@ export function isYouTubeCapture(source: { sourceType?: string | null | undefine
 }
 
 /**
- * Cue timing is editable only on a single, unmerged YouTube moment. A merged
- * capture owns several folded cues, so its range must keep coming from them.
+ * Cue timing is editable on a YouTube moment, including a merged capture. A
+ * merged card exposes one continuous window covering all of its folded cues.
  */
 export function canEditMomentTiming(capture: {
   kind?: string | null | undefined;
@@ -72,17 +72,13 @@ export function canEditMomentTiming(capture: {
   sourceUrl?: string | null | undefined;
   subtitleStartMs?: number | null | undefined;
   subtitleEndMs?: number | null | undefined;
-  frameCount?: number | null | undefined;
-  frames?: ReadonlyArray<unknown> | null | undefined;
 }): boolean {
   return capture.kind !== "text"
     && isYouTubeCapture(capture)
     && capture.subtitleStartMs !== null
     && capture.subtitleStartMs !== undefined
     && capture.subtitleEndMs !== null
-    && capture.subtitleEndMs !== undefined
-    && (capture.frameCount ?? 0) <= 1
-    && (capture.frames?.length ?? 0) <= 1;
+    && capture.subtitleEndMs !== undefined;
 }
 
 /** Parses YouTube's `t` values: `90`, `90s`, `1m30s`, or `1h2m3s`. */

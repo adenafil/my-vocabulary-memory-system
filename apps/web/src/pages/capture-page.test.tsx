@@ -1209,6 +1209,28 @@ describe("capture page YouTube moment", () => {
     })));
   });
 
+  test("saves a trimmed continuous window on a merged YouTube capture", async () => {
+    setupMocks();
+    mockYouTubeCapture({ frameCount: 2, subtitleStartMs: 88_000, subtitleEndMs: 96_000 });
+    mockedUpdate.mockResolvedValue({
+      capture: { ...inbox1, subtitleStartMs: 88_000, subtitleEndMs: 95_000 },
+    } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-youtube");
+
+    const dialog = await openCaptureDetails(user);
+    expect(within(dialog).getByText(/one continuous window/i)).toBeInTheDocument();
+    const end = within(dialog).getByLabelText("End");
+    await user.clear(end);
+    await user.type(end, "00:01:35");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith("cap-youtube", expect.objectContaining({
+      subtitleStartMs: 88_000,
+      subtitleEndMs: 95_000,
+    })));
+  });
+
   test("opens image captures on the image with a media switch and no separate moment section", async () => {
     setupMocks();
     mockYouTubeCapture();

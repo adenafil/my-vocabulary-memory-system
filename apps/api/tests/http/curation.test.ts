@@ -73,7 +73,30 @@ describe("curation API", () => {
     });
   });
 
-  test("rejects cue timing that is incomplete, inverted, merged, or not YouTube", async () => {
+  test("edits the continuous window of a merged YouTube moment", async () => {
+    const current = captures.captures.get(captureId)!;
+    captures.captures.set(captureId, {
+      ...current,
+      sourceType: "YouTube",
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      subtitleStartMs: 90_000,
+      subtitleEndMs: 96_000,
+      frameCount: 3,
+    });
+
+    const response = await app.request(`/api/v1/captures/${captureId}`, {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ subtitleStartMs: 89_500, subtitleEndMs: 95_000 }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      capture: { subtitleStartMs: 89_500, subtitleEndMs: 95_000, frameCount: 3 },
+    });
+  });
+
+  test("rejects cue timing that is incomplete, inverted, or not YouTube", async () => {
     const current = captures.captures.get(captureId)!;
     captures.captures.set(captureId, {
       ...current,
@@ -97,18 +120,9 @@ describe("curation API", () => {
     });
     expect(inverted.status).toBe(400);
 
-    captures.captures.set(captureId, { ...captures.captures.get(captureId)!, frameCount: 2 });
-    const merged = await app.request(`/api/v1/captures/${captureId}`, {
-      method: "PATCH",
-      headers: { cookie, "content-type": "application/json" },
-      body: JSON.stringify({ subtitleStartMs: 89_500, subtitleEndMs: 91_000 }),
-    });
-    expect(merged.status).toBe(409);
-    expect((await merged.json() as { error: { code: string } }).error.code).toBe("CAPTURE_TIMING_MERGED");
-
     captures.captures.set(captureId, {
       ...captures.captures.get(captureId)!,
-      frameCount: 0,
+      frameCount: 2,
       sourceType: "film",
       sourceUrl: null,
     });

@@ -634,9 +634,6 @@ export class CaptureService {
       if (existing.kind === "text" || (!isYouTubeUrl(existing.sourceUrl) && existing.sourceType?.trim().toLocaleLowerCase("en-US") !== "youtube")) {
         throw new AppError("CAPTURE_TIMING_UNSUPPORTED", "Only YouTube moments have editable cue timing.", 400);
       }
-      if ((existing.frameCount ?? 0) > 0) {
-        throw new AppError("CAPTURE_TIMING_MERGED", "Split this merged capture before editing its timing.", 409);
-      }
       if (existing.subtitleStartMs === null || existing.subtitleEndMs === null) {
         throw new AppError("CAPTURE_TIMING_MISSING", "This capture has no cue timing to edit.", 400);
       }

@@ -3229,7 +3229,7 @@ components:
         subtitleStartMs:
           type: integer
           minimum: 0
-          description: Edited cue start in milliseconds. Send together with subtitleEndMs, and only for an unmerged YouTube moment.
+          description: Edited cue start in milliseconds. Send together with subtitleEndMs, and only for a YouTube moment, including a merged capture.
         subtitleEndMs:
           type: integer
           minimum: 0

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { formatMomentTimestamp, isYouTubeCapture, parseYouTubeTime, parseYouTubeVideoId, resolveYouTubeMoment, youtubeMomentWatchUrl, youtubeThumbnailUrl } from "./youtube-moment";
+import { canEditMomentTiming, formatMomentTimestamp, isYouTubeCapture, parseYouTubeTime, parseYouTubeVideoId, resolveYouTubeMoment, youtubeMomentWatchUrl, youtubeThumbnailUrl } from "./youtube-moment";
 
 describe("parseYouTubeVideoId", () => {
   test("reads every common YouTube URL shape", () => {
@@ -171,5 +171,26 @@ describe("isYouTubeCapture", () => {
     expect(isYouTubeCapture({ sourceType: "film", sourceUrl: "https://example.com/film" })).toBe(false);
     expect(isYouTubeCapture({ sourceType: null, sourceUrl: null })).toBe(false);
     expect(isYouTubeCapture({ sourceType: "YouTube", sourceUrl: null })).toBe(true);
+  });
+});
+
+describe("canEditMomentTiming", () => {
+  test("allows a YouTube moment with cue timing, merged or not", () => {
+    const base = {
+      kind: "image" as const,
+      sourceType: "YouTube",
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      subtitleStartMs: 12_000,
+      subtitleEndMs: 14_000,
+    };
+    expect(canEditMomentTiming(base)).toBe(true);
+    const merged = { ...base, frameCount: 3, frames: [{}, {}, {}] };
+    expect(canEditMomentTiming(merged)).toBe(true);
+  });
+
+  test("rejects text, non-YouTube, and captures without cue timing", () => {
+    expect(canEditMomentTiming({ kind: "text", sourceType: "YouTube", subtitleStartMs: 0, subtitleEndMs: 1_000 })).toBe(false);
+    expect(canEditMomentTiming({ kind: "image", sourceType: "film", sourceUrl: "https://example.com/film", subtitleStartMs: 0, subtitleEndMs: 1_000 })).toBe(false);
+    expect(canEditMomentTiming({ kind: "image", sourceType: "YouTube", subtitleStartMs: null, subtitleEndMs: null })).toBe(false);
   });
 });

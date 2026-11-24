@@ -186,11 +186,13 @@ describe("capture details moment timing", () => {
     expect(screen.getByText(/plays 00:00:11\.800–00:00:14/)).toBeInTheDocument();
   });
 
-  test("locks timing on a merged capture until it is split", () => {
+  test("edits the continuous window of a merged capture", () => {
     render(<SheetHarness capture={{ ...momentCapture, frameCount: 2 }} />);
 
-    expect(screen.queryByLabelText("Start")).not.toBeInTheDocument();
-    expect(screen.getByText(/merged capture/i)).toBeInTheDocument();
+    expect(screen.getByLabelText("Start")).toHaveValue("00:00:12");
+    expect(screen.getByLabelText("End")).toHaveValue("00:00:14");
+    expect(screen.getByText(/one continuous window/i)).toBeInTheDocument();
+    expect(screen.getByText(/2\.0s window · plays 00:00:11\.800–00:00:14\.500/)).toBeInTheDocument();
   });
 
   test("hides the timing editor for captures without a YouTube cue", () => {
