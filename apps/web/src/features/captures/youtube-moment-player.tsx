@@ -776,6 +776,37 @@ export function YouTubeMomentPlayer({
                   Loading cue…
                 </div>
               )}
+              {/* A paused embed draws its own info cards, recommendations, and
+                  branding over the cue. Cover it with the saved frame so pausing
+                  stays inside the app instead of turning into a YouTube screen. */}
+              {!preview && status === "paused" && !paused && (
+                <button
+                  type="button"
+                  onClick={togglePlayback}
+                  aria-label="Resume this moment"
+                  className="pointer-events-auto absolute inset-0 z-10 grid place-items-center overflow-hidden bg-sticker-ink/65 text-sticker-ivory"
+                >
+                  {resolvedPosterUrl && <img
+                    src={resolvedPosterUrl}
+                    alt=""
+                    aria-hidden="true"
+                    onError={failPoster}
+                    className={cn("absolute inset-0 h-full w-full opacity-40", posterFit === "cover" ? "object-cover" : "object-contain")}
+                  />}
+                  <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-sticker-ink/85 via-sticker-ink/25 to-sticker-ink/70" />
+                  <span className="absolute left-3 top-3"><Sticker tone="pink">Paused</Sticker></span>
+                  <span className="relative grid size-16 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-lg">
+                    <Play size={28} weight="fill" />
+                  </span>
+                  <span className="absolute bottom-3 left-3 right-3 flex min-w-0 flex-wrap items-end justify-between gap-2">
+                    <span className="min-w-0 truncate text-left text-sm font-bold">
+                      {title ?? "YouTube"}
+                      {channel ? <span className="font-normal text-sticker-ivory/70"> · {channel}</span> : null}
+                    </span>
+                    <span className="shrink-0 rounded-md border border-sticker-ivory/35 bg-sticker-ink/55 px-2 py-0.5 font-mono text-[0.6875rem] font-bold tracking-[0.08em]">{rangeLabel}</span>
+                  </span>
+                </button>
+              )}
               {needsGesture && (
                 <button type="button" onClick={replay} className="pointer-events-auto absolute inset-0 grid place-items-center bg-sticker-ink/55 text-sticker-ivory">
                   <span className="grid size-16 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-lg"><Play size={28} weight="fill" /></span>

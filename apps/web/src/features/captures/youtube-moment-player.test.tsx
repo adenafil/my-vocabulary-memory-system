@@ -162,6 +162,39 @@ describe("YouTubeMomentPlayer", () => {
     expect(mockApi.player.playVideo).toHaveBeenCalled();
   });
 
+  test("covers the paused player so YouTube cards and recommendations stay hidden", async () => {
+    const user = userEvent.setup();
+    render(<YouTubeMomentPlayer moment={moment} posterUrl="https://cdn.example/frame.webp" title="A scene" channel="A channel" autoActivate />);
+    await waitFor(() => expect(mockApi.state.onStateChange).not.toBeNull());
+
+    await act(async () => {
+      mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
+    });
+
+    await user.click(screen.getByRole("button", { name: "Pause moment" }));
+
+    const cover = screen.getByRole("button", { name: "Resume this moment" });
+    expect(within(cover).getByText("Paused")).toBeInTheDocument();
+    expect(within(cover).getByText(/A scene/)).toHaveTextContent("A channel");
+    expect(within(cover).getByText("00:02:44–00:02:46")).toBeInTheDocument();
+    expect(document.querySelector('img[src="https://cdn.example/frame.webp"]')).not.toBeNull();
+
+    mockApi.player.playVideo.mockClear();
+    await user.click(cover);
+    expect(mockApi.player.playVideo).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Resume this moment" })).not.toBeInTheDocument();
+  });
+
+  test("does not show the paused cover while the app holds the cue for OCR", async () => {
+    const view = render(<YouTubeMomentPlayer moment={moment} autoActivate />);
+    await waitFor(() => expect(mockApi.player.playVideo).toHaveBeenCalled());
+
+    view.rerender(<YouTubeMomentPlayer moment={moment} autoActivate paused />);
+
+    await waitFor(() => expect(mockApi.player.pauseVideo).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: "Resume this moment" })).not.toBeInTheDocument();
+  });
+
   test("starts a hover preview with sound and mutes without rebuilding the iframe", async () => {
     const user = userEvent.setup();
     const onSoundChange = vi.fn();
