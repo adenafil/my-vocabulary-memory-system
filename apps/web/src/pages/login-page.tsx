@@ -6,7 +6,6 @@ import { useForm } from "react-hook-form";
 import { useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 import { BrandTile } from "@/components/brand/sakura-mark";
-import { AlbumChromeCover } from "@/components/brand/album-chrome";
 import { SakuraScene } from "@/components/brand/sakura-atmosphere";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -39,7 +38,6 @@ export function LoginPage() {
   }, [navigate, queryClient, params]);
 
   return <main className="sakura-login relative isolate grid min-h-dvh place-items-center overflow-hidden bg-background p-6">
-      <AlbumChromeCover variant="stage" />
       <SakuraScene />
       <div aria-hidden className="rainbow-strip fixed inset-x-0 top-0 h-1.5 border-b-2 border-ink" />
       <form className="sakura-login-card relative z-10 w-full max-w-sm rounded-2xl border-2 border-ink bg-card p-6 shadow-hard-lg sm:p-8" onSubmit={form.handleSubmit(values => mutation.mutate(values), errors => focusFirstError(form, errors))}>
