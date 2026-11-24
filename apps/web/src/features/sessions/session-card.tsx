@@ -3,13 +3,11 @@ import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { IconSticker, Sticker } from "@/components/ui/sticker";
 import { YouTubeMomentThumbnail } from "@/features/captures/moment-thumbnail";
-import { TONE_BG, type Tone } from "@/lib/tones";
+import { SEMANTIC_TONES, sessionToneForIndex, TONE_BG } from "@/lib/tones";
 import { formatDate } from "@/lib/utils";
 import type { CaptureSession } from "@/types/api";
 import { SessionEditDialog } from "./session-edit-dialog";
 import { sessionSourceParts, sessionYouTubeVideoId } from "./session-display";
-
-const CARD_TONES: Tone[] = ["yellow", "pink", "lime", "cyan", "purple"];
 
 export function SessionCard({ session, index, onTogglePin, pinPending = false }: {
   session: CaptureSession;
@@ -17,8 +15,8 @@ export function SessionCard({ session, index, onTogglePin, pinPending = false }:
   onTogglePin: (session: CaptureSession) => void;
   pinPending?: boolean;
 }) {
-  const tone = CARD_TONES[index % CARD_TONES.length];
-  const stickerTone = CARD_TONES[(index + 1) % CARD_TONES.length];
+  const tone = sessionToneForIndex(index);
+  const stickerTone = SEMANTIC_TONES[(index + 1) % SEMANTIC_TONES.length]!;
   const source = sessionSourceParts(session);
   const heading = source.heading || `Untitled · ${formatDate(session.createdAt, { dateStyle: "medium" })}`;
   const meta = [source.sourceType, source.detail].filter(Boolean).join(" · ") || (source.synopsis ? "" : "No source details");

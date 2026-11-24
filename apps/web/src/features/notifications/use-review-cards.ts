@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
-import type { Tone } from "@/lib/tones";
+import type { StickerTone } from "@/lib/tones";
 import type { NotificationRunState, NotificationSettingsInput, NotificationState } from "@/types/api";
 import {
   getNotificationState,
@@ -22,7 +22,7 @@ export const intervalOptions = [1, 5, 10, 15, 30, 60] as const;
 export type ReviewCardsStatus = {
   label: string;
   detail: string;
-  tone: Tone;
+  tone: StickerTone;
 };
 
 function pad(value: number): string {

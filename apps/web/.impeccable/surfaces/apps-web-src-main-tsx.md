@@ -29,10 +29,10 @@ Chosen direction: **strict neubrutalism.com** — the sticker album rebuilt as
 stamped paper: off-white graph paper, 3px black outlines, hard zero-blur
 shadows, square corners everywhere, square sticker labels pinned to card
 edges, a flat yellow progress rail under the header, icon squares, and five
-flat canonical accents with fixed jobs. Content cards rest a fraction of a
-degree off true and straighten on hover. Memorable moment: every piece of data
-wears its own colored sticker — status, recognition, activity — so scanning
-colors beats reading labels.
+flat canonical accents with fixed jobs plus seven session-only card fills.
+Content cards rest a fraction of a degree off true and straighten on hover.
+Memorable moment: every piece of data wears its own colored sticker — status,
+recognition, activity — so scanning colors beats reading labels.
 
 Constraints: keep every existing behavior, route, label text, keyboard
 shortcut, test assertion, and the PWA/offline story. Keep Pairing 2: Bebas
@@ -58,19 +58,23 @@ square corners at every size; five flat canonical accents with fixed jobs —
 yellow #FFD23F (primary action, active, activity), coral #FF6B6B (attention:
 inbox, decode, selection, destructive), soft green #88D498 (positive: curated,
 known, live), lavender #B8A9FA (knowledge: terms, meaning, review), sky
-#74B9FF (media: captures, text); Bebas Neue poster display; Plus Jakarta Sans
-headings and controls; DM Sans body; JetBrains Mono uppercase micro-labels; a
-flat yellow progress rail as the header's bottom edge; square Sticker labels
-pinned to card edges; icon chips in colored squares; content cards tilted
-±1.2° from `md` up and ±0.5° on phones, straightened on hover; a sticker loader
-(mark on a yellow disc) for pending routes.
+#74B9FF (media: captures, text) — plus seven session-only card fills (orange,
+teal, rose, indigo, mint, peach, sand) that rotate with the five semantic
+fills across Session cards and never carry a job; Bebas Neue poster display;
+Plus Jakarta Sans headings and controls; DM Sans body; JetBrains Mono uppercase
+micro-labels; a flat yellow progress rail as the header's bottom edge; square
+Sticker labels pinned to card edges; icon chips in colored squares; content
+cards tilted ±1.2° from `md` up and ±0.5° on phones, straightened on hover; a
+sticker loader (mark on a yellow disc) for pending routes.
 
 STORY: The owner lands and sees the archive as objects with status stickers.
 Colors map to state everywhere — capture status (inbox coral, in progress
 yellow, curated green, archived lavender), recognition (unknown coral →
 familiar sky → uncertain yellow → known green), and activity series (captures
 yellow, curation green, terms lavender, encounters sky, reviews coral) — while
-every control keeps its incumbent behavior and words.
+every control keeps its incumbent behavior and words. Session cards are the one
+decorative exception: their twelve fills rotate by position and may never be
+read as status.
 
 FIRST VIEWPORT (mobile): off-white graph-paper ground under the 64px header —
 mark in a black tile, "Wordkeep" with a green section sticker, utility icon

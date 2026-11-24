@@ -8,14 +8,14 @@ import { Sticker } from "@/components/ui/sticker";
 import { StatTile } from "@/features/stats/stat-tile";
 import { StatsHint } from "@/features/stats/stats-hint";
 import { getStatsReviewHealth } from "@/features/terms/term-api";
-import { TONE_BG, type Tone } from "@/lib/tones";
+import { TONE_BG, type StickerTone } from "@/lib/tones";
 import type { Recognition, StatsReviewHealth } from "@/types/api";
 
 const number = (value: number): string => value.toLocaleString();
 
 const dayLabel = (days: number): string => `${days} ${days === 1 ? "day" : "days"}`;
 
-const recognitionRow: Array<{ key: Recognition; label: string; tone: Tone }> = [
+const recognitionRow: Array<{ key: Recognition; label: string; tone: StickerTone }> = [
   { key: "unknown", label: "Unknown", tone: "red" },
   { key: "familiar", label: "Familiar", tone: "cyan" },
   { key: "uncertain", label: "Uncertain", tone: "yellow" },

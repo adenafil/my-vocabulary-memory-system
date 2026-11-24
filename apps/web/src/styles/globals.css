@@ -31,6 +31,13 @@
   --color-sticker-lime: var(--sticker-lime);
   --color-sticker-purple: var(--sticker-purple);
   --color-sticker-cyan: var(--sticker-cyan);
+  --color-sticker-orange: var(--sticker-orange);
+  --color-sticker-teal: var(--sticker-teal);
+  --color-sticker-rose: var(--sticker-rose);
+  --color-sticker-indigo: var(--sticker-indigo);
+  --color-sticker-mint: var(--sticker-mint);
+  --color-sticker-peach: var(--sticker-peach);
+  --color-sticker-sand: var(--sticker-sand);
   --color-sticker-ivory: var(--sticker-ivory);
   --color-sticker-ink: var(--sticker-ink);
   --shadow-hard-sm: var(--plate-shadow-sm);
@@ -79,6 +86,13 @@
   --sticker-lime: #d9f99d;
   --sticker-purple: #ddd6fe;
   --sticker-cyan: #a5f3fc;
+  --sticker-orange: #fdba74;
+  --sticker-teal: #99f6e4;
+  --sticker-rose: #fda4af;
+  --sticker-indigo: #c7d2fe;
+  --sticker-mint: #a7f3d0;
+  --sticker-peach: #fed7aa;
+  --sticker-sand: #e7e5e4;
 
   /* Shape + type tokens shared by both registers */
   --type-heading: "IBM Plex Mono", "Cascadia Mono", monospace;
@@ -139,6 +153,13 @@
   --sticker-lime: #a3e635;
   --sticker-purple: #a78bfa;
   --sticker-cyan: #22d3ee;
+  --sticker-orange: #fb923c;
+  --sticker-teal: #2dd4bf;
+  --sticker-rose: #fb7185;
+  --sticker-indigo: #818cf8;
+  --sticker-mint: #6ee7b7;
+  --sticker-peach: #fdba74;
+  --sticker-sand: #d6d3d1;
   --grid-line: color-mix(in oklab, var(--foreground) 7%, transparent);
   --progress-track: var(--border);
   --progress-fill: var(--primary);
@@ -166,7 +187,7 @@
   color-scheme: light;
 
   /* Album — light register. Strict neubrutalism: an off-white ground, black
-   * structure, and five flat canonical accents. */
+   * structure, five semantic accents, and seven session-only card fills. */
   --background: #fffdf5;
   --foreground: #000000;
   --card: #ffffff;
@@ -195,6 +216,13 @@
   --sticker-lime: #88d498;
   --sticker-purple: #b8a9fa;
   --sticker-cyan: #74b9ff;
+  --sticker-orange: #ffa94d;
+  --sticker-teal: #4ecdc4;
+  --sticker-rose: #ff9ebb;
+  --sticker-indigo: #8b9cf9;
+  --sticker-mint: #a7f3d0;
+  --sticker-peach: #ffc9a3;
+  --sticker-sand: #e9d8b4;
 
   /* Pairing 2: Bebas carries the poster lines, Plus Jakarta the headings and
    * controls, DM Sans the reading copy, JetBrains Mono the tape. */
@@ -261,6 +289,13 @@
   --sticker-lime: #88d498;
   --sticker-purple: #b8a9fa;
   --sticker-cyan: #74b9ff;
+  --sticker-orange: #ffa94d;
+  --sticker-teal: #4ecdc4;
+  --sticker-rose: #ff9ebb;
+  --sticker-indigo: #8b9cf9;
+  --sticker-mint: #a7f3d0;
+  --sticker-peach: #ffc9a3;
+  --sticker-sand: #e9d8b4;
   --grid-line: color-mix(in oklab, #fffdf5 8%, transparent);
   --progress-track: var(--secondary);
   --progress-fill: var(--primary);
@@ -305,6 +340,13 @@
   --sticker-lime: #cfdbc7;
   --sticker-purple: #d4d9ec;
   --sticker-cyan: #cfdddf;
+  --sticker-orange: #e8d0b8;
+  --sticker-teal: #cddedb;
+  --sticker-rose: #e6ccd2;
+  --sticker-indigo: #ccd6ef;
+  --sticker-mint: #d4e4d2;
+  --sticker-peach: #ecd6c4;
+  --sticker-sand: #e5dcc9;
 
   /* Marks are the darker cousins of the tone fills; they draw the quiet edge
    * rules on paper cards where a full tone fill would be too loud. */
@@ -313,6 +355,13 @@
   --mark-lime: #7f996c;
   --mark-purple: #7f88b8;
   --mark-cyan: #7d999f;
+  --mark-orange: #a66b3a;
+  --mark-teal: #4f7a70;
+  --mark-rose: #b06a78;
+  --mark-indigo: #6670a8;
+  --mark-mint: #567a64;
+  --mark-peach: #a8785a;
+  --mark-sand: #8a7a5a;
 
   --type-heading: "Space Grotesk", "Aptos", "Segoe UI", sans-serif;
   --type-display: "Newsreader Variable", "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
@@ -362,11 +411,25 @@
   --sticker-lime: #30382c;
   --sticker-purple: #30344a;
   --sticker-cyan: #2c3639;
+  --sticker-orange: #3e3128;
+  --sticker-teal: #2b3937;
+  --sticker-rose: #3e2c30;
+  --sticker-indigo: #2f3450;
+  --sticker-mint: #2b382e;
+  --sticker-peach: #3d322a;
+  --sticker-sand: #33302a;
   --mark-yellow: #d6b97a;
   --mark-pink: #d89a88;
   --mark-lime: #a1bd8b;
   --mark-purple: #a5aede;
   --mark-cyan: #9bbac0;
+  --mark-orange: #d6a172;
+  --mark-teal: #8fbcb3;
+  --mark-rose: #d99aa6;
+  --mark-indigo: #a9b4e8;
+  --mark-mint: #9bc4a5;
+  --mark-peach: #d3a985;
+  --mark-sand: #c9b893;
   /* Warm-black plates keep paper surfaces legible on the charcoal ground. */
   --plate-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.38);
   --plate-shadow: 0 2px 12px rgb(0 0 0 / 0.42);
@@ -414,6 +477,13 @@
   --sticker-lime: #ddeccb;
   --sticker-purple: #e2ddea;
   --sticker-cyan: #d7e7e3;
+  --sticker-orange: #f0dcc1;
+  --sticker-teal: #d4e6e1;
+  --sticker-rose: #efd4d8;
+  --sticker-indigo: #d9def1;
+  --sticker-mint: #d9ecdc;
+  --sticker-peach: #f0ddcb;
+  --sticker-sand: #e9e1d2;
 
   /* Muted cousins for the status dots and icon chips on white cards. */
   --mark-yellow: #8a6a1f;
@@ -421,6 +491,13 @@
   --mark-lime: #4f724b;
   --mark-purple: #6c6390;
   --mark-cyan: #4f7672;
+  --mark-orange: #8a5a2a;
+  --mark-teal: #4f7370;
+  --mark-rose: #a05f6d;
+  --mark-indigo: #5c6491;
+  --mark-mint: #55745f;
+  --mark-peach: #916345;
+  --mark-sand: #7a6d52;
 
   /* Soft selected fills stay quieter than the primary action. */
   --soft-accent: #ddeccb;
@@ -475,11 +552,25 @@
   --sticker-lime: #b8d4aa;
   --sticker-purple: #c4bede;
   --sticker-cyan: #a9cdca;
+  --sticker-orange: #d9b184;
+  --sticker-teal: #a3cbc5;
+  --sticker-rose: #d9a7b2;
+  --sticker-indigo: #b5bce0;
+  --sticker-mint: #aed4b6;
+  --sticker-peach: #dbb694;
+  --sticker-sand: #cfc3a8;
   --mark-yellow: #d9c58b;
   --mark-pink: #d8aca2;
   --mark-lime: #b8d4aa;
   --mark-purple: #c4bede;
   --mark-cyan: #a9cdca;
+  --mark-orange: #d9b184;
+  --mark-teal: #a3cbc5;
+  --mark-rose: #d9a7b2;
+  --mark-indigo: #b5bce0;
+  --mark-mint: #aed4b6;
+  --mark-peach: #dbb694;
+  --mark-sand: #cfc3a8;
   --soft-accent: #2a3a2d;
   --soft-accent-ink: #d8e7d2;
   --plate-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.24);
@@ -527,12 +618,26 @@
   --sticker-lime: #b6bd82;
   --sticker-purple: #c0b0cc;
   --sticker-cyan: #9dc4bf;
+  --sticker-orange: #e3b07f;
+  --sticker-teal: #a6c8c1;
+  --sticker-rose: #dda7a1;
+  --sticker-indigo: #b3b4cd;
+  --sticker-mint: #b9cfa6;
+  --sticker-peach: #e6c09a;
+  --sticker-sand: #d8c3a1;
 
   --mark-yellow: #8a6a1f;
   --mark-pink: #a45a4a;
   --mark-lime: #5f7a43;
   --mark-purple: #6c6390;
   --mark-cyan: #4f7672;
+  --mark-orange: #96602a;
+  --mark-teal: #4f766f;
+  --mark-rose: #a45f63;
+  --mark-indigo: #666a9a;
+  --mark-mint: #5f7a4d;
+  --mark-peach: #8f6840;
+  --mark-sand: #806d4f;
 
   --soft-accent: #f0ddbd;
   --soft-accent-ink: #5a3516;
@@ -588,12 +693,26 @@
   --sticker-lime: #a7b074;
   --sticker-purple: #a89abe;
   --sticker-cyan: #83b0aa;
+  --sticker-orange: #d4a06a;
+  --sticker-teal: #86b8b0;
+  --sticker-rose: #cf9298;
+  --sticker-indigo: #a3a6c8;
+  --sticker-mint: #a8c18f;
+  --sticker-peach: #d2a982;
+  --sticker-sand: #c4b28f;
 
   --mark-yellow: #d5a85f;
   --mark-pink: #cf8270;
   --mark-lime: #a7b074;
   --mark-purple: #a89abe;
   --mark-cyan: #83b0aa;
+  --mark-orange: #d4a06a;
+  --mark-teal: #86b8b0;
+  --mark-rose: #cf9298;
+  --mark-indigo: #a3a6c8;
+  --mark-mint: #a8c18f;
+  --mark-peach: #d2a982;
+  --mark-sand: #c4b28f;
 
   --soft-accent: #2f2419;
   --soft-accent-ink: #f0c987;
@@ -645,12 +764,26 @@
   --sticker-lime: #e0efc4;
   --sticker-purple: #e1def3;
   --sticker-cyan: #d6e7e9;
+  --sticker-orange: #f0dcc2;
+  --sticker-teal: #d3e7e5;
+  --sticker-rose: #f0d4dc;
+  --sticker-indigo: #dcdff2;
+  --sticker-mint: #d9edd9;
+  --sticker-peach: #f2decc;
+  --sticker-sand: #e9e4d8;
 
   --mark-yellow: #6d7a2e;
   --mark-pink: #9a5a63;
   --mark-lime: #5f7a3f;
   --mark-purple: #6b6390;
   --mark-cyan: #4f6f75;
+  --mark-orange: #8a632f;
+  --mark-teal: #4f726f;
+  --mark-rose: #975b6b;
+  --mark-indigo: #666d9a;
+  --mark-mint: #56785c;
+  --mark-peach: #8a6444;
+  --mark-sand: #7c7052;
 
   --type-heading: "Space Grotesk", "Aptos", "Segoe UI", sans-serif;
   --type-display: "Space Grotesk", "Aptos", "Segoe UI", sans-serif;
@@ -703,12 +836,26 @@
   --sticker-lime: #c4e58f;
   --sticker-purple: #b8b1de;
   --sticker-cyan: #a5c8cc;
+  --sticker-orange: #d9b184;
+  --sticker-teal: #a3cbc5;
+  --sticker-rose: #d9a0ae;
+  --sticker-indigo: #b6bce2;
+  --sticker-mint: #b9d9a8;
+  --sticker-peach: #dbb694;
+  --sticker-sand: #d0c4a6;
 
   --mark-yellow: #d9c78c;
   --mark-pink: #d9a7ae;
   --mark-lime: #c4e58f;
   --mark-purple: #b8b1de;
   --mark-cyan: #a5c8cc;
+  --mark-orange: #d9b184;
+  --mark-teal: #a3cbc5;
+  --mark-rose: #d9a0ae;
+  --mark-indigo: #b6bce2;
+  --mark-mint: #b9d9a8;
+  --mark-peach: #dbb694;
+  --mark-sand: #d0c4a6;
 
   --plate-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
   --plate-shadow: 0 10px 30px rgb(0 0 0 / 0.38);
@@ -756,12 +903,26 @@
   --sticker-lime: #dce8d2;
   --sticker-purple: #e4dcec;
   --sticker-cyan: #d8e8e6;
+  --sticker-orange: #f0dcc2;
+  --sticker-teal: #d5e7e3;
+  --sticker-rose: #f2d3da;
+  --sticker-indigo: #dde0f0;
+  --sticker-mint: #d8ead6;
+  --sticker-peach: #f1ddca;
+  --sticker-sand: #ebe1cf;
 
   --mark-yellow: #8a7440;
   --mark-pink: #a85e70;
   --mark-lime: #64785e;
   --mark-purple: #71617e;
   --mark-cyan: #4f7470;
+  --mark-orange: #8f6a43;
+  --mark-teal: #4f7470;
+  --mark-rose: #a05e6c;
+  --mark-indigo: #66688f;
+  --mark-mint: #5f7a62;
+  --mark-peach: #8a6a4a;
+  --mark-sand: #7d6f52;
 
   --sakura-bloom: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cg fill='%23d98fa3' fill-opacity='0.12' transform='translate(60 60)'%3E%3Cellipse cx='0' cy='-26' rx='12' ry='24'/%3E%3Cellipse cx='0' cy='-26' rx='12' ry='24' transform='rotate(72)'/%3E%3Cellipse cx='0' cy='-26' rx='12' ry='24' transform='rotate(144)'/%3E%3Cellipse cx='0' cy='-26' rx='12' ry='24' transform='rotate(216)'/%3E%3Cellipse cx='0' cy='-26' rx='12' ry='24' transform='rotate(288)'/%3E%3C/g%3E%3Ccircle cx='60' cy='60' r='4' fill='%23d98fa3' fill-opacity='0.18'/%3E%3C/svg%3E");
 
@@ -825,12 +986,26 @@
   --sticker-lime: #b9cba9;
   --sticker-purple: #c4b5dc;
   --sticker-cyan: #a9c9c8;
+  --sticker-orange: #d9b184;
+  --sticker-teal: #a3c9c5;
+  --sticker-rose: #d9a2b2;
+  --sticker-indigo: #b6b6df;
+  --sticker-mint: #b3d3ac;
+  --sticker-peach: #dbb694;
+  --sticker-sand: #cfc0a3;
 
   --mark-yellow: #d9bd85;
   --mark-pink: #dda6b6;
   --mark-lime: #b9cba9;
   --mark-purple: #c4b5dc;
   --mark-cyan: #a9c9c8;
+  --mark-orange: #d9b184;
+  --mark-teal: #a3c9c5;
+  --mark-rose: #d9a2b2;
+  --mark-indigo: #b6b6df;
+  --mark-mint: #b3d3ac;
+  --mark-peach: #dbb694;
+  --mark-sand: #cfc0a3;
 
   --plate-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
   --plate-shadow: 0 10px 30px rgb(0 0 0 / 0.38);
@@ -1111,14 +1286,14 @@ html {
 
 /* On a bright sticker fill the edge stays sticker ink in both registers; the
  * fill itself carries the contrast. Neutral surfaces get the register outline. */
-[data-skin="album"].dark :is(.bg-sticker-ivory, .bg-sticker-yellow, .bg-sticker-pink, .bg-sticker-lime, .bg-sticker-purple, .bg-sticker-cyan).border-ink,
-[data-skin="album"].dark :is(.bg-sticker-ivory, .bg-sticker-yellow, .bg-sticker-pink, .bg-sticker-lime, .bg-sticker-purple, .bg-sticker-cyan) .border-ink {
+[data-skin="album"].dark :is(.bg-sticker-ivory, .bg-sticker-yellow, .bg-sticker-pink, .bg-sticker-lime, .bg-sticker-purple, .bg-sticker-cyan, .bg-sticker-orange, .bg-sticker-teal, .bg-sticker-rose, .bg-sticker-indigo, .bg-sticker-mint, .bg-sticker-peach, .bg-sticker-sand).border-ink,
+[data-skin="album"].dark :is(.bg-sticker-ivory, .bg-sticker-yellow, .bg-sticker-pink, .bg-sticker-lime, .bg-sticker-purple, .bg-sticker-cyan, .bg-sticker-orange, .bg-sticker-teal, .bg-sticker-rose, .bg-sticker-indigo, .bg-sticker-mint, .bg-sticker-peach, .bg-sticker-sand) .border-ink {
   border-color: var(--sticker-ink);
 }
 /* The shared base rule paints every border with --border; bright sticker
  * surfaces must keep their constant ink outline instead. */
-[data-skin="album"] :is(.bg-sticker-ivory, .bg-sticker-yellow, .bg-sticker-pink, .bg-sticker-lime, .bg-sticker-purple, .bg-sticker-cyan, .bg-primary, .bg-destructive).border-sticker-ink,
-[data-skin="album"] :is(.bg-sticker-ivory, .bg-sticker-yellow, .bg-sticker-pink, .bg-sticker-lime, .bg-sticker-purple, .bg-sticker-cyan, .bg-primary, .bg-destructive) .border-sticker-ink {
+[data-skin="album"] :is(.bg-sticker-ivory, .bg-sticker-yellow, .bg-sticker-pink, .bg-sticker-lime, .bg-sticker-purple, .bg-sticker-cyan, .bg-sticker-orange, .bg-sticker-teal, .bg-sticker-rose, .bg-sticker-indigo, .bg-sticker-mint, .bg-sticker-peach, .bg-sticker-sand, .bg-primary, .bg-destructive).border-sticker-ink,
+[data-skin="album"] :is(.bg-sticker-ivory, .bg-sticker-yellow, .bg-sticker-pink, .bg-sticker-lime, .bg-sticker-purple, .bg-sticker-cyan, .bg-sticker-orange, .bg-sticker-teal, .bg-sticker-rose, .bg-sticker-indigo, .bg-sticker-mint, .bg-sticker-peach, .bg-sticker-sand, .bg-primary, .bg-destructive) .border-sticker-ink {
   border-color: var(--sticker-ink);
 }
 [data-skin="album"] .border-sticker-ink\/20 { border-color: color-mix(in oklab, var(--sticker-ink) 20%, transparent); }
@@ -1128,8 +1303,18 @@ html {
 [data-skin="album"] .border-white\/30 { border-color: rgb(255 255 255 / 0.3); }
 [data-skin="album"] .border-white\/35 { border-color: rgb(255 255 255 / 0.35); }
 [data-skin="album"] .border-white\/50 { border-color: rgb(255 255 255 / 0.5); }
-[data-skin="album"].dark .border-sticker-ink:not(.bg-sticker-ivory):not(.bg-sticker-yellow):not(.bg-sticker-pink):not(.bg-sticker-lime):not(.bg-sticker-purple):not(.bg-sticker-cyan):not(.bg-primary):not(.bg-destructive) {
+[data-skin="album"].dark .border-sticker-ink:not(.bg-sticker-ivory):not(.bg-sticker-yellow):not(.bg-sticker-pink):not(.bg-sticker-lime):not(.bg-sticker-purple):not(.bg-sticker-cyan):not(.bg-sticker-orange):not(.bg-sticker-teal):not(.bg-sticker-rose):not(.bg-sticker-indigo):not(.bg-sticker-mint):not(.bg-sticker-peach):not(.bg-sticker-sand):not(.bg-primary):not(.bg-destructive) {
   border-color: var(--outline);
+}
+/* Session cards always ride a bright fill, including the seven session-only
+ * tones, so their structural edge stays sticker ink in the negative print. */
+[data-skin="album"].dark .session-card.border-ink,
+[data-skin="album"].dark .session-card .border-ink {
+  border-color: var(--sticker-ink);
+}
+/* The footer rule rides the card's ink, not the register outline. */
+[data-skin="album"] .session-card .border-t-2 {
+  border-color: currentColor;
 }
 
 /* Focus is a solid structural outline, never a translucent ring. On the dark
@@ -1316,6 +1501,13 @@ html {
 [data-skin="terminal"]:not(.dark) .bg-sticker-lime { background-color: color-mix(in oklab, var(--sticker-lime) 45%, var(--card)); }
 [data-skin="terminal"]:not(.dark) .bg-sticker-purple { background-color: color-mix(in oklab, var(--sticker-purple) 40%, var(--card)); }
 [data-skin="terminal"]:not(.dark) .bg-sticker-cyan { background-color: color-mix(in oklab, var(--sticker-cyan) 45%, var(--card)); }
+[data-skin="terminal"]:not(.dark) .bg-sticker-orange { background-color: color-mix(in oklab, var(--sticker-orange) 45%, var(--card)); }
+[data-skin="terminal"]:not(.dark) .bg-sticker-teal { background-color: color-mix(in oklab, var(--sticker-teal) 45%, var(--card)); }
+[data-skin="terminal"]:not(.dark) .bg-sticker-rose { background-color: color-mix(in oklab, var(--sticker-rose) 45%, var(--card)); }
+[data-skin="terminal"]:not(.dark) .bg-sticker-indigo { background-color: color-mix(in oklab, var(--sticker-indigo) 40%, var(--card)); }
+[data-skin="terminal"]:not(.dark) .bg-sticker-mint { background-color: color-mix(in oklab, var(--sticker-mint) 45%, var(--card)); }
+[data-skin="terminal"]:not(.dark) .bg-sticker-peach { background-color: color-mix(in oklab, var(--sticker-peach) 45%, var(--card)); }
+[data-skin="terminal"]:not(.dark) .bg-sticker-sand { background-color: color-mix(in oklab, var(--sticker-sand) 35%, var(--card)); }
 /* In the dark register, text-bearing tone fills become dark signal panels with
  * light labels. Data marks (heatmap cells, bars, chart swatches) keep the raw
  * token so their brightness ramp stays intact. */
@@ -1324,6 +1516,13 @@ html {
 [data-skin="terminal"].dark .bg-sticker-lime:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-lime) 16%, var(--card)); }
 [data-skin="terminal"].dark .bg-sticker-purple:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-purple) 16%, var(--card)); }
 [data-skin="terminal"].dark .bg-sticker-cyan:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-cyan) 16%, var(--card)); }
+[data-skin="terminal"].dark .bg-sticker-orange:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-orange) 16%, var(--card)); }
+[data-skin="terminal"].dark .bg-sticker-teal:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-teal) 16%, var(--card)); }
+[data-skin="terminal"].dark .bg-sticker-rose:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-rose) 16%, var(--card)); }
+[data-skin="terminal"].dark .bg-sticker-indigo:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-indigo) 16%, var(--card)); }
+[data-skin="terminal"].dark .bg-sticker-mint:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-mint) 16%, var(--card)); }
+[data-skin="terminal"].dark .bg-sticker-peach:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-peach) 16%, var(--card)); }
+[data-skin="terminal"].dark .bg-sticker-sand:is(.text-sticker-ink, .shadow-hard, .shadow-hard-sm, .shadow-hard-lg, .shadow-hard-xl) { background-color: color-mix(in oklab, var(--sticker-sand) 16%, var(--card)); }
 /* Alpha washes that carry text need a darker mix than the solid tone fills. */
 [data-skin="terminal"].dark .bg-sticker-yellow\/50 { background-color: color-mix(in oklab, var(--sticker-yellow) 24%, var(--card)); }
 [data-skin="terminal"].dark .text-sticker-ink:not(.bg-primary):not(.bg-sticker-ivory) { color: var(--foreground); }
@@ -1335,6 +1534,13 @@ html {
 [data-skin="terminal"] .bg-sticker-lime.shadow-hard { box-shadow: inset 3px 0 0 var(--sticker-lime); }
 [data-skin="terminal"] .bg-sticker-purple.shadow-hard { box-shadow: inset 3px 0 0 var(--sticker-purple); }
 [data-skin="terminal"] .bg-sticker-cyan.shadow-hard { box-shadow: inset 3px 0 0 var(--sticker-cyan); }
+[data-skin="terminal"] .bg-sticker-orange.shadow-hard { box-shadow: inset 3px 0 0 var(--sticker-orange); }
+[data-skin="terminal"] .bg-sticker-teal.shadow-hard { box-shadow: inset 3px 0 0 var(--sticker-teal); }
+[data-skin="terminal"] .bg-sticker-rose.shadow-hard { box-shadow: inset 3px 0 0 var(--sticker-rose); }
+[data-skin="terminal"] .bg-sticker-indigo.shadow-hard { box-shadow: inset 3px 0 0 var(--sticker-indigo); }
+[data-skin="terminal"] .bg-sticker-mint.shadow-hard { box-shadow: inset 3px 0 0 var(--sticker-mint); }
+[data-skin="terminal"] .bg-sticker-peach.shadow-hard { box-shadow: inset 3px 0 0 var(--sticker-peach); }
+[data-skin="terminal"] .bg-sticker-sand.shadow-hard { box-shadow: inset 3px 0 0 var(--sticker-sand); }
 [data-skin="terminal"] .paper-grid {
   background-image:
     linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
@@ -1456,6 +1662,13 @@ html {
 [data-skin="editorial"] .session-card[data-tone="lime"] { --tone-mark: var(--mark-lime); }
 [data-skin="editorial"] .session-card[data-tone="cyan"] { --tone-mark: var(--mark-cyan); }
 [data-skin="editorial"] .session-card[data-tone="purple"] { --tone-mark: var(--mark-purple); }
+[data-skin="editorial"] .session-card[data-tone="orange"] { --tone-mark: var(--mark-orange); }
+[data-skin="editorial"] .session-card[data-tone="teal"] { --tone-mark: var(--mark-teal); }
+[data-skin="editorial"] .session-card[data-tone="rose"] { --tone-mark: var(--mark-rose); }
+[data-skin="editorial"] .session-card[data-tone="indigo"] { --tone-mark: var(--mark-indigo); }
+[data-skin="editorial"] .session-card[data-tone="mint"] { --tone-mark: var(--mark-mint); }
+[data-skin="editorial"] .session-card[data-tone="peach"] { --tone-mark: var(--mark-peach); }
+[data-skin="editorial"] .session-card[data-tone="sand"] { --tone-mark: var(--mark-sand); }
 [data-skin="editorial"] .session-card:hover { box-shadow: inset 3px 0 0 var(--tone-mark), var(--plate-shadow); }
 [data-skin="editorial"] .session-capture-sticker { display: none; }
 [data-skin="editorial"] .session-index {
@@ -1655,6 +1868,13 @@ html {
 [data-skin="studio"] .session-card[data-tone="lime"] { --tone-mark: var(--mark-lime); --tone-fill: var(--sticker-lime); }
 [data-skin="studio"] .session-card[data-tone="cyan"] { --tone-mark: var(--mark-cyan); --tone-fill: var(--sticker-cyan); }
 [data-skin="studio"] .session-card[data-tone="purple"] { --tone-mark: var(--mark-purple); --tone-fill: var(--sticker-purple); }
+[data-skin="studio"] .session-card[data-tone="orange"] { --tone-mark: var(--mark-orange); --tone-fill: var(--sticker-orange); }
+[data-skin="studio"] .session-card[data-tone="teal"] { --tone-mark: var(--mark-teal); --tone-fill: var(--sticker-teal); }
+[data-skin="studio"] .session-card[data-tone="rose"] { --tone-mark: var(--mark-rose); --tone-fill: var(--sticker-rose); }
+[data-skin="studio"] .session-card[data-tone="indigo"] { --tone-mark: var(--mark-indigo); --tone-fill: var(--sticker-indigo); }
+[data-skin="studio"] .session-card[data-tone="mint"] { --tone-mark: var(--mark-mint); --tone-fill: var(--sticker-mint); }
+[data-skin="studio"] .session-card[data-tone="peach"] { --tone-mark: var(--mark-peach); --tone-fill: var(--sticker-peach); }
+[data-skin="studio"] .session-card[data-tone="sand"] { --tone-mark: var(--mark-sand); --tone-fill: var(--sticker-sand); }
 [data-skin="studio"] .session-card:hover { box-shadow: var(--plate-shadow); }
 [data-skin="studio"] .session-capture-sticker { display: none; }
 [data-skin="studio"] .session-capture-count {
@@ -1898,6 +2118,13 @@ html {
 [data-skin="cinema"] .session-card[data-tone="lime"] { --tone-mark: var(--mark-lime); }
 [data-skin="cinema"] .session-card[data-tone="cyan"] { --tone-mark: var(--mark-cyan); }
 [data-skin="cinema"] .session-card[data-tone="purple"] { --tone-mark: var(--mark-purple); }
+[data-skin="cinema"] .session-card[data-tone="orange"] { --tone-mark: var(--mark-orange); }
+[data-skin="cinema"] .session-card[data-tone="teal"] { --tone-mark: var(--mark-teal); }
+[data-skin="cinema"] .session-card[data-tone="rose"] { --tone-mark: var(--mark-rose); }
+[data-skin="cinema"] .session-card[data-tone="indigo"] { --tone-mark: var(--mark-indigo); }
+[data-skin="cinema"] .session-card[data-tone="mint"] { --tone-mark: var(--mark-mint); }
+[data-skin="cinema"] .session-card[data-tone="peach"] { --tone-mark: var(--mark-peach); }
+[data-skin="cinema"] .session-card[data-tone="sand"] { --tone-mark: var(--mark-sand); }
 [data-skin="cinema"] .session-card:hover { box-shadow: var(--plate-shadow); }
 [data-skin="cinema"] .session-capture-sticker { display: none; }
 [data-skin="cinema"] .session-index {
@@ -2196,6 +2423,13 @@ html {
 [data-skin="midnight"] .session-card[data-tone="lime"] { --tone-mark: var(--mark-lime); }
 [data-skin="midnight"] .session-card[data-tone="cyan"] { --tone-mark: var(--mark-cyan); }
 [data-skin="midnight"] .session-card[data-tone="purple"] { --tone-mark: var(--mark-purple); }
+[data-skin="midnight"] .session-card[data-tone="orange"] { --tone-mark: var(--mark-orange); }
+[data-skin="midnight"] .session-card[data-tone="teal"] { --tone-mark: var(--mark-teal); }
+[data-skin="midnight"] .session-card[data-tone="rose"] { --tone-mark: var(--mark-rose); }
+[data-skin="midnight"] .session-card[data-tone="indigo"] { --tone-mark: var(--mark-indigo); }
+[data-skin="midnight"] .session-card[data-tone="mint"] { --tone-mark: var(--mark-mint); }
+[data-skin="midnight"] .session-card[data-tone="peach"] { --tone-mark: var(--mark-peach); }
+[data-skin="midnight"] .session-card[data-tone="sand"] { --tone-mark: var(--mark-sand); }
 [data-skin="midnight"] .session-card:hover { box-shadow: var(--plate-shadow); }
 [data-skin="midnight"] .session-capture-sticker { display: none; }
 [data-skin="midnight"] .session-index,
@@ -2499,6 +2733,13 @@ html {
 [data-skin="sakura"] .session-card[data-tone="lime"] { --tone-mark: var(--mark-lime); --tone-fill: var(--sticker-lime); }
 [data-skin="sakura"] .session-card[data-tone="cyan"] { --tone-mark: var(--mark-cyan); --tone-fill: var(--sticker-cyan); }
 [data-skin="sakura"] .session-card[data-tone="purple"] { --tone-mark: var(--mark-purple); --tone-fill: var(--sticker-purple); }
+[data-skin="sakura"] .session-card[data-tone="orange"] { --tone-mark: var(--mark-orange); --tone-fill: var(--sticker-orange); }
+[data-skin="sakura"] .session-card[data-tone="teal"] { --tone-mark: var(--mark-teal); --tone-fill: var(--sticker-teal); }
+[data-skin="sakura"] .session-card[data-tone="rose"] { --tone-mark: var(--mark-rose); --tone-fill: var(--sticker-rose); }
+[data-skin="sakura"] .session-card[data-tone="indigo"] { --tone-mark: var(--mark-indigo); --tone-fill: var(--sticker-indigo); }
+[data-skin="sakura"] .session-card[data-tone="mint"] { --tone-mark: var(--mark-mint); --tone-fill: var(--sticker-mint); }
+[data-skin="sakura"] .session-card[data-tone="peach"] { --tone-mark: var(--mark-peach); --tone-fill: var(--sticker-peach); }
+[data-skin="sakura"] .session-card[data-tone="sand"] { --tone-mark: var(--mark-sand); --tone-fill: var(--sticker-sand); }
 [data-skin="sakura"] .session-card:hover { box-shadow: inset 0 3px 0 var(--tone-mark), var(--plate-shadow); }
 [data-skin="sakura"] .session-capture-sticker { display: none; }
 [data-skin="sakura"] .session-index,
