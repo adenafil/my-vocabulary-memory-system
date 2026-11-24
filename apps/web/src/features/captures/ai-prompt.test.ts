@@ -211,6 +211,21 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).toContain("explain the mismatch in section 4");
   });
 
+  test("asks for paired antonyms for the same sense with an explicit no-antonym fallback", () => {
+    const prompt = buildAiAnalysisPrompt(makeCapture());
+    expect(prompt).toContain("- **Antonim:**");
+    expect(prompt).toContain("  - **leave cold** = tidak menarik bagi");
+    expect(prompt).toContain("**Antonim** lists English antonyms");
+    expect(prompt).toContain("dictionary sense selected in Makna Kamus");
+    expect(prompt).toContain("Do not create an");
+    expect(prompt).toContain("antonym by negating the item with \"not\" or \"non-\"");
+    expect(prompt).toContain("established dictionary word with that opposite meaning");
+    expect(prompt).toContain("use an opposite that belongs to another sense");
+    expect(prompt).toContain("Tidak ada antonim yang jelas.");
+    expect(prompt).toContain("Apply the same rule to");
+    expect(prompt).toContain("**Antonim**: give opposite expressions, not single words");
+  });
+
   test("separates dictionary senses from contextual interpretation and refuses silent idiom substitution", () => {
     const prompt = buildAiAnalysisPrompt(makeCapture({
       kind: "moment",
@@ -268,19 +283,28 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).not.toContain("screenshot");
   });
 
-  test("keeps the same four-section output across image, OCR, and text prompts", () => {
+  test("keeps the same four-section output across image, OCR, text-only, text, and moment prompts", () => {
     const imagePrompt = buildAiAnalysisPrompt(makeCapture());
     const ocrPrompt = buildAiAnalysisPrompt(makeCapture(), { ocrText: "Isn't that swell?" });
+    const imageTextPrompt = buildAiAnalysisPrompt(makeCapture({ contextText: "Towel and robe upstairs. Go." }), { imageContext: "none" });
     const textPrompt = buildAiAnalysisPrompt(makeCapture({
       kind: "text",
       textContent: "I had to shell out for a new laptop.",
+    } as Partial<Capture>));
+    const momentPrompt = buildAiAnalysisPrompt(makeCapture({
+      kind: "moment",
+      contextText: "There's not that much that sets them aside.",
     } as Partial<Capture>));
     const start = "Return only the following four sections";
     const end = "Keep the explanation concise but detailed enough for a personal\nvocabulary archive.";
     const sharedSection = (prompt: string) => prompt.slice(prompt.indexOf(start), prompt.indexOf(end) + end.length);
 
     expect(sharedSection(imagePrompt)).toBe(sharedSection(ocrPrompt));
+    expect(sharedSection(imageTextPrompt)).toBe(sharedSection(ocrPrompt));
     expect(sharedSection(textPrompt)).toBe(sharedSection(ocrPrompt));
+    expect(sharedSection(momentPrompt)).toBe(sharedSection(ocrPrompt));
+    expect(sharedSection(ocrPrompt)).toContain("- **Antonim:**");
+    expect(sharedSection(ocrPrompt)).toContain("Tidak ada antonim yang jelas.");
   });
 
   test("asks for the same four archive sections without screenshot wording for text captures", () => {

@@ -521,6 +521,7 @@ describe("capture page session navigation", () => {
     expect(copied).toContain("3. Tingkat Keyakinan dan Verifikasi Kamus");
     expect(copied).toContain("4. Catatan Konteks");
     expect(copied).toContain("**Sinonim:**");
+    expect(copied).toContain("**Antonim:**");
     expect(copied).toContain("Towel and robe upstairs. Go.");
     expect(copied).toContain("Shameless");
     expect(copied).toContain("Analyze the English dialogue or text in the attached screenshot.");

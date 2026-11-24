@@ -272,8 +272,10 @@ four-section, Markdown-formatted prompt without the picker, so screenshots, OCR
 text, and saved passages produce comparable notes. Section 2
 cites the dictionary and sense for each item, adds a short Indonesian
 `Padanan`, includes at most two usage examples with their source (three only
-when candidate senses need one example each), and lists paired English and
-Indonesian `Sinonim` for as many synonyms as fit the selected sense. The prompt
+when candidate senses need one example each), lists paired English and
+Indonesian `Sinonim` for as many synonyms as fit the selected sense, and lists
+paired English and Indonesian `Antonim` for the same sense, writing
+`Tidak ada antonim yang jelas.` when no genuine opposite exists. The prompt
 also splits the answer into separate `markdown` code blocks — one for each of
 the four section headings and one per vocabulary item — so ChatGPT and Gemini
 give each block its own copy button; WordKeep strips those transport fences
