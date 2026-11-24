@@ -1,5 +1,5 @@
-import { ArrowsOutLineVertical, FloppyDisk, Images, MagicWand } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
+import { ArrowsOutLineVertical, FloppyDisk, Images, MagicWand, Play, Subtitles } from "@phosphor-icons/react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { Link } from "react-router";
 import { Alert } from "@/components/ui/alert";
@@ -16,13 +16,14 @@ import { Sticker } from "@/components/ui/sticker";
 import { Textarea } from "@/components/ui/textarea";
 import { LoopContextButton } from "@/features/speech/loop-context-button";
 import { captureStatusLabel, captureStatusTone } from "@/lib/tones";
-import { cn, formatSubtitleRange } from "@/lib/utils";
+import { cn, formatSubtitleRange, formatSubtitleTimecode, parseSubtitleTimecode } from "@/lib/utils";
 import type { Capture } from "@/types/api";
 import type { SubtitleContextCue } from "./capture-api";
 import type { CaptureDetailsValues } from "./capture-details-schema";
 import type { StitchDirection } from "./context-text";
 import { SubtitleContextHelp } from "./subtitle-context-help";
-import { isYouTubeCapture } from "./youtube-moment";
+import { isYouTubeCapture, resolveYouTubeMoment, youtubeThumbnailUrl } from "./youtube-moment";
+import { YouTubeMomentPlayer } from "./youtube-moment-player";
 
 type SummaryRow = { label: string; content: ReactNode };
 
@@ -265,6 +266,13 @@ export function CaptureDetailsSheet(props: {
 
           <div className="space-y-5 border-t-2 border-ink/10 pt-5">
             <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Source &amp; moment</p>
+            {capture.kind !== "text" && isYouTubeCapture(capture) && capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && (
+              <MomentTimingEditor
+                capture={capture}
+                form={form}
+                merged={frames.length > 1 || (capture.frameCount ?? 0) > 1}
+              />
+            )}
             <div className="space-y-2"><HelpLabel htmlFor="sourceType" label="source type" help="What kind of source this is — film, series, article, book, conversation, and so on. Blank inherits the Session value.">Source type</HelpLabel><Input id="sourceType" placeholder={capture.sourceType || "Film, article, conversation…"} {...form.register("sourceType")} /></div>
             <div className="space-y-2"><HelpLabel htmlFor="sourceTitle" label="source title" help="The title of the source, for example the series or book name. Blank inherits the Session value.">Source title</HelpLabel><Input id="sourceTitle" placeholder={capture.sourceTitle ?? undefined} {...form.register("sourceTitle")} /></div>
             <div className="space-y-2"><HelpLabel htmlFor="sourceDetail" label="source detail" help="Episode, chapter, timestamp, or any detail locating the moment. Blank inherits the Session value.">Source detail</HelpLabel><Input id="sourceDetail" placeholder="Episode, timestamp, chapter…" {...form.register("sourceDetail")} /></div>
@@ -288,4 +296,102 @@ export function CaptureDetailsSheet(props: {
       </form>
     </SheetContent>
   </Sheet>;
+}
+
+const TIMING_NUDGE_MS = 500;
+
+function MomentTimingEditor({ capture, form, merged }: {
+  capture: Capture;
+  form: UseFormReturn<CaptureDetailsValues>;
+  merged: boolean;
+}) {
+  const startValue = form.watch("subtitleStart");
+  const endValue = form.watch("subtitleEnd");
+  const startMs = parseSubtitleTimecode(startValue);
+  const endMs = parseSubtitleTimecode(endValue);
+  const cueLength = startMs !== null && endMs !== null && endMs > startMs ? (endMs - startMs) / 1_000 : null;
+  const savedStart = formatSubtitleTimecode(capture.subtitleStartMs ?? 0);
+  const savedEnd = formatSubtitleTimecode(capture.subtitleEndMs ?? 0);
+  const [previewNonce, setPreviewNonce] = useState<number | null>(null);
+
+  const draftMoment = useMemo(() => {
+    if (startMs === null || endMs === null || endMs <= startMs) return null;
+    return resolveYouTubeMoment({
+      sourceUrl: capture.sourceUrl,
+      subtitleStartMs: startMs,
+      subtitleEndMs: endMs,
+      playableInEmbed: capture.playableInEmbed,
+    });
+  }, [capture.playableInEmbed, capture.sourceUrl, endMs, startMs]);
+
+  const setTiming = (field: "subtitleStart" | "subtitleEnd", milliseconds: number) => {
+    form.setValue(field, formatSubtitleTimecode(milliseconds), { shouldDirty: true, shouldValidate: true });
+  };
+  const nudge = (field: "subtitleStart" | "subtitleEnd", deltaMs: number) => {
+    const current = parseSubtitleTimecode(form.getValues(field));
+    if (current === null) return;
+    setTiming(field, Math.max(0, current + deltaMs));
+  };
+  const resetTiming = () => {
+    setTiming("subtitleStart", capture.subtitleStartMs ?? 0);
+    setTiming("subtitleEnd", capture.subtitleEndMs ?? 0);
+  };
+  const startPreview = () => setPreviewNonce(current => (current ?? 0) + 1);
+
+  return <section className="space-y-3 rounded-xl border-2 border-dashed border-ink/35 bg-muted/30 p-3" aria-labelledby="moment-timing-title">
+    <div>
+      <p id="moment-timing-title" className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground"><Subtitles weight="bold" /> Moment timing</p>
+      <p className="mt-1 text-sm text-muted-foreground">Trim the cue this card plays. Only this capture changes.</p>
+    </div>
+
+    {merged
+      ? <p className="rounded-lg border border-ink/20 bg-card px-3 py-2 text-sm text-muted-foreground">This is a merged capture. Its timing comes from the folded moments, so split it first to adjust individual cues.</p>
+      : <>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-2">
+            <HelpLabel htmlFor="subtitleStart" label="cue start" help="The moment this card starts playing. Use HH:MM:SS or HH:MM:SS.mmm; the millisecond part is optional.">Start</HelpLabel>
+            <Input id="subtitleStart" autoComplete="off" inputMode="decimal" placeholder="00:02:45.120" className="font-mono tabular-nums" {...form.register("subtitleStart")} {...fieldA11y("subtitleStart", form.formState.errors.subtitleStart)} />
+            <FieldError id="subtitleStart" error={form.formState.errors.subtitleStart} />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button type="button" variant="secondary" size="sm" aria-label="Move start 0.5 seconds earlier" onClick={() => nudge("subtitleStart", -TIMING_NUDGE_MS)} disabled={startMs === null || startMs <= 0}>−0.5s</Button>
+              <Button type="button" variant="secondary" size="sm" aria-label="Move start 0.5 seconds later" onClick={() => nudge("subtitleStart", TIMING_NUDGE_MS)} disabled={startMs === null || endMs === null || startMs + TIMING_NUDGE_MS >= endMs}>+0.5s</Button>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <HelpLabel htmlFor="subtitleEnd" label="cue end" help="The moment this card stops. It must be after the start. The player adds a short tail so the last syllable is not cut off.">End</HelpLabel>
+            <Input id="subtitleEnd" autoComplete="off" inputMode="decimal" placeholder="00:02:46.120" className="font-mono tabular-nums" {...form.register("subtitleEnd")} {...fieldA11y("subtitleEnd", form.formState.errors.subtitleEnd)} />
+            <FieldError id="subtitleEnd" error={form.formState.errors.subtitleEnd} />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button type="button" variant="secondary" size="sm" aria-label="Move end 0.5 seconds earlier" onClick={() => nudge("subtitleEnd", -TIMING_NUDGE_MS)} disabled={startMs === null || endMs === null || endMs - TIMING_NUDGE_MS <= startMs}>−0.5s</Button>
+              <Button type="button" variant="secondary" size="sm" aria-label="Move end 0.5 seconds later" onClick={() => nudge("subtitleEnd", TIMING_NUDGE_MS)} disabled={endMs === null}>+0.5s</Button>
+            </div>
+          </div>
+        </div>
+
+        {cueLength !== null && draftMoment && <div className="space-y-1">
+          <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-muted-foreground">{cueLength.toFixed(1)}s cue · plays {formatSubtitleTimecode(draftMoment.startMs)}–{formatSubtitleTimecode(draftMoment.endMs)}</p>
+          <p className="text-xs text-muted-foreground">Playback adds 0.2s before the cue and 0.5s after it, with a 1.5s minimum window.</p>
+        </div>}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="secondary" size="sm" onClick={startPreview} disabled={!draftMoment}><Play weight="bold" /> {previewNonce === null ? "Preview timing" : "Replay preview"}</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={resetTiming} disabled={startValue === savedStart && endValue === savedEnd}>Reset</Button>
+        </div>
+
+        {previewNonce !== null && draftMoment && <div className="space-y-2">
+          <YouTubeMomentPlayer
+            key={previewNonce}
+            moment={draftMoment}
+            variant="stage"
+            autoActivate
+            posterUrl={youtubeThumbnailUrl(draftMoment, "maxresdefault")}
+            posterFallbackUrl={youtubeThumbnailUrl(draftMoment, "mqdefault")}
+            posterFit="cover"
+            title={capture.sourceTitle}
+          />
+          <p className="text-xs text-muted-foreground">Preview follows the timing above. Save changes to keep it.</p>
+        </div>}
+      </>}
+  </section>;
 }

@@ -19,6 +19,7 @@ import type {
 } from "./capture.repository";
 import type { EncounterRepository } from "../encounters/encounter.repository";
 import type { CaptureSessionRepository } from "../capture-sessions/capture-session.repository";
+import { isYouTubeUrl } from "../video-imports/youtube-url";
 
 export type CaptureUpload = {
   bytes: Uint8Array;
@@ -487,6 +488,12 @@ export class CaptureService {
       if (!match) throw new AppError("CAPTURE_NOT_FOUND", "One or more captures were not found.", 404);
       return { frame: match, cue: cue! };
     });
+    // A manually trimmed capture owns a corrected cue range. Prefer it over the
+    // original SRT row so edits survive a merge and its later split.
+    const timingOf = (frame: CaptureWithCuration, cue: { startMs: number; endMs: number }) => ({
+      startMs: frame.subtitleStartMs ?? cue.startMs,
+      endMs: frame.subtitleEndMs ?? cue.endMs,
+    });
     const contextText = mergeFrameContexts(orderedFrames.map(({ frame, cue }) => ({
       position: cue.position,
       cueText: cue.text,
@@ -500,19 +507,19 @@ export class CaptureService {
     const sourceOrder = orderedFrames.filter(({ frame }) => frame.id !== target.id);
     const translation = appendSourceNotes(
       target.translation,
-      sourceOrder.map(({ frame, cue }) => ({ startMs: cue.startMs, endMs: cue.endMs, text: frame.translation })),
+      sourceOrder.map(({ frame, cue }) => ({ ...timingOf(frame, cue), text: frame.translation })),
     );
     const personalNote = appendSourceNotes(
       target.personalNote,
-      sourceOrder.map(({ frame, cue }) => ({ startMs: cue.startMs, endMs: cue.endMs, text: frame.personalNote })),
+      sourceOrder.map(({ frame, cue }) => ({ ...timingOf(frame, cue), text: frame.personalNote })),
     );
     const result = await this.repository.mergeFrames({
       targetId,
       sourceIds: uniqueSourceIds,
       contextText,
       contextSource,
-      subtitleStartMs: Math.min(...cues.map((cue) => cue!.startMs)),
-      subtitleEndMs: Math.max(...cues.map((cue) => cue!.endMs)),
+      subtitleStartMs: Math.min(...orderedFrames.map(({ frame, cue }) => timingOf(frame, cue).startMs)),
+      subtitleEndMs: Math.max(...orderedFrames.map(({ frame, cue }) => timingOf(frame, cue).endMs)),
       translation,
       personalNote,
       sourceUrl: target.sourceUrl ?? orderedFrames.find(({ frame }) => frame.sourceUrl)?.frame.sourceUrl ?? null,
@@ -615,6 +622,23 @@ export class CaptureService {
         }
       } else if (input.textContent !== null) {
         throw new AppError("TEXT_CONTENT_UNSUPPORTED", "Only text captures have text content.", 400);
+      }
+    }
+    if (input.subtitleStartMs !== undefined || input.subtitleEndMs !== undefined) {
+      if (input.subtitleStartMs === undefined || input.subtitleEndMs === undefined) {
+        throw new AppError("CAPTURE_TIMING_INCOMPLETE", "Send the cue start and end together.", 400);
+      }
+      if (input.subtitleEndMs <= input.subtitleStartMs) {
+        throw new AppError("CAPTURE_TIMING_INVALID", "The cue end must be after its start.", 400);
+      }
+      if (existing.kind === "text" || (!isYouTubeUrl(existing.sourceUrl) && existing.sourceType?.trim().toLocaleLowerCase("en-US") !== "youtube")) {
+        throw new AppError("CAPTURE_TIMING_UNSUPPORTED", "Only YouTube moments have editable cue timing.", 400);
+      }
+      if ((existing.frameCount ?? 0) > 0) {
+        throw new AppError("CAPTURE_TIMING_MERGED", "Split this merged capture before editing its timing.", 409);
+      }
+      if (existing.subtitleStartMs === null || existing.subtitleEndMs === null) {
+        throw new AppError("CAPTURE_TIMING_MISSING", "This capture has no cue timing to edit.", 400);
       }
     }
     const touchesContent = Object.keys(input).some((key) => key !== "status");

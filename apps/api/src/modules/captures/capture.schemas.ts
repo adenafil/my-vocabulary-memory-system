@@ -110,6 +110,8 @@ export const createTextBatchSchema = z.strictObject({
   }
 });
 
+const subtitleTimeMs = z.number().int().min(0).max(2_147_483_647);
+
 export const updateCaptureSchema = z
   .strictObject({
     status: z.enum(captureStatusValues).optional(),
@@ -122,7 +124,22 @@ export const updateCaptureSchema = z
     sourceDetail: z.string().trim().max(1_000).nullable().optional(),
     sourceUrl: z.url().max(2_000).nullable().optional(),
     encounteredAt: z.iso.datetime({ offset: true }).nullable().optional(),
+    subtitleStartMs: subtitleTimeMs.optional(),
+    subtitleEndMs: subtitleTimeMs.optional(),
   })
+  .refine((input) => (input.subtitleStartMs === undefined) === (input.subtitleEndMs === undefined), {
+    path: ["subtitleStartMs"],
+    message: "Send the cue start and end together.",
+  })
+  .refine(
+    (input) => input.subtitleStartMs === undefined
+      || input.subtitleEndMs === undefined
+      || input.subtitleEndMs > input.subtitleStartMs,
+    {
+      path: ["subtitleEndMs"],
+      message: "The cue end must be after its start.",
+    },
+  )
   .refine((input) => Object.keys(input).length > 0, {
     message: "At least one field is required.",
   });

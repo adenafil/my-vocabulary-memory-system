@@ -365,6 +365,8 @@ export type UpdateCapture = Partial<{
   captureSessionId: string | null;
   contextSource: ContextSource | null;
   ocrStatus: OcrStatus;
+  subtitleStartMs: number;
+  subtitleEndMs: number;
 }>;
 
 const captureSelection = {

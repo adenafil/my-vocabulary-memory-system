@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { CaptureDetailsSheet, CaptureDetailsSummary, CaptureDetailsViewSheet } from "./capture-details-sheet";
 import type { CaptureDetailsValues } from "./capture-details-schema";
+import { formatSubtitleTimecode } from "@/lib/utils";
 import { getLoopingSpeech, stopLoopingSpeech } from "@/features/speech/looping-speech-session";
 import type { Capture, ImageCapture, MomentCapture } from "@/types/api";
 
@@ -79,6 +80,8 @@ function SheetHarness({ capture }: { capture: Capture }) {
       sourceDetail: "",
       sourceUrl: "",
       encounteredAt: "",
+      subtitleStart: capture.subtitleStartMs === null ? "" : formatSubtitleTimecode(capture.subtitleStartMs),
+      subtitleEnd: capture.subtitleEndMs === null ? "" : formatSubtitleTimecode(capture.subtitleEndMs),
     },
   });
   return <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -161,5 +164,38 @@ describe("capture details sheet looping", () => {
     render(<SheetHarness capture={momentCapture} />);
 
     expect(screen.queryByRole("button", { name: /loop .* aloud/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("capture details moment timing", () => {
+  test("shows the saved cue timing and the padded playback window", () => {
+    render(<SheetHarness capture={momentCapture} />);
+
+    expect(screen.getByLabelText("Start")).toHaveValue("00:00:12");
+    expect(screen.getByLabelText("End")).toHaveValue("00:00:14");
+    expect(screen.getByText(/plays 00:00:11\.800–00:00:14\.500/)).toBeInTheDocument();
+  });
+
+  test("nudges the cue end in half-second steps", async () => {
+    const user = userEvent.setup();
+    render(<SheetHarness capture={momentCapture} />);
+
+    await user.click(screen.getByRole("button", { name: "Move end 0.5 seconds earlier" }));
+
+    expect(screen.getByLabelText("End")).toHaveValue("00:00:13.500");
+    expect(screen.getByText(/plays 00:00:11\.800–00:00:14/)).toBeInTheDocument();
+  });
+
+  test("locks timing on a merged capture until it is split", () => {
+    render(<SheetHarness capture={{ ...momentCapture, frameCount: 2 }} />);
+
+    expect(screen.queryByLabelText("Start")).not.toBeInTheDocument();
+    expect(screen.getByText(/merged capture/i)).toBeInTheDocument();
+  });
+
+  test("hides the timing editor for captures without a YouTube cue", () => {
+    render(<SheetHarness capture={imageCapture} />);
+
+    expect(screen.queryByText("Moment timing")).not.toBeInTheDocument();
   });
 });

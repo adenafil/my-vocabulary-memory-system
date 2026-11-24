@@ -3226,6 +3226,14 @@ components:
         encounteredAt:
           type: [string, "null"]
           format: date-time
+        subtitleStartMs:
+          type: integer
+          minimum: 0
+          description: Edited cue start in milliseconds. Send together with subtitleEndMs, and only for an unmerged YouTube moment.
+        subtitleEndMs:
+          type: integer
+          minimum: 0
+          description: Edited cue end in milliseconds. Must be greater than subtitleStartMs.
 
     OcrRequest:
       type: object

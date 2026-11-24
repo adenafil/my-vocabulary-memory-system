@@ -52,6 +52,48 @@ export function formatSubtitleRange(startMs: number, endMs: number) {
   return `${formatSubtitleTime(startMs)}–${formatSubtitleTime(endMs)}`;
 }
 
+/**
+ * Accepts a subtitle clock value: `SS`, `MM:SS`, or `HH:MM:SS`, with an
+ * optional `.mmm` (or SRT's `,mmm`) fraction. Returns milliseconds.
+ */
+export function parseSubtitleTimecode(value: string | null | undefined): number | null {
+  const trimmed = value?.trim().replace(",", ".");
+  if (!trimmed) return null;
+
+  const parts = trimmed.split(":");
+  if (parts.length > 3) return null;
+  const secondsPart = parts.pop()!;
+  if (!/^\d+(?:\.\d{1,3})?$/.test(secondsPart)) return null;
+
+  let hours = 0;
+  let minutes = 0;
+  if (parts.length === 2) {
+    if (!/^\d+$/.test(parts[0]!) || !/^\d{1,2}$/.test(parts[1]!)) return null;
+    hours = Number(parts[0]);
+    minutes = Number(parts[1]);
+    if (minutes > 59) return null;
+  } else if (parts.length === 1) {
+    if (!/^\d+$/.test(parts[0]!)) return null;
+    minutes = Number(parts[0]);
+  }
+
+  const seconds = Number(secondsPart);
+  if (!Number.isFinite(seconds) || (parts.length > 0 && seconds >= 60)) return null;
+  const total = ((hours * 3_600) + (minutes * 60) + seconds) * 1_000;
+  return Number.isFinite(total) ? Math.round(total) : null;
+}
+
+/** Formats stored milliseconds as `HH:MM:SS.mmm`, omitting a zero fraction. */
+export function formatSubtitleTimecode(milliseconds: number): string {
+  const safe = Math.max(0, Math.round(milliseconds));
+  const hours = Math.floor(safe / 3_600_000);
+  const minutes = Math.floor((safe % 3_600_000) / 60_000);
+  const seconds = Math.floor((safe % 60_000) / 1_000);
+  const millis = safe % 1_000;
+  const clock = [hours, minutes, seconds].map(value => String(value).padStart(2, "0")).join(":");
+  return millis === 0 ? clock : `${clock}.${String(millis).padStart(3, "0")}`;
+}
+
 /** The WIB calendar date as `YYYY-MM-DD`, matching the API's activity calendar. */
 export function todayInAppTimeZone(): string {
   return new Date(Date.now() + 7 * 60 * 60 * 1_000).toISOString().slice(0, 10);

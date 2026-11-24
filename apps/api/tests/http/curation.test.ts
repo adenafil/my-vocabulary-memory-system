@@ -51,6 +51,76 @@ describe("curation API", () => {
     expect(await second.json()).toMatchObject({ capture: { status: "in_progress", contextText: null } });
   });
 
+  test("edits cue timing on an unmerged YouTube moment", async () => {
+    const current = captures.captures.get(captureId)!;
+    captures.captures.set(captureId, {
+      ...current,
+      sourceType: "YouTube",
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      subtitleStartMs: 90_000,
+      subtitleEndMs: 91_500,
+    });
+
+    const response = await app.request(`/api/v1/captures/${captureId}`, {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ subtitleStartMs: 89_500, subtitleEndMs: 91_000 }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      capture: { subtitleStartMs: 89_500, subtitleEndMs: 91_000, status: "in_progress" },
+    });
+  });
+
+  test("rejects cue timing that is incomplete, inverted, merged, or not YouTube", async () => {
+    const current = captures.captures.get(captureId)!;
+    captures.captures.set(captureId, {
+      ...current,
+      sourceType: "YouTube",
+      sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      subtitleStartMs: 90_000,
+      subtitleEndMs: 91_500,
+    });
+
+    const incomplete = await app.request(`/api/v1/captures/${captureId}`, {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ subtitleStartMs: 89_500 }),
+    });
+    expect(incomplete.status).toBe(400);
+
+    const inverted = await app.request(`/api/v1/captures/${captureId}`, {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ subtitleStartMs: 91_500, subtitleEndMs: 90_000 }),
+    });
+    expect(inverted.status).toBe(400);
+
+    captures.captures.set(captureId, { ...captures.captures.get(captureId)!, frameCount: 2 });
+    const merged = await app.request(`/api/v1/captures/${captureId}`, {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ subtitleStartMs: 89_500, subtitleEndMs: 91_000 }),
+    });
+    expect(merged.status).toBe(409);
+    expect((await merged.json() as { error: { code: string } }).error.code).toBe("CAPTURE_TIMING_MERGED");
+
+    captures.captures.set(captureId, {
+      ...captures.captures.get(captureId)!,
+      frameCount: 0,
+      sourceType: "film",
+      sourceUrl: null,
+    });
+    const unsupported = await app.request(`/api/v1/captures/${captureId}`, {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ subtitleStartMs: 89_500, subtitleEndMs: 91_000 }),
+    });
+    expect(unsupported.status).toBe(400);
+    expect((await unsupported.json() as { error: { code: string } }).error.code).toBe("CAPTURE_TIMING_UNSUPPORTED");
+  });
+
   test("marks manually written Context and stops pending OCR", async () => {
     const response = await app.request(`/api/v1/captures/${captureId}`, { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ contextText: "A useful sentence" }) });
     expect(await response.json()).toMatchObject({ capture: { contextText: "A useful sentence", contextSource: "manual", ocrStatus: "skipped" } });

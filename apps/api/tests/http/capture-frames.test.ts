@@ -259,6 +259,35 @@ describe("merge frames API", () => {
     expect(detailBody.capture).toMatchObject({ videoImportId: defaultVideoImportId, videoCuePosition: 2 });
   });
 
+  test("keeps manually trimmed cue timing through a merge", async () => {
+    const source = addVideoFrame({ position: 0, startMs: 1_000, endMs: 2_000, text: "Source caption." });
+    const target = addVideoFrame({ position: 1, startMs: 3_000, endMs: 4_000, text: "Target caption." });
+
+    const trimmed = await app.request(`/api/v1/captures/${source}`, {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ subtitleStartMs: 1_500, subtitleEndMs: 2_200 }),
+    });
+    expect(trimmed.status).toBe(200);
+
+    const response = await mergeFrames(target, [source]);
+    expect(response.status).toBe(200);
+    const body = await response.json() as { capture: { subtitleStartMs: number; subtitleEndMs: number } };
+    expect(body.capture.subtitleStartMs).toBe(1_500);
+    expect(body.capture.subtitleEndMs).toBe(4_000);
+
+    const split = await app.request(`/api/v1/captures/${target}/split`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(split.status).toBe(200);
+    expect(captureRepository.captures.get(source)).toMatchObject({
+      subtitleStartMs: 1_500,
+      subtitleEndMs: 2_200,
+    });
+    expect(captureRepository.videoCues.get(source)).toMatchObject({ startMs: 1_000, endMs: 2_000 });
+  });
+
   test("restores every frame and the target's pre-merge state on split", async () => {
     const source = addVideoFrame({
       position: 0,

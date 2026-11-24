@@ -62,6 +62,29 @@ export function isYouTubeCapture(source: { sourceType?: string | null | undefine
   return source.sourceType?.trim().toLowerCase() === "youtube" || parseYouTubeVideoId(source.sourceUrl) !== null;
 }
 
+/**
+ * Cue timing is editable only on a single, unmerged YouTube moment. A merged
+ * capture owns several folded cues, so its range must keep coming from them.
+ */
+export function canEditMomentTiming(capture: {
+  kind?: string | null | undefined;
+  sourceType?: string | null | undefined;
+  sourceUrl?: string | null | undefined;
+  subtitleStartMs?: number | null | undefined;
+  subtitleEndMs?: number | null | undefined;
+  frameCount?: number | null | undefined;
+  frames?: ReadonlyArray<unknown> | null | undefined;
+}): boolean {
+  return capture.kind !== "text"
+    && isYouTubeCapture(capture)
+    && capture.subtitleStartMs !== null
+    && capture.subtitleStartMs !== undefined
+    && capture.subtitleEndMs !== null
+    && capture.subtitleEndMs !== undefined
+    && (capture.frameCount ?? 0) <= 1
+    && (capture.frames?.length ?? 0) <= 1;
+}
+
 /** Parses YouTube's `t` values: `90`, `90s`, `1m30s`, or `1h2m3s`. */
 export function parseYouTubeTime(value: string | null | undefined): number | null {
   if (!value) return null;

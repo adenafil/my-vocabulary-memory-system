@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { formatCalendarDate, formatSavedAt, formatSubtitleRange, fromDateTimeLocalValue, toDateTimeLocalValue } from "./utils";
+import { formatCalendarDate, formatSavedAt, formatSubtitleRange, formatSubtitleTimecode, fromDateTimeLocalValue, parseSubtitleTimecode, toDateTimeLocalValue } from "./utils";
 
 describe("datetime-local conversion", () => {
   test("round-trips an instant without changing it", () => {
@@ -20,6 +20,29 @@ describe("formatSubtitleRange", () => {
     expect(formatSubtitleRange(0, 1_000)).toBe("00:00:00–00:00:01");
     expect(formatSubtitleRange(165_120, 166_120)).toBe("00:02:45–00:02:46");
     expect(formatSubtitleRange(3_600_000, 3_661_000)).toBe("01:00:00–01:01:01");
+  });
+});
+
+describe("subtitle timecode editing", () => {
+  test("parses second, minute, and hour clocks with an optional fraction", () => {
+    expect(parseSubtitleTimecode("45")).toBe(45_000);
+    expect(parseSubtitleTimecode("02:45")).toBe(165_000);
+    expect(parseSubtitleTimecode("00:02:45.120")).toBe(165_120);
+    expect(parseSubtitleTimecode("00:02:45,120")).toBe(165_120);
+    expect(parseSubtitleTimecode("1:02:03.5")).toBe(3_723_500);
+  });
+
+  test("rejects malformed or out-of-range clocks", () => {
+    expect(parseSubtitleTimecode("")).toBeNull();
+    expect(parseSubtitleTimecode("soon")).toBeNull();
+    expect(parseSubtitleTimecode("1:60")).toBeNull();
+    expect(parseSubtitleTimecode("1:2:3:4")).toBeNull();
+  });
+
+  test("formats milliseconds without losing a partial second", () => {
+    expect(formatSubtitleTimecode(165_120)).toBe("00:02:45.120");
+    expect(formatSubtitleTimecode(165_000)).toBe("00:02:45");
+    expect(formatSubtitleTimecode(3_723_500)).toBe("01:02:03.500");
   });
 });
 

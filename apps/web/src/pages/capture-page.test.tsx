@@ -1188,6 +1188,27 @@ describe("capture page YouTube moment", () => {
     } as never);
   }
 
+  test("saves a manually trimmed cue from the details editor", async () => {
+    setupMocks();
+    mockYouTubeCapture();
+    mockedUpdate.mockResolvedValue({
+      capture: { ...inbox1, subtitleStartMs: 89_500, subtitleEndMs: 91_500 },
+    } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-youtube");
+
+    const dialog = await openCaptureDetails(user);
+    const start = within(dialog).getByLabelText("Start");
+    await user.clear(start);
+    await user.type(start, "00:01:29.500");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith("cap-youtube", expect.objectContaining({
+      subtitleStartMs: 89_500,
+      subtitleEndMs: 91_500,
+    })));
+  });
+
   test("opens image captures on the image with a media switch and no separate moment section", async () => {
     setupMocks();
     mockYouTubeCapture();

@@ -26,6 +26,17 @@ export type ParsedYouTubeUrl = {
   canonicalUrl: string;
 };
 
+/** A lenient host check for display metadata that already points at YouTube. */
+export function isYouTubeUrl(input: string | null | undefined): boolean {
+  if (!input) return false;
+  try {
+    const host = new URL(input).hostname.toLocaleLowerCase("en-US").replace(/\.$/, "");
+    return YOUTUBE_HOSTS.has(host);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Accepts the URL shapes that copy/share produce and always returns the same
  * canonical watch URL. Raw user input is never passed to yt-dlp: the worker
