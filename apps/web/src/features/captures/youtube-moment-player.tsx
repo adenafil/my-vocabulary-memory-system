@@ -81,11 +81,15 @@ function markLoopHintSeen(): void {
   }
 }
 
-function buildEmbedUrl(moment: YouTubeMoment, muted = false, loop = false, autoplay = true): string {
+function buildEmbedUrl(moment: YouTubeMoment, muted = false, loop = false, autoplay = true, embedOwnsCueEnd = false): string {
   const params = new URLSearchParams({
     autoplay: autoplay ? "1" : "0",
     start: String(Math.floor(moment.startMs / 1_000)),
-    end: String(Math.ceil(moment.endMs / 1_000)),
+    // The JS API path owns the cue boundary. An `end` in the iframe URL keeps
+    // applying after a later `seekTo`, so a reused player would stop the next
+    // cue of the same video at the previous cue's end and loop it early. Only
+    // the no-API fallback asks the embed itself to stop at the cue end.
+    ...(embedOwnsCueEnd ? { end: String(Math.ceil(moment.endMs / 1_000)) } : {}),
     playsinline: "1",
     enablejsapi: "1",
     // The embed is cross-origin, so its native chrome cannot be styled away.
@@ -113,10 +117,13 @@ function buildEmbedUrl(moment: YouTubeMoment, muted = false, loop = false, autop
 }
 
 function playbackOptions(moment: YouTubeMoment): YouTubePlaybackOptions {
+  // No endSeconds: a load-installed end also survives later seeks, so a reused
+  // player would keep cutting a later cue at the previous cue's end.
+  // `handleBoundary` owns the cue end; the no-API fallback gets its end from
+  // the embed URL instead.
   return {
     videoId: moment.videoId,
     startSeconds: moment.startMs / 1_000,
-    endSeconds: moment.endMs / 1_000,
   };
 }
 
@@ -148,9 +155,9 @@ export function YouTubeMomentPlayer({
   // unmuted autoplay until a gesture, which surfaces as the tap-to-play state.
   // A warm, paused preview starts muted and without autoplay so a hidden player
   // never makes noise or asks the browser for a gesture before it is visible.
-  // The embed's own loop is reserved for the fallback player: once the JS API
-  // is available, `handleBoundary` owns the loop, and letting YouTube restart
-  // the whole video at 0 behind our back loses the cue.
+  // The embed's own loop and end are reserved for the fallback player: once the
+  // JS API is available, `handleBoundary` owns the cue, and an end baked into
+  // the iframe would outlive later seeks and cut a reused player's next cue.
   // An embed-blocked video never gets an iframe to begin with.
   const [iframeSrc, setIframeSrc] = useState<string | null>(() =>
     autoActivate && moment.playableInEmbed
@@ -437,7 +444,7 @@ export function YouTubeMomentPlayer({
     const current = momentRef.current;
 
     if (apiUnavailable) {
-      setIframeSrc(buildEmbedUrl(current, preview && (!soundOnRef.current || pausedRef.current), preview, !pausedRef.current));
+      setIframeSrc(buildEmbedUrl(current, preview && (!soundOnRef.current || pausedRef.current), preview, !pausedRef.current, true));
       if (pausedRef.current) {
         setStatus("paused");
       } else {
@@ -533,7 +540,7 @@ export function YouTubeMomentPlayer({
       // Without the JS API the embed URL owns autoplay and mute. Rebuild it for
       // the now-visible card; the same URL bails out if another effect already
       // did the work.
-      setIframeSrc(buildEmbedUrl(momentRef.current, preview && !soundOnRef.current, preview, true));
+      setIframeSrc(buildEmbedUrl(momentRef.current, preview && !soundOnRef.current, preview, true, true));
       setStatus("playing");
       setNeedsGesture(false);
       return;
@@ -573,7 +580,7 @@ export function YouTubeMomentPlayer({
     if (!preview || !apiUnavailable) return;
     if (fallbackSoundRef.current === soundOn) return;
     fallbackSoundRef.current = soundOn;
-    setIframeSrc(buildEmbedUrl(momentRef.current, !soundOn, true, !pausedRef.current));
+    setIframeSrc(buildEmbedUrl(momentRef.current, !soundOn, true, !pausedRef.current, true));
     setReloadKey(value => value + 1);
   }, [preview, apiUnavailable, soundOn]);
 
@@ -652,7 +659,7 @@ export function YouTubeMomentPlayer({
 
   const activate = () => {
     loadedVideoIdRef.current = momentRef.current.videoId;
-    setIframeSrc(buildEmbedUrl(momentRef.current, preview && (!soundOnRef.current || pausedRef.current), apiUnavailable && preview, !pausedRef.current));
+    setIframeSrc(buildEmbedUrl(momentRef.current, preview && (!soundOnRef.current || pausedRef.current), apiUnavailable && preview, !pausedRef.current, apiUnavailable));
     setStatus("loading");
     setActivated(true);
   };
@@ -662,7 +669,7 @@ export function YouTubeMomentPlayer({
     if (!player || !playerReadyRef.current) {
       setNeedsGesture(false);
       setStatus(apiUnavailable ? "playing" : "loading");
-      setIframeSrc(buildEmbedUrl(momentRef.current, preview && (!soundOnRef.current || pausedRef.current), apiUnavailable && preview, !pausedRef.current));
+      setIframeSrc(buildEmbedUrl(momentRef.current, preview && (!soundOnRef.current || pausedRef.current), apiUnavailable && preview, !pausedRef.current, apiUnavailable));
       setReloadKey(value => value + 1);
       return;
     }

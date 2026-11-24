@@ -79,7 +79,9 @@ describe("MomentPlayButton", () => {
     const iframe = document.querySelector("iframe")!;
     expect(iframe.getAttribute("src")).toContain("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
     expect(iframe.getAttribute("src")).toContain("start=89");
-    expect(iframe.getAttribute("src")).toContain("end=92");
+    // The JS API owns the cue end; the iframe must not keep a stale end that
+    // would outlive a later seek if this player is reused.
+    expect(iframe.getAttribute("src")).not.toContain("end=");
     expect(mockApi.load).toHaveBeenCalled();
 
     await user.keyboard("{Escape}");

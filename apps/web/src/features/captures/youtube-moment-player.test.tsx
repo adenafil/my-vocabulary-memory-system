@@ -115,7 +115,9 @@ describe("YouTubeMomentPlayer", () => {
     expect(iframe).not.toBeNull();
     expect(iframe?.getAttribute("src")).toContain("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
     expect(iframe?.getAttribute("src")).toContain("start=164");
-    expect(iframe?.getAttribute("src")).toContain("end=167");
+    // The JS API owns the cue boundary. A baked-in end would outlive a later
+    // seek and cut a reused player's next cue at the old end.
+    expect(iframe?.getAttribute("src")).not.toContain("end=");
     expect(iframe?.getAttribute("src")).toContain("autoplay=1");
     expect(iframe?.getAttribute("src")).not.toContain("mute=1");
     expect(iframe?.getAttribute("src")).toContain("enablejsapi=1");
@@ -272,6 +274,31 @@ describe("YouTubeMomentPlayer", () => {
     expect(document.querySelector('img[src="https://cdn.example/frame.webp"]')).toBeNull();
   });
 
+  test("does not inherit the previous cue end when the next cue overlaps it", async () => {
+    const view = render(<YouTubeMomentPlayer moment={moment} autoActivate />);
+    await waitFor(() => expect(mockApi.player.seekTo).toHaveBeenCalledWith(164.8, true));
+    await act(async () => {
+      mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
+    });
+
+    const iframe = document.querySelector("iframe");
+    expect(iframe).not.toBeNull();
+    const originalSrc = iframe?.getAttribute("src");
+    // The previous cue's rounded end (167s) must not be baked into the reused
+    // player: it would stop this cue at 167s and loop it early.
+    expect(originalSrc).not.toContain("end=");
+    mockApi.player.seekTo.mockClear();
+    mockApi.player.playVideo.mockClear();
+
+    view.rerender(<YouTubeMomentPlayer moment={{ ...moment, startMs: 166_000, endMs: 172_000 }} autoActivate />);
+
+    await waitFor(() => expect(mockApi.player.seekTo).toHaveBeenLastCalledWith(166, true));
+    expect(mockApi.player.playVideo).toHaveBeenCalled();
+    expect(mockApi.player.loadVideoById).not.toHaveBeenCalled();
+    expect(document.querySelector("iframe")).toBe(iframe);
+    expect(iframe?.getAttribute("src")).toBe(originalSrc);
+  });
+
   test("clears the loading cue when a same-video seek starts without a state event", async () => {
     const view = render(<YouTubeMomentPlayer moment={moment} posterUrl="https://cdn.example/frame.webp" autoActivate />);
     await waitFor(() => expect(mockApi.player.seekTo).toHaveBeenCalledWith(164.8, true));
@@ -302,7 +329,6 @@ describe("YouTubeMomentPlayer", () => {
     await waitFor(() => expect(mockApi.player.loadVideoById).toHaveBeenCalledWith({
       videoId: "M7lc1UVf-VE",
       startSeconds: 10,
-      endSeconds: 12,
     }));
     expect(document.querySelector("iframe")).toBe(iframe);
     expect(mockApi.player.destroy).not.toHaveBeenCalled();
@@ -538,8 +564,10 @@ describe("YouTubeMomentPlayer", () => {
       expect(src).toContain("loop=1");
       expect(src).toContain("playlist=dQw4w9WgXcQ");
     });
-    // The player still opens on the cue while the fallback document loads.
+    // The player still opens on the cue while the fallback document loads, and
+    // the embed itself stops at the cue end because no API automation exists.
     expect(document.querySelector("iframe")?.getAttribute("src")).toContain("start=164");
+    expect(document.querySelector("iframe")?.getAttribute("src")).toContain("end=167");
   });
 
   test("resumes a warm preview from the cue start without rebuilding the iframe", async () => {
