@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { transferableAbortController } from "node:util";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { ThemeProvider } from "@/features/theme/theme-provider";
 import { SessionsPage } from "./sessions-page";
 import { listSessions, setSessionPinned, updateSession } from "@/features/sessions/session-api";
 
@@ -49,7 +50,7 @@ function renderSessions() {
     { path: "/sessions", Component: SessionsPage },
     { path: "/sessions/:sessionId", Component: () => <div>Detail page</div> },
   ], { initialEntries: ["/sessions"] });
-  render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<ThemeProvider><QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider></ThemeProvider>);
   return router;
 }
 

@@ -1,4 +1,5 @@
 import { Check, FilmStrip, FlowerLotus, Moon, MoonStars, PaintBrush, Sticker, Sun, TerminalWindow, TextAa } from "@phosphor-icons/react";
+import { AlbumChromeCover } from "@/components/brand/album-chrome";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { pwaIconPath } from "./pwa-assets";
@@ -26,11 +27,17 @@ function SkinPreview({ skin, mode }: { skin: SkinDefinition; mode: ThemeMode }) 
       }}
     >
       <div className="flex items-center gap-1 border-b px-2 py-1.5" style={{ borderColor: palette.line }}>
-        <span className="size-1.5 rounded-full" style={{ background: palette.signal, borderRadius: 999 }} />
-        <span className="size-1.5 rounded-full" style={{ background: palette.line, opacity: 0.6, borderRadius: 999 }} />
-        <span className="ml-auto text-[0.6875rem] font-bold uppercase tracking-[0.14em]" style={{ color: palette.muted }}>
-          {label}
-        </span>
+        {skin.id === "album" ? (
+          <AlbumChromeCover variant="tile" force modeOverride={mode} className="w-full" />
+        ) : (
+          <>
+            <span className="size-1.5 rounded-full" style={{ background: palette.signal, borderRadius: 999 }} />
+            <span className="size-1.5 rounded-full" style={{ background: palette.line, opacity: 0.6, borderRadius: 999 }} />
+            <span className="ml-auto text-[0.6875rem] font-bold uppercase tracking-[0.14em]" style={{ color: palette.muted }}>
+              {label}
+            </span>
+          </>
+        )}
       </div>
       <div className="space-y-1.5 p-2.5">
         <div className="h-2 w-2/3" style={{ background: palette.text, opacity: 0.9, borderRadius: barRadius }} />

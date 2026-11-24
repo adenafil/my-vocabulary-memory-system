@@ -51,6 +51,10 @@
 :root {
   color-scheme: light;
 
+  /* The app shell sits flush on every skin except Album, where the living
+   * pressing is visible in a narrow frame around the paper sheet. */
+  --shell-gutter: 0px;
+
   /* Terminal — light register */
   --background: #f4f7f2;
   --foreground: #101a13;
@@ -165,6 +169,13 @@
 [data-skin="album"] {
   color-scheme: light;
 
+  /* The one living object. The shader sits inside an ink frame or behind the
+   * inset paper sheet; it never becomes a surface or a text ground. */
+  --shell-gutter: 8px;
+  --album-chrome-paper: #fffdf5;
+  --album-chrome-groove: color-mix(in oklab, #000000 18%, transparent);
+  --album-chrome-grid: color-mix(in oklab, #000000 10%, transparent);
+
   /* Album — light register. Strict neubrutalism: an off-white ground, black
    * structure, and five flat canonical accents. */
   --background: #fffdf5;
@@ -229,6 +240,10 @@
 
 [data-skin="album"].dark {
   color-scheme: dark;
+
+  --album-chrome-paper: #0a0a0a;
+  --album-chrome-groove: color-mix(in oklab, #fffdf5 20%, transparent);
+  --album-chrome-grid: color-mix(in oklab, #fffdf5 12%, transparent);
 
   /* Album — dark register. Negative print: black ground, off-white structure,
    * and the same constant sticker fills. */
@@ -1273,6 +1288,274 @@ html {
   [data-skin="album"] .session-card,
   [data-skin="album"] .capture-tile,
   [data-skin="album"] .activity-total { translate: none; }
+}
+
+/* ------------------------------------------------------------------------- *
+ * Album — the living pressing and the inset paper sheet.
+ *
+ * The pressing is cover art, never a surface: 3px ink frames, zero-blur
+ * shadows, square corners, a printed 28px grid, and solid sticker labels. The
+ * authenticated app is a paper sheet mounted on a full-bleed chrome stage, so
+ * the shader stays in the frame gutter and text never sits on moving material.
+ * ------------------------------------------------------------------------- */
+
+@media (min-width: 768px) {
+  [data-skin="album"] { --shell-gutter: 14px; }
+}
+@media (min-width: 1280px) {
+  [data-skin="album"] { --shell-gutter: 18px; }
+}
+
+.liquid-chrome {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.liquid-chrome__canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.album-chrome {
+  position: relative;
+  background: var(--album-chrome-paper);
+  color: var(--sticker-ink);
+}
+.album-chrome__print {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--album-chrome-paper);
+  isolation: isolate;
+}
+.album-chrome__print > .liquid-chrome {
+  position: absolute;
+  inset: 0;
+}
+/* Light Album prints the foil as ink: the inverted canvas multiplies into the
+ * paper so the whites become the sheet, not a grey plate. */
+.album-chrome--ink .liquid-chrome__canvas {
+  mix-blend-mode: multiply;
+}
+.album-chrome__poster {
+  position: absolute;
+  inset: 0;
+  color: var(--album-chrome-groove);
+}
+.album-chrome__poster > svg:first-child {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.album-chrome__poster-mark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 13%;
+  height: 13%;
+  translate: -50% -50%;
+  color: var(--sticker-ink);
+}
+.album-chrome__grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, var(--album-chrome-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--album-chrome-grid) 1px, transparent 1px);
+  background-size: 28px 28px;
+  pointer-events: none;
+}
+
+.album-chrome__label {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: 38%;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 3px solid var(--sticker-ink);
+  border-radius: 50%;
+  background: var(--sticker-yellow);
+  box-shadow: 2px 2px 0 var(--sticker-ink);
+  translate: -50% -50%;
+}
+.album-chrome__label--sm {
+  width: 42%;
+  border-width: 2px;
+  box-shadow: 1px 1px 0 var(--sticker-ink);
+}
+.album-chrome__label-mark {
+  width: 54%;
+  height: 54%;
+  color: var(--sticker-ink);
+}
+
+.album-chrome__sticker {
+  position: absolute;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 2px solid var(--sticker-ink);
+  background: var(--sticker-yellow);
+  box-shadow: 2px 2px 0 var(--sticker-ink);
+  color: var(--sticker-ink);
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.album-chrome__catalog {
+  position: absolute;
+  z-index: 3;
+  bottom: 24px;
+  left: 24px;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 3px solid var(--outline);
+  background: var(--card);
+  box-shadow: 5px 5px 0 var(--outline);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  rotate: -0.6deg;
+}
+@media (min-width: 768px) {
+  .album-chrome__catalog { display: flex; }
+}
+.album-chrome__catalog-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border: 1px solid var(--sticker-ink);
+  background: var(--sticker-yellow);
+}
+
+.album-chrome--stage {
+  position: absolute;
+  inset: 16px;
+  z-index: 0;
+  border: 3px solid var(--outline);
+  box-shadow: 8px 8px 0 var(--outline);
+  pointer-events: none;
+}
+@media (max-width: 639px) {
+  .album-chrome--stage {
+    inset: 10px;
+    box-shadow: 5px 5px 0 var(--outline);
+  }
+}
+.album-chrome--ground {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.album-chrome--sleeve,
+.album-chrome--empty {
+  flex: none;
+  border: 3px solid var(--outline);
+  background: var(--album-chrome-paper);
+}
+.album-chrome--sleeve {
+  width: 4rem;
+  height: 4rem;
+  box-shadow: 5px 5px 0 var(--outline);
+  rotate: -1.2deg;
+}
+.album-chrome--sleeve .album-chrome__grid,
+.album-chrome--empty .album-chrome__grid {
+  background-size: 14px 14px;
+}
+.album-chrome--sleeve .album-chrome__sticker {
+  top: -10px;
+  left: 6px;
+  padding: 1px 5px;
+  font-size: 0.5rem;
+  rotate: -1deg;
+}
+.album-chrome--empty {
+  width: 10rem;
+  height: 10rem;
+  box-shadow: 8px 8px 0 var(--outline);
+  rotate: 1deg;
+}
+.album-chrome--empty .album-chrome__sticker {
+  top: -11px;
+  left: 12px;
+  rotate: -1.5deg;
+}
+@media (min-width: 640px) {
+  .album-chrome--sleeve { width: 7rem; height: 7rem; }
+  .album-chrome--empty { width: 13rem; height: 13rem; }
+}
+@media (min-width: 1024px) {
+  .album-chrome--sleeve { width: 8rem; height: 8rem; }
+}
+.album-chrome--tile {
+  width: 100%;
+  height: 3.5rem;
+}
+.album-chrome--tile .album-chrome__grid {
+  background-size: 14px 14px;
+}
+.album-chrome__tile-dot {
+  position: absolute;
+  z-index: 3;
+  top: 5px;
+  left: 5px;
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--sticker-ink);
+  background: var(--sticker-yellow);
+}
+
+.app-sheet {
+  position: relative;
+  z-index: 10;
+  min-height: calc(100dvh - var(--shell-gutter) * 2);
+}
+.app-sheet--fill {
+  min-height: 0;
+  flex: 1 1 0%;
+}
+[data-skin="album"] .app-sheet {
+  border: 3px solid var(--outline);
+  background-color: var(--background);
+  box-shadow: 5px 5px 0 var(--outline);
+}
+@media (min-width: 768px) {
+  [data-skin="album"] .app-sheet { box-shadow: 8px 8px 0 var(--outline); }
+}
+[data-skin="album"] .app-bottom-bar {
+  right: calc(var(--shell-gutter) + 0.75rem);
+  bottom: calc(var(--shell-gutter) + 0.75rem + env(safe-area-inset-bottom));
+  left: calc(var(--shell-gutter) + 0.75rem);
+}
+/* The pressing takes the empty state's icon slot; other skins keep the folder sticker. */
+[data-skin="album"] .album-empty-icon { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .album-chrome,
+  .album-chrome__sticker,
+  .album-chrome__catalog { rotate: none; }
 }
 
 /*

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { SakuraEmptySprig } from "@/components/brand/sakura-atmosphere";
+import { AlbumChromeCover } from "@/components/brand/album-chrome";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -102,7 +103,10 @@ export function SessionsPage() {
   return <main className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16">
     <header className="flex flex-col gap-7 border-b-2 border-ink pb-9 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0">
-        <h1 className="mt-4 max-w-full text-[clamp(3rem,8vw,7rem)] font-black leading-[0.84] tracking-[-0.055em]">Sessions</h1>
+        <div className="mt-4 flex items-end gap-4">
+          <h1 className="min-w-0 max-w-full text-[clamp(3rem,8vw,7rem)] font-black leading-[0.84] tracking-[-0.055em]">Sessions</h1>
+          <AlbumChromeCover variant="sleeve" className="mb-1" paused={sessions.length === 0} />
+        </div>
         <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground">Keep one episode, chapter, or reading session together. Your Inbox remains the cross-session curation queue.</p>
         <div className="mt-6 w-full max-w-md space-y-2">
           <Label htmlFor="session-search">Search sessions</Label>
@@ -133,7 +137,7 @@ export function SessionsPage() {
     </section>
       : sessionsQuery.isPending ? <SessionGridSkeleton />
         : sessionsQuery.isError && sessions.length === 0 ? <Alert className="mt-10">{sessionsQuery.error.message}</Alert>
-          : sessions.length === 0 ? <section className="sakura-empty mt-12 grid min-h-80 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><SakuraEmptySprig /><div className="relative z-10"><IconSticker tone="lime" size="lg" className="mx-auto"><FolderOpen size={30} weight="bold" /></IconSticker><h2 className="mt-5 text-3xl font-black">No Sessions yet.</h2><p className="mt-2 text-muted-foreground">Create one for your next film, book, or conversation—or use Quick upload.</p></div></section>
+          : sessions.length === 0 ? <section className="sakura-empty mt-12 grid min-h-80 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><SakuraEmptySprig /><div className="relative z-10"><AlbumChromeCover variant="empty" /><IconSticker tone="lime" size="lg" className="album-empty-icon mx-auto"><FolderOpen size={30} weight="bold" /></IconSticker><h2 className="mt-5 text-3xl font-black">No Sessions yet.</h2><p className="mt-2 text-muted-foreground">Create one for your next film, book, or conversation—or use Quick upload.</p></div></section>
             : <>
               {renderCards(sessions)}
               <div ref={sentinel} aria-hidden className="h-px w-full" />
