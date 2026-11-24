@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import type { LiquidChromeProps } from "./liquid-chrome";
 import { WordsparkMark } from "./wordspark";
 
-export type AlbumChromeVariant = "stage" | "ground" | "sleeve" | "empty" | "tile";
+export type AlbumChromeVariant = "stage" | "sleeve" | "empty" | "tile";
 
 type AlbumChromeCoverProps = {
   variant: AlbumChromeVariant;
@@ -32,7 +32,7 @@ function chromePreset(variant: AlbumChromeVariant, mode: ThemeMode): LiquidChrom
     frequencyX: variant === "stage" ? 4.0 : 4.4,
     frequencyY: variant === "stage" ? 4.2 : 4.6,
     amplitude: variant === "stage" ? 0.38 : 0.34,
-    detail: variant === "ground" ? 4 : 5,
+    detail: 5,
     thickness: 1.2,
     depth: 1,
     roughness: 0.18,
@@ -42,10 +42,10 @@ function chromePreset(variant: AlbumChromeVariant, mode: ThemeMode): LiquidChrom
     rippleSize: 1,
     tilt: variant === "stage" ? 0.8 : 0.45,
     intro: variant === "stage" || variant === "empty",
-    maxDevicePixelRatio: variant === "stage" ? 1.5 : variant === "ground" ? 1 : 1.25,
-    speed: variant === "ground" ? 0.075 : variant === "stage" ? 0.12 : 0.1,
+    maxDevicePixelRatio: variant === "stage" ? 1.5 : 1.25,
+    speed: variant === "stage" ? 0.12 : 0.1,
     active: true,
-    maxFps: variant === "stage" ? 60 : variant === "ground" ? 24 : 30,
+    maxFps: variant === "stage" ? 60 : 30,
   };
 }
 

@@ -51,10 +51,6 @@
 :root {
   color-scheme: light;
 
-  /* The app shell sits flush on every skin except Album, where the living
-   * pressing is visible in a narrow frame around the paper sheet. */
-  --shell-gutter: 0px;
-
   /* Terminal — light register */
   --background: #f4f7f2;
   --foreground: #101a13;
@@ -169,9 +165,8 @@
 [data-skin="album"] {
   color-scheme: light;
 
-  /* The one living object. The shader sits inside an ink frame or behind the
-   * inset paper sheet; it never becomes a surface or a text ground. */
-  --shell-gutter: 8px;
+  /* The one living object. The shader sits inside an ink frame; it never
+   * becomes a surface or a text ground. */
   --album-chrome-paper: #fffdf5;
   --album-chrome-groove: color-mix(in oklab, #000000 18%, transparent);
   --album-chrome-grid: color-mix(in oklab, #000000 10%, transparent);
@@ -1291,20 +1286,11 @@ html {
 }
 
 /* ------------------------------------------------------------------------- *
- * Album — the living pressing and the inset paper sheet.
+ * Album — the living pressing.
  *
  * The pressing is cover art, never a surface: 3px ink frames, zero-blur
- * shadows, square corners, a printed 28px grid, and solid sticker labels. The
- * authenticated app is a paper sheet mounted on a full-bleed chrome stage, so
- * the shader stays in the frame gutter and text never sits on moving material.
+ * shadows, square corners, a printed 28px grid, and solid sticker labels.
  * ------------------------------------------------------------------------- */
-
-@media (min-width: 768px) {
-  [data-skin="album"] { --shell-gutter: 14px; }
-}
-@media (min-width: 1280px) {
-  [data-skin="album"] { --shell-gutter: 18px; }
-}
 
 .liquid-chrome {
   position: relative;
@@ -1461,13 +1447,6 @@ html {
     box-shadow: 5px 5px 0 var(--outline);
   }
 }
-.album-chrome--ground {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-}
-
 .album-chrome--sleeve,
 .album-chrome--empty {
   flex: none;
@@ -1527,28 +1506,6 @@ html {
   background: var(--sticker-yellow);
 }
 
-.app-sheet {
-  position: relative;
-  z-index: 10;
-  min-height: calc(100dvh - var(--shell-gutter) * 2);
-}
-.app-sheet--fill {
-  min-height: 0;
-  flex: 1 1 0%;
-}
-[data-skin="album"] .app-sheet {
-  border: 3px solid var(--outline);
-  background-color: var(--background);
-  box-shadow: 5px 5px 0 var(--outline);
-}
-@media (min-width: 768px) {
-  [data-skin="album"] .app-sheet { box-shadow: 8px 8px 0 var(--outline); }
-}
-[data-skin="album"] .app-bottom-bar {
-  right: calc(var(--shell-gutter) + 0.75rem);
-  bottom: calc(var(--shell-gutter) + 0.75rem + env(safe-area-inset-bottom));
-  left: calc(var(--shell-gutter) + 0.75rem);
-}
 /* The pressing takes the empty state's icon slot; other skins keep the folder sticker. */
 [data-skin="album"] .album-empty-icon { display: none; }
 
