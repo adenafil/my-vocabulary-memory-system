@@ -121,12 +121,12 @@ describe("YouTubeMomentPlayer", () => {
     expect(iframe?.getAttribute("src")).toContain("autoplay=1");
     expect(iframe?.getAttribute("src")).not.toContain("mute=1");
     expect(iframe?.getAttribute("src")).toContain("enablejsapi=1");
-    // The native YouTube bar is hidden; the rail below owns playback.
-    expect(iframe?.getAttribute("src")).toContain("controls=0");
-    expect(iframe?.getAttribute("src")).toContain("fs=0");
-    expect(iframe?.getAttribute("src")).toContain("disablekb=1");
-    expect(iframe?.getAttribute("src")).toContain("iv_load_policy=3");
-    expect(iframe?.hasAttribute("allowfullscreen")).toBe(false);
+    // The native YouTube controls, keyboard shortcuts, and fullscreen stay.
+    expect(iframe?.getAttribute("src")).not.toContain("controls=0");
+    expect(iframe?.getAttribute("src")).not.toContain("fs=0");
+    expect(iframe?.getAttribute("src")).not.toContain("disablekb=1");
+    expect(iframe?.getAttribute("src")).not.toContain("iv_load_policy=3");
+    expect(iframe?.hasAttribute("allowfullscreen")).toBe(true);
     expect(iframe?.getAttribute("allow")).toContain("autoplay");
   });
 
@@ -146,55 +146,6 @@ describe("YouTubeMomentPlayer", () => {
     expect(mockApi.load).not.toHaveBeenCalled();
     // Loop and speed would be dead controls, so the rail becomes a link.
     expect(screen.queryByRole("button", { name: /Replay/ })).not.toBeInTheDocument();
-  });
-
-  test("replaces the native YouTube controls with app-owned play and pause", async () => {
-    const user = userEvent.setup();
-    render(<YouTubeMomentPlayer moment={moment} autoActivate />);
-    await waitFor(() => expect(mockApi.state.onStateChange).not.toBeNull());
-
-    await act(async () => {
-      mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
-    });
-
-    await user.click(screen.getByRole("button", { name: "Pause moment" }));
-    expect(mockApi.player.pauseVideo).toHaveBeenCalled();
-
-    await user.click(screen.getByRole("button", { name: "Play moment" }));
-    expect(mockApi.player.playVideo).toHaveBeenCalled();
-  });
-
-  test("covers the paused player so YouTube cards and recommendations stay hidden", async () => {
-    const user = userEvent.setup();
-    render(<YouTubeMomentPlayer moment={moment} posterUrl="https://cdn.example/frame.webp" title="A scene" channel="A channel" autoActivate />);
-    await waitFor(() => expect(mockApi.state.onStateChange).not.toBeNull());
-
-    await act(async () => {
-      mockApi.state.onStateChange?.({ target: mockApi.player, data: 1 });
-    });
-
-    await user.click(screen.getByRole("button", { name: "Pause moment" }));
-
-    const cover = screen.getByRole("button", { name: "Resume this moment" });
-    expect(within(cover).getByText("Paused")).toBeInTheDocument();
-    expect(within(cover).getByText(/A scene/)).toHaveTextContent("A channel");
-    expect(within(cover).getByText("00:02:44–00:02:46")).toBeInTheDocument();
-    expect(document.querySelector('img[src="https://cdn.example/frame.webp"]')).not.toBeNull();
-
-    mockApi.player.playVideo.mockClear();
-    await user.click(cover);
-    expect(mockApi.player.playVideo).toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Resume this moment" })).not.toBeInTheDocument();
-  });
-
-  test("does not show the paused cover while the app holds the cue for OCR", async () => {
-    const view = render(<YouTubeMomentPlayer moment={moment} autoActivate />);
-    await waitFor(() => expect(mockApi.player.playVideo).toHaveBeenCalled());
-
-    view.rerender(<YouTubeMomentPlayer moment={moment} autoActivate paused />);
-
-    await waitFor(() => expect(mockApi.player.pauseVideo).toHaveBeenCalled());
-    expect(screen.queryByRole("button", { name: "Resume this moment" })).not.toBeInTheDocument();
   });
 
   test("starts a hover preview with sound and mutes without rebuilding the iframe", async () => {

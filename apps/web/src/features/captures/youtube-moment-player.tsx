@@ -1,4 +1,4 @@
-import { ArrowClockwise, ArrowSquareOut, Pause, Play, Repeat, SpeakerHigh, SpeakerSlash, YoutubeLogo } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowSquareOut, Play, Repeat, SpeakerHigh, SpeakerSlash, YoutubeLogo } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -92,14 +92,6 @@ function buildEmbedUrl(moment: YouTubeMoment, muted = false, loop = false, autop
     ...(embedOwnsCueEnd ? { end: String(Math.ceil(moment.endMs / 1_000)) } : {}),
     playsinline: "1",
     enablejsapi: "1",
-    // The embed is cross-origin, so its native chrome cannot be styled away.
-    // Hide the whole bar and let the player rail below own playback; otherwise
-    // hovering a selected moment brings back volume, captions, settings,
-    // fullscreen, and share on top of the cue.
-    controls: "0",
-    fs: "0",
-    disablekb: "1",
-    iv_load_policy: "3",
     rel: "0",
     modestbranding: "1",
     origin: window.location.origin,
@@ -166,7 +158,6 @@ export function YouTubeMomentPlayer({
   );
   const [reloadKey, setReloadKey] = useState(0);
   const [status, setStatus] = useState<PlayerStatus>(autoActivate ? (paused ? "paused" : "loading") : "idle");
-  const showPause = status === "playing" || status === "loading";
   const [showLoadingBadge, setShowLoadingBadge] = useState(false);
   const [loop, setLoop] = useState(true);
   const [rate, setRate] = useState<number>(1);
@@ -688,27 +679,6 @@ export function YouTubeMomentPlayer({
     clearGestureTimer();
   };
 
-  const togglePlayback = () => {
-    const player = playerRef.current;
-    if (!player || !playerReadyRef.current || apiUnavailable) {
-      replay();
-      return;
-    }
-    if (statusRef.current === "playing" || statusRef.current === "loading") {
-      player.pauseVideo();
-      setStatus("paused");
-      return;
-    }
-    if (statusRef.current === "ended") {
-      replay();
-      return;
-    }
-    player.playVideo();
-    setStatus("loading");
-    setNeedsGesture(false);
-    clearGestureTimer();
-  };
-
   const toggleLoop = () => {
     const next = !loop;
     setLoop(next);
@@ -766,6 +736,7 @@ export function YouTubeMomentPlayer({
                 src={iframeSrc}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 referrerPolicy="strict-origin-when-cross-origin"
+                allowFullScreen
                 className="absolute inset-0 h-full w-full border-0"
               />}
               {/* The saved frame stands in while the next cue seeks or buffers,
@@ -782,37 +753,6 @@ export function YouTubeMomentPlayer({
                   <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-sticker-yellow" />
                   Loading cue…
                 </div>
-              )}
-              {/* A paused embed draws its own info cards, recommendations, and
-                  branding over the cue. Cover it with the saved frame so pausing
-                  stays inside the app instead of turning into a YouTube screen. */}
-              {!preview && status === "paused" && !paused && (
-                <button
-                  type="button"
-                  onClick={togglePlayback}
-                  aria-label="Resume this moment"
-                  className="pointer-events-auto absolute inset-0 z-10 grid place-items-center overflow-hidden bg-sticker-ink/65 text-sticker-ivory"
-                >
-                  {resolvedPosterUrl && <img
-                    src={resolvedPosterUrl}
-                    alt=""
-                    aria-hidden="true"
-                    onError={failPoster}
-                    className={cn("absolute inset-0 h-full w-full opacity-40", posterFit === "cover" ? "object-cover" : "object-contain")}
-                  />}
-                  <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-sticker-ink/85 via-sticker-ink/25 to-sticker-ink/70" />
-                  <span className="absolute left-3 top-3"><Sticker tone="pink">Paused</Sticker></span>
-                  <span className="relative grid size-16 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-lg">
-                    <Play size={28} weight="fill" />
-                  </span>
-                  <span className="absolute bottom-3 left-3 right-3 flex min-w-0 flex-wrap items-end justify-between gap-2">
-                    <span className="min-w-0 truncate text-left text-sm font-bold">
-                      {title ?? "YouTube"}
-                      {channel ? <span className="font-normal text-sticker-ivory/70"> · {channel}</span> : null}
-                    </span>
-                    <span className="shrink-0 rounded-md border border-sticker-ivory/35 bg-sticker-ink/55 px-2 py-0.5 font-mono text-[0.6875rem] font-bold tracking-[0.08em]">{rangeLabel}</span>
-                  </span>
-                </button>
               )}
               {needsGesture && (
                 <button type="button" onClick={replay} className="pointer-events-auto absolute inset-0 grid place-items-center bg-sticker-ink/55 text-sticker-ivory">
@@ -888,9 +828,6 @@ export function YouTubeMomentPlayer({
         "flex flex-wrap items-center gap-2 px-3 py-3",
         isStage ? "border-t border-white/15 bg-black/25" : "border-t-2 border-ink bg-card",
       )}>
-        <Button type="button" size="sm" variant={isStage ? "ghost" : "secondary"} className={isStage ? "border-white/30 text-white hover:border-white/50 hover:bg-white/10" : undefined} onClick={togglePlayback} disabled={!activated || status === "error" || paused} aria-label={showPause ? "Pause moment" : "Play moment"}>
-          {showPause ? <Pause weight="fill" /> : <Play weight="fill" />} {showPause ? "Pause" : "Play"}
-        </Button>
         <Button type="button" size="sm" variant={isStage ? "ghost" : "secondary"} className={isStage ? "border-white/30 text-white hover:border-white/50 hover:bg-white/10" : undefined} onClick={replay} disabled={!activated || status === "error"}>
           <ArrowClockwise weight="bold" /> Replay
         </Button>
