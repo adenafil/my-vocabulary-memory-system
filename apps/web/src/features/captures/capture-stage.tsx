@@ -214,9 +214,10 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
     event.stopPropagation();
   };
 
-  return <section onFocus={event => { lastStageFocus.current = event.target; }} className="capture-stage sticky top-[var(--header-offset)] z-10 flex max-h-[clamp(240px,60dvh,560px)] min-w-0 flex-col bg-stage text-white before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-stage before:content-[''] lg:sticky lg:top-[80px] lg:z-auto lg:h-[calc(100dvh-80px)] lg:max-h-none lg:min-h-[55dvh] lg:p-8 lg:before:hidden xl:p-12">
+  return <section onFocus={event => { lastStageFocus.current = event.target; }} className="capture-stage sticky top-[var(--header-offset)] z-10 flex max-h-[clamp(240px,60dvh,560px)] min-w-0 flex-col bg-stage text-white before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-stage before:content-[''] lg:sticky lg:z-auto lg:h-[calc(100dvh_-_var(--header-offset))] lg:max-h-none lg:min-h-[55dvh] lg:p-8 xl:p-12">
     {detailsHidden
-      ? <div className="flex items-center justify-end px-4 py-3 lg:px-0">
+      ? <div className="flex items-center justify-between gap-3 px-4 py-3 lg:px-0">
+        <Button ref={backButton} type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onBack}><ArrowLeft weight="bold" /> Back</Button>
         <Button ref={showButton} type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={() => setDetails(true)} aria-expanded="false">Show capture <CaretDown weight="bold" /></Button>
       </div>
       : <>

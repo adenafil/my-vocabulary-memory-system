@@ -43,13 +43,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderShell(path = "/inbox", element?: ReactNode) {
+function renderRoute(path: string, element?: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter([{
     Component: AppShell,
     children: [{ path, element: element ?? <p>{path} page</p> }],
   }], { initialEntries: [path] });
   render(<QueryClientProvider client={client}><ThemeProvider><RouterProvider router={router} /></ThemeProvider></QueryClientProvider>);
+}
+
+function renderShell(path = "/inbox", element?: ReactNode) {
+  renderRoute(path, element);
   return screen.getByRole("banner");
 }
 
@@ -75,6 +79,17 @@ test("keeps desktop workspace navigation available on Moments", () => {
   expect(header.querySelector(".scroll-progress")).toBeInTheDocument();
   expect(screen.getByRole("status")).toHaveTextContent("You are offline");
   expect(screen.getByText("/moments page")).toBeInTheDocument();
+});
+
+test("gives the capture detail the whole viewport without shell chrome", () => {
+  renderRoute("/captures/cap-1");
+
+  expect(screen.queryByRole("banner")).not.toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "Workspace" })).not.toBeInTheDocument();
+  expect(screen.getByText("/captures/cap-1 page")).toBeInTheDocument();
+  const root = document.querySelector('[data-immersive="true"]');
+  expect(root).not.toBeNull();
+  expect(root).toHaveClass("pt-[env(safe-area-inset-top)]");
 });
 
 test("orders primary navigation without a standalone Settings button", () => {

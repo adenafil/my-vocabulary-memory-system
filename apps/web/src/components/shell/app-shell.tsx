@@ -26,10 +26,13 @@ import { ScrollProgress } from "./scroll-progress";
 export function AppShell() {
   const { pathname } = useLocation();
   const isMomentRoute = pathname === "/moments" || pathname === "/explore";
-  return <ChromeVisibilityProvider enabled={!isMomentRoute}><CaptureSelectionModeProvider><AppShellFrame isMomentRoute={isMomentRoute} /></CaptureSelectionModeProvider></ChromeVisibilityProvider>;
+  // The capture detail owns the whole viewport: no shell header or bottom bar,
+  // so the stage can start at the safe-area edge and the page keeps focus.
+  const isCaptureRoute = pathname.startsWith("/captures/");
+  return <ChromeVisibilityProvider enabled={!isMomentRoute && !isCaptureRoute}><CaptureSelectionModeProvider><AppShellFrame isMomentRoute={isMomentRoute} immersive={isCaptureRoute} /></CaptureSelectionModeProvider></ChromeVisibilityProvider>;
 }
 
-function AppShellFrame({ isMomentRoute }: { isMomentRoute: boolean }) {
+function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; immersive: boolean }) {
   const chromeHidden = useChromeHidden();
   const captureSelection = useCaptureSelectionMode();
   const navigate = useNavigate();
@@ -61,10 +64,10 @@ function AppShellFrame({ isMomentRoute }: { isMomentRoute: boolean }) {
     { workspace: "stats", to: "/stats", label: "Stats", Icon: ChartBar },
   ] as const;
   const bottomNav = <div className="app-bottom-nav grid grid-cols-5 gap-1 rounded-[22px] border-2 border-ink bg-card p-1.5 shadow-hard-lg">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} aria-label={destination.label} title={destination.label} className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-0.5 py-1 transition-transform ${isActive ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-transparent text-muted-foreground hover:bg-secondary"}`}>{({ isActive }) => <><destination.Icon size={22} weight={isActive ? "fill" : "bold"} aria-hidden /><span className="text-[0.6875rem] font-black uppercase leading-none tracking-wider">{destination.label}</span></>}</NavLink>)}</div>;
-  return <div data-chrome-hidden={chromeHidden} className={`paper-grid relative isolate w-full min-w-0 overflow-x-clip ${isMomentRoute ? "flex h-dvh flex-col overflow-hidden" : "min-h-dvh"}`}>
+  return <div data-chrome-hidden={chromeHidden} data-immersive={immersive ? "true" : undefined} className={`paper-grid relative isolate w-full min-w-0 overflow-x-clip ${isMomentRoute ? "flex h-dvh flex-col overflow-hidden" : "min-h-dvh"} ${immersive ? "pt-[env(safe-area-inset-top)]" : ""}`}>
     <a href="#main-content" className="skip-link sr-only focus:not-sr-only focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:border-2 focus:border-ink focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:shadow-hard">Skip to content</a>
     <SakuraAtmosphere />
-    <header data-hidden={chromeHidden} className={`app-header sticky top-0 z-30 w-full border-b border-border bg-background ${isMomentRoute ? "hidden md:block" : ""}`}>
+    {!immersive && <header data-hidden={chromeHidden} className={`app-header sticky top-0 z-30 w-full border-b border-border bg-background ${isMomentRoute ? "hidden md:block" : ""}`}>
       <div className="mx-auto flex h-14 w-full max-w-[1500px] items-center gap-2 px-4 sm:px-6 md:h-16 md:gap-3 md:px-8">
         <Link to="/" className="group flex min-w-0 shrink-0 items-center gap-2.5" aria-label="Wordkeep home">
           <span className="app-mark grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl border border-ink bg-ink transition-transform group-active:scale-95 md:size-10">
@@ -93,13 +96,15 @@ function AppShellFrame({ isMomentRoute }: { isMomentRoute: boolean }) {
         </div>
       </div>
       <ScrollProgress />
-    </header>
-    <OfflineBanner />
-    <InstallBanner />
-    <div id="main-content" tabIndex={-1} className={isMomentRoute ? "relative z-10 min-h-0 min-w-0 flex-1 overflow-hidden outline-none" : "relative z-10 pb-[calc(120px_+_env(safe-area-inset-bottom))] outline-none md:pb-0"}>
+    </header>}
+    <div className={immersive ? "relative z-20" : undefined}>
+      <OfflineBanner />
+      <InstallBanner />
+    </div>
+    <div id="main-content" tabIndex={-1} className={isMomentRoute ? "relative z-10 min-h-0 min-w-0 flex-1 overflow-hidden outline-none" : immersive ? "relative z-10 min-w-0 outline-none" : "relative z-10 pb-[calc(120px_+_env(safe-area-inset-bottom))] outline-none md:pb-0"}>
       <Outlet />
     </div>
-    <nav aria-label="Workspace" data-hidden={chromeHidden} data-selection-hidden={captureSelection.active ? "true" : "false"} inert={captureSelection.active ? true : undefined} aria-hidden={captureSelection.active || undefined} className={`${isMomentRoute ? "relative shrink-0 px-3 pt-2 pb-[calc(12px_+_env(safe-area-inset-bottom))]" : "app-bottom-bar fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-30"} md:hidden`}>{bottomNav}</nav>
+    {!immersive && <nav aria-label="Workspace" data-hidden={chromeHidden} data-selection-hidden={captureSelection.active ? "true" : "false"} inert={captureSelection.active ? true : undefined} aria-hidden={captureSelection.active || undefined} className={`${isMomentRoute ? "relative shrink-0 px-3 pt-2 pb-[calc(12px_+_env(safe-area-inset-bottom))]" : "app-bottom-bar fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-30"} md:hidden`}>{bottomNav}</nav>}
     <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
   </div>;
 }

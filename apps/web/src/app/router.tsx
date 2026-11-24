@@ -21,7 +21,7 @@ const SettingsPage = lazy(() => import("@/pages/settings-page").then(module => (
 const ReviewPage = lazy(() => import("@/pages/review-page").then(module => ({ default: module.ReviewPage })));
 const QuickReviewPage = lazy(() => import("@/pages/quick-review-page").then(module => ({ default: module.QuickReviewPage })));
 const SharePage = lazy(() => import("@/pages/share-page").then(module => ({ default: module.SharePage })));
-const pending = <div className="grid min-h-[calc(100dvh-80px)] place-items-center p-6"><StickerLoader /></div>;
+const pending = <div className="grid min-h-[calc(100dvh_-_var(--header-offset))] place-items-center p-6"><StickerLoader /></div>;
 const suspended = (page: ReactNode) => <Suspense fallback={pending}>{page}</Suspense>;
 
 function ExploreRedirect() {

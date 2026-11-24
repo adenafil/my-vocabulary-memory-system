@@ -1119,6 +1119,15 @@ html {
   --header-offset: env(safe-area-inset-top);
 }
 
+/*
+ * The capture detail renders no shell header or bottom bar, so its stage
+ * starts at the safe-area edge rather than below the header. The shell root
+ * carries the top inset; the stage's ::before paints that strip in stage ink.
+ */
+[data-immersive="true"] {
+  --header-offset: env(safe-area-inset-top);
+}
+
 .capture-stage {
   transition: top var(--chrome-motion-duration) var(--chrome-motion-ease);
 }

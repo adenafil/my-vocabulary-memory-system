@@ -1791,7 +1791,7 @@ describe("capture page stage visibility", () => {
     stubViewport(true);
   });
 
-  test("hides the whole stage, including the image, on mobile and leaves only the show toggle", async () => {
+  test("hides the media but keeps Back and the show toggle on mobile", async () => {
     setupMocks();
     const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2");
@@ -1808,8 +1808,8 @@ describe("capture page stage visibility", () => {
     expect(hide).toHaveAttribute("aria-expanded", "true");
 
     await user.click(hide);
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument());
-    expect(screen.queryByRole("button", { name: "Enlarge screenshot" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Enlarge screenshot" })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Copy AI prompt" })).not.toBeInTheDocument();
     expect(screen.getByText(/^Added /)).toBeInTheDocument();
 
@@ -1821,6 +1821,19 @@ describe("capture page stage visibility", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Enlarge screenshot" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hide capture" })).toHaveFocus();
+  });
+
+  test("leaves the capture from the hidden stage's Back control", async () => {
+    const mockNavigate = setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Hide capture" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/sessions/session-1?status=inbox");
+    });
   });
 
   test("unfolds capture actions in place on mobile", async () => {
@@ -1890,8 +1903,8 @@ describe("capture page stage visibility", () => {
     expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Hide capture" }));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "Show capture" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Show capture" })).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument();
     expect(screen.getByText("Draft has unsaved changes")).toBeInTheDocument();
   });
 
