@@ -10,7 +10,7 @@ function Probe() {
     <button type="button" onClick={() => setSkin("studio")}>studio</button>
     <button type="button" onClick={() => setSkin("terminal")}>terminal</button>
     <button type="button" onClick={() => setSkin("album")}>album</button>
-    <button type="button" onClick={() => setSkin("editorial")}>editorial</button>
+    <button type="button" onClick={() => setSkin("broadsheet")}>broadsheet</button>
     <button type="button" onClick={() => setSkin("cinema")}>cinema</button>
     <button type="button" onClick={() => setSkin("midnight")}>midnight</button>
     <button type="button" onClick={() => setSkin("sakura")}>sakura</button>
@@ -104,15 +104,25 @@ describe("ThemeProvider", () => {
     expect(window.localStorage.getItem("wordkeep-skin")).toBe("album");
   });
 
-  test("applies and persists the Editorial skin", async () => {
+  test("moves a saved Editorial skin to Broadsheet", () => {
+    window.localStorage.setItem("wordkeep-skin", "editorial");
+
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+
+    expect(screen.getByTestId("state")).toHaveTextContent("broadsheet:light");
+    expect(document.documentElement.dataset.skin).toBe("broadsheet");
+    expect(window.localStorage.getItem("wordkeep-skin")).toBe("broadsheet");
+  });
+
+  test("applies and persists the Broadsheet skin", async () => {
     const user = userEvent.setup();
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    await user.click(screen.getByRole("button", { name: "editorial" }));
+    await user.click(screen.getByRole("button", { name: "broadsheet" }));
 
-    expect(screen.getByTestId("state")).toHaveTextContent("editorial:light");
-    expect(document.documentElement.dataset.skin).toBe("editorial");
-    expect(window.localStorage.getItem("wordkeep-skin")).toBe("editorial");
+    expect(screen.getByTestId("state")).toHaveTextContent("broadsheet:light");
+    expect(document.documentElement.dataset.skin).toBe("broadsheet");
+    expect(window.localStorage.getItem("wordkeep-skin")).toBe("broadsheet");
   });
 
   test("applies and persists the Cinema skin", async () => {
@@ -206,8 +216,8 @@ describe("ThemeProvider", () => {
     await user.click(screen.getByRole("button", { name: "album" }));
     expect(meta.content).toBe("#0a0a0a");
 
-    await user.click(screen.getByRole("button", { name: "editorial" }));
-    expect(meta.content).toBe("#191816");
+    await user.click(screen.getByRole("button", { name: "broadsheet" }));
+    expect(meta.content).toBe("#121212");
 
     await user.click(screen.getByRole("button", { name: "cinema" }));
     expect(meta.content).toBe("#0d0907");
@@ -289,9 +299,9 @@ describe("ThemeProvider", () => {
     expect(manifest.getAttribute("href")).toBe("/manifests/sakura-dark.webmanifest");
     expect(apple.getAttribute("href")).toBe("/icons/pwa/apple-touch-sakura-dark.png");
 
-    await user.click(screen.getByRole("button", { name: "editorial" }));
+    await user.click(screen.getByRole("button", { name: "broadsheet" }));
     await user.click(screen.getByRole("button", { name: "light" }));
-    expect(manifest.getAttribute("href")).toBe("/manifests/editorial-light.webmanifest");
-    expect(apple.getAttribute("href")).toBe("/icons/pwa/apple-touch-editorial-light.png");
+    expect(manifest.getAttribute("href")).toBe("/manifests/broadsheet-light.webmanifest");
+    expect(apple.getAttribute("href")).toBe("/icons/pwa/apple-touch-broadsheet-light.png");
   });
 });

@@ -12,6 +12,7 @@ import { InstallBanner } from "@/features/pwa/install-banner";
 import { OfflineBanner } from "@/features/pwa/offline-banner";
 import { ShortcutHelpDialog } from "@/features/shortcuts/shortcut-help-dialog";
 import { useGlobalShortcuts } from "@/features/shortcuts/use-global-shortcuts";
+import { formatDate } from "@/lib/utils";
 import { logout } from "@/features/auth/auth";
 import { unsubscribeCurrentDevice } from "@/features/notifications/push-client";
 import { ChromeVisibilityProvider, useChromeHidden } from "./chrome-visibility";
@@ -68,6 +69,10 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
     <a href="#main-content" className="skip-link sr-only focus:not-sr-only focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:border-2 focus:border-ink focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:shadow-hard">Skip to content</a>
     <SakuraAtmosphere />
     {!immersive && <header data-hidden={chromeHidden} className={`app-header sticky top-0 z-30 w-full border-b border-border bg-background ${isMomentRoute ? "hidden md:block" : ""}`}>
+      <div className="broadsheet-dateline" aria-hidden="true">
+        <span>{formatDate(new Date().toISOString(), { dateStyle: "full" })}</span>
+        <span>A daily record of the words you meet</span>
+      </div>
       <div className="mx-auto flex h-14 w-full max-w-[1500px] items-center gap-2 px-4 sm:px-6 md:h-16 md:gap-3 md:px-8">
         <Link to="/" className="group flex min-w-0 shrink-0 items-center gap-2.5" aria-label="Wordkeep home">
           <span className="app-mark grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl border border-ink bg-ink transition-transform group-active:scale-95 md:size-10">

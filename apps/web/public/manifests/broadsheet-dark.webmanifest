@@ -7,21 +7,21 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "theme_color": "#191816",
-  "background_color": "#191816",
+  "theme_color": "#121212",
+  "background_color": "#121212",
   "icons": [
     {
-      "src": "/icons/pwa/wordkeep-editorial-dark-192.png",
+      "src": "/icons/pwa/wordkeep-broadsheet-dark-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "/icons/pwa/wordkeep-editorial-dark-512.png",
+      "src": "/icons/pwa/wordkeep-broadsheet-dark-512.png",
       "sizes": "512x512",
       "type": "image/png"
     },
     {
-      "src": "/icons/pwa/wordkeep-editorial-dark-maskable-512.png",
+      "src": "/icons/pwa/wordkeep-broadsheet-dark-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

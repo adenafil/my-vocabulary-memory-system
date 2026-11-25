@@ -871,8 +871,9 @@ study journal of petal paper, rose ink, and a matcha signal by day; a plum-navy
 Yozakura night with dusty rose and lantern light; and a living layer of swaying
 branches, blossoms, and drifting petals), **Studio** (warm paper, white cards,
 sage actions, and colour reserved for status), **Terminal** (hairline grid, mono
-headings, lime and teal signal accents), **Editorial** (warm paper, serif
-display, one ink-blue accent), **Cinema** (a projection room of warm black,
+headings, lime and teal signal accents), **Broadsheet** (newspaper-white pages,
+a blackletter masthead, serif headlines, hairline rules, and one news-blue
+accent), **Cinema** (a projection room of warm black,
 amber light, cream subtitles, and a velvet-red signal, with a sun-faded matinee
 print for its light register), and **Midnight** (soft charcoal, generous rounded
 surfaces, one lime action with a moonlight focus, and a cool first-light
@@ -884,7 +885,8 @@ saved on the device. It also carries a device-local, best-effort page zoom lock
 that stops pinch and Ctrl + scroll zoom where the browser allows it; browser
 menu zoom, keyboard shortcuts, and accessibility zoom still work. A saved skin
 is kept on existing devices; Album is the fallback only when no valid skin is
-stored. It supports login, optional Capture Sessions, concurrent multi-file
+stored, and a retired skin maps to its closest living relative (Editorial
+visitors land on Broadsheet). It supports login, optional Capture Sessions, concurrent multi-file
 upload, single text or split-text capture, capture filtering and selection,
 permanent deletion,
 draft curation, explicit status changes, term search and creation, encounter

@@ -1,11 +1,11 @@
-import { Check, FilmStrip, FlowerLotus, Moon, MoonStars, PaintBrush, Sticker, Sun, TerminalWindow, TextAa } from "@phosphor-icons/react";
+import { Check, FilmStrip, FlowerLotus, Moon, MoonStars, Newspaper, PaintBrush, Sticker, Sun, TerminalWindow } from "@phosphor-icons/react";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { pwaIconPath } from "./pwa-assets";
 import { DEFAULT_SKIN, SKINS, type SkinDefinition, type ThemeMode } from "./skins";
 import { useTheme } from "./theme-provider";
 
-const SKIN_ICONS = { terminal: TerminalWindow, album: Sticker, editorial: TextAa, studio: PaintBrush, cinema: FilmStrip, midnight: MoonStars, sakura: FlowerLotus } as const;
+const SKIN_ICONS = { terminal: TerminalWindow, album: Sticker, broadsheet: Newspaper, studio: PaintBrush, cinema: FilmStrip, midnight: MoonStars, sakura: FlowerLotus } as const;
 
 function SkinPreview({ skin, mode }: { skin: SkinDefinition; mode: ThemeMode }) {
   const palette = skin.palette[mode];

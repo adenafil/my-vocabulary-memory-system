@@ -15,6 +15,8 @@ const loaders = {
   ]),
   newsreader: () => import("@fontsource-variable/newsreader/wght.css"),
   lora: () => import("@fontsource-variable/lora/wght.css"),
+  libreFranklin: () => import("@fontsource-variable/libre-franklin/wght.css"),
+  unifrakturCook: () => import("@fontsource/unifrakturcook/latin-700.css"),
 } satisfies Record<string, () => Promise<unknown>>;
 
 type FontKey = keyof typeof loaders;
@@ -22,7 +24,7 @@ type FontKey = keyof typeof loaders;
 const skinFonts: Record<SkinId, FontKey[]> = {
   album: [],
   terminal: ["spaceGrotesk", "ibmPlexMono"],
-  editorial: ["spaceGrotesk", "ibmPlexMono", "newsreader"],
+  broadsheet: ["libreFranklin", "ibmPlexMono", "newsreader", "unifrakturCook"],
   studio: ["spaceGrotesk", "ibmPlexMono", "newsreader"],
   cinema: ["spaceGrotesk", "ibmPlexMono"],
   midnight: ["spaceGrotesk", "ibmPlexMono"],

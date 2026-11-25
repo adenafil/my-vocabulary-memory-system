@@ -70,9 +70,9 @@ PALETTES: dict[str, dict[str, tuple[tuple[int, ...], tuple[int, ...]]]] = {
         "light": ((0x00, 0x00, 0x00, 255), (0xFF, 0xD2, 0x3F, 255)),
         "dark": ((0x00, 0x00, 0x00, 255), (0xFF, 0xD2, 0x3F, 255)),
     },
-    "editorial": {
-        "light": ((0x22, 0x22, 0x22, 255), (0x42, 0x63, 0xEB, 255)),
-        "dark": ((0x1F, 0x1D, 0x19, 255), (0x8E, 0xA1, 0xFF, 255)),
+    "broadsheet": {
+        "light": ((0x12, 0x12, 0x12, 255), (0xF2, 0xF2, 0xF2, 255)),
+        "dark": ((0x12, 0x12, 0x12, 255), (0x9A, 0xB8, 0xD8, 255)),
     },
     "cinema": {
         "light": ((0x2B, 0x1B, 0x11, 255), (0xE0, 0xA6, 0x4F, 255)),
@@ -88,15 +88,15 @@ PALETTES: dict[str, dict[str, tuple[tuple[int, ...], tuple[int, ...]]]] = {
     },
 }
 DEFAULT_SKIN = "album"
-SKIN_ORDER = ("sakura", "studio", "terminal", "album", "editorial", "cinema", "midnight")
+SKIN_ORDER = ("sakura", "studio", "terminal", "album", "broadsheet", "cinema", "midnight")
 MODE_ORDER = ("light", "dark")
 CSS_SELECTORS = {
     ("terminal", "light"): ":root",
     ("terminal", "dark"): ".dark",
     ("album", "light"): '[data-skin="album"]',
     ("album", "dark"): '[data-skin="album"].dark',
-    ("editorial", "light"): '[data-skin="editorial"]',
-    ("editorial", "dark"): '[data-skin="editorial"].dark',
+    ("broadsheet", "light"): '[data-skin="broadsheet"]',
+    ("broadsheet", "dark"): '[data-skin="broadsheet"].dark',
     ("studio", "light"): '[data-skin="studio"]',
     ("studio", "dark"): '[data-skin="studio"].dark',
     ("cinema", "light"): '[data-skin="cinema"]',

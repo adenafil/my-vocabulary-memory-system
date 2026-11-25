@@ -352,7 +352,7 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     return () => node.removeEventListener("pointerleave", handlePointerLeave);
   }, [selecting, clearHoverTimer, intentPrefetch]);
 
-  const media = <div ref={mediaRef} className="relative aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink shadow-hard">
+  const media = <div ref={mediaRef} data-capture-media className="relative aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink shadow-hard">
     {capture.kind === "text"
       ? <div className="grid h-full place-items-center bg-sticker-ivory p-5 text-left text-sticker-ink"><div className="min-w-0"><Sticker tone="cyan"><TextAlignLeft weight="bold" /> Text</Sticker><p className="mt-3 line-clamp-4 text-sm font-bold leading-snug">{textExcerpt(capture.textContent, 220)}</p></div></div>
       : capture.kind === "moment"

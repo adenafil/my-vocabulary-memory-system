@@ -37,7 +37,7 @@ export function LoginPage() {
     queryClient.fetchQuery(sessionQuery).then(() => navigate(destination, { replace: true })).catch(() => undefined);
   }, [navigate, queryClient, params]);
 
-  return <main className="sakura-login relative isolate grid min-h-dvh place-items-center overflow-hidden bg-background p-6">
+  return <main data-page="login" className="sakura-login relative isolate grid min-h-dvh place-items-center overflow-hidden bg-background p-6">
       <SakuraScene />
       <div aria-hidden className="rainbow-strip fixed inset-x-0 top-0 h-1.5 border-b-2 border-ink" />
       <form className="sakura-login-card relative z-10 w-full max-w-sm rounded-2xl border-2 border-ink bg-card p-6 shadow-hard-lg sm:p-8" onSubmit={form.handleSubmit(values => mutation.mutate(values), errors => focusFirstError(form, errors))}>

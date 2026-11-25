@@ -1,4 +1,4 @@
-export type SkinId = "terminal" | "album" | "editorial" | "studio" | "cinema" | "midnight" | "sakura";
+export type SkinId = "terminal" | "album" | "broadsheet" | "studio" | "cinema" | "midnight" | "sakura";
 export type ThemeMode = "light" | "dark";
 
 export type SkinPalette = {
@@ -193,37 +193,37 @@ export const SKINS: readonly SkinDefinition[] = [
     },
   },
   {
-    id: "editorial",
-    name: "Editorial",
-    tagline: "Paper, serif, one blue ink",
-    description: "A quiet journal: warm paper, large serif titles, hairline rules, and a single ink-blue accent.",
+    id: "broadsheet",
+    name: "Broadsheet",
+    tagline: "All the words fit to print",
+    description: "A daily paper for your vocabulary: a blackletter masthead, serif headlines, hairline rules, and one news-blue accent.",
     preview: {
       fontFamily: '"Newsreader Variable", "Iowan Old Style", Georgia, serif',
-      radius: 12,
-      shadow: "soft",
-      label: "editorial",
-      chipRadius: 999,
+      radius: 2,
+      shadow: "none",
+      label: "broadsheet",
+      chipRadius: 2,
     },
     palette: {
       light: {
-        bg: "#f5f2ea",
-        surface: "#fbfaf6",
-        line: "#ded7c7",
-        text: "#222222",
-        muted: "#6f6a5f",
-        accent: "#4263eb",
+        bg: "#ffffff",
+        surface: "#ffffff",
+        line: "#e2e2e2",
+        text: "#121212",
+        muted: "#666666",
+        accent: "#121212",
         accentInk: "#ffffff",
-        signal: "#3550c7",
+        signal: "#326891",
       },
       dark: {
-        bg: "#191816",
-        surface: "#22201c",
-        line: "#3a352d",
-        text: "#ece8df",
-        muted: "#a39b8c",
-        accent: "#8ea1ff",
-        accentInk: "#141725",
-        signal: "#b9c4ff",
+        bg: "#121212",
+        surface: "#1a1a1a",
+        line: "#333333",
+        text: "#f2f2f2",
+        muted: "#a3a3a3",
+        accent: "#f2f2f2",
+        accentInk: "#121212",
+        signal: "#9ab8d8",
       },
     },
   },
@@ -303,6 +303,18 @@ export const DEFAULT_SKIN: SkinId = "album";
 
 export function isSkinId(value: string | null): value is SkinId {
   return SKINS.some(skin => skin.id === value);
+}
+
+/**
+ * Retired skins keep their visitors on the closest living skin instead of
+ * dropping them back to Album. Editorial's paper-and-serif manner is the
+ * direct ancestor of Broadsheet.
+ */
+const LEGACY_SKIN_ALIASES: Readonly<Record<string, SkinId>> = { editorial: "broadsheet" };
+
+export function resolveSkinId(value: string | null): SkinId | null {
+  if (isSkinId(value)) return value;
+  return value ? LEGACY_SKIN_ALIASES[value] ?? null : null;
 }
 
 export function isThemeMode(value: string | null): value is ThemeMode {

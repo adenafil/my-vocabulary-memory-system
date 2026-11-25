@@ -200,7 +200,7 @@ export function ExplorePage() {
     return () => { document.body.style.overflow = previousOverflow; window.removeEventListener("keydown", onKeyDown); };
   }, [viewerCapture]);
 
-  return <main className="mx-auto flex h-full min-h-0 w-full max-w-[1240px] flex-col overflow-hidden px-0 py-0 md:px-4 md:py-0">
+  return <main data-page="explore" className="mx-auto flex h-full min-h-0 w-full max-w-[1240px] flex-col overflow-hidden px-0 py-0 md:px-4 md:py-0">
     <h1 className="sr-only">Saved moments</h1>
 
     {feed.isPending && <div className="min-h-0 flex-1"><Skeleton className="h-full rounded-2xl border-2 border-ink/20" /></div>}

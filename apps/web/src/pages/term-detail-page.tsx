@@ -41,16 +41,16 @@ export function TermDetailPage() {
   const order = params.get("order") === "desc" ? "desc" : "asc";
   const detail = useQuery({ queryKey: ["term-detail", termId, order], queryFn: () => getTermDetail(termId, order), enabled: Boolean(termId) });
 
-  if (detail.isPending) return <main className="mx-auto w-full max-w-[1100px] px-4 py-8 md:px-8 md:py-16"><Skeleton className="h-48" /><Skeleton className="mt-6 h-96" /></main>;
-  if (detail.isError || !detail.data) return <main className="mx-auto max-w-3xl p-8"><Alert>{detail.error?.message ?? "Term not found."}</Alert></main>;
+  if (detail.isPending) return <main data-page="term" className="mx-auto w-full max-w-[1100px] px-4 py-8 md:px-8 md:py-16"><Skeleton className="h-48" /><Skeleton className="mt-6 h-96" /></main>;
+  if (detail.isError || !detail.data) return <main data-page="term" className="mx-auto max-w-3xl p-8"><Alert>{detail.error?.message ?? "Term not found."}</Alert></main>;
 
   const value = detail.data;
-  return <main className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
+  return <main data-page="term" className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <div className="flex flex-wrap items-center gap-3">
       <Button asChild variant="ghost"><Link to={backHref}><ArrowLeft /> {backLabel}</Link></Button>
       <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto"><Button asChild variant="secondary" size="sm"><Link to={{ pathname: `/terms/${termId}/reviews`, search: params.toString() }}><ClockCounterClockwise /> Review history</Link></Button><TermMergeDialog term={value.term} encounterCount={value.encounterCount} /><TermEditDialog term={value.term} /></div>
     </div>
-    <header className="mt-6 border-b-2 border-ink pb-8">
+    <header data-page-header className="mt-6 border-b-2 border-ink pb-8">
       <div className="mt-4 flex flex-wrap items-center gap-3"><h1 className="min-w-0 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{value.term.canonicalForm}</h1><PronounceButton text={value.term.canonicalForm} /></div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {value.term.partOfSpeech && <Badge variant="secondary">{value.term.partOfSpeech}</Badge>}

@@ -49,7 +49,7 @@
 
 /*
  * Skins are orthogonal to the light/dark register:
- *   data-skin="studio" | "terminal" | "album" | "editorial" | "cinema" | "midnight" | "sakura"  ×  .dark (absent = light)
+ *   data-skin="studio" | "terminal" | "album" | "broadsheet" | "cinema" | "midnight" | "sakura"  ×  .dark (absent = light)
  * The base block is Terminal in light mode; Album is the app default and
  * supplies its own light/dark token blocks plus scoped structural overrides.
  * Skin blocks follow the dark block so their values win when both attributes
@@ -308,137 +308,158 @@
   --heat-4: var(--heat-end);
 }
 
-[data-skin="editorial"] {
+[data-skin="broadsheet"] {
   color-scheme: light;
 
-  /* Editorial — light register. Warm paper, ink text, one blue accent. */
-  --background: #f5f2ea;
-  --foreground: #222222;
-  --card: #fbfaf6;
+  /* Broadsheet — light register. White paper, black ink, one news-blue accent.
+   * Surfaces stay the same white as the page: structure is drawn with rules,
+   * not with panels. */
+  --background: #ffffff;
+  --foreground: #121212;
+  --card: #ffffff;
   --card-foreground: var(--foreground);
-  --popover: #fbfaf6;
+  --popover: #ffffff;
   --popover-foreground: var(--foreground);
-  --primary: #4263eb;
+  --primary: #121212;
   --primary-foreground: #ffffff;
-  --signal: #3550c7;
-  --secondary: #ece7db;
-  --muted: #e7e1d4;
-  --muted-foreground: #6f6a5f;
-  --destructive: #b3261e;
-  --destructive-foreground: #fff7f5;
-  --border: #ded7c7;
-  --input: #fbfaf6;
-  --ring: #4263eb;
-  --ink: #222222;
-  --stage: #1f1d19;
-  --overlay: #1f1d19;
-  --hard-shadow: #d9d2c2;
-  --sticker-ink: #222222;
-  --sticker-ivory: #fbfaf6;
-  --sticker-yellow: #e3d5b5;
-  --sticker-pink: #e3c9c1;
-  --sticker-lime: #cfdbc7;
-  --sticker-purple: #d4d9ec;
-  --sticker-cyan: #cfdddf;
-  --sticker-orange: #e8d0b8;
-  --sticker-teal: #cddedb;
-  --sticker-rose: #e6ccd2;
-  --sticker-indigo: #ccd6ef;
-  --sticker-mint: #d4e4d2;
-  --sticker-peach: #ecd6c4;
-  --sticker-sand: #e5dcc9;
+  --spark-bloom: #f2f2f2;
+  --signal: #326891;
+  --secondary: #f5f5f3;
+  --muted: #f0f0ee;
+  --muted-foreground: #666666;
+  --destructive: #a31515;
+  --destructive-foreground: #ffffff;
+  --border: #e2e2e2;
+  --input: #ffffff;
+  --ring: #326891;
+  --ink: #121212;
+  --stage: #121212;
+  --overlay: #121212;
+  --hard-shadow: #121212;
+  --sticker-ink: #121212;
+  --sticker-ivory: #ffffff;
+  --sticker-yellow: #f6f0df;
+  --sticker-pink: #f7eae7;
+  --sticker-lime: #eef3e7;
+  --sticker-purple: #efedf7;
+  --sticker-cyan: #eaf2f4;
+  --sticker-orange: #f7ede2;
+  --sticker-teal: #e9f2f0;
+  --sticker-rose: #f7eaee;
+  --sticker-indigo: #eceefa;
+  --sticker-mint: #eaf3ec;
+  --sticker-peach: #f8eee6;
+  --sticker-sand: #f3eee3;
 
-  /* Marks are the darker cousins of the tone fills; they draw the quiet edge
-   * rules on paper cards where a full tone fill would be too loud. */
-  --mark-yellow: #a8874b;
-  --mark-pink: #b77e6f;
-  --mark-lime: #7f996c;
-  --mark-purple: #7f88b8;
-  --mark-cyan: #7d999f;
-  --mark-orange: #a66b3a;
-  --mark-teal: #4f7a70;
-  --mark-rose: #b06a78;
-  --mark-indigo: #6670a8;
-  --mark-mint: #567a64;
-  --mark-peach: #a8785a;
-  --mark-sand: #8a7a5a;
+  /* Marks are the ink used for small rules and labels: quiet, never neon. */
+  --mark-yellow: #8a6a1f;
+  --mark-pink: #a44a3f;
+  --mark-lime: #4f6b3a;
+  --mark-purple: #5c5c92;
+  --mark-cyan: #3f6b73;
+  --mark-orange: #9a5a24;
+  --mark-teal: #2f6a5f;
+  --mark-rose: #9c4a5c;
+  --mark-indigo: #44508f;
+  --mark-mint: #3d6a4d;
+  --mark-peach: #9a6446;
+  --mark-sand: #7a6a48;
 
-  --type-heading: "Space Grotesk", "Aptos", "Segoe UI", sans-serif;
   --type-display: "Newsreader Variable", "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --type-heading: "Libre Franklin Variable", "Libre Franklin", "Helvetica Neue", "Aptos", "Segoe UI", sans-serif;
+  --type-body: "Libre Franklin Variable", "Libre Franklin", "Helvetica Neue", "Aptos", "Segoe UI", sans-serif;
+  --type-mono: "IBM Plex Mono", "Cascadia Mono", "SFMono-Regular", monospace;
   --line-width: 1px;
-  --radius-control: 10px;
-  --radius-frame: 16px;
-  --radius-chip: 999px;
-  --plate-shadow-sm: 0 1px 2px rgb(34 34 34 / 0.06);
-  --plate-shadow: 0 2px 10px rgb(34 34 34 / 0.05);
-  --plate-shadow-lg: 0 12px 32px rgb(34 34 34 / 0.08);
-  --plate-shadow-xl: 0 24px 64px rgb(34 34 34 / 0.12);
+  --radius-control: 2px;
+  --radius-frame: 0px;
+  --radius-chip: 2px;
+  --plate-shadow-sm: none;
+  --plate-shadow: none;
+  --plate-shadow-lg: none;
+  --plate-shadow-xl: none;
+  --plate-shadow-hover: none;
   --grid-line: transparent;
-  --progress-track: #e7e1d4;
-  --progress-fill: #4263eb;
-  --rainbow: #4263eb;
+  --progress-track: #e2e2e2;
+  --progress-fill: #121212;
+  --rainbow: #121212;
+  --heat-end: #121212;
+  --heat-0: #f0f0ee;
+  --heat-1: #d7d7d3;
+  --heat-2: #ababab;
+  --heat-3: #6e6e6e;
+  --heat-4: #121212;
 }
 
-[data-skin="editorial"].dark {
+[data-skin="broadsheet"].dark {
   color-scheme: dark;
 
-  /* Editorial — dark register. Warm charcoal; the accent lifts to periwinkle. */
-  --background: #191816;
-  --foreground: #ece8df;
-  --card: #22201c;
+  /* Broadsheet — dark register. A late edition: charcoal ground, bone text,
+   * and the same hairline discipline. */
+  --background: #121212;
+  --foreground: #f2f2f2;
+  --card: #1a1a1a;
   --card-foreground: var(--foreground);
-  --popover: #29261f;
+  --popover: #1a1a1a;
   --popover-foreground: var(--foreground);
-  --primary: #8ea1ff;
-  --primary-foreground: #141725;
-  --signal: #b9c4ff;
-  --secondary: #2a2721;
-  --muted: #26231e;
-  --muted-foreground: #a39b8c;
-  --destructive: #f27a70;
-  --destructive-foreground: #2a0b06;
-  --border: #3a352d;
-  --input: #22201c;
-  --ring: #8ea1ff;
-  --ink: #1f1d19;
-  --stage: #0f0e0c;
-  --overlay: #0f0e0c;
+  --primary: #f2f2f2;
+  --primary-foreground: #121212;
+  --spark-bloom: #9ab8d8;
+  --signal: #9ab8d8;
+  --secondary: #1f1f1f;
+  --muted: #1a1a1a;
+  --muted-foreground: #a3a3a3;
+  --destructive: #f07a70;
+  --destructive-foreground: #210605;
+  --border: #333333;
+  --input: #1a1a1a;
+  --ring: #9ab8d8;
+  --ink: #121212;
+  --stage: #0b0b0b;
+  --overlay: #0b0b0b;
   --hard-shadow: #000000;
-  --sticker-ink: #f1ece2;
-  --sticker-ivory: #2a2721;
-  --sticker-yellow: #3a3328;
-  --sticker-pink: #3e302b;
-  --sticker-lime: #30382c;
-  --sticker-purple: #30344a;
-  --sticker-cyan: #2c3639;
-  --sticker-orange: #3e3128;
-  --sticker-teal: #2b3937;
-  --sticker-rose: #3e2c30;
-  --sticker-indigo: #2f3450;
-  --sticker-mint: #2b382e;
-  --sticker-peach: #3d322a;
-  --sticker-sand: #33302a;
-  --mark-yellow: #d6b97a;
-  --mark-pink: #d89a88;
-  --mark-lime: #a1bd8b;
-  --mark-purple: #a5aede;
-  --mark-cyan: #9bbac0;
-  --mark-orange: #d6a172;
-  --mark-teal: #8fbcb3;
-  --mark-rose: #d99aa6;
-  --mark-indigo: #a9b4e8;
-  --mark-mint: #9bc4a5;
-  --mark-peach: #d3a985;
-  --mark-sand: #c9b893;
-  /* Warm-black plates keep paper surfaces legible on the charcoal ground. */
-  --plate-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.38);
-  --plate-shadow: 0 2px 12px rgb(0 0 0 / 0.42);
-  --plate-shadow-lg: 0 14px 36px rgb(0 0 0 / 0.5);
-  --plate-shadow-xl: 0 26px 68px rgb(0 0 0 / 0.58);
+  --sticker-ink: #f2f2f2;
+  --sticker-ivory: #1a1a1a;
+  --sticker-yellow: #2a2619;
+  --sticker-pink: #2b1f1d;
+  --sticker-lime: #22281c;
+  --sticker-purple: #232232;
+  --sticker-cyan: #1d282b;
+  --sticker-orange: #2b231b;
+  --sticker-teal: #1c2826;
+  --sticker-rose: #2b1f23;
+  --sticker-indigo: #21243a;
+  --sticker-mint: #1e2a22;
+  --sticker-peach: #2b241d;
+  --sticker-sand: #28251e;
+
+  --mark-yellow: #d9bd7a;
+  --mark-pink: #e0a293;
+  --mark-lime: #b4cf9a;
+  --mark-purple: #b9b4ea;
+  --mark-cyan: #9fc9d1;
+  --mark-orange: #e0ab7a;
+  --mark-teal: #8fd0c0;
+  --mark-rose: #e2a1b0;
+  --mark-indigo: #b3bdf0;
+  --mark-mint: #a3d0b0;
+  --mark-peach: #e2b28e;
+  --mark-sand: #d4c39b;
+
+  --plate-shadow-sm: none;
+  --plate-shadow: none;
+  --plate-shadow-lg: none;
+  --plate-shadow-xl: none;
+  --plate-shadow-hover: none;
   --grid-line: transparent;
-  --progress-track: #2a2721;
-  --progress-fill: #8ea1ff;
-  --rainbow: #8ea1ff;
+  --progress-track: #333333;
+  --progress-fill: #f2f2f2;
+  --rainbow: #f2f2f2;
+  --heat-end: #f2f2f2;
+  --heat-0: #1a1a1a;
+  --heat-1: #3a3a3a;
+  --heat-2: #6b6b6b;
+  --heat-3: #a3a3a3;
+  --heat-4: #f2f2f2;
 }
 
 [data-skin="studio"] {
@@ -1046,7 +1067,7 @@ p { text-wrap: pretty; }
 button:disabled { cursor: not-allowed; }
 ::selection { background: var(--sticker-yellow); color: var(--sticker-ink); }
 /* Standard scrollbar theming comes first so Firefox and current engines get a
-   themed bar. The thumb mix stays at 90% because 80% drops editorial and
+   themed bar. The thumb mix stays at 90% because 80% drops broadsheet and
    studio (light) to ~2.95:1 against the track; 90% clears 3:1 everywhere. */
 html {
   --scrollbar-thumb: color-mix(in oklab, var(--muted-foreground) 90%, var(--muted));
@@ -1189,9 +1210,9 @@ html {
 [data-skin="terminal"] .app-action { border-radius: 2px; }
 
 /*
- * Session cards carry a paper register in Editorial, so the decorative capture
- * sticker and the editorial index swap places by skin. Both are hidden by
- * default; Editorial turns its pair on below.
+ * Session cards carry a paper register in Broadsheet, so the decorative capture
+ * sticker and the printed index swap places by skin. Both are hidden by
+ * default; Broadsheet turns its pair on below.
  */
 .session-index,
 .session-capture-count { display: none; }
@@ -1562,220 +1583,652 @@ html {
 [data-skin="terminal"] .wordspark-breathe { animation: none; }
 
 /*
- * Editorial structural overrides. Editorial is a printed journal: one hairline
- * weight, paper surfaces, a single ink-blue accent, and large serif display.
- * Everything is scoped so Album and Terminal keep their own manners.
+ * Broadsheet structural overrides. A newspaper, not a card shelf: the page is
+ * columns on paper, divided by hairlines, set in a serif display voice with a
+ * sans/mono working voice. Surfaces exist only where something floats above
+ * the page (menus, dialogs, toasts). Everything is scoped so the other skins
+ * keep their own manners.
  */
-[data-skin="editorial"] .border-2,
-[data-skin="editorial"] .border-\[3px\] { border-width: 1px; }
-[data-skin="editorial"] .border-t-2 { border-top-width: 1px; }
-[data-skin="editorial"] .border-b-2 { border-bottom-width: 1px; }
-[data-skin="editorial"] .border-l-2 { border-left-width: 1px; }
-[data-skin="editorial"] .border-r-2 { border-right-width: 1px; }
-[data-skin="editorial"] .border-x-2 { border-left-width: 1px; border-right-width: 1px; }
-[data-skin="editorial"] .border-y-2 { border-top-width: 1px; border-bottom-width: 1px; }
-[data-skin="editorial"] .divide-y-2 > :not([hidden]) ~ :not([hidden]) { border-top-width: 1px; }
-[data-skin="editorial"] .border-ink { border-color: var(--border); }
-[data-skin="editorial"] .divide-ink > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
-[data-skin="editorial"] .border-ink\/15 { border-color: color-mix(in oklab, var(--border) 35%, transparent); }
-[data-skin="editorial"] .border-ink\/20 { border-color: color-mix(in oklab, var(--border) 40%, transparent); }
-[data-skin="editorial"] .border-ink\/25 { border-color: color-mix(in oklab, var(--border) 50%, transparent); }
-[data-skin="editorial"] .border-ink\/30 { border-color: color-mix(in oklab, var(--border) 55%, transparent); }
-[data-skin="editorial"] .border-ink\/40 { border-color: color-mix(in oklab, var(--border) 70%, transparent); }
-[data-skin="editorial"] .border-ink\/60 { border-color: color-mix(in oklab, var(--border) 85%, transparent); }
-[data-skin="editorial"] .border-sticker-ink { border-color: color-mix(in oklab, var(--foreground) 22%, transparent); }
-[data-skin="editorial"] .rounded-sm,
-[data-skin="editorial"] .rounded-\[4px\] { border-radius: 6px; }
-[data-skin="editorial"] .rounded-t-sm { border-top-left-radius: 6px; border-top-right-radius: 6px; }
-[data-skin="editorial"] .rounded-b-sm { border-bottom-left-radius: 6px; border-bottom-right-radius: 6px; }
-[data-skin="editorial"] .rounded-md { border-radius: 8px; }
-[data-skin="editorial"] .rounded-lg { border-radius: 10px; }
-[data-skin="editorial"] .rounded-xl { border-radius: 12px; }
-[data-skin="editorial"] .rounded-2xl,
-[data-skin="editorial"] .rounded-\[22px\] { border-radius: 16px; }
-[data-skin="editorial"] .rounded-3xl { border-radius: 20px; }
-[data-skin="editorial"] .rounded-full { border-radius: 999px; }
 
-/* Display type: serif voices the page; controls and labels stay sans/mono. */
-[data-skin="editorial"] .font-black { font-family: var(--type-heading); font-weight: 600; }
-[data-skin="editorial"] :is(h1, h2, h3, h4, h5, h6),
-[data-skin="editorial"] :is(h1, h2, h3, h4, h5, h6).font-black {
-  font-family: var(--type-display);
-  font-optical-sizing: auto;
-  font-weight: 500;
-  letter-spacing: -0.025em;
-}
-[data-skin="editorial"] .wordmark {
-  font-family: var(--type-display);
-  font-optical-sizing: auto;
-  font-weight: 500;
-  letter-spacing: -0.03em;
-}
-[data-skin="editorial"] .app-header .wordmark { font-size: 1.3rem; }
+/* The dateline is Broadsheet's only addition to the shell. */
+.broadsheet-dateline { display: none; }
+
+/* The dateline sits above the bar, so measured layouts get its height back. */
+[data-skin="broadsheet"] { --header-offset: calc(75px + env(safe-area-inset-top)); }
 @media (min-width: 768px) {
-  [data-skin="editorial"] .app-header .wordmark { font-size: 1.5rem; }
+  [data-skin="broadsheet"] { --header-offset: calc(85px + env(safe-area-inset-top)); }
 }
 
-/* Soft plates instead of the brutalist offset shadows. */
-[data-skin="editorial"] .shadow-hard-sm { box-shadow: var(--plate-shadow-sm); }
-[data-skin="editorial"] .shadow-hard { box-shadow: var(--plate-shadow); }
-[data-skin="editorial"] .shadow-hard-lg { box-shadow: var(--plate-shadow-lg); }
-[data-skin="editorial"] .shadow-hard-xl { box-shadow: var(--plate-shadow-xl); }
-[data-skin="editorial"] [class*="hover:-translate"]:hover { translate: none; transform: none; }
-[data-skin="editorial"] [class*="active:translate"]:active { translate: none; transform: none; }
+/* One rule weight, printed corners, no offset plates or lifts. */
+[data-skin="broadsheet"] .border-2,
+[data-skin="broadsheet"] .border-\[3px\] { border-width: 1px; }
+[data-skin="broadsheet"] .border-t-2 { border-top-width: 1px; }
+[data-skin="broadsheet"] .border-b-2 { border-bottom-width: 1px; }
+[data-skin="broadsheet"] .border-l-2 { border-left-width: 1px; }
+[data-skin="broadsheet"] .border-r-2 { border-right-width: 1px; }
+[data-skin="broadsheet"] .border-x-2 { border-left-width: 1px; border-right-width: 1px; }
+[data-skin="broadsheet"] .border-y-2 { border-top-width: 1px; border-bottom-width: 1px; }
+[data-skin="broadsheet"] .divide-y-2 > :not([hidden]) ~ :not([hidden]) { border-top-width: 1px; }
+[data-skin="broadsheet"] .border-ink { border-color: var(--foreground); }
+[data-skin="broadsheet"] .divide-ink > :not([hidden]) ~ :not([hidden]) { border-color: var(--foreground); }
+[data-skin="broadsheet"] .border-ink\/15 { border-color: color-mix(in oklab, var(--foreground) 15%, transparent); }
+[data-skin="broadsheet"] .border-ink\/20 { border-color: color-mix(in oklab, var(--foreground) 20%, transparent); }
+[data-skin="broadsheet"] .border-ink\/25 { border-color: color-mix(in oklab, var(--foreground) 25%, transparent); }
+[data-skin="broadsheet"] .border-ink\/30 { border-color: color-mix(in oklab, var(--foreground) 30%, transparent); }
+[data-skin="broadsheet"] .border-ink\/40 { border-color: color-mix(in oklab, var(--foreground) 40%, transparent); }
+[data-skin="broadsheet"] .border-ink\/60 { border-color: color-mix(in oklab, var(--foreground) 60%, transparent); }
+[data-skin="broadsheet"] .border-sticker-ink { border-color: var(--foreground); }
+[data-skin="broadsheet"] .rounded-sm,
+[data-skin="broadsheet"] .rounded-\[4px\],
+[data-skin="broadsheet"] .rounded-md,
+[data-skin="broadsheet"] .rounded-lg,
+[data-skin="broadsheet"] .rounded-xl { border-radius: 2px; }
+[data-skin="broadsheet"] .rounded-t-sm { border-top-left-radius: 2px; border-top-right-radius: 2px; }
+[data-skin="broadsheet"] .rounded-b-sm { border-bottom-left-radius: 2px; border-bottom-right-radius: 2px; }
+[data-skin="broadsheet"] .rounded-r-sm { border-top-right-radius: 2px; border-bottom-right-radius: 2px; }
+[data-skin="broadsheet"] .rounded-l-sm { border-top-left-radius: 2px; border-bottom-left-radius: 2px; }
+[data-skin="broadsheet"] .rounded-2xl,
+[data-skin="broadsheet"] .rounded-\[22px\],
+[data-skin="broadsheet"] .rounded-3xl { border-radius: 0; }
 
-/* Nav and shell: a paper bar with a hairline and one washed active slot. */
-[data-skin="editorial"] .app-header {
-  border-bottom: 1px solid var(--border);
-  background-color: var(--background);
+/* Display type: Newsreader voices the page; controls and labels stay sans/mono. */
+[data-skin="broadsheet"] .font-black { font-family: var(--type-display); font-weight: 600; }
+[data-skin="broadsheet"] :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--type-display);
+  font-optical-sizing: auto;
+  font-weight: 500;
+  letter-spacing: -0.02em;
 }
-[data-skin="editorial"] .app-mark { border-radius: 12px; border-color: var(--border); box-shadow: none; }
-[data-skin="editorial"] .app-nav a { color: var(--muted-foreground); }
-[data-skin="editorial"] .app-nav a:hover { background-color: color-mix(in oklab, var(--foreground) 5%, transparent); color: var(--foreground); }
-[data-skin="editorial"] .app-nav a[aria-current="page"] {
-  background-color: color-mix(in oklab, var(--primary) 11%, transparent);
-  color: var(--signal);
+[data-skin="broadsheet"] :is(h1, h2, h3, h4, h5, h6).font-black { font-weight: 600; }
+[data-skin="broadsheet"] blockquote { font-family: var(--type-display); font-optical-sizing: auto; }
+[data-skin="broadsheet"] .wordmark {
+  font-family: "UnifrakturCook", "Old English Text MT", "Newsreader Variable", serif;
+  font-weight: 700;
+  font-size: 1.75rem;
+  line-height: 1.05;
+  letter-spacing: 0;
+  text-transform: none;
 }
-[data-skin="editorial"] .app-bottom-nav {
-  border-color: var(--border);
-  border-radius: 18px;
-  background-color: var(--card);
-  box-shadow: var(--plate-shadow-lg);
+@media (min-width: 768px) {
+  [data-skin="broadsheet"] .wordmark { font-size: 2.15rem; }
 }
-[data-skin="editorial"] .app-bottom-nav a { border-color: transparent; border-radius: 12px; }
-[data-skin="editorial"] .app-bottom-nav a[aria-current="page"] {
-  border-color: transparent;
-  background-color: color-mix(in oklab, var(--primary) 11%, transparent);
-  color: var(--signal);
+
+/* Printed plates: no depth, no lift, no colour cast. */
+[data-skin="broadsheet"] .shadow-hard-sm,
+[data-skin="broadsheet"] .shadow-hard,
+[data-skin="broadsheet"] .shadow-hard-lg,
+[data-skin="broadsheet"] .shadow-hard-xl { box-shadow: none; }
+[data-skin="broadsheet"] [class*="hover:-translate"]:hover { translate: none; transform: none; }
+[data-skin="broadsheet"] [class*="active:translate"]:active { translate: none; transform: none; }
+
+/* Sign-in: a nameplate over one measured column, closed by hairlines. */
+[data-skin="broadsheet"] .sakura-login { padding: 1.5rem; }
+[data-skin="broadsheet"] .sakura-login-card {
+  max-width: 26rem;
+  padding: 2.25rem 0 2rem;
+  border: 0;
+  border-top: 3px solid var(--foreground);
+  border-bottom: 1px solid var(--foreground);
+  border-radius: 0;
+  background-color: transparent;
   box-shadow: none;
 }
-[data-skin="editorial"] .app-bottom-nav a span { font-weight: 600; letter-spacing: 0.08em; }
-[data-skin="editorial"] .bg-primary.border-sticker-ink { border-color: transparent; }
-[data-skin="editorial"] .bg-primary.text-sticker-ink { color: var(--primary-foreground); }
-[data-skin="editorial"] .text-primary { color: var(--signal); }
-[data-skin="editorial"] [role="tab"][data-state="active"] {
-  border-color: transparent;
-  background-color: color-mix(in oklab, var(--primary) 12%, transparent);
-  color: var(--signal);
-  box-shadow: none;
+[data-skin="broadsheet"] .sakura-login-card > span:first-of-type { display: none; }
+[data-skin="broadsheet"] [data-page="login"] .wordmark { gap: 0; font-size: 3rem; }
+[data-skin="broadsheet"] [data-page="login"] .wordmark svg { display: none; }
+[data-skin="broadsheet"] [data-page="login"] .wordmark + h1 {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+  font-size: 1.75rem;
+  font-weight: 500;
 }
 
-/* Session cards: one paper surface, a 3px tone rule, and a serif title. */
-[data-skin="editorial"] .session-card {
-  --tone-mark: var(--mark-yellow);
-  background-color: var(--card);
-  border-color: var(--border);
-  box-shadow: inset 3px 0 0 var(--tone-mark), var(--plate-shadow-sm);
-}
-[data-skin="editorial"] .session-card[data-tone="pink"] { --tone-mark: var(--mark-pink); }
-[data-skin="editorial"] .session-card[data-tone="lime"] { --tone-mark: var(--mark-lime); }
-[data-skin="editorial"] .session-card[data-tone="cyan"] { --tone-mark: var(--mark-cyan); }
-[data-skin="editorial"] .session-card[data-tone="purple"] { --tone-mark: var(--mark-purple); }
-[data-skin="editorial"] .session-card[data-tone="orange"] { --tone-mark: var(--mark-orange); }
-[data-skin="editorial"] .session-card[data-tone="teal"] { --tone-mark: var(--mark-teal); }
-[data-skin="editorial"] .session-card[data-tone="rose"] { --tone-mark: var(--mark-rose); }
-[data-skin="editorial"] .session-card[data-tone="indigo"] { --tone-mark: var(--mark-indigo); }
-[data-skin="editorial"] .session-card[data-tone="mint"] { --tone-mark: var(--mark-mint); }
-[data-skin="editorial"] .session-card[data-tone="peach"] { --tone-mark: var(--mark-peach); }
-[data-skin="editorial"] .session-card[data-tone="sand"] { --tone-mark: var(--mark-sand); }
-[data-skin="editorial"] .session-card:hover { box-shadow: inset 3px 0 0 var(--tone-mark), var(--plate-shadow); }
-[data-skin="editorial"] .session-capture-sticker { display: none; }
-[data-skin="editorial"] .session-index {
-  display: inline-block;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
+/* Shell: a blackletter nameplate, a dated rule, and index-tab navigation. */
+[data-skin="broadsheet"] .broadsheet-dateline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  max-width: 1500px;
+  margin-inline: auto;
+  padding: 0.45rem 1rem 0;
+  font-family: var(--type-mono);
+  font-size: 0.5625rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
   color: var(--muted-foreground);
 }
-[data-skin="editorial"] .session-capture-count {
-  display: inline-block;
-  font-family: var(--font-mono);
-  font-size: 9px;
+@media (min-width: 768px) {
+  [data-skin="broadsheet"] .broadsheet-dateline { padding-inline: 2rem; font-size: 0.625rem; }
+}
+@media (max-width: 639px) {
+  [data-skin="broadsheet"] .broadsheet-dateline span + span { display: none; }
+}
+[data-skin="broadsheet"] .app-header {
+  border-bottom: 1px solid var(--foreground);
+  background-color: var(--background);
+}
+[data-skin="broadsheet"] .app-mark { display: none; }
+/* The nameplate must survive the narrowest phone even though the brand tile is gone. */
+[data-skin="broadsheet"] .app-header a.group > span:last-child { display: flex; }
+[data-skin="broadsheet"] .app-header a.group > span:last-child > span:last-child { display: none; }
+[data-skin="broadsheet"] .app-nav { gap: 0; }
+[data-skin="broadsheet"] .app-nav a {
+  min-height: 2.75rem;
+  padding-inline: 0.7rem;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--muted-foreground);
+  font-family: var(--type-heading);
+  font-size: 0.6875rem;
   font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+[data-skin="broadsheet"] .app-nav a:hover {
+  background-color: transparent;
+  color: var(--foreground);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.55rem;
+}
+[data-skin="broadsheet"] .app-nav a[aria-current="page"] {
+  background-color: transparent;
+  color: var(--foreground);
+  box-shadow: inset 0 -2px 0 var(--foreground);
+}
+[data-skin="broadsheet"] .app-header .app-action { border-radius: 2px; }
+
+/* Bottom nav: the section index, pinned to the foot of the page. */
+[data-skin="broadsheet"] .app-bottom-bar {
+  inset-inline: 0;
+  bottom: 0;
+  padding-bottom: 0;
+}
+[data-skin="broadsheet"] .app-bottom-nav {
+  gap: 0;
+  padding: 0 0.5rem calc(0.25rem + env(safe-area-inset-bottom));
+  border: 0;
+  border-top: 1px solid var(--foreground);
+  border-radius: 0;
+  background-color: var(--background);
+  box-shadow: none;
+}
+[data-skin="broadsheet"] .app-bottom-nav a {
+  min-height: 3.5rem;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--muted-foreground);
+}
+[data-skin="broadsheet"] .app-bottom-nav a[aria-current="page"] {
+  border: 0;
+  background-color: transparent;
+  color: var(--foreground);
+  box-shadow: inset 0 2px 0 var(--foreground);
+}
+[data-skin="broadsheet"] .app-bottom-nav a span {
+  font-family: var(--type-heading);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+/* Page furniture: every section head is closed by a double rule. */
+[data-skin="broadsheet"] [data-page-header] {
+  position: relative;
+  border-bottom: 1px solid var(--foreground);
+}
+[data-skin="broadsheet"] [data-page-header]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: -4px;
+  border-bottom: 1px solid var(--foreground);
+  pointer-events: none;
+}
+[data-skin="broadsheet"] [data-page-header] h1 { font-weight: 500; }
+
+/* Buttons, links, and index tabs. */
+[data-skin="broadsheet"] .bg-primary.border-sticker-ink { border-color: var(--primary); }
+[data-skin="broadsheet"] .bg-primary.text-sticker-ink { color: var(--primary-foreground); }
+[data-skin="broadsheet"] .text-primary { color: var(--signal); }
+[data-skin="broadsheet"] [class*="decoration-sticker-"] { text-decoration-color: var(--signal); }
+[data-skin="broadsheet"] [data-tabs] {
+  gap: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+[data-skin="broadsheet"] [data-tabs] [role="tab"] {
+  padding-inline: 0.1rem;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--muted-foreground);
+}
+[data-skin="broadsheet"] [data-tabs] [role="tab"][data-state="active"] {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--foreground);
+  box-shadow: inset 0 -2px 0 var(--foreground);
+}
+/* Settings uses the tab list as a vertical index, not a filter bar. */
+[data-skin="broadsheet"] [data-page="settings"] [data-tabs] {
+  gap: 0;
+  border-bottom: 0;
+}
+[data-skin="broadsheet"] [data-page="settings"] [data-tabs] [role="tab"] {
+  min-height: 3.5rem;
+  padding: 0.65rem 0.8rem;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--muted-foreground);
+  font-family: var(--type-heading);
+  font-size: 0.8125rem;
+}
+[data-skin="broadsheet"] [data-page="settings"] [data-tabs] [role="tab"][data-state="active"] {
+  background-color: transparent;
+  color: var(--foreground);
+  box-shadow: inset 2px 0 0 var(--foreground);
+}
+/* Settings reads as a document: titled sections closed by a rule, not cards. */
+[data-skin="broadsheet"] [data-page="settings"] section[aria-labelledby] {
+  padding: 1.25rem 0 1.5rem;
+  border: 0;
+  border-top: 1px solid var(--foreground);
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+[data-skin="broadsheet"] .sticker-label,
+[data-skin="broadsheet"] .badge {
+  gap: 0.35rem;
+  padding: 0.1rem 0.3rem;
+  border-width: 1px;
+  border-radius: 2px;
+  font-size: 0.5625rem;
+  letter-spacing: 0.12em;
+  box-shadow: none;
+}
+
+/*
+ * Sessions front page. The first session runs as the lead story across the
+ * full measure; the rest set in columns beneath it. No boxes: rules only.
+ */
+[data-skin="broadsheet"] [data-sessions-grid] {
+  gap: 0;
+  margin-top: 1.75rem;
+  border-top: 0;
+}
+[data-skin="broadsheet"] [data-sessions-grid] > .session-card {
+  min-height: 0;
+  padding: 1.25rem 0 1.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--foreground);
+  transform: none;
+}
+[data-skin="broadsheet"] [data-sessions-grid] > .session-card:hover { transform: none; }
+[data-skin="broadsheet"] .session-card h2 {
+  font-size: clamp(1.65rem, 2.4vw, 2.15rem);
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+[data-skin="broadsheet"] .session-card:hover h2 {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.12em;
+}
+[data-skin="broadsheet"] .session-card p { color: var(--muted-foreground); opacity: 1; }
+[data-skin="broadsheet"] [data-sessions-grid] > .session-card:not(:first-child) h2 {
+  font-size: clamp(1.4rem, 2.1vw, 1.85rem);
+  line-height: 1.08;
+}
+[data-skin="broadsheet"] .session-card p .font-sans {
+  font-family: var(--type-display);
+  font-size: 1rem;
+  line-height: 1.5;
+  letter-spacing: 0;
+  text-transform: none;
+}
+[data-skin="broadsheet"] .session-capture-sticker { display: none; }
+[data-skin="broadsheet"] .session-index,
+[data-skin="broadsheet"] .session-capture-count { display: inline-block; }
+[data-skin="broadsheet"] .session-index {
+  color: var(--signal);
+  font-family: var(--type-mono);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+[data-skin="broadsheet"] .session-index::before { content: "No. "; letter-spacing: 0.08em; }
+[data-skin="broadsheet"] .session-capture-count {
+  font-family: var(--type-mono);
+  font-size: 0.5625rem;
+  font-weight: 500;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted-foreground);
 }
-[data-skin="editorial"] .session-icon {
-  border-radius: 999px;
-  border-color: var(--border);
+[data-skin="broadsheet"] .session-icon {
+  border-color: transparent;
+  border-radius: 2px;
   background-color: transparent;
   color: var(--muted-foreground);
   box-shadow: none;
 }
-[data-skin="editorial"] .session-card h2 {
-  font-size: clamp(1.9rem, 2.6vw, 2.5rem);
+[data-skin="broadsheet"] .session-card .border-t-2 { border-top-color: var(--border); }
+[data-skin="broadsheet"] .session-stats {
+  font-family: var(--type-mono);
+  font-size: 0.5625rem;
   font-weight: 500;
-  line-height: 1.04;
-  letter-spacing: -0.02em;
-}
-[data-skin="editorial"] .session-card p { opacity: 1; color: var(--muted-foreground); font-size: 10px; letter-spacing: 0.12em; }
-[data-skin="editorial"] .session-card .border-t-2 { border-color: var(--border); }
-[data-skin="editorial"] .session-stats {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 500;
-  line-height: 1.8;
-  letter-spacing: 0.06em;
+  line-height: 1.7;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted-foreground);
 }
-@media (max-width: 639px) {
-  [data-skin="editorial"] .session-stats {
-    display: grid;
-    grid-template-columns: 4.75rem auto;
-    justify-content: start;
-    column-gap: 1rem;
-    row-gap: 2px;
-    line-height: 1.55;
+[data-skin="broadsheet"] .session-stat + .session-stat::before { content: " / "; color: var(--border); }
+
+@media (min-width: 768px) {
+  [data-skin="broadsheet"] [data-sessions-grid] {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: 2rem;
   }
-  [data-skin="editorial"] .session-stat + .session-stat::before { content: none; }
+  [data-skin="broadsheet"] [data-sessions-grid] > .session-card {
+    grid-column: span 4;
+    padding: 1.5rem 0 2rem;
+    border-top: 1px solid var(--border);
+    border-bottom: 0;
+  }
+  [data-skin="broadsheet"] [data-sessions-grid] > .session-card:first-child {
+    grid-column: 1 / -1;
+    padding: 1.75rem 0 2.5rem;
+    border-top: 0;
+    border-bottom: 1px solid var(--foreground);
+  }
+  [data-skin="broadsheet"] [data-sessions-grid] > .session-card:first-child h2 {
+    font-size: clamp(2.5rem, 4.8vw, 4.5rem);
+    line-height: 0.96;
+    letter-spacing: -0.03em;
+  }
+  [data-skin="broadsheet"] [data-sessions-grid] > :not(.session-card) { grid-column: span 4; border-radius: 0; }
+  /* A thin front page still fills its measure: two secondary stories share a
+   * spread, three set in thirds, and a lone second story runs the full width. */
+  [data-skin="broadsheet"] [data-sessions-grid]:not(:has(> .session-card:nth-child(5))) > .session-card:not(:first-child) { grid-column: span 4; }
+  [data-skin="broadsheet"] [data-sessions-grid]:not(:has(> .session-card:nth-child(4))) > .session-card:not(:first-child) { grid-column: span 6; }
+  [data-skin="broadsheet"] [data-sessions-grid]:not(:has(> .session-card:nth-child(3))) > .session-card:not(:first-child) { grid-column: 1 / -1; }
+}
+@media (min-width: 1280px) {
+  [data-skin="broadsheet"] [data-sessions-grid] > .session-card { grid-column: span 3; }
+  [data-skin="broadsheet"] [data-sessions-grid] > :not(.session-card) { grid-column: span 3; }
+  [data-skin="broadsheet"] [data-sessions-grid]:not(:has(> .session-card:nth-child(5))) > .session-card:not(:first-child) { grid-column: span 4; }
+  [data-skin="broadsheet"] [data-sessions-grid]:not(:has(> .session-card:nth-child(4))) > .session-card:not(:first-child) { grid-column: span 6; }
+  [data-skin="broadsheet"] [data-sessions-grid]:not(:has(> .session-card:nth-child(3))) > .session-card:not(:first-child) { grid-column: 1 / -1; }
 }
 
-/* Stat tiles: paper with a tone rule along the top edge. */
-[data-skin="editorial"] .activity-total {
-  --tone-mark: var(--mark-yellow);
-  background-color: var(--card);
-  border-color: var(--border);
-  box-shadow: inset 0 3px 0 var(--tone-mark), var(--plate-shadow-sm);
-}
-[data-skin="editorial"] .activity-total.bg-sticker-lime { --tone-mark: var(--mark-lime); }
-[data-skin="editorial"] .activity-total.bg-sticker-purple { --tone-mark: var(--mark-purple); }
-[data-skin="editorial"] .activity-total.bg-sticker-cyan { --tone-mark: var(--mark-cyan); }
-[data-skin="editorial"] .activity-total.bg-sticker-pink { --tone-mark: var(--mark-pink); }
-[data-skin="editorial"] .activity-total dd {
-  font-family: var(--type-display);
-  font-optical-sizing: auto;
-  font-size: 2.5rem;
-  font-weight: 500;
-  line-height: 1;
-  letter-spacing: -0.02em;
-}
-[data-skin="editorial"] :is(.activity-heatmap-cell, .activity-heatmap-swatch) { border-color: color-mix(in oklab, var(--border) 45%, transparent); }
-[data-skin="editorial"] .activity-heatmap-cell { border-radius: 3px; }
-
-/* Quiet details: flat ground, indigo rail, ink selection, still loader. */
-[data-skin="editorial"] .paper-grid { background-image: none; }
-[data-skin="editorial"] .scroll-progress { height: 2px; border-width: 0; }
-[data-skin="editorial"] .rainbow-strip { height: 3px; border-bottom-width: 0; background: var(--primary); }
-[data-skin="editorial"] .sticker-bob { animation: none; }
-[data-skin="editorial"] .wordspark-breathe { animation: none; }
-[data-skin="editorial"] .sticker-loader-disc {
+/* Contact sheet: framed photographs, captions set in the display face. */
+[data-skin="broadsheet"] [data-capture-grid] { gap: 1.75rem 1.5rem; }
+[data-skin="broadsheet"] .capture-tile { border-radius: 0; }
+[data-skin="broadsheet"] .capture-tile [data-capture-media] {
   border-width: 1px;
-  border-color: var(--border);
-  background-color: var(--card);
-  box-shadow: var(--plate-shadow-lg);
-}
-[data-skin="editorial"] .sticker-loader-label {
-  border-width: 1px;
-  border-color: color-mix(in oklab, var(--primary) 24%, var(--border));
-  background-color: color-mix(in oklab, var(--primary) 9%, var(--card));
-  color: var(--signal);
-  letter-spacing: 0.14em;
+  border-color: var(--foreground);
+  border-radius: 0;
   box-shadow: none;
 }
-[data-skin="editorial"] ::selection { background: color-mix(in oklab, var(--primary) 20%, var(--card)); color: var(--foreground); }
+[data-skin="broadsheet"] .capture-tile h2 {
+  font-family: var(--type-display);
+  font-size: 1.2rem;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+[data-skin="broadsheet"] .capture-tile:hover h2 {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.12em;
+}
+[data-skin="broadsheet"] .capture-tile:hover img { transform: none; }
+
+/* Terms: a dictionary index. Entries sit on the baseline, not in boxes. */
+[data-skin="broadsheet"] [data-terms-grid] {
+  column-gap: 2.5rem;
+  row-gap: 0;
+  border-top: 1px solid var(--foreground);
+}
+[data-skin="broadsheet"] [data-terms-grid] > [data-term-entry] {
+  padding: 1.4rem 0 1.6rem;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+[data-skin="broadsheet"] [data-terms-grid] > [data-term-entry]:hover { transform: none; }
+[data-skin="broadsheet"] [data-terms-grid] h2 {
+  font-size: clamp(1.7rem, 2.2vw, 2.1rem);
+  font-weight: 500;
+}
+[data-skin="broadsheet"] [data-terms-grid] > [data-term-entry] > div:first-child { justify-content: flex-start; }
+[data-skin="broadsheet"] [data-terms-grid] .bg-sticker-purple\/15 {
+  padding: 0.1rem 0 0.1rem 0.85rem;
+  border: 0;
+  border-left: 2px solid var(--signal);
+  border-radius: 0;
+  background-color: transparent;
+}
+[data-skin="broadsheet"] [data-terms-grid] .border-t-2 { border-top-width: 1px; border-color: var(--border); }
+
+/* Term articles: a ruled timeline rather than a column of cards. */
+[data-skin="broadsheet"] [data-page="term"] [data-page-header] .rounded-xl.border-2.bg-sticker-purple\/15,
+[data-skin="broadsheet"] [data-page="session-terms"] article .rounded-xl.border-2.bg-sticker-purple\/15 {
+  padding: 0.15rem 0 0.15rem 0.9rem;
+  border: 0;
+  border-left: 2px solid var(--signal);
+  border-radius: 0;
+  background-color: transparent;
+}
+[data-skin="broadsheet"] [data-page="term"] ol > li > article,
+[data-skin="broadsheet"] [data-page="session-terms"] article {
+  border: 0;
+  border-top: 1px solid var(--foreground);
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+[data-skin="broadsheet"] [data-page="term"] ol > li > article { border-bottom: 1px solid var(--border); }
+[data-skin="broadsheet"] [data-page="term"] ol { border-left-color: var(--border); }
+[data-skin="broadsheet"] [data-page="term"] ol > li > span {
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--signal);
+  box-shadow: none;
+}
+[data-skin="broadsheet"] [data-page="session-terms"] article { padding: 1.25rem 0 1.5rem; }
+
+/* Stats: an almanac of ruled columns with old-style display numerals. Panels
+ * are section rules, not floating cards; inner stat tiles stay as tinted
+ * tables so five measures can still be read at a glance. */
+[data-skin="broadsheet"] [data-page="stats"] :is(
+  section[aria-label="Recent activity"],
+  section[aria-labelledby],
+  div.rounded-2xl.border-2.bg-card
+) {
+  padding: 1.25rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--foreground);
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+/* The page header already closed with a double rule; do not stack a third. */
+[data-skin="broadsheet"] [data-page="stats"] > section[aria-label="Recent activity"] {
+  margin-top: 2rem;
+  padding-top: 0;
+  border-top: 0;
+}
+[data-skin="broadsheet"] [data-page="stats"] [role="group"][aria-label="Activity range"] {
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+[data-skin="broadsheet"] [data-page="stats"] [role="group"][aria-label="Activity range"] button {
+  min-height: 2.25rem;
+  padding-inline: 0.65rem;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--muted-foreground);
+  box-shadow: none;
+}
+[data-skin="broadsheet"] [data-page="stats"] [role="group"][aria-label="Activity range"] button[aria-pressed="true"] {
+  color: var(--foreground);
+  box-shadow: inset 0 -2px 0 var(--foreground);
+}
+[data-skin="broadsheet"] [data-page="stats"] select[aria-label="Activity year"],
+[data-skin="broadsheet"] [data-page="stats"] [aria-controls="activity-custom-range"] {
+  border-radius: 2px;
+  box-shadow: none;
+}
+[data-skin="broadsheet"] .activity-total {
+  --tone-mark: var(--mark-yellow);
+  padding: 0.8rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--foreground);
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+[data-skin="broadsheet"] .activity-total.bg-sticker-lime { --tone-mark: var(--mark-lime); }
+[data-skin="broadsheet"] .activity-total.bg-sticker-purple { --tone-mark: var(--mark-purple); }
+[data-skin="broadsheet"] .activity-total.bg-sticker-cyan { --tone-mark: var(--mark-cyan); }
+[data-skin="broadsheet"] .activity-total.bg-sticker-pink { --tone-mark: var(--mark-pink); }
+[data-skin="broadsheet"] .activity-total dt::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 0.4rem;
+  background-color: var(--tone-mark);
+}
+[data-skin="broadsheet"] .activity-total dd {
+  font-family: var(--type-display);
+  font-optical-sizing: auto;
+  font-size: clamp(2.4rem, 3.4vw, 3.25rem);
+  font-weight: 500;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+}
+[data-skin="broadsheet"] :is(.activity-heatmap-cell, .activity-heatmap-swatch) {
+  border-color: var(--border);
+  border-radius: 0;
+}
+
+/* Proof sheets: review cards are trimmed pages, not floating panels. The
+ * article carries no side walls; rules inside it do the dividing. */
+[data-skin="broadsheet"] :is([data-page="review"], [data-page="quick-review"]) article {
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+[data-skin="broadsheet"] [data-page="quick-review"] article { border-top: 1px solid var(--foreground); }
+[data-skin="broadsheet"] [data-page="review"] [data-page-header] > button[aria-haspopup="dialog"] {
+  padding: 0.9rem 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+[data-skin="broadsheet"] [data-page="review"] [data-page-header] > button[aria-haspopup="dialog"] > span:first-child {
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--signal);
+  box-shadow: none;
+}
+[data-skin="broadsheet"] [data-page="review"] [data-page-header] > button[aria-haspopup="dialog"] > span:last-child { color: var(--signal); }
+
+/* Review history: the two reading panels run as ruled almanac columns. */
+[data-skin="broadsheet"] [data-page="reviews"] section[aria-label="Review statistics"] > div.mt-6 > div {
+  padding: 1.25rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--foreground);
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+[data-skin="broadsheet"] :is([data-page="review"], [data-page="quick-review"]) article .rounded-xl.bg-sticker-ivory {
+  padding: 0.15rem 0 0.15rem 1rem;
+  border: 0;
+  border-left: 2px solid var(--signal);
+  border-radius: 0;
+  background-color: transparent;
+}
+
+/* Quiet details: flat ground, black rail, blue selection, still loader. */
+[data-skin="broadsheet"] .paper-grid { background-image: none; }
+[data-skin="broadsheet"] .scroll-progress { height: 2px; border-width: 0; }
+[data-skin="broadsheet"] .rainbow-strip { height: 3px; border-bottom-width: 0; background: var(--foreground); }
+[data-skin="broadsheet"] .sticker-bob,
+[data-skin="broadsheet"] .wordspark-breathe { animation: none; }
+[data-skin="broadsheet"] .sticker-loader-disc {
+  border-width: 1px;
+  border-color: var(--border);
+  background-color: var(--card);
+  box-shadow: none;
+}
+[data-skin="broadsheet"] .sticker-loader-label {
+  border-width: 1px;
+  border-color: var(--foreground);
+  border-radius: 0;
+  background-color: var(--background);
+  color: var(--foreground);
+  letter-spacing: 0.12em;
+  box-shadow: none;
+}
+[data-skin="broadsheet"] ::selection {
+  background: color-mix(in oklab, var(--signal) 22%, var(--background));
+  color: var(--foreground);
+}
+
+/* Floating UI is the only place depth is allowed. */
+[data-skin="broadsheet"] :is([role="dialog"], [role="alertdialog"]) {
+  border: 1px solid var(--foreground);
+  border-radius: 0;
+  background-color: var(--card);
+  box-shadow: 0 24px 70px -24px rgb(0 0 0 / 0.4), 0 2px 10px rgb(0 0 0 / 0.06);
+}
+[data-skin="broadsheet"] [data-radix-popper-content-wrapper] > * {
+  border: 1px solid var(--foreground);
+  border-radius: 0;
+  background-color: var(--card);
+  box-shadow: 0 18px 50px -22px rgb(0 0 0 / 0.4);
+}
+[data-skin="broadsheet"] [data-sonner-toast] {
+  border: 1px solid var(--foreground);
+  border-radius: 0;
+  box-shadow: 0 18px 44px -20px rgb(0 0 0 / 0.35);
+}
 
 /*
  * Studio structural overrides. Studio is a warm study room: one hairline,

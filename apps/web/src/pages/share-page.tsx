@@ -1062,7 +1062,7 @@ export function SharePage() {
   return (
     <div className="paper-grid min-h-dvh">
       <OfflineBanner />
-      <main className="mx-auto w-full max-w-3xl px-4 py-10 md:px-8 md:py-16">
+      <main data-page="share" className="mx-auto w-full max-w-3xl px-4 py-10 md:px-8 md:py-16">
         <h1 className="mt-4 text-[clamp(2.2rem,5vw,3.6rem)] font-black leading-none tracking-[-0.04em]">Receiving shares</h1>
         <p className="mt-4 max-w-xl leading-relaxed text-muted-foreground">
           {received !== null && received !== "0" ? `${received} file${received === "1" ? "" : "s"} arrived through the share sheet. ` : ""}

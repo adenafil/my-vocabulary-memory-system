@@ -175,7 +175,7 @@ describe("capture tile", () => {
     expect(screen.queryByText("1 frames")).not.toBeInTheDocument();
   });
 
-  test("renders an editorial text panel instead of an image", () => {
+  test("renders a text panel instead of an image", () => {
     render(<CaptureTile capture={textCapture} selecting selected={false} onToggle={() => {}} />);
     expect(screen.getByText("Text")).toBeInTheDocument();
     expect(screen.getAllByText(/Brobbey hat-trick/).length).toBeGreaterThan(0);

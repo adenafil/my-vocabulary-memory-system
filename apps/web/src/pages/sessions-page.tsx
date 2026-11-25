@@ -20,7 +20,7 @@ const SEARCH_LIMIT = 50;
 const SEARCH_MIN_LENGTH = 2;
 
 function SessionGridSkeleton() {
-  return <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">{[1, 2, 3].map(item => <Skeleton key={item} className="h-64 rounded-2xl border-2 border-ink/20" />)}</div>;
+  return <div data-sessions-grid className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">{[1, 2, 3].map(item => <Skeleton key={item} className="h-64 rounded-2xl border-2 border-ink/20" />)}</div>;
 }
 
 export function SessionsPage() {
@@ -95,12 +95,12 @@ export function SessionsPage() {
     return () => observer.disconnect();
   }, [sessionsQuery.hasNextPage, sessionsQuery.isFetchingNextPage, sessionsQuery.isFetchNextPageError, sessionsQuery.fetchNextPage]);
 
-  const renderCards = (items: CaptureSession[]) => <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+  const renderCards = (items: CaptureSession[]) => <div data-sessions-grid className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
     {items.map((session, index) => <SessionCard key={session.id} session={session} index={index} onTogglePin={togglePin} pinPending={pin.isPending && pin.variables?.id === session.id} />)}
   </div>;
 
-  return <main className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16">
-    <header className="flex flex-col gap-7 border-b-2 border-ink pb-9 md:flex-row md:items-end md:justify-between">
+  return <main data-page="sessions" className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16">
+    <header data-page-header className="flex flex-col gap-7 border-b-2 border-ink pb-9 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0">
         <h1 className="mt-4 max-w-full text-[clamp(3rem,8vw,7rem)] font-black leading-[0.84] tracking-[-0.055em]">Sessions</h1>
         <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground">Keep one episode, chapter, or reading session together. Your Inbox remains the cross-session curation queue.</p>

@@ -18,7 +18,7 @@ export function TermReviewsPage() {
   const reviews = useQuery({ queryKey: ["term-reviews", termId], queryFn: () => listTermReviews(termId), enabled: Boolean(termId) });
 
   if (reviews.isPending) {
-    return <main className="mx-auto w-full max-w-[1100px] px-4 py-8 md:px-8 md:py-16">
+    return <main data-page="reviews" className="mx-auto w-full max-w-[1100px] px-4 py-8 md:px-8 md:py-16">
       <Skeleton className="h-11 w-36" />
       <Skeleton className="mt-8 h-24" />
       <Skeleton className="mt-8 h-40" />
@@ -27,7 +27,7 @@ export function TermReviewsPage() {
   }
 
   if (reviews.isError || !reviews.data) {
-    return <main className="mx-auto w-full max-w-[1100px] px-4 py-8 md:px-8 md:py-16">
+    return <main data-page="reviews" className="mx-auto w-full max-w-[1100px] px-4 py-8 md:px-8 md:py-16">
       <Alert>{reviews.error?.message ?? "Review history could not be loaded."}</Alert>
       <Button asChild variant="secondary" className="mt-4"><Link to={termLink}><ArrowLeft /> Back to term</Link></Button>
     </main>;
@@ -37,11 +37,11 @@ export function TermReviewsPage() {
   const stats = buildReviewStats(list);
   const buckets = buildWeeklyReviewBuckets(list);
 
-  return <main className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
+  return <main data-page="reviews" className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <div className="flex flex-wrap items-center gap-3">
       <Button asChild variant="ghost"><Link to={termLink}><ArrowLeft /> Back to term</Link></Button>
     </div>
-    <header className="mt-6 border-b-2 border-ink pb-8">
+    <header data-page-header className="mt-6 border-b-2 border-ink pb-8">
       <div className="mt-4 flex min-w-0 flex-wrap items-center gap-3">
         <h1 className="min-w-0 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{term.canonicalForm}</h1>
       </div>

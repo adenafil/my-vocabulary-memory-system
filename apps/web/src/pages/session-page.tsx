@@ -218,7 +218,7 @@ export function SessionPage() {
   const searchSummary = searchValue && searchCount !== null ? `${searchCount} ${searchCount === 1 ? "match" : "matches"} for “${searchValue}”` : undefined;
   const tileSearch = `?from=session&sessionId=${sessionId}${filter !== "all" ? `&status=${filter}` : ""}${sort !== "default" ? `&sort=${sort}` : ""}${seed ? `&seed=${encodeURIComponent(seed)}` : ""}${searchValue ? `&q=${encodeURIComponent(searchValue)}` : ""}`;
 
-  return <main onClick={dismissSelection} className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16">
+  return <main data-page="session" onClick={dismissSelection} className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <Button asChild variant="ghost"><Link to="/sessions"><ArrowLeft /> Sessions</Link></Button>
       <div className="flex flex-wrap items-center gap-2">
@@ -239,7 +239,7 @@ export function SessionPage() {
         </AlertDialog>
       </div>
     </div>
-    <header className="mt-6 border-b-2 border-ink pb-8 md:pb-9">
+    <header data-page-header className="mt-6 border-b-2 border-ink pb-8 md:pb-9">
       <h1 className="mt-4 max-w-full break-words text-balance text-[clamp(2.5rem,7vw,5rem)] font-black leading-[0.92] tracking-[-0.045em] [overflow-wrap:anywhere]">{heading}</h1>
       <div className="mt-5 max-w-[58ch]">
         {meta && <p className="break-words font-mono text-xs uppercase tracking-wider text-muted-foreground">{meta}</p>}
@@ -267,7 +267,7 @@ export function SessionPage() {
           })}
         </TabsList>
       </Tabs>
-      {captures.isPending ? <div className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{[1, 2, 3, 4, 5, 6, 7, 8].map(item => <Skeleton key={item} className="aspect-[16/10] rounded-2xl border-2 border-ink/20" />)}</div>
+      {captures.isPending ? <div data-capture-grid className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{[1, 2, 3, 4, 5, 6, 7, 8].map(item => <Skeleton key={item} className="aspect-[16/10] rounded-2xl border-2 border-ink/20" />)}</div>
         : captures.isError ? <Alert className="mt-6">{captures.error.message}</Alert>
           : items.length === 0 ? <div className="mt-6 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-16 text-center text-muted-foreground">
             <p>{searchValue ? `No captures match “${searchValue}” in this Session.` : CAPTURE_FILTER_EMPTY[filter]}</p>
@@ -276,7 +276,7 @@ export function SessionPage() {
               {filter !== "all" && <Button variant="secondary" onClick={() => setFilter("all")}>Show all captures</Button>}
             </div>
           </div>
-            : <MomentPreviewProvider><div className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} dimUnselected={selected.length > 0} search={tileSearch} onStartSelection={() => start(capture.id)} onToggle={() => toggle(capture.id)} showSession={false} />)}</div></MomentPreviewProvider>}
+            : <MomentPreviewProvider><div data-capture-grid className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} dimUnselected={selected.length > 0} search={tileSearch} onStartSelection={() => start(capture.id)} onToggle={() => toggle(capture.id)} showSession={false} />)}</div></MomentPreviewProvider>}
       {captures.hasNextPage && <Button className="mt-8" variant="secondary" disabled={captures.isFetchingNextPage} onClick={() => { if (!captures.isFetchingNextPage) void captures.fetchNextPage(); }}>{captures.isFetchingNextPage ? "Loading…" : "Load more"}</Button>}
     </section>
     {selecting && <div aria-hidden className="h-16 md:h-24" />}

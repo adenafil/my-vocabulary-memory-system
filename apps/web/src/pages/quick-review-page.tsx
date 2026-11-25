@@ -74,18 +74,18 @@ export function QuickReviewPage() {
   });
 
   if (termQuery.isPending) {
-    return <main className="mx-auto w-full max-w-[640px] px-4 py-8 md:px-8"><Skeleton className="h-[28rem] rounded-2xl border-2 border-ink/20" /></main>;
+    return <main data-page="quick-review" className="mx-auto w-full max-w-[640px] px-4 py-8 md:px-8"><Skeleton className="h-[28rem] rounded-2xl border-2 border-ink/20" /></main>;
   }
 
   if (termQuery.isError) {
-    return <main className="mx-auto w-full max-w-[640px] px-4 py-8 md:px-8">
+    return <main data-page="quick-review" className="mx-auto w-full max-w-[640px] px-4 py-8 md:px-8">
       <Alert>This card could not be opened. {termQuery.error.message}</Alert>
       <Button asChild variant="secondary" className="mt-4"><Link to="/review"><ArrowLeft weight="bold" /> Back to review</Link></Button>
     </main>;
   }
 
   if (!encounter) {
-    return <main className="mx-auto w-full max-w-[640px] px-4 py-8 md:px-8">
+    return <main data-page="quick-review" className="mx-auto w-full max-w-[640px] px-4 py-8 md:px-8">
       <Sticker tone="pink">Card unavailable</Sticker>
       <h1 className="mt-4 text-3xl font-black tracking-[-0.03em]">This encounter has moved.</h1>
       <p className="mt-2 text-sm leading-relaxed text-muted-foreground">The term may have been merged or the encounter removed since the card was sent. Nothing is lost — open review to see what is waiting now.</p>
@@ -104,7 +104,7 @@ export function QuickReviewPage() {
   const contextText = encounterFrame?.contextText ?? capture.contextText;
   const imageAlt = markdownToPlainText(contextText ?? "") || "Saved screenshot";
 
-  return <main className="mx-auto w-full max-w-[640px] px-4 py-8 md:px-8">
+  return <main data-page="quick-review" className="mx-auto w-full max-w-[640px] px-4 py-8 md:px-8">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <Button asChild variant="ghost" size="sm"><Link to="/review"><ArrowLeft weight="bold" /> Review</Link></Button>
       <Badge variant="outline">Quick card</Badge>

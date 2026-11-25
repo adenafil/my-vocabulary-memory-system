@@ -656,7 +656,7 @@ export function CapturePage() {
     <p className="min-w-0 break-words text-xs leading-relaxed text-muted-foreground">Changing Session applies immediately. Moving adopts the destination Session metadata; detaching preserves the current effective source fields.</p>
   </div>;
 
-  return <main className="block min-h-[calc(100dvh_-_var(--header-offset))] w-full min-w-0 overflow-x-clip lg:grid lg:grid-cols-[minmax(0,1.03fr)_minmax(0,0.97fr)]">
+  return <main data-page="capture" className="block min-h-[calc(100dvh_-_var(--header-offset))] w-full min-w-0 overflow-x-clip lg:grid lg:grid-cols-[minmax(0,1.03fr)_minmax(0,0.97fr)]">
     <CaptureStage
       capture={capture}
       frames={frames}

@@ -277,8 +277,8 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
   const sessionSummary = captureSessionId ? (scopedSession ? sessionName : "Session") : "All sessions";
   const setupSummary = `${queueLabels[queue]} · ${sessionSummary} · ${recognitionSummary}`;
 
-  return <main className="mx-auto w-full max-w-[900px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
-    <section className="border-b-2 border-ink pb-8">
+  return <main data-page="review" className="mx-auto w-full max-w-[900px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
+    <section data-page-header className="border-b-2 border-ink pb-8">
       {captureSessionId && <>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Sticker tone="cyan">Session review</Sticker>

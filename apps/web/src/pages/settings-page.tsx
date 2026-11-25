@@ -113,8 +113,8 @@ export function SettingsPage() {
     }, { replace: true });
   };
 
-  return <main className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
-    <header className="border-b-2 border-ink pb-8">
+  return <main data-page="settings" className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
+    <header data-page-header className="border-b-2 border-ink pb-8">
       <div className="flex items-center gap-2 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground"><GearSix weight="bold" aria-hidden /> Settings</div>
       <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em]">Make it yours.</h1>
       <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Review rhythm, cards, appearance, and the tools that connect Wordkeep to your devices — all in one place.</p>

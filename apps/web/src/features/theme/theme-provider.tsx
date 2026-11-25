@@ -1,7 +1,7 @@
 import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { appleTouchIconPath, manifestPath } from "./pwa-assets";
 import { ensureSkinFonts } from "./skin-fonts";
-import { DEFAULT_SKIN, isSkinId, isThemeMode, SKINS, type SkinId, type ThemeMode } from "./skins";
+import { DEFAULT_SKIN, isThemeMode, resolveSkinId, SKINS, type SkinId, type ThemeMode } from "./skins";
 
 const SKIN_KEY = "wordkeep-skin";
 const MODE_KEY = "wordkeep-mode";
@@ -34,10 +34,11 @@ function writeStorage(key: string, value: string) {
 
 function initialSkin(): SkinId {
   if (typeof window === "undefined") return DEFAULT_SKIN;
-  // A saved skin always wins; Album is only the fallback for a new device or
-  // a retired/invalid value. The layout effect persists it after mount.
+  // A saved skin always wins; retired ids are aliased to their closest living
+  // skin, and Album is the fallback for a new device or an invalid value. The
+  // layout effect persists the resolved id after mount.
   const saved = readStorage(SKIN_KEY);
-  return isSkinId(saved) ? saved : DEFAULT_SKIN;
+  return resolveSkinId(saved) ?? DEFAULT_SKIN;
 }
 
 function initialMode(): ThemeMode {

@@ -64,13 +64,13 @@ export function SessionTermsPage() {
   const searching = captureSearch.active;
   const searchCount = searching && counts ? counts.encounterCount : null;
 
-  return <main className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
+  return <main data-page="session-terms" className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <Button asChild variant="ghost"><Link to={`/sessions/${sessionId}`}><ArrowLeft /> Session</Link></Button>
       <Button asChild variant="secondary" size="sm"><Link to={`/review?session=${sessionId}`}>Review Session</Link></Button>
     </div>
 
-    <header className="mt-6 border-b-2 border-ink pb-8 md:pb-9">
+    <header data-page-header className="mt-6 border-b-2 border-ink pb-8 md:pb-9">
       <Sticker tone="purple"><BookOpenText weight="bold" /> Session terms</Sticker>
       <h1 className="mt-4 max-w-full break-words text-balance text-[clamp(2.5rem,7vw,4.5rem)] font-black leading-[0.92] tracking-[-0.045em] [overflow-wrap:anywhere]">Terms from this Session.</h1>
       <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">
