@@ -1,0 +1,7 @@
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+MAILTO=""
+# Weekly yt-dlp refresh. YouTube changes its player often enough that a
+# month-old binary can stop exposing formats. The script backs up the previous
+# release under /root and logs to /var/log/wordkeep/ytdlp-update.log.
+15 4 * * 0 root /usr/local/sbin/wordkeep-update-ytdlp

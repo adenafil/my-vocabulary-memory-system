@@ -123,9 +123,23 @@ sudo chmod 755 /usr/local/bin/yt-dlp
 yt-dlp --version
 ```
 
-Keep yt-dlp current. YouTube changes its player frequently; rerun the download
-command above and restart the API after confirming the new version works on a
-test link. The cron worker picks up the new binary on its next run.
+Keep yt-dlp current. YouTube changes its player frequently; a stale binary can
+fail to solve the player's JavaScript challenge and make every stream look
+unavailable. Install the weekly updater below. It keeps the previous three
+releases under `/root` for rollback, and the API and cron workers pick up the
+new binary on their next yt-dlp invocation, so no service restart is needed.
+
+```sh
+sudo install -o root -g root -m 755 \
+  deploy/scripts/update-ytdlp.sh /usr/local/sbin/wordkeep-update-ytdlp
+sudo install -o root -g root -m 644 \
+  deploy/cron/wordkeep-ytdlp-update /etc/cron.d/wordkeep-ytdlp-update
+sudo /usr/local/sbin/wordkeep-update-ytdlp
+sudo tail /var/log/wordkeep/ytdlp-update.log
+```
+
+The manual run is safe: it reports "already current" when the installed version
+matches the latest release.
 
 Create the download and cache directories. The cookie jar is created by the
 application when the owner uploads it; do not copy it onto the host by hand:
@@ -663,6 +677,44 @@ Limits and behavior:
   yt-dlp caches are never cleaned by the application, so keep an eye on their
   size if you import many videos.
 
+#### SABR and JavaScript challenge failures
+
+YouTube increasingly serves SABR-only streams to datacenter IPs. yt-dlp has to
+solve the player's JavaScript challenge with Deno to get direct stream URLs.
+When that fails, the verbose output contains lines such as:
+
+```text
+WARNING: ... n challenge solving failed
+WARNING: ... Only images are available for download
+ERROR: Requested format is not available
+```
+
+The API maps that combination to `YOUTUBE_JS_CHALLENGE_FAILED` (HTTP 503) and
+logs a `source: yt-dlp` warning with the failing lines. A format selection
+failure without those hints is `YOUTUBE_FORMAT_UNAVAILABLE` (HTTP 400). Neither
+means the dialog's 480p or 720p choice is unavailable; the height is a sort
+preference, not a filter.
+
+Check the host with the same binaries the service uses:
+
+```sh
+sudo -u wordkeep /usr/local/bin/yt-dlp --version
+sudo -u wordkeep /usr/local/bin/deno --version   # 2.3.0 or newer
+sudo -u wordkeep /usr/local/bin/yt-dlp -v \
+  --cookies /var/lib/wordkeep/youtube-downloads/cookies.txt \
+  -f 'bv*' -S 'res:480,codec:h264' --simulate \
+  -O '%(format_id)s %(resolution)s' \
+  'https://www.youtube.com/watch?v=<video-id>'
+```
+
+Run the last command without `--cookies` too if YouTube keeps asking for a
+sign-in check. Fixes, in order: run the weekly yt-dlp updater (the standalone
+release bundles the EJS scripts), install Deno 2.3.0 or newer outside `/home`
+because the API unit uses `ProtectHome=true`, make `YOUTUBE_DENO_DIR` and
+`YOUTUBE_CACHE_DIR` writable by `wordkeep`, and refresh an expired cookie jar.
+Distribution packages older than late 2025 do not understand `--js-runtimes`;
+use the standalone binary.
+
 #### Timestamp-only imports and on-demand frames
 
 The dialog has a **Capture frames now** checkbox, on by default. Clear it when
@@ -956,6 +1008,8 @@ sudo install -o root -g root -m 644 deploy/cron/wordkeep-media-cleanup /etc/cron
 sudo install -o root -g root -m 644 deploy/cron/wordkeep-r2-sync /etc/cron.d/wordkeep-r2-sync
 sudo install -o root -g root -m 644 deploy/cron/wordkeep-video-import /etc/cron.d/wordkeep-video-import
 sudo install -o root -g root -m 644 deploy/cron/wordkeep-video-frames /etc/cron.d/wordkeep-video-frames
+sudo install -o root -g root -m 755 deploy/scripts/update-ytdlp.sh /usr/local/sbin/wordkeep-update-ytdlp
+sudo install -o root -g root -m 644 deploy/cron/wordkeep-ytdlp-update /etc/cron.d/wordkeep-ytdlp-update
 sudo install -o root -g root -m 644 deploy/caddy/Caddyfile /etc/caddy/Caddyfile
 sudo install -o root -g root -m 644 deploy/caddy/Caddyfile.proxied /etc/caddy/Caddyfile.proxied
 sudo systemctl daemon-reload
