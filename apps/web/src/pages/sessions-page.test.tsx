@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { transferableAbortController } from "node:util";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -59,7 +59,7 @@ describe("sessions page edit", () => {
     const user = userEvent.setup();
     const router = renderSessions();
 
-    await screen.findByText("Shameless night");
+    await screen.findByRole("heading", { name: "Shameless night" });
     await user.click(screen.getByRole("button", { name: /edit shameless night/i }));
 
     expect(await screen.findByText(/Fix the name or source details/)).toBeInTheDocument();
@@ -75,7 +75,7 @@ describe("sessions page pin", () => {
     const user = userEvent.setup();
     renderSessions();
 
-    await screen.findByText("Shameless night");
+    await screen.findByRole("heading", { name: "Shameless night" });
     await user.click(screen.getByRole("button", { name: "Pin Shameless night" }));
 
     await waitFor(() => expect(mockedSetPinned).toHaveBeenCalledWith("session-1", true));
@@ -97,26 +97,53 @@ describe("sessions page pin", () => {
 });
 
 describe("sessions page YouTube cover", () => {
-  test("prints the video still behind a YouTube Session card", async () => {
+  const videoSession = {
+    ...session,
+    name: "Rickroll notes",
+    sourceType: "YouTube",
+    sourceTitle: "Never Gonna Give You Up",
+    sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  };
+
+  test("pictures the first YouTube Session as the lead story", async () => {
+    mockedList.mockResolvedValue({ sessions: [videoSession], nextCursor: null } as never);
+    renderSessions();
+
+    const heading = await screen.findByRole("heading", { name: "Rickroll notes" });
+    const article = heading.closest("article")!;
+    const figure = article.querySelector("figure.broadsheet-lead-figure");
+    expect(figure).toBeInTheDocument();
+    expect(figure).toHaveTextContent("Never Gonna Give You Up");
+    expect(figure).toHaveTextContent("YouTube");
+    const image = figure!.querySelector("img");
+    expect(image).toHaveAttribute("src", "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg");
+    expect(image).toHaveAttribute("alt", "");
+    expect(article).toHaveAttribute("data-cover", "youtube");
+  });
+
+  test("ghosts the still behind a secondary YouTube Session card", async () => {
     mockedList.mockResolvedValue({
-      sessions: [{ ...session, name: "Rickroll notes", sourceType: "YouTube", sourceTitle: "Never Gonna Give You Up", sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }],
+      sessions: [session, { ...videoSession, id: "session-2", name: "Rickroll notes" }],
       nextCursor: null,
     } as never);
     renderSessions();
 
     const heading = await screen.findByRole("heading", { name: "Rickroll notes" });
-    const cover = document.querySelector("img.session-cover-image");
+    const article = heading.closest("article")!;
+    expect(article.querySelector("figure.broadsheet-lead-figure")).not.toBeInTheDocument();
+    const cover = article.querySelector("img.session-cover-image");
     expect(cover).toHaveAttribute("src", "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg");
     expect(cover).toHaveAttribute("alt", "");
-    expect(heading.closest("article")).toHaveAttribute("data-cover", "youtube");
+    expect(article).toHaveAttribute("data-cover", "youtube");
   });
 
   test("leaves a non-YouTube Session without a cover", async () => {
     mockedList.mockResolvedValue({ sessions: [session], nextCursor: null } as never);
     renderSessions();
 
-    await screen.findByText("Shameless night");
+    await screen.findByRole("heading", { name: "Shameless night" });
     expect(document.querySelector(".session-cover-image")).not.toBeInTheDocument();
+    expect(document.querySelector(".broadsheet-lead-image")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Shameless night" }).closest("article")).not.toHaveAttribute("data-cover");
   });
 });
@@ -128,7 +155,7 @@ describe("sessions page search", () => {
     const user = userEvent.setup();
     const router = renderSessions();
 
-    await screen.findByText("Shameless night");
+    await screen.findByRole("heading", { name: "Shameless night" });
     await user.type(screen.getByLabelText("Search sessions"), "q");
 
     expect(screen.getByText("Type one more character to search.")).toBeInTheDocument();
@@ -148,29 +175,40 @@ describe("sessions page search", () => {
     const user = userEvent.setup();
     renderSessions();
 
-    await screen.findByText("Shameless night");
+    await screen.findByRole("heading", { name: "Shameless night" });
     await user.type(screen.getByLabelText("Search sessions"), "quiet");
 
     expect(await screen.findByText("Search results")).toBeInTheDocument();
-    expect(await screen.findByText("Quiet pages")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Quiet pages" })).toBeInTheDocument();
     expect(mockedList).toHaveBeenCalledWith(expect.objectContaining({ query: "quiet", limit: 50 }));
 
     await user.click(screen.getByRole("button", { name: "Clear search" }));
-    expect(await screen.findByText("Shameless night")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Shameless night" })).toBeInTheDocument();
   });
 });
 
 describe("sessions page load more", () => {
+  test("marks the edition totals as partial while another page remains", async () => {
+    mockedList.mockResolvedValue({ sessions: [session], nextCursor: "cursor-next" } as never);
+    renderSessions();
+
+    await screen.findByRole("heading", { name: "Shameless night" });
+    const edition = screen.getByText("The edition").closest("section")!;
+    expect(within(edition).getByText("Sessions").nextElementSibling).toHaveTextContent("1+");
+    expect(within(edition).getByText("Captures").nextElementSibling).toHaveTextContent("2+");
+    expect(within(edition).getByText("Pinned").nextElementSibling).toHaveTextContent("0+");
+  });
+
   test("appends the next page when the load more button is clicked", async () => {
     mockedList.mockResolvedValueOnce({ sessions: [session], nextCursor: "cursor-next" } as never)
       .mockResolvedValueOnce({ sessions: [secondSession], nextCursor: null } as never);
     const user = userEvent.setup();
     renderSessions();
 
-    await screen.findByText("Shameless night");
+    await screen.findByRole("heading", { name: "Shameless night" });
     await user.click(screen.getByRole("button", { name: "Load more sessions" }));
 
-    expect(await screen.findByText("Quiet pages")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Quiet pages" })).toBeInTheDocument();
     expect(mockedList).toHaveBeenLastCalledWith({ cursor: "cursor-next" });
   });
 
@@ -185,14 +223,14 @@ describe("sessions page load more", () => {
       .mockResolvedValueOnce({ sessions: [secondSession], nextCursor: null } as never);
     renderSessions();
 
-    await screen.findByText("Shameless night");
+    await screen.findByRole("heading", { name: "Shameless night" });
     await waitFor(() => expect(observers).toHaveLength(1));
     const visible = observers[0]!;
     await act(async () => {
       visible.callback([{ target: visible.target, isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry], visible.observer);
     });
 
-    expect(await screen.findByText("Quiet pages")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Quiet pages" })).toBeInTheDocument();
     expect(mockedList).toHaveBeenLastCalledWith({ cursor: "cursor-next" });
   });
 
@@ -218,11 +256,11 @@ describe("sessions page load more", () => {
     const user = userEvent.setup();
     renderSessions();
 
-    await screen.findByText("Shameless night");
+    await screen.findByRole("heading", { name: "Shameless night" });
     await user.click(screen.getByRole("button", { name: "Load more sessions" }));
 
     expect(await screen.findByText("Sessions unavailable")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("Quiet pages")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Quiet pages" })).toBeInTheDocument();
   });
 });

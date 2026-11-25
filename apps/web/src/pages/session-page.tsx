@@ -31,6 +31,7 @@ import { SubtitleImportProgress } from "@/features/subtitle-imports/subtitle-imp
 import { VideoImportDialog } from "@/features/video-imports/video-import-dialog";
 import { VideoImportProgress } from "@/features/video-imports/video-import-progress";
 import { stopLoopingSpeech } from "@/features/speech/looping-speech-session";
+import { formatDate } from "@/lib/utils";
 import type { CaptureStatus } from "@/types/api";
 
 type CaptureFilter = "all" | CaptureStatus;
@@ -178,6 +179,9 @@ export function SessionPage() {
   const source = sessionSourceParts(value);
   const heading = source.heading || "Untitled Session";
   const meta = [source.sourceType, source.sourceTitle, source.detail].filter(Boolean).join(" · ") || (source.synopsis ? "" : "Metadata can be added later");
+  const bylineSource = [source.sourceTitle, source.detail].filter(Boolean).join(" · ") || "Your archive";
+  const bylineDate = formatDate(value.encounteredAt || value.createdAt, { dateStyle: "long" });
+  const captureCount = value.captureCount ?? 0;
   const rawSearch = captureSearch.query.trim();
   const withSearch = (next: URLSearchParams) => {
     if (rawSearch) next.set("q", rawSearch);
@@ -220,7 +224,7 @@ export function SessionPage() {
 
   return <main data-page="session" onClick={dismissSelection} className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <Button asChild variant="ghost"><Link to="/sessions"><ArrowLeft /> Sessions</Link></Button>
+      <div className="broadsheet-backlink"><Button asChild variant="ghost"><Link to="/sessions"><ArrowLeft /> Sessions</Link></Button></div>
       <div className="flex flex-wrap items-center gap-2">
         <SessionEditDialog session={value} />
         <AlertDialog>
@@ -240,12 +244,14 @@ export function SessionPage() {
       </div>
     </div>
     <header data-page-header className="mt-6 border-b-2 border-ink pb-8 md:pb-9">
+      <p className="broadsheet-kicker mt-1">{source.sourceType || "Session"}</p>
       <h1 className="mt-4 max-w-full break-words text-balance text-[clamp(2.5rem,7vw,5rem)] font-black leading-[0.92] tracking-[-0.045em] [overflow-wrap:anywhere]">{heading}</h1>
       <div className="mt-5 max-w-[58ch]">
-        {meta && <p className="break-words font-mono text-xs uppercase tracking-wider text-muted-foreground">{meta}</p>}
-        {source.synopsis && <p className="mt-3 text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base">{source.synopsis}</p>}
+        {meta && <p className="session-source-meta break-words font-mono text-xs uppercase tracking-wider text-muted-foreground">{meta}</p>}
+        {source.synopsis && <p data-page-dek className="mt-3 text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base">{source.synopsis}</p>}
+        <p className="broadsheet-byline mt-3">{bylineSource} · {bylineDate} · {captureCount} {captureCount === 1 ? "capture" : "captures"}</p>
       </div>
-      <div className="mt-6 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
+      <div className="broadsheet-session-actions mt-6 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
         <Button asChild><Link to={`/review?session=${value.id}`}><Eye weight="bold" /> Review Session</Link></Button>
         <Button asChild variant="secondary"><Link to={`/sessions/${value.id}/terms`}><BookOpenText weight="bold" /> Terms</Link></Button>
         <UploadQueue captureSessionId={sessionId} variant="secondary" />

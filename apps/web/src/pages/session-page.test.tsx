@@ -163,7 +163,7 @@ describe("session page capture links", () => {
     test(`preserves the ${filter} filter in capture links`, async () => {
       setupMocks();
       renderSession(entry);
-      await screen.findByText(/captures/i);
+      await screen.findByRole("heading", { name: /captures/i });
       const link = document.querySelector('a[id="capture-cap-1"]');
       expect(link).not.toBeNull();
       expect(link!.getAttribute("href")).toBe(`/captures/cap-1${expectedSearch}`);
@@ -173,7 +173,7 @@ describe("session page capture links", () => {
   test("keeps the All tab URL free of a status parameter", async () => {
     setupMocks();
     renderSession("/sessions/session-1");
-    await screen.findByText(/captures/i);
+    await screen.findByRole("heading", { name: /captures/i });
     const link = document.querySelector('a[id="capture-cap-1"]');
     expect(link!.getAttribute("href")).not.toContain("status=");
   });
@@ -184,7 +184,7 @@ describe("session page edit", () => {
     setupMocks();
     const user = (await import("@testing-library/user-event")).default.setup();
     renderSession("/sessions/session-1");
-    await screen.findByText(/captures/i);
+    await screen.findByRole("heading", { name: /captures/i });
     await user.click(screen.getByRole("button", { name: /edit pagination session/i }));
     expect(await screen.findByText(/Fix the name or source details/)).toBeInTheDocument();
   });
@@ -195,7 +195,7 @@ describe("session page review", () => {
     setupMocks();
     renderSession("/sessions/session-1");
 
-    await screen.findByText(/captures/i);
+    await screen.findByRole("heading", { name: /captures/i });
     expect(screen.getByRole("link", { name: /review session/i })).toHaveAttribute("href", "/review?session=session-1");
   });
 
@@ -203,7 +203,7 @@ describe("session page review", () => {
     setupMocks();
     renderSession("/sessions/session-1");
 
-    await screen.findByText(/captures/i);
+    await screen.findByRole("heading", { name: /captures/i });
     expect(screen.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/sessions/session-1/terms");
   });
 });
@@ -231,7 +231,7 @@ describe("session page long copy", () => {
     const heading = await screen.findByRole("heading", { level: 1, name: "The Beautiful Person (2008)" });
     expect(heading).toHaveClass("text-balance");
     expect(screen.getAllByText("The Beautiful Person (2008)")).toHaveLength(1);
-    expect(screen.getByText("Movie")).toBeInTheDocument();
+    expect(screen.getAllByText("Movie").length).toBeGreaterThan(0);
     expect(screen.getByText(synopsis)).toBeInTheDocument();
   });
 });
@@ -241,7 +241,7 @@ describe("session page context search", () => {
     setupMocks();
     renderSession("/sessions/session-1?q=Fancy%20School");
 
-    await screen.findByText(/captures/i);
+    await screen.findByRole("heading", { name: /captures/i });
     expect(mockedList).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "session-1", query: "Fancy School" }));
     expect(mockedCounts).toHaveBeenCalledWith({ captureSessionId: "session-1", query: "Fancy School" });
     const link = document.querySelector('a[id="capture-cap-1"]');
@@ -255,7 +255,7 @@ describe("session page context search", () => {
     vi.stubGlobal("AbortController", transferableAbortController().constructor);
     try {
       const router = renderSession("/sessions/session-1?q=chatty");
-      await screen.findByText(/captures/i);
+      await screen.findByRole("heading", { name: /captures/i });
       await user.click(screen.getByRole("tab", { name: /curated/i }));
       await screen.findByText(/curated captures/i);
 
@@ -304,7 +304,7 @@ describe("session page capture sort", () => {
   test("passes the sort order to the session capture list", async () => {
     setupMocks();
     renderSession("/sessions/session-1?sort=newest");
-    await screen.findByText(/captures/i);
+    await screen.findByRole("heading", { name: /captures/i });
     expect(mockedList).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "session-1", sort: "newest" }));
     const link = document.querySelector('a[id="capture-cap-1"]');
     expect(link!.getAttribute("href")).toContain("sort=newest");
@@ -317,7 +317,7 @@ describe("session page capture sort", () => {
     vi.stubGlobal("AbortController", transferableAbortController().constructor);
     try {
       const router = renderSession("/sessions/session-1?sort=oldest");
-      await screen.findByText(/captures/i);
+      await screen.findByRole("heading", { name: /captures/i });
       await user.click(screen.getByRole("tab", { name: /curated/i }));
       await screen.findByText(/curated captures/i);
       expect(router.state.location.search).toContain("status=curated");
@@ -334,7 +334,7 @@ describe("session page capture selection", () => {
     mockedSetSession.mockResolvedValue({ updatedCount: 1 } as never);
     const user = (await import("@testing-library/user-event")).default.setup();
     renderSession("/sessions/session-1");
-    await screen.findByText(/captures/i);
+    await screen.findByRole("heading", { name: /captures/i });
 
     fireEvent.pointerDown(document.querySelector('a[id="capture-cap-1"]')!, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
     const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" }, { timeout: 1500 });
@@ -351,7 +351,7 @@ describe("session page capture selection", () => {
     mockedSetSession.mockResolvedValue({ updatedCount: 2 } as never);
     const user = (await import("@testing-library/user-event")).default.setup();
     renderSession("/sessions/session-1");
-    await screen.findByText(/captures/i);
+    await screen.findByRole("heading", { name: /captures/i });
 
     await user.click(screen.getByRole("button", { name: "Select" }));
     const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
@@ -370,7 +370,7 @@ describe("session page capture selection", () => {
     const { synth } = installSpeechMock();
     const user = (await import("@testing-library/user-event")).default.setup();
     renderSession("/sessions/session-1");
-    await screen.findByText(/captures/i);
+    await screen.findByRole("heading", { name: /captures/i });
 
     await user.click(await screen.findByRole("button", { name: "Loop context aloud" }));
     await user.click(screen.getByRole("button", { name: "Select" }));
@@ -393,7 +393,7 @@ describe("session page capture selection", () => {
     const { synth } = installSpeechMock();
     const user = (await import("@testing-library/user-event")).default.setup();
     renderSession("/sessions/session-1");
-    await screen.findByText(/captures/i);
+    await screen.findByRole("heading", { name: /captures/i });
 
     await user.click(await screen.findByRole("button", { name: "Loop context aloud" }));
     await user.click(screen.getByRole("button", { name: "Select" }));
@@ -416,7 +416,7 @@ describe("session page capture selection", () => {
     mockedDelete.mockResolvedValue({ deletedCount: 1 } as never);
     const user = (await import("@testing-library/user-event")).default.setup();
     renderSession("/sessions/session-1");
-    await screen.findByText(/captures/i);
+    await screen.findByRole("heading", { name: /captures/i });
 
     await user.click(await screen.findByRole("button", { name: "Select" }));
     await user.click(await screen.findByRole("button", { name: "Select Bonjour tout le monde" }));
@@ -437,7 +437,7 @@ describe("session page capture selection", () => {
     mockedDelete.mockResolvedValue({ deletedCount: 1 } as never);
     const user = (await import("@testing-library/user-event")).default.setup();
     renderSession("/sessions/session-1");
-    await screen.findByText(/captures/i);
+    await screen.findByRole("heading", { name: /captures/i });
 
     fireEvent.pointerDown(document.querySelector('a[id="capture-cap-1"]')!, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
     const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" }, { timeout: 1500 });
@@ -520,7 +520,7 @@ describe("session page capture selection", () => {
     });
     try {
       const router = renderSession("/sessions/session-1");
-      await screen.findByText(/captures/i);
+      await screen.findByRole("heading", { name: /captures/i });
       fireEvent.pointerDown(document.querySelector('a[id="capture-cap-1"]')!, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
       await screen.findByRole("toolbar", { name: "Capture selection" }, { timeout: 1500 });
 
@@ -536,7 +536,7 @@ describe("session page capture selection", () => {
     setupMocks();
     const user = (await import("@testing-library/user-event")).default.setup();
     renderSession("/sessions/session-1");
-    await screen.findByText(/captures/i);
+    await screen.findByRole("heading", { name: /captures/i });
 
     fireEvent.pointerDown(document.querySelector('a[id="capture-cap-1"]')!, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
     await screen.findByRole("toolbar", { name: "Capture selection" }, { timeout: 1500 });
@@ -551,7 +551,7 @@ describe("session page capture selection", () => {
     mockedMerge.mockResolvedValue({ capture: makeFrame("cap-1", 0), movedEncounterCount: 0 } as never);
     const user = (await import("@testing-library/user-event")).default.setup();
     renderSession("/sessions/session-1");
-    await screen.findByText(/captures/i);
+    await screen.findByRole("heading", { name: /captures/i });
 
     await user.click(screen.getByRole("button", { name: "Select" }));
     await user.click(await screen.findByRole("button", { name: "Select cap-2.jpeg" }));
@@ -572,7 +572,7 @@ describe("session page capture selection", () => {
     mockedList.mockResolvedValue({ captures: [makeFrame("cap-1", 0), makeFrame("cap-3", 2)], nextCursor: null } as never);
     const user = (await import("@testing-library/user-event")).default.setup();
     renderSession("/sessions/session-1");
-    await screen.findByText(/captures/i);
+    await screen.findByRole("heading", { name: /captures/i });
 
     await user.click(screen.getByRole("button", { name: "Select" }));
     await user.click(await screen.findByRole("button", { name: "Select cap-1.jpeg" }));

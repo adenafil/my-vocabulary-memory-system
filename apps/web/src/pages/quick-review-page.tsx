@@ -165,6 +165,7 @@ export function QuickReviewPage() {
             <div className="grid grid-cols-2 gap-2">
               {ratingOptions.map((value) => <Button
                 key={value}
+                data-review-rating={value}
                 variant={value === "unknown" ? "destructive" : value === "familiar" ? "cyan" : value === "uncertain" ? "default" : "lime"}
                 disabled={save.isPending}
                 onClick={() => save.mutate(value)}

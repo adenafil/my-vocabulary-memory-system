@@ -73,8 +73,8 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
         <span>{formatDate(new Date().toISOString(), { dateStyle: "full" })}</span>
         <span>A daily record of the words you meet</span>
       </div>
-      <div className="mx-auto flex h-14 w-full max-w-[1500px] items-center gap-2 px-4 sm:px-6 md:h-16 md:gap-3 md:px-8">
-        <Link to="/" className="group flex min-w-0 shrink-0 items-center gap-2.5" aria-label="Wordkeep home">
+      <div data-header-bar className="mx-auto flex h-14 w-full max-w-[1500px] items-center gap-2 px-4 sm:px-6 md:h-16 md:gap-3 md:px-8">
+        <Link to="/" data-header-brand className="group flex min-w-0 shrink-0 items-center gap-2.5" aria-label="Wordkeep home">
           <span className="app-mark grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl border border-ink bg-ink transition-transform group-active:scale-95 md:size-10">
             <BrandTile className="size-full" />
           </span>

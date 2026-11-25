@@ -46,21 +46,28 @@ export function TermDetailPage() {
 
   const value = detail.data;
   return <main data-page="term" className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
-    <div className="flex flex-wrap items-center gap-3">
-      <Button asChild variant="ghost"><Link to={backHref}><ArrowLeft /> {backLabel}</Link></Button>
-      <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto"><Button asChild variant="secondary" size="sm"><Link to={{ pathname: `/terms/${termId}/reviews`, search: params.toString() }}><ClockCounterClockwise /> Review history</Link></Button><TermMergeDialog term={value.term} encounterCount={value.encounterCount} /><TermEditDialog term={value.term} /></div>
+    <div className="term-header-stack">
+      <div className="broadsheet-backlink flex flex-wrap items-center gap-3">
+        <Button asChild variant="ghost"><Link to={backHref}><ArrowLeft /> {backLabel}</Link></Button>
+      </div>
+      <header data-page-header className="mt-6 border-b-2 border-ink pb-8">
+        <p className="broadsheet-kicker mt-1">Term</p>
+        <div className="mt-2 flex flex-wrap items-center gap-3"><h1 className="min-w-0 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{value.term.canonicalForm}</h1><PronounceButton text={value.term.canonicalForm} /></div>
+        {value.term.generalNote && <MarkdownText value={value.term.generalNote} className="broadsheet-dek mt-4 max-w-3xl leading-relaxed text-muted-foreground" />}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {value.term.partOfSpeech && <Badge variant="secondary">{value.term.partOfSpeech}</Badge>}
+          <span className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">First {value.firstSeen ? formatDate(value.firstSeen, { dateStyle: "medium" }) : "—"} · Last {value.lastSeen ? formatDate(value.lastSeen, { dateStyle: "medium" }) : "—"} · {value.encounterCount} {value.encounterCount === 1 ? "encounter" : "encounters"}</span>
+        </div>
+        <div className="mt-5 rounded-xl border-2 border-ink bg-sticker-purple/15 p-3">
+          {value.recognitionSequence.length ? <RecognitionTrail sequence={value.recognitionSequence} /> : <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">No encounters linked yet — this journey starts when the term meets a moment.</p>}
+        </div>
+      </header>
+      <div className="broadsheet-article-actions mt-3 flex flex-wrap items-center gap-2 sm:justify-end">
+        <Button asChild variant="secondary" size="sm"><Link to={{ pathname: `/terms/${termId}/reviews`, search: params.toString() }}><ClockCounterClockwise /> Review history</Link></Button>
+        <TermMergeDialog term={value.term} encounterCount={value.encounterCount} />
+        <TermEditDialog term={value.term} />
+      </div>
     </div>
-    <header data-page-header className="mt-6 border-b-2 border-ink pb-8">
-      <div className="mt-4 flex flex-wrap items-center gap-3"><h1 className="min-w-0 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{value.term.canonicalForm}</h1><PronounceButton text={value.term.canonicalForm} /></div>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        {value.term.partOfSpeech && <Badge variant="secondary">{value.term.partOfSpeech}</Badge>}
-        <span className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">First {value.firstSeen ? formatDate(value.firstSeen, { dateStyle: "medium" }) : "—"} · Last {value.lastSeen ? formatDate(value.lastSeen, { dateStyle: "medium" }) : "—"}</span>
-      </div>
-      {value.term.generalNote && <MarkdownText value={value.term.generalNote} className="mt-4 max-w-3xl leading-relaxed text-muted-foreground" />}
-      <div className="mt-5 rounded-xl border-2 border-ink bg-sticker-purple/15 p-3">
-        {value.recognitionSequence.length ? <RecognitionTrail sequence={value.recognitionSequence} /> : <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">No encounters linked yet — this journey starts when the term meets a moment.</p>}
-      </div>
-    </header>
 
     <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
       <h2 className="text-2xl font-black">Encounters</h2>
@@ -111,7 +118,7 @@ export function TermDetailPage() {
                 {contextText && <div className="mt-3 flex min-w-0 items-start gap-2"><MarkdownText value={contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /><PronounceButton text={markdownToPlainText(contextText)} label="Play context sentence" className="shrink-0" /></div>}
                 <p className="mt-3 truncate font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">{[encounter.capture.sourceType, encounter.capture.sourceTitle, encounter.capture.sourceDetail].filter(Boolean).join(" · ") || "No source recorded"}</p>
                 {encounter.note && <div className="mt-3"><p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Encounter note</p><MarkdownText value={encounter.note} className="mt-1 text-sm text-muted-foreground" /></div>}
-                <div className="mt-4 flex flex-wrap items-center gap-2"><MomentPlayButton capture={encounter.capture} label="Hear it" /><CopyUsagePromptDialog term={value.term} encounter={encounter} capture={encounter.capture} otherEncounters={value.encounters} /><Button asChild variant="secondary" size="sm"><Link to={`/captures/${encounter.capture.id}${frameId ? `?frame=${frameId}` : ""}`}>Open capture <ArrowRight weight="bold" /></Link></Button></div>
+                <div data-encounter-actions className="mt-4 flex flex-wrap items-center gap-2"><MomentPlayButton capture={encounter.capture} label="Hear it" /><CopyUsagePromptDialog term={value.term} encounter={encounter} capture={encounter.capture} otherEncounters={value.encounters} /><Button asChild variant="secondary" size="sm"><Link to={`/captures/${encounter.capture.id}${frameId ? `?frame=${frameId}` : ""}`}>Open capture <ArrowRight weight="bold" /></Link></Button></div>
               </div>
             </article>
           </li>;

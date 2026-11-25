@@ -287,7 +287,7 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
         {sessionQuery.isError && <Alert className="mt-4">This Session could not be loaded. Use Review setup to review across all sessions.</Alert>}
       </>}
       <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em]">Meet an old friend.</h1>
-      <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Guess the meaning before revealing the answer. Each term appears once per review round, and a saved review starts its rest period.</p>
+      <p data-page-dek className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Guess the meaning before revealing the answer. Each term appears once per review round, and a saved review starts its rest period.</p>
       <div className="mt-4 flex flex-wrap items-center gap-2" aria-label="Review progress">
         {progress.data && <>
           <Sticker tone={progress.data.goalMet ? "lime" : "yellow"}>{progress.data.today.toLocaleString()} / {progress.data.goal.toLocaleString()} today</Sticker>
@@ -320,7 +320,7 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
           : !item ? <ReviewEmptyState reason={candidate.data?.reason ?? "no_rated_encounters"} hasRecognitionFilter={selected.length > 0} onQueueChange={changeQueue} onClearFilters={() => changeFilters([])} captureSessionId={captureSessionId} />
             : <article key={item.encounter.id} className="overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-hard">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink p-4">
-                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><p className="min-w-0 break-words text-2xl font-black tracking-[-0.03em]"><Link to={`/terms/${item.term.id}`} className="underline decoration-sticker-purple decoration-2 underline-offset-4 hover:bg-sticker-purple hover:text-sticker-ink">{item.term.canonicalForm}</Link></p><PronounceButton text={item.term.canonicalForm} /><Badge variant={item.term.partOfSpeech ? "secondary" : "outline"}>{item.term.partOfSpeech || "Unspecified"}</Badge></div>
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><p data-review-term className="min-w-0 break-words text-2xl font-black tracking-[-0.03em]"><Link to={`/terms/${item.term.id}`} className="underline decoration-sticker-purple decoration-2 underline-offset-4 hover:bg-sticker-purple hover:text-sticker-ink">{item.term.canonicalForm}</Link></p><PronounceButton text={item.term.canonicalForm} /><Badge variant={item.term.partOfSpeech ? "secondary" : "outline"}>{item.term.partOfSpeech || "Unspecified"}</Badge></div>
                 <RecognitionBadge value={item.encounter.recognition} />
               </div>
               {item.encounter.capture.kind === "text"
@@ -354,7 +354,7 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
                   <Label htmlFor="review-note">Your review note (optional)</Label>
                   <MarkdownTextarea id="review-note" rows={3} placeholder="Still shaky, mix it up with…" value={note} previewValue={note} onChange={event => setNote(event.target.value)} />
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{ratingOptions.map(value => <Button key={value} variant={value === "unknown" ? "destructive" : value === "familiar" ? "cyan" : value === "uncertain" ? "default" : "lime"} disabled={isSavingCurrent} onClick={() => save.mutate({ termId: item.term.id, encounterId: item.encounter.id, recognition: value })}>{value}</Button>)}</div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{ratingOptions.map(value => <Button key={value} data-review-rating={value} variant={value === "unknown" ? "destructive" : value === "familiar" ? "cyan" : value === "uncertain" ? "default" : "lime"} disabled={isSavingCurrent} onClick={() => save.mutate({ termId: item.term.id, encounterId: item.encounter.id, recognition: value })}>{value}</Button>)}</div>
                 {isSavingCurrent && <p role="status" className="text-sm text-muted-foreground">Saving review…</p>}
                 <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
                   <MomentPlayButton capture={item.encounter.capture} label="Hear it" />

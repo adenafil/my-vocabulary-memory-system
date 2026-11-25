@@ -39,5 +39,5 @@ const MARKDOWN_COMPONENTS: Components = {
 export const MarkdownText = memo(function MarkdownText({ value, className, fallback }: { value: string | null | undefined; className?: string; fallback?: ReactNode }) {
   const text = normalizeInlineListMarkers(stripOuterMarkdownFence(value?.trim() ?? ""));
   if (!text) return fallback == null ? null : <div className={cn("break-words", className)}>{fallback}</div>;
-  return <div className={cn("break-words", className)}><Markdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>{text}</Markdown></div>;
+  return <div data-markdown className={cn("break-words", className)}><Markdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>{text}</Markdown></div>;
 });

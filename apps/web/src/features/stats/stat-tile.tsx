@@ -29,7 +29,7 @@ export function StatTile({
   className?: string;
 }) {
   const accent = tone === "accent";
-  return <div className={cn("min-w-0 rounded-xl border-2 border-ink p-3", TONE_CLASS[tone], className)}>
+  return <div data-stat-tile className={cn("min-w-0 rounded-xl border-2 border-ink p-3", TONE_CLASS[tone], className)}>
     <dt className={cn("flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em]", accent ? "text-current/70" : "text-muted-foreground")}>
       <span className="min-w-0">{label}</span>
       {term ? <StatsHint term={term} /> : null}

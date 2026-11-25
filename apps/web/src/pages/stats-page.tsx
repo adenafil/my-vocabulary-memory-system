@@ -41,7 +41,7 @@ export function StatsPage() {
   return <main data-page="stats" className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <section data-page-header className="border-b-2 border-ink pb-8 md:pb-9">
       <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em] md:text-[clamp(3rem,7vw,6rem)] md:leading-[0.9]">Progress, not pressure.</h1>
-      <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Computed from your captures, encounters, and recognition. Every encounter carries a rating; skipped ratings are stored as unknown.</p>
+      <p data-page-dek className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Computed from your captures, encounters, and recognition. Every encounter carries a rating; skipped ratings are stored as unknown.</p>
     </section>
 
     <ActivitySection />
