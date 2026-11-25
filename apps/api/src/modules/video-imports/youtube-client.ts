@@ -27,6 +27,7 @@ export type YouTubeErrorCode =
   | "YOUTUBE_SUBTITLES_UNAVAILABLE"
   | "YOUTUBE_RATE_LIMITED"
   | "YOUTUBE_CAPTION_TRACK_NOT_FOUND"
+  | "YOUTUBE_JS_CHALLENGE_FAILED"
   | "YOUTUBE_FORMAT_UNAVAILABLE"
   | "YOUTUBE_DOWNLOAD_TOO_LARGE"
   | "YOUTUBE_DOWNLOAD_FAILED"
@@ -137,6 +138,12 @@ export type YouTubeCommandInput = {
 
 export type YouTubeCommandRunner = (input: YouTubeCommandInput) => Promise<YouTubeCommandResult>;
 
+export type YouTubeFailureLog = {
+  code: YouTubeErrorCode;
+  action: string;
+  detail: string;
+};
+
 export type YouTubeClientOptions = {
   ytdlpPath: string;
   cookiesPath?: string | null;
@@ -149,6 +156,8 @@ export type YouTubeClientOptions = {
   maxBytes: number;
   jsRuntime?: string | null;
   run?: YouTubeCommandRunner;
+  /** Receives a sanitized yt-dlp failure summary for server logs. */
+  log?: (entry: YouTubeFailureLog) => void;
 };
 
 type RawMetadata = {
@@ -175,9 +184,13 @@ type CommandContext = {
 
 export class YouTubeClient implements YouTubeSource {
   private readonly run: YouTubeCommandRunner;
+  private readonly logFailure: (entry: YouTubeFailureLog) => void;
 
   constructor(private readonly options: YouTubeClientOptions) {
     this.run = options.run ?? runProcess;
+    this.logFailure = options.log ?? ((entry) => {
+      console.warn(JSON.stringify({ level: "warn", source: "yt-dlp", ...entry }));
+    });
   }
 
   async lookup(url: string): Promise<YouTubeLookup> {
@@ -757,6 +770,17 @@ export class YouTubeClient implements YouTubeSource {
     action: string,
     fallbackCode: YouTubeErrorCode = "YOUTUBE_DOWNLOAD_FAILED",
   ): YouTubeError {
+    const error = this.classifyFailure(result, action, fallbackCode);
+    const detail = summarizeFailureOutput(result);
+    if (detail) this.logFailure({ code: error.code, action, detail });
+    return error;
+  }
+
+  private classifyFailure(
+    result: YouTubeCommandResult,
+    action: string,
+    fallbackCode: YouTubeErrorCode,
+  ): YouTubeError {
     if (result.timedOut) {
       return new YouTubeError("YOUTUBE_TIMEOUT", `yt-dlp timed out while trying to ${action}.`);
     }
@@ -779,10 +803,19 @@ export class YouTubeClient implements YouTubeSource {
     if (stderr.includes("live event") || stderr.includes("is live")) {
       return new YouTubeError("YOUTUBE_LIVE_UNSUPPORTED", "Live videos are not supported.");
     }
+    // YouTube forces SABR-only streams when its signature or n challenge
+    // cannot be solved. yt-dlp then reports "Requested format is not
+    // available" as well, so this check has to come before the format error.
+    if (isJavascriptChallengeFailure(stderr)) {
+      return new YouTubeError(
+        "YOUTUBE_JS_CHALLENGE_FAILED",
+        "The server could not solve YouTube's JavaScript challenge. Update yt-dlp and Deno on the server, then try again.",
+      );
+    }
     if (stderr.includes("requested format is not available") || stderr.includes("no video formats found")) {
       return new YouTubeError(
         "YOUTUBE_FORMAT_UNAVAILABLE",
-        "No video-only stream up to the configured height was available.",
+        "YouTube did not expose a downloadable video stream for this video. Update yt-dlp on the server and try again.",
       );
     }
     if (stderr.includes("no subtitles") || stderr.includes("there are no subtitles")) {
@@ -793,6 +826,36 @@ export class YouTubeClient implements YouTubeSource {
     }
     return new YouTubeError(fallbackCode, `yt-dlp could not ${action}.`);
   }
+}
+
+const ANSI_PATTERN = /\u001b\[[0-9;]*m/g;
+const FAILURE_HINT_PATTERN = /(?:error:|signature solving failed|n challenge solving failed|only images are available|forcing sabr|sabr-only|no supported javascript runtime|challenge solver|yt-dlp-ejs)/i;
+
+function isJavascriptChallengeFailure(stderr: string): boolean {
+  return stderr.includes("only images are available")
+    || stderr.includes("forcing sabr")
+    || stderr.includes("sabr-only")
+    || stderr.includes("n challenge solving failed")
+    || stderr.includes("signature solving failed")
+    || stderr.includes("no supported javascript runtime")
+    || stderr.includes("challenge solver")
+    || stderr.includes("yt-dlp-ejs");
+}
+
+/**
+ * Keeps only the lines that explain why yt-dlp failed; the full command output
+ * is intentionally not logged.
+ */
+function summarizeFailureOutput(result: YouTubeCommandResult): string | null {
+  const lines = `${result.stderr}\n${result.stdout}`
+    .replace(ANSI_PATTERN, "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return null;
+  const hints = lines.filter((line) => FAILURE_HINT_PATTERN.test(line));
+  const selected = hints.length > 0 ? hints.slice(-4) : [lines.at(-1)!];
+  return selected.join(" | ").slice(0, 1_000);
 }
 
 function isRetryableCaptionError(error: unknown): boolean {

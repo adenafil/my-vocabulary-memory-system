@@ -9,6 +9,7 @@ import {
   YouTubeError,
   type YouTubeCommandInput,
   type YouTubeCommandResult,
+  type YouTubeFailureLog,
 } from "../../src/modules/video-imports/youtube-client";
 
 const VIDEO_ID = "fNvBsfb3TzU";
@@ -166,10 +167,12 @@ async function makeClient(options: {
   ytdlpPath?: string;
   useProcessRunner?: boolean;
   onCall?: (input: YouTubeCommandInput, kind: CallKind) => Promise<void> | void;
+  log?: (entry: YouTubeFailureLog) => void;
 }) {
   const root = await makeDirectory("wordkeep-youtube-client-");
   const workDir = join(root, "work");
   const tempDir = join(root, "temp");
+  const logs: YouTubeFailureLog[] = [];
   const { runner, seen } = createRunner(options.behavior, options.onCall);
   const client = new YouTubeClient({
     ytdlpPath: options.ytdlpPath ?? "/usr/bin/yt-dlp",
@@ -182,9 +185,12 @@ async function makeClient(options: {
     maxDurationMs: options.maxDurationMs ?? 2 * 60 * 60_000,
     maxBytes: options.maxBytes ?? 2 * 1024 * 1024 * 1024,
     jsRuntime: "deno",
+    log: options.log ?? ((entry) => {
+      logs.push(entry);
+    }),
     ...(options.useProcessRunner ? {} : { run: runner }),
   });
-  return { client, root, workDir, tempDir, seen };
+  return { client, root, workDir, tempDir, seen, logs };
 }
 
 async function waitForPid(path: string): Promise<number> {
@@ -283,6 +289,59 @@ describe("YouTubeClient.lookup", () => {
     });
     await expect(auth.client.lookup(`https://youtu.be/${VIDEO_ID}`)).rejects
       .toMatchObject({ code: "YOUTUBE_AUTH_REQUIRED" });
+  });
+
+  test("reports a failed JavaScript challenge instead of a missing height", async () => {
+    const { client, logs } = await makeClient({
+      behavior: {
+        metadata: {
+          exitCode: 1,
+          stderr: [
+            "WARNING: [youtube] [jsc] Error solving n challenge request using \"deno\" provider: TypeError: a.addOnDisposeCallback is not a function",
+            "WARNING: [youtube] n challenge solving failed: Some formats may be missing.",
+            "WARNING: [youtube] YouTube is forcing SABR streaming for this client.",
+            "WARNING: Only images are available for download.",
+            "\u001b[0;31mERROR: [youtube] fNvBsfb3TzU: Requested format is not available. Use --list-formats for a list of available formats\u001b[0m",
+          ].join("\n"),
+        },
+      },
+    });
+
+    const error = await client.lookup(`https://youtu.be/${VIDEO_ID}`).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(YouTubeError);
+    expect(error).toMatchObject({ code: "YOUTUBE_JS_CHALLENGE_FAILED" });
+    expect((error as YouTubeError).message).toContain("JavaScript challenge");
+    expect((error as YouTubeError).message).not.toContain("configured height");
+    expect(logs.at(-1)).toMatchObject({
+      code: "YOUTUBE_JS_CHALLENGE_FAILED",
+      action: "read the video",
+    });
+    expect(logs.at(-1)?.detail).toContain("Only images are available");
+    expect(logs.at(-1)?.detail).toContain("Requested format is not available");
+    expect(logs.at(-1)?.detail).not.toContain("\u001b");
+  });
+
+  test("logs the yt-dlp format failure without blaming the requested height", async () => {
+    const { client, logs } = await makeClient({
+      behavior: {
+        metadata: {
+          exitCode: 1,
+          stderr: "ERROR: [youtube] fNvBsfb3TzU: Requested format is not available. Use --list-formats for a list of available formats",
+        },
+      },
+    });
+
+    const error = await client.lookup(`https://youtu.be/${VIDEO_ID}`).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(YouTubeError);
+    expect(error).toMatchObject({ code: "YOUTUBE_FORMAT_UNAVAILABLE" });
+    expect((error as YouTubeError).message).not.toContain("configured height");
+    expect(logs.at(-1)).toMatchObject({
+      code: "YOUTUBE_FORMAT_UNAVAILABLE",
+      action: "read the video",
+    });
+    expect(logs.at(-1)?.detail).toContain("Requested format is not available");
   });
 
   test("accepts a six-hour video at the six-hour limit", async () => {
