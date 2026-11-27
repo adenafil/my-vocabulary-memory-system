@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowRight, Check, MagnifyingGlass, Plus, SpinnerGap, X } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -37,6 +37,7 @@ export function TermDialog({ captureId, frameId, trigger }: { captureId: string;
   const [activeResultIndex, setActiveResultIndex] = useState(-1);
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const resultsId = useId();
+  const canonicalFieldRef = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { canonicalForm: "", partOfSpeech: "", surfaceForm: "", meaningInContext: "", recognition: "unknown", note: "" } });
   const canonicalForm = form.watch("canonicalForm");
@@ -78,6 +79,11 @@ export function TermDialog({ captureId, frameId, trigger }: { captureId: string;
     setSearchOpen(true);
     window.requestAnimationFrame(() => document.getElementById("canonicalForm")?.focus());
   };
+  const closeSearchOnFocusOutside = (event: FocusEvent<HTMLDivElement>) => {
+    // Close on focus rather than blur: unmounting the results between two fields lets
+    // Radix's focus scope steal focus from the next field on mobile.
+    if (!canonicalFieldRef.current?.contains(event.target)) setSearchOpen(false);
+  };
   const onPartOfSpeechChange = (value: string) => {
     form.setValue("partOfSpeech", value === "unspecified" ? "" : value);
     if (selectedTerm && selectedTerm.partOfSpeech !== (value === "unspecified" ? "" : value)) {
@@ -112,11 +118,11 @@ export function TermDialog({ captureId, frameId, trigger }: { captureId: string;
 
   return <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetTrigger asChild>{trigger ?? <Button><Plus weight="bold" /> Add term</Button>}</SheetTrigger>
-    <SheetContent className="sm:w-[min(720px,calc(100%-2rem))]">
+    <SheetContent className="sm:w-[min(720px,calc(100%-2rem))]" onFocus={closeSearchOnFocusOutside}>
       <SheetHeader><SheetTitle>Link a term</SheetTitle><SheetDescription>Choose an existing canonical term, or create one before recording how it appeared here.</SheetDescription></SheetHeader>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={form.handleSubmit(values => mutation.mutate(values), errors => focusFirstError(form, errors))}>
         <SheetBody className="grid grid-cols-1 content-start gap-5 sm:grid-cols-2 [&>*]:min-w-0">
-        <div className="space-y-2 sm:col-span-2" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setSearchOpen(false); }}><HelpLabel htmlFor="canonicalForm" label="canonical term" help="The base form you want to remember — for example shell out for shelled out. Search your archive first, or create a new term.">Canonical term</HelpLabel>
+        <div ref={canonicalFieldRef} className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="canonicalForm" label="canonical term" help="The base form you want to remember — for example shell out for shelled out. Search your archive first, or create a new term.">Canonical term</HelpLabel>
           {selectedTerm ? <div className="flex min-h-14 flex-wrap items-center gap-3 rounded-xl border-2 border-ink bg-sticker-yellow/25 px-3 py-2" data-testid="selected-canonical-term"><span className="grid size-8 shrink-0 place-items-center rounded-lg border-2 border-sticker-ink bg-sticker-lime text-sticker-ink shadow-hard-sm"><Check weight="bold" /></span><div className="min-w-0 flex-1"><strong className="break-words line-clamp-2">{selectedTerm.canonicalForm}</strong><span className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">{selectedTerm.partOfSpeech || "Unspecified"} · Existing term</span></div><Button type="button" variant="ghost" size="sm" className="w-full sm:w-auto" onClick={changeTerm}>Change</Button></div> : <>
             <div className="relative"><MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="canonicalForm" role="combobox" aria-autocomplete="list" aria-expanded={showSearchPanel} aria-controls={showSearchPanel ? resultsId : undefined} aria-activedescendant={activeResultIndex >= 0 ? `${resultsId}-${activeResultIndex}` : undefined} className="pl-10 pr-10" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="Search or enter a canonical term…" {...form.register("canonicalForm", { onChange: () => { setSelectedTerm(null); setSearchOpen(true); } })} {...fieldA11y("canonicalForm", form.formState.errors.canonicalForm)} onFocus={() => setSearchOpen(true)} onKeyDown={onSearchKeyDown} />{trimmedQuery && <button type="button" className="absolute right-1 top-1 grid size-9 place-items-center text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40" aria-label="Clear canonical term" onClick={() => { form.setValue("canonicalForm", "", { shouldValidate: true }); setSearchOpen(true); document.getElementById("canonicalForm")?.focus(); }}><X weight="bold" /></button>}</div>
             {!canSearch && <p className="text-xs leading-relaxed text-muted-foreground">Type at least 2 characters to search your vocabulary.</p>}

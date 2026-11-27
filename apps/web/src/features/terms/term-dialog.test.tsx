@@ -88,6 +88,21 @@ describe("term dialog", () => {
     await waitFor(() => expect(mockedCreateEncounter).toHaveBeenCalledWith("cap-1", expect.objectContaining({ termId: "term-1", surfaceForm: "cashed" })));
   });
 
+  test("closes the search panel and keeps focus on the form shown field", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await user.click(screen.getByRole("button", { name: /add term/i }));
+    await user.type(screen.getByLabelText("Canonical term"), "cash");
+    await screen.findByRole("listbox");
+
+    const formShown = screen.getByLabelText("Form shown");
+    await user.click(formShown);
+
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(formShown).toHaveFocus();
+  });
+
   test("replaces the prefilled form shown when another existing term is chosen", async () => {
     mockedSearchTerms.mockResolvedValue({ terms: [
       { id: "term-1", canonicalForm: "cash", normalizedForm: "cash", partOfSpeech: "noun" },
