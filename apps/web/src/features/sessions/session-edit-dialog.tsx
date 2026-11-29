@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { PencilSimple } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -37,8 +37,10 @@ function defaultsFor(session: CaptureSession): Values {
   };
 }
 
-export function SessionEditDialog({ session }: { session: CaptureSession }) {
-  const [open, setOpen] = useState(false);
+export function SessionEditDialog({ session, trigger, open: controlledOpen, onOpenChange }: { session: CaptureSession; trigger?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void }) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = onOpenChange ?? setUncontrolledOpen;
   const queryClient = useQueryClient();
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: defaultsFor(session) });
   const mutation = useMutation({
@@ -63,13 +65,13 @@ export function SessionEditDialog({ session }: { session: CaptureSession }) {
     },
   });
 
-  const onOpenChange = (next: boolean) => {
+  const handleOpenChange = (next: boolean) => {
     setOpen(next);
     if (next) form.reset(defaultsFor(session));
   };
 
-  return <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetTrigger asChild><Button variant="ivory" size="sm" aria-label={`Edit ${session.name || session.sourceTitle || "session"}`}><PencilSimple /> Edit</Button></SheetTrigger>
+  return <Sheet open={open} onOpenChange={handleOpenChange}>
+    {trigger === null ? null : <SheetTrigger asChild>{trigger ?? <Button variant="ivory" size="sm" aria-label={`Edit ${session.name || session.sourceTitle || "session"}`}><PencilSimple /> Edit</Button>}</SheetTrigger>}
     <SheetContent>
       <SheetHeader><SheetTitle>Edit session</SheetTitle><SheetDescription>Fix the name or source details. Captures stay in this session — only the shared metadata changes.</SheetDescription></SheetHeader>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={form.handleSubmit(values => mutation.mutate(values), errors => focusFirstError(form, errors))}>

@@ -37,15 +37,15 @@ export function SessionCard({ session, index, onTogglePin, pinPending = false }:
       </Link>
       <figcaption>
         <span className="line-clamp-2">{caption}</span>
-        <span className="broadsheet-credit">YouTube</span>
+        <span className="broadsheet-credit">Photo: YouTube</span>
       </figcaption>
     </figure>}
     <Sticker tone={stickerTone} className="session-capture-sticker absolute -top-3.5 right-5 z-20">{session.captureCount ?? 0} captures</Sticker>
-    <div className="relative z-10 min-w-0">
+    <div data-session-body className="relative z-10 min-w-0">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <span aria-hidden className="session-index">{String(index + 1).padStart(2, "0")}</span>
-          {lead && <span className="broadsheet-kicker">Latest session</span>}
+          <span className="broadsheet-kicker">{lead ? "Latest session" : source.sourceType || "Session"}</span>
           <IconSticker tone="ivory" size="sm" className="session-icon">{pinned ? <PushPin size={20} weight="fill" /> : <Stack size={20} weight="bold" />}</IconSticker>
         </div>
         <div className="session-card-tools flex items-center gap-2">
@@ -66,6 +66,9 @@ export function SessionCard({ session, index, onTogglePin, pinPending = false }:
           <SessionEditDialog session={session} />
         </div>
       </div>
+      {videoId && !lead && <Link to={`/sessions/${session.id}`} tabIndex={-1} aria-hidden="true" className="broadsheet-thumb">
+        <YouTubeMomentThumbnail moment={{ videoId }} loading="lazy" className="broadsheet-thumb-image" />
+      </Link>}
       <Link to={`/sessions/${session.id}`} className={lead ? "mt-5 block" : "mt-10 block"}>
         <h2 title={heading} className="line-clamp-2 break-words text-3xl font-black leading-none tracking-[-0.04em] [overflow-wrap:anywhere]">{heading}</h2>
         <p className="mt-3 break-words font-mono text-xs uppercase tracking-wider opacity-80 [overflow-wrap:anywhere]">

@@ -1,9 +1,11 @@
-import { ArrowLeft, ArrowRight, ClockCounterClockwise } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, ArrowsMerge, ClockCounterClockwise, DotsThree, PencilSimple } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { MarkdownText } from "@/components/ui/markdown-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
@@ -24,6 +26,8 @@ import { formatDate } from "@/lib/utils";
 export function TermDetailPage() {
   const { termId = "" } = useParams();
   const [params, setParams] = useSearchParams();
+  const [editOpen, setEditOpen] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
   const returnToMoments = params.get("from") === "moments";
   const returnToSessionTerms = params.get("from") === "session-terms" && Boolean(params.get("sessionId"));
   const momentsSearch = new URLSearchParams({ sort: params.get("sort") ?? "random", ...(params.get("seed") ? { seed: params.get("seed")! } : "") });
@@ -53,10 +57,10 @@ export function TermDetailPage() {
       <header data-page-header className="mt-6 border-b-2 border-ink pb-8">
         <p className="broadsheet-kicker mt-1">Term</p>
         <div className="mt-2 flex flex-wrap items-center gap-3"><h1 className="min-w-0 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{value.term.canonicalForm}</h1><PronounceButton text={value.term.canonicalForm} /></div>
-        {value.term.generalNote && <MarkdownText value={value.term.generalNote} className="broadsheet-dek mt-4 max-w-3xl leading-relaxed text-muted-foreground" />}
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        {value.term.generalNote && <MarkdownText value={value.term.generalNote} className="broadsheet-dek broadsheet-dropcap mt-4 max-w-3xl leading-relaxed text-muted-foreground" />}
+        <div className="mt-4 flex flex-wrap items-center gap-3">
           {value.term.partOfSpeech && <Badge variant="secondary">{value.term.partOfSpeech}</Badge>}
-          <span className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">First {value.firstSeen ? formatDate(value.firstSeen, { dateStyle: "medium" }) : "—"} · Last {value.lastSeen ? formatDate(value.lastSeen, { dateStyle: "medium" }) : "—"} · {value.encounterCount} {value.encounterCount === 1 ? "encounter" : "encounters"}</span>
+          <p data-term-meta className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">First seen {value.firstSeen ? formatDate(value.firstSeen, { dateStyle: "medium" }) : "—"} · Last seen {value.lastSeen ? formatDate(value.lastSeen, { dateStyle: "medium" }) : "—"} · {value.encounterCount} {value.encounterCount === 1 ? "encounter" : "encounters"}</p>
         </div>
         <div className="mt-5 rounded-xl border-2 border-ink bg-sticker-purple/15 p-3">
           {value.recognitionSequence.length ? <RecognitionTrail sequence={value.recognitionSequence} /> : <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">No encounters linked yet — this journey starts when the term meets a moment.</p>}
@@ -64,8 +68,21 @@ export function TermDetailPage() {
       </header>
       <div className="broadsheet-article-actions mt-3 flex flex-wrap items-center gap-2 sm:justify-end">
         <Button asChild variant="secondary" size="sm"><Link to={{ pathname: `/terms/${termId}/reviews`, search: params.toString() }}><ClockCounterClockwise /> Review history</Link></Button>
-        <TermMergeDialog term={value.term} encounterCount={value.encounterCount} />
-        <TermEditDialog term={value.term} />
+        <div className="broadsheet-hide flex items-center gap-2">
+          <TermMergeDialog term={value.term} encounterCount={value.encounterCount} />
+          <TermEditDialog term={value.term} />
+        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm" className="broadsheet-overflow" aria-label="More term actions"><DotsThree weight="bold" /> More</Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem onSelect={() => setMergeOpen(true)}><ArrowsMerge aria-hidden /> Merge term</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setEditOpen(true)}><PencilSimple aria-hidden /> Edit term</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <TermMergeDialog term={value.term} encounterCount={value.encounterCount} trigger={null} open={mergeOpen} onOpenChange={setMergeOpen} />
+        <TermEditDialog term={value.term} trigger={null} open={editOpen} onOpenChange={setEditOpen} />
       </div>
     </div>
 
@@ -84,7 +101,10 @@ export function TermDetailPage() {
       </Tabs>
     </div>
 
-    {value.encounters.length === 0 ? <div className="rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-12 text-center text-muted-foreground">No encounters yet for this term.</div>
+    {value.encounters.length === 0 ? <div className="broadsheet-empty rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-12 text-center text-muted-foreground">
+      <h2 className="text-2xl font-black">No encounters yet for this term.</h2>
+      <p>When this word appears in a capture, the moment is filed here.</p>
+    </div>
       : <ol className="relative space-y-6 border-l-2 border-ink pl-5 sm:pl-8">
         {value.encounters.map((encounter, index) => {
           const frames = value.framesByCapture?.[encounter.capture.id] ?? [];
@@ -124,5 +144,13 @@ export function TermDetailPage() {
           </li>;
         })}
       </ol>}
+    <nav className="broadsheet-more" aria-label="More in Terms">
+      <p className="broadsheet-kicker">More in Terms</p>
+      <div>
+        <Link to="/terms">All terms <span aria-hidden>→</span></Link>
+        <Link to="/moments">Moments <span aria-hidden>→</span></Link>
+        <Link to="/review">Review <span aria-hidden>→</span></Link>
+      </div>
+    </nav>
   </main>;
 }

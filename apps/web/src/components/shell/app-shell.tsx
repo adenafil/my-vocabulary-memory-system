@@ -1,4 +1,4 @@
-import { BookOpenText, ChartBar, Eye, GearSix, Question, SignOut, Stack, Tray, UserCircle } from "@phosphor-icons/react";
+import { BookOpenText, ChartBar, Eye, GearSix, MagnifyingGlass, Question, SignOut, Stack, Tray, UserCircle } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
@@ -71,7 +71,9 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
     {!immersive && <header data-hidden={chromeHidden} className={`app-header sticky top-0 z-30 w-full border-b border-border bg-background ${isMomentRoute ? "hidden md:block" : ""}`}>
       <div className="broadsheet-dateline" aria-hidden="true">
         <span>{formatDate(new Date().toISOString(), { dateStyle: "full" })}</span>
-        <span>A daily record of the words you meet</span>
+        <span className="broadsheet-folio">Vol. I · No. 1</span>
+        <span className="broadsheet-edition">A1</span>
+        <span className="broadsheet-late">Late Edition</span>
       </div>
       <div data-header-bar className="mx-auto flex h-14 w-full max-w-[1500px] items-center gap-2 px-4 sm:px-6 md:h-16 md:gap-3 md:px-8">
         <Link to="/" data-header-brand className="group flex min-w-0 shrink-0 items-center gap-2.5" aria-label="Wordkeep home">
@@ -85,6 +87,9 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
         </Link>
         <nav aria-label="Workspace" className="app-nav ml-auto hidden items-center gap-0.5 md:flex">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} className={({ isActive }) => `flex min-h-9 items-center rounded-lg px-2 font-heading text-[0.8125rem] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 lg:px-3 lg:text-sm ${isActive ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground"}`}>{destination.label}</NavLink>)}</nav>
         <div className="ml-auto flex items-center gap-0.5 sm:gap-1 md:ml-0">
+          <Button asChild variant="ghost" size="icon" className="broadsheet-search" title="Search your archive">
+            <Link to="/sessions" aria-label="Search your archive"><MagnifyingGlass weight="bold" /></Link>
+          </Button>
           <Button variant="ghost" size="icon" className="app-action hidden md:inline-flex" onClick={openHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Question weight="bold" /></Button>
           <InstallButton />
           <Popover open={accountOpen} onOpenChange={setAccountOpen}>
@@ -109,6 +114,32 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
     <div id="main-content" tabIndex={-1} className={isMomentRoute ? "relative z-10 min-h-0 min-w-0 flex-1 overflow-hidden outline-none" : immersive ? "relative z-10 min-w-0 outline-none" : "relative z-10 pb-[calc(120px_+_env(safe-area-inset-bottom))] outline-none md:pb-0"}>
       <Outlet />
     </div>
+    {!immersive && !isMomentRoute && <footer className="broadsheet-footer">
+      <div className="broadsheet-footer-inner">
+        <div className="broadsheet-footer-brand">
+          <Link to="/" className="wordmark">Wordkeep</Link>
+          <p>A daily record of the words you meet.</p>
+        </div>
+        <nav aria-label="Footer" className="broadsheet-footer-nav">
+          <div>
+            <p className="broadsheet-kicker">Sections</p>
+            <ul>{destinations.map(destination => <li key={destination.to}><Link to={destination.to}>{destination.label}</Link></li>)}</ul>
+          </div>
+          <div>
+            <p className="broadsheet-kicker">The archive</p>
+            <ul>
+              <li><Link to="/terms">Lexicon</Link></li>
+              <li><Link to="/moments">Moments</Link></li>
+              <li><Link to="/settings">Settings</Link></li>
+            </ul>
+          </div>
+        </nav>
+        <div className="broadsheet-footer-colophon">
+          <p>Set in Newsreader, Libre Franklin, and IBM Plex Mono.</p>
+          <p className="broadsheet-footer-folio">Vol. I · No. 1 · A1</p>
+        </div>
+      </div>
+    </footer>}
     {!immersive && <nav aria-label="Workspace" data-hidden={chromeHidden} data-selection-hidden={captureSelection.active ? "true" : "false"} inert={captureSelection.active ? true : undefined} aria-hidden={captureSelection.active || undefined} className={`${isMomentRoute ? "relative shrink-0 px-3 pt-2 pb-[calc(12px_+_env(safe-area-inset-bottom))]" : "app-bottom-bar fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-30"} md:hidden`}>{bottomNav}</nav>}
     <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
   </div>;

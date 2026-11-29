@@ -1,7 +1,7 @@
 import { CheckSquare, MagnifyingGlass, StackPlus, Tray, ImageSquare } from "@phosphor-icons/react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -30,6 +30,7 @@ import { VideoImportDialog } from "@/features/video-imports/video-import-dialog"
 import { VideoImportProgress } from "@/features/video-imports/video-import-progress";
 import { isNetworkError, useOnlineStatus } from "@/features/pwa/use-online-status";
 import { stopLoopingSpeech } from "@/features/speech/looping-speech-session";
+import { formatDate } from "@/lib/utils";
 import type { CaptureStatus } from "@/types/api";
 
 const statuses: Array<{ value: CaptureStatus; label: string }> = [{ value: "inbox", label: "Inbox" }, { value: "in_progress", label: "In progress" }, { value: "curated", label: "Curated" }, { value: "archived", label: "Archived" }];
@@ -200,7 +201,12 @@ export function InboxPage() {
 
   return <main data-page="inbox" onClick={dismissSelection} className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <section data-page-header className="flex flex-col gap-6 border-b-2 border-ink pb-8 md:flex-row md:items-end md:justify-between md:gap-8 md:pb-9">
-      <div className="min-w-0"><h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em] md:max-w-[11ch] md:text-[clamp(3rem,7vw,6rem)] md:leading-[0.9]">Words arrive with baggage.</h1><p data-page-dek className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base md:mt-6">Keep the source first — a screenshot or a passage of text. Return when you have the attention to record why the language mattered.</p></div>
+      <div className="min-w-0">
+        <div className="broadsheet-page-meta">
+          <p className="broadsheet-kicker">The intake desk</p>
+          <p className="broadsheet-page-date">{formatDate(new Date().toISOString(), { dateStyle: "long" })}</p>
+        </div>
+        <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em] md:max-w-[11ch] md:text-[clamp(3rem,7vw,6rem)] md:leading-[0.9]">Words arrive with baggage.</h1><p data-page-dek className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base md:mt-6">Keep the source first — a screenshot or a passage of text. Return when you have the attention to record why the language mattered.</p></div>
       <div className="grid w-full grid-cols-1 gap-3 sm:flex sm:w-auto sm:flex-wrap md:shrink-0"><UploadQueue /><VideoImportDialog /><TextCaptureDialog /></div>
     </section>
     <SubtitleImportProgress />
@@ -215,10 +221,18 @@ export function InboxPage() {
     {captures.isPending && <div data-capture-grid className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{[1, 2, 3, 4, 5, 6, 7, 8].map(item => <Skeleton key={item} className="aspect-[16/10] rounded-2xl border-2 border-ink/20" />)}</div>}
     {captures.isError && items.length === 0 && <div className="space-y-4"><Alert>{!online || isNetworkError(captures.error) ? "You appear to be offline. The inbox needs internet — shared files and text already on this device stay safe on the Share page." : isListChangedError(captures.error) ? "The inbox list changed. Refresh to see the latest." : captures.error.message}</Alert><Button variant="secondary" onClick={() => { if (isListChangedError(captures.error)) { void client.resetQueries({ queryKey: ["captures", status, sort, seed ?? "", searchValue] }); return; } void captures.refetch(); }}>{isListChangedError(captures.error) ? "Refresh list" : "Try again"}</Button></div>}
     {!captures.isPending && !captures.isError && items.length === 0 && (captureSearch.active
-      ? <section className="grid min-h-80 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="cyan" size="lg" className="mx-auto"><MagnifyingGlass size={30} weight="bold" /></IconSticker><h2 className="mt-5 text-2xl font-black tracking-tight">No captures match “{searchValue}”.</h2><p className="mt-2 text-muted-foreground">Try a different phrase from the original text.</p><Button variant="secondary" className="mt-6" onClick={captureSearch.clear}>Clear search</Button></div></section>
-      : <section className="grid min-h-80 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="pink" size="lg" className="mx-auto"><Tray size={30} weight="bold" /></IconSticker><h2 className="mt-5 text-2xl font-black tracking-tight">Nothing waiting here.</h2><p className="mt-2 text-muted-foreground">Add a screenshot or a passage of text and let it wait without pressure.</p></div></section>)}
+      ? <section className="broadsheet-empty grid min-h-80 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="cyan" size="lg" className="mx-auto"><MagnifyingGlass size={30} weight="bold" /></IconSticker><h2 className="mt-5 text-2xl font-black tracking-tight">No captures match “{searchValue}”.</h2><p className="mt-2 text-muted-foreground">Try a different phrase from the original text.</p><Button variant="secondary" className="mt-6" onClick={captureSearch.clear}>Clear search</Button></div></section>
+      : <section className="broadsheet-empty grid min-h-80 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="pink" size="lg" className="mx-auto"><Tray size={30} weight="bold" /></IconSticker><h2 className="mt-5 text-2xl font-black tracking-tight">Nothing waiting here.</h2><p className="mt-2 text-muted-foreground">Add a screenshot or a passage of text and let it wait without pressure.</p></div></section>)}
     {items.length > 0 && <MomentPreviewProvider><section data-capture-grid className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} dimUnselected={selected.length > 0} highlighted={highlightId === capture.id} search={tileSearch} onOpen={() => saveInboxPosition(status, sort, searchValue, capture.id)} onStartSelection={() => start(capture.id)} onToggle={() => toggle(capture.id)} />)}</section></MomentPreviewProvider>}
     {(captures.hasNextPage || captures.isFetchNextPageError || (captures.isError && items.length > 0)) && <div className="mt-10 flex flex-col items-center gap-3 md:mt-14">{(captures.isFetchNextPageError || (captures.isError && items.length > 0)) && (isListChangedError(captures.error) ? <Alert>The inbox list changed while you were browsing. Refresh to see the latest.</Alert> : <Alert>{!online || isNetworkError(captures.error) ? "You appear to be offline. The inbox needs internet — shared files and text already on this device stay safe on the Share page." : captures.error.message}</Alert>)}{captures.hasNextPage && <Button variant="secondary" className="w-full sm:w-auto" onClick={() => { if (isListChangedError(captures.error)) { void client.resetQueries({ queryKey: ["captures", status, sort, seed ?? "", searchValue] }); return; } void captures.fetchNextPage(); }} disabled={captures.isFetchingNextPage}>{captures.isFetchingNextPage ? "Loading…" : isListChangedError(captures.error) ? "Refresh list" : captures.isFetchNextPageError || captures.isError ? "Try again" : "Load more encounters"}</Button>}</div>}
+    <nav className="broadsheet-more" aria-label="More in Inbox">
+      <p className="broadsheet-kicker">More in Inbox</p>
+      <div>
+        <Link to="/sessions">Sessions <span aria-hidden>→</span></Link>
+        <Link to="/terms">The lexicon <span aria-hidden>→</span></Link>
+        <Link to="/review">Review <span aria-hidden>→</span></Link>
+      </div>
+    </nav>
     {selecting && <div aria-hidden className="h-16 md:h-24" />}
     {selecting && <CaptureSelectionBar count={selected.length} pending={deletion.isPending || frameRequests.isPending} onDelete={() => setConfirmDelete(true)} onCancel={cancel} actions={selectionActions} hint={mergeHint} />}
     {mergeOpen && mergePlan && <MergeSelectionDialog open onOpenChange={setMergeOpen} plan={mergePlan} onMerged={cancel} />}

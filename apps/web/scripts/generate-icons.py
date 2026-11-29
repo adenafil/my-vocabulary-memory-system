@@ -37,7 +37,7 @@ import math
 import re
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 OUT = Path(__file__).resolve().parents[1] / "public" / "icons"
 PUBLIC = OUT.parent
@@ -179,6 +179,15 @@ def sakura_petal(length: float, r0: float, valley: float, notch_depth: float,
     return points
 
 
+# Broadsheet's install identity is a blackletter W, not the Wordspark bloom.
+# The outline is the "W" from UnifrakturMaguntia (SIL OFL 1.1), flattened into
+# this 512 design space and embedded so icon generation stays Pillow-only.
+BROADSHEET_W_PATH = (
+    "M148.0 252.2Q168.5 251.3 181.9 262.9Q184.7 265.5 186.7 263.9Q188.8 262.3 186.8 260.1Q169.8 243.6 151.1 244.3Q127.3 244.8 112.3 260.4Q97.2 276.0 97.1 301.5Q95.7 327.8 117.3 347.6Q138.9 367.3 170.2 367.3Q204.9 367.3 226.6 344.2Q228.8 342.2 230.4 344.5Q245.3 367.9 255.0 368.3Q264.6 368.7 280.8 346.5Q282.4 344.2 284.6 346.0Q287.6 349.1 289.3 350.6Q311.3 370.7 341.5 367.9Q371.7 365.1 385.4 338.3Q389.5 329.8 391.7 321.9Q393.9 314.1 401.5 309.6Q405.7 307.1 405.7 305.0Q405.7 302.9 403.0 302.3Q392.8 300.0 383.1 293.6Q372.7 282.6 376.5 273.0Q380.3 263.3 396.5 251.9Q417.0 236.9 414.8 215.3Q412.6 193.7 389.8 171.8Q360.9 143.8 335.8 143.7Q310.7 143.5 290.6 164.5Q280.6 174.8 268.6 166.6Q235.7 140.9 214.1 145.3Q192.4 149.6 178.0 169.7Q154.6 201.9 127.8 185.3Q124.3 182.9 122.5 185.0Q120.8 187.0 123.4 189.3Q144.7 207.8 160.0 212.4Q175.2 217.0 187.1 212.7Q188.9 212.1 189.8 213.3Q201.5 226.5 208.6 243.4Q215.7 260.3 214.8 279.0Q213.7 298.6 197.3 318.9Q180.9 339.2 153.3 336.9Q136.9 335.4 123.2 324.5Q109.4 313.5 108.5 295.7Q108.3 277.9 118.8 265.5Q129.3 253.0 148.0 252.2Z"
+    "M368.6 293.3Q358.9 300.4 354.1 309.6Q349.3 318.7 344.8 328.1Q335.0 347.4 319.8 352.7Q304.6 358.1 294.6 347.1Q284.4 336.0 284.8 321.8Q285.2 307.6 300.2 287.1Q317.1 263.3 318.8 244.1Q320.4 224.9 306.3 204.8Q305.2 203.4 305.5 202.4Q305.8 201.3 307.8 201.0Q314.4 199.3 323.2 191.7Q346.6 166.0 361.3 165.0Q375.9 164.0 384.6 175.0Q391.0 183.1 389.7 193.8Q388.4 204.6 363.8 224.6Q330.0 251.3 354.5 276.3Q361.9 283.7 368.8 289.2Q369.7 290.1 369.7 291.2Q369.7 292.4 368.6 293.3Z"
+    "M234.1 334.6Q249.0 310.8 242.9 279.3Q239.2 260.4 225.0 243.0Q210.7 225.5 195.6 211.9Q193.6 209.7 195.9 208.0Q202.9 203.3 212.0 193.2Q227.1 175.9 241.6 170.4Q256.1 165.0 275.7 181.8Q294.4 197.8 289.7 217.1Q285.0 236.4 271.0 256.6Q255.4 279.3 258.3 299.2Q261.1 319.1 275.9 336.9Q277.3 338.3 275.9 340.1Q264.0 353.0 254.5 352.6Q245.0 352.1 234.1 337.4Q233.2 336.0 234.1 334.6Z"
+)
+
 SAKURA_FULL_SPEC = (214.0, 14.0, 0.66, 10.0, 0.08)
 SAKURA_SIMPLE_SPEC = (210.0, 13.0, 0.64, 12.0, 0.09)
 SAKURA_ANGLES = [-90.0 + index * 72.0 for index in range(5)]
@@ -190,6 +199,47 @@ def sakura_rays(spec: tuple[float, float, float, float, float]) -> list[list[tup
 
 SAKURA_FULL_RAYS = sakura_rays(SAKURA_FULL_SPEC)
 SAKURA_SIMPLE_RAYS = sakura_rays(SAKURA_SIMPLE_SPEC)
+
+
+def parse_svg_path(path: str) -> list[list[tuple[float, float]]]:
+    """Flatten an M/Q/Z outline into polygons. The embedded W uses only those
+    commands, so a full SVG path parser would be dead weight."""
+    contours: list[list[tuple[float, float]]] = []
+    current: list[tuple[float, float]] = []
+    cursor = (0.0, 0.0)
+    for command, raw in re.findall(r"([MQZ])([^MQZ]*)", path):
+        values = [float(value) for value in re.findall(r"-?\d+(?:\.\d+)?", raw)]
+        if command == "M":
+            if current:
+                contours.append(current)
+            cursor = (values[0], values[1])
+            current = [cursor]
+        elif command == "Q":
+            for index in range(0, len(values), 4):
+                control_x, control_y, end_x, end_y = values[index:index + 4]
+                start_x, start_y = cursor
+                for step in range(1, 11):
+                    t = step / 10
+                    inverse = 1 - t
+                    current.append((
+                        inverse * inverse * start_x + 2 * inverse * t * control_x + t * t * end_x,
+                        inverse * inverse * start_y + 2 * inverse * t * control_y + t * t * end_y,
+                    ))
+                cursor = (end_x, end_y)
+        elif command == "Z" and current:
+            contours.append(current)
+            current = []
+    if current:
+        contours.append(current)
+    return contours
+
+
+BROADSHEET_W_CONTOURS = parse_svg_path(BROADSHEET_W_PATH)
+
+
+def mark_reach(contours: list[list[tuple[float, float]]]) -> float:
+    """Farthest outline point from the 512-space center."""
+    return max(math.hypot(x - 256.0, y - 256.0) for contour in contours for x, y in contour)
 
 
 def petals_xy(petal_defs, angles) -> list[list[tuple[float, float]]]:
@@ -378,6 +428,37 @@ def render_bloom(px: int, rays: list[list[tuple[float, float]]], accent: tuple[i
     return img.resize((px, px), Image.LANCZOS)
 
 
+def render_letter(px: int, contours: list[list[tuple[float, float]]], accent: tuple[int, ...],
+                  ink: tuple[int, ...] | None = None, bleed: bool = False,
+                  inset: int = 0) -> Image.Image:
+    """Render an outlined letter with the same tile/bleed grammar as the
+    blooms. Contours are combined even-odd so counters stay open."""
+    supersample = 4 if px >= 64 else 8
+    base = px * supersample
+    img = Image.new("RGBA", (base, base), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    if ink is not None:
+        if bleed:
+            draw.rectangle((0, 0, base, base), fill=ink)
+        else:
+            x0, y0, x1, y1 = (value * (base / 512.0) for value in TILE)
+            draw.rounded_rectangle((x0, y0, x1, y1), radius=TILE_RADIUS * (base / 512.0), fill=ink)
+
+    center_px = base / 2.0
+    scale = ((base - 2 * inset * supersample) / 2 * 0.92 / mark_reach(contours)
+             if bleed else base / 512.0)
+    mask = Image.new("L", (base, base), 0)
+    for contour in contours:
+        layer = Image.new("L", (base, base), 0)
+        ImageDraw.Draw(layer).polygon(
+            [(center_px + (x - 256) * scale, center_px + (y - 256) * scale) for x, y in contour],
+            fill=255,
+        )
+        mask = ImageChops.difference(mask, layer)
+    img.paste(Image.new("RGBA", (base, base), accent), (0, 0), mask)
+    return img.resize((px, px), Image.LANCZOS)
+
+
 def save(path: Path, image: Image.Image) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     image.save(path)
@@ -397,6 +478,20 @@ def write_svg(path: Path, rays: list[list[tuple[float, float]]], ink_hex: str,
            f'  {body}\n'
            f'  <path d="{path_data(rays)}" fill="{accent_hex}"/>\n'
            f'{center}'
+           f'</svg>\n')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(svg)
+    print(f"wrote {path} ({len(svg)} bytes)")
+
+
+def write_broadsheet_svg(path: Path, ink_hex: str, accent_hex: str, aria: str,
+                         bleed: bool) -> None:
+    x0, y0, x1, y1 = TILE
+    body = (f'<rect x="{x0}" y="{y0}" width="{x1 - x0}" height="{y1 - y0}" rx="{TILE_RADIUS}" fill="{ink_hex}"/>'
+            if not bleed else f'<rect width="512" height="512" fill="{ink_hex}"/>')
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="{aria}">\n'
+           f'  {body}\n'
+           f'  <path d="{BROADSHEET_W_PATH}" fill="{accent_hex}" fill-rule="evenodd"/>\n'
            f'</svg>\n')
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(svg)
@@ -532,6 +627,12 @@ def main() -> None:
     for skin in SKIN_ORDER:
         for mode in MODE_ORDER:
             ink, accent = PALETTES[skin][mode]
+            if skin == "broadsheet":
+                write_broadsheet_svg(OUT / f"favicon-{skin}-{mode}.svg",
+                                     hex_color(ink), hex_color(accent), "Wordkeep favicon", bleed=False)
+                save(OUT / f"favicon-{skin}-{mode}.png",
+                     render_letter(32, BROADSHEET_W_CONTOURS, accent, ink))
+                continue
             rays, has_center = mark_for(skin, full=False)
             center_hex = center_color(blocks, skin, mode) if has_center else None
             center = hex_to_rgba(center_hex) if center_hex else None
@@ -546,6 +647,15 @@ def main() -> None:
     for skin in SKIN_ORDER:
         for mode in MODE_ORDER:
             ink, accent = PALETTES[skin][mode]
+            if skin == "broadsheet":
+                for px in (192, 512):
+                    save(PWA_ICONS / f"wordkeep-{skin}-{mode}-{px}.png",
+                         render_letter(px, BROADSHEET_W_CONTOURS, accent, ink))
+                save(PWA_ICONS / f"wordkeep-{skin}-{mode}-maskable-512.png",
+                     render_letter(512, BROADSHEET_W_CONTOURS, accent, ink, bleed=True, inset=104))
+                save(PWA_ICONS / f"apple-touch-{skin}-{mode}.png",
+                     render_letter(180, BROADSHEET_W_CONTOURS, accent, ink, bleed=True, inset=20))
+                continue
             rays, has_center = mark_for(skin)
             center_hex = center_color(blocks, skin, mode) if has_center else None
             center = hex_to_rgba(center_hex) if center_hex else None

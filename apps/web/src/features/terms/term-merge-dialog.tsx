@@ -1,6 +1,6 @@
 import { ArrowsMerge, MagnifyingGlass, SpinnerGap } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
@@ -15,8 +15,10 @@ import { getTermDetail, mergeTerms, searchTerms } from "./term-api";
 
 const minimumSearchLength = 2;
 
-export function TermMergeDialog({ term, encounterCount }: { term: Term; encounterCount: number }) {
-  const [open, setOpen] = useState(false);
+export function TermMergeDialog({ term, encounterCount, trigger, open: controlledOpen, onOpenChange }: { term: Term; encounterCount: number; trigger?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void }) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = onOpenChange ?? setUncontrolledOpen;
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [target, setTarget] = useState<Term | null>(null);
@@ -83,7 +85,7 @@ export function TermMergeDialog({ term, encounterCount }: { term: Term; encounte
     setQuery(candidate.canonicalForm);
   };
 
-  const onOpenChange = (next: boolean) => {
+  const handleOpenChange = (next: boolean) => {
     setOpen(next);
     if (next) {
       setQuery("");
@@ -93,8 +95,8 @@ export function TermMergeDialog({ term, encounterCount }: { term: Term; encounte
     }
   };
 
-  return <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetTrigger asChild><Button variant="secondary" size="sm"><ArrowsMerge /> Merge term</Button></SheetTrigger>
+  return <Sheet open={open} onOpenChange={handleOpenChange}>
+    {trigger === null ? null : <SheetTrigger asChild>{trigger ?? <Button variant="secondary" size="sm"><ArrowsMerge /> Merge term</Button>}</SheetTrigger>}
     <SheetContent className="sm:w-[min(720px,calc(100%-2rem))]">
       <SheetHeader><SheetTitle>Merge “{term.canonicalForm}”</SheetTitle><SheetDescription>Move every encounter and review onto another term, then delete this one. Use this to clean up duplicates — to fix a single capture, edit that encounter instead.</SheetDescription></SheetHeader>
       <SheetBody className="grid content-start gap-5 [&>*]:min-w-0">

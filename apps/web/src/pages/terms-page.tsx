@@ -92,6 +92,10 @@ export function TermsPage() {
 
   return <main data-page="terms" className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <section data-page-header className="border-b-2 border-ink pb-8 md:pb-9">
+      <div className="broadsheet-page-meta">
+        <p className="broadsheet-kicker">The lexicon</p>
+        <p className="broadsheet-page-date">{formatDate(new Date().toISOString(), { dateStyle: "long" })}</p>
+      </div>
       <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em] md:text-[clamp(3rem,7vw,6rem)] md:leading-[0.9]">Where have I seen this?</h1>
       <p data-page-dek className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Every canonical term keeps its encounters. Open one to replay each moment in order.</p>
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -136,7 +140,7 @@ export function TermsPage() {
     <section className="mt-8">
       {stats.isPending ? <div data-terms-grid className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{[1, 2, 3, 4, 5, 6].map(item => <Skeleton key={item} className="h-36 rounded-2xl border-2 border-ink/20" />)}</div>
         : stats.isError && terms.length === 0 ? <div className="space-y-4"><Alert>{stats.error.message}</Alert><Button variant="secondary" onClick={() => void stats.refetch()}>Try again</Button></div>
-          : terms.length === 0 ? <div className="grid min-h-64 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="purple" size="lg" className="mx-auto"><BookOpenText size={30} weight="bold" /></IconSticker><h2 className="mt-4 text-2xl font-black">No terms yet.</h2><p className="mt-2 text-muted-foreground">Link a term from any capture to start its timeline.</p></div></div>
+          : terms.length === 0 ? <div className="broadsheet-empty grid min-h-64 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="purple" size="lg" className="mx-auto"><BookOpenText size={30} weight="bold" /></IconSticker><h2 className="mt-4 text-2xl font-black">No terms yet.</h2><p className="mt-2 text-muted-foreground">Link a term from any capture to start its timeline.</p></div></div>
             : <>
               <div data-terms-grid className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{terms.map(term => <div key={term.termId} data-term-entry className="cv-auto group relative rounded-2xl border-2 border-ink bg-card p-5 shadow-hard transition-transform hover:-translate-y-1">
                 <div className="flex items-start justify-between gap-3"><div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><h2 className="min-w-0 break-words text-2xl font-black tracking-[-0.03em]"><Link to={`/terms/${term.termId}`} className="after:absolute after:inset-0 after:content-['']">{term.canonicalForm}</Link></h2><PronounceButton text={term.canonicalForm} className="relative z-10" /></div><Badge>{term.encounterCount}×</Badge></div>
@@ -178,5 +182,13 @@ export function TermsPage() {
               </div>
             </>}
     </section>
+    <nav className="broadsheet-more" aria-label="More in Terms">
+      <p className="broadsheet-kicker">More in Terms</p>
+      <div>
+        <Link to="/sessions">Sessions <span aria-hidden>→</span></Link>
+        <Link to="/moments">Moments <span aria-hidden>→</span></Link>
+        <Link to="/review">Review <span aria-hidden>→</span></Link>
+      </div>
+    </nav>
   </main>;
 }

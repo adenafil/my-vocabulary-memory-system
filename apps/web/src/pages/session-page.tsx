@@ -1,12 +1,13 @@
-import { ArrowLeft, BookOpenText, CheckSquare, Eye, ImageSquare, LinkBreak, StackPlus, Trash } from "@phosphor-icons/react";
+import { ArrowLeft, BookOpenText, CheckSquare, DotsThree, Eye, ImageSquare, LinkBreak, PencilSimple, StackPlus, Trash } from "@phosphor-icons/react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { deleteCaptures, getCaptureCounts, listSessionCaptures, requestCaptureFrames, setCaptureSession, uniqueCaptures, type CaptureSort } from "@/features/captures/capture-api";
@@ -86,6 +87,8 @@ export function SessionPage() {
   const { ref: captureListRef, returnToAnchor: returnToCaptureList } = useCaptureListAnchor<HTMLHeadingElement>();
   const { selecting, selected, begin, start, toggle, selectAll, clear, cancel } = useCaptureSelection();
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   useCaptureSelectionChrome(selecting);
   const dismissSelection = useCaptureSelectionDismiss(selecting, cancel);
@@ -226,9 +229,22 @@ export function SessionPage() {
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="broadsheet-backlink"><Button asChild variant="ghost"><Link to="/sessions"><ArrowLeft /> Sessions</Link></Button></div>
       <div className="flex flex-wrap items-center gap-2">
-        <SessionEditDialog session={value} />
-        <AlertDialog>
-          <AlertDialogTrigger asChild><Button variant="destructive" size="sm"><Trash /> Delete Session</Button></AlertDialogTrigger>
+        <div className="broadsheet-hide flex items-center gap-2">
+          <SessionEditDialog session={value} />
+          <Button variant="destructive" size="sm" onClick={() => setDeleteOpen(true)}><Trash /> Delete Session</Button>
+        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm" className="broadsheet-overflow" aria-label="More session actions"><DotsThree weight="bold" /> More</Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem onSelect={() => setEditOpen(true)}><PencilSimple aria-hidden /> Edit session</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="text-destructive focus:bg-destructive/10 focus:text-destructive" onSelect={() => setDeleteOpen(true)}><Trash aria-hidden /> Delete session</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <SessionEditDialog session={value} trigger={null} open={editOpen} onOpenChange={setEditOpen} />
+        <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
           <AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:w-[min(620px,calc(100%-2rem))]">
             <AlertDialogHeader className="space-y-3">
               <AlertDialogTitle>What should happen to the captures?</AlertDialogTitle>
@@ -275,7 +291,7 @@ export function SessionPage() {
       </Tabs>
       {captures.isPending ? <div data-capture-grid className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{[1, 2, 3, 4, 5, 6, 7, 8].map(item => <Skeleton key={item} className="aspect-[16/10] rounded-2xl border-2 border-ink/20" />)}</div>
         : captures.isError ? <Alert className="mt-6">{captures.error.message}</Alert>
-          : items.length === 0 ? <div className="mt-6 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-16 text-center text-muted-foreground">
+          : items.length === 0 ? <div className="broadsheet-empty mt-6 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-16 text-center text-muted-foreground">
             <p>{searchValue ? `No captures match “${searchValue}” in this Session.` : CAPTURE_FILTER_EMPTY[filter]}</p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
               {searchValue && <Button variant="secondary" onClick={captureSearch.clear}>Clear search</Button>}
@@ -285,6 +301,14 @@ export function SessionPage() {
             : <MomentPreviewProvider><div data-capture-grid className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} dimUnselected={selected.length > 0} search={tileSearch} onStartSelection={() => start(capture.id)} onToggle={() => toggle(capture.id)} showSession={false} />)}</div></MomentPreviewProvider>}
       {captures.hasNextPage && <Button className="mt-8" variant="secondary" disabled={captures.isFetchingNextPage} onClick={() => { if (!captures.isFetchingNextPage) void captures.fetchNextPage(); }}>{captures.isFetchingNextPage ? "Loading…" : "Load more"}</Button>}
     </section>
+    <nav className="broadsheet-more" aria-label="More in Sessions">
+      <p className="broadsheet-kicker">More in Sessions</p>
+      <div>
+        <Link to="/sessions">All sessions <span aria-hidden>→</span></Link>
+        <Link to={`/sessions/${value.id}/terms`}>Session terms <span aria-hidden>→</span></Link>
+        <Link to={`/review?session=${value.id}`}>Review this session <span aria-hidden>→</span></Link>
+      </div>
+    </nav>
     {selecting && <div aria-hidden className="h-16 md:h-24" />}
     {selecting && <CaptureSelectionBar count={selected.length} pending={bulkDelete.isPending || detach.isPending || frameRequests.isPending} onDelete={() => setConfirmBulkDelete(true)} onCancel={cancel} actions={selectionActions} hint={mergeHint} />}
     {mergeOpen && mergePlan && <MergeSelectionDialog open onOpenChange={setMergeOpen} plan={mergePlan} onMerged={cancel} />}

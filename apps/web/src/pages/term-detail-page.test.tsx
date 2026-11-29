@@ -188,7 +188,10 @@ describe("term detail page", () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const router = createMemoryRouter([{ path: "/terms/:termId", Component: TermDetailPage }], { initialEntries: ["/terms/term-1?from=moments&sort=random&seed=stable-feed&captureId=capture-1"] });
     render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
-    const back = await screen.findByRole("link", { name: "Moments" });
+    // The article's "More in Terms" module also links to Moments; the
+    // backlink is the one that carries the originating sort and seed.
+    const back = (await screen.findAllByRole("link", { name: "Moments" }))
+      .find(link => link.getAttribute("href")?.startsWith("/moments?sort=random"))!;
     expect(back).toHaveAttribute("href", "/moments?sort=random&seed=stable-feed#moment-capture-1");
     const preventNavigation = (event: MouseEvent) => event.preventDefault();
     back.addEventListener("click", preventNavigation);
