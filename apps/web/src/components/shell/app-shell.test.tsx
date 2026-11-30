@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { InstallPromptProvider } from "@/features/pwa/install-prompt";
 import { ThemeProvider } from "@/features/theme/theme-provider";
 import { AppShell } from "./app-shell";
 import { useCaptureSelectionChrome } from "./capture-selection-mode";
@@ -12,6 +13,7 @@ vi.mock("@/features/pwa/install-button", () => ({ InstallButton: () => null }));
 vi.mock("@/features/pwa/install-banner", () => ({ InstallBanner: () => null }));
 vi.mock("@/features/pwa/offline-banner", () => ({ OfflineBanner: () => <p role="status">You are offline</p> }));
 vi.mock("@/features/shortcuts/shortcut-help-dialog", () => ({ ShortcutHelpDialog: () => null }));
+vi.mock("@/features/search/archive-search-dialog", () => ({ ArchiveSearchDialog: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="Search the archive"><input aria-label="Search the archive" /></div> : null }));
 
 /** Radix measures its popper content with ResizeObserver, which jsdom lacks. */
 class MockResizeObserver {
@@ -40,6 +42,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   document.querySelectorAll("[data-scroll-root]").forEach(node => node.remove());
+  window.localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -49,7 +52,7 @@ function renderRoute(path: string, element?: ReactNode) {
     Component: AppShell,
     children: [{ path, element: element ?? <p>{path} page</p> }],
   }], { initialEntries: [path] });
-  render(<QueryClientProvider client={client}><ThemeProvider><RouterProvider router={router} /></ThemeProvider></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><ThemeProvider><InstallPromptProvider><RouterProvider router={router} /></InstallPromptProvider></ThemeProvider></QueryClientProvider>);
 }
 
 function renderShell(path = "/inbox", element?: ReactNode) {
@@ -164,4 +167,31 @@ test("moves the workspace pill aside while a capture selection is active", async
   await waitFor(() => expect(bottomNav).toHaveAttribute("data-selection-hidden", "true"));
   expect(bottomNav).toHaveAttribute("aria-hidden", "true");
   expect(bottomNav).toHaveAttribute("inert");
+});
+
+test("gives Broadsheet a mobile section rail on section routes only", () => {
+  window.localStorage.setItem("wordkeep-skin", "broadsheet");
+  renderShell("/sessions");
+  expect(screen.getByRole("navigation", { name: "Sections" })).toBeInTheDocument();
+  cleanup();
+
+  renderShell("/sessions/session-1");
+  expect(screen.queryByRole("navigation", { name: "Sections" })).not.toBeInTheDocument();
+});
+
+test("replaces the Broadsheet bottom tabs with the story toolbar on article routes", () => {
+  window.localStorage.setItem("wordkeep-skin", "broadsheet");
+  renderShell("/sessions/session-1");
+
+  expect(document.querySelector(".app-bottom-bar")).not.toBeInTheDocument();
+  expect(document.querySelector('[data-mobile-article="toolbar"]')).not.toBeNull();
+});
+
+test("keeps the bottom tabs on a Broadsheet article when the reader chooses tabs", () => {
+  window.localStorage.setItem("wordkeep-skin", "broadsheet");
+  window.localStorage.setItem("wordkeep-mobile-article-tools", "tabs");
+  renderShell("/sessions/session-1");
+
+  expect(getBottomNav()).toBeInTheDocument();
+  expect(document.querySelector('[data-mobile-article="tabs"]')).not.toBeNull();
 });

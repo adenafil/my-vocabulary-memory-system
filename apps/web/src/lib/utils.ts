@@ -30,6 +30,30 @@ export function formatDate(value: string, options?: Intl.DateTimeFormatOptions) 
   }).format(new Date(value));
 }
 
+/**
+ * The compact date that sits inside a Broadsheet byline: "Nov. 30, 2026".
+ * The paper is English, so the format is pinned instead of following the
+ * device locale, which would otherwise drift on Android. ICU has dropped the
+ * period from short months, so the NYT abbreviations are restored by hand.
+ */
+const BYLINE_MONTHS: Record<string, string> = {
+  Jan: "Jan.", Feb: "Feb.", Mar: "Mar.", Apr: "Apr.", May: "May", Jun: "Jun.",
+  Jul: "Jul.", Aug: "Aug.", Sep: "Sept.", Oct: "Oct.", Nov: "Nov.", Dec: "Dec.",
+};
+
+export function formatBylineDate(value: string | Date) {
+  const date = value instanceof Date ? value : new Date(value);
+  return new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric" })
+    .formatToParts(date)
+    .map(part => part.type === "month" ? BYLINE_MONTHS[part.value] ?? part.value : part.value)
+    .join("");
+}
+
+/** The dateline spelling: "Monday, November 30, 2026". */
+export function formatEditionDate(value: string | Date) {
+  return new Intl.DateTimeFormat("en-US", { dateStyle: "full" }).format(value instanceof Date ? value : new Date(value));
+}
+
 /** Format a WIB calendar date (`YYYY-MM-DD`) without shifting it into the browser's timezone. */
 export function formatCalendarDate(value: string) {
   return new Intl.DateTimeFormat(undefined, {

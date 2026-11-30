@@ -206,7 +206,7 @@ export function InboxPage() {
           <p className="broadsheet-kicker">Section A · The intake desk</p>
           <p className="broadsheet-page-date">{formatDate(new Date().toISOString(), { dateStyle: "long" })} · Page A3</p>
         </div>
-        <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em] md:max-w-[11ch] md:text-[clamp(3rem,7vw,6rem)] md:leading-[0.9]">Words arrive with baggage.</h1><p data-page-dek className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base md:mt-6">Keep the source first — a screenshot or a passage of text. Return when you have the attention to record why the language mattered.</p></div>
+        <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em] md:max-w-[11ch] md:text-[clamp(3rem,7vw,6rem)] md:leading-[0.9]">The Inbox</h1><p data-page-dek className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base md:mt-6">Words arrive with baggage. Keep the source first — a screenshot or a passage of text — and return when you have the attention to record why the language mattered.</p></div>
       <div className="grid w-full grid-cols-1 gap-3 sm:flex sm:w-auto sm:flex-wrap md:shrink-0"><UploadQueue /><VideoImportDialog /><TextCaptureDialog /></div>
     </section>
     <SubtitleImportProgress />

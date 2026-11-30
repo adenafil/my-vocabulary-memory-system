@@ -1,23 +1,30 @@
-import { BookOpenText, ChartBar, Eye, GearSix, MagnifyingGlass, Question, SignOut, Stack, Tray, UserCircle } from "@phosphor-icons/react";
+import { BookOpenText, ChartBar, DownloadSimple, Eye, GearSix, MagnifyingGlass, Question, SignOut, Stack, Tray, UserCircle } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { BrandTile } from "@/components/brand/sakura-mark";
 import { SakuraAtmosphere } from "@/components/brand/sakura-atmosphere";
+import { useMobileArticlePattern } from "@/features/broadsheet/mobile-article-pattern";
 import { InstallButton } from "@/features/pwa/install-button";
 import { InstallBanner } from "@/features/pwa/install-banner";
+import { useInstallPrompt } from "@/features/pwa/install-prompt";
 import { OfflineBanner } from "@/features/pwa/offline-banner";
 import { ShortcutHelpDialog } from "@/features/shortcuts/shortcut-help-dialog";
 import { useGlobalShortcuts } from "@/features/shortcuts/use-global-shortcuts";
-import { formatDate } from "@/lib/utils";
+import { useTheme } from "@/features/theme/theme-provider";
+import { formatDate, formatEditionDate } from "@/lib/utils";
 import { logout } from "@/features/auth/auth";
 import { unsubscribeCurrentDevice } from "@/features/notifications/push-client";
 import { ChromeVisibilityProvider, useChromeHidden } from "./chrome-visibility";
 import { CaptureSelectionModeProvider, useCaptureSelectionMode } from "./capture-selection-mode";
 import { ScrollProgress } from "./scroll-progress";
+
+// The archive overlay is a Broadsheet-only destination, so its chunk should
+// not sit in the first paint of the six other skins.
+const ArchiveSearchDialog = lazy(() => import("@/features/search/archive-search-dialog").then(module => ({ default: module.ArchiveSearchDialog })));
 
 /**
  * The provider owns the single chrome visibility subscription. The frame only
@@ -48,15 +55,26 @@ function printFolio(pathname: string) {
 
 function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; immersive: boolean }) {
   const { pathname } = useLocation();
+  const { skin } = useTheme();
+  const mobileArticlePattern = useMobileArticlePattern();
   const chromeHidden = useChromeHidden();
   const captureSelection = useCaptureSelectionMode();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { prompt: installPrompt, install } = useInstallPrompt();
   const [helpOpen, setHelpOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const openHelp = useCallback(() => setHelpOpen(true), []);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
-  useGlobalShortcuts({ helpOpen, onOpenHelp: openHelp, onCloseHelp: closeHelp });
+  const openArchive = useCallback(() => setSearchOpen(true), []);
+  const isBroadsheet = skin === "broadsheet";
+  useGlobalShortcuts({ helpOpen, onOpenHelp: openHelp, onCloseHelp: closeHelp, ...(isBroadsheet ? { onOpenArchive: openArchive } : {}) });
+  // A Broadsheet story on a phone can trade the bottom tabs for its own
+  // toolbar. Other skins never lose their navigation.
+  const isStoryRoute = /^\/(sessions|terms)\/[^/]+\/?$/.test(pathname);
+  const hideBottomNav = isBroadsheet && isStoryRoute && mobileArticlePattern === "toolbar";
+  const isSectionRoute = pathname === "/sessions" || pathname === "/inbox" || pathname === "/terms" || pathname === "/review" || pathname === "/stats";
   const logoutMutation = useMutation({
     mutationFn: async () => {
       // Do this while the cookie still exists: review cards must not keep
@@ -79,15 +97,15 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
     { workspace: "stats", to: "/stats", label: "Stats", folio: "C1", Icon: ChartBar },
   ] as const;
   const bottomNav = <div className="app-bottom-nav grid grid-cols-5 gap-1 rounded-[22px] border-2 border-ink bg-card p-1.5 shadow-hard-lg">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} aria-label={destination.label} title={destination.label} className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-0.5 py-1 transition-transform ${isActive ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-transparent text-muted-foreground hover:bg-secondary"}`}>{({ isActive }) => <><destination.Icon size={22} weight={isActive ? "fill" : "bold"} aria-hidden /><span className="text-[0.6875rem] font-black uppercase leading-none tracking-wider">{destination.label}</span></>}</NavLink>)}</div>;
-  return <div data-chrome-hidden={chromeHidden} data-immersive={immersive ? "true" : undefined} className={`paper-grid relative isolate w-full min-w-0 overflow-x-clip ${isMomentRoute ? "flex h-dvh flex-col overflow-hidden" : "min-h-dvh"} ${immersive ? "pt-[env(safe-area-inset-top)]" : ""}`}>
+  return <div data-chrome-hidden={chromeHidden} data-mobile-article={isBroadsheet ? mobileArticlePattern : undefined} data-immersive={immersive ? "true" : undefined} className={`paper-grid relative isolate w-full min-w-0 overflow-x-clip ${isMomentRoute ? "flex h-dvh flex-col overflow-hidden" : "min-h-dvh"} ${immersive ? "pt-[env(safe-area-inset-top)]" : ""}`}>
     <a href="#main-content" className="skip-link sr-only focus:not-sr-only focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:border-2 focus:border-ink focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:shadow-hard">Skip to content</a>
     <SakuraAtmosphere />
     {!immersive && <header data-hidden={chromeHidden} className={`app-header sticky top-0 z-30 w-full border-b border-border bg-background ${isMomentRoute ? "hidden md:block" : ""}`}>
       <div className="broadsheet-dateline" aria-hidden="true">
-        <span>{formatDate(new Date().toISOString(), { dateStyle: "full" })}</span>
+        <span>{formatEditionDate(new Date())}</span>
         <span className="broadsheet-tagline">All the words fit to print</span>
         <span className="broadsheet-edition">A1</span>
-        <span className="broadsheet-late">Late Edition</span>
+        <span className="broadsheet-late"><span className="broadsheet-late-dot" aria-hidden="true" />Late Edition · Edisi Malam</span>
       </div>
       <div data-header-bar className="mx-auto flex h-14 w-full max-w-[1500px] items-center gap-2 px-4 sm:px-6 md:h-16 md:gap-3 md:px-8">
         <Link to="/" data-header-brand className="group flex min-w-0 shrink-0 items-center gap-2.5" aria-label="Wordkeep home">
@@ -95,15 +113,18 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
             <BrandTile className="size-full" />
           </span>
           <span className="hidden min-w-0 flex-col leading-none min-[380px]:flex">
-            <span className="wordmark truncate text-[1.0625rem] font-black tracking-[-0.03em] md:text-lg">Wordkeep</span>
+            <span className="flex min-w-0 items-baseline gap-1.5">
+              <span className="broadsheet-the" aria-hidden="true">The</span>
+              <span className="wordmark truncate text-[1.0625rem] font-black tracking-[-0.03em] md:text-lg">Wordkeep</span>
+            </span>
             <span className="mt-1 hidden truncate text-[0.6875rem] font-medium leading-none text-muted-foreground lg:block">Your words, your pace.</span>
           </span>
         </Link>
         <nav aria-label="Workspace" className="app-nav ml-auto hidden items-center gap-0.5 md:flex">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} className={({ isActive }) => `flex min-h-9 items-center rounded-lg px-2 font-heading text-[0.8125rem] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 lg:px-3 lg:text-sm ${isActive ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground"}`}>{destination.label}</NavLink>)}</nav>
         <Link to="/sessions" className="broadsheet-today">Today’s Paper</Link>
         <div className="ml-auto flex items-center gap-0.5 sm:gap-1 md:ml-0">
-          <Button asChild variant="ghost" size="icon" className="broadsheet-search" title="Search your archive">
-            <Link to="/sessions" aria-label="Search your archive"><MagnifyingGlass weight="bold" /></Link>
+          <Button variant="ghost" size="icon" className="broadsheet-search" title="Search the archive (⌘K)" aria-label="Search your archive" onClick={openArchive}>
+            <MagnifyingGlass weight="bold" />
           </Button>
           <Button variant="ghost" size="icon" className="app-action hidden md:inline-flex" onClick={openHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Question weight="bold" /></Button>
           <InstallButton />
@@ -113,6 +134,11 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
             </PopoverTrigger>
             <PopoverContent align="end" className="w-[min(15rem,calc(100vw-2rem))] p-2">
               <Link to="/settings" onClick={() => setAccountOpen(false)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><GearSix weight="bold" aria-hidden className="size-4 shrink-0" />Settings</Link>
+              {isBroadsheet && <>
+                <button type="button" onClick={() => { setAccountOpen(false); setSearchOpen(true); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><MagnifyingGlass weight="bold" aria-hidden className="size-4 shrink-0" />Search the archive</button>
+                <button type="button" onClick={() => { setAccountOpen(false); openHelp(); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><Question weight="bold" aria-hidden className="size-4 shrink-0" />Keyboard shortcuts</button>
+                {installPrompt && <button type="button" onClick={() => { setAccountOpen(false); void install(); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><DownloadSimple weight="bold" aria-hidden className="size-4 shrink-0" />Install app</button>}
+              </>}
               <div className="mt-1 border-t border-border pt-1">
                 <button type="button" onClick={() => logoutMutation.mutate()} disabled={logoutMutation.isPending} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-60"><SignOut weight="bold" aria-hidden className="size-4 shrink-0" />{logoutMutation.isPending ? "Signing out…" : "Log out"}</button>
               </div>
@@ -122,6 +148,9 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
       </div>
       <ScrollProgress />
     </header>}
+    {!immersive && isBroadsheet && isSectionRoute && <nav className="broadsheet-section-rail" aria-label="Sections">
+      {destinations.map(destination => <NavLink key={destination.to} to={destination.to} className={({ isActive }) => isActive ? "is-active" : undefined}>{destination.label}</NavLink>)}
+    </nav>}
     <div className={immersive ? "relative z-20" : undefined}>
       <OfflineBanner />
       <InstallBanner />
@@ -133,7 +162,7 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
       <div className="broadsheet-footer-inner">
         <div className="broadsheet-footer-brand">
           <Link to="/" className="wordmark">Wordkeep</Link>
-          <p>A daily record of the words you meet.</p>
+          <p>A daily record of the words you meet. Set in Newsreader, Libre Franklin, and IBM Plex Mono.</p>
         </div>
         <nav aria-label="Footer" className="broadsheet-footer-nav">
           <div>
@@ -145,7 +174,8 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
             <ul>
               <li><Link to="/terms">Lexicon</Link></li>
               <li><Link to="/moments">Moments</Link></li>
-              <li><Link to="/settings">Settings</Link></li>
+              <li><Link to="/inbox">Inbox</Link></li>
+              <li><Link to="/sessions">Word of the day</Link></li>
             </ul>
           </div>
           <div>
@@ -153,8 +183,17 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
             <ul>
               <li><Link to="/sessions">Front page</Link></li>
               <li><Link to="/review">Review desk</Link></li>
+              <li><Link to="/stats">The Almanac</Link></li>
               <li><button type="button" onClick={() => window.print()}>Print edition</button></li>
+            </ul>
+          </div>
+          <div>
+            <p className="broadsheet-kicker">Tools &amp; about</p>
+            <ul>
+              <li><button type="button" onClick={() => setSearchOpen(true)}>Search the archive</button></li>
               <li><button type="button" onClick={openHelp}>Keyboard shortcuts</button></li>
+              <li><Link to="/settings">Settings</Link></li>
+              <li><Link to="/settings?tab=appearance">Appearance</Link></li>
             </ul>
           </div>
         </nav>
@@ -165,6 +204,7 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
         <div className="broadsheet-footer-legal">
           <p>© {new Date().getFullYear()} Wordkeep</p>
           <p>All the words fit to print.</p>
+          <p>Latest edition · {formatDate(new Date().toISOString(), { dateStyle: "medium" })}</p>
         </div>
       </div>
     </footer>}
@@ -172,7 +212,8 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
       <span>Wordkeep · Page {printFolio(pathname)}</span>
       <span>{typeof window === "undefined" ? pathname : window.location.href}</span>
     </div>}
-    {!immersive && <nav aria-label="Workspace" data-hidden={chromeHidden} data-selection-hidden={captureSelection.active ? "true" : "false"} inert={captureSelection.active ? true : undefined} aria-hidden={captureSelection.active || undefined} className={`${isMomentRoute ? "relative shrink-0 px-3 pt-2 pb-[calc(12px_+_env(safe-area-inset-bottom))]" : "app-bottom-bar fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-30"} md:hidden`}>{bottomNav}</nav>}
-    <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
+    {!immersive && !hideBottomNav && <nav aria-label="Workspace" data-hidden={chromeHidden} data-selection-hidden={captureSelection.active ? "true" : "false"} inert={captureSelection.active ? true : undefined} aria-hidden={captureSelection.active || undefined} className={`${isMomentRoute ? "relative shrink-0 px-3 pt-2 pb-[calc(12px_+_env(safe-area-inset-bottom))]" : "app-bottom-bar fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-30"} md:hidden`}>{bottomNav}</nav>}
+    <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} archiveSearch={isBroadsheet} />
+    {isBroadsheet && searchOpen && <Suspense fallback={null}><ArchiveSearchDialog open onOpenChange={setSearchOpen} /></Suspense>}
   </div>;
 }

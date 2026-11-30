@@ -116,11 +116,11 @@ export function SessionsPage() {
   }, [sessionsQuery.hasNextPage, sessionsQuery.isFetchingNextPage, sessionsQuery.isFetchNextPageError, sessionsQuery.fetchNextPage]);
 
   const renderCards = (items: CaptureSession[], className = "mt-10") => <div data-sessions-grid className={`${className} grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3`}>
-    {items.map((session, index) => <SessionCard key={session.id} session={session} index={index} onTogglePin={togglePin} pinPending={pin.isPending && pin.variables?.id === session.id} />)}
+    {items.map((session, index) => <SessionCard key={session.id} session={session} index={index} lead={!canSearch && index === 0} onTogglePin={togglePin} pinPending={pin.isPending && pin.variables?.id === session.id} />)}
   </div>;
   const captureTotal = sessions.reduce((sum, session) => sum + (session.captureCount ?? 0), 0);
   const pinnedTotal = sessions.filter(session => Boolean(session.pinnedAt)).length;
-  const mostCaptured = [...sessions].filter(session => (session.captureCount ?? 0) > 0).sort((left, right) => (right.captureCount ?? 0) - (left.captureCount ?? 0)).slice(0, 3);
+  const mostCaptured = [...sessions].filter(session => (session.captureCount ?? 0) > 0).sort((left, right) => (right.captureCount ?? 0) - (left.captureCount ?? 0)).slice(0, 5);
   const railDate = formatDate(new Date().toISOString(), { dateStyle: "long" });
   const dailyTerm = wordOfDay.data?.terms[0];
   const dailyGloss = dailyTerm
@@ -154,6 +154,8 @@ export function SessionsPage() {
       </div>
       <div className="broadsheet-sessions-actions grid w-full grid-cols-1 gap-3 sm:flex sm:w-auto sm:flex-wrap"><UploadQueue label="Quick upload" /><SessionForm /></div>
     </header>
+
+    <div className="broadsheet-tempo-rule" aria-hidden="true" />
 
     {canSearch ? <section className="mt-10">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">

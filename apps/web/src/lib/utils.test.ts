@@ -1,5 +1,15 @@
 import { describe, expect, test } from "vitest";
-import { formatCalendarDate, formatSavedAt, formatSubtitleRange, formatSubtitleTimecode, fromDateTimeLocalValue, parseSubtitleTimecode, toDateTimeLocalValue } from "./utils";
+import { formatBylineDate, formatCalendarDate, formatEditionDate, formatSavedAt, formatSubtitleRange, formatSubtitleTimecode, fromDateTimeLocalValue, parseSubtitleTimecode, toDateTimeLocalValue } from "./utils";
+
+describe("edition dates", () => {
+  test("sets a compact byline date", () => {
+    expect(formatBylineDate("2026-11-30T12:00:00.000Z")).toBe("Nov. 30, 2026");
+  });
+
+  test("sets the full dateline", () => {
+    expect(formatEditionDate("2026-11-30T12:00:00.000Z")).toBe("Monday, November 30, 2026");
+  });
+});
 
 describe("datetime-local conversion", () => {
   test("round-trips an instant without changing it", () => {

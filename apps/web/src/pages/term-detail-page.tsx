@@ -13,6 +13,11 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CaptureFrameCarousel } from "@/features/captures/capture-frame-carousel";
 import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
 import { MomentPreview } from "@/features/captures/moment-preview";
+import { AlsoRead } from "@/features/broadsheet/also-read";
+import { ArticleRail, ArticleRailSection } from "@/features/broadsheet/article-rail";
+import { ArticleSummary } from "@/features/broadsheet/article-summary";
+import { ArticleToolbar } from "@/features/broadsheet/article-toolbar";
+import { useBroadsheetRailData } from "@/features/broadsheet/use-broadsheet-rail-data";
 import { ArticleListenButton } from "@/features/speech/article-listen-button";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ArticleShare } from "@/features/share/article-share";
@@ -23,7 +28,8 @@ import { TermEditDialog } from "@/features/terms/term-edit-dialog";
 import { TermMergeDialog } from "@/features/terms/term-merge-dialog";
 import { getTermDetail } from "@/features/terms/term-api";
 import { markdownToPlainText } from "@/lib/markdown";
-import { formatDate } from "@/lib/utils";
+import { estimateReadingMinutes } from "@/lib/reading-time";
+import { formatBylineDate, formatDate } from "@/lib/utils";
 
 export function TermDetailPage() {
   const { termId = "" } = useParams();
@@ -46,15 +52,19 @@ export function TermDetailPage() {
   const backLabel = returnToMoments ? "Moments" : returnToSessionTerms ? "Session terms" : "Terms";
   const order = params.get("order") === "desc" ? "desc" : "asc";
   const detail = useQuery({ queryKey: ["term-detail", termId, order], queryFn: () => getTermDetail(termId, order), enabled: Boolean(termId) });
+  const rail = useBroadsheetRailData();
 
   if (detail.isPending) return <main data-page="term" className="mx-auto w-full max-w-[1100px] px-4 py-8 md:px-8 md:py-16"><Skeleton className="h-48" /><Skeleton className="mt-6 h-96" /></main>;
   if (detail.isError || !detail.data) return <main data-page="term" className="mx-auto max-w-3xl p-8"><Alert>{detail.error?.message ?? "Term not found."}</Alert></main>;
 
   const value = detail.data;
+  const editionDate = formatDate(new Date().toISOString(), { dateStyle: "long" });
   const firstSeenLabel = value.firstSeen ? formatDate(value.firstSeen, { dateStyle: "long" }) : "an unwritten date";
   const updatedAt = value.lastSeen ?? value.firstSeen;
   const updatedLabel = updatedAt ? formatDate(updatedAt, { hour: "numeric", minute: "2-digit" }) : null;
+  const bylineDate = formatBylineDate(updatedAt ?? new Date().toISOString());
   const termListenText = [value.term.canonicalForm, value.term.generalNote ? markdownToPlainText(value.term.generalNote) : "", value.term.partOfSpeech].filter(Boolean).join(". ");
+  const readingMinutes = estimateReadingMinutes(termListenText);
   const heroEncounter = value.encounters.find(encounter => (value.framesByCapture?.[encounter.capture.id] ?? []).some(frame => frame.imageUrl)) ?? value.encounters.find(encounter => encounter.capture.imageUrl) ?? null;
   const heroFrame = heroEncounter ? (value.framesByCapture?.[heroEncounter.capture.id] ?? []).find(frame => frame.imageUrl) ?? null : null;
   const heroImageUrl = heroFrame?.imageUrl ?? heroEncounter?.capture.imageUrl ?? null;
@@ -77,19 +87,25 @@ export function TermDetailPage() {
           {value.term.partOfSpeech && <Badge variant="secondary">{value.term.partOfSpeech}</Badge>}
           <p data-term-meta className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">First seen {value.firstSeen ? formatDate(value.firstSeen, { dateStyle: "medium" }) : "—"} · Last seen {value.lastSeen ? formatDate(value.lastSeen, { dateStyle: "medium" }) : "—"} · {value.encounterCount} {value.encounterCount === 1 ? "encounter" : "encounters"}</p>
         </div>
-        <div className="broadsheet-byline-block">
-          <span className="broadsheet-byline-mark" aria-hidden="true">{(value.term.canonicalForm.match(/[a-z0-9]/i)?.[0] ?? "W").toUpperCase()}</span>
+        <div className="broadsheet-byline-block" id="article-byline">
           <div>
-            <p className="broadsheet-byline"><span className="broadsheet-byline-label">By </span><strong>The Wordkeep desk</strong></p>
-            <p className="broadsheet-byline-meta">Filed {firstSeenLabel} · {value.encounterCount} {value.encounterCount === 1 ? "encounter" : "encounters"}{updatedLabel ? ` · Updated ${updatedLabel}` : ""}</p>
+            <p className="broadsheet-byline"><span className="broadsheet-byline-label">By </span><strong>The Wordkeep Desk</strong></p>
+            <p className="broadsheet-byline-meta">Filed {firstSeenLabel} · {value.encounterCount} {value.encounterCount === 1 ? "encounter" : "encounters"}{readingMinutes > 0 ? ` · ${readingMinutes} min read` : ""}{updatedLabel ? ` · Updated ${updatedLabel}` : ""}</p>
           </div>
         </div>
+        <p className="broadsheet-source-line">Source: your archive · {bylineDate}</p>
+        <ArticleSummary items={[
+          { label: "The word", value: value.term.partOfSpeech || "Lexicon entry" },
+          { label: "First met", value: value.firstSeen ? formatBylineDate(value.firstSeen) : "Not recorded yet" },
+          { label: "The record", value: `${value.encounterCount} ${value.encounterCount === 1 ? "encounter" : "encounters"}${value.recognitionSequence.length ? ` · ${value.recognitionSequence.length} check-ins` : ""}` },
+        ]} />
+        <AlsoRead to={{ pathname: `/terms/${termId}/reviews`, search: params.toString() }}>How this word has been reviewed</AlsoRead>
         <div className="broadsheet-article-tools">
           <ArticleListenButton text={termListenText} />
           <ArticleShare title={`${value.term.canonicalForm} — Wordkeep`} />
         </div>
         {heroImageUrl && <figure className="broadsheet-article-hero">
-          <img src={heroImageUrl} alt={heroCaption} loading="lazy" className="broadsheet-article-hero-image" />
+          <img src={heroImageUrl} alt={heroCaption} loading="eager" fetchPriority="high" className="broadsheet-article-hero-image" />
           <figcaption>
             <span className="line-clamp-2">{heroCaption}</span>
             <span className="broadsheet-credit">Credit: {heroSource}</span>
@@ -118,6 +134,38 @@ export function TermDetailPage() {
         <TermEditDialog term={value.term} trigger={null} open={editOpen} onOpenChange={setEditOpen} />
       </div>
     </div>
+
+    <ArticleRail>
+      <ArticleRailSection kicker="Article tools">
+        <div className="broadsheet-article-tools broadsheet-rail-tools">
+          <ArticleListenButton text={termListenText} />
+          <ArticleShare title={`${value.term.canonicalForm} — Wordkeep`} />
+          <Link to={{ pathname: `/terms/${termId}/reviews`, search: params.toString() }}>All review history</Link>
+        </div>
+      </ArticleRailSection>
+      <ArticleRailSection kicker="More in Terms" title="Keep reading the lexicon">
+        <ul className="sessions-rail-links">
+          <li><Link to="/terms">All terms</Link></li>
+          <li><Link to="/moments">Moments</Link></li>
+          <li><Link to="/review">The Review Desk</Link></li>
+          <li><Link to="/stats">The Almanac</Link></li>
+        </ul>
+      </ArticleRailSection>
+      {rail.dailyTerm && <ArticleRailSection kicker="Word of the day">
+        <h2><Link to={`/terms/${rail.dailyTerm.termId}`}>{rail.dailyTerm.canonicalForm}</Link></h2>
+        {rail.dailyTerm.partOfSpeech && <p className="sessions-word-pos">{rail.dailyTerm.partOfSpeech}</p>}
+        <p className="sessions-word-gloss">{rail.dailyGloss}</p>
+        <Link to={`/terms/${rail.dailyTerm.termId}`} className="sessions-word-link">Read the entry <span aria-hidden>→</span></Link>
+      </ArticleRailSection>}
+      <ArticleRailSection kicker="Inside" title="The rest of the paper">
+        <ul className="sessions-rail-links">
+          <li><Link to="/sessions">Front page</Link></li>
+          <li><Link to="/inbox">The Inbox</Link></li>
+          <li><Link to="/review">The Review Desk</Link></li>
+          <li><Link to="/stats">The Almanac</Link></li>
+        </ul>
+      </ArticleRailSection>
+    </ArticleRail>
 
     <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
       <h2 className="text-2xl font-black">Encounters</h2>
@@ -177,7 +225,7 @@ export function TermDetailPage() {
           </li>;
         })}
       </ol>}
-    <p className="broadsheet-inprint">This entry appears in the {formatDate(new Date().toISOString(), { dateStyle: "long" })} edition, Page B2. Set in Newsreader and Libre Franklin; brought to you by the Wordkeep desk.</p>
+    <p className="broadsheet-inprint">A version of this entry appears in print on {editionDate}, Section B, Page 2, with the headline: “{value.term.canonicalForm}”. Set in Newsreader and Libre Franklin; brought to you by the Wordkeep desk.</p>
     <nav className="broadsheet-more" aria-label="More in Terms">
       <p className="broadsheet-kicker">More in Terms</p>
       <div>
@@ -186,5 +234,6 @@ export function TermDetailPage() {
         <Link to="/review">Review <span aria-hidden>→</span></Link>
       </div>
     </nav>
+    <ArticleToolbar title={value.term.canonicalForm} listenText={termListenText} reviewHref={{ pathname: `/terms/${termId}/reviews`, search: params.toString() }} />
   </main>;
 }

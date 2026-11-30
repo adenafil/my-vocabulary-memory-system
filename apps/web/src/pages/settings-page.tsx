@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiKeysSettings } from "@/features/api-keys/api-keys-dialog";
+import { MobileArticleSetting } from "@/features/broadsheet/mobile-article-setting";
 import { ReviewCardsSettings } from "@/features/notifications/review-cards-settings";
 import { useReviewCards } from "@/features/notifications/use-review-cards";
 import { usePreferences, useUpdatePreferences } from "@/features/preferences/use-preferences";
@@ -144,6 +145,11 @@ export function SettingsPage() {
         <SettingsCard title="Pronunciation voice" eyebrow="Speech" icon={<SpeakerHigh weight="bold" aria-hidden className="size-3.5" />} id="voice-title">
           <VoiceSettings />
         </SettingsCard>
+        <div className="broadsheet-only">
+          <SettingsCard title="Mobile article navigation" eyebrow="Broadsheet" icon={<Eye weight="bold" aria-hidden className="size-3.5" />} id="mobile-article-title">
+            <MobileArticleSetting />
+          </SettingsCard>
+        </div>
         <ZoomLockSetting />
         <InstallSetting />
       </TabsContent>

@@ -1,23 +1,26 @@
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-const rows: Array<{ keys: string; action: string }> = [
-  { keys: "/", action: "Focus term search" },
+const baseRows: Array<{ keys: string; action: string }> = [
+  { keys: "/", action: "Focus the page search" },
   { keys: "?", action: "Open this shortcut help" },
   { keys: "Esc", action: "Close this help" },
 ];
 
-export function ShortcutHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function ShortcutHelpDialog({ open, onOpenChange, archiveSearch = false }: { open: boolean; onOpenChange: (open: boolean) => void; archiveSearch?: boolean }) {
+  const rows = archiveSearch
+    ? [{ keys: "⌘/Ctrl K", action: "Search the archive" }, ...baseRows]
+    : baseRows;
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent>
       <DialogHeader>
         <DialogTitle>Keyboard shortcuts</DialogTitle>
-        <DialogDescription>Shortcuts stay quiet while you are typing. Capture navigation shortcuts are not included in this release.</DialogDescription>
+        <DialogDescription>{archiveSearch ? "Shortcuts stay quiet while you are typing. Archive search and the page filter are separate: one crosses the paper, the other narrows the page." : "Shortcuts stay quiet while you are typing. Use the page search to narrow the current list."}</DialogDescription>
       </DialogHeader>
       <DialogBody>
         <dl className="divide-y-2 divide-border border-y-2 border-border">
           {rows.map((row) => <div key={row.keys} className="flex items-center justify-between gap-4 py-3">
             <dt className="text-sm text-muted-foreground">{row.action}</dt>
-            <dd><kbd className="rounded-lg border-2 border-sticker-ink bg-sticker-ivory px-2 py-1 font-mono text-xs font-bold text-sticker-ink shadow-hard-sm">{row.keys}</kbd></dd>
+            <dd><kbd className="rounded border-2 border-border bg-muted px-2 py-1 font-mono text-xs font-bold">{row.keys}</kbd></dd>
           </div>)}
         </dl>
       </DialogBody>

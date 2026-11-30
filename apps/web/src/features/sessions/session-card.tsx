@@ -4,16 +4,19 @@ import { Button } from "@/components/ui/button";
 import { IconSticker, Sticker } from "@/components/ui/sticker";
 import { YouTubeMomentThumbnail } from "@/features/captures/moment-thumbnail";
 import { SEMANTIC_TONES, sessionToneForIndex, TONE_BG } from "@/lib/tones";
-import { formatDate } from "@/lib/utils";
+import { estimateReadingMinutes } from "@/lib/reading-time";
+import { formatBylineDate, formatDate } from "@/lib/utils";
 import type { CaptureSession } from "@/types/api";
 import { SessionEditDialog } from "./session-edit-dialog";
 import { sessionSourceParts, sessionYouTubeVideoId } from "./session-display";
 
-export function SessionCard({ session, index, onTogglePin, pinPending = false }: {
+export function SessionCard({ session, index, onTogglePin, pinPending = false, lead: leadProp }: {
   session: CaptureSession;
   index: number;
   onTogglePin: (session: CaptureSession) => void;
   pinPending?: boolean;
+  /** Override the default first-card treatment, e.g. off in search results. */
+  lead?: boolean;
 }) {
   const tone = sessionToneForIndex(index);
   const stickerTone = SEMANTIC_TONES[(index + 1) % SEMANTIC_TONES.length]!;
@@ -22,10 +25,11 @@ export function SessionCard({ session, index, onTogglePin, pinPending = false }:
   const meta = [source.sourceType, source.detail].filter(Boolean).join(" · ") || (source.synopsis ? "" : "No source details");
   const pinned = Boolean(session.pinnedAt);
   const videoId = sessionYouTubeVideoId(session);
-  const lead = index === 0;
-  const bylineSource = source.sourceTitle || source.sourceType || "your archive";
+  const lead = leadProp ?? index === 0;
   const bylineDate = session.encounteredAt || session.createdAt;
-  const bylineDateLabel = formatDate(bylineDate, { dateStyle: lead ? "long" : "medium" });
+  const bylineDateLabel = formatBylineDate(bylineDate);
+  const readingMinutes = estimateReadingMinutes([source.synopsis, meta].filter(Boolean).join(". "));
+  const byline = `By The Sessions Desk · ${bylineDateLabel}${readingMinutes > 0 ? ` · ${readingMinutes} min read` : ""}`;
   const caption = source.sourceTitle || source.detail || "YouTube still";
   return <article data-tone={tone} data-cover={videoId ? "youtube" : undefined} data-lead={lead ? "true" : undefined} className={`session-card group relative isolate flex min-h-64 min-w-0 flex-col justify-between rounded-2xl border-2 border-ink p-6 text-sticker-ink shadow-hard transition-transform hover:-translate-y-1 ${TONE_BG[tone]}`}>
     {videoId && <div aria-hidden data-session-cover className="session-cover pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-[inherit]">
@@ -33,7 +37,7 @@ export function SessionCard({ session, index, onTogglePin, pinPending = false }:
     </div>}
     {videoId && lead && <figure className="broadsheet-lead-figure">
       <Link to={`/sessions/${session.id}`} tabIndex={-1} aria-hidden="true">
-        <YouTubeMomentThumbnail moment={{ videoId }} quality="maxresdefault" loading="lazy" className="broadsheet-lead-image" />
+        <YouTubeMomentThumbnail moment={{ videoId }} quality="maxresdefault" loading="eager" fetchPriority="high" className="broadsheet-lead-image" />
       </Link>
       <figcaption>
         <span className="line-clamp-2">{caption}</span>
@@ -45,7 +49,8 @@ export function SessionCard({ session, index, onTogglePin, pinPending = false }:
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <span aria-hidden className="session-index">{String(index + 1).padStart(2, "0")}</span>
-          <span className="broadsheet-kicker">{lead ? "Latest session" : source.sourceType || "Session"}</span>
+          <span className="broadsheet-kicker broadsheet-lead-kicker" lang="id" title="Lead story">Laporan Utama</span>
+          <span className="broadsheet-kicker session-kicker-default">{lead ? "Latest session" : source.sourceType || "Session"}</span>
           <IconSticker tone="ivory" size="sm" className="session-icon">{pinned ? <PushPin size={20} weight="fill" /> : <Stack size={20} weight="bold" />}</IconSticker>
         </div>
         <div className="session-card-tools flex items-center gap-2">
@@ -76,7 +81,7 @@ export function SessionCard({ session, index, onTogglePin, pinPending = false }:
           {source.synopsis && <span data-session-dek className="mt-1.5 line-clamp-2 font-sans text-sm normal-case leading-snug tracking-normal">{source.synopsis}</span>}
         </p>
       </Link>
-      <p className="broadsheet-byline">By {bylineSource} · {bylineDateLabel} · {session.captureCount ?? 0} captures</p>
+      <p className="broadsheet-byline">{byline}</p>
     </div>
     <div className="relative z-10 mt-8 flex items-end justify-between gap-3 border-t-2 border-current pt-4">
       <span className="session-stats min-w-0 text-sm font-bold leading-relaxed">

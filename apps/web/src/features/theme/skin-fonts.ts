@@ -13,9 +13,12 @@ const loaders = {
     import("@fontsource/ibm-plex-mono/latin-600.css"),
     import("@fontsource/ibm-plex-mono/latin-700.css"),
   ]),
+  // The standard files carry the optical-size axis (6–72), so Broadsheet's
+  // `font-optical-sizing: auto` can actually sharpen headlines and settle body
+  // copy. The weight-only files left that axis inert.
   newsreader: () => Promise.all([
-    import("@fontsource-variable/newsreader/wght.css"),
-    import("@fontsource-variable/newsreader/wght-italic.css"),
+    import("@fontsource-variable/newsreader/standard.css"),
+    import("@fontsource-variable/newsreader/standard-italic.css"),
   ]),
   lora: () => import("@fontsource-variable/lora/wght.css"),
   libreFranklin: () => import("@fontsource-variable/libre-franklin/wght.css"),

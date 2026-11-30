@@ -209,6 +209,18 @@ describe("session page review", () => {
 });
 
 describe("session page long copy", () => {
+  test("prints the desk byline, source line, at-a-glance box, and printed edition", async () => {
+    setupMocks();
+    renderSession("/sessions/session-1");
+
+    await screen.findByRole("heading", { level: 1, name: "Pagination session" });
+    expect(screen.getByText("The Sessions Desk")).toBeInTheDocument();
+    expect(screen.getByText(/Source: your archive/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ikhtisar" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /The words filed under this session/ })).toHaveAttribute("href", "/sessions/session-1/terms");
+    expect(screen.getByText(/A version of this story appears in print/)).toBeInTheDocument();
+  });
+
   test("renders a long synopsis as prose without repeating the title in the metadata", async () => {
     const synopsis = "In the wake of her mother's tragic death, French teenager Junie transfers to a different high school.";
     mockedSession.mockResolvedValue({

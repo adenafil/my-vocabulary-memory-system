@@ -371,6 +371,15 @@
   --type-heading: "Libre Franklin Variable", "Libre Franklin", "Helvetica Neue", "Aptos", "Segoe UI", sans-serif;
   --type-body: "Libre Franklin Variable", "Libre Franklin", "Helvetica Neue", "Aptos", "Segoe UI", sans-serif;
   --type-mono: "IBM Plex Mono", "Cascadia Mono", "SFMono-Regular", monospace;
+  /* The paper's measures. The frame is NYT Web's 1280 rather than the old
+   * 1500; the reading column stays at 42rem, and the story rail is 17rem. */
+  --page-max: 1280px;
+  --article-measure: 42rem;
+  --rail-width: 17rem;
+  /* Tempo's stop-press ink. Used for edition marks, never for ordinary links. */
+  --edition-red: #b00020;
+  --edition-red-soft: #f7e6e8;
+  --reading-size: 1.1875rem;
   /* The theme's --font-sans is still the base Space Grotesk stack; point the
    * generic utility at Franklin so every unlabelled paragraph is Franklin. */
   --font-sans: var(--type-body);
@@ -468,6 +477,9 @@
   --heat-2: #6b6b6b;
   --heat-3: #a3a3a3;
   --heat-4: #f2f2f2;
+  /* Late edition: the stop-press red lifts to stay legible on charcoal. */
+  --edition-red: #ff7a85;
+  --edition-red-soft: #2a1518;
 }
 
 [data-skin="studio"] {
@@ -1659,10 +1671,11 @@ html {
 [data-skin="broadsheet"] [data-markdown] {
   font-family: var(--type-display);
   font-optical-sizing: auto;
-  font-size: 1.0625rem;
+  font-size: var(--reading-size);
   font-weight: 400;
   letter-spacing: 0;
-  line-height: 1.65;
+  line-height: 1.6;
+  max-width: var(--article-measure);
   color: var(--body-copy);
 }
 [data-skin="broadsheet"] [data-markdown] :is(code, pre, kbd, samp) { font-family: var(--type-mono); }
@@ -1670,9 +1683,9 @@ html {
 [data-skin="broadsheet"] .broadsheet-dek {
   font-family: var(--type-display);
   font-optical-sizing: auto;
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   font-weight: 400;
-  line-height: 1.6;
+  line-height: 1.45;
   letter-spacing: 0;
   text-transform: none;
   color: var(--body-copy);
@@ -1690,6 +1703,25 @@ html {
   line-height: 1.05;
   letter-spacing: 0;
   text-transform: none;
+}
+/* The article before the nameplate: small, italic, never blackletter. */
+.broadsheet-the { display: none; }
+[data-skin="broadsheet"] .broadsheet-the {
+  display: inline-block;
+  flex: none;
+  font-family: var(--type-display);
+  font-size: 0.7rem;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  color: var(--foreground);
+}
+@media (min-width: 768px) {
+  [data-skin="broadsheet"] .broadsheet-the { font-size: 1rem; }
+}
+@media (min-width: 1024px) {
+  [data-skin="broadsheet"] .broadsheet-the { font-size: 1.2rem; }
 }
 @media (min-width: 768px) {
   [data-skin="broadsheet"] .wordmark { font-size: 2.15rem; }
@@ -1875,7 +1907,7 @@ html {
 /* The section index runs from the left edge, with the day's paper at the far
  * right — the strip beneath a masthead, not a centred menu. */
 .broadsheet-today { display: none; }
-@media (min-width: 1024px) {
+@media (min-width: 768px) {
   [data-skin="broadsheet"] .broadsheet-today {
     display: inline-flex;
     grid-column: 3;
@@ -2547,9 +2579,7 @@ html {
   [data-skin="broadsheet"] [data-sessions-grid] > .session-card:nth-child(3) .session-stats { display: none; }
   [data-skin="broadsheet"] [data-sessions-grid] > .session-card:nth-child(2) > div:last-child,
   [data-skin="broadsheet"] [data-sessions-grid] > .session-card:nth-child(3) > div:last-child {
-    justify-content: flex-end;
-    margin-top: 1rem;
-    padding-top: 0.6rem;
+    display: none;
   }
   /* One gutter rule per column: the briefs sit beside the lead, and every
    * three-column row below starts unruled at column one. */
@@ -3447,6 +3477,15 @@ html {
   font-size: 0.8125rem;
   line-height: 1.45;
   color: var(--muted-foreground);
+}
+/* Phone: a story's opening photograph runs to both edges, as in the News app. */
+@media (max-width: 767px) {
+  [data-skin="broadsheet"] .broadsheet-article-hero {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+  }
+  [data-skin="broadsheet"] .broadsheet-article-hero figcaption { padding-inline: 1rem; }
+  [data-skin="broadsheet"] .broadsheet-article-hero-image { max-height: none; }
 }
 /* A drop cap opens the article's standfirst. */
 [data-skin="broadsheet"] .broadsheet-dropcap > p:first-of-type::first-letter {
@@ -5264,4 +5303,622 @@ html {
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* ==========================================================================
+   Broadsheet — NYT Web on desktop, NYT News on mobile, Tempo as ink
+   ========================================================================== */
+
+/* Components that only exist in this skin. Hidden by default so the other
+ * six skins never inherit a stray rail, toolbar, or Tempo label. */
+.broadsheet-source-line,
+.broadsheet-article-rail,
+.broadsheet-summary,
+.broadsheet-also-read,
+.broadsheet-story-toolbar,
+.broadsheet-section-rail,
+.broadsheet-lead-kicker,
+.broadsheet-tempo-rule,
+.broadsheet-only { display: none; }
+
+/* --- Page frame ---------------------------------------------------------- */
+[data-skin="broadsheet"] .broadsheet-only { display: block; }
+/* Only the paper's own routes take the 1280 frame. Focused tools (share,
+ * quick review) and the immersive capture stage keep their own measures. */
+[data-skin="broadsheet"] :is(
+  [data-page="sessions"],
+  [data-page="inbox"],
+  [data-page="terms"],
+  [data-page="stats"],
+  [data-page="session"],
+  [data-page="term"],
+  [data-page="reviews"],
+  [data-page="session-terms"]
+) { max-width: var(--page-max); }
+[data-skin="broadsheet"] [data-page="review"] { max-width: 900px; }
+[data-skin="broadsheet"] [data-page="reviews"] { max-width: 68.75rem; }
+[data-skin="broadsheet"] [data-page="settings"] { max-width: 68.75rem; }
+[data-skin="broadsheet"] [data-header-bar],
+[data-skin="broadsheet"] .broadsheet-dateline,
+[data-skin="broadsheet"] .broadsheet-footer-inner { max-width: var(--page-max); }
+/* The term page used to be a 48rem column. It now shares the article grid so
+ * a sticky rail can sit beside it on wide screens. */
+[data-skin="broadsheet"] [data-page="term"] { max-width: var(--page-max); }
+
+/* --- Masthead, dateline, utilities -------------------------------------- */
+[data-skin="broadsheet"] .broadsheet-late-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 0.4rem;
+  border-radius: 999px;
+  background-color: var(--edition-red);
+  vertical-align: 0.08em;
+}
+[data-skin="broadsheet"] .broadsheet-search { display: inline-flex; }
+/* The account menu owns Help and Install on Broadsheet, so the masthead keeps
+ * only search, account, and the section index. */
+[data-skin="broadsheet"] .app-header [aria-label="Keyboard shortcuts"],
+[data-skin="broadsheet"] .app-header [aria-label="Install Wordkeep"] { display: none; }
+
+/* Phone: a 52px app bar, no dateline, no 3px double rule. The header stays
+ * pinned while reading, the way the News app does. */
+@media (max-width: 767px) {
+  [data-skin="broadsheet"] { --header-offset: calc(92px + env(safe-area-inset-top)); }
+  [data-skin="broadsheet"] .broadsheet-dateline { display: none; }
+  [data-skin="broadsheet"] .app-header { border-bottom: 1px solid var(--border); }
+  [data-skin="broadsheet"] .app-header[data-hidden="true"] { transform: none; }
+  [data-skin="broadsheet"] [data-header-bar] {
+    min-height: 52px;
+    height: 52px;
+    padding-inline: 0.75rem;
+  }
+  [data-skin="broadsheet"] [data-header-brand] .wordmark { font-size: 1.45rem; }
+  /* The News app puts search on the left, the nameplate in the centre, and
+   * the account on the right. The search control leaves the utility flex row
+   * so it can hold the left edge without moving the nameplate. */
+  [data-skin="broadsheet"] .broadsheet-search {
+    position: absolute;
+    left: 0.4rem;
+    top: 50%;
+    translate: 0 -50%;
+  }
+  /* The shell wrapper reserved room for the old floating bottom bar. The
+   * Broadsheet tab bar is flush to the viewport edge, and the footer already
+   * owns the safe-area padding. */
+  [data-skin="broadsheet"] #main-content { padding-bottom: 0; }
+  [data-skin="broadsheet"] .app-bottom-bar {
+    inset-inline: 0;
+    bottom: 0;
+  }
+}
+
+/* --- The section rail (phone only) -------------------------------------- */
+@media (max-width: 767px) {
+  [data-skin="broadsheet"] .broadsheet-section-rail {
+    display: flex;
+    position: sticky;
+    top: calc(52px + env(safe-area-inset-top));
+    z-index: 20;
+    gap: 1.35rem;
+    overflow-x: auto;
+    padding: 0.55rem 1rem 0.5rem;
+    border-bottom: 1px solid var(--border);
+    background-color: var(--background);
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  [data-skin="broadsheet"] .broadsheet-section-rail::-webkit-scrollbar { display: none; }
+  [data-skin="broadsheet"] .broadsheet-section-rail a {
+    flex: none;
+    padding-bottom: 0.25rem;
+    font-family: var(--type-heading);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  [data-skin="broadsheet"] .broadsheet-section-rail a.is-active {
+    color: var(--foreground);
+    box-shadow: inset 0 -2px 0 var(--foreground);
+  }
+}
+
+/* --- Front page --------------------------------------------------------- */
+[data-skin="broadsheet"] .broadsheet-tempo-rule {
+  display: block;
+  height: 3px;
+  margin-top: 0.9rem;
+  background-color: var(--edition-red);
+}
+[data-skin="broadsheet"] .session-card[data-lead="true"] .broadsheet-lead-kicker {
+  display: block;
+  color: var(--edition-red);
+}
+[data-skin="broadsheet"] .session-card[data-lead="true"] .session-kicker-default { display: none; }
+/* The tally belongs to the desk, not the printed page. */
+[data-skin="broadsheet"] .session-stats { display: none; }
+/* A brief gets a still, but never a dek. */
+@media (min-width: 1024px) {
+  [data-skin="broadsheet"] [data-sessions-grid] > .session-card:nth-child(2) .broadsheet-thumb,
+  [data-skin="broadsheet"] [data-sessions-grid] > .session-card:nth-child(3) .broadsheet-thumb {
+    display: block;
+    float: right;
+    width: 5.25rem;
+    margin: 0.1rem 0 0.5rem 0.75rem;
+  }
+}
+/* Phone: the lead photograph runs to both edges. */
+@media (max-width: 767px) {
+  [data-skin="broadsheet"] .broadsheet-lead-figure {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+  }
+  [data-skin="broadsheet"] .broadsheet-lead-figure figcaption { padding-inline: 1rem; }
+  [data-skin="broadsheet"] .broadsheet-lead-image { max-height: none; }
+}
+/* The phone front page reads as a single measured column. */
+@media (max-width: 767px) {
+  [data-skin="broadsheet"] [data-page="sessions"] [data-page-header] { gap: 1.25rem; }
+  [data-skin="broadsheet"] [data-page="sessions"] .broadsheet-session-search { max-width: none; }
+  [data-skin="broadsheet"] [data-page="sessions"] .broadsheet-sessions-actions { justify-content: flex-start; }
+}
+
+/* --- Section pages ------------------------------------------------------ */
+/* Story kickers and section names are Franklin labels; the display face is
+ * reserved for the story itself. */
+[data-skin="broadsheet"] [data-page-header] h1 { font-optical-sizing: auto; }
+[data-skin="broadsheet"] [data-page-header] [data-page-dek] { max-width: var(--article-measure); }
+
+/* --- Article furniture -------------------------------------------------- */
+[data-skin="broadsheet"] .broadsheet-source-line {
+  display: block;
+  margin-top: 0.45rem;
+  font-family: var(--type-heading);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  line-height: 1.45;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+[data-skin="broadsheet"] .broadsheet-source-line::before {
+  content: "";
+  display: inline-block;
+  width: 1.25rem;
+  height: 1px;
+  margin-right: 0.45rem;
+  background-color: var(--foreground);
+  vertical-align: 0.28em;
+}
+/* The initial box is retired: a byline is a line of type, not an avatar. */
+[data-skin="broadsheet"] .broadsheet-byline-block { gap: 0; }
+[data-skin="broadsheet"] .broadsheet-byline-mark { display: none; }
+/* A story's headline, byline, and print lines keep the 42rem printed measure
+ * at every width. The capture gallery below may run wider: it is the page's
+ * picture desk, not reading copy. */
+[data-skin="broadsheet"] [data-page="session"] > header,
+[data-skin="broadsheet"] [data-page="term"] .term-header-stack,
+[data-skin="broadsheet"] :is([data-page="session"], [data-page="term"]) > :is(.broadsheet-inprint, .broadsheet-more) {
+  max-width: var(--article-measure);
+  margin-inline: auto;
+}
+
+[data-skin="broadsheet"] .broadsheet-summary {
+  display: block;
+  max-width: var(--article-measure);
+  margin-top: 1.25rem;
+  padding: 0.8rem 0 0.35rem;
+  border-top: 2px solid var(--foreground);
+  border-bottom: 1px solid var(--foreground);
+}
+[data-skin="broadsheet"] .broadsheet-summary-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  margin-bottom: 0.55rem;
+}
+[data-skin="broadsheet"] .broadsheet-summary-head h2 {
+  font-family: var(--type-heading);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: var(--edition-red);
+}
+[data-skin="broadsheet"] .broadsheet-summary-head span {
+  font-family: var(--type-display);
+  font-size: 0.8125rem;
+  font-style: italic;
+  color: var(--muted-foreground);
+}
+[data-skin="broadsheet"] .broadsheet-summary dl > div {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: 1rem;
+  padding: 0.42rem 0;
+  border-top: 1px solid var(--border);
+}
+[data-skin="broadsheet"] .broadsheet-summary dl > div:first-child { border-top: 0; }
+[data-skin="broadsheet"] .broadsheet-summary dt {
+  font-family: var(--type-heading);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  line-height: 1.5;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+[data-skin="broadsheet"] .broadsheet-summary dd {
+  min-width: 0;
+  font-family: var(--type-display);
+  font-size: 1rem;
+  line-height: 1.45;
+  color: var(--body-copy);
+  overflow-wrap: anywhere;
+}
+[data-skin="broadsheet"] .broadsheet-also-read {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  max-width: var(--article-measure);
+  margin-top: 1rem;
+  padding-left: 0.85rem;
+  border-left: 2px solid var(--edition-red);
+  font-family: var(--type-heading);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+[data-skin="broadsheet"] .broadsheet-also-read > span {
+  font-weight: 700;
+  color: var(--edition-red);
+}
+[data-skin="broadsheet"] .broadsheet-also-read a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--signal);
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+[data-skin="broadsheet"] .broadsheet-also-read a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+
+/* --- Desktop story rail (1280 and up) ---------------------------------- */
+@media (min-width: 1280px) {
+  [data-skin="broadsheet"] :is([data-page="session"], [data-page="term"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--rail-width);
+    column-gap: 2.75rem;
+    align-items: start;
+  }
+  [data-skin="broadsheet"] :is([data-page="session"], [data-page="term"]) > * {
+    grid-column: 1;
+    min-width: 0;
+  }
+  [data-skin="broadsheet"] :is([data-page="session"], [data-page="term"]) > .broadsheet-article-rail {
+    display: block;
+    grid-column: 2;
+    grid-row: 1 / span 80;
+    align-self: stretch;
+  }
+  [data-skin="broadsheet"] :is([data-page="session"], [data-page="term"]) > header,
+  [data-skin="broadsheet"] [data-page="term"] .term-header-stack > header,
+  [data-skin="broadsheet"] :is([data-page="session"], [data-page="term"]) > .broadsheet-inprint,
+  [data-skin="broadsheet"] :is([data-page="session"], [data-page="term"]) > .broadsheet-more {
+    max-width: var(--article-measure);
+  }
+  /* Tools move into the rail so the reading measure stays clean. */
+  [data-skin="broadsheet"] .broadsheet-article-tools:not(.broadsheet-rail-tools) { display: none; }
+  /* Four capture columns fit the full page; beside the rail, three keep the
+   * picture desk legible. */
+  [data-skin="broadsheet"] [data-page="session"] [data-capture-grid] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  [data-skin="broadsheet"] .broadsheet-rail-sticky {
+    position: sticky;
+    top: calc(var(--header-offset) + 1.25rem);
+  }
+}
+[data-skin="broadsheet"] .broadsheet-article-rail { display: none; }
+[data-skin="broadsheet"] .broadsheet-rail-sticky { display: grid; gap: 1.6rem; }
+[data-skin="broadsheet"] .broadsheet-rail-section {
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--foreground);
+}
+[data-skin="broadsheet"] .broadsheet-rail-section h2 {
+  margin-top: 0.2rem;
+  font-family: var(--type-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+[data-skin="broadsheet"] .broadsheet-rail-tools {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+}
+[data-skin="broadsheet"] .broadsheet-rail-tools :is(button, a) { text-transform: uppercase; }
+[data-skin="broadsheet"] .broadsheet-rail-section .sessions-rail-links { margin-top: 0.55rem; }
+
+/* --- Phone story toolbar ------------------------------------------------ */
+.broadsheet-story-toolbar { display: none; }
+@media (max-width: 767px) {
+  [data-skin="broadsheet"] [data-mobile-article="toolbar"] .broadsheet-story-toolbar[data-visible="true"] {
+    display: flex;
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 45;
+    min-height: 56px;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid var(--foreground);
+    background-color: var(--background);
+  }
+  [data-skin="broadsheet"] .broadsheet-story-toolbar > :is(button, a) {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.18rem;
+    min-width: 0;
+    min-height: 56px;
+    padding: 0.35rem 0.25rem;
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    color: var(--foreground);
+    font-family: var(--type-heading);
+    font-size: 0.5625rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    box-shadow: none;
+  }
+  [data-skin="broadsheet"] .broadsheet-story-toolbar > :is(button, a) svg { width: 20px; height: 20px; }
+  [data-skin="broadsheet"] .broadsheet-story-toolbar > :is(button, a)[aria-pressed="true"] { color: var(--signal); }
+  [data-skin="broadsheet"] .broadsheet-story-toolbar > :is(button, a):hover { text-decoration: none; background-color: transparent; }
+  [data-skin="broadsheet"] [data-mobile-article="toolbar"] :is([data-page="session"], [data-page="term"]) {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}
+[data-skin="broadsheet"] .broadsheet-toolbar-sheet { max-width: 30rem; }
+[data-skin="broadsheet"] .broadsheet-reading-scale {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.65rem;
+}
+[data-skin="broadsheet"] .broadsheet-reading-scale button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-height: 4.5rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0;
+  background-color: transparent;
+  font-family: var(--type-heading);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+[data-skin="broadsheet"] .broadsheet-reading-scale button.is-active {
+  border-color: var(--foreground);
+  box-shadow: inset 0 -2px 0 var(--foreground);
+}
+[data-skin="broadsheet"] .broadsheet-toolbar-sections {
+  margin-top: 0.55rem;
+  border-top: 1px solid var(--border);
+}
+[data-skin="broadsheet"] .broadsheet-toolbar-sections li { border-bottom: 1px solid var(--border); }
+[data-skin="broadsheet"] .broadsheet-toolbar-sections a {
+  display: block;
+  padding: 0.7rem 0;
+  font-family: var(--type-display);
+  font-size: 1rem;
+}
+[data-skin="broadsheet"] .broadsheet-footer-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--type-heading);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--signal);
+}
+
+/* --- Archive search ----------------------------------------------------- */
+@media (min-width: 640px) {
+  [data-skin="broadsheet"] .broadsheet-search-dialog { width: min(720px, calc(100% - 2rem)); }
+}
+[data-skin="broadsheet"] .broadsheet-search-dialog { border-radius: 0; }
+[data-skin="broadsheet"] .broadsheet-search-header { padding-top: 1.1rem; }
+[data-skin="broadsheet"] .broadsheet-search-field {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 2px solid var(--foreground);
+}
+[data-skin="broadsheet"] .broadsheet-search-field > svg { flex: none; width: 20px; height: 20px; }
+[data-skin="broadsheet"] .broadsheet-search-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background-color: transparent;
+  font-family: var(--type-display);
+  font-size: 1.35rem;
+  line-height: 1.3;
+  outline: none;
+  box-shadow: none;
+}
+[data-skin="broadsheet"] .broadsheet-search-field button {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  border: 0;
+  background-color: transparent;
+  color: var(--muted-foreground);
+}
+[data-skin="broadsheet"] .broadsheet-search-hint {
+  margin-top: 0.45rem;
+  font-family: var(--type-heading);
+  font-size: 0.625rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+[data-skin="broadsheet"] .broadsheet-search-body { padding-top: 0.5rem; }
+[data-skin="broadsheet"] .broadsheet-search-idle { display: grid; gap: 1.5rem; }
+[data-skin="broadsheet"] .broadsheet-search-status {
+  margin-bottom: 0.5rem;
+  font-family: var(--type-heading);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+[data-skin="broadsheet"] .broadsheet-search-empty {
+  padding: 1rem 0;
+  font-family: var(--type-display);
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--body-copy);
+}
+[data-skin="broadsheet"] .broadsheet-search-body section + section { margin-top: 1.35rem; }
+[data-skin="broadsheet"] .broadsheet-search-list { margin-top: 0.4rem; border-top: 1px solid var(--border); }
+[data-skin="broadsheet"] .broadsheet-search-list li { border-bottom: 1px solid var(--border); }
+[data-skin="broadsheet"] .broadsheet-search-list button {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 48px;
+  padding: 0.7rem 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  text-align: left;
+}
+[data-skin="broadsheet"] .broadsheet-search-list button:hover strong { text-decoration: underline; text-underline-offset: 0.16em; }
+[data-skin="broadsheet"] .broadsheet-search-hit { display: flex; min-width: 0; flex-direction: column; gap: 0.1rem; }
+[data-skin="broadsheet"] .broadsheet-search-hit strong {
+  font-family: var(--type-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+[data-skin="broadsheet"] .broadsheet-search-hit > span {
+  font-family: var(--type-heading);
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  color: var(--muted-foreground);
+}
+[data-skin="broadsheet"] .broadsheet-search-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin-top: 0.5rem;
+  font-family: var(--type-heading);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+[data-skin="broadsheet"] .broadsheet-search-links a { color: var(--signal); }
+[data-skin="broadsheet"] .broadsheet-search-links a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+
+/* --- Footer ------------------------------------------------------------- */
+@media (min-width: 768px) {
+  [data-skin="broadsheet"] .broadsheet-footer-inner {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 2.5fr) auto;
+    gap: 2.5rem;
+  }
+  [data-skin="broadsheet"] .broadsheet-footer-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 767px) {
+  [data-skin="broadsheet"] .broadsheet-footer { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+  [data-skin="broadsheet"] .broadsheet-footer-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+}
+[data-skin="broadsheet"] .broadsheet-footer-legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.5rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border);
+  font-family: var(--type-heading);
+  font-size: 0.625rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+@media (min-width: 768px) {
+  [data-skin="broadsheet"] .broadsheet-footer-legal { grid-column: 1 / -1; }
+}
+
+/* --- Phone bottom tabs: News-app silhouette ---------------------------- */
+@media (max-width: 767px) {
+  [data-skin="broadsheet"] .app-bottom-nav {
+    gap: 0;
+    padding: 0 0 env(safe-area-inset-bottom);
+    border: 0;
+    border-top: 1px solid var(--foreground);
+    border-radius: 0;
+    background-color: var(--background);
+    box-shadow: none;
+  }
+  [data-skin="broadsheet"] .app-bottom-nav a {
+    min-height: 52px;
+    border-radius: 0;
+    background-color: transparent;
+    color: var(--muted-foreground);
+  }
+  [data-skin="broadsheet"] .app-bottom-nav a[aria-current="page"] {
+    background-color: transparent;
+    color: var(--foreground);
+    box-shadow: inset 0 2px 0 var(--foreground);
+  }
+  [data-skin="broadsheet"] .app-bottom-nav a span { letter-spacing: 0.04em; }
+}
+
+/* --- Print -------------------------------------------------------------- */
+@media print {
+  [data-skin="broadsheet"] :is(.broadsheet-search, .broadsheet-article-rail, .broadsheet-story-toolbar, .broadsheet-section-rail, .broadsheet-session-search, .broadsheet-sessions-actions, .broadsheet-search-dialog) { display: none !important; }
+  [data-skin="broadsheet"] [data-markdown] {
+    max-width: none;
+    font-size: 10.5pt;
+    line-height: 1.45;
+    text-align: justify;
+    hyphens: auto;
+    -webkit-hyphens: auto;
+    columns: 78mm;
+    column-gap: 7mm;
+  }
+  [data-skin="broadsheet"] p { orphans: 3; widows: 3; }
+  [data-skin="broadsheet"] :is(h1, h2, h3) { break-after: avoid; }
+  [data-skin="broadsheet"] figure { break-inside: avoid; }
+  [data-skin="broadsheet"] .session-card,
+  [data-skin="broadsheet"] .broadsheet-briefing { break-inside: avoid; }
+  [data-skin="broadsheet"] .broadsheet-summary,
+  [data-skin="broadsheet"] .broadsheet-also-read {
+    max-width: none;
+    break-inside: avoid;
+  }
 }

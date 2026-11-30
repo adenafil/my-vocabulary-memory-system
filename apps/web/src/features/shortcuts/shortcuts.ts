@@ -24,7 +24,7 @@ export function focusTermSearch(root: Document = document): boolean {
   return true;
 }
 
-export type GlobalShortcutAction = "focus-search" | "open-help" | "close-help";
+export type GlobalShortcutAction = "focus-search" | "open-help" | "close-help" | "open-archive";
 
 type ShortcutEvent = {
   key: string;
@@ -36,13 +36,17 @@ type ShortcutEvent = {
 
 /**
  * Pure decision function for the v1 global shortcut contract.
- * Only `/`, `?`, and `Escape` (to close help) are handled.
+ * `/` focuses the page filter, `?` opens help, `Cmd/Ctrl+K` opens the archive
+ * search, and `Escape` only closes help (Radix owns its own dialogs).
  * `j`/`k` capture navigation is intentionally unhandled in this release.
  */
 export function decideGlobalShortcut(
   event: ShortcutEvent,
   options: { helpOpen: boolean; dialogOpen: boolean },
 ): GlobalShortcutAction | null {
+  if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey)) {
+    return options.dialogOpen || options.helpOpen ? null : "open-archive";
+  }
   if (hasShortcutModifier(event)) return null;
   if (event.key === "Escape") return options.helpOpen ? "close-help" : null;
   if (options.helpOpen) return null;

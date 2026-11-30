@@ -1,10 +1,6 @@
 import { Headphones, Pause, Play, Stop } from "@phosphor-icons/react";
+import { DEFAULT_SPEECH_WORDS_PER_MINUTE, estimateReadingMinutes } from "@/lib/reading-time";
 import { useReadAloud } from "./use-read-aloud";
-
-function readingMinutes(text: string) {
-  const words = text.trim().split(/\s+/).filter(Boolean).length;
-  return Math.max(1, Math.round(words / 150));
-}
 
 /**
  * The "Listen to this article" cue on a Broadsheet story. It is deliberately
@@ -14,6 +10,7 @@ function readingMinutes(text: string) {
 export function ArticleListenButton({ text, className }: { text: string; className?: string }) {
   const { supported, status, play, pause, resume, stop } = useReadAloud(text);
   if (!supported || !text.trim()) return null;
+  const minutes = estimateReadingMinutes(text, DEFAULT_SPEECH_WORDS_PER_MINUTE);
   const label = status === "playing" ? "Pause" : status === "paused" ? "Resume" : "Listen to this article";
   return <div className={className ? `article-listen ${className}` : "article-listen"}>
     <button
@@ -24,7 +21,7 @@ export function ArticleListenButton({ text, className }: { text: string; classNa
       {status === "playing" ? <Pause weight="fill" aria-hidden /> : status === "paused" ? <Play weight="fill" aria-hidden /> : <Headphones weight="bold" aria-hidden />}
       {label}
     </button>
-    <span className="article-listen-duration"><span aria-hidden>· </span>{readingMinutes(text)} min</span>
+    {minutes > 0 && <span className="article-listen-duration"><span aria-hidden>· </span>{minutes} min</span>}
     {status !== "idle" && <button type="button" className="article-listen-stop" onClick={stop} aria-label="Stop reading"><Stop weight="fill" aria-hidden /> Stop</button>}
   </div>;
 }

@@ -117,6 +117,17 @@ function renderPage() {
 }
 
 describe("term detail page", () => {
+  test("prints the desk byline, at-a-glance box, and related reading", async () => {
+    renderPage();
+
+    await screen.findByText("Encounters");
+    expect(screen.getByText("The Wordkeep Desk")).toBeInTheDocument();
+    expect(screen.getByText(/Source: your archive/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ikhtisar" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /How this word has been reviewed/ })).toHaveAttribute("href", "/terms/term-1/reviews");
+    expect(screen.getByText(/A version of this entry appears in print/)).toBeInTheDocument();
+  });
+
   test("renders sharp display images without cropping", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const router = createMemoryRouter([{ path: "/terms/:termId", Component: TermDetailPage }], { initialEntries: ["/terms/term-1"] });

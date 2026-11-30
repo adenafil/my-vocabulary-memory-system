@@ -26,6 +26,11 @@ import { useCaptureSelectionDismiss } from "@/features/captures/use-capture-sele
 import { useCaptureSelectionChrome } from "@/components/shell/capture-selection-mode";
 import { UploadQueue } from "@/features/captures/upload-queue";
 import { YouTubeMomentThumbnail } from "@/features/captures/moment-thumbnail";
+import { AlsoRead } from "@/features/broadsheet/also-read";
+import { ArticleRail, ArticleRailSection } from "@/features/broadsheet/article-rail";
+import { ArticleSummary } from "@/features/broadsheet/article-summary";
+import { ArticleToolbar } from "@/features/broadsheet/article-toolbar";
+import { useBroadsheetRailData } from "@/features/broadsheet/use-broadsheet-rail-data";
 import { deleteSession, getSession, setSessionPinned } from "@/features/sessions/session-api";
 import { sessionSourceParts, sessionYouTubeVideoId } from "@/features/sessions/session-display";
 import { SessionEditDialog } from "@/features/sessions/session-edit-dialog";
@@ -35,7 +40,8 @@ import { VideoImportProgress } from "@/features/video-imports/video-import-progr
 import { stopLoopingSpeech } from "@/features/speech/looping-speech-session";
 import { ArticleListenButton } from "@/features/speech/article-listen-button";
 import { ArticleShare } from "@/features/share/article-share";
-import { formatDate } from "@/lib/utils";
+import { estimateReadingMinutes } from "@/lib/reading-time";
+import { formatBylineDate, formatDate } from "@/lib/utils";
 import type { CaptureStatus } from "@/types/api";
 
 type CaptureFilter = "all" | CaptureStatus;
@@ -96,6 +102,7 @@ export function SessionPage() {
   useCaptureSelectionChrome(selecting);
   const dismissSelection = useCaptureSelectionDismiss(selecting, cancel);
   const session = useQuery({ queryKey: ["session-detail", sessionId], queryFn: () => getSession(sessionId), enabled: Boolean(sessionId) });
+  const rail = useBroadsheetRailData(sessionId);
   const counts = useQuery({ queryKey: ["capture-counts", "session", sessionId, searchValue], queryFn: () => getCaptureCounts({ captureSessionId: sessionId, ...(searchValue ? { query: searchValue } : {}) }), enabled: Boolean(sessionId), staleTime: 30_000 });
   const captures = useInfiniteQuery({ queryKey: ["captures", "session", sessionId, filter, sort, seed ?? "", searchValue], queryFn: ({ pageParam }) => listSessionCaptures({ sessionId, status: filter, sort, ...(seed ? { seed } : {}), ...(searchValue ? { query: searchValue } : {}), ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined, enabled: Boolean(sessionId), placeholderData: keepPreviousData, refetchInterval: query => hasQueuedFrames(query.state.data?.pages) ? 5_000 : false });
   const refresh = async () => Promise.all([client.invalidateQueries({ queryKey: ["captures"] }), client.invalidateQueries({ queryKey: ["capture-counts"] }), client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["session-detail", sessionId] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]);
@@ -194,11 +201,12 @@ export function SessionPage() {
   const source = sessionSourceParts(value);
   const heading = source.heading || "Untitled Session";
   const meta = [source.sourceType, source.sourceTitle, source.detail].filter(Boolean).join(" · ") || (source.synopsis ? "" : "Metadata can be added later");
-  const bylineSource = [source.sourceTitle, source.detail].filter(Boolean).join(" · ") || "Your archive";
-  const bylineDate = formatDate(value.encounteredAt || value.createdAt, { dateStyle: "long" });
+  const bylineDate = formatBylineDate(value.encounteredAt || value.createdAt);
+  const editionDate = formatDate(value.encounteredAt || value.createdAt, { dateStyle: "long" });
   const updatedLabel = value.updatedAt ? formatDate(value.updatedAt, { hour: "numeric", minute: "2-digit" }) : null;
-  const bylineInitial = (bylineSource.match(/[a-z0-9]/i)?.[0] ?? "W").toUpperCase();
   const listenText = [source.synopsis, meta].filter(Boolean).join(". ");
+  const readingMinutes = estimateReadingMinutes(listenText);
+  const sourceLabel = [source.sourceType, source.sourceTitle, source.detail].filter(Boolean).join(" · ") || "your archive";
   const videoId = sessionYouTubeVideoId(value);
   const heroCaption = source.sourceTitle || source.detail || "YouTube still";
   const captureCount = value.captureCount ?? 0;
@@ -279,7 +287,7 @@ export function SessionPage() {
     <header data-page-header className="mt-6 border-b-2 border-ink pb-8 md:pb-9">
       <div className="broadsheet-page-meta">
         <p className="broadsheet-kicker">Section A · Sessions</p>
-        <p className="broadsheet-page-date">{bylineDate} · Page A2{updatedLabel ? ` · Updated ${updatedLabel}` : ""}</p>
+        <p className="broadsheet-page-date">{editionDate} · Page A2{updatedLabel ? ` · Updated ${updatedLabel}` : ""}</p>
       </div>
       <p className="broadsheet-kicker mt-1">{source.sourceType || "Session"}</p>
       <h1 className="mt-4 max-w-full break-words text-balance text-[clamp(2.5rem,7vw,5rem)] font-black leading-[0.92] tracking-[-0.045em] [overflow-wrap:anywhere]">{heading}</h1>
@@ -287,13 +295,18 @@ export function SessionPage() {
         {meta && <p className="session-source-meta break-words font-mono text-xs uppercase tracking-wider text-muted-foreground">{meta}</p>}
         {source.synopsis && <p data-page-dek className="mt-3 text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base">{source.synopsis}</p>}
       </div>
-      <div className="broadsheet-byline-block">
-        <span className="broadsheet-byline-mark" aria-hidden="true">{bylineInitial}</span>
+      <div className="broadsheet-byline-block" id="article-byline">
         <div>
-          <p className="broadsheet-byline"><span className="broadsheet-byline-label">By </span><strong>{bylineSource}</strong></p>
-          <p className="broadsheet-byline-meta">{bylineDate} · {captureCount} {captureCount === 1 ? "capture" : "captures"}{updatedLabel ? ` · Updated ${updatedLabel}` : ""}</p>
+          <p className="broadsheet-byline"><span className="broadsheet-byline-label">By </span><strong>The Sessions Desk</strong></p>
+          <p className="broadsheet-byline-meta">{bylineDate}{readingMinutes > 0 ? ` · ${readingMinutes} min read` : ""}{updatedLabel ? ` · Updated ${updatedLabel}` : ""}</p>
         </div>
       </div>
+      <p className="broadsheet-source-line">Source: {sourceLabel}</p>
+      <ArticleSummary items={[
+        { label: "The source", value: sourceLabel },
+        { label: "The record", value: `${captureCount} ${captureCount === 1 ? "capture" : "captures"} in this session` },
+      ]} />
+      <AlsoRead to={`/sessions/${value.id}/terms`}>The words filed under this session</AlsoRead>
       <div className="broadsheet-article-tools">
         <ArticleListenButton text={listenText} />
         <ArticleShare title={heading} />
@@ -302,7 +315,7 @@ export function SessionPage() {
         </button>
       </div>
       {videoId && <figure className="broadsheet-article-hero">
-        <YouTubeMomentThumbnail moment={{ videoId }} quality="maxresdefault" loading="lazy" className="broadsheet-article-hero-image" />
+        <YouTubeMomentThumbnail moment={{ videoId }} quality="maxresdefault" loading="eager" fetchPriority="high" className="broadsheet-article-hero-image" />
         <figcaption>
           <span className="line-clamp-2">{heroCaption}</span>
           <span className="broadsheet-credit">Credit: YouTube</span>
@@ -316,6 +329,46 @@ export function SessionPage() {
         <TextCaptureDialog captureSessionId={sessionId} />
       </div>
     </header>
+    <ArticleRail>
+      <ArticleRailSection kicker="Article tools">
+        <div className="broadsheet-article-tools broadsheet-rail-tools">
+          <ArticleListenButton text={listenText} />
+          <ArticleShare title={heading} />
+          <button type="button" className="broadsheet-save" onClick={() => pin.mutate(!value.pinnedAt)} aria-pressed={Boolean(value.pinnedAt)} disabled={pin.isPending}>
+            <BookmarkSimple weight={value.pinnedAt ? "fill" : "bold"} aria-hidden /> {value.pinnedAt ? "Saved" : "Save"}
+          </button>
+        </div>
+      </ArticleRailSection>
+      <ArticleRailSection kicker="More in Sessions" title="The rest of the desk">
+        <ul className="sessions-rail-links">
+          <li><Link to="/sessions">All sessions</Link></li>
+          <li><Link to={`/sessions/${value.id}/terms`}>Session terms</Link></li>
+          <li><Link to={`/review?session=${value.id}`}>Review this session</Link></li>
+          <li><Link to="/stats">The Almanac</Link></li>
+        </ul>
+      </ArticleRailSection>
+      {rail.mostCaptured.length > 0 && <ArticleRailSection kicker="Most captured" title="Stories with the most words">
+        <ol className="sessions-rail-list">
+          {rail.mostCaptured.map(captured => <li key={captured.id}>
+            <Link to={`/sessions/${captured.id}`}>{captured.name || captured.sourceTitle || "Untitled session"}</Link>
+          </li>)}
+        </ol>
+      </ArticleRailSection>}
+      {rail.dailyTerm && <ArticleRailSection kicker="Word of the day">
+        <h2><Link to={`/terms/${rail.dailyTerm.termId}`}>{rail.dailyTerm.canonicalForm}</Link></h2>
+        {rail.dailyTerm.partOfSpeech && <p className="sessions-word-pos">{rail.dailyTerm.partOfSpeech}</p>}
+        <p className="sessions-word-gloss">{rail.dailyGloss}</p>
+        <Link to={`/terms/${rail.dailyTerm.termId}`} className="sessions-word-link">Read the entry <span aria-hidden>→</span></Link>
+      </ArticleRailSection>}
+      <ArticleRailSection kicker="Inside" title="The rest of the paper">
+        <ul className="sessions-rail-links">
+          <li><Link to="/inbox">The Inbox</Link></li>
+          <li><Link to="/terms">The Lexicon</Link></li>
+          <li><Link to="/review">The Review Desk</Link></li>
+          <li><Link to="/sessions">Front page</Link></li>
+        </ul>
+      </ArticleRailSection>
+    </ArticleRail>
     <SubtitleImportProgress captureSessionId={sessionId} />
     <VideoImportProgress captureSessionId={sessionId} />
     <section className="mt-10">
@@ -342,7 +395,7 @@ export function SessionPage() {
             : <MomentPreviewProvider><div data-capture-grid className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} dimUnselected={selected.length > 0} search={tileSearch} onStartSelection={() => start(capture.id)} onToggle={() => toggle(capture.id)} showSession={false} />)}</div></MomentPreviewProvider>}
       {captures.hasNextPage && <Button className="mt-8" variant="secondary" disabled={captures.isFetchingNextPage} onClick={() => { if (!captures.isFetchingNextPage) void captures.fetchNextPage(); }}>{captures.isFetchingNextPage ? "Loading…" : "Load more"}</Button>}
     </section>
-    <p className="broadsheet-inprint">This story appears in the {bylineDate} edition, Page A2. Set in Newsreader and Libre Franklin; brought to you by the Wordkeep desk.</p>
+    <p className="broadsheet-inprint">A version of this story appears in print on {editionDate}, Section A, Page 2, with the headline: “{heading}”. Set in Newsreader and Libre Franklin; brought to you by the Wordkeep desk.</p>
     <nav className="broadsheet-more" aria-label="More in Sessions">
       <p className="broadsheet-kicker">More in Sessions</p>
       <div>
@@ -354,6 +407,7 @@ export function SessionPage() {
     {selecting && <div aria-hidden className="h-16 md:h-24" />}
     {selecting && <CaptureSelectionBar count={selected.length} pending={bulkDelete.isPending || detach.isPending || frameRequests.isPending} onDelete={() => setConfirmBulkDelete(true)} onCancel={cancel} actions={selectionActions} hint={mergeHint} />}
     {mergeOpen && mergePlan && <MergeSelectionDialog open onOpenChange={setMergeOpen} plan={mergePlan} onMerged={cancel} />}
+    <ArticleToolbar title={heading} listenText={listenText} pinned={Boolean(value.pinnedAt)} pinPending={pin.isPending} onTogglePin={() => pin.mutate(!value.pinnedAt)} />
     <AlertDialog open={confirmBulkDelete} onOpenChange={setConfirmBulkDelete}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{selected.length === 1 ? "Permanently delete this capture?" : `Permanently delete ${selected.length} captures?`}</AlertDialogTitle><AlertDialogDescription>{selected.length === 1 ? "Its media, metadata, and linked encounters will be removed. Canonical terms remain." : "Their media, metadata, and linked encounters will be removed. Canonical terms remain."}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={bulkDelete.isPending} onClick={() => bulkDelete.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </main>;
 }

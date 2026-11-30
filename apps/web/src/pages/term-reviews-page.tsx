@@ -47,16 +47,25 @@ export function TermReviewsPage() {
         <p className="broadsheet-kicker">Section B · Terms</p>
         <p className="broadsheet-page-date">{formatDate(new Date().toISOString(), { dateStyle: "long" })} · Page B4</p>
       </div>
-      <div className="mt-4 flex min-w-0 flex-wrap items-center gap-3">
+      <p className="broadsheet-kicker mt-1">Review History</p>
+      <div className="mt-2 flex min-w-0 flex-wrap items-center gap-3">
         <h1 className="min-w-0 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{term.canonicalForm}</h1>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {term.partOfSpeech && <Badge variant="secondary">{term.partOfSpeech}</Badge>}
       </div>
-      <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted-foreground">Review history — deliberate check-ins, kept apart from the encounter timeline. Every rating here came from the Review flow.</p>
+      <p data-page-dek className="mt-4 max-w-2xl text-sm leading-relaxed text-muted-foreground">Deliberate check-ins, kept apart from the encounter timeline. Every rating here came from the Review flow.</p>
     </header>
 
     <TermReviewStatsPanel stats={stats} buckets={buckets} />
     <TermReviewHistory reviews={list} termId={termId} termSearch={termSearch} />
+    <nav className="broadsheet-more" aria-label="More in Terms">
+      <p className="broadsheet-kicker">More in Terms</p>
+      <div>
+        <Link to={termLink}>Back to the entry <span aria-hidden>→</span></Link>
+        <Link to="/terms">All terms <span aria-hidden>→</span></Link>
+        <Link to="/review">The review desk <span aria-hidden>→</span></Link>
+      </div>
+    </nav>
   </main>;
 }

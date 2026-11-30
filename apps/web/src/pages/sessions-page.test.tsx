@@ -118,7 +118,11 @@ describe("sessions page YouTube cover", () => {
     const image = figure!.querySelector("img");
     expect(image).toHaveAttribute("src", "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg");
     expect(image).toHaveAttribute("alt", "");
+    expect(image).toHaveAttribute("loading", "eager");
+    expect(image).toHaveAttribute("fetchpriority", "high");
     expect(article).toHaveAttribute("data-cover", "youtube");
+    expect(article.querySelector(".broadsheet-lead-kicker")).toHaveTextContent("Laporan Utama");
+    expect(screen.getByText(/By The Sessions Desk/)).toBeInTheDocument();
   });
 
   test("ghosts the still behind a secondary YouTube Session card", async () => {

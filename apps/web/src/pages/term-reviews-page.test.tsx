@@ -56,7 +56,7 @@ describe("term reviews page", () => {
     renderPage();
 
     expect(await screen.findByRole("heading", { name: "shell out" })).toBeInTheDocument();
-    expect(screen.getByText(/Review history — deliberate check-ins/)).toBeInTheDocument();
+    expect(screen.getByText(/Deliberate check-ins, kept apart from the encounter timeline/)).toBeInTheDocument();
     expect(screen.getByText("Total check-ins")).toBeInTheDocument();
     expect(screen.getByText("Recognition mix")).toBeInTheDocument();
     expect(screen.getByText("Return rhythm")).toBeInTheDocument();

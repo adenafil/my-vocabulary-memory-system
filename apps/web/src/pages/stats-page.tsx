@@ -45,8 +45,8 @@ export function StatsPage() {
         <p className="broadsheet-kicker">Section C · The almanac</p>
         <p className="broadsheet-page-date">{formatDate(new Date().toISOString(), { dateStyle: "long" })} · Page C1</p>
       </div>
-      <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em] md:text-[clamp(3rem,7vw,6rem)] md:leading-[0.9]">Progress, not pressure.</h1>
-      <p data-page-dek className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Computed from your captures, encounters, and recognition. Every encounter carries a rating; skipped ratings are stored as unknown.</p>
+      <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em] md:text-[clamp(3rem,7vw,6rem)] md:leading-[0.9]">The Almanac</h1>
+      <p data-page-dek className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Progress, not pressure. Computed from your captures, encounters, and recognition. Every encounter carries a rating; skipped ratings are stored as unknown.</p>
     </section>
 
     <ActivitySection />

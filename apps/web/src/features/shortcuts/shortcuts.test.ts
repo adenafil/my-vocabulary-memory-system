@@ -56,6 +56,13 @@ describe("shortcut guards", () => {
     expect(decideGlobalShortcut(keyEvent("j"), { helpOpen: false, dialogOpen: false })).toBeNull();
     expect(decideGlobalShortcut(keyEvent("k"), { helpOpen: false, dialogOpen: false })).toBeNull();
   });
+
+  test("command or control K opens the archive search", () => {
+    expect(decideGlobalShortcut(keyEvent("k", document.body, { metaKey: true }), { helpOpen: false, dialogOpen: false })).toBe("open-archive");
+    expect(decideGlobalShortcut(keyEvent("K", document.body, { ctrlKey: true }), { helpOpen: false, dialogOpen: false })).toBe("open-archive");
+    expect(decideGlobalShortcut(keyEvent("k", document.body, { metaKey: true }), { helpOpen: false, dialogOpen: true })).toBeNull();
+    expect(decideGlobalShortcut(keyEvent("k", document.body, { metaKey: true }), { helpOpen: true, dialogOpen: false })).toBeNull();
+  });
 });
 
 describe("term search focus", () => {

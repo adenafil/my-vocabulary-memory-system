@@ -7,6 +7,8 @@ type YouTubeMomentThumbnailProps = {
   /** Large surfaces ask for the HD still; cards keep the 320×180 one. */
   quality?: YouTubeThumbnailQuality | undefined;
   loading?: "eager" | "lazy" | undefined;
+  /** The lead story and article heroes should outrank the cards below them. */
+  fetchPriority?: "high" | "low" | "auto" | undefined;
   className?: string | undefined;
 };
 
@@ -16,7 +18,7 @@ type YouTubeMomentThumbnailProps = {
  * A failed HD thumbnail falls back to the medium one, and then to nothing at
  * all, letting the surrounding ink panel show through.
  */
-export function YouTubeMomentThumbnail({ moment, quality = "mqdefault", loading = "lazy", className }: YouTubeMomentThumbnailProps) {
+export function YouTubeMomentThumbnail({ moment, quality = "mqdefault", loading = "lazy", fetchPriority, className }: YouTubeMomentThumbnailProps) {
   const sources = useMemo(() => quality === "maxresdefault"
     ? [youtubeThumbnailUrl(moment, "maxresdefault"), youtubeThumbnailUrl(moment, "mqdefault")]
     : [youtubeThumbnailUrl(moment, "mqdefault")], [moment.videoId, quality]);
@@ -34,6 +36,7 @@ export function YouTubeMomentThumbnail({ moment, quality = "mqdefault", loading 
     alt=""
     aria-hidden="true"
     loading={loading}
+    fetchPriority={fetchPriority}
     draggable={false}
     onError={() => setFailedCount(count => count + 1)}
     className={className}

@@ -290,8 +290,8 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
         </div>
         {sessionQuery.isError && <Alert className="mt-4">This Session could not be loaded. Use Review setup to review across all sessions.</Alert>}
       </>}
-      <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em]">Meet an old friend.</h1>
-      <p data-page-dek className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Guess the meaning before revealing the answer. Each term appears once per review round, and a saved review starts its rest period.</p>
+      <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em]">The Review Desk</h1>
+      <p data-page-dek className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Meet an old friend. Guess the meaning before revealing the answer. Each term appears once per review round, and a saved review starts its rest period.</p>
       <div className="mt-4 flex flex-wrap items-center gap-2" aria-label="Review progress">
         {progress.data && <>
           <Sticker tone={progress.data.goalMet ? "lime" : "yellow"}>{progress.data.today.toLocaleString()} / {progress.data.goal.toLocaleString()} today</Sticker>
@@ -370,6 +370,14 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
               </div>
             </article>}
     </section>
+    <nav className="broadsheet-more" aria-label="More in Review">
+      <p className="broadsheet-kicker">More in Review</p>
+      <div>
+        <Link to="/terms">The lexicon <span aria-hidden>→</span></Link>
+        <Link to="/stats">The almanac <span aria-hidden>→</span></Link>
+        <Link to="/sessions">Sessions <span aria-hidden>→</span></Link>
+      </div>
+    </nav>
     <ReviewSetupDialog
       open={setupOpen}
       onOpenChange={setSetupOpen}

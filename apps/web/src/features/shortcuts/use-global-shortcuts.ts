@@ -5,9 +5,10 @@ type GlobalShortcutsOptions = {
   helpOpen: boolean;
   onOpenHelp: () => void;
   onCloseHelp: () => void;
+  onOpenArchive?: () => void;
 };
 
-export function useGlobalShortcuts({ helpOpen, onOpenHelp, onCloseHelp }: GlobalShortcutsOptions) {
+export function useGlobalShortcuts({ helpOpen, onOpenHelp, onCloseHelp, onOpenArchive }: GlobalShortcutsOptions) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const action = decideGlobalShortcut(event, { helpOpen, dialogOpen: isDialogOpen() });
@@ -19,9 +20,12 @@ export function useGlobalShortcuts({ helpOpen, onOpenHelp, onCloseHelp }: Global
       } else if (action === "close-help") {
         event.preventDefault();
         onCloseHelp();
+      } else if (action === "open-archive" && onOpenArchive) {
+        event.preventDefault();
+        onOpenArchive();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [helpOpen, onOpenHelp, onCloseHelp]);
+  }, [helpOpen, onOpenHelp, onCloseHelp, onOpenArchive]);
 }
