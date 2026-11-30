@@ -872,8 +872,8 @@ Yozakura night with dusty rose and lantern light; and a living layer of swaying
 branches, blossoms, and drifting petals), **Studio** (warm paper, white cards,
 sage actions, and colour reserved for status), **Terminal** (hairline grid, mono
 headings, lime and teal signal accents), **Broadsheet** (newspaper-white pages,
-a blackletter masthead, serif headlines, hairline rules, and one news-blue
-accent), **Cinema** (a projection room of warm black,
+a blackletter masthead, serif headlines, hairline rules, news-blue links, and a
+stop-press red for edition marks), **Cinema** (a projection room of warm black,
 amber light, cream subtitles, and a velvet-red signal, with a sun-faded matinee
 print for its light register), and **Midnight** (soft charcoal, generous rounded
 surfaces, one lime action with a moonlight focus, and a cool first-light

@@ -11,6 +11,7 @@ import { useMobileArticlePattern } from "@/features/broadsheet/mobile-article-pa
 import { InstallButton } from "@/features/pwa/install-button";
 import { InstallBanner } from "@/features/pwa/install-banner";
 import { useInstallPrompt } from "@/features/pwa/install-prompt";
+import { useIsStandalone } from "@/features/pwa/standalone";
 import { OfflineBanner } from "@/features/pwa/offline-banner";
 import { ShortcutHelpDialog } from "@/features/shortcuts/shortcut-help-dialog";
 import { useGlobalShortcuts } from "@/features/shortcuts/use-global-shortcuts";
@@ -57,6 +58,8 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
   const { pathname } = useLocation();
   const { skin } = useTheme();
   const mobileArticlePattern = useMobileArticlePattern();
+  const standalone = useIsStandalone();
+  const mobileArticleMode = standalone ? mobileArticlePattern : "tabs";
   const chromeHidden = useChromeHidden();
   const captureSelection = useCaptureSelectionMode();
   const navigate = useNavigate();
@@ -69,11 +72,13 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
   const closeHelp = useCallback(() => setHelpOpen(false), []);
   const openArchive = useCallback(() => setSearchOpen(true), []);
   const isBroadsheet = skin === "broadsheet";
+  // Broadsheet's utility icons use the thinner cut; every other skin keeps bold.
+  const utilityIconWeight = isBroadsheet ? "regular" as const : "bold" as const;
   useGlobalShortcuts({ helpOpen, onOpenHelp: openHelp, onCloseHelp: closeHelp, ...(isBroadsheet ? { onOpenArchive: openArchive } : {}) });
-  // A Broadsheet story on a phone can trade the bottom tabs for its own
-  // toolbar. Other skins never lose their navigation.
+  // A Broadsheet story in the installed app can trade the bottom tabs for its
+  // own toolbar. Mobile web and every other skin keep the tabs.
   const isStoryRoute = /^\/(sessions|terms)\/[^/]+\/?$/.test(pathname);
-  const hideBottomNav = isBroadsheet && isStoryRoute && mobileArticlePattern === "toolbar";
+  const hideBottomNav = isBroadsheet && standalone && isStoryRoute && mobileArticlePattern === "toolbar";
   const isSectionRoute = pathname === "/sessions" || pathname === "/inbox" || pathname === "/terms" || pathname === "/review" || pathname === "/stats";
   const logoutMutation = useMutation({
     mutationFn: async () => {
@@ -96,8 +101,9 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
     { workspace: "review", to: "/review", label: "Review", folio: "B3", Icon: Eye },
     { workspace: "stats", to: "/stats", label: "Stats", folio: "C1", Icon: ChartBar },
   ] as const;
-  const bottomNav = <div className="app-bottom-nav grid grid-cols-5 gap-1 rounded-[22px] border-2 border-ink bg-card p-1.5 shadow-hard-lg">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} aria-label={destination.label} title={destination.label} className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-0.5 py-1 transition-transform ${isActive ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-transparent text-muted-foreground hover:bg-secondary"}`}>{({ isActive }) => <><destination.Icon size={22} weight={isActive ? "fill" : "bold"} aria-hidden /><span className="text-[0.6875rem] font-black uppercase leading-none tracking-wider">{destination.label}</span></>}</NavLink>)}</div>;
-  return <div data-chrome-hidden={chromeHidden} data-mobile-article={isBroadsheet ? mobileArticlePattern : undefined} data-immersive={immersive ? "true" : undefined} className={`paper-grid relative isolate w-full min-w-0 overflow-x-clip ${isMomentRoute ? "flex h-dvh flex-col overflow-hidden" : "min-h-dvh"} ${immersive ? "pt-[env(safe-area-inset-top)]" : ""}`}>
+  const bottomDestinations = isBroadsheet ? destinations.filter(destination => destination.workspace !== "stats") : destinations;
+  const bottomNav = <div className={`app-bottom-nav grid ${isBroadsheet ? "grid-cols-4" : "grid-cols-5"} gap-1 rounded-[22px] border-2 border-ink bg-card p-1.5 shadow-hard-lg`}>{bottomDestinations.map(destination => <NavLink key={destination.to} to={destination.to} aria-label={destination.label} title={destination.label} className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-0.5 py-1 transition-transform ${isActive ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-transparent text-muted-foreground hover:bg-secondary"}`}>{({ isActive }) => <><destination.Icon size={22} weight={isActive ? "fill" : utilityIconWeight} aria-hidden /><span className="text-[0.6875rem] font-black uppercase leading-none tracking-wider">{destination.label}</span></>}</NavLink>)}</div>;
+  return <div data-chrome-hidden={chromeHidden} data-mobile-article={isBroadsheet ? mobileArticleMode : undefined} data-immersive={immersive ? "true" : undefined} className={`paper-grid relative isolate w-full min-w-0 overflow-x-clip ${isMomentRoute ? "flex h-dvh flex-col overflow-hidden" : "min-h-dvh"} ${immersive ? "pt-[env(safe-area-inset-top)]" : ""}`}>
     <a href="#main-content" className="skip-link sr-only focus:not-sr-only focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:border-2 focus:border-ink focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:shadow-hard">Skip to content</a>
     <SakuraAtmosphere />
     {!immersive && <header data-hidden={chromeHidden} className={`app-header sticky top-0 z-30 w-full border-b border-border bg-background ${isMomentRoute ? "hidden md:block" : ""}`}>
@@ -124,23 +130,24 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
         <Link to="/sessions" className="broadsheet-today">Today’s Paper</Link>
         <div className="ml-auto flex items-center gap-0.5 sm:gap-1 md:ml-0">
           <Button variant="ghost" size="icon" className="broadsheet-search" title="Search the archive (⌘K)" aria-label="Search your archive" onClick={openArchive}>
-            <MagnifyingGlass weight="bold" />
+            <MagnifyingGlass weight="regular" />
           </Button>
-          <Button variant="ghost" size="icon" className="app-action hidden md:inline-flex" onClick={openHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Question weight="bold" /></Button>
+          <Button variant="ghost" size="icon" className="app-action hidden md:inline-flex" onClick={openHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Question weight={utilityIconWeight} /></Button>
           <InstallButton />
           <Popover open={accountOpen} onOpenChange={setAccountOpen}>
             <PopoverTrigger asChild>
-              <Button variant="ghost" size="icon" className="app-action" aria-label="Account" title="Account"><UserCircle weight="bold" /></Button>
+              <Button variant="ghost" size="icon" className="app-action" aria-label="Account" title="Account"><UserCircle weight={utilityIconWeight} /></Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-[min(15rem,calc(100vw-2rem))] p-2">
-              <Link to="/settings" onClick={() => setAccountOpen(false)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><GearSix weight="bold" aria-hidden className="size-4 shrink-0" />Settings</Link>
+              <Link to="/settings" onClick={() => setAccountOpen(false)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><GearSix weight={utilityIconWeight} aria-hidden className="size-4 shrink-0" />Settings</Link>
               {isBroadsheet && <>
-                <button type="button" onClick={() => { setAccountOpen(false); setSearchOpen(true); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><MagnifyingGlass weight="bold" aria-hidden className="size-4 shrink-0" />Search the archive</button>
-                <button type="button" onClick={() => { setAccountOpen(false); openHelp(); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><Question weight="bold" aria-hidden className="size-4 shrink-0" />Keyboard shortcuts</button>
-                {installPrompt && <button type="button" onClick={() => { setAccountOpen(false); void install(); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><DownloadSimple weight="bold" aria-hidden className="size-4 shrink-0" />Install app</button>}
+                <Link to="/stats" onClick={() => setAccountOpen(false)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><ChartBar weight="regular" aria-hidden className="size-4 shrink-0" />Stats</Link>
+                <button type="button" onClick={() => { setAccountOpen(false); setSearchOpen(true); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><MagnifyingGlass weight="regular" aria-hidden className="size-4 shrink-0" />Search the archive</button>
+                <button type="button" onClick={() => { setAccountOpen(false); openHelp(); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><Question weight="regular" aria-hidden className="size-4 shrink-0" />Keyboard shortcuts</button>
+                {installPrompt && <button type="button" onClick={() => { setAccountOpen(false); void install(); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><DownloadSimple weight="regular" aria-hidden className="size-4 shrink-0" />Install app</button>}
               </>}
               <div className="mt-1 border-t border-border pt-1">
-                <button type="button" onClick={() => logoutMutation.mutate()} disabled={logoutMutation.isPending} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-60"><SignOut weight="bold" aria-hidden className="size-4 shrink-0" />{logoutMutation.isPending ? "Signing out…" : "Log out"}</button>
+                <button type="button" onClick={() => logoutMutation.mutate()} disabled={logoutMutation.isPending} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-60"><SignOut weight={utilityIconWeight} aria-hidden className="size-4 shrink-0" />{logoutMutation.isPending ? "Signing out…" : "Log out"}</button>
               </div>
             </PopoverContent>
           </Popover>

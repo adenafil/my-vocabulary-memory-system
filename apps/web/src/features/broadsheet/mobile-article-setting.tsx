@@ -3,15 +3,15 @@ import { cn } from "@/lib/utils";
 import { setMobileArticlePattern, useMobileArticlePattern, type MobileArticlePattern } from "./mobile-article-pattern";
 
 const OPTIONS: Array<{ value: MobileArticlePattern; label: string; description: string; Icon: typeof Article }> = [
-  { value: "toolbar", label: "Story toolbar", description: "Replace the bottom tabs with Save, Share, Listen, and More while a story is open.", Icon: Article },
-  { value: "tabs", label: "Bottom tabs", description: "Keep Sections within reach and leave story tools inline under the byline.", Icon: NavigationArrow },
+  { value: "toolbar", label: "Story toolbar", description: "In the installed app, replace the bottom tabs with Save, Share, Listen, and More while a story is open.", Icon: Article },
+  { value: "tabs", label: "Bottom tabs", description: "Keep the bottom tabs and leave the story tools inline under the byline.", Icon: NavigationArrow },
 ];
 
 /** Reader preference for the Broadsheet phone layout. Stored on this device. */
 export function MobileArticleSetting() {
   const pattern = useMobileArticlePattern();
   return <div>
-    <p className="text-sm leading-relaxed text-muted-foreground">How a Broadsheet story behaves on a phone. The desktop layout never changes.</p>
+    <p className="text-sm leading-relaxed text-muted-foreground">How a Broadsheet story behaves in the installed app. Mobile web always keeps the bottom tabs, and the desktop layout never changes.</p>
     <div role="group" aria-label="Mobile article navigation" className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
       {OPTIONS.map(option => {
         const active = pattern === option.value;

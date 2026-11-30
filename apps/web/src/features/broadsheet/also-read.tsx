@@ -7,6 +7,6 @@ import { EDITION_COPY } from "./edition-copy";
 export function AlsoRead({ to, children }: { to: To; children: ReactNode }) {
   return <p className="broadsheet-also-read">
     <span lang="id" title={EDITION_COPY.alsoRead.en}>{EDITION_COPY.alsoRead.id}</span>
-    <Link to={to}>{children} <ArrowRight weight="bold" aria-hidden /></Link>
+    <Link to={to}>{children} <ArrowRight weight="regular" aria-hidden /></Link>
   </p>;
 }

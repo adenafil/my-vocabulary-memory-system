@@ -2,7 +2,9 @@ import { BookmarkSimple, ClockCounterClockwise, DotsThree, Headphones, Pause, Pr
 import { useEffect, useState } from "react";
 import { Link, type To } from "react-router";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { useIsStandalone } from "@/features/pwa/standalone";
 import { useReadAloud } from "@/features/speech/use-read-aloud";
+import { DEFAULT_SPEECH_WORDS_PER_MINUTE, estimateReadingMinutes } from "@/lib/reading-time";
 import { toast } from "sonner";
 import { useMobileArticlePattern } from "./mobile-article-pattern";
 import { READING_SCALE_VALUES, useReadingScale, type ReadingScale } from "./reading-scale";
@@ -31,16 +33,19 @@ type ArticleToolbarProps = {
 };
 
 /**
- * The phone-sized story toolbar. It waits until the byline has scrolled out
- * of the way, then keeps Save, Share, Listen, and More within thumb reach.
- * Readers who prefer the bottom tabs can turn this off in Settings.
+ * The installed app's phone-sized story toolbar. It waits until the byline has
+ * scrolled out of the way, then keeps Save, Share, Listen, and More within
+ * thumb reach. Mobile web keeps the bottom tabs; installed-app readers can
+ * restore them in Settings.
  */
 export function ArticleToolbar({ title, listenText, pinned, pinPending, onTogglePin, reviewHref }: ArticleToolbarProps) {
   const pattern = useMobileArticlePattern();
+  const standalone = useIsStandalone();
   const [visible, setVisible] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const { scale, setScale } = useReadingScale();
   const { supported, status, play, pause, resume } = useReadAloud(listenText);
+  const listenMinutes = estimateReadingMinutes(listenText, DEFAULT_SPEECH_WORDS_PER_MINUTE);
 
   useEffect(() => {
     const byline = document.getElementById("article-byline");
@@ -54,7 +59,7 @@ export function ArticleToolbar({ title, listenText, pinned, pinPending, onToggle
     return () => observer.disconnect();
   }, []);
 
-  if (pattern === "tabs") return null;
+  if (!standalone || pattern === "tabs") return null;
 
   const share = async () => {
     try {
@@ -80,23 +85,19 @@ export function ArticleToolbar({ title, listenText, pinned, pinPending, onToggle
   return <>
     <nav className="broadsheet-story-toolbar" aria-label="Article tools" data-visible={visible ? "true" : "false"}>
       {onTogglePin && <button type="button" onClick={onTogglePin} disabled={pinPending} aria-pressed={Boolean(pinned)}>
-        <BookmarkSimple weight={pinned ? "fill" : "bold"} aria-hidden />
+        <BookmarkSimple weight={pinned ? "fill" : "regular"} aria-hidden />
         <span>{pinned ? "Saved" : "Save"}</span>
       </button>}
-      {reviewHref && <Link to={reviewHref}>
-        <ClockCounterClockwise weight="bold" aria-hidden />
-        <span>Review</span>
-      </Link>}
       <button type="button" onClick={() => void share()}>
-        <ShareNetwork weight="bold" aria-hidden />
+        <ShareNetwork weight="regular" aria-hidden />
         <span>Share</span>
       </button>
-      {supported && <button type="button" onClick={listen} aria-label={status === "playing" ? "Pause reading" : "Listen to this article"}>
-        {status === "playing" ? <Pause weight="fill" aria-hidden /> : <Headphones weight="bold" aria-hidden />}
-        <span>{status === "playing" ? "Pause" : "Listen"}</span>
+      {supported && <button type="button" data-listen onClick={listen} aria-label={status === "playing" ? "Pause reading" : "Listen to this article"}>
+        {status === "playing" ? <Pause weight="fill" aria-hidden /> : <Headphones weight="regular" aria-hidden />}
+        <span>{status === "playing" ? "Pause" : listenMinutes > 0 ? `Listen · ${listenMinutes} min` : "Listen"}</span>
       </button>}
       <button type="button" onClick={() => setMoreOpen(true)}>
-        <DotsThree weight="bold" aria-hidden />
+        <DotsThree weight="regular" aria-hidden />
         <span>More</span>
       </button>
     </nav>
@@ -132,7 +133,8 @@ export function ArticleToolbar({ title, listenText, pinned, pinPending, onToggle
           </section>
         </SheetBody>
         <SheetFooter className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <button type="button" className="broadsheet-footer-action" onClick={() => window.print()}><Printer weight="bold" aria-hidden /> Print edition</button>
+          {reviewHref && <Link to={reviewHref} className="broadsheet-footer-action" onClick={() => setMoreOpen(false)}><ClockCounterClockwise weight="regular" aria-hidden /> Review this story</Link>}
+          <button type="button" className="broadsheet-footer-action" onClick={() => window.print()}><Printer weight="regular" aria-hidden /> Print edition</button>
           <Link to="/settings?tab=appearance" className="broadsheet-footer-action" onClick={() => setMoreOpen(false)}>Appearance</Link>
         </SheetFooter>
       </SheetContent>

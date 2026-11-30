@@ -317,7 +317,7 @@
   --background: #ffffff;
   --foreground: #121212;
   /* Reading copy sits a step off the black used for rules and headlines. */
-  --body-copy: #333333;
+  --body-copy: #363636;
   --card: #ffffff;
   --card-foreground: var(--foreground);
   --popover: #ffffff;
@@ -328,10 +328,10 @@
   --signal: #326891;
   --secondary: #f5f5f3;
   --muted: #f0f0ee;
-  --muted-foreground: #666666;
+  --muted-foreground: #5a5a5a;
   --destructive: #a31515;
   --destructive-foreground: #ffffff;
-  --border: #e2e2e2;
+  --border: #dfdfdf;
   --input: #ffffff;
   --ring: #326891;
   --ink: #121212;
@@ -372,14 +372,14 @@
   --type-body: "Libre Franklin Variable", "Libre Franklin", "Helvetica Neue", "Aptos", "Segoe UI", sans-serif;
   --type-mono: "IBM Plex Mono", "Cascadia Mono", "SFMono-Regular", monospace;
   /* The paper's measures. The frame is NYT Web's 1280 rather than the old
-   * 1500; the reading column stays at 42rem, and the story rail is 17rem. */
+   * 1500; the reading column is NYT's 600px, and the story rail is 17rem. */
   --page-max: 1280px;
-  --article-measure: 42rem;
+  --article-measure: 37.5rem;
   --rail-width: 17rem;
   /* Tempo's stop-press ink. Used for edition marks, never for ordinary links. */
-  --edition-red: #b00020;
-  --edition-red-soft: #f7e6e8;
-  --reading-size: 1.1875rem;
+  --edition-red: #d0021b;
+  --edition-red-soft: #fbe9eb;
+  --reading-size: 1.25rem;
   /* The theme's --font-sans is still the base Space Grotesk stack; point the
    * generic utility at Franklin so every unlabelled paragraph is Franklin. */
   --font-sans: var(--type-body);
@@ -394,7 +394,7 @@
   --plate-shadow-xl: none;
   --plate-shadow-hover: none;
   --grid-line: transparent;
-  --progress-track: #e2e2e2;
+  --progress-track: var(--border);
   --progress-fill: #121212;
   --rainbow: #121212;
   --heat-end: #121212;
@@ -468,7 +468,7 @@
   --plate-shadow-xl: none;
   --plate-shadow-hover: none;
   --grid-line: transparent;
-  --progress-track: #333333;
+  --progress-track: var(--border);
   --progress-fill: #f2f2f2;
   --rainbow: #f2f2f2;
   --heat-end: #f2f2f2;
@@ -1679,6 +1679,18 @@ html {
   color: var(--body-copy);
 }
 [data-skin="broadsheet"] [data-markdown] :is(code, pre, kbd, samp) { font-family: var(--type-mono); }
+/* Links in running copy are the one place the news blue belongs. */
+[data-skin="broadsheet"] [data-markdown] a {
+  color: var(--signal);
+  font-weight: 500;
+  border-radius: 0;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+[data-skin="broadsheet"] [data-markdown] a:hover {
+  background-color: transparent;
+  color: var(--signal);
+}
 [data-skin="broadsheet"] [data-page-dek],
 [data-skin="broadsheet"] .broadsheet-dek {
   font-family: var(--type-display);
@@ -2134,13 +2146,13 @@ html {
   border: 0;
   background-color: transparent;
   color: var(--foreground);
-  box-shadow: inset 0 2px 0 var(--foreground);
+  box-shadow: none;
 }
 [data-skin="broadsheet"] .app-bottom-nav a span {
   font-family: var(--type-heading);
   font-size: 0.625rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-weight: 500;
+  letter-spacing: 0.02em;
 }
 
 /* Page furniture: every section head is closed by a double rule. */
@@ -2159,10 +2171,10 @@ html {
 /* Section pages are set, not shouted. The lead story owns the display size. */
 [data-skin="broadsheet"] [data-page-header] h1 {
   font-family: var(--type-display);
-  font-size: clamp(2.25rem, 4.5vw, 3.5rem);
+  font-size: clamp(2rem, 3vw, 2.75rem);
   font-weight: 700;
-  line-height: 1.02;
-  letter-spacing: -0.025em;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
 }
 /* On the front page the nameplate is the title. The section standing head
  * steps back so the lead story owns the display size. */
@@ -2173,6 +2185,13 @@ html {
   line-height: 1.1;
   letter-spacing: -0.01em;
 }
+/* A story or a dictionary entry is measured like a newspaper column, not a
+ * landing page. The desk pages keep the larger standing head. */
+[data-skin="broadsheet"] :is([data-page="session"], [data-page="term"]) [data-page-header] h1 {
+  font-size: clamp(1.9rem, 3.2vw, 2.5rem);
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+}
 /* Article pages open under their own section folio, not a bare kicker. */
 [data-skin="broadsheet"] :is([data-page="session"], [data-page="term"], [data-page="reviews"]) [data-page-header] .broadsheet-page-meta {
   margin-bottom: 0.85rem;
@@ -2181,7 +2200,7 @@ html {
   [data-skin="broadsheet"] [data-page]:not([data-page="login"]) { padding-top: 2.5rem; }
 }
 [data-skin="broadsheet"] :is([data-page="term"], [data-page="session-terms"]) [data-page-header] h1 {
-  font-size: clamp(2.5rem, 6vw, 4.25rem);
+  font-size: clamp(1.9rem, 3.2vw, 2.5rem);
 }
 
 /* Buttons, links, and index tabs. */
@@ -2308,10 +2327,10 @@ html {
   display: block;
   overflow: visible;
   -webkit-line-clamp: unset;
-  font-size: clamp(1.55rem, 2.2vw, 1.95rem);
+  font-size: clamp(1.35rem, 1.8vw, 1.65rem);
   font-weight: 600;
-  line-height: 1.06;
-  letter-spacing: -0.015em;
+  line-height: 1.08;
+  letter-spacing: -0.012em;
 }
 [data-skin="broadsheet"] .session-card:hover h2 {
   text-decoration: underline;
@@ -2348,7 +2367,7 @@ html {
   letter-spacing: 0.14em;
   line-height: 1.2;
   text-transform: uppercase;
-  color: var(--signal);
+  color: var(--foreground);
 }
 [data-skin="broadsheet"] .broadsheet-byline {
   display: block;
@@ -2524,7 +2543,7 @@ html {
   }
   [data-skin="broadsheet"] [data-sessions-grid] > .session-card:first-child::before { display: none; }
   [data-skin="broadsheet"] [data-sessions-grid] > .session-card:first-child h2 {
-    font-size: clamp(2rem, 3.2vw, 3rem);
+    font-size: clamp(2rem, 3.2vw, 2.4rem);
     font-weight: 700;
     line-height: 1.02;
     letter-spacing: -0.02em;
@@ -2548,9 +2567,9 @@ html {
     grid-row: auto;
   }
   [data-skin="broadsheet"] [data-sessions-grid] > .session-card:first-child h2 {
-    font-size: clamp(2.4rem, 3.8vw, 3.6rem);
+    font-size: clamp(2.25rem, 3.8vw, 3rem);
     line-height: 1;
-    letter-spacing: -0.025em;
+    letter-spacing: -0.022em;
   }
   [data-skin="broadsheet"] [data-sessions-grid] > .session-card:nth-child(2),
   [data-skin="broadsheet"] [data-sessions-grid] > .session-card:nth-child(3) {
@@ -3308,8 +3327,8 @@ html {
 }
 /* A term reads as one measured article column, not a full-width dashboard. */
 [data-skin="broadsheet"] [data-page="term"] { max-width: 48rem; }
-[data-skin="broadsheet"] [data-page="term"] [data-page-header] > * { max-width: 42rem; }
-[data-skin="broadsheet"] [data-page="term"] ol > li > article > div:last-child { max-width: 42rem; }
+[data-skin="broadsheet"] [data-page="term"] [data-page-header] > * { max-width: var(--article-measure); }
+[data-skin="broadsheet"] [data-page="term"] ol > li > article > div:last-child { max-width: var(--article-measure); }
 [data-skin="broadsheet"] [data-term-meta] {
   padding-top: 0.55rem;
   border-top: 1px solid var(--border);
@@ -5495,7 +5514,7 @@ html {
 /* The initial box is retired: a byline is a line of type, not an avatar. */
 [data-skin="broadsheet"] .broadsheet-byline-block { gap: 0; }
 [data-skin="broadsheet"] .broadsheet-byline-mark { display: none; }
-/* A story's headline, byline, and print lines keep the 42rem printed measure
+/* A story's headline, byline, and print lines keep the 600px printed measure
  * at every width. The capture gallery below may run wider: it is the page's
  * picture desk, not reading copy. */
 [data-skin="broadsheet"] [data-page="session"] > header,
@@ -5526,7 +5545,7 @@ html {
   letter-spacing: 0.14em;
   line-height: 1.2;
   text-transform: uppercase;
-  color: var(--edition-red);
+  color: var(--foreground);
 }
 [data-skin="broadsheet"] .broadsheet-summary-head span {
   font-family: var(--type-display);
@@ -5567,7 +5586,7 @@ html {
   max-width: var(--article-measure);
   margin-top: 1rem;
   padding-left: 0.85rem;
-  border-left: 2px solid var(--edition-red);
+  border-left: 2px solid var(--foreground);
   font-family: var(--type-heading);
   font-size: 0.6875rem;
   letter-spacing: 0.06em;
@@ -5575,7 +5594,7 @@ html {
 }
 [data-skin="broadsheet"] .broadsheet-also-read > span {
   font-weight: 700;
-  color: var(--edition-red);
+  color: var(--foreground);
 }
 [data-skin="broadsheet"] .broadsheet-also-read a {
   display: inline-flex;
@@ -5655,13 +5674,17 @@ html {
   [data-skin="broadsheet"] [data-mobile-article="toolbar"] .broadsheet-story-toolbar[data-visible="true"] {
     display: flex;
     position: fixed;
-    inset-inline: 0;
-    bottom: 0;
+    left: 50%;
+    bottom: calc(0.75rem + env(safe-area-inset-bottom));
     z-index: 45;
+    width: min(34rem, calc(100% - 1.5rem));
     min-height: 56px;
-    padding-bottom: env(safe-area-inset-bottom);
-    border-top: 1px solid var(--foreground);
+    padding: 0.2rem;
+    border: 1px solid var(--foreground);
+    border-radius: 2px;
     background-color: var(--background);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+    transform: translateX(-50%);
   }
   [data-skin="broadsheet"] .broadsheet-story-toolbar > :is(button, a) {
     display: flex;
@@ -5671,7 +5694,7 @@ html {
     justify-content: center;
     gap: 0.18rem;
     min-width: 0;
-    min-height: 56px;
+    min-height: 52px;
     padding: 0.35rem 0.25rem;
     border: 0;
     border-radius: 0;
@@ -5679,16 +5702,18 @@ html {
     color: var(--foreground);
     font-family: var(--type-heading);
     font-size: 0.5625rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
+    font-weight: 500;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
     box-shadow: none;
   }
   [data-skin="broadsheet"] .broadsheet-story-toolbar > :is(button, a) svg { width: 20px; height: 20px; }
+  [data-skin="broadsheet"] .broadsheet-story-toolbar > :is(button, a) span { white-space: nowrap; }
+  [data-skin="broadsheet"] .broadsheet-story-toolbar > button[data-listen] { flex-grow: 1.5; }
   [data-skin="broadsheet"] .broadsheet-story-toolbar > :is(button, a)[aria-pressed="true"] { color: var(--signal); }
   [data-skin="broadsheet"] .broadsheet-story-toolbar > :is(button, a):hover { text-decoration: none; background-color: transparent; }
   [data-skin="broadsheet"] [data-mobile-article="toolbar"] :is([data-page="session"], [data-page="term"]) {
-    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
   }
 }
 [data-skin="broadsheet"] .broadsheet-toolbar-sheet { max-width: 30rem; }
@@ -5893,9 +5918,9 @@ html {
   [data-skin="broadsheet"] .app-bottom-nav a[aria-current="page"] {
     background-color: transparent;
     color: var(--foreground);
-    box-shadow: inset 0 2px 0 var(--foreground);
+    box-shadow: none;
   }
-  [data-skin="broadsheet"] .app-bottom-nav a span { letter-spacing: 0.04em; }
+  [data-skin="broadsheet"] .app-bottom-nav a span { letter-spacing: 0.02em; }
 }
 
 /* --- Print -------------------------------------------------------------- */

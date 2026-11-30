@@ -1,5 +1,7 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { isStandalone } from "./standalone";
+
 const INSTALL_BANNER_SEEN_KEY = "wordkeep-install-banner-seen";
 
 export type InstallPromptEvent = Event & {
@@ -33,13 +35,6 @@ export function markInstallBannerSeen() {
   } catch {
     // Private browsing can reject writes; the in-memory state still works.
   }
-}
-
-function isStandalone() {
-  if (typeof window === "undefined") return false;
-  const display = typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches;
-  const ios = (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
-  return display || ios;
 }
 
 /**

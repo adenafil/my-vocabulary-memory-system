@@ -18,8 +18,8 @@ export function ArticleShare({ title }: { title: string }) {
   };
   const mailto = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(window.location.href)}`;
   return <div className="broadsheet-share">
-    <button type="button" onClick={copyLink}><LinkSimple weight="bold" aria-hidden /> Copy link</button>
-    <a href={mailto}><EnvelopeSimple weight="bold" aria-hidden /> Email</a>
-    <button type="button" onClick={() => window.print()}><Printer weight="bold" aria-hidden /> Print</button>
+    <button type="button" onClick={copyLink}><LinkSimple weight="regular" aria-hidden /> Copy link</button>
+    <a href={mailto}><EnvelopeSimple weight="regular" aria-hidden /> Email</a>
+    <button type="button" onClick={() => window.print()}><Printer weight="regular" aria-hidden /> Print</button>
   </div>;
 }

@@ -311,7 +311,7 @@ export function SessionPage() {
         <ArticleListenButton text={listenText} />
         <ArticleShare title={heading} />
         <button type="button" className="broadsheet-save" onClick={() => pin.mutate(!value.pinnedAt)} aria-pressed={Boolean(value.pinnedAt)} disabled={pin.isPending}>
-          <BookmarkSimple weight={value.pinnedAt ? "fill" : "bold"} aria-hidden /> {value.pinnedAt ? "Saved" : "Save"}
+          <BookmarkSimple weight={value.pinnedAt ? "fill" : "regular"} aria-hidden /> {value.pinnedAt ? "Saved" : "Save"}
         </button>
       </div>
       {videoId && <figure className="broadsheet-article-hero">
@@ -335,7 +335,7 @@ export function SessionPage() {
           <ArticleListenButton text={listenText} />
           <ArticleShare title={heading} />
           <button type="button" className="broadsheet-save" onClick={() => pin.mutate(!value.pinnedAt)} aria-pressed={Boolean(value.pinnedAt)} disabled={pin.isPending}>
-            <BookmarkSimple weight={value.pinnedAt ? "fill" : "bold"} aria-hidden /> {value.pinnedAt ? "Saved" : "Save"}
+            <BookmarkSimple weight={value.pinnedAt ? "fill" : "regular"} aria-hidden /> {value.pinnedAt ? "Saved" : "Save"}
           </button>
         </div>
       </ArticleRailSection>

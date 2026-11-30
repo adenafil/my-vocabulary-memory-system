@@ -22,6 +22,19 @@ class MockResizeObserver {
   disconnect() {}
 }
 
+function stubStandalone(matches = true) {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: matches && query === "(display-mode: standalone)",
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+}
+
 function setDocumentScroll(scrollTop: number) {
   const scroller = document.scrollingElement ?? document.documentElement;
   Object.defineProperty(window, "scrollY", { configurable: true, value: scrollTop });
@@ -63,7 +76,7 @@ function renderShell(path = "/inbox", element?: ReactNode) {
 function getBottomNav() {
   // Query by attribute: once selection mode marks the pill aria-hidden, role
   // queries drop it from the accessibility tree on purpose.
-  const nav = Array.from(document.querySelectorAll('nav[aria-label="Workspace"]')).find(element => !element.closest("header"));
+  const nav = Array.from(document.querySelectorAll<HTMLElement>('nav[aria-label="Workspace"]')).find(element => !element.closest("header"));
   if (!nav) throw new Error("Bottom navigation was not rendered");
   return nav;
 }
@@ -179,7 +192,8 @@ test("gives Broadsheet a mobile section rail on section routes only", () => {
   expect(screen.queryByRole("navigation", { name: "Sections" })).not.toBeInTheDocument();
 });
 
-test("replaces the Broadsheet bottom tabs with the story toolbar on article routes", () => {
+test("replaces the Broadsheet bottom tabs with the story toolbar in the installed app", () => {
+  stubStandalone();
   window.localStorage.setItem("wordkeep-skin", "broadsheet");
   renderShell("/sessions/session-1");
 
@@ -187,11 +201,43 @@ test("replaces the Broadsheet bottom tabs with the story toolbar on article rout
   expect(document.querySelector('[data-mobile-article="toolbar"]')).not.toBeNull();
 });
 
+test("keeps the Broadsheet bottom tabs on mobile web", () => {
+  window.localStorage.setItem("wordkeep-skin", "broadsheet");
+  renderShell("/sessions/session-1");
+
+  expect(getBottomNav()).toBeInTheDocument();
+  expect(document.querySelector('[data-mobile-article="tabs"]')).not.toBeNull();
+  expect(document.querySelector(".broadsheet-story-toolbar")).not.toBeInTheDocument();
+});
+
 test("keeps the bottom tabs on a Broadsheet article when the reader chooses tabs", () => {
+  stubStandalone();
   window.localStorage.setItem("wordkeep-skin", "broadsheet");
   window.localStorage.setItem("wordkeep-mobile-article-tools", "tabs");
   renderShell("/sessions/session-1");
 
   expect(getBottomNav()).toBeInTheDocument();
   expect(document.querySelector('[data-mobile-article="tabs"]')).not.toBeNull();
+});
+
+test("gives Broadsheet four bottom tabs and keeps Stats in the account menu", async () => {
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  window.localStorage.setItem("wordkeep-skin", "broadsheet");
+  const header = renderShell("/inbox");
+  const bottomNav = getBottomNav();
+  const user = userEvent.setup();
+
+  expect(within(bottomNav).getAllByRole("link").map(link => link.textContent)).toEqual(["Sessions", "Inbox", "Terms", "Review"]);
+  expect(bottomNav.querySelector(".grid-cols-4")).not.toBeNull();
+
+  await user.click(within(header).getByRole("button", { name: "Account" }));
+  const popover = await screen.findByRole("dialog");
+  expect(within(popover).getByRole("link", { name: "Stats" })).toHaveAttribute("href", "/stats");
+});
+
+test("keeps the fifth Stats tab outside Broadsheet", () => {
+  renderShell("/inbox");
+
+  expect(within(getBottomNav()).getAllByRole("link").map(link => link.textContent)).toEqual(["Sessions", "Inbox", "Terms", "Review", "Stats"]);
+  expect(getBottomNav().querySelector(".grid-cols-5")).not.toBeNull();
 });

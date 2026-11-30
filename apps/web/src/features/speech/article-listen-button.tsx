@@ -18,7 +18,7 @@ export function ArticleListenButton({ text, className }: { text: string; classNa
       onClick={status === "playing" ? pause : status === "paused" ? resume : play}
       aria-label={status === "playing" ? "Pause reading" : status === "paused" ? "Resume reading" : "Listen to this article"}
     >
-      {status === "playing" ? <Pause weight="fill" aria-hidden /> : status === "paused" ? <Play weight="fill" aria-hidden /> : <Headphones weight="bold" aria-hidden />}
+      {status === "playing" ? <Pause weight="fill" aria-hidden /> : status === "paused" ? <Play weight="fill" aria-hidden /> : <Headphones weight="regular" aria-hidden />}
       {label}
     </button>
     {minutes > 0 && <span className="article-listen-duration"><span aria-hidden>· </span>{minutes} min</span>}
