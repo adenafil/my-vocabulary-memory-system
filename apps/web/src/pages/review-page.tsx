@@ -279,6 +279,10 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
 
   return <main data-page="review" className="mx-auto w-full max-w-[900px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <section data-page-header className="border-b-2 border-ink pb-8">
+      <div className="broadsheet-page-meta">
+        <p className="broadsheet-kicker">Section B · Review</p>
+        <p className="broadsheet-page-date">{formatDate(new Date().toISOString(), { dateStyle: "long" })} · Page B3</p>
+      </div>
       {captureSessionId && <>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Sticker tone="cyan">Session review</Sticker>

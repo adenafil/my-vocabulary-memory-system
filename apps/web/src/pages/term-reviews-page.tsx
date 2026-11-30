@@ -9,6 +9,7 @@ import { listTermReviews } from "@/features/reviews/review-api";
 import { buildReviewStats, buildWeeklyReviewBuckets } from "@/features/reviews/review-stats";
 import { TermReviewHistory } from "@/features/reviews/term-review-history";
 import { TermReviewStatsPanel } from "@/features/reviews/term-review-stats";
+import { formatDate } from "@/lib/utils";
 
 export function TermReviewsPage() {
   const { termId = "" } = useParams();
@@ -42,6 +43,10 @@ export function TermReviewsPage() {
       <Button asChild variant="ghost"><Link to={termLink}><ArrowLeft /> Back to term</Link></Button>
     </div>
     <header data-page-header className="mt-6 border-b-2 border-ink pb-8">
+      <div className="broadsheet-page-meta">
+        <p className="broadsheet-kicker">Section B · Terms</p>
+        <p className="broadsheet-page-date">{formatDate(new Date().toISOString(), { dateStyle: "long" })} · Page B4</p>
+      </div>
       <div className="mt-4 flex min-w-0 flex-wrap items-center gap-3">
         <h1 className="min-w-0 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{term.canonicalForm}</h1>
       </div>

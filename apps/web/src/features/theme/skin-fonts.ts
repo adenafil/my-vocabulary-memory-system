@@ -13,7 +13,10 @@ const loaders = {
     import("@fontsource/ibm-plex-mono/latin-600.css"),
     import("@fontsource/ibm-plex-mono/latin-700.css"),
   ]),
-  newsreader: () => import("@fontsource-variable/newsreader/wght.css"),
+  newsreader: () => Promise.all([
+    import("@fontsource-variable/newsreader/wght.css"),
+    import("@fontsource-variable/newsreader/wght-italic.css"),
+  ]),
   lora: () => import("@fontsource-variable/lora/wght.css"),
   libreFranklin: () => import("@fontsource-variable/libre-franklin/wght.css"),
   unifrakturMaguntia: () => import("@fontsource/unifrakturmaguntia/latin-400.css"),

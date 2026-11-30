@@ -58,11 +58,11 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
   });
 
   const destinations = [
-    { workspace: "sessions", to: "/sessions", label: "Sessions", Icon: Stack },
-    { workspace: "inbox", to: "/inbox", label: "Inbox", Icon: Tray },
-    { workspace: "terms", to: "/terms", label: "Terms", Icon: BookOpenText },
-    { workspace: "review", to: "/review", label: "Review", Icon: Eye },
-    { workspace: "stats", to: "/stats", label: "Stats", Icon: ChartBar },
+    { workspace: "sessions", to: "/sessions", label: "Sessions", folio: "A1", Icon: Stack },
+    { workspace: "inbox", to: "/inbox", label: "Inbox", folio: "A3", Icon: Tray },
+    { workspace: "terms", to: "/terms", label: "Terms", folio: "B1", Icon: BookOpenText },
+    { workspace: "review", to: "/review", label: "Review", folio: "B3", Icon: Eye },
+    { workspace: "stats", to: "/stats", label: "Stats", folio: "C1", Icon: ChartBar },
   ] as const;
   const bottomNav = <div className="app-bottom-nav grid grid-cols-5 gap-1 rounded-[22px] border-2 border-ink bg-card p-1.5 shadow-hard-lg">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} aria-label={destination.label} title={destination.label} className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-0.5 py-1 transition-transform ${isActive ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-transparent text-muted-foreground hover:bg-secondary"}`}>{({ isActive }) => <><destination.Icon size={22} weight={isActive ? "fill" : "bold"} aria-hidden /><span className="text-[0.6875rem] font-black uppercase leading-none tracking-wider">{destination.label}</span></>}</NavLink>)}</div>;
   return <div data-chrome-hidden={chromeHidden} data-immersive={immersive ? "true" : undefined} className={`paper-grid relative isolate w-full min-w-0 overflow-x-clip ${isMomentRoute ? "flex h-dvh flex-col overflow-hidden" : "min-h-dvh"} ${immersive ? "pt-[env(safe-area-inset-top)]" : ""}`}>
@@ -71,7 +71,7 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
     {!immersive && <header data-hidden={chromeHidden} className={`app-header sticky top-0 z-30 w-full border-b border-border bg-background ${isMomentRoute ? "hidden md:block" : ""}`}>
       <div className="broadsheet-dateline" aria-hidden="true">
         <span>{formatDate(new Date().toISOString(), { dateStyle: "full" })}</span>
-        <span className="broadsheet-folio">Vol. I · No. 1</span>
+        <span className="broadsheet-tagline">All the words fit to print</span>
         <span className="broadsheet-edition">A1</span>
         <span className="broadsheet-late">Late Edition</span>
       </div>
@@ -86,6 +86,7 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
           </span>
         </Link>
         <nav aria-label="Workspace" className="app-nav ml-auto hidden items-center gap-0.5 md:flex">{destinations.map(destination => <NavLink key={destination.to} to={destination.to} className={({ isActive }) => `flex min-h-9 items-center rounded-lg px-2 font-heading text-[0.8125rem] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 lg:px-3 lg:text-sm ${isActive ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground"}`}>{destination.label}</NavLink>)}</nav>
+        <Link to="/sessions" className="broadsheet-today">Today’s Paper</Link>
         <div className="ml-auto flex items-center gap-0.5 sm:gap-1 md:ml-0">
           <Button asChild variant="ghost" size="icon" className="broadsheet-search" title="Search your archive">
             <Link to="/sessions" aria-label="Search your archive"><MagnifyingGlass weight="bold" /></Link>
@@ -123,7 +124,7 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
         <nav aria-label="Footer" className="broadsheet-footer-nav">
           <div>
             <p className="broadsheet-kicker">Sections</p>
-            <ul>{destinations.map(destination => <li key={destination.to}><Link to={destination.to}>{destination.label}</Link></li>)}</ul>
+            <ul>{destinations.map(destination => <li key={destination.to}><Link to={destination.to}>{destination.label}</Link><span className="broadsheet-folio-mark" aria-hidden="true">{destination.folio}</span></li>)}</ul>
           </div>
           <div>
             <p className="broadsheet-kicker">The archive</p>

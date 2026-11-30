@@ -13,7 +13,9 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CaptureFrameCarousel } from "@/features/captures/capture-frame-carousel";
 import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
 import { MomentPreview } from "@/features/captures/moment-preview";
+import { ArticleListenButton } from "@/features/speech/article-listen-button";
 import { PronounceButton } from "@/features/speech/pronounce-button";
+import { ArticleShare } from "@/features/share/article-share";
 import { CopyUsagePromptDialog } from "@/features/terms/copy-usage-prompt-dialog";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { RecognitionTrail } from "@/features/terms/recognition-trail";
@@ -49,18 +51,35 @@ export function TermDetailPage() {
   if (detail.isError || !detail.data) return <main data-page="term" className="mx-auto max-w-3xl p-8"><Alert>{detail.error?.message ?? "Term not found."}</Alert></main>;
 
   const value = detail.data;
+  const firstSeenLabel = value.firstSeen ? formatDate(value.firstSeen, { dateStyle: "long" }) : "an unwritten date";
+  const termListenText = [value.term.canonicalForm, value.term.generalNote ? markdownToPlainText(value.term.generalNote) : "", value.term.partOfSpeech].filter(Boolean).join(". ");
   return <main data-page="term" className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <div className="term-header-stack">
       <div className="broadsheet-backlink flex flex-wrap items-center gap-3">
         <Button asChild variant="ghost"><Link to={backHref}><ArrowLeft /> {backLabel}</Link></Button>
       </div>
       <header data-page-header className="mt-6 border-b-2 border-ink pb-8">
+        <div className="broadsheet-page-meta">
+          <p className="broadsheet-kicker">Section B · Terms</p>
+          <p className="broadsheet-page-date">{formatDate(new Date().toISOString(), { dateStyle: "long" })} · Page B2</p>
+        </div>
         <p className="broadsheet-kicker mt-1">Term</p>
         <div className="mt-2 flex flex-wrap items-center gap-3"><h1 className="min-w-0 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{value.term.canonicalForm}</h1><PronounceButton text={value.term.canonicalForm} /></div>
         {value.term.generalNote && <MarkdownText value={value.term.generalNote} className="broadsheet-dek broadsheet-dropcap mt-4 max-w-3xl leading-relaxed text-muted-foreground" />}
         <div className="mt-4 flex flex-wrap items-center gap-3">
           {value.term.partOfSpeech && <Badge variant="secondary">{value.term.partOfSpeech}</Badge>}
           <p data-term-meta className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">First seen {value.firstSeen ? formatDate(value.firstSeen, { dateStyle: "medium" }) : "—"} · Last seen {value.lastSeen ? formatDate(value.lastSeen, { dateStyle: "medium" }) : "—"} · {value.encounterCount} {value.encounterCount === 1 ? "encounter" : "encounters"}</p>
+        </div>
+        <div className="broadsheet-byline-block">
+          <span className="broadsheet-byline-mark" aria-hidden="true">{(value.term.canonicalForm.match(/[a-z0-9]/i)?.[0] ?? "W").toUpperCase()}</span>
+          <div>
+            <p className="broadsheet-byline"><span className="broadsheet-byline-label">By </span><strong>The Wordkeep desk</strong></p>
+            <p className="broadsheet-byline-meta">Filed {firstSeenLabel} · {value.encounterCount} {value.encounterCount === 1 ? "encounter" : "encounters"}</p>
+          </div>
+        </div>
+        <div className="broadsheet-article-tools">
+          <ArticleListenButton text={termListenText} />
+          <ArticleShare title={`${value.term.canonicalForm} — Wordkeep`} />
         </div>
         <div className="mt-5 rounded-xl border-2 border-ink bg-sticker-purple/15 p-3">
           {value.recognitionSequence.length ? <RecognitionTrail sequence={value.recognitionSequence} /> : <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">No encounters linked yet — this journey starts when the term meets a moment.</p>}
@@ -144,6 +163,7 @@ export function TermDetailPage() {
           </li>;
         })}
       </ol>}
+    <p className="broadsheet-inprint">This entry appears in the {formatDate(new Date().toISOString(), { dateStyle: "long" })} edition, Page B2. Set in Newsreader and Libre Franklin; brought to you by the Wordkeep desk.</p>
     <nav className="broadsheet-more" aria-label="More in Terms">
       <p className="broadsheet-kicker">More in Terms</p>
       <div>

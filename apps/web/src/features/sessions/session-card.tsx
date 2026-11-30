@@ -37,7 +37,7 @@ export function SessionCard({ session, index, onTogglePin, pinPending = false }:
       </Link>
       <figcaption>
         <span className="line-clamp-2">{caption}</span>
-        <span className="broadsheet-credit">Photo: YouTube</span>
+        <span className="broadsheet-credit">Credit: YouTube</span>
       </figcaption>
     </figure>}
     <Sticker tone={stickerTone} className="session-capture-sticker absolute -top-3.5 right-5 z-20">{session.captureCount ?? 0} captures</Sticker>
@@ -76,7 +76,7 @@ export function SessionCard({ session, index, onTogglePin, pinPending = false }:
           {source.synopsis && <span data-session-dek className="mt-1.5 line-clamp-2 font-sans text-sm normal-case leading-snug tracking-normal">{source.synopsis}</span>}
         </p>
       </Link>
-      <p className="broadsheet-byline">From {bylineSource} · {bylineDateLabel}</p>
+      <p className="broadsheet-byline">By {bylineSource} · {bylineDateLabel}</p>
     </div>
     <div className="relative z-10 mt-8 flex items-end justify-between gap-3 border-t-2 border-current pt-4">
       <span className="session-stats min-w-0 text-sm font-bold leading-relaxed">
@@ -86,7 +86,7 @@ export function SessionCard({ session, index, onTogglePin, pinPending = false }:
         <span className="session-stat">{session.archivedCount ?? 0} archived</span>
       </span>
       <Link to={`/sessions/${session.id}`} aria-label={`Open ${heading}`} className="broadsheet-continue">
-        {lead ? "Continue reading" : "Read"} <ArrowRight size={14} weight="bold" className="shrink-0" />
+        {lead ? "Continue reading" : "Continued on A2"} <ArrowRight size={14} weight="bold" className="shrink-0" />
       </Link>
       <Link to={`/sessions/${session.id}`} aria-label={`Open ${heading}`} className="broadsheet-arrow"><ArrowRight size={24} weight="bold" className="shrink-0 transition-transform group-hover:translate-x-1" /></Link>
     </div>

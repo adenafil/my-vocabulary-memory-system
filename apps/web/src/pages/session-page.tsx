@@ -32,6 +32,8 @@ import { SubtitleImportProgress } from "@/features/subtitle-imports/subtitle-imp
 import { VideoImportDialog } from "@/features/video-imports/video-import-dialog";
 import { VideoImportProgress } from "@/features/video-imports/video-import-progress";
 import { stopLoopingSpeech } from "@/features/speech/looping-speech-session";
+import { ArticleListenButton } from "@/features/speech/article-listen-button";
+import { ArticleShare } from "@/features/share/article-share";
 import { formatDate } from "@/lib/utils";
 import type { CaptureStatus } from "@/types/api";
 
@@ -184,6 +186,8 @@ export function SessionPage() {
   const meta = [source.sourceType, source.sourceTitle, source.detail].filter(Boolean).join(" · ") || (source.synopsis ? "" : "Metadata can be added later");
   const bylineSource = [source.sourceTitle, source.detail].filter(Boolean).join(" · ") || "Your archive";
   const bylineDate = formatDate(value.encounteredAt || value.createdAt, { dateStyle: "long" });
+  const bylineInitial = (bylineSource.match(/[a-z0-9]/i)?.[0] ?? "W").toUpperCase();
+  const listenText = [source.synopsis, meta].filter(Boolean).join(". ");
   const captureCount = value.captureCount ?? 0;
   const rawSearch = captureSearch.query.trim();
   const withSearch = (next: URLSearchParams) => {
@@ -260,12 +264,26 @@ export function SessionPage() {
       </div>
     </div>
     <header data-page-header className="mt-6 border-b-2 border-ink pb-8 md:pb-9">
+      <div className="broadsheet-page-meta">
+        <p className="broadsheet-kicker">Section A · Sessions</p>
+        <p className="broadsheet-page-date">{bylineDate} · Page A2</p>
+      </div>
       <p className="broadsheet-kicker mt-1">{source.sourceType || "Session"}</p>
       <h1 className="mt-4 max-w-full break-words text-balance text-[clamp(2.5rem,7vw,5rem)] font-black leading-[0.92] tracking-[-0.045em] [overflow-wrap:anywhere]">{heading}</h1>
       <div className="mt-5 max-w-[58ch]">
         {meta && <p className="session-source-meta break-words font-mono text-xs uppercase tracking-wider text-muted-foreground">{meta}</p>}
         {source.synopsis && <p data-page-dek className="mt-3 text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base">{source.synopsis}</p>}
-        <p className="broadsheet-byline mt-3">{bylineSource} · {bylineDate} · {captureCount} {captureCount === 1 ? "capture" : "captures"}</p>
+      </div>
+      <div className="broadsheet-byline-block">
+        <span className="broadsheet-byline-mark" aria-hidden="true">{bylineInitial}</span>
+        <div>
+          <p className="broadsheet-byline"><span className="broadsheet-byline-label">By </span><strong>{bylineSource}</strong></p>
+          <p className="broadsheet-byline-meta">{bylineDate} · {captureCount} {captureCount === 1 ? "capture" : "captures"}</p>
+        </div>
+      </div>
+      <div className="broadsheet-article-tools">
+        <ArticleListenButton text={listenText} />
+        <ArticleShare title={heading} />
       </div>
       <div className="broadsheet-session-actions mt-6 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
         <Button asChild><Link to={`/review?session=${value.id}`}><Eye weight="bold" /> Review Session</Link></Button>
@@ -301,6 +319,7 @@ export function SessionPage() {
             : <MomentPreviewProvider><div data-capture-grid className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{items.map(capture => <CaptureTile key={capture.id} capture={capture} selecting={selecting} selected={selected.includes(capture.id)} dimUnselected={selected.length > 0} search={tileSearch} onStartSelection={() => start(capture.id)} onToggle={() => toggle(capture.id)} showSession={false} />)}</div></MomentPreviewProvider>}
       {captures.hasNextPage && <Button className="mt-8" variant="secondary" disabled={captures.isFetchingNextPage} onClick={() => { if (!captures.isFetchingNextPage) void captures.fetchNextPage(); }}>{captures.isFetchingNextPage ? "Loading…" : "Load more"}</Button>}
     </section>
+    <p className="broadsheet-inprint">This story appears in the {bylineDate} edition, Page A2. Set in Newsreader and Libre Franklin; brought to you by the Wordkeep desk.</p>
     <nav className="broadsheet-more" aria-label="More in Sessions">
       <p className="broadsheet-kicker">More in Sessions</p>
       <div>

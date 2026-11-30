@@ -44,6 +44,7 @@ export function LoginPage() {
         <Sticker tone="pink" className="absolute -top-3.5 right-6">Private archive</Sticker>
         <div className="wordmark flex items-center justify-center gap-2 text-lg font-bold tracking-[-0.03em]"><BrandTile className="size-9" />Wordkeep</div>
         <h1 className="mt-6 text-center text-3xl font-black tracking-[-0.04em]">Welcome back.</h1><p className="mt-2 text-center leading-relaxed text-muted-foreground">Good to see you again. Sign in to pick up where you left off.</p>
+        <p className="broadsheet-login-tagline">All the words fit to print</p>
         <div className="mt-8 space-y-5">
           <div className="space-y-2"><Label htmlFor="username">Username</Label><Input id="username" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus {...form.register("username")} {...fieldA11y("username", form.formState.errors.username)} /><FieldError id="username" error={form.formState.errors.username} /></div>
           <div className="space-y-2"><Label htmlFor="password">Password</Label><Input id="password" type="password" autoComplete="current-password" {...form.register("password")} {...fieldA11y("password", form.formState.errors.password)} /><FieldError id="password" error={form.formState.errors.password} /></div>

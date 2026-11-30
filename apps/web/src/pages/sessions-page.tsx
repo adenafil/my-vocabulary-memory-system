@@ -14,6 +14,8 @@ import { UploadQueue } from "@/features/captures/upload-queue";
 import { SessionCard } from "@/features/sessions/session-card";
 import { SessionForm } from "@/features/sessions/session-form";
 import { listSessions, setSessionPinned } from "@/features/sessions/session-api";
+import { listTermStats } from "@/features/terms/term-api";
+import { markdownToPlainText } from "@/lib/markdown";
 import { formatDate } from "@/lib/utils";
 import type { CaptureSession } from "@/types/api";
 
@@ -34,6 +36,15 @@ export function SessionsPage() {
   const canSearch = searchValue.length >= SEARCH_MIN_LENGTH;
 
   const sessionsQuery = useInfiniteQuery({ queryKey: ["sessions"], queryFn: ({ pageParam }) => listSessions(pageParam ? { cursor: pageParam } : {}), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined });
+  // One word a day, chosen deterministically from the date rather than at
+  // random on every render. The rail shows it when the measure affords a rail.
+  const editionKey = new Date().toISOString().slice(0, 10);
+  const wordOfDay = useQuery({
+    queryKey: ["word-of-the-day", editionKey],
+    queryFn: () => listTermStats({ sort: "random", limit: 1, seed: editionKey }),
+    staleTime: 60 * 60 * 1000,
+    retry: false,
+  });
   // Collapse flattened pages by id so a repeated row can never break React keys.
   const sessions = [...new Map((sessionsQuery.data?.pages.flatMap(page => page.sessions) ?? []).map(session => [session.id, session])).values()];
   const searchQuery = useQuery({
@@ -103,6 +114,10 @@ export function SessionsPage() {
   const pinnedTotal = sessions.filter(session => Boolean(session.pinnedAt)).length;
   const mostCaptured = [...sessions].filter(session => (session.captureCount ?? 0) > 0).sort((left, right) => (right.captureCount ?? 0) - (left.captureCount ?? 0)).slice(0, 3);
   const railDate = formatDate(new Date().toISOString(), { dateStyle: "long" });
+  const dailyTerm = wordOfDay.data?.terms[0];
+  const dailyGloss = dailyTerm
+    ? markdownToPlainText(dailyTerm.latestEncounter?.meaningInContext || dailyTerm.latestEncounter?.note || "") || `${dailyTerm.encounterCount} ${dailyTerm.encounterCount === 1 ? "encounter" : "encounters"} in the archive.`
+    : "";
   // The rail counts only what the infinite query has loaded. A trailing plus
   // keeps the edition honest until the last page arrives.
   const loadedSuffix = sessionsQuery.hasNextPage ? "+" : "";
@@ -111,8 +126,8 @@ export function SessionsPage() {
     <header data-page-header className="flex flex-col gap-7 border-b-2 border-ink pb-9 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0">
         <div className="broadsheet-page-meta">
-          <p className="broadsheet-kicker">The front page</p>
-          <p className="broadsheet-page-date">{railDate}</p>
+          <p className="broadsheet-kicker">Section A · The front page</p>
+          <p className="broadsheet-page-date">{railDate} · Page A1</p>
         </div>
         <h1 className="mt-4 max-w-full text-[clamp(3rem,8vw,7rem)] font-black leading-[0.84] tracking-[-0.055em]">Sessions</h1>
         <p data-page-dek className="mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground">Keep one episode, chapter, or reading session together. Your Inbox remains the cross-session curation queue.</p>
@@ -182,6 +197,13 @@ export function SessionsPage() {
                       <Link to={`/sessions/${session.id}`} className="min-w-0 break-words hover:text-foreground">{session.name || session.sourceTitle || "Untitled session"}</Link>
                     </li>)}
                   </ol>
+                </section>}
+                {dailyTerm && <section className="sessions-word">
+                  <p className="broadsheet-kicker">Word of the day</p>
+                  <h2><Link to={`/terms/${dailyTerm.termId}`}>{dailyTerm.canonicalForm}</Link></h2>
+                  {dailyTerm.partOfSpeech && <p className="sessions-word-pos">{dailyTerm.partOfSpeech}</p>}
+                  <p className="sessions-word-gloss">{dailyGloss}</p>
+                  <Link to={`/terms/${dailyTerm.termId}`} className="sessions-word-link">Read the entry <span aria-hidden>→</span></Link>
                 </section>}
                 <section>
                   <p className="broadsheet-kicker">Inside</p>
