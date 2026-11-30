@@ -33,7 +33,21 @@ export function AppShell() {
   return <ChromeVisibilityProvider enabled={!isMomentRoute && !isCaptureRoute}><CaptureSelectionModeProvider><AppShellFrame isMomentRoute={isMomentRoute} immersive={isCaptureRoute} /></CaptureSelectionModeProvider></ChromeVisibilityProvider>;
 }
 
+/** The folio the browser's print footer should carry for a given route. */
+function printFolio(pathname: string) {
+  if (pathname === "/sessions") return "A1";
+  if (pathname.startsWith("/sessions/")) return "A2";
+  if (pathname === "/inbox") return "A3";
+  if (pathname === "/terms") return "B1";
+  if (pathname.startsWith("/terms/") && pathname.endsWith("/reviews")) return "B4";
+  if (pathname.startsWith("/terms/")) return "B2";
+  if (pathname.startsWith("/review")) return "B3";
+  if (pathname === "/stats") return "C1";
+  return "A1";
+}
+
 function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; immersive: boolean }) {
+  const { pathname } = useLocation();
   const chromeHidden = useChromeHidden();
   const captureSelection = useCaptureSelectionMode();
   const navigate = useNavigate();
@@ -134,13 +148,30 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
               <li><Link to="/settings">Settings</Link></li>
             </ul>
           </div>
+          <div>
+            <p className="broadsheet-kicker">The paper</p>
+            <ul>
+              <li><Link to="/sessions">Front page</Link></li>
+              <li><Link to="/review">Review desk</Link></li>
+              <li><button type="button" onClick={() => window.print()}>Print edition</button></li>
+              <li><button type="button" onClick={openHelp}>Keyboard shortcuts</button></li>
+            </ul>
+          </div>
         </nav>
         <div className="broadsheet-footer-colophon">
           <p>Set in Newsreader, Libre Franklin, and IBM Plex Mono.</p>
           <p className="broadsheet-footer-folio">Vol. I · No. 1 · A1</p>
         </div>
+        <div className="broadsheet-footer-legal">
+          <p>© {new Date().getFullYear()} Wordkeep</p>
+          <p>All the words fit to print.</p>
+        </div>
       </div>
     </footer>}
+    {!immersive && !isMomentRoute && <div className="broadsheet-print-footer" aria-hidden="true">
+      <span>Wordkeep · Page {printFolio(pathname)}</span>
+      <span>{typeof window === "undefined" ? pathname : window.location.href}</span>
+    </div>}
     {!immersive && <nav aria-label="Workspace" data-hidden={chromeHidden} data-selection-hidden={captureSelection.active ? "true" : "false"} inert={captureSelection.active ? true : undefined} aria-hidden={captureSelection.active || undefined} className={`${isMomentRoute ? "relative shrink-0 px-3 pt-2 pb-[calc(12px_+_env(safe-area-inset-bottom))]" : "app-bottom-bar fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-30"} md:hidden`}>{bottomNav}</nav>}
     <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
   </div>;

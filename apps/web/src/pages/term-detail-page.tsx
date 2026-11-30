@@ -52,7 +52,14 @@ export function TermDetailPage() {
 
   const value = detail.data;
   const firstSeenLabel = value.firstSeen ? formatDate(value.firstSeen, { dateStyle: "long" }) : "an unwritten date";
+  const updatedAt = value.lastSeen ?? value.firstSeen;
+  const updatedLabel = updatedAt ? formatDate(updatedAt, { hour: "numeric", minute: "2-digit" }) : null;
   const termListenText = [value.term.canonicalForm, value.term.generalNote ? markdownToPlainText(value.term.generalNote) : "", value.term.partOfSpeech].filter(Boolean).join(". ");
+  const heroEncounter = value.encounters.find(encounter => (value.framesByCapture?.[encounter.capture.id] ?? []).some(frame => frame.imageUrl)) ?? value.encounters.find(encounter => encounter.capture.imageUrl) ?? null;
+  const heroFrame = heroEncounter ? (value.framesByCapture?.[heroEncounter.capture.id] ?? []).find(frame => frame.imageUrl) ?? null : null;
+  const heroImageUrl = heroFrame?.imageUrl ?? heroEncounter?.capture.imageUrl ?? null;
+  const heroCaption = markdownToPlainText(heroFrame?.contextText ?? heroEncounter?.capture.contextText ?? heroEncounter?.surfaceForm ?? "") || "A moment from the archive";
+  const heroSource = [heroEncounter?.capture.sourceTitle, heroEncounter?.capture.sourceDetail].filter(Boolean).join(" · ") || "Your archive";
   return <main data-page="term" className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <div className="term-header-stack">
       <div className="broadsheet-backlink flex flex-wrap items-center gap-3">
@@ -61,7 +68,7 @@ export function TermDetailPage() {
       <header data-page-header className="mt-6 border-b-2 border-ink pb-8">
         <div className="broadsheet-page-meta">
           <p className="broadsheet-kicker">Section B · Terms</p>
-          <p className="broadsheet-page-date">{formatDate(new Date().toISOString(), { dateStyle: "long" })} · Page B2</p>
+          <p className="broadsheet-page-date">{formatDate(new Date().toISOString(), { dateStyle: "long" })} · Page B2{updatedLabel ? ` · Updated ${updatedLabel}` : ""}</p>
         </div>
         <p className="broadsheet-kicker mt-1">Term</p>
         <div className="mt-2 flex flex-wrap items-center gap-3"><h1 className="min-w-0 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{value.term.canonicalForm}</h1><PronounceButton text={value.term.canonicalForm} /></div>
@@ -74,13 +81,20 @@ export function TermDetailPage() {
           <span className="broadsheet-byline-mark" aria-hidden="true">{(value.term.canonicalForm.match(/[a-z0-9]/i)?.[0] ?? "W").toUpperCase()}</span>
           <div>
             <p className="broadsheet-byline"><span className="broadsheet-byline-label">By </span><strong>The Wordkeep desk</strong></p>
-            <p className="broadsheet-byline-meta">Filed {firstSeenLabel} · {value.encounterCount} {value.encounterCount === 1 ? "encounter" : "encounters"}</p>
+            <p className="broadsheet-byline-meta">Filed {firstSeenLabel} · {value.encounterCount} {value.encounterCount === 1 ? "encounter" : "encounters"}{updatedLabel ? ` · Updated ${updatedLabel}` : ""}</p>
           </div>
         </div>
         <div className="broadsheet-article-tools">
           <ArticleListenButton text={termListenText} />
           <ArticleShare title={`${value.term.canonicalForm} — Wordkeep`} />
         </div>
+        {heroImageUrl && <figure className="broadsheet-article-hero">
+          <img src={heroImageUrl} alt={heroCaption} loading="lazy" className="broadsheet-article-hero-image" />
+          <figcaption>
+            <span className="line-clamp-2">{heroCaption}</span>
+            <span className="broadsheet-credit">Credit: {heroSource}</span>
+          </figcaption>
+        </figure>}
         <div className="mt-5 rounded-xl border-2 border-ink bg-sticker-purple/15 p-3">
           {value.recognitionSequence.length ? <RecognitionTrail sequence={value.recognitionSequence} /> : <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">No encounters linked yet — this journey starts when the term meets a moment.</p>}
         </div>

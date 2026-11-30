@@ -1650,6 +1650,12 @@ html {
 }
 [data-skin="broadsheet"] :is(h1, h2, h3, h4, h5, h6).font-black { font-weight: 700; }
 [data-skin="broadsheet"] blockquote { font-family: var(--type-display); font-optical-sizing: auto; font-weight: 400; }
+/* Newspaper type sets punctuation into the margin and balances the display
+ * measure instead of leaving a single orphaned word. */
+[data-skin="broadsheet"] :is(h1, h2, h3, blockquote) { hanging-punctuation: first last; }
+[data-skin="broadsheet"] :is(h1, h2, h3) { text-wrap: balance; }
+[data-skin="broadsheet"] [data-markdown] p { text-wrap: pretty; }
+[data-skin="broadsheet"] .sessions-rail-stats dd { font-variant-numeric: oldstyle-nums; }
 [data-skin="broadsheet"] [data-markdown] {
   font-family: var(--type-display);
   font-optical-sizing: auto;
@@ -1900,6 +1906,8 @@ html {
 
 /* Footer: the colophon at the foot of the paper. Hidden in every other skin. */
 .broadsheet-footer { display: none; }
+/* The print-only footer repeats the folio and the story URL on paper. */
+.broadsheet-print-footer { display: none; }
 [data-skin="broadsheet"] .broadsheet-footer {
   display: block;
   margin-top: 4rem;
@@ -1921,7 +1929,7 @@ html {
 }
 @media (min-width: 768px) {
   [data-skin="broadsheet"] .broadsheet-footer-inner {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.8fr) auto;
     gap: 3rem;
     align-items: start;
   }
@@ -1943,6 +1951,9 @@ html {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 2rem;
 }
+@media (min-width: 768px) {
+  [data-skin="broadsheet"] .broadsheet-footer-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 [data-skin="broadsheet"] .broadsheet-footer-nav ul {
   margin: 0.65rem 0 0;
   padding: 0;
@@ -1962,15 +1973,20 @@ html {
   letter-spacing: 0.08em;
   color: var(--muted-foreground);
 }
-[data-skin="broadsheet"] .broadsheet-footer-nav a {
+[data-skin="broadsheet"] .broadsheet-footer-nav a,
+[data-skin="broadsheet"] .broadsheet-footer-nav button {
+  padding: 0;
+  border: 0;
+  background: transparent;
   font-family: var(--type-heading);
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.08em;
+  text-align: left;
   text-transform: uppercase;
   color: var(--muted-foreground);
 }
-[data-skin="broadsheet"] .broadsheet-footer-nav a:hover {
+[data-skin="broadsheet"] .broadsheet-footer-nav :is(a, button):hover {
   color: var(--foreground);
   text-decoration: underline;
   text-underline-offset: 0.2em;
@@ -1989,6 +2005,22 @@ html {
   [data-skin="broadsheet"] .broadsheet-footer-colophon { justify-items: end; text-align: right; }
 }
 [data-skin="broadsheet"] .broadsheet-footer-folio { color: var(--foreground); }
+[data-skin="broadsheet"] .broadsheet-footer-legal {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  font-family: var(--type-mono);
+  font-size: 0.5625rem;
+  letter-spacing: 0.12em;
+  line-height: 1.5;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
 /* A printed page keeps the flag, the story, and the colophon — not the app. */
 @media print {
   @page { margin: 12mm 0; }
@@ -2004,11 +2036,17 @@ html {
   [data-skin="broadsheet"] .broadsheet-footer-nav,
   [data-skin="broadsheet"] .broadsheet-footer-brand p,
   [data-skin="broadsheet"] .broadsheet-overflow,
+  [data-skin="broadsheet"] .broadsheet-article-tools,
+  [data-skin="broadsheet"] .broadsheet-session-actions,
+  [data-skin="broadsheet"] .broadsheet-article-actions,
+  [data-skin="broadsheet"] .broadsheet-more,
   [data-skin="broadsheet"] [data-encounter-actions],
   [data-skin="broadsheet"] [data-page="sessions"] [data-page-header] :is(.broadsheet-sessions-actions, label[for="session-search"], .relative:has(> #session-search)),
   [data-skin="broadsheet"] [data-page="term"] [role="tablist"] { display: none !important; }
   [data-skin="broadsheet"] .app-header { border-bottom-width: 1px; }
   [data-skin="broadsheet"] .session-card:not([data-lead]),
+  [data-skin="broadsheet"] .broadsheet-article-hero,
+  [data-skin="broadsheet"] .broadsheet-briefing,
   [data-skin="broadsheet"] [data-page="term"] ol > li { break-inside: avoid; }
   [data-skin="broadsheet"] .broadsheet-footer {
     margin-top: 2rem;
@@ -2020,6 +2058,21 @@ html {
   [data-skin="broadsheet"] .broadsheet-footer-colophon { margin-top: 0.75rem; }
   [data-skin="broadsheet"] .broadsheet-footer-colophon,
   [data-skin="broadsheet"] .broadsheet-footer-folio { color: #000000; }
+  [data-skin="broadsheet"] .broadsheet-print-footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 1.5rem;
+    margin-top: 1.5rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid #000000;
+    font-family: var(--type-mono);
+    font-size: 0.5rem;
+    letter-spacing: 0.08em;
+    line-height: 1.5;
+    text-transform: uppercase;
+    color: #000000;
+  }
+  [data-skin="broadsheet"] .broadsheet-print-footer span:last-child { text-align: right; }
   [data-skin="broadsheet"] [data-page] { max-width: none; }
 }
 
@@ -2360,16 +2413,22 @@ html {
 }
 [data-skin="broadsheet"] [data-session-body] { display: flow-root; }
 [data-skin="broadsheet"] .session-icon { display: none; }
-/* Secondary cards keep their tools for the keyboard but not in the reading
- * line. The lead story's toolbar stays visible. */
+/* Card tools belong to the desk, not the printed page: they appear on hover
+ * or keyboard focus and otherwise stay out of the reading line. */
 @media (hover: hover) and (min-width: 768px) {
-  [data-skin="broadsheet"] .session-card[data-lead="true"] .session-card-tools,
-  [data-skin="broadsheet"] .session-card:not([data-lead="true"]) .session-card-tools {
+  [data-skin="broadsheet"] .session-card-tools {
+    opacity: 0;
     transition: opacity 150ms ease;
   }
-  [data-skin="broadsheet"] .session-card:not([data-lead="true"]) .session-card-tools { opacity: 0; }
-  [data-skin="broadsheet"] .session-card:not([data-lead="true"]):hover .session-card-tools,
-  [data-skin="broadsheet"] .session-card:not([data-lead="true"]):focus-within .session-card-tools { opacity: 1; }
+  [data-skin="broadsheet"] .session-card:hover .session-card-tools,
+  [data-skin="broadsheet"] .session-card:focus-within .session-card-tools { opacity: 1; }
+}
+/* The lead headline is allowed to run as long as the story needs. */
+[data-skin="broadsheet"] .session-card[data-lead="true"] h2 {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
 }
 [data-skin="broadsheet"] .session-card .border-t-2 { border-top-color: var(--border); }
 [data-skin="broadsheet"] .session-stats {
@@ -2670,6 +2729,121 @@ html {
 [data-skin="broadsheet"] .sessions-word-link:hover {
   text-decoration: underline;
   text-underline-offset: 0.2em;
+}
+/* The front page's lower deck: a briefing row for the paper's standing
+ * departments, so the homepage reads as an edition rather than a list. */
+.broadsheet-briefing { display: none; }
+[data-skin="broadsheet"] .broadsheet-briefing {
+  display: block;
+  margin-top: 3rem;
+  padding-top: 1.25rem;
+  border-top: 3px double var(--foreground);
+}
+[data-skin="broadsheet"] .broadsheet-section-flag {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 0 0 1.35rem;
+  font-family: var(--type-heading);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: var(--foreground);
+}
+[data-skin="broadsheet"] .broadsheet-section-flag::before,
+[data-skin="broadsheet"] .broadsheet-section-flag::after {
+  content: "";
+  flex: 1 1 0;
+  border-top: 1px solid var(--foreground);
+}
+[data-skin="broadsheet"] .broadsheet-briefing-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.75rem 2.5rem;
+}
+@media (min-width: 640px) {
+  [data-skin="broadsheet"] .broadsheet-briefing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+[data-skin="broadsheet"] .broadsheet-briefing-grid > div {
+  min-width: 0;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--border);
+}
+[data-skin="broadsheet"] .broadsheet-briefing h3 {
+  margin-top: 0.35rem;
+  font-family: var(--type-display);
+  font-size: 1.35rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+[data-skin="broadsheet"] .broadsheet-briefing h3 a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.12em;
+}
+[data-skin="broadsheet"] .broadsheet-briefing-pos {
+  margin-top: 0.2rem;
+  font-family: var(--type-heading);
+  font-size: 0.5625rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+[data-skin="broadsheet"] .broadsheet-briefing-note {
+  margin-top: 0.45rem;
+  font-family: var(--type-display);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--body-copy);
+}
+[data-skin="broadsheet"] .broadsheet-briefing-list {
+  margin: 0.65rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+[data-skin="broadsheet"] .broadsheet-briefing-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+[data-skin="broadsheet"] .broadsheet-briefing-list a {
+  min-width: 0;
+  font-weight: 600;
+  color: var(--foreground);
+}
+[data-skin="broadsheet"] .broadsheet-briefing-list a:hover { text-decoration: underline; text-underline-offset: 0.16em; }
+[data-skin="broadsheet"] .broadsheet-briefing-list span {
+  flex: none;
+  font-family: var(--type-heading);
+  font-size: 0.5625rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+[data-skin="broadsheet"] .broadsheet-briefing-link {
+  display: inline-block;
+  margin-top: 0.65rem;
+  font-family: var(--type-heading);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--signal);
+}
+[data-skin="broadsheet"] .broadsheet-briefing-link:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+/* The rail already carries the Word of the Day and Most captured at this
+ * width, so the lower deck keeps only the two departments the rail omits. */
+@media (min-width: 1280px) {
+  [data-skin="broadsheet"] .broadsheet-briefing-word,
+  [data-skin="broadsheet"] .broadsheet-briefing-most { display: none; }
 }
 
 /* Page furniture: a section kicker and date above the title, and a closing
@@ -3220,6 +3394,24 @@ html {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
+[data-skin="broadsheet"] .broadsheet-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  box-shadow: none;
+}
+[data-skin="broadsheet"] .broadsheet-save:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+[data-skin="broadsheet"] .broadsheet-save[aria-pressed="true"] { color: var(--signal); }
+[data-skin="broadsheet"] .broadsheet-save:disabled { opacity: 0.6; }
 [data-skin="broadsheet"] .broadsheet-inprint {
   display: block;
   margin-top: 2rem;
@@ -3228,6 +3420,32 @@ html {
   font-family: var(--type-heading);
   font-size: 0.6875rem;
   line-height: 1.55;
+  color: var(--muted-foreground);
+}
+/* The article's opening photograph: full measure, captioned, never floated. */
+.broadsheet-article-hero { display: none; }
+[data-skin="broadsheet"] .broadsheet-article-hero {
+  display: block;
+  margin: 1.5rem 0 0;
+  break-inside: avoid;
+}
+[data-skin="broadsheet"] .broadsheet-article-hero-image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 30rem;
+  object-fit: cover;
+}
+[data-skin="broadsheet"] .broadsheet-article-hero figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.45rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--border);
+  font-family: var(--type-heading);
+  font-size: 0.8125rem;
+  line-height: 1.45;
   color: var(--muted-foreground);
 }
 /* A drop cap opens the article's standfirst. */
@@ -3249,7 +3467,61 @@ html {
 }
 /* The front page's two controls sit on one line; the base layout lets them
  * wrap when the measured column is unusually tight. */
-[data-skin="broadsheet"] .broadsheet-sessions-actions { flex-wrap: nowrap; }
+[data-skin="broadsheet"] .broadsheet-sessions-actions {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 1.25rem;
+}
+[data-skin="broadsheet"] .broadsheet-sessions-actions :is(a, button) {
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.25rem 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--signal);
+  font-family: var(--type-heading);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  box-shadow: none;
+}
+[data-skin="broadsheet"] .broadsheet-sessions-actions :is(a, button):hover {
+  background-color: transparent;
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+[data-skin="broadsheet"] .broadsheet-sessions-actions > :is(a, button) + :is(a, button) {
+  padding-left: 1.25rem;
+  border-left: 1px solid var(--border);
+}
+/* Search is a ruled line under the standing head, not a form card. */
+[data-skin="broadsheet"] .broadsheet-session-search label {
+  font-family: var(--type-heading);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+[data-skin="broadsheet"] .broadsheet-session-search input {
+  padding-left: 1.9rem;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background-color: transparent;
+  font-family: var(--type-display);
+  font-size: 1rem;
+  box-shadow: none;
+}
+[data-skin="broadsheet"] .broadsheet-session-search input:focus-visible {
+  outline: none;
+  border-bottom-color: var(--foreground);
+  box-shadow: inset 0 -2px 0 var(--foreground);
+}
 [data-skin="broadsheet"] .broadsheet-session-actions :is(a, button) {
   width: auto;
   min-width: 0;

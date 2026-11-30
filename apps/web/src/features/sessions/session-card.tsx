@@ -76,7 +76,7 @@ export function SessionCard({ session, index, onTogglePin, pinPending = false }:
           {source.synopsis && <span data-session-dek className="mt-1.5 line-clamp-2 font-sans text-sm normal-case leading-snug tracking-normal">{source.synopsis}</span>}
         </p>
       </Link>
-      <p className="broadsheet-byline">By {bylineSource} · {bylineDateLabel}</p>
+      <p className="broadsheet-byline">By {bylineSource} · {bylineDateLabel} · {session.captureCount ?? 0} captures</p>
     </div>
     <div className="relative z-10 mt-8 flex items-end justify-between gap-3 border-t-2 border-current pt-4">
       <span className="session-stats min-w-0 text-sm font-bold leading-relaxed">

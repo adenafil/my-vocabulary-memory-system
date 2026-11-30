@@ -15,6 +15,7 @@ import { SessionCard } from "@/features/sessions/session-card";
 import { SessionForm } from "@/features/sessions/session-form";
 import { listSessions, setSessionPinned } from "@/features/sessions/session-api";
 import { listTermStats } from "@/features/terms/term-api";
+import { getReviewProgress } from "@/features/reviews/review-api";
 import { markdownToPlainText } from "@/lib/markdown";
 import { formatDate } from "@/lib/utils";
 import type { CaptureSession } from "@/types/api";
@@ -43,6 +44,13 @@ export function SessionsPage() {
     queryKey: ["word-of-the-day", editionKey],
     queryFn: () => listTermStats({ sort: "random", limit: 1, seed: editionKey }),
     staleTime: 60 * 60 * 1000,
+    retry: false,
+  });
+  const reviewProgress = useQuery({ queryKey: ["review-progress"], queryFn: getReviewProgress, staleTime: 30_000, retry: false });
+  const recentTerms = useQuery({
+    queryKey: ["terms", "front-page", "recent"],
+    queryFn: () => listTermStats({ sort: "recent", limit: 4 }),
+    staleTime: 5 * 60 * 1000,
     retry: false,
   });
   // Collapse flattened pages by id so a repeated row can never break React keys.
@@ -118,6 +126,9 @@ export function SessionsPage() {
   const dailyGloss = dailyTerm
     ? markdownToPlainText(dailyTerm.latestEncounter?.meaningInContext || dailyTerm.latestEncounter?.note || "") || `${dailyTerm.encounterCount} ${dailyTerm.encounterCount === 1 ? "encounter" : "encounters"} in the archive.`
     : "";
+  const briefingTerms = (recentTerms.data?.terms ?? []).filter(term => term.termId !== dailyTerm?.termId).slice(0, 3);
+  const updatedLabel = formatDate(new Date().toISOString(), { hour: "numeric", minute: "2-digit" });
+  const progress = reviewProgress.data;
   // The rail counts only what the infinite query has loaded. A trailing plus
   // keeps the edition honest until the last page arrives.
   const loadedSuffix = sessionsQuery.hasNextPage ? "+" : "";
@@ -127,11 +138,11 @@ export function SessionsPage() {
       <div className="min-w-0">
         <div className="broadsheet-page-meta">
           <p className="broadsheet-kicker">Section A · The front page</p>
-          <p className="broadsheet-page-date">{railDate} · Page A1</p>
+          <p className="broadsheet-page-date">{railDate} · Page A1 · Updated {updatedLabel}</p>
         </div>
         <h1 className="mt-4 max-w-full text-[clamp(3rem,8vw,7rem)] font-black leading-[0.84] tracking-[-0.055em]">Sessions</h1>
         <p data-page-dek className="mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground">Keep one episode, chapter, or reading session together. Your Inbox remains the cross-session curation queue.</p>
-        <div className="mt-6 w-full max-w-md space-y-2">
+        <div className="broadsheet-session-search mt-6 w-full max-w-md space-y-2">
           <Label htmlFor="session-search">Search sessions</Label>
           <div className="relative">
             <MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -169,6 +180,44 @@ export function SessionsPage() {
                   {(sessionsQuery.isFetchNextPageError || (sessionsQuery.isError && sessions.length > 0)) && <Alert>{sessionsQuery.error.message}</Alert>}
                   {sessionsQuery.hasNextPage && <Button variant="secondary" className="w-full sm:w-auto" onClick={() => { if (!sessionsQuery.isFetchingNextPage) void sessionsQuery.fetchNextPage(); }} disabled={sessionsQuery.isFetchingNextPage}>{sessionsQuery.isFetchingNextPage ? "Loading…" : sessionsQuery.isFetchNextPageError || sessionsQuery.isError ? "Try again" : "Load more sessions"}</Button>}
                 </div>}
+                <section className="broadsheet-briefing" aria-labelledby="briefing-heading">
+                  <h2 id="briefing-heading" className="broadsheet-section-flag">In brief</h2>
+                  <div className="broadsheet-briefing-grid">
+                    {dailyTerm && <div className="broadsheet-briefing-word">
+                      <p className="broadsheet-kicker">Word of the day</p>
+                      <h3><Link to={`/terms/${dailyTerm.termId}`}>{dailyTerm.canonicalForm}</Link></h3>
+                      {dailyTerm.partOfSpeech && <p className="broadsheet-briefing-pos">{dailyTerm.partOfSpeech}</p>}
+                      <p className="broadsheet-briefing-note">{dailyGloss}</p>
+                      <Link to={`/terms/${dailyTerm.termId}`} className="broadsheet-briefing-link">Read the entry <span aria-hidden>→</span></Link>
+                    </div>}
+                    <div>
+                      <p className="broadsheet-kicker">The review desk</p>
+                      <h3>{progress ? `${progress.eligible} ${progress.eligible === 1 ? "word" : "words"} waiting` : "Keep the archive fresh"}</h3>
+                      <p className="broadsheet-briefing-note">{progress ? `${progress.today} of ${progress.goal} reviewed today. ${progress.neverReviewed} never reviewed.` : "A few minutes of recall keeps the words you meet in circulation."}</p>
+                      <Link to="/review" className="broadsheet-briefing-link">Start a review <span aria-hidden>→</span></Link>
+                    </div>
+                    <div>
+                      <p className="broadsheet-kicker">The lexicon</p>
+                      <h3>Latest entries</h3>
+                      {briefingTerms.length > 0
+                        ? <ol className="broadsheet-briefing-list">{briefingTerms.map(term => <li key={term.termId}>
+                          <Link to={`/terms/${term.termId}`}>{term.canonicalForm}</Link>
+                          <span>{term.partOfSpeech}</span>
+                        </li>)}</ol>
+                        : <p className="broadsheet-briefing-note">New words appear here as you capture them.</p>}
+                      <Link to="/terms" className="broadsheet-briefing-link">Browse the lexicon <span aria-hidden>→</span></Link>
+                    </div>
+                    {mostCaptured.length > 0 && <div className="broadsheet-briefing-most">
+                      <p className="broadsheet-kicker">Most captured</p>
+                      <h3>Stories with the most words</h3>
+                      <ol className="broadsheet-briefing-list">{mostCaptured.map((session, index) => <li key={session.id}>
+                        <Link to={`/sessions/${session.id}`}>{session.name || session.sourceTitle || "Untitled session"}</Link>
+                        <span>{String(index + 1).padStart(2, "0")} · {session.captureCount ?? 0} captures</span>
+                      </li>)}</ol>
+                      <Link to="/sessions" className="broadsheet-briefing-link">All sessions <span aria-hidden>→</span></Link>
+                    </div>}
+                  </div>
+                </section>
                 <nav className="broadsheet-more" aria-label="More in the paper">
                   <p className="broadsheet-kicker">More in the paper</p>
                   <div>

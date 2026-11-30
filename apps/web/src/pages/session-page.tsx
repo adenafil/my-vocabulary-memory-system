@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpenText, CheckSquare, DotsThree, Eye, ImageSquare, LinkBreak, PencilSimple, StackPlus, Trash } from "@phosphor-icons/react";
+import { ArrowLeft, BookmarkSimple, BookOpenText, CheckSquare, DotsThree, Eye, ImageSquare, LinkBreak, PencilSimple, StackPlus, Trash } from "@phosphor-icons/react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -25,8 +25,9 @@ import { useCaptureSelection } from "@/features/captures/use-capture-selection";
 import { useCaptureSelectionDismiss } from "@/features/captures/use-capture-selection-dismiss";
 import { useCaptureSelectionChrome } from "@/components/shell/capture-selection-mode";
 import { UploadQueue } from "@/features/captures/upload-queue";
-import { deleteSession, getSession } from "@/features/sessions/session-api";
-import { sessionSourceParts } from "@/features/sessions/session-display";
+import { YouTubeMomentThumbnail } from "@/features/captures/moment-thumbnail";
+import { deleteSession, getSession, setSessionPinned } from "@/features/sessions/session-api";
+import { sessionSourceParts, sessionYouTubeVideoId } from "@/features/sessions/session-display";
 import { SessionEditDialog } from "@/features/sessions/session-edit-dialog";
 import { SubtitleImportProgress } from "@/features/subtitle-imports/subtitle-import-progress";
 import { VideoImportDialog } from "@/features/video-imports/video-import-dialog";
@@ -99,6 +100,15 @@ export function SessionPage() {
   const captures = useInfiniteQuery({ queryKey: ["captures", "session", sessionId, filter, sort, seed ?? "", searchValue], queryFn: ({ pageParam }) => listSessionCaptures({ sessionId, status: filter, sort, ...(seed ? { seed } : {}), ...(searchValue ? { query: searchValue } : {}), ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined, enabled: Boolean(sessionId), placeholderData: keepPreviousData, refetchInterval: query => hasQueuedFrames(query.state.data?.pages) ? 5_000 : false });
   const refresh = async () => Promise.all([client.invalidateQueries({ queryKey: ["captures"] }), client.invalidateQueries({ queryKey: ["capture-counts"] }), client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["session-detail", sessionId] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]);
   const remove = useMutation({ mutationFn: (disposition: "detach" | "delete") => deleteSession(sessionId, disposition), onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: ["sessions"] }), client.invalidateQueries({ queryKey: ["stats-activity"] })]); toast.success("Session deleted."); await navigate("/sessions"); } });
+  const pin = useMutation({
+    mutationFn: (pinned: boolean) => setSessionPinned(sessionId, pinned),
+    onSuccess: async data => {
+      client.setQueryData(["session-detail", sessionId], data);
+      await client.invalidateQueries({ queryKey: ["sessions"] });
+      toast.success(data.session.pinnedAt ? "Saved to pinned sessions." : "Removed from pinned sessions.");
+    },
+    onError: error => toast.error(error.message),
+  });
   const bulkDelete = useMutation({ mutationFn: () => deleteCaptures(selected), onSuccess: async data => { cancel(); setConfirmBulkDelete(false); await refresh(); returnToCaptureList(); toast.success(data.deletedCount === 1 ? "Capture deleted." : `${data.deletedCount} captures deleted.`); }, onError: error => toast.error(error.message) });
   const detach = useMutation({ mutationFn: () => setCaptureSession(selected, null, "preserve_current"), onSuccess: async () => { cancel(); await refresh(); returnToCaptureList(); toast.success("Selected captures detached."); }, onError: error => toast.error(error.message) });
   const items = uniqueCaptures(captures.data?.pages.flatMap(page => page.captures) ?? []);
@@ -186,8 +196,11 @@ export function SessionPage() {
   const meta = [source.sourceType, source.sourceTitle, source.detail].filter(Boolean).join(" · ") || (source.synopsis ? "" : "Metadata can be added later");
   const bylineSource = [source.sourceTitle, source.detail].filter(Boolean).join(" · ") || "Your archive";
   const bylineDate = formatDate(value.encounteredAt || value.createdAt, { dateStyle: "long" });
+  const updatedLabel = value.updatedAt ? formatDate(value.updatedAt, { hour: "numeric", minute: "2-digit" }) : null;
   const bylineInitial = (bylineSource.match(/[a-z0-9]/i)?.[0] ?? "W").toUpperCase();
   const listenText = [source.synopsis, meta].filter(Boolean).join(". ");
+  const videoId = sessionYouTubeVideoId(value);
+  const heroCaption = source.sourceTitle || source.detail || "YouTube still";
   const captureCount = value.captureCount ?? 0;
   const rawSearch = captureSearch.query.trim();
   const withSearch = (next: URLSearchParams) => {
@@ -266,7 +279,7 @@ export function SessionPage() {
     <header data-page-header className="mt-6 border-b-2 border-ink pb-8 md:pb-9">
       <div className="broadsheet-page-meta">
         <p className="broadsheet-kicker">Section A · Sessions</p>
-        <p className="broadsheet-page-date">{bylineDate} · Page A2</p>
+        <p className="broadsheet-page-date">{bylineDate} · Page A2{updatedLabel ? ` · Updated ${updatedLabel}` : ""}</p>
       </div>
       <p className="broadsheet-kicker mt-1">{source.sourceType || "Session"}</p>
       <h1 className="mt-4 max-w-full break-words text-balance text-[clamp(2.5rem,7vw,5rem)] font-black leading-[0.92] tracking-[-0.045em] [overflow-wrap:anywhere]">{heading}</h1>
@@ -278,13 +291,23 @@ export function SessionPage() {
         <span className="broadsheet-byline-mark" aria-hidden="true">{bylineInitial}</span>
         <div>
           <p className="broadsheet-byline"><span className="broadsheet-byline-label">By </span><strong>{bylineSource}</strong></p>
-          <p className="broadsheet-byline-meta">{bylineDate} · {captureCount} {captureCount === 1 ? "capture" : "captures"}</p>
+          <p className="broadsheet-byline-meta">{bylineDate} · {captureCount} {captureCount === 1 ? "capture" : "captures"}{updatedLabel ? ` · Updated ${updatedLabel}` : ""}</p>
         </div>
       </div>
       <div className="broadsheet-article-tools">
         <ArticleListenButton text={listenText} />
         <ArticleShare title={heading} />
+        <button type="button" className="broadsheet-save" onClick={() => pin.mutate(!value.pinnedAt)} aria-pressed={Boolean(value.pinnedAt)} disabled={pin.isPending}>
+          <BookmarkSimple weight={value.pinnedAt ? "fill" : "bold"} aria-hidden /> {value.pinnedAt ? "Saved" : "Save"}
+        </button>
       </div>
+      {videoId && <figure className="broadsheet-article-hero">
+        <YouTubeMomentThumbnail moment={{ videoId }} quality="maxresdefault" loading="lazy" className="broadsheet-article-hero-image" />
+        <figcaption>
+          <span className="line-clamp-2">{heroCaption}</span>
+          <span className="broadsheet-credit">Credit: YouTube</span>
+        </figcaption>
+      </figure>}
       <div className="broadsheet-session-actions mt-6 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
         <Button asChild><Link to={`/review?session=${value.id}`}><Eye weight="bold" /> Review Session</Link></Button>
         <Button asChild variant="secondary"><Link to={`/sessions/${value.id}/terms`}><BookOpenText weight="bold" /> Terms</Link></Button>
