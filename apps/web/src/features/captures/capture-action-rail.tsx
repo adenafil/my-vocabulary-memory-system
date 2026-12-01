@@ -93,7 +93,7 @@ export function CaptureActionRail({
     if (!isCompact || !actionsOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]') !== null) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open], [role="listbox"], [role="menu"]') !== null) return;
       setActionsOpen(false);
       actionsTriggerRef.current?.focus();
     };

@@ -49,9 +49,9 @@ export function formatBylineDate(value: string | Date) {
     .join("");
 }
 
-/** The dateline spelling: "Monday, November 30, 2026". */
+/** The dateline spelling: "Monday, November 30, 2026", on the WIB calendar. */
 export function formatEditionDate(value: string | Date) {
-  return new Intl.DateTimeFormat("en-US", { dateStyle: "full" }).format(value instanceof Date ? value : new Date(value));
+  return new Intl.DateTimeFormat("en-US", { dateStyle: "full", timeZone: "Asia/Jakarta" }).format(value instanceof Date ? value : new Date(value));
 }
 
 /** Format a WIB calendar date (`YYYY-MM-DD`) without shifting it into the browser's timezone. */

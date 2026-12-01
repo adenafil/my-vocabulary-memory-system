@@ -1,5 +1,5 @@
-import { describe, expect, test } from "vitest";
-import { formatBylineDate, formatCalendarDate, formatEditionDate, formatSavedAt, formatSubtitleRange, formatSubtitleTimecode, fromDateTimeLocalValue, parseSubtitleTimecode, toDateTimeLocalValue } from "./utils";
+import { describe, expect, test, vi } from "vitest";
+import { formatBylineDate, formatCalendarDate, formatEditionDate, formatSavedAt, formatSubtitleRange, formatSubtitleTimecode, fromDateTimeLocalValue, parseSubtitleTimecode, todayInAppTimeZone, toDateTimeLocalValue } from "./utils";
 
 describe("edition dates", () => {
   test("sets a compact byline date", () => {
@@ -8,6 +8,25 @@ describe("edition dates", () => {
 
   test("sets the full dateline", () => {
     expect(formatEditionDate("2026-11-30T12:00:00.000Z")).toBe("Monday, November 30, 2026");
+  });
+
+  test("rolls the dateline at midnight WIB", () => {
+    expect(formatEditionDate("2026-11-30T16:59:00.000Z")).toBe("Monday, November 30, 2026");
+    expect(formatEditionDate("2026-11-30T17:00:00.000Z")).toBe("Tuesday, December 1, 2026");
+  });
+});
+
+describe("todayInAppTimeZone", () => {
+  test("uses the WIB calendar day", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-11-30T16:59:00.000Z"));
+      expect(todayInAppTimeZone()).toBe("2026-11-30");
+      vi.setSystemTime(new Date("2026-11-30T17:00:00.000Z"));
+      expect(todayInAppTimeZone()).toBe("2026-12-01");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

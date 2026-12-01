@@ -184,7 +184,7 @@ export function CapturePage() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) return;
       const target = event.target;
       if (target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable || target.closest('[role="tablist"], [role="radiogroup"], [role="listbox"], [role="menu"], [data-capture-actions]'))) return;
       event.preventDefault();

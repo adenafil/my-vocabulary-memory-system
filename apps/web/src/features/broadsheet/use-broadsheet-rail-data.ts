@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { listSessions } from "@/features/sessions/session-api";
 import { listTermStats } from "@/features/terms/term-api";
 import { markdownToPlainText } from "@/lib/markdown";
+import { todayInAppTimeZone } from "@/lib/utils";
 import type { CaptureSession, TermStat } from "@/types/api";
 
 const RAIL_MEDIA = "(min-width: 1280px)";
@@ -41,7 +42,9 @@ export function useBroadsheetRailData(excludeSessionId?: string): {
   mostCaptured: CaptureSession[];
 } {
   const visible = useRailVisible();
-  const editionKey = new Date().toISOString().slice(0, 10);
+  // The edition is the WIB calendar day, matching the API's activity day and
+  // the front page's word-of-the-day cache key.
+  const editionKey = todayInAppTimeZone();
   const wordOfDay = useQuery({
     queryKey: ["word-of-the-day", editionKey],
     queryFn: () => listTermStats({ sort: "random", limit: 1, seed: editionKey }),

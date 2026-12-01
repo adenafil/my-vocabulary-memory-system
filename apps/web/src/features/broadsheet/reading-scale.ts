@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
-export type ReadingScale = "small" | "standard" | "large";
-
-export const READING_SCALE_VALUES: Record<ReadingScale, string> = {
-  small: "1.0625rem",
-  standard: "1.1875rem",
-  large: "1.3125rem",
-};
+export const READING_SCALES = ["small", "standard", "large"] as const;
+export type ReadingScale = (typeof READING_SCALES)[number];
 
 const STORAGE_KEY = "wordkeep-reading-scale";
 const CHANGE_EVENT = "wordkeep-reading-scale-change";
@@ -33,9 +28,10 @@ function subscribe(onChange: () => void) {
   };
 }
 
+// The values live in globals.css, keyed to the root data attribute. Keeping
+// them there lets the inline boot script apply the saved size before paint.
 function apply(scale: ReadingScale) {
   if (typeof document === "undefined") return;
-  document.documentElement.style.setProperty("--reading-size", READING_SCALE_VALUES[scale]);
   document.documentElement.dataset.readingScale = scale;
 }
 

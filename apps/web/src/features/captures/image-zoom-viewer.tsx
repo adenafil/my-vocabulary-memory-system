@@ -1,5 +1,5 @@
 import { X } from "@phosphor-icons/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 
@@ -18,21 +18,34 @@ export function ImageZoomViewer({ src, alt, onClose, returnFocus }: { src: strin
   const image = useRef<HTMLImageElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
   // Safari does not focus buttons on tap, so the opener is passed in rather
   // than inferred from document.activeElement.
   const focusReturn = useRef<HTMLElement | null>(returnFocus ?? null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  useEffect(() => {
+
+  // The native modal supplies the dialog semantics, focus containment, inert
+  // background, top-layer rendering, and Esc handling. We only add the app's
+  // explicit close so the React state and the top layer stay in step.
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    if (!node) return;
     if (!focusReturn.current && document.activeElement instanceof HTMLElement) focusReturn.current = document.activeElement;
+    if (!node.open) node.showModal();
     closeButton.current?.focus();
-    return () => focusReturn.current?.focus();
+    const handleCancel = (event: Event) => {
+      event.preventDefault();
+      onCloseRef.current();
+    };
+    node.addEventListener("cancel", handleCancel);
+    return () => {
+      node.removeEventListener("cancel", handleCancel);
+      if (node.open) node.close();
+      focusReturn.current?.focus();
+    };
   }, []);
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = previousOverflow; };
-  }, []);
+
   const clamp = useCallback((next: { x: number; y: number }, scale: number) => {
     const maxX = Math.max(0, (((image.current?.offsetWidth ?? 0) * scale - (area.current?.offsetWidth ?? 0)) / 2) + 30);
     const maxY = Math.max(0, (((image.current?.offsetHeight ?? 0) * scale - (area.current?.offsetHeight ?? 0)) / 2) + 30);
@@ -56,7 +69,6 @@ export function ImageZoomViewer({ src, alt, onClose, returnFocus }: { src: strin
   };
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCloseRef.current();
       if (event.key === "+" || event.key === "=") changeZoom(zoomRef.current + 0.5);
       if (event.key === "-") changeZoom(zoomRef.current - 0.5);
       if (event.key === "0") changeZoom(1);
@@ -71,15 +83,12 @@ export function ImageZoomViewer({ src, alt, onClose, returnFocus }: { src: strin
   }, [changeOffset, changeZoom, clamp]);
   // The media-viewer marker keeps skin dialog surfaces off this full-bleed
   // stage, so the black backdrop and its white controls survive every skin.
-  const viewer = <div role="dialog" data-media-viewer="" aria-modal="true" aria-label="Image detail viewer" tabIndex={-1} className="fixed inset-0 z-[70] flex flex-col bg-black/95 p-2 sm:p-4" onKeyDown={event => {
-    if (event.key !== "Tab") return;
-    const focusable = [...event.currentTarget.querySelectorAll<HTMLElement>("button, [tabindex]:not([tabindex='-1'])")];
-    const first = focusable[0];
-    const last = focusable.at(-1);
-    if (event.shiftKey && document.activeElement === event.currentTarget) { event.preventDefault(); last?.focus(); }
-    else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-    else if (!event.shiftKey && (document.activeElement === last || document.activeElement === event.currentTarget)) { event.preventDefault(); first?.focus(); }
-  }} onClick={onClose}>
+  const viewer = <dialog
+    ref={dialog}
+    data-media-viewer=""
+    aria-label="Image detail viewer"
+    onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+  >
     <div className="flex items-center justify-end gap-2" onClick={event => event.stopPropagation()}>
       <Button type="button" variant="ghost" size="icon" aria-label="Zoom out" className="text-white hover:bg-white/15" onClick={() => changeZoom(zoom - 0.5)}>−</Button>
       <span aria-live="polite" className="min-w-12 text-center font-mono text-xs text-white">{Math.round(zoom * 100)}%</span>
@@ -120,6 +129,6 @@ export function ImageZoomViewer({ src, alt, onClose, returnFocus }: { src: strin
       <img ref={image} src={src} alt={alt} draggable={false} className="max-h-full max-w-full select-none object-contain transition-transform duration-150" style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})` }} />
       <p className="pointer-events-none absolute bottom-2 left-1/2 hidden -translate-x-1/2 font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-white/50 sm:block">Double-click to zoom · drag to pan · Esc to close</p>
     </div>
-  </div>;
+  </dialog>;
   return typeof document === "undefined" ? null : createPortal(viewer, document.body);
 }

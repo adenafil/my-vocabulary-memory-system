@@ -405,6 +405,13 @@
   --heat-4: #121212;
 }
 
+/* The reading-size preference is keyed to the root data attribute so the
+ * inline boot script can set it before first paint. The values live here,
+ * next to the token they override. */
+:root[data-skin="broadsheet"][data-reading-scale="small"] { --reading-size: 1.0625rem; }
+:root[data-skin="broadsheet"][data-reading-scale="standard"] { --reading-size: 1.25rem; }
+:root[data-skin="broadsheet"][data-reading-scale="large"] { --reading-size: 1.3125rem; }
+
 [data-skin="broadsheet"].dark {
   color-scheme: dark;
 
@@ -2081,6 +2088,7 @@ html {
   [data-skin="broadsheet"] .broadsheet-footer-brand p,
   [data-skin="broadsheet"] .broadsheet-overflow,
   [data-skin="broadsheet"] .broadsheet-article-tools,
+  [data-skin="broadsheet"] .broadsheet-toolbar-sheet,
   [data-skin="broadsheet"] .broadsheet-session-actions,
   [data-skin="broadsheet"] .broadsheet-article-actions,
   [data-skin="broadsheet"] .broadsheet-more,
@@ -3722,6 +3730,35 @@ html {
   border-radius: 0;
   background-color: var(--card);
   box-shadow: 0 24px 70px -24px rgb(0 0 0 / 0.4), 0 2px 10px rgb(0 0 0 / 0.06);
+}
+/* The image viewer is a native modal stage in every skin. The explicit
+ * color-scheme keeps native chrome and focus rings legible on the black well,
+ * and the modal/backdrop pair traps overscroll without touching the root. */
+dialog[data-media-viewer] {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0.5rem;
+  border: 0;
+  overflow: hidden;
+  background-color: rgb(0 0 0 / 0.95);
+  color-scheme: dark;
+  overscroll-behavior: contain;
+}
+dialog[data-media-viewer][open] { display: flex; flex-direction: column; }
+dialog[data-media-viewer]::backdrop {
+  background: rgb(0 0 0 / 0.95);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+@media (min-width: 640px) {
+  dialog[data-media-viewer] { padding: 1rem; }
 }
 [data-skin="broadsheet"] [data-radix-popper-content-wrapper] > * {
   border: 1px solid var(--foreground);
@@ -5414,6 +5451,25 @@ html {
 }
 
 /* --- The section rail (phone only) -------------------------------------- */
+/* The rail hides its scrollbar, so fade the cut-off edge. The bands grow as
+ * the reader leaves an edge and shrink to nothing at that end; when every
+ * section fits, the scroll timeline is inactive and there is no fade. */
+@property --rail-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --rail-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes reveal-rail-fade-start {
+  to { --rail-fade-start: var(--rail-fade-size); }
+}
+@keyframes hide-rail-fade-end {
+  from { --rail-fade-end: var(--rail-fade-size); }
+}
 @media (max-width: 767px) {
   [data-skin="broadsheet"] .broadsheet-section-rail {
     display: flex;
@@ -5427,6 +5483,30 @@ html {
     background-color: var(--background);
     scrollbar-width: none;
     overscroll-behavior-x: contain;
+    --rail-fade-size: 1.75rem;
+    --rail-fade-dir: right;
+    --rail-fade-start-pos: 0;
+    --rail-fade-end-pos: 100%;
+    mask:
+      linear-gradient(black, black) no-clip subtract,
+      linear-gradient(to var(--rail-fade-dir), black, transparent) var(--rail-fade-start-pos) 0 / var(--rail-fade-start) 100% no-repeat no-clip,
+      linear-gradient(to var(--rail-fade-dir), transparent, black) var(--rail-fade-end-pos) 0 / var(--rail-fade-end) 100% no-repeat no-clip;
+    animation: reveal-rail-fade-start linear both, hide-rail-fade-end linear both;
+    animation-timeline: scroll(self inline);
+    animation-range: 0 var(--rail-fade-size), calc(100% - var(--rail-fade-size)) 100%;
+    scroll-padding-inline: var(--rail-fade-size);
+  }
+  [data-skin="broadsheet"] .broadsheet-section-rail:dir(rtl) {
+    --rail-fade-dir: left;
+    --rail-fade-start-pos: 100%;
+    --rail-fade-end-pos: 0;
+  }
+  /* The scrollbar is hidden, so older engines still need a visible hint. */
+  @supports not (animation-timeline: scroll()) {
+    [data-skin="broadsheet"] .broadsheet-section-rail {
+      animation: none;
+      mask: linear-gradient(to right, black calc(100% - 1.5rem), transparent);
+    }
   }
   [data-skin="broadsheet"] .broadsheet-section-rail::-webkit-scrollbar { display: none; }
   [data-skin="broadsheet"] .broadsheet-section-rail a {
@@ -5702,14 +5782,20 @@ html {
     background-color: transparent;
     color: var(--foreground);
     font-family: var(--type-heading);
-    font-size: 0.5625rem;
+    font-size: 0.6875rem;
     font-weight: 500;
     letter-spacing: 0.04em;
+    line-height: 1.1;
     text-transform: uppercase;
     box-shadow: none;
   }
   [data-skin="broadsheet"] .broadsheet-story-toolbar > :is(button, a) svg { width: 20px; height: 20px; }
-  [data-skin="broadsheet"] .broadsheet-story-toolbar > :is(button, a) span { white-space: nowrap; }
+  [data-skin="broadsheet"] .broadsheet-story-toolbar > :is(button, a) span {
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
+  }
   [data-skin="broadsheet"] .broadsheet-story-toolbar > button[data-listen] { flex-grow: 1.5; }
   [data-skin="broadsheet"] .broadsheet-story-toolbar > :is(button, a)[aria-pressed="true"] { color: var(--signal); }
   [data-skin="broadsheet"] .broadsheet-story-toolbar > :is(button, a):hover { text-decoration: none; background-color: transparent; }
@@ -5926,7 +6012,7 @@ html {
 
 /* --- Print -------------------------------------------------------------- */
 @media print {
-  [data-skin="broadsheet"] :is(.broadsheet-search, .broadsheet-article-rail, .broadsheet-story-toolbar, .broadsheet-section-rail, .broadsheet-session-search, .broadsheet-sessions-actions, .broadsheet-search-dialog) { display: none !important; }
+  [data-skin="broadsheet"] :is(.broadsheet-search, .broadsheet-article-rail, .broadsheet-story-toolbar, .broadsheet-toolbar-sheet, .broadsheet-section-rail, .broadsheet-session-search, .broadsheet-sessions-actions, .broadsheet-search-dialog) { display: none !important; }
   [data-skin="broadsheet"] [data-markdown] {
     max-width: none;
     font-size: 10.5pt;

@@ -13,7 +13,8 @@ export function hasShortcutModifier(event: { ctrlKey: boolean; metaKey: boolean;
 }
 
 export function isDialogOpen(root: Document = document): boolean {
-  return root.querySelector('[role="dialog"]') !== null;
+  // Native modals carry the implicit dialog role, not a role attribute.
+  return root.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]') !== null;
 }
 
 export function focusTermSearch(root: Document = document): boolean {

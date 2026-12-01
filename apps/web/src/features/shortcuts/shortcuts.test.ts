@@ -84,6 +84,8 @@ describe("term search focus", () => {
     expect(isDialogOpen()).toBe(false);
     document.body.innerHTML = '<div role="dialog">help</div>';
     expect(isDialogOpen()).toBe(true);
+    document.body.innerHTML = '<dialog open>help</dialog>';
+    expect(isDialogOpen()).toBe(true);
     document.body.innerHTML = "";
   });
 });

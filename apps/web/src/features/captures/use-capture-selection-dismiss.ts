@@ -5,7 +5,7 @@ import { useCallback, type MouseEvent } from "react";
  * is a dismissal target, the way a phone gallery leaves selection mode when the
  * user taps the background, a caption, or the page chrome around the grid.
  */
-const CONTROL_SELECTOR = "a, button, input, select, textarea, label, [role='tab'], [role='toolbar'], [role='dialog'], [role='alertdialog']";
+const CONTROL_SELECTOR = "a, button, input, select, textarea, label, [role='tab'], [role='toolbar'], [role='dialog'], [role='alertdialog'], dialog[open]";
 
 /**
  * Returns a click handler for the page container. A tap outside the media

@@ -1,5 +1,6 @@
 import { BookmarkSimple, ClockCounterClockwise, DotsThree, Headphones, Pause, Printer, ShareNetwork } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link, type To } from "react-router";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useIsStandalone } from "@/features/pwa/standalone";
@@ -7,7 +8,7 @@ import { useReadAloud } from "@/features/speech/use-read-aloud";
 import { DEFAULT_SPEECH_WORDS_PER_MINUTE, estimateReadingMinutes } from "@/lib/reading-time";
 import { toast } from "sonner";
 import { useMobileArticlePattern } from "./mobile-article-pattern";
-import { READING_SCALE_VALUES, useReadingScale, type ReadingScale } from "./reading-scale";
+import { READING_SCALES, useReadingScale, type ReadingScale } from "./reading-scale";
 
 const SECTIONS = [
   { to: "/sessions", label: "Sessions" },
@@ -43,6 +44,7 @@ export function ArticleToolbar({ title, listenText, pinned, pinPending, onToggle
   const standalone = useIsStandalone();
   const [visible, setVisible] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const toolbarRef = useRef<HTMLElement>(null);
   const { scale, setScale } = useReadingScale();
   const { supported, status, play, pause, resume } = useReadAloud(listenText);
   const listenMinutes = estimateReadingMinutes(listenText, DEFAULT_SPEECH_WORDS_PER_MINUTE);
@@ -53,7 +55,13 @@ export function ArticleToolbar({ title, listenText, pinned, pinPending, onToggle
     const observer = new IntersectionObserver(entries => {
       const entry = entries[0];
       if (!entry) return;
-      setVisible(!entry.isIntersecting && entry.boundingClientRect.top < 0);
+      const nextVisible = !entry.isIntersecting && entry.boundingClientRect.top < 0;
+      // Hiding a scroll-position-aware toolbar with display: none would drop
+      // focus to <body>. Hand it to the article instead of losing the place.
+      if (!nextVisible && toolbarRef.current?.contains(document.activeElement)) {
+        document.getElementById("main-content")?.focus({ preventScroll: true });
+      }
+      setVisible(nextVisible);
     }, { threshold: 0 });
     observer.observe(byline);
     return () => observer.disconnect();
@@ -82,8 +90,15 @@ export function ArticleToolbar({ title, listenText, pinned, pinPending, onToggle
     else play();
   };
 
+  const printEdition = () => {
+    // Unmount the sheet before the print preview snapshots the page, otherwise
+    // the open overlay becomes the first printed page.
+    flushSync(() => setMoreOpen(false));
+    window.print();
+  };
+
   return <>
-    <nav className="broadsheet-story-toolbar" aria-label="Article tools" data-visible={visible ? "true" : "false"}>
+    <nav ref={toolbarRef} className="broadsheet-story-toolbar" aria-label="Article tools" data-visible={visible ? "true" : "false"}>
       {onTogglePin && <button type="button" onClick={onTogglePin} disabled={pinPending} aria-pressed={Boolean(pinned)}>
         <BookmarkSimple weight={pinned ? "fill" : "regular"} aria-hidden />
         <span>{pinned ? "Saved" : "Save"}</span>
@@ -94,7 +109,7 @@ export function ArticleToolbar({ title, listenText, pinned, pinPending, onToggle
       </button>
       {supported && <button type="button" data-listen onClick={listen} aria-label={status === "playing" ? "Pause reading" : "Listen to this article"}>
         {status === "playing" ? <Pause weight="fill" aria-hidden /> : <Headphones weight="regular" aria-hidden />}
-        <span>{status === "playing" ? "Pause" : listenMinutes > 0 ? `Listen · ${listenMinutes} min` : "Listen"}</span>
+        <span>{status === "playing" ? "Pause" : listenMinutes > 0 ? `${listenMinutes} min` : "Listen"}</span>
       </button>}
       <button type="button" onClick={() => setMoreOpen(true)}>
         <DotsThree weight="regular" aria-hidden />
@@ -103,7 +118,7 @@ export function ArticleToolbar({ title, listenText, pinned, pinPending, onToggle
     </nav>
 
     <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
-      <SheetContent className="broadsheet-toolbar-sheet">
+      {moreOpen && <SheetContent className="broadsheet-toolbar-sheet">
         <SheetHeader>
           <SheetTitle>Story options</SheetTitle>
           <SheetDescription>{title}</SheetDescription>
@@ -112,7 +127,7 @@ export function ArticleToolbar({ title, listenText, pinned, pinPending, onToggle
           <section aria-labelledby="reading-size-title">
             <h2 id="reading-size-title" className="broadsheet-kicker">Reading size</h2>
             <div className="broadsheet-reading-scale" role="group" aria-label="Reading size">
-              {(Object.keys(READING_SCALE_VALUES) as ReadingScale[]).map(value => <button
+              {READING_SCALES.map(value => <button
                 key={value}
                 type="button"
                 aria-pressed={scale === value}
@@ -134,10 +149,10 @@ export function ArticleToolbar({ title, listenText, pinned, pinPending, onToggle
         </SheetBody>
         <SheetFooter className="flex flex-wrap items-center gap-x-5 gap-y-2">
           {reviewHref && <Link to={reviewHref} className="broadsheet-footer-action" onClick={() => setMoreOpen(false)}><ClockCounterClockwise weight="regular" aria-hidden /> Review this story</Link>}
-          <button type="button" className="broadsheet-footer-action" onClick={() => window.print()}><Printer weight="regular" aria-hidden /> Print edition</button>
+          <button type="button" className="broadsheet-footer-action" onClick={printEdition}><Printer weight="regular" aria-hidden /> Print edition</button>
           <Link to="/settings?tab=appearance" className="broadsheet-footer-action" onClick={() => setMoreOpen(false)}>Appearance</Link>
         </SheetFooter>
-      </SheetContent>
+      </SheetContent>}
     </Sheet>
   </>;
 }

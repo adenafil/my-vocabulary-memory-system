@@ -443,7 +443,9 @@ describe("capture page session navigation", () => {
     await user.click(screen.getByRole("button", { name: "Reset zoom" }));
     expect(screen.getByText("100%")).toBeInTheDocument();
 
-    fireEvent.keyDown(window, { key: "Escape" });
+    const viewer = screen.getByRole("dialog", { name: "Image detail viewer" });
+    expect(viewer).toHaveAttribute("open");
+    fireEvent(viewer, new Event("cancel", { cancelable: true }));
     expect(screen.queryByRole("dialog", { name: "Image detail viewer" })).not.toBeInTheDocument();
   });
 

@@ -17,7 +17,7 @@ import { listSessions, setSessionPinned } from "@/features/sessions/session-api"
 import { listTermStats } from "@/features/terms/term-api";
 import { getReviewProgress } from "@/features/reviews/review-api";
 import { markdownToPlainText } from "@/lib/markdown";
-import { formatDate } from "@/lib/utils";
+import { formatDate, todayInAppTimeZone } from "@/lib/utils";
 import type { CaptureSession } from "@/types/api";
 
 const SEARCH_LIMIT = 50;
@@ -39,7 +39,7 @@ export function SessionsPage() {
   const sessionsQuery = useInfiniteQuery({ queryKey: ["sessions"], queryFn: ({ pageParam }) => listSessions(pageParam ? { cursor: pageParam } : {}), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined });
   // One word a day, chosen deterministically from the date rather than at
   // random on every render. The rail shows it when the measure affords a rail.
-  const editionKey = new Date().toISOString().slice(0, 10);
+  const editionKey = todayInAppTimeZone();
   const wordOfDay = useQuery({
     queryKey: ["word-of-the-day", editionKey],
     queryFn: () => listTermStats({ sort: "random", limit: 1, seed: editionKey }),
