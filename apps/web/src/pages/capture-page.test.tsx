@@ -428,6 +428,7 @@ describe("capture page session navigation", () => {
     renderCapture("/captures/cap-inbox-2");
 
     await user.click(await screen.findByRole("button", { name: "Enlarge screenshot" }));
+    expect(screen.getByRole("dialog", { name: "Image detail viewer" })).toHaveAttribute("data-media-viewer");
     expect(screen.getByText("100%")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Zoom in" }));

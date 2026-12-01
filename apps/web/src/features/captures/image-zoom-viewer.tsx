@@ -69,7 +69,9 @@ export function ImageZoomViewer({ src, alt, onClose, returnFocus }: { src: strin
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [changeOffset, changeZoom, clamp]);
-  const viewer = <div role="dialog" aria-modal="true" aria-label="Image detail viewer" tabIndex={-1} className="fixed inset-0 z-[70] flex flex-col bg-black/95 p-2 sm:p-4" onKeyDown={event => {
+  // The media-viewer marker keeps skin dialog surfaces off this full-bleed
+  // stage, so the black backdrop and its white controls survive every skin.
+  const viewer = <div role="dialog" data-media-viewer="" aria-modal="true" aria-label="Image detail viewer" tabIndex={-1} className="fixed inset-0 z-[70] flex flex-col bg-black/95 p-2 sm:p-4" onKeyDown={event => {
     if (event.key !== "Tab") return;
     const focusable = [...event.currentTarget.querySelectorAll<HTMLElement>("button, [tabindex]:not([tabindex='-1'])")];
     const first = focusable[0];

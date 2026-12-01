@@ -3715,8 +3715,9 @@ html {
   color: var(--foreground);
 }
 
-/* Floating UI is the only place depth is allowed. */
-[data-skin="broadsheet"] :is([role="dialog"], [role="alertdialog"]) {
+/* Floating UI is the only place depth is allowed. Media viewers are stages,
+ * not paper: their full-bleed overlay keeps its dark well and white chrome. */
+[data-skin="broadsheet"] :is([role="dialog"], [role="alertdialog"]):where(:not([data-media-viewer])) {
   border: 1px solid var(--foreground);
   border-radius: 0;
   background-color: var(--card);
