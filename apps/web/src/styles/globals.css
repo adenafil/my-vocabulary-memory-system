@@ -1066,11 +1066,13 @@ body { margin: 0; min-width: 320px; min-height: 100dvh; background: var(--backgr
    position to static, which would insert it into the page flow. */
 .skip-link:focus { position: fixed; }
 button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-/* iOS Safari zooms into any focused control with a computed font size under
+/* iOS Safari zooms into any focused text entry with a computed font size under
    16px. Touch devices get a 1rem floor while pointer-precise desktops keep the
-   compact 14px controls. `1em` preserves an intentionally larger parent size. */
+   compact 14px controls. `1em` preserves an intentionally larger parent size.
+   Buttons are excluded on purpose: a button never opens the keyboard, and the
+   capture rail's select trigger is a button that must keep its tile type. */
 @media (pointer: coarse) {
-  :is(input, textarea, select, button[role="combobox"]) { font-size: max(1rem, 1em); }
+  :is(input, textarea, select) { font-size: max(1rem, 1em); }
 }
 button { cursor: pointer; }
 /* Short headings read better balanced; paragraphs avoid orphans. Both are
