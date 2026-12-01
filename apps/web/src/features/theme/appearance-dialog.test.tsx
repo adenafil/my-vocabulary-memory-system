@@ -87,7 +87,7 @@ describe("AppearanceDialog", () => {
     expect(scrollArea).not.toContainElement(screen.getByRole("heading", { name: "Appearance" }));
     expect(scrollArea).not.toContainElement(screen.getByRole("button", { name: "Close" }));
     expect(scrollArea).not.toContainElement(screen.getByRole("button", { name: /^dark$/i }));
-    expect(scrollArea).not.toContainElement(screen.getByText(/Stored on this device/i));
+    expect(scrollArea).not.toContainElement(screen.getByText(/System follows this device/i));
     expect(screen.getByText(/Install icon/i)).toBeInTheDocument();
     expect(screen.getByText(/reinstall or re-add/i)).toBeInTheDocument();
     expect(document.querySelector('img[src="/icons/pwa/wordkeep-album-light-192.png"]')).toBeInTheDocument();

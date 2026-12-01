@@ -1,5 +1,8 @@
 export type SkinId = "terminal" | "album" | "broadsheet" | "studio" | "cinema" | "midnight" | "sakura";
+/** The register actually rendered after resolving the user's preference. */
 export type ThemeMode = "light" | "dark";
+/** What the user chose: follow the device, or pin a register. */
+export type ThemePreference = ThemeMode | "system";
 
 export type SkinPalette = {
   /** Page ground behind everything. */
@@ -319,4 +322,8 @@ export function resolveSkinId(value: string | null): SkinId | null {
 
 export function isThemeMode(value: string | null): value is ThemeMode {
   return value === "light" || value === "dark";
+}
+
+export function isThemePreference(value: string | null): value is ThemePreference {
+  return isThemeMode(value) || value === "system";
 }

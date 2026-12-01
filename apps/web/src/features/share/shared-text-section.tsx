@@ -365,7 +365,7 @@ export function SharedTextSection({ onCountChange }: { onCountChange?: (count: n
           const queue = fresh.map(toTextShareItem).sort((a, b) => (a.receivedAt < b.receivedAt ? -1 : a.receivedAt > b.receivedAt ? 1 : a.id.localeCompare(b.id)));
           const freshIds = new Set(queue.map(item => item.id));
           const confirmed = itemsRef.current.filter(item => !freshIds.has(item.id) && (item.status === "saved" || item.status === "duplicate"));
-          setItems([...queue, ...confirmed].sort((a, b) => (a.receivedAt < b.receivedAt ? -1 : a.receivedAt > b.receivedAt ? 1 : a.id.localeCompare(b.id))));
+          setItems([...queue, ...confirmed].toSorted((a, b) => (a.receivedAt < b.receivedAt ? -1 : a.receivedAt > b.receivedAt ? 1 : a.id.localeCompare(b.id))));
         } catch {
           // Keep the stale row; the message below still explains the retry.
         }

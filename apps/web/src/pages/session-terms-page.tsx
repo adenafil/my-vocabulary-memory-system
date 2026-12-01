@@ -13,6 +13,7 @@ import { useCaptureSearch } from "@/features/captures/use-capture-search";
 import { getSession, listSessionTerms, type SessionTermSort } from "@/features/sessions/session-api";
 import { sessionSourceParts } from "@/features/sessions/session-display";
 import { SessionTermRow } from "@/features/sessions/session-term-row";
+import { usePageTitle } from "@/lib/use-page-title";
 
 const PAGE_SIZE = 20;
 
@@ -26,6 +27,7 @@ export function SessionTermsPage() {
   const sort = parseSort(params.get("sort"));
   const captureSearch = useCaptureSearch();
   const session = useQuery({ queryKey: ["session-detail", sessionId], queryFn: () => getSession(sessionId), enabled: Boolean(sessionId) });
+  usePageTitle(session.data ? `${sessionSourceParts(session.data.session).heading || "Session"} terms` : "Session terms");
   const terms = useInfiniteQuery({
     queryKey: ["session-terms", sessionId, sort, captureSearch.search],
     queryFn: ({ pageParam }) => listSessionTerms({
@@ -85,7 +87,7 @@ export function SessionTermsPage() {
     </header>
 
     <section className="mt-8">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+      <search aria-label="Search and sort session terms" className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
         <div className="space-y-2">
           <div className="flex min-h-5 items-center justify-between gap-3">
             <Label htmlFor="session-term-search">Search terms</Label>
@@ -118,7 +120,7 @@ export function SessionTermsPage() {
             </SelectContent>
           </Select>
         </div>
-      </div>
+      </search>
 
       {terms.isPending
         ? <div className="mt-6 grid gap-4">{[1, 2, 3].map(item => <Skeleton key={item} className="h-52 rounded-2xl border-2 border-ink/20" />)}</div>

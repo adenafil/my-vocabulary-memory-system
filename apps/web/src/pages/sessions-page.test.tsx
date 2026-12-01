@@ -54,6 +54,13 @@ function renderSessions() {
 }
 
 describe("sessions page edit", () => {
+  test("sets a page-specific document title", async () => {
+    mockedList.mockResolvedValue({ sessions: [session], nextCursor: null } as never);
+    renderSessions();
+
+    expect(document.title).toBe("Sessions · Wordkeep");
+  });
+
   test("opens the edit dialog from the card without navigating", async () => {
     mockedList.mockResolvedValue({ sessions: [session], nextCursor: null } as never);
     const user = userEvent.setup();

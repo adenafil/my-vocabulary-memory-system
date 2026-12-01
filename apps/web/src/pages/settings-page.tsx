@@ -16,6 +16,7 @@ import { useInstallPrompt } from "@/features/pwa/install-prompt";
 import { VoiceSettings } from "@/features/speech/voice-picker";
 import { AppearancePanel } from "@/features/theme/appearance-dialog";
 import { YouTubeCookieSettings } from "@/features/video-imports/youtube-cookie-settings";
+import { usePageTitle } from "@/lib/use-page-title";
 import { cn } from "@/lib/utils";
 import type { DefaultWorkspace } from "@/types/api";
 
@@ -104,6 +105,7 @@ function settingsTabFromParam(value: string | null): SettingsTab {
 }
 
 export function SettingsPage() {
+  usePageTitle("Settings");
   const [params, setParams] = useSearchParams();
   const tab = settingsTabFromParam(params.get("tab"));
   const changeTab = (value: string) => {

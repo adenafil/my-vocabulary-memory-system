@@ -54,9 +54,9 @@ function ProjectionTable({ health }: { health: StatsReviewHealth }) {
   const { current, scenarios } = health.projection;
   return <Panel title="What each pace buys you" eyebrow="Projection" className="mt-6">
     <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground">Backlog clears only while the pace outruns new terms, measured over the last 7 days.</p>
-    <div className="mt-4 overflow-x-auto rounded-xl border-2 border-ink">
+    <div role="region" aria-labelledby="projection-caption" tabIndex={0} className="mt-4 overflow-x-auto rounded-xl border-2 border-ink outline-none focus-visible:ring-4 focus-visible:ring-ring/50">
       <table className="w-full min-w-[38rem] border-collapse text-sm">
-        <caption className="sr-only">Queue turnaround and backlog projection at different daily review counts</caption>
+        <caption id="projection-caption" className="sr-only">Queue turnaround and backlog projection at different daily review counts</caption>
         <thead>
           <tr className="border-b-2 border-ink bg-muted/60 text-left font-mono text-[0.6875rem] uppercase tracking-[0.14em]">
             <th scope="col" className="px-3 py-2 font-bold">Pace</th>

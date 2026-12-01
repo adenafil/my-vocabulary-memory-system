@@ -38,6 +38,7 @@ import { SubtitleImportProgress } from "@/features/subtitle-imports/subtitle-imp
 import { VideoImportDialog } from "@/features/video-imports/video-import-dialog";
 import { VideoImportProgress } from "@/features/video-imports/video-import-progress";
 import { stopLoopingSpeech } from "@/features/speech/looping-speech-session";
+import { usePageTitle } from "@/lib/use-page-title";
 import { ArticleListenButton } from "@/features/speech/article-listen-button";
 import { ArticleShare } from "@/features/share/article-share";
 import { estimateReadingMinutes } from "@/lib/reading-time";
@@ -102,6 +103,7 @@ export function SessionPage() {
   useCaptureSelectionChrome(selecting);
   const dismissSelection = useCaptureSelectionDismiss(selecting, cancel);
   const session = useQuery({ queryKey: ["session-detail", sessionId], queryFn: () => getSession(sessionId), enabled: Boolean(sessionId) });
+  usePageTitle(session.data ? sessionSourceParts(session.data.session).heading || "Session" : "Session");
   const rail = useBroadsheetRailData(sessionId);
   const counts = useQuery({ queryKey: ["capture-counts", "session", sessionId, searchValue], queryFn: () => getCaptureCounts({ captureSessionId: sessionId, ...(searchValue ? { query: searchValue } : {}) }), enabled: Boolean(sessionId), staleTime: 30_000 });
   const captures = useInfiniteQuery({ queryKey: ["captures", "session", sessionId, filter, sort, seed ?? "", searchValue], queryFn: ({ pageParam }) => listSessionCaptures({ sessionId, status: filter, sort, ...(seed ? { seed } : {}), ...(searchValue ? { query: searchValue } : {}), ...(pageParam ? { cursor: pageParam } : {}) }), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined, enabled: Boolean(sessionId), placeholderData: keepPreviousData, refetchInterval: query => hasQueuedFrames(query.state.data?.pages) ? 5_000 : false });
@@ -372,6 +374,7 @@ export function SessionPage() {
     <SubtitleImportProgress captureSessionId={sessionId} />
     <VideoImportProgress captureSessionId={sessionId} />
     <section className="mt-10">
+      <search aria-label="Search and filter captures" className="block">
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 ref={captureListRef} tabIndex={-1} className="text-2xl font-black outline-none">{CAPTURE_FILTER_LABELS[filter]} <Badge>{items.length} loaded</Badge></h2><div className="flex flex-wrap items-center gap-2"><CaptureSortControl sort={sort} onSortChange={setSort} onReshuffle={reshuffle} /><Button variant="secondary" title="Select several captures. You can also hold any capture." onClick={() => { if (selecting) cancel(); else begin(); }}>{selecting ? "Cancel selection" : "Select"}</Button></div></div>
       <CaptureSearchField id="session-capture-search" className="mt-5 w-full max-w-md" query={captureSearch.query} onQueryChange={captureSearch.setQuery} onClear={captureSearch.clear} busy={searchBusy} {...(searchSummary ? { summary: searchSummary } : {})} />
       <Tabs value={filter} onValueChange={value => setFilter(value as CaptureFilter)} className="mt-4 block">
@@ -383,6 +386,7 @@ export function SessionPage() {
           })}
         </TabsList>
       </Tabs>
+      </search>
       {captures.isPending ? <div data-capture-grid className="mt-6 grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{[1, 2, 3, 4, 5, 6, 7, 8].map(item => <Skeleton key={item} className="aspect-[16/10] rounded-2xl border-2 border-ink/20" />)}</div>
         : captures.isError ? <Alert className="mt-6">{captures.error.message}</Alert>
           : items.length === 0 ? <div className="broadsheet-empty mt-6 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-16 text-center text-muted-foreground">

@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="text-scale" content="scale" />
     <meta name="theme-color" content="#fffdf5" />
     <meta name="description" content="Wordkeep — your personal language archive. Save screenshots now, curate them later." />
@@ -33,16 +34,21 @@
           if (skin === "editorial") skin = "broadsheet";
           if (skin !== "terminal" && skin !== "album" && skin !== "broadsheet" && skin !== "studio" && skin !== "cinema" && skin !== "midnight" && skin !== "sakura") skin = "album";
 
-          var mode = localStorage.getItem("wordkeep-mode");
-          if (mode !== "light" && mode !== "dark") mode = localStorage.getItem("wordkeep-theme");
-          if (mode !== "light" && mode !== "dark") {
-            mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-          }
+          // "system" (or no stored value) follows the device and leaves the
+          // meta tag at "light dark"; a pinned register overrides it.
+          var preference = localStorage.getItem("wordkeep-mode");
+          if (preference !== "light" && preference !== "dark" && preference !== "system") preference = localStorage.getItem("wordkeep-theme");
+          if (preference !== "light" && preference !== "dark") preference = "system";
+          var mode = preference === "system"
+            ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+            : preference;
 
           var root = document.documentElement;
           root.dataset.skin = skin;
           root.classList.toggle("dark", mode === "dark");
-          root.style.colorScheme = mode;
+
+          var colorScheme = document.querySelector('meta[name="color-scheme"]');
+          if (colorScheme) colorScheme.setAttribute("content", preference === "system" ? "light dark" : preference);
 
           // Apply the Broadsheet reading size before first paint too. The
           // values live in globals.css, keyed to this data attribute.

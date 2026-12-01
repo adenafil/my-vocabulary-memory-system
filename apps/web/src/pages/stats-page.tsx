@@ -13,9 +13,11 @@ import { LearningSection } from "@/features/stats/learning-section";
 import { ReviewHealthSection } from "@/features/stats/review-health-section";
 import { StatsHint } from "@/features/stats/stats-hint";
 import { ApiError } from "@/lib/api-client";
+import { usePageTitle } from "@/lib/use-page-title";
 import { formatDate } from "@/lib/utils";
 
 export function StatsPage() {
+  usePageTitle("The Almanac");
   const stats = useQuery({ queryKey: ["stats-overview"], queryFn: getStatsOverview });
   const [downloading, setDownloading] = useState(false);
   const download = useMutation({

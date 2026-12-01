@@ -17,6 +17,7 @@ import { listSessions, setSessionPinned } from "@/features/sessions/session-api"
 import { listTermStats } from "@/features/terms/term-api";
 import { getReviewProgress } from "@/features/reviews/review-api";
 import { markdownToPlainText } from "@/lib/markdown";
+import { usePageTitle } from "@/lib/use-page-title";
 import { formatDate, todayInAppTimeZone } from "@/lib/utils";
 import type { CaptureSession } from "@/types/api";
 
@@ -28,6 +29,7 @@ function SessionGridSkeleton() {
 }
 
 export function SessionsPage() {
+  usePageTitle("Sessions");
   const client = useQueryClient();
   const [params, setParams] = useSearchParams();
   const urlQuery = params.get("q") ?? "";
@@ -142,7 +144,7 @@ export function SessionsPage() {
         </div>
         <h1 className="mt-4 max-w-full text-[clamp(3rem,8vw,7rem)] font-black leading-[0.84] tracking-[-0.055em]">Sessions</h1>
         <p data-page-dek className="mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground">Keep one episode, chapter, or reading session together. Your Inbox remains the cross-session curation queue.</p>
-        <div className="broadsheet-session-search mt-6 w-full max-w-md space-y-2">
+        <search aria-label="Session search" className="broadsheet-session-search mt-6 block w-full max-w-md space-y-2">
           <Label htmlFor="session-search">Search sessions</Label>
           <div className="relative">
             <MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -150,7 +152,7 @@ export function SessionsPage() {
             {query && <button type="button" className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40" aria-label="Clear session search" onClick={clearSearch}><X weight="bold" /></button>}
           </div>
           {query.trim().length === 1 && <p className="text-xs leading-relaxed text-muted-foreground">Type one more character to search.</p>}
-        </div>
+        </search>
       </div>
       <div className="broadsheet-sessions-actions grid w-full grid-cols-1 gap-3 sm:flex sm:w-auto sm:flex-wrap"><UploadQueue label="Quick upload" /><SessionForm /></div>
     </header>

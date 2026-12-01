@@ -109,5 +109,5 @@ export function pickEnglishVoice(voices: SpeechSynthesisVoice[], preferredURI: s
   if (english.length === 0) return null;
   const exactUS = english.filter(voice => normalizeLang(voice.lang) === "en-us");
   const pool = exactUS.length > 0 ? exactUS : english;
-  return [...pool].sort(compareVoices)[0] ?? null;
+  return pool.toSorted(compareVoices)[0] ?? null;
 }

@@ -1,12 +1,12 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ThemeProvider, useTheme } from "./theme-provider";
 
 function Probe() {
-  const { skin, mode, setSkin, setMode } = useTheme();
+  const { skin, mode, preference, setSkin, setPreference } = useTheme();
   return <div>
-    <output data-testid="state">{skin}:{mode}</output>
+    <output data-testid="state">{skin}:{mode}:{preference}</output>
     <button type="button" onClick={() => setSkin("studio")}>studio</button>
     <button type="button" onClick={() => setSkin("terminal")}>terminal</button>
     <button type="button" onClick={() => setSkin("album")}>album</button>
@@ -14,25 +14,43 @@ function Probe() {
     <button type="button" onClick={() => setSkin("cinema")}>cinema</button>
     <button type="button" onClick={() => setSkin("midnight")}>midnight</button>
     <button type="button" onClick={() => setSkin("sakura")}>sakura</button>
-    <button type="button" onClick={() => setMode("dark")}>dark</button>
-    <button type="button" onClick={() => setMode("light")}>light</button>
+    <button type="button" onClick={() => setPreference("dark")}>dark</button>
+    <button type="button" onClick={() => setPreference("light")}>light</button>
+    <button type="button" onClick={() => setPreference("system")}>system</button>
   </div>;
 }
 
+type MediaListener = (event: MediaQueryListEvent) => void;
+
 function stubMatchMedia(dark: boolean) {
+  const listeners = new Set<MediaListener>();
+  const media = {
+    matches: dark,
+    media: "(prefers-color-scheme: dark)",
+    addEventListener: vi.fn((type: string, listener: MediaListener) => {
+      if (type === "change") listeners.add(listener);
+    }),
+    removeEventListener: vi.fn((type: string, listener: MediaListener) => {
+      if (type === "change") listeners.delete(listener);
+    }),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(() => false),
+  };
   Object.defineProperty(window, "matchMedia", {
-    value: vi.fn((query: string) => ({
-      matches: query === "(prefers-color-scheme: dark)" ? dark : false,
-      media: query,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      dispatchEvent: vi.fn(() => false),
-    })),
+    value: vi.fn((query: string) => query === "(prefers-color-scheme: dark)"
+      ? media
+      : { ...media, matches: false }),
     writable: true,
     configurable: true,
   });
+  return {
+    setDark(next: boolean) {
+      media.matches = next;
+      for (const listener of [...listeners]) listener({ matches: next } as MediaQueryListEvent);
+    },
+    listenerCount: () => listeners.size,
+  };
 }
 
 beforeEach(() => {
@@ -46,7 +64,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   delete (window as unknown as { matchMedia?: unknown }).matchMedia;
-  document.querySelectorAll('meta[name="theme-color"]').forEach(node => node.remove());
+  document.querySelectorAll('meta[name="theme-color"], meta[name="color-scheme"]').forEach(node => node.remove());
   document.querySelectorAll('link[data-spark-favicon], link[data-spark-favicon-alt], link[data-spark-manifest], link[data-spark-apple-touch]').forEach(node => node.remove());
 });
 
@@ -64,8 +82,86 @@ describe("ThemeProvider", () => {
 
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    expect(screen.getByTestId("state")).toHaveTextContent("album:dark");
+    expect(screen.getByTestId("state")).toHaveTextContent("album:dark:system");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(window.localStorage.getItem("wordkeep-mode")).toBeNull();
+  });
+
+  test("follows system changes only while System is selected", async () => {
+    const media = stubMatchMedia(false);
+    const user = userEvent.setup();
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+
+    expect(screen.getByTestId("state")).toHaveTextContent("album:light:system");
+
+    act(() => media.setDark(true));
+    expect(screen.getByTestId("state")).toHaveTextContent("album:dark:system");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(window.localStorage.getItem("wordkeep-mode")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "dark" }));
+    expect(screen.getByTestId("state")).toHaveTextContent("album:dark:dark");
+    expect(window.localStorage.getItem("wordkeep-mode")).toBe("dark");
+
+    act(() => media.setDark(false));
+    expect(screen.getByTestId("state")).toHaveTextContent("album:dark:dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+  });
+
+  test("returns to System by removing the stored override", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("wordkeep-mode", "dark");
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+
+    expect(screen.getByTestId("state")).toHaveTextContent("album:dark:dark");
+
+    await user.click(screen.getByRole("button", { name: "system" }));
+
+    expect(screen.getByTestId("state")).toHaveTextContent("album:light:system");
+    expect(window.localStorage.getItem("wordkeep-mode")).toBeNull();
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+  });
+
+  test("mirrors skin and register changes from another tab", () => {
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+
+    act(() => {
+      window.localStorage.setItem("wordkeep-mode", "dark");
+      window.dispatchEvent(new StorageEvent("storage", { key: "wordkeep-mode", newValue: "dark" }));
+    });
+    expect(screen.getByTestId("state")).toHaveTextContent("album:dark:dark");
+
+    act(() => {
+      window.localStorage.setItem("wordkeep-skin", "sakura");
+      window.dispatchEvent(new StorageEvent("storage", { key: "wordkeep-skin", newValue: "sakura" }));
+    });
+    expect(screen.getByTestId("state")).toHaveTextContent("sakura:dark:dark");
+
+    act(() => {
+      window.localStorage.removeItem("wordkeep-mode");
+      window.dispatchEvent(new StorageEvent("storage", { key: "wordkeep-mode", newValue: null }));
+    });
+    expect(screen.getByTestId("state")).toHaveTextContent("sakura:light:system");
+  });
+
+  test("keeps the color-scheme meta in step with the preference", async () => {
+    const meta = document.createElement("meta");
+    meta.name = "color-scheme";
+    meta.content = "light dark";
+    document.head.append(meta);
+    const user = userEvent.setup();
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+
+    expect(meta.content).toBe("light dark");
+
+    await user.click(screen.getByRole("button", { name: "dark" }));
+    expect(meta.content).toBe("dark");
+
+    await user.click(screen.getByRole("button", { name: "light" }));
+    expect(meta.content).toBe("light");
+
+    await user.click(screen.getByRole("button", { name: "system" }));
+    expect(meta.content).toBe("light dark");
   });
 
   test("applies and persists a chosen skin and register", async () => {

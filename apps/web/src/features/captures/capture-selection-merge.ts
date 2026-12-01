@@ -61,7 +61,7 @@ export function planCaptureSelectionMerge(captures: Capture[]): CaptureMergeElig
     return { plan: null, reason: "Only frames or moments from a video can be merged." };
   }
 
-  const ordered = [...captures].sort((left, right) => left.videoCuePosition! - right.videoCuePosition!);
+  const ordered = captures.toSorted((left, right) => left.videoCuePosition! - right.videoCuePosition!);
   for (let index = 1; index < ordered.length; index += 1) {
     if (ordered[index]!.videoCuePosition !== ordered[index - 1]!.videoCuePosition! + 1) {
       return { plan: null, reason: "Merge needs adjacent captures without gaps." };

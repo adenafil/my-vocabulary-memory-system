@@ -1,17 +1,21 @@
 import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { appleTouchIconPath, manifestPath } from "./pwa-assets";
 import { ensureSkinFonts } from "./skin-fonts";
-import { DEFAULT_SKIN, isThemeMode, resolveSkinId, SKINS, type SkinId, type ThemeMode } from "./skins";
+import { DEFAULT_SKIN, isThemeMode, isThemePreference, resolveSkinId, SKINS, type SkinId, type ThemeMode, type ThemePreference } from "./skins";
 
 const SKIN_KEY = "wordkeep-skin";
 const MODE_KEY = "wordkeep-mode";
 const LEGACY_MODE_KEY = "wordkeep-theme";
+const SYSTEM_QUERY = "(prefers-color-scheme: dark)";
 
 type ThemeContextValue = {
   skin: SkinId;
+  /** The resolved register, safe to use for palettes, favicons, and toasts. */
   mode: ThemeMode;
+  /** The stored choice. "system" follows the device and stores no mode key. */
+  preference: ThemePreference;
   setSkin: (skin: SkinId) => void;
-  setMode: (mode: ThemeMode) => void;
+  setPreference: (preference: ThemePreference) => void;
 };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -32,6 +36,14 @@ function writeStorage(key: string, value: string) {
   }
 }
 
+function removeStorage(key: string) {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Ignore storage cleanup failures.
+  }
+}
+
 function initialSkin(): SkinId {
   if (typeof window === "undefined") return DEFAULT_SKIN;
   // A saved skin always wins; retired ids are aliased to their closest living
@@ -41,14 +53,25 @@ function initialSkin(): SkinId {
   return resolveSkinId(saved) ?? DEFAULT_SKIN;
 }
 
-function initialMode(): ThemeMode {
-  if (typeof window === "undefined") return "light";
+function initialPreference(): ThemePreference {
+  if (typeof window === "undefined") return "system";
   const saved = readStorage(MODE_KEY);
-  if (isThemeMode(saved)) return saved;
+  if (isThemePreference(saved)) return saved;
   // Migrate the single light/dark preference written before skins existed.
   const legacy = readStorage(LEGACY_MODE_KEY);
   if (isThemeMode(legacy)) return legacy;
-  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return "system";
+}
+
+function systemPrefersDark(): boolean {
+  return typeof window.matchMedia === "function" && window.matchMedia(SYSTEM_QUERY).matches;
+}
+
+function syncColorScheme(preference: ThemePreference) {
+  // "System" stays `light dark` so the browser keeps following the OS even if
+  // the app's JavaScript never runs. Pinned modes are literal overrides.
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+  if (meta) meta.content = preference === "system" ? "light dark" : preference;
 }
 
 function syncThemeColor(skin: SkinId, mode: ThemeMode) {
@@ -78,10 +101,40 @@ function syncInstallIdentity(skin: SkinId, mode: ThemeMode) {
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [skin, setSkinState] = useState<SkinId>(initialSkin);
-  const [mode, setMode] = useState<ThemeMode>(initialMode);
+  const [preference, setPreferenceState] = useState<ThemePreference>(initialPreference);
+  const [systemDark, setSystemDark] = useState(systemPrefersDark);
+  const mode: ThemeMode = preference === "system" ? (systemDark ? "dark" : "light") : preference;
 
   const setSkin = useCallback((next: SkinId) => {
     setSkinState(next);
+  }, []);
+
+  // The system register can change at any time (including at sunset). Keep the
+  // resolved mode current even while an explicit override is pinned; it is
+  // what the System option reports and what applies when the user returns to it.
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia(SYSTEM_QUERY);
+    setSystemDark(media.matches);
+    const onChange = (event: MediaQueryListEvent) => setSystemDark(event.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+
+  // Another tab may change the skin or register. Mirror it here without
+  // writing storage back, so both tabs stay on the same appearance.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SKIN_KEY) {
+        setSkinState(resolveSkinId(event.newValue) ?? DEFAULT_SKIN);
+        return;
+      }
+      if (event.key === MODE_KEY) {
+        setPreferenceState(isThemePreference(event.newValue) ? event.newValue : "system");
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   // Fetch the new skin's families as soon as it is chosen; Album needs none.
@@ -95,25 +148,25 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const root = document.documentElement;
     root.dataset.skin = skin;
     root.classList.toggle("dark", mode === "dark");
-    root.style.colorScheme = mode;
     writeStorage(SKIN_KEY, skin);
-    writeStorage(MODE_KEY, mode);
-    try {
-      window.localStorage.removeItem(LEGACY_MODE_KEY);
-    } catch {
-      // Ignore storage cleanup failures.
-    }
+    // No stored mode means "follow the device"; this is the documented way to
+    // return to System and it keeps a later OS change effective.
+    if (preference === "system") removeStorage(MODE_KEY);
+    else writeStorage(MODE_KEY, preference);
+    removeStorage(LEGACY_MODE_KEY);
+    syncColorScheme(preference);
     syncThemeColor(skin, mode);
     syncFavicon(skin, mode);
     syncInstallIdentity(skin, mode);
-  }, [skin, mode]);
+  }, [skin, mode, preference]);
 
   const value = useMemo<ThemeContextValue>(() => ({
     skin,
     mode,
+    preference,
     setSkin,
-    setMode,
-  }), [skin, mode, setSkin]);
+    setPreference: setPreferenceState,
+  }), [skin, mode, preference, setSkin]);
 
   return <ThemeContext value={value}>{children}</ThemeContext>;
 }

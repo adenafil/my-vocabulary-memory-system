@@ -15,6 +15,7 @@ import { isDialogOpen } from "@/features/shortcuts/shortcuts";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { markdownToPlainText } from "@/lib/markdown";
+import { usePageTitle } from "@/lib/use-page-title";
 import { formatDate } from "@/lib/utils";
 
 const positionKey = (sort: MomentSort, seed: string) => `moments-position:${sort}:${seed}`;
@@ -42,6 +43,7 @@ function readPosition(key: string): { captureId: string; scrollTop: number } | n
 }
 
 export function ExplorePage() {
+  usePageTitle("Moments");
   const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();

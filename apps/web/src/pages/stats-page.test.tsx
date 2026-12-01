@@ -222,6 +222,13 @@ describe("stats page", () => {
     expect(screen.getAllByText("1,005").length).toBeGreaterThan(0);
   });
 
+  test("makes the scrollable projection table a named, focusable region", async () => {
+    renderPage();
+    const region = await screen.findByRole("region", { name: /Queue turnaround and backlog projection/i });
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(within(region).getByRole("table")).toBeInTheDocument();
+  });
+
   test("prices each scenario and marks the goal", async () => {
     renderPage();
     expect(await screen.findByText("What each pace buys you")).toBeInTheDocument();

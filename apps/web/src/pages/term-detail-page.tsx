@@ -29,6 +29,7 @@ import { TermMergeDialog } from "@/features/terms/term-merge-dialog";
 import { getTermDetail } from "@/features/terms/term-api";
 import { markdownToPlainText } from "@/lib/markdown";
 import { estimateReadingMinutes } from "@/lib/reading-time";
+import { usePageTitle } from "@/lib/use-page-title";
 import { formatBylineDate, formatDate } from "@/lib/utils";
 
 export function TermDetailPage() {
@@ -52,6 +53,7 @@ export function TermDetailPage() {
   const backLabel = returnToMoments ? "Moments" : returnToSessionTerms ? "Session terms" : "Terms";
   const order = params.get("order") === "desc" ? "desc" : "asc";
   const detail = useQuery({ queryKey: ["term-detail", termId, order], queryFn: () => getTermDetail(termId, order), enabled: Boolean(termId) });
+  usePageTitle(detail.data ? detail.data.term.canonicalForm : "Term");
   const rail = useBroadsheetRailData();
 
   if (detail.isPending) return <main data-page="term" className="mx-auto w-full max-w-[1100px] px-4 py-8 md:px-8 md:py-16"><Skeleton className="h-48" /><Skeleton className="mt-6 h-96" /></main>;

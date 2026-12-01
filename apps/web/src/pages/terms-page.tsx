@@ -17,6 +17,7 @@ import { listTermStats, searchEncounters, uniqueTermStats } from "@/features/ter
 import { buildTermsSortParams, createShuffleSeed, parseTermsSort, type TermsSort } from "@/features/terms/term-sort";
 import { ApiError } from "@/lib/api-client";
 import { markdownToPlainText } from "@/lib/markdown";
+import { usePageTitle } from "@/lib/use-page-title";
 import { formatDate } from "@/lib/utils";
 
 const termsPageSize = 40;
@@ -26,6 +27,7 @@ function isListChangedError(error: unknown): boolean {
 }
 
 export function TermsPage() {
+  usePageTitle("The lexicon");
   const [params, setParams] = useSearchParams();
   const sort = parseTermsSort(params.get("sort"));
   const seed = params.get("seed") ?? "";
@@ -100,7 +102,7 @@ export function TermsPage() {
       <p data-page-dek className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Where have I seen this? Every canonical term keeps its encounters. Open one to replay each moment in order.</p>
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <Button asChild variant="secondary"><Link to="/moments"><Compass weight="bold" /> Rediscover captures</Link></Button>
-        <div className="grid w-full gap-3 sm:max-w-2xl sm:grid-cols-[1fr_auto]">
+        <search aria-label="Search and sort terms" className="grid w-full gap-3 sm:max-w-2xl sm:grid-cols-[1fr_auto]">
         <div className="space-y-2">
           <Label htmlFor="term-search">Search encounters</Label>
           <div className="relative">
@@ -123,7 +125,7 @@ export function TermsPage() {
             {sort === "random" && <Button variant="secondary" onClick={shuffleAgain} aria-label="Shuffle again"><Shuffle weight="bold" /> Shuffle again</Button>}
           </div>
         </div>
-        </div>
+        </search>
       </div>
     </section>
 

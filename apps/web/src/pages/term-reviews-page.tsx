@@ -9,6 +9,7 @@ import { listTermReviews } from "@/features/reviews/review-api";
 import { buildReviewStats, buildWeeklyReviewBuckets } from "@/features/reviews/review-stats";
 import { TermReviewHistory } from "@/features/reviews/term-review-history";
 import { TermReviewStatsPanel } from "@/features/reviews/term-review-stats";
+import { usePageTitle } from "@/lib/use-page-title";
 import { formatDate } from "@/lib/utils";
 
 export function TermReviewsPage() {
@@ -17,6 +18,7 @@ export function TermReviewsPage() {
   const termSearch = params.toString();
   const termLink = termSearch ? `/terms/${termId}?${termSearch}` : `/terms/${termId}`;
   const reviews = useQuery({ queryKey: ["term-reviews", termId], queryFn: () => listTermReviews(termId), enabled: Boolean(termId) });
+  usePageTitle(reviews.data ? `${reviews.data.term.canonicalForm} reviews` : "Review history");
 
   if (reviews.isPending) {
     return <main data-page="reviews" className="mx-auto w-full max-w-[1100px] px-4 py-8 md:px-8 md:py-16">

@@ -41,7 +41,7 @@ function timeOf(value: string): number {
 }
 
 function sortedReviews(reviews: TermReview[]): TermReview[] {
-  return [...reviews].sort((left, right) => timeOf(left.createdAt) - timeOf(right.createdAt) || left.id.localeCompare(right.id));
+  return reviews.toSorted((left, right) => timeOf(left.createdAt) - timeOf(right.createdAt) || left.id.localeCompare(right.id));
 }
 
 function localDateKey(time: number): string {
@@ -59,7 +59,7 @@ function startOfLocalWeek(now: Date): Date {
 
 function median(values: number[]): number | null {
   if (values.length === 0) return null;
-  const sorted = [...values].sort((left, right) => left - right);
+  const sorted = values.toSorted((left, right) => left - right);
   const middle = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 1
     ? sorted[middle]!

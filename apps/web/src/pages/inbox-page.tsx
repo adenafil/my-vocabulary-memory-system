@@ -11,6 +11,7 @@ import { IconSticker } from "@/components/ui/sticker";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { deleteCaptures, getCaptureCounts, listCaptures, requestCaptureFrames, uniqueCaptures, type CaptureSort } from "@/features/captures/capture-api";
 import { ApiError } from "@/lib/api-client";
+import { usePageTitle } from "@/lib/use-page-title";
 import { CaptureSearchField } from "@/features/captures/capture-search-field";
 import { CaptureSortControl } from "@/features/captures/capture-sort-control";
 import { CaptureSelectionBar, type CaptureSelectionBarAction } from "@/features/captures/capture-selection-bar";
@@ -65,6 +66,7 @@ function hasQueuedFrames(pages: Array<{ captures: Array<{ kind: string; frameSta
 }
 
 export function InboxPage() {
+  usePageTitle("Inbox");
   // Leaving the grid removes the only visible looping control, so the reader
   // must not keep talking from a page the owner can no longer see.
   useEffect(() => () => stopLoopingSpeech(), []);
@@ -211,13 +213,13 @@ export function InboxPage() {
     </section>
     <SubtitleImportProgress />
     <VideoImportProgress />
-    <div ref={captureListRef} role="group" aria-label="Capture filters" tabIndex={-1} className="flex flex-col gap-4 py-5 outline-none md:py-7">
+    <search ref={captureListRef} aria-label="Capture filters" tabIndex={-1} className="flex flex-col gap-4 py-5 outline-none md:py-7">
       <CaptureSearchField id="inbox-search" className="w-full max-w-md" query={captureSearch.query} onQueryChange={captureSearch.setQuery} onClear={captureSearch.clear} busy={searchBusy} {...(searchSummary ? { summary: searchSummary } : {})} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs value={status} onValueChange={setStatus} className="w-full sm:w-auto"><TabsList className="flex w-full sm:inline-flex sm:w-auto">{statuses.map(item => <TabsTrigger key={item.value} value={item.value} className={`flex-1 sm:flex-none ${item.value === "inbox" ? "data-[state=active]:bg-sticker-pink" : item.value === "in_progress" ? "data-[state=active]:bg-sticker-yellow" : item.value === "curated" ? "data-[state=active]:bg-sticker-lime" : "data-[state=active]:bg-sticker-purple"}`}>{item.label}{counts.data ? ` · ${counts.data.byStatus[item.value]}` : ""}</TabsTrigger>)}</TabsList></Tabs>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center"><CaptureSortControl sort={sort} onSortChange={setSort} onReshuffle={reshuffle} /><Button variant="secondary" className="w-full sm:w-auto" title="Select several captures. You can also hold any capture." onClick={() => { if (selecting) cancel(); else begin(); }}>{selecting ? "Cancel selection" : "Select"}</Button></div>
       </div>
-    </div>
+    </search>
     {captures.isPending && <div data-capture-grid className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{[1, 2, 3, 4, 5, 6, 7, 8].map(item => <Skeleton key={item} className="aspect-[16/10] rounded-2xl border-2 border-ink/20" />)}</div>}
     {captures.isError && items.length === 0 && <div className="space-y-4"><Alert>{!online || isNetworkError(captures.error) ? "You appear to be offline. The inbox needs internet — shared files and text already on this device stay safe on the Share page." : isListChangedError(captures.error) ? "The inbox list changed. Refresh to see the latest." : captures.error.message}</Alert><Button variant="secondary" onClick={() => { if (isListChangedError(captures.error)) { void client.resetQueries({ queryKey: ["captures", status, sort, seed ?? "", searchValue] }); return; } void captures.refetch(); }}>{isListChangedError(captures.error) ? "Refresh list" : "Try again"}</Button></div>}
     {!captures.isPending && !captures.isError && items.length === 0 && (captureSearch.active

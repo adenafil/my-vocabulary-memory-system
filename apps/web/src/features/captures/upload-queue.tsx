@@ -43,7 +43,7 @@ function groupOrder(items: QueueItem[]): Map<string, number> {
 
 function sortQueueItems(items: QueueItem[]): QueueItem[] {
   const order = groupOrder(items);
-  return [...items].sort((a, b) => (order.get(a.groupId) ?? 0) - (order.get(b.groupId) ?? 0) || a.position - b.position);
+  return items.toSorted((a, b) => (order.get(a.groupId) ?? 0) - (order.get(b.groupId) ?? 0) || a.position - b.position);
 }
 
 export function UploadQueue({ captureSessionId = null, label = "Add screenshots", variant }: { captureSessionId?: string | null; label?: string; /** Override when the page already has a primary action. */ variant?: ButtonProps["variant"] }) {
@@ -81,7 +81,7 @@ export function UploadQueue({ captureSessionId = null, label = "Add screenshots"
       }
       const batchByGroup = new Map<string, string>();
       for (const [groupId, groupItems] of groups) {
-        const sorted = [...groupItems].sort((a, b) => a.position - b.position);
+        const sorted = groupItems.toSorted((a, b) => a.position - b.position);
         const existing = sorted.find(item => item.batchId)?.batchId ?? null;
         if (existing) {
           batchByGroup.set(groupId, existing);

@@ -102,8 +102,8 @@ export function SakuraBranch({ variant = "corner", className = "" }: { variant?:
   const shape = BRANCHES[variant];
   return <svg viewBox={shape.viewBox} preserveAspectRatio="xMidYMid meet" aria-hidden className={`sakura-branch sakura-branch-${variant} ${className}`}>
     <g className="sakura-branch-sway">
-      {shape.paths.map((path, index) => <path key={index} className="sakura-branch-line" d={path} pathLength={1} />)}
-      {shape.buds.map(([cx, cy, r], index) => <circle key={index} className="sakura-bud" cx={cx} cy={cy} r={r} />)}
+      {shape.paths.map((path, index) => <path key={index} className="sakura-branch-line" d={path} pathLength={1} style={{ "--branch-index": index } as CSSProperties} />)}
+      {shape.buds.map(([cx, cy, r], index) => <circle key={index} className="sakura-bud" cx={cx} cy={cy} r={r} style={{ "--bud-index": index } as CSSProperties} />)}
       {shape.blossoms.map((blossom, index) => <SakuraBloom key={index} {...blossom} />)}
     </g>
   </svg>;

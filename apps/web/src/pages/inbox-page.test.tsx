@@ -274,7 +274,7 @@ describe("inbox page capture selection", () => {
     const user = userEvent.setup();
     renderInbox("/inbox");
 
-    const anchor = await screen.findByRole("group", { name: "Capture filters" });
+    const anchor = await screen.findByLabelText("Capture filters");
     vi.spyOn(anchor, "getBoundingClientRect").mockReturnValue({ top: -900 } as DOMRect);
 
     const link = await screen.findByRole("link", { name: /hello/i });
@@ -296,7 +296,7 @@ describe("inbox page capture selection", () => {
     const user = userEvent.setup();
     renderInbox("/inbox");
 
-    const anchor = await screen.findByRole("group", { name: "Capture filters" });
+    const anchor = await screen.findByLabelText("Capture filters");
     const link = await screen.findByRole("link", { name: /hello/i });
     fireEvent.pointerDown(link, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
     const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" }, { timeout: 1500 });

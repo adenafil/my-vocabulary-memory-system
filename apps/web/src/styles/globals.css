@@ -56,7 +56,9 @@
  * are present.
  */
 :root {
-  color-scheme: light;
+  /* Keep the base at `light dark` so native UI follows the OS before the
+     inline theme script runs (and if JavaScript never runs at all). */
+  color-scheme: light dark;
 
   /* Terminal — light register */
   --background: #f4f7f2;
@@ -123,8 +125,6 @@
 }
 
 .dark {
-  color-scheme: dark;
-
   /* Terminal — dark register */
   --background: #080d0a;
   --foreground: #d9e6da;
@@ -184,8 +184,6 @@
 }
 
 [data-skin="album"] {
-  color-scheme: light;
-
   /* Album — light register. Strict neubrutalism: an off-white ground, black
    * structure, five semantic accents, and seven session-only card fills. */
   --background: #fffdf5;
@@ -256,8 +254,6 @@
 }
 
 [data-skin="album"].dark {
-  color-scheme: dark;
-
   /* Album — dark register. Negative print: black ground, off-white structure,
    * and the same constant sticker fills. */
   --background: #0a0a0a;
@@ -309,8 +305,6 @@
 }
 
 [data-skin="broadsheet"] {
-  color-scheme: light;
-
   /* Broadsheet — light register. White paper, black ink, one news-blue accent.
    * Surfaces stay the same white as the page: structure is drawn with rules,
    * not with panels. */
@@ -413,8 +407,6 @@
 :root[data-skin="broadsheet"][data-reading-scale="large"] { --reading-size: 1.3125rem; }
 
 [data-skin="broadsheet"].dark {
-  color-scheme: dark;
-
   /* Broadsheet — dark register. A late edition: charcoal ground, bone text,
    * and the same hairline discipline. */
   --background: #121212;
@@ -490,8 +482,6 @@
 }
 
 [data-skin="studio"] {
-  color-scheme: light;
-
   /* Studio — light register. Warm paper, white cards, sage actions, clay signal. */
   --background: #f7f6f0;
   --foreground: #253028;
@@ -568,8 +558,6 @@
 }
 
 [data-skin="studio"].dark {
-  color-scheme: dark;
-
   /* Studio — dark register. A warm forest-ink study, not a grey dashboard. */
   --background: #151a15;
   --foreground: #e8eae1;
@@ -632,8 +620,6 @@
 }
 
 [data-skin="cinema"] {
-  color-scheme: light;
-
   /* Cinema — light register. A sun-faded matinee print: aged cream paper,
    * burnt-amber actions, and brick-red signals. */
   --background: #f2e7d5;
@@ -707,8 +693,6 @@
 }
 
 [data-skin="cinema"].dark {
-  color-scheme: dark;
-
   /* Cinema — dark register. A warm projection room: near-black walls,
    * amber projector light, cream titles, and velvet-red cues. */
   --background: #0d0907;
@@ -776,8 +760,6 @@
 }
 
 [data-skin="midnight"] {
-  color-scheme: light;
-
   /* Midnight — light register ("first light"). Cool stone paper, white cards,
    * charcoal ink, and one lime action that always carries dark ink. */
   --background: #eef1ee;
@@ -850,8 +832,6 @@
 }
 
 [data-skin="midnight"].dark {
-  color-scheme: dark;
-
   /* Midnight — dark register, the signature: soft charcoal walls, one lime
    * action with a small halo, moonlight focus, and quiet smoky tone chips. */
   --background: #0f1110;
@@ -916,8 +896,6 @@
 }
 
 [data-skin="sakura"] {
-  color-scheme: light;
-
   /* Sakura — light register ("Hanami"). Petal paper, ivory cards, rose ink,
    * matcha signal, and the manner of a quiet Japanese study journal. The
    * blossom silhouette is shared by session cards and the empty state. */
@@ -999,8 +977,6 @@
 }
 
 [data-skin="sakura"].dark {
-  color-scheme: dark;
-
   /* Yozakura — plum-navy night, dusty rose, lantern amber, ivory text. The
    * night register is not an inversion of daylight; it is the same journal
    * under a moon. */
@@ -1065,6 +1041,16 @@
   --rainbow: linear-gradient(90deg, #e3a3b5 0%, #e7b47c 100%);
 }
 
+/*
+ * The <meta name="color-scheme"> hint is the source of truth for a pinned
+ * register, but author CSS overrides that hint. Mirror it back here so Light
+ * and Dark settings also reach native controls and the canvas. System leaves
+ * the meta at `light dark`, handled by the base declaration above. Kept after
+ * every skin block so no token block can override the override.
+ */
+:root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+:root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+
 * { border-color: var(--border); }
 html { background: var(--background); color: var(--foreground); font-family: var(--font-sans); caret-color: var(--ring); scroll-padding-bottom: calc(128px + env(safe-area-inset-bottom)); scroll-padding-top: calc(68px + env(safe-area-inset-top)); }
 /* Best-effort pinch-zoom guard toggled from Settings → Appearance. It keeps
@@ -1080,6 +1066,12 @@ body { margin: 0; min-width: 320px; min-height: 100dvh; background: var(--backgr
    position to static, which would insert it into the page flow. */
 .skip-link:focus { position: fixed; }
 button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+/* iOS Safari zooms into any focused control with a computed font size under
+   16px. Touch devices get a 1rem floor while pointer-precise desktops keep the
+   compact 14px controls. `1em` preserves an intentionally larger parent size. */
+@media (pointer: coarse) {
+  :is(input, textarea, select, button[role="combobox"]) { font-size: max(1rem, 1em); }
+}
 button { cursor: pointer; }
 /* Short headings read better balanced; paragraphs avoid orphans. Both are
    progressive: engines without support keep normal wrapping. */
@@ -1089,8 +1081,11 @@ p { text-wrap: pretty; }
 :is(dd, .font-mono) { font-variant-numeric: tabular-nums; }
 /* Long paginated feeds: skip layout and paint for cards that are still well
    below the viewport, while reserving their approximate height for the
-   scrollbar. The intrinsic size is a hint, not a fixed height. */
-.cv-auto { content-visibility: auto; contain-intrinsic-size: auto 20rem; }
+   scrollbar. The intrinsic size is a hint, not a fixed height. The first
+   twelve cards can sit in the initial viewport on a large screen, so they
+   stay fully rendered and only later pages opt into containment. */
+.cv-auto { contain-intrinsic-size: auto 20rem; }
+.cv-auto:nth-child(n + 13) { content-visibility: auto; }
 button:disabled { cursor: not-allowed; }
 ::selection { background: var(--sticker-yellow); color: var(--sticker-ink); }
 /* Standard scrollbar theming comes first so Firefox and current engines get a
@@ -4973,21 +4968,17 @@ dialog[data-media-viewer]::backdrop {
 }
 .sakura-branch-line:nth-of-type(n + 2) { stroke-width: 1.7; }
 .sakura-branch-line:nth-of-type(n + 4) { stroke-width: 1.35; }
-.sakura-branch-line:nth-of-type(2) { animation-delay: 0.18s; }
-.sakura-branch-line:nth-of-type(3) { animation-delay: 0.34s; }
-.sakura-branch-line:nth-of-type(4) { animation-delay: 0.5s; }
-.sakura-branch-line:nth-of-type(5) { animation-delay: 0.64s; }
-.sakura-branch-line:nth-of-type(6) { animation-delay: 0.78s; }
+/* The SVG supplies its render index, so the stagger follows DOM order
+   without one hand-maintained rule per blossom. */
+.sakura-branch-line { animation-delay: calc(var(--branch-index, 0) * 0.16s); }
 
 .sakura-bud {
   fill: color-mix(in oklab, var(--primary) 72%, var(--card));
   transform-box: fill-box;
   transform-origin: center;
-  animation: sakura-bud-in 1.1s cubic-bezier(0.18, 0.89, 0.32, 1.28) 1.4s both;
+  animation: sakura-bud-in 1.1s cubic-bezier(0.18, 0.89, 0.32, 1.28) both;
+  animation-delay: calc(1.4s + var(--bud-index, 0) * 0.22s);
 }
-.sakura-bud:nth-of-type(2) { animation-delay: 1.62s; }
-.sakura-bud:nth-of-type(3) { animation-delay: 1.84s; }
-.sakura-bud:nth-of-type(4) { animation-delay: 2.06s; }
 
 .sakura-bloom {
   color: var(--sakura-petal);

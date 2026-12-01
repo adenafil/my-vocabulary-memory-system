@@ -243,7 +243,7 @@ export async function listPendingShares(): Promise<PendingShare[]> {
             (typeof row.expectedCount === "number" && row.expectedCount > MAX_BATCH_FILES) ||
             (typeof row.position === "number" && row.position >= MAX_BATCH_FILES));
           if (!oversized || siblings.some(row => typeof row.batchId === "string" && row.batchId)) continue;
-          const ordered = [...siblings].sort((a, b) => {
+          const ordered = siblings.toSorted((a, b) => {
             const positionA = typeof a.position === "number" ? a.position : 0;
             const positionB = typeof b.position === "number" ? b.position : 0;
             if (positionA !== positionB) return positionA - positionB;
@@ -806,7 +806,7 @@ async function reorderGroup(
         // removed) capture must never be handed to another file, or a retry
         // would reuse a taken batch position after a reload.
         const slots = resolvePositionSlots(inGroup.map(row => row.position), inGroup.length);
-        const ranked = [...inGroup].sort(
+        const ranked = inGroup.toSorted(
           (a, b) => (order.get(String(a.id)) ?? Number.MAX_SAFE_INTEGER) - (order.get(String(b.id)) ?? Number.MAX_SAFE_INTEGER),
         );
         const expectedCount = Math.max(

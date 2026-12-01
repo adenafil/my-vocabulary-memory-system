@@ -24,6 +24,7 @@ import { createReview, createReviewSeed, getReviewProgress, nextReviewCandidate 
 import { getSession } from "@/features/sessions/session-api";
 import { sessionSourceParts } from "@/features/sessions/session-display";
 import { markdownToPlainText } from "@/lib/markdown";
+import { usePageTitle } from "@/lib/use-page-title";
 import { emptyToNull, formatDate } from "@/lib/utils";
 import type { Recognition, ReviewNextResponse, ReviewQueue, ReviewRecognitionFilter, ReviewUnavailableReason } from "@/types/api";
 
@@ -80,6 +81,7 @@ function ReviewEmptyState({ reason, hasRecognitionFilter, onQueueChange, onClear
 }
 
 export function ReviewPage() {
+  usePageTitle("Review");
   const [params] = useSearchParams();
   const captureSessionId = params.get("session")?.trim() || null;
   return <ReviewRunner key={captureSessionId ?? "all"} captureSessionId={captureSessionId} />;

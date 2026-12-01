@@ -10,6 +10,7 @@ import { OfflineBanner } from "@/features/pwa/offline-banner";
 import { isNetworkError, useOnlineStatus } from "@/features/pwa/use-online-status";
 import { createUploadBatch } from "@/features/sessions/session-api";
 import { SharedTextSection } from "@/features/share/shared-text-section";
+import { usePageTitle } from "@/lib/use-page-title";
 import { claimPendingShareBatchId, claimPendingShareBatchIds, claimPendingShareForUpload, clearPendingShareDiscard, isPendingShareDiscardRequested, isReviewedShareOrderUnchanged, listPendingShares, releasePendingShareUploadClaim, removePendingShareForUpload, removePendingShareIfIdle, reorderPendingShareGroupIfUnchanged, renewPendingShareUploadClaim, resolvePositionSlots, setPendingShareStatus, splitPendingShareGroup, type PendingShare, type ReviewedShareOrderEntry } from "@/features/share/share-store";
 
 type ShareStatus = "waiting" | "uploading" | "saved" | "duplicate" | "failed";
@@ -93,7 +94,7 @@ function sortItems(items: ShareItem[]): ShareItem[] {
       }
     }
   }
-  return [...items].sort((a, b) => {
+  return items.toSorted((a, b) => {
     if (a.groupId === b.groupId) return a.position - b.position;
     // listPendingShares is receipt ordered. Service-worker group ids are
     // random UUIDs and must not define story order. Use one receipt key per
@@ -168,7 +169,7 @@ async function repairPositions(working: ShareItem[]): Promise<PositionRepair> {
       unrepairable.set(groupId, groupItems);
       continue;
     }
-    const ordered = [...groupItems].sort((a, b) => a.position - b.position).map(item => item.id);
+    const ordered = groupItems.toSorted((a, b) => a.position - b.position).map(item => item.id);
     const snapshot = groupItems.map(item => ({ id: item.id, position: item.position, batchId: item.batchId }));
     let outcome: "ok" | "changed";
     try {
@@ -207,6 +208,7 @@ async function repairPositions(working: ShareItem[]): Promise<PositionRepair> {
 }
 
 export function SharePage() {
+  usePageTitle("Shared list");
   const [params] = useSearchParams();
   const received = params.get("received");
   const sharedTextParam = params.get("sharedText");
@@ -468,7 +470,7 @@ export function SharePage() {
           freshByGroup.set(row.groupId, list);
         }
         for (const [groupId, groupItems] of groups) {
-          const sorted = [...groupItems].sort((a, b) => a.position - b.position);
+          const sorted = groupItems.toSorted((a, b) => a.position - b.position);
           sortedByGroup.set(groupId, sorted);
           const completeGroup = freshByGroup.get(groupId) ?? [];
           snapshotByGroup.set(groupId, completeGroup.map(item => ({ id: item.id, position: item.position, batchId: item.batchId })));
@@ -755,7 +757,7 @@ export function SharePage() {
             }
             return;
           }
-          const ordered = [...targetGroup].sort((a, b) => a.position - b.position).map(item => item.id);
+          const ordered = targetGroup.toSorted((a, b) => a.position - b.position).map(item => item.id);
           const snapshot = targetGroup.map(item => ({ id: item.id, position: item.position, batchId: item.batchId }));
           let outcome: "ok" | "changed";
           try {

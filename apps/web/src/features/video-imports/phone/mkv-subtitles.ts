@@ -975,7 +975,7 @@ function normalizeWebVttText(raw: string): string {
 }
 
 function buildSrt(cues: Cue[], info: MkvInfo): string {
-  const sorted = [...cues].sort((left, right) => left.startMs - right.startMs);
+  const sorted = cues.toSorted((left, right) => left.startMs - right.startMs);
   const durationMs = info.durationTicks !== null && info.durationTicks > 0
     ? (info.durationTicks * info.timestampScaleNs) / 1_000_000
     : null;

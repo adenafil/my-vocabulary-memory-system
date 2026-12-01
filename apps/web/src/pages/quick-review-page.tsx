@@ -18,6 +18,7 @@ import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { getTermDetail } from "@/features/terms/term-api";
 import { markdownToPlainText } from "@/lib/markdown";
+import { usePageTitle } from "@/lib/use-page-title";
 import type { Recognition } from "@/types/api";
 
 const ratingOptions: Recognition[] = ["unknown", "familiar", "uncertain", "known"];
@@ -33,6 +34,7 @@ function sourceLine(capture: { sourceTitle: string | null; sourceDetail: string 
  * allows two notification actions.
  */
 export function QuickReviewPage() {
+  usePageTitle("Quick review");
   const { termId = "", encounterId = "" } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();

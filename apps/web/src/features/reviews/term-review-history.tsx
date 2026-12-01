@@ -23,7 +23,7 @@ function countByRecognition(reviews: TermReview[]): Record<Recognition, number> 
 export function TermReviewHistory({ reviews, termId, termSearch }: { reviews: TermReview[]; termId: string; termSearch: string }) {
   const [filter, setFilter] = useState<ReviewFilter>("all");
   const counts = countByRecognition(reviews);
-  const ordered = [...reviews].sort((left, right) =>
+  const ordered = reviews.toSorted((left, right) =>
     new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime() || right.id.localeCompare(left.id),
   );
   const filtered = filter === "all" ? ordered : ordered.filter((review) => review.recognition === filter);

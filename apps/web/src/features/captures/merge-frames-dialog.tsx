@@ -93,7 +93,7 @@ export function MergeFramesDialog(props: {
   );
   // The API returns previous cues nearest-first, which is the order selection
   // must follow. The dialog displays the timeline oldest-first instead.
-  const chronologicalPrevious = useMemo(() => [...visiblePrevious].reverse(), [visiblePrevious]);
+  const chronologicalPrevious = useMemo(() => visiblePrevious.toReversed(), [visiblePrevious]);
 
   const selectedCues = useMemo(
     () => [

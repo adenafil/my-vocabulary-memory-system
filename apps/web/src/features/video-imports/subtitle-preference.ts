@@ -40,7 +40,7 @@ export function pickSubtitleTrack(
 
   const candidates = tracks.filter((track) => track.textBased && !isForcedLike(track));
   if (candidates.length === 0) return null;
-  return [...candidates].sort((left, right) => {
+  return candidates.toSorted((left, right) => {
     const score = trackPreferenceScore(right) - trackPreferenceScore(left);
     return score !== 0 ? score : left.index - right.index;
   })[0] ?? null;

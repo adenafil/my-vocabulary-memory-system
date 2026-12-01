@@ -1,8 +1,8 @@
-import { Check, FilmStrip, FlowerLotus, Moon, MoonStars, Newspaper, PaintBrush, Sticker, Sun, TerminalWindow } from "@phosphor-icons/react";
+import { Check, FilmStrip, FlowerLotus, Monitor, Moon, MoonStars, Newspaper, PaintBrush, Sticker, Sun, TerminalWindow } from "@phosphor-icons/react";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { pwaIconPath } from "./pwa-assets";
-import { DEFAULT_SKIN, SKINS, type SkinDefinition, type ThemeMode } from "./skins";
+import { DEFAULT_SKIN, SKINS, type SkinDefinition, type ThemeMode, type ThemePreference } from "./skins";
 import { useTheme } from "./theme-provider";
 
 const SKIN_ICONS = { terminal: TerminalWindow, album: Sticker, broadsheet: Newspaper, studio: PaintBrush, cinema: FilmStrip, midnight: MoonStars, sakura: FlowerLotus } as const;
@@ -79,31 +79,36 @@ export function SkinGrid() {
   </div>;
 }
 
+const REGISTER_OPTIONS: ReadonlyArray<{ value: ThemePreference; label: string; Icon: typeof Sun }> = [
+  { value: "system", label: "System", Icon: Monitor },
+  { value: "light", label: "Light", Icon: Sun },
+  { value: "dark", label: "Dark", Icon: Moon },
+];
+
 export function RegisterSettings() {
-  const { skin, mode, setMode } = useTheme();
+  const { skin, mode, preference, setPreference } = useTheme();
   return <>
-    <div role="group" aria-label="Color register" className="grid grid-cols-2 gap-2">
-      {(["light", "dark"] as const).map(option => {
-        const active = mode === option;
-        const Icon = option === "dark" ? Moon : Sun;
+    <div role="group" aria-label="Color register" className="grid grid-cols-3 gap-2">
+      {REGISTER_OPTIONS.map(({ value, label, Icon }) => {
+        const active = preference === value;
         return (
           <button
-            key={option}
+            key={value}
             type="button"
             aria-pressed={active}
-            onClick={() => setMode(option)}
+            onClick={() => setPreference(value)}
             className={cn(
-              "flex min-h-11 items-center justify-center gap-2 rounded-xl border-2 px-3 font-heading text-sm font-bold capitalize transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
+              "flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border-2 px-2 font-heading text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
               active ? "border-sticker-ink bg-primary text-sticker-ink" : "border-ink bg-card hover:bg-secondary",
             )}
           >
             <Icon size={16} weight="bold" aria-hidden />
-            {option}
+            {label}
           </button>
         );
       })}
     </div>
-    <p className="mt-3 font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-muted-foreground">Stored on this device · switch any time</p>
+    <p className="mt-3 font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-muted-foreground">System follows this device ({mode}) · pinned registers stay put</p>
     <div className="mt-3 flex items-center gap-3 border-t border-border pt-3">
       <img src={pwaIconPath(skin, mode, 192)} alt="" width={40} height={40} className="size-10 shrink-0 rounded-xl border border-border" />
       <div className="min-w-0">
@@ -123,7 +128,7 @@ export function AppearancePanel() {
     </section>
     <section>
       <h3 className="text-lg font-black">Register</h3>
-      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Switch between the light and dark treatment of the current skin.</p>
+      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Follow your device or pin the light or dark treatment of the current skin.</p>
       <div className="mt-3"><RegisterSettings /></div>
     </section>
   </div>;

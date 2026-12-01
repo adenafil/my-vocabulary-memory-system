@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight } from "@phosphor-icons/react";
+import { ArrowRight, Eye, EyeSlash } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
@@ -14,14 +14,17 @@ import { FieldError, fieldA11y, focusFirstError } from "@/components/ui/form-fie
 import { Label } from "@/components/ui/label";
 import { Sticker } from "@/components/ui/sticker";
 import { login, sessionQuery } from "@/features/auth/auth";
+import { usePageTitle } from "@/lib/use-page-title";
 
 const loginSchema = z.object({ username: z.string().trim().min(1, "Enter your username."), password: z.string().min(1, "Enter your password.") });
 type LoginValues = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
+  usePageTitle("Sign in");
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const queryClient = useQueryClient();
+  const [showPassword, setShowPassword] = useState(false);
   const form = useForm<LoginValues>({ resolver: zodResolver(loginSchema), defaultValues: { username: "", password: "" } });
   const mutation = useMutation({
     mutationFn: login,
@@ -47,7 +50,23 @@ export function LoginPage() {
         <p className="broadsheet-login-tagline">All the words fit to print</p>
         <div className="mt-8 space-y-5">
           <div className="space-y-2"><Label htmlFor="username">Username</Label><Input id="username" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus {...form.register("username")} {...fieldA11y("username", form.formState.errors.username)} /><FieldError id="username" error={form.formState.errors.username} /></div>
-          <div className="space-y-2"><Label htmlFor="password">Password</Label><Input id="password" type="password" autoComplete="current-password" {...form.register("password")} {...fieldA11y("password", form.formState.errors.password)} /><FieldError id="password" error={form.formState.errors.password} /></div>
+          <div className="space-y-2">
+            <Label htmlFor="password">Password</Label>
+            <div className="relative">
+              <Input id="password" type={showPassword ? "text" : "password"} autoComplete="current-password" className="pr-12" {...form.register("password")} {...fieldA11y("password", form.formState.errors.password)} />
+              <button
+                type="button"
+                aria-controls="password"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword(value => !value)}
+                className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40"
+              >
+                {showPassword ? <EyeSlash weight="bold" aria-hidden /> : <Eye weight="bold" aria-hidden />}
+              </button>
+            </div>
+            <FieldError id="password" error={form.formState.errors.password} />
+          </div>
           {mutation.isError && <Alert>That username and password didn&apos;t match. Try again.</Alert>}
           <Button className="w-full" size="lg" disabled={mutation.isPending}>{mutation.isPending ? "Signing in…" : <>Sign in <ArrowRight weight="bold" /></>}</Button>
         </div>

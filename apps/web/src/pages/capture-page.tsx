@@ -33,6 +33,7 @@ import { SessionCombobox } from "@/features/sessions/session-combobox";
 import { stopLoopingSpeech } from "@/features/speech/looping-speech-session";
 import { EncounterList } from "@/features/terms/encounter-list";
 import { TermDialog } from "@/features/terms/term-dialog";
+import { usePageTitle } from "@/lib/use-page-title";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { emptyToNull, formatDate, formatSubtitleRange, formatSubtitleTimecode, fromDateTimeLocalValue, parseSubtitleTimecode, toDateTimeLocalValue } from "@/lib/utils";
 import type { Capture, CaptureStatus } from "@/types/api";
@@ -62,6 +63,7 @@ function withoutCaptureIds(data: CaptureListData | undefined, removedIds: Readon
 }
 
 export function CapturePage() {
+  usePageTitle("Capture");
   const { captureId = "" } = useParams();
   const activeCaptureId = useRef(captureId);
   activeCaptureId.current = captureId;
