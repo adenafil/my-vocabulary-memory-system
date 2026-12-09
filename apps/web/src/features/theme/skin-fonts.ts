@@ -32,7 +32,7 @@ const skinFonts: Record<SkinId, FontKey[]> = {
   album: [],
   terminal: ["spaceGrotesk", "ibmPlexMono"],
   broadsheet: ["libreFranklin", "ibmPlexMono", "newsreader", "unifrakturMaguntia"],
-  claude: ["publicSans", "newsreader", "ibmPlexMono"],
+  claude: ["publicSans", "ibmPlexMono"],
   cinema: ["spaceGrotesk", "ibmPlexMono"],
   sakura: ["spaceGrotesk", "ibmPlexMono", "lora"],
 };

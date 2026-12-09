@@ -482,32 +482,34 @@
 }
 
 [data-skin="claude"] {
-  /* Claude — light register. Warm paper, sheet cards, one terracotta pen. */
-  --background: #fbfaf8;
-  --foreground: #171614;
+  /* Claude — light register. Warm ivory paper, white sheets, an ink action,
+     and one terracotta spark. */
+  --background: #faf9f5;
+  --foreground: #141413;
   --card: #ffffff;
   --card-foreground: var(--foreground);
   --popover: #ffffff;
   --popover-foreground: var(--foreground);
-  --primary: #b85a36;
-  --primary-foreground: #ffffff;
-  /* The app-icon bloom sits on the ink tile, where the pen is too close. */
+  /* Claude's filled actions are ink; terracotta is the brand spark, never
+     the button. */
+  --primary: #141413;
+  --primary-foreground: #faf9f5;
   --spark-bloom: #d97757;
-  --signal: #9c4a2b;
-  --secondary: #f3f1ec;
-  --muted: #edeae5;
-  --muted-foreground: #76716a;
-  --destructive: #a5483c;
+  --signal: #a94f2f;
+  --secondary: #f5f4ed;
+  --muted: #f0eee6;
+  --muted-foreground: #6b6961;
+  --destructive: #b23a2e;
   --destructive-foreground: #fff8f3;
-  --border: #e6e1d6;
+  --border: #e8e6dc;
   --input: #ffffff;
   /* Form-field edges need a 3:1 boundary; decorative hairlines are too faint. */
-  --input-border: #8d877b;
-  --ring: #b85a36;
-  --ink: #171614;
-  --stage: #171614;
-  --overlay: #171614;
-  --hard-shadow: #e6e1d6;
+  --input-border: #8f8b82;
+  --ring: #c96442;
+  --ink: #141413;
+  --stage: #141413;
+  --overlay: #141413;
+  --hard-shadow: #e8e6dc;
   --header-offset: calc(57px + env(safe-area-inset-top));
   --sticker-ink: #3a352e;
   --sticker-ivory: #ffffff;
@@ -538,53 +540,62 @@
   --mark-peach: #916345;
   --mark-sand: #7a6d52;
 
-  /* Soft selected fills stay quieter than the primary action. */
-  --soft-accent: #e9e6e0;
-  --soft-accent-ink: #45413a;
+  /* Soft selected fills stay quieter than the ink action. */
+  --soft-accent: #ebe9e1;
+  --soft-accent-ink: #141413;
 
   --type-heading: "Public Sans Variable", "Public Sans", "Aptos", "Segoe UI", sans-serif;
   --type-body: "Public Sans Variable", "Public Sans", "Aptos", "Segoe UI", sans-serif;
-  --type-display: "Newsreader Variable", "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --type-display: var(--type-heading);
+  --type-mono: "IBM Plex Mono", "Cascadia Mono", monospace;
   --font-sans: var(--type-body);
   --font-heading: var(--type-heading);
+  --font-mono: var(--type-mono);
   --line-width: 1px;
-  --radius-control: 10px;
+  --radius-control: 8px;
   --radius-frame: 16px;
   --radius-chip: 999px;
-  --plate-shadow-sm: 0 1px 2px rgb(35 32 28 / 0.03);
-  --plate-shadow: 0 1px 2px rgb(35 32 28 / 0.04);
-  --plate-shadow-lg: 0 1px 2px rgb(23 22 20 / 0.05), 0 20px 50px -28px rgb(23 22 20 / 0.35);
-  --plate-shadow-xl: 0 1px 2px rgb(23 22 20 / 0.06), 0 24px 64px -24px rgb(23 22 20 / 0.45);
+  --plate-shadow-sm: 0 1px 2px rgb(20 20 19 / 0.03);
+  --plate-shadow: 0 1px 2px rgb(20 20 19 / 0.04);
+  --plate-shadow-lg: 0 1px 2px rgb(20 20 19 / 0.05), 0 20px 50px -28px rgb(20 20 19 / 0.3);
+  --plate-shadow-xl: 0 1px 2px rgb(20 20 19 / 0.06), 0 24px 64px -24px rgb(20 20 19 / 0.4);
   --grid-line: transparent;
-  --progress-track: #e9e5dc;
-  --progress-fill: var(--primary);
-  --rainbow: var(--primary);
+  --progress-track: #e8e6dc;
+  --progress-fill: var(--spark-bloom);
+  --rainbow: var(--spark-bloom);
+  --heat-end: #c96442;
+  --heat-0: var(--muted);
+  --heat-1: color-mix(in oklab, var(--heat-end) 22%, var(--muted));
+  --heat-2: color-mix(in oklab, var(--heat-end) 45%, var(--muted));
+  --heat-3: color-mix(in oklab, var(--heat-end) 70%, var(--muted));
+  --heat-4: var(--heat-end);
 }
 
 [data-skin="claude"].dark {
-  /* Claude — dark register. Warm charcoal paper, lifted sheet, hot pen. */
-  --background: #252422;
-  --foreground: #f7f5ef;
-  --card: #2f2e2c;
+  /* Claude — dark register. Warm charcoal paper, lifted sheets, an ivory
+     action, and the same terracotta spark. */
+  --background: #262624;
+  --foreground: #faf9f5;
+  --card: #30302e;
   --card-foreground: var(--foreground);
-  --popover: #2f2e2c;
+  --popover: #30302e;
   --popover-foreground: var(--foreground);
-  --primary: #e08a68;
-  --primary-foreground: #1f1e1d;
+  --primary: #faf9f5;
+  --primary-foreground: #141413;
   --spark-bloom: #e08a68;
   --signal: #ef9d7c;
-  --secondary: #1e1d1c;
+  --secondary: #1f1e1d;
   --muted: #232220;
-  --muted-foreground: #a5a198;
+  --muted-foreground: #b8b5ac;
   --destructive: #e79a8c;
   --destructive-foreground: #2a100c;
-  --border: #3a3936;
-  --input: #242320;
-  --input-border: #7d7a73;
+  --border: #3d3d3a;
+  --input: #1f1e1d;
+  --input-border: #807d75;
   --ring: #e08a68;
   --ink: #1f1e1d;
-  --stage: #0f0e0d;
-  --overlay: #0f0e0d;
+  --stage: #141413;
+  --overlay: #141413;
   --hard-shadow: #000000;
   --sticker-ink: #ece8df;
   --sticker-ivory: #2f2e2c;
@@ -612,16 +623,22 @@
   --mark-mint: #aed4b6;
   --mark-peach: #dbb694;
   --mark-sand: #cfc3a8;
-  --soft-accent: #2b2a28;
-  --soft-accent-ink: #f7f5ef;
+  --soft-accent: #2f2e2c;
+  --soft-accent-ink: #faf9f5;
   --plate-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
   --plate-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
   --plate-shadow-lg: 0 1px 2px rgb(0 0 0 / 0.35), 0 22px 56px -28px rgb(0 0 0 / 0.7);
   --plate-shadow-xl: 0 1px 2px rgb(0 0 0/ 0.4), 0 26px 70px -24px rgb(0 0 0 / 0.8);
   --grid-line: transparent;
-  --progress-track: #3a3936;
-  --progress-fill: var(--primary);
-  --rainbow: var(--primary);
+  --progress-track: #3d3d3a;
+  --progress-fill: var(--spark-bloom);
+  --rainbow: var(--spark-bloom);
+  --heat-end: #d97757;
+  --heat-0: var(--muted);
+  --heat-1: color-mix(in oklab, var(--heat-end) 22%, var(--muted));
+  --heat-2: color-mix(in oklab, var(--heat-end) 45%, var(--muted));
+  --heat-3: color-mix(in oklab, var(--heat-end) 70%, var(--muted));
+  --heat-4: var(--heat-end);
 }
 
 [data-skin="cinema"] {
@@ -3640,9 +3657,9 @@ dialog[data-media-viewer]::backdrop {
 
 /*
  * Claude structural overrides. Claude is a warm conversation desk: one
- * hairline, sheet cards, a terracotta pen spent only on action and the
- * active route, a serif voice for page statements, and a sidebar shell.
- * Everything is scoped so the other skins keep their own manners.
+ * hairline, white sheet cards, sans page statements, an ink action, one
+ * terracotta spark, and a sidebar shell. Everything is scoped so the other
+ * skins keep their own manners.
  */
 [data-skin="claude"] .border-2,
 [data-skin="claude"] .border-\[3px\] { border-width: 1px; }
@@ -3681,24 +3698,40 @@ dialog[data-media-viewer]::backdrop {
 [data-skin="claude"] .rounded-\[22px\] { border-radius: 16px; }
 [data-skin="claude"] .rounded-full { border-radius: 999px; }
 
-/* Type: Public Sans carries structure, Newsreader carries statements. */
+/* Type: Public Sans carries the whole interface. The wordmark and page
+   statements are sans; IBM Plex Mono survives only in code. */
 [data-skin="claude"] .font-sans { font-family: var(--type-body); }
 [data-skin="claude"] .font-black:where(:not(.font-mono)) { font-family: var(--type-heading); font-weight: 500; letter-spacing: -0.02em; }
 [data-skin="claude"] :is(h2, h3, h4, h5, h6),
-[data-skin="claude"] [role="tab"],
-[data-skin="claude"] label { font-family: var(--type-heading); font-weight: 500; letter-spacing: -0.02em; }
+[data-skin="claude"] [role="tab"] { font-family: var(--type-heading); font-weight: 500; letter-spacing: -0.02em; }
+[data-skin="claude"] label {
+  font-family: var(--type-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
 /* Claude's UI voice is regular-to-medium: bold utilities settle to 500,
    while emphasis inside prose keeps its full strength. */
 [data-skin="claude"] .font-bold { font-weight: 500; }
 [data-skin="claude"] :is(p, li, blockquote, dd, td) strong.font-bold { font-weight: 700; }
-[data-skin="claude"] :is(h1, .wordmark, dd.font-black:not(.font-mono)) {
-  font-family: var(--type-display);
+[data-skin="claude"] :is(h1, .wordmark) {
+  font-family: var(--type-heading);
   font-optical-sizing: auto;
-  font-weight: 400;
-  letter-spacing: -0.015em;
+  font-weight: 600;
+  letter-spacing: -0.025em;
 }
+[data-skin="claude"] .wordmark { font-size: 1.0625rem; letter-spacing: -0.015em; }
 /* Page statements stay at conversation-headline scale, not poster scale. */
-[data-skin="claude"] h1 { font-size: clamp(1.75rem, 4vw, 2.5rem); line-height: 1.15; }
+[data-skin="claude"] h1 { font-size: clamp(1.75rem, 3vw, 2rem); line-height: 1.2; }
+/* UI metadata is sans and sentence case; mono is reserved for code. */
+[data-skin="claude"] .font-mono:not(code):not(pre):not(kbd):not(samp) {
+  font-family: var(--type-body);
+  letter-spacing: normal;
+  text-transform: none;
+}
+[data-skin="claude"] .uppercase { text-transform: none; letter-spacing: normal; }
+[data-skin="claude"] :is(code, pre, kbd, samp) { font-family: var(--type-mono); }
 [data-skin="claude"] :is(p, li, blockquote, dd, td) strong.font-black {
   font-family: var(--type-body);
   font-weight: 700;
@@ -3712,8 +3745,8 @@ dialog[data-media-viewer]::backdrop {
 [data-skin="claude"] [class*="hover:-translate"]:hover { translate: none; transform: none; }
 [data-skin="claude"] [class*="active:translate"]:active { translate: none; transform: none; }
 
-/* Shell: the sidebar ground is paper-deep, active routes wash soft-accent,
-   and the pen colour is spent on the active icon and the pressed action. */
+/* Shell: the sidebar ground is a half-step warmer than the page, active
+   routes wash soft neutral, and terracotta stays on the brand spark. */
 [data-skin="claude"] .app-mark { border-radius: 8px; border-color: transparent; background-color: var(--ink); box-shadow: none; }
 [data-skin="claude"] .claude-sidebar { background-color: var(--secondary); border-right: 1px solid var(--border); }
 [data-skin="claude"] .claude-drawer { background-color: var(--secondary); border-right: 1px solid var(--border); box-shadow: var(--plate-shadow-xl); }
@@ -3722,17 +3755,18 @@ dialog[data-media-viewer]::backdrop {
   background-color: color-mix(in oklab, var(--background) 95%, transparent);
   backdrop-filter: blur(6px);
 }
+[data-skin="claude"] .claude-brand-spark { color: var(--spark-bloom); }
 [data-skin="claude"] .claude-cta { border: 1px solid transparent; background-color: var(--soft-accent); color: var(--foreground); }
 [data-skin="claude"] .claude-cta:hover { background-color: color-mix(in oklab, var(--soft-accent) 72%, var(--foreground)); }
-[data-skin="claude"] .claude-cta svg { color: color-mix(in oklab, var(--foreground) 75%, var(--soft-accent)); }
-[data-skin="claude"] .claude-nav-link { color: color-mix(in oklab, var(--foreground) 70%, var(--secondary)); }
-[data-skin="claude"] .claude-nav-link:hover { background-color: color-mix(in oklab, var(--soft-accent) 60%, transparent); color: var(--foreground); }
+[data-skin="claude"] .claude-cta svg { color: color-mix(in oklab, var(--foreground) 70%, var(--soft-accent)); }
+[data-skin="claude"] .claude-nav-link { color: color-mix(in oklab, var(--foreground) 72%, var(--secondary)); }
+[data-skin="claude"] .claude-nav-link:hover { background-color: color-mix(in oklab, var(--soft-accent) 72%, transparent); color: var(--foreground); }
 [data-skin="claude"] .claude-nav-link[aria-current="page"] { background-color: var(--soft-accent); color: var(--foreground); font-weight: 500; }
 [data-skin="claude"] .claude-avatar { background-color: #9a958a; color: #ffffff; }
-[data-skin="claude"].dark .claude-avatar { background-color: #6d6a63; color: #f7f5ef; }
+[data-skin="claude"].dark .claude-avatar { background-color: #6d6a63; color: #faf9f5; }
 [data-skin="claude"] .claude-nav-link svg { color: var(--muted-foreground); }
 [data-skin="claude"] .claude-nav-link:hover svg,
-[data-skin="claude"] .claude-nav-link[aria-current="page"] svg { color: var(--signal); }
+[data-skin="claude"] .claude-nav-link[aria-current="page"] svg { color: var(--foreground); }
 [data-skin="claude"] .claude-nav-link:hover { color: var(--foreground); }
 [data-skin="claude"] .claude-divider { border-top: 1px solid var(--border); }
 [data-skin="claude"] .claude-tooltip {
@@ -3799,14 +3833,130 @@ html[data-skin="claude"][data-chrome-hidden="true"]:not(:has(.app-header :focus-
   --header-offset: calc(57px + env(safe-area-inset-top));
 }
 
-/* Session cards: sheet paper, a tone chip, and status colour only. */
+/* Sessions: a calm conversation header, not a newspaper front page. */
+[data-skin="claude"] [data-page="sessions"] [data-page-header] {
+  gap: 1.25rem;
+  border-bottom-width: 0;
+  padding-bottom: 0;
+}
+[data-skin="claude"] [data-page="sessions"] [data-page-header] h1 { margin-top: 0; }
+[data-skin="claude"] [data-page="sessions"] [data-page-dek] {
+  max-width: 62ch;
+  margin-top: 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+[data-skin="claude"] .broadsheet-session-search { max-width: 28rem; margin-top: 1.25rem; }
+/* Keep the field labelled for assistive tech while the placeholder carries
+   the visible prompt, as in Claude's own search surface. */
+[data-skin="claude"] .broadsheet-session-search > label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+[data-skin="claude"] .broadsheet-session-search input {
+  min-height: 2.5rem;
+  border-color: var(--input-border);
+  border-radius: 10px;
+  background-color: var(--card);
+  padding-left: 2.25rem;
+  font-size: 0.875rem;
+  box-shadow: none;
+}
+[data-skin="claude"] .broadsheet-session-search input:focus-visible { border-color: var(--input-border); }
+[data-skin="claude"] .broadsheet-sessions-actions { gap: 0.5rem; }
+[data-skin="claude"] .broadsheet-sessions-actions :is(a, button) {
+  min-height: 2.5rem;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+}
+/* Quick upload stays a quiet outline; New Session is the one ink action. */
+[data-skin="claude"] .broadsheet-sessions-actions > :first-child {
+  border-color: color-mix(in oklab, var(--foreground) 20%, transparent);
+  background-color: transparent;
+  color: var(--foreground);
+  box-shadow: none;
+}
+[data-skin="claude"] .broadsheet-sessions-actions > :first-child:hover {
+  background-color: var(--secondary);
+}
+[data-skin="claude"] .broadsheet-sessions-actions > :last-child {
+  border-color: transparent;
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: none;
+}
+[data-skin="claude"] .broadsheet-sessions-actions > :last-child:hover {
+  background-color: color-mix(in oklab, var(--primary) 92%, var(--background));
+}
+[data-skin="claude"] [data-sessions-grid] { gap: 1rem; }
+[data-skin="claude"] .broadsheet-empty {
+  border-style: solid;
+  border-color: var(--border);
+  border-radius: 16px;
+  background-color: color-mix(in oklab, var(--secondary) 45%, var(--background));
+}
+
+/* Controls across the app settle into Claude's calm geometry. */
+[data-skin="claude"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
+  border-radius: 10px;
+  border-color: var(--input-border);
+  background-color: var(--input);
+}
+[data-skin="claude"] :is(input, textarea)::placeholder {
+  color: color-mix(in oklab, var(--muted-foreground) 78%, transparent);
+}
+[data-skin="claude"] [role="dialog"] { border-radius: 16px; }
+
+/* An unknown rating is a quiet tinted pill, not a warning block. The red
+   survives as ink on paper rather than as a saturated fill. */
+[data-skin="claude"] .sticker-label[data-tone="red"] {
+  border-color: color-mix(in oklab, var(--destructive) 28%, var(--border));
+  background-color: color-mix(in oklab, var(--destructive) 12%, var(--card));
+  color: var(--destructive);
+  box-shadow: none;
+}
+/* Review choices keep one weight; their tone lives in a dot, not a fill. */
+[data-skin="claude"] [data-review-rating] {
+  border-color: color-mix(in oklab, var(--foreground) 20%, transparent);
+  background-color: transparent;
+  color: var(--foreground);
+  text-transform: capitalize;
+  box-shadow: none;
+}
+[data-skin="claude"] [data-review-rating]:hover {
+  background-color: var(--secondary);
+}
+[data-skin="claude"] [data-review-rating]::before {
+  content: "";
+  inline-size: 8px;
+  block-size: 8px;
+  flex: none;
+  border-radius: 999px;
+  background-color: var(--rating-tone, var(--muted-foreground));
+}
+[data-skin="claude"] [data-review-rating="unknown"] { --rating-tone: var(--destructive); }
+[data-skin="claude"] [data-review-rating="familiar"] { --rating-tone: var(--mark-cyan); }
+[data-skin="claude"] [data-review-rating="uncertain"] { --rating-tone: var(--mark-yellow); }
+[data-skin="claude"] [data-review-rating="known"] { --rating-tone: var(--mark-lime); }
+
+/* Session cards: white sheets, a tone dot, and status colour only. */
 [data-skin="claude"] .session-card {
   --tone-mark: var(--mark-yellow);
   --tone-fill: var(--sticker-yellow);
   background-color: var(--card);
   border-color: var(--border);
-  box-shadow: var(--plate-shadow-sm);
+  border-radius: 12px;
+  box-shadow: none;
   color: var(--foreground);
+  padding: 1.25rem;
+  min-height: 15rem;
 }
 [data-skin="claude"] .session-card[data-tone="pink"] { --tone-mark: var(--mark-pink); --tone-fill: var(--sticker-pink); }
 [data-skin="claude"] .session-card[data-tone="lime"] { --tone-mark: var(--mark-lime); --tone-fill: var(--sticker-lime); }
@@ -3819,40 +3969,79 @@ html[data-skin="claude"][data-chrome-hidden="true"]:not(:has(.app-header :focus-
 [data-skin="claude"] .session-card[data-tone="mint"] { --tone-mark: var(--mark-mint); --tone-fill: var(--sticker-mint); }
 [data-skin="claude"] .session-card[data-tone="peach"] { --tone-mark: var(--mark-peach); --tone-fill: var(--sticker-peach); }
 [data-skin="claude"] .session-card[data-tone="sand"] { --tone-mark: var(--mark-sand); --tone-fill: var(--sticker-sand); }
-[data-skin="claude"] .session-card:hover { box-shadow: var(--plate-shadow); }
+[data-skin="claude"] .session-card:hover {
+  border-color: color-mix(in oklab, var(--foreground) 18%, var(--border));
+  box-shadow: var(--plate-shadow-sm);
+}
+[data-skin="claude"] .session-card [data-session-cover] { display: none; }
 [data-skin="claude"] .session-capture-sticker { display: none; }
 [data-skin="claude"] .session-capture-count {
   display: inline-block;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-family: var(--type-body);
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--muted-foreground);
 }
+/* A small tone dot carries the card's colour without the old icon tile. */
 [data-skin="claude"] .session-icon {
-  border-color: transparent;
-  border-radius: 8px;
-  background-color: color-mix(in oklab, var(--tone-fill) 70%, var(--card));
-  color: var(--foreground);
+  inline-size: 8px;
+  block-size: 8px;
+  border: 0;
+  border-radius: 999px;
+  background-color: var(--tone-mark);
   box-shadow: none;
+  overflow: hidden;
 }
-/* The 70% chip is a pale tint in light mode; dark mode needs a dark tint so
-   the light glyph keeps its contrast. */
-[data-skin="claude"].dark .session-icon {
-  background-color: color-mix(in oklab, var(--tone-fill) 22%, var(--card));
-}
-[data-skin="claude"] .session-card h2 { font-weight: 600; line-height: 1.08; letter-spacing: -0.025em; }
-[data-skin="claude"] .session-card p { opacity: 1; color: var(--muted-foreground); }
-[data-skin="claude"] .session-card .border-t-2 { border-color: var(--border); }
-[data-skin="claude"] .session-stats {
-  font-family: var(--font-mono);
-  font-size: 10px;
+[data-skin="claude"] .session-icon svg { display: none; }
+[data-skin="claude"] .session-card h2 {
+  font-family: var(--type-heading);
+  font-size: 1.125rem;
   font-weight: 500;
-  line-height: 1.8;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+[data-skin="claude"] .session-card [data-session-body] > a { margin-top: 0.75rem; }
+[data-skin="claude"] .session-card [data-session-body] > a p {
+  margin-top: 0.375rem;
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--muted-foreground);
+  opacity: 1;
+}
+[data-skin="claude"] .session-card [data-session-dek] {
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+[data-skin="claude"] .session-card p { opacity: 1; color: var(--muted-foreground); }
+[data-skin="claude"] .session-card .border-t-2 { border-color: transparent; }
+[data-skin="claude"] .session-card > div:last-child {
+  margin-top: 1.25rem;
+  padding-top: 0;
+  border-top-width: 0;
+}
+[data-skin="claude"] .session-stats {
+  font-family: var(--type-body);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.6;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted-foreground);
+}
+[data-skin="claude"] .broadsheet-arrow { display: none; }
+/* The capture count stays readable; only the pin and edit controls wait for
+   hover or keyboard focus. */
+@media (hover: hover) and (min-width: 768px) {
+  [data-skin="claude"] .session-card-tools > :is(button, a) {
+    opacity: 0;
+    transition: opacity 150ms ease;
+  }
+  [data-skin="claude"] .session-card:hover .session-card-tools > :is(button, a),
+  [data-skin="claude"] .session-card:focus-within .session-card-tools > :is(button, a) { opacity: 1; }
 }
 
 /* Stat tiles: sheet paper with a small tone dot, not a saturated block. */
@@ -3883,6 +4072,10 @@ html[data-skin="claude"][data-chrome-hidden="true"]:not(:has(.app-header :focus-
 /* Activity reads as one terracotta ramp warming into action. */
 [data-skin="claude"] :is(.activity-heatmap-cell, .activity-heatmap-swatch) { border-color: color-mix(in oklab, var(--border) 70%, transparent); }
 [data-skin="claude"] .activity-heatmap-cell { border-radius: 5px; }
+/* Meters and week bars are the progress surfaces: terracotta, not ink. */
+[data-skin="claude"] [role="progressbar"] { border-color: var(--border); }
+[data-skin="claude"] [role="progressbar"] > div { background-color: var(--progress-fill); }
+[data-skin="claude"] [aria-labelledby="weekly-recap-title"] .bg-primary { background-color: var(--spark-bloom); }
 
 /* Night register: status panels become tinted paper, never neon blocks.
    Components with their own Claude treatment (session cards, stat tiles, the
@@ -3901,7 +4094,7 @@ html[data-skin="claude"][data-chrome-hidden="true"]:not(:has(.app-header :focus-
 /* Quiet details: flat ground, terracotta rail, highlight selection. */
 [data-skin="claude"] .paper-grid { background-image: none; }
 [data-skin="claude"] .scroll-progress { height: 2px; border-width: 0; }
-[data-skin="claude"] .rainbow-strip { height: 2px; border-bottom-width: 0; background: var(--primary); }
+[data-skin="claude"] .rainbow-strip { height: 2px; border-bottom-width: 0; background: var(--spark-bloom); }
 [data-skin="claude"] .sticker-loader-disc {
   border-width: 1px;
   border-color: var(--border);
@@ -3913,10 +4106,13 @@ html[data-skin="claude"][data-chrome-hidden="true"]:not(:has(.app-header :focus-
   border-color: transparent;
   background-color: var(--soft-accent);
   color: var(--soft-accent-ink);
-  letter-spacing: 0.14em;
+  font-family: var(--type-body);
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  text-transform: none;
   box-shadow: none;
 }
-[data-skin="claude"] ::selection { background: #ecd0bd; color: var(--foreground); }
+[data-skin="claude"] ::selection { background: #f2d7c9; color: var(--foreground); }
 [data-skin="claude"].dark ::selection { background: #5a3b2b; color: var(--foreground); }
 
 /*

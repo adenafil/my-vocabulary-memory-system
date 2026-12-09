@@ -59,7 +59,7 @@ SAKURA_CENTER_RADIUS = 16.0
 # skin → {mode → (ink, bloom)}
 PALETTES: dict[str, dict[str, tuple[tuple[int, ...], tuple[int, ...]]]] = {
     "claude": {
-        "light": ((0x17, 0x16, 0x14, 255), (0xD9, 0x77, 0x57, 255)),
+        "light": ((0x14, 0x14, 0x13, 255), (0xD9, 0x77, 0x57, 255)),
         "dark": ((0x1F, 0x1E, 0x1D, 255), (0xE0, 0x8A, 0x68, 255)),
     },
     "terminal": {

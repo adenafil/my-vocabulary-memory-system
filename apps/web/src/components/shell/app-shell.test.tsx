@@ -263,7 +263,7 @@ test("keeps the fifth Stats tab outside Broadsheet", () => {
   expect(getBottomNav().querySelector(".grid-cols-5")).not.toBeNull();
 });
 
-test("gives Claude a collapsible sidebar with the username in the account row", async () => {
+test("gives Claude the spark, Recents-first navigation, and a plan in the account row", async () => {
   vi.stubGlobal("ResizeObserver", MockResizeObserver);
   window.localStorage.setItem("wordkeep-skin", "claude");
   renderShell("/inbox");
@@ -273,19 +273,24 @@ test("gives Claude a collapsible sidebar with the username in the account row", 
   expect(sidebar).not.toBeNull();
   expect(document.querySelector(".app-header")).toBeNull();
   expect(document.querySelector('[data-claude-sidebar="expanded"]')).not.toBeNull();
+  expect(sidebar.querySelector(".claude-brand-spark")).not.toBeNull();
   expect(within(sidebar as HTMLElement).getByRole("navigation", { name: "Workspace" }).querySelectorAll("a").length).toBe(5);
-  expect(await within(sidebar as HTMLElement).findByRole("button", { name: /Account emmanuel/ })).toHaveTextContent("emmanuel");
+  const account = await within(sidebar as HTMLElement).findByRole("button", { name: /Account emmanuel/ });
+  expect(account).toHaveTextContent("emmanuel");
+  expect(account).toHaveTextContent("Free");
   expect(await within(sidebar as HTMLElement).findByRole("link", { name: "Latihan soal CPNS 2026" })).toHaveAttribute("href", "/sessions/s1");
-  expect(within(sidebar as HTMLElement).getByText("Recent")).toBeInTheDocument();
+  const recents = within(sidebar as HTMLElement).getByText("Recents");
+  const workspace = within(sidebar as HTMLElement).getByRole("navigation", { name: "Workspace" });
+  expect(recents.compareDocumentPosition(workspace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(within(sidebar as HTMLElement).getByRole("link", { name: "Show more" })).toHaveAttribute("href", "/sessions");
 
   await user.click(within(sidebar as HTMLElement).getByRole("button", { name: "Collapse sidebar" }));
-  expect(sidebar).toHaveClass("w-[72px]");
+  expect(sidebar).toHaveClass("w-[64px]");
   expect(document.querySelector('[data-claude-sidebar="collapsed"]')).not.toBeNull();
   expect(window.localStorage.getItem("wordkeep-claude-sidebar.v1")).toBe("collapsed");
 
   await user.click(within(sidebar as HTMLElement).getByRole("button", { name: "Expand sidebar" }));
-  expect(sidebar).toHaveClass("w-[252px]");
+  expect(sidebar).toHaveClass("w-[288px]");
   expect(window.localStorage.getItem("wordkeep-claude-sidebar.v1")).toBe("expanded");
 });
 
@@ -295,7 +300,7 @@ test("restores the Claude sidebar collapsed from storage", () => {
   renderShell("/inbox");
 
   const sidebar = document.querySelector("#claude-sidebar")!;
-  expect(sidebar).toHaveClass("w-[72px]");
+  expect(sidebar).toHaveClass("w-[64px]");
   expect(within(sidebar as HTMLElement).getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
   expect(document.querySelector('[data-claude-sidebar="collapsed"]')).not.toBeNull();
 });
@@ -306,7 +311,7 @@ test("omits Claude Recents when there are no sessions", async () => {
   renderShell("/inbox");
 
   await waitFor(() => expect(listSessions).toHaveBeenCalled());
-  expect(screen.queryByText("Recent")).not.toBeInTheDocument();
+  expect(screen.queryByText("Recents")).not.toBeInTheDocument();
 });
 
 test("opens the Claude drawer from the mobile header and closes it on navigation", async () => {
@@ -315,6 +320,8 @@ test("opens the Claude drawer from the mobile header and closes it on navigation
   renderShell("/inbox");
   const user = userEvent.setup();
 
+  const mobileHeader = document.querySelector(".claude-mobile-header")!;
+  expect(mobileHeader.querySelector(".claude-brand-spark")).not.toBeNull();
   await user.click(screen.getByRole("button", { name: "Open menu" }));
   const drawer = await screen.findByRole("dialog", { name: "Navigation menu" });
   expect(within(drawer).getByRole("link", { name: "New session" })).toHaveAttribute("href", "/sessions");
