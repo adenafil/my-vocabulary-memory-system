@@ -7,6 +7,8 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "strict": true,
+    "target": "ES2023",
+    "lib": ["ES2023"],
     "types": ["@cloudflare/workers-types"]
   },
   "include": ["functions"]
