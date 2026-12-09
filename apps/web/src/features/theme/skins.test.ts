@@ -24,7 +24,7 @@ describe("skin registry", () => {
   });
 
   test("keeps the Claude tagline exact", () => {
-    expect(SKINS.find(skin => skin.id === "claude")?.tagline).toBe("Warm ivory, one terracotta spark");
+    expect(SKINS.find(skin => skin.id === "claude")?.tagline).toBe("White paper, one terracotta spark");
   });
 
   test("keeps the Sakura tagline exact", () => {

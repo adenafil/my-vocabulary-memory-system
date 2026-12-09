@@ -482,9 +482,9 @@
 }
 
 [data-skin="claude"] {
-  /* Claude — light register. Warm ivory paper, white sheets, an ink action,
+  /* Claude — light register. Clean white paper, white sheets, an ink action,
      and one terracotta spark. */
-  --background: #faf9f5;
+  --background: #fcfcfb;
   --foreground: #141413;
   --card: #ffffff;
   --card-foreground: var(--foreground);
@@ -496,20 +496,20 @@
   --primary-foreground: #faf9f5;
   --spark-bloom: #d97757;
   --signal: #a94f2f;
-  --secondary: #f5f4ed;
-  --muted: #f0eee6;
-  --muted-foreground: #6b6961;
+  --secondary: #fafafa;
+  --muted: #f4f4f2;
+  --muted-foreground: #666666;
   --destructive: #b23a2e;
   --destructive-foreground: #fff8f3;
-  --border: #e8e6dc;
+  --border: #e7e7e4;
   --input: #ffffff;
   /* Form-field edges need a 3:1 boundary; decorative hairlines are too faint. */
-  --input-border: #8f8b82;
+  --input-border: #8f8f8b;
   --ring: #c96442;
   --ink: #141413;
   --stage: #141413;
   --overlay: #141413;
-  --hard-shadow: #e8e6dc;
+  --hard-shadow: #e7e7e4;
   --header-offset: calc(57px + env(safe-area-inset-top));
   --sticker-ink: #3a352e;
   --sticker-ivory: #ffffff;
@@ -541,7 +541,7 @@
   --mark-sand: #7a6d52;
 
   /* Soft selected fills stay quieter than the ink action. */
-  --soft-accent: #ebe9e1;
+  --soft-accent: #f0f0ee;
   --soft-accent-ink: #141413;
 
   --type-heading: "Public Sans Variable", "Public Sans", "Aptos", "Segoe UI", sans-serif;
@@ -560,7 +560,7 @@
   --plate-shadow-lg: 0 1px 2px rgb(20 20 19 / 0.05), 0 20px 50px -28px rgb(20 20 19 / 0.3);
   --plate-shadow-xl: 0 1px 2px rgb(20 20 19 / 0.06), 0 24px 64px -24px rgb(20 20 19 / 0.4);
   --grid-line: transparent;
-  --progress-track: #e8e6dc;
+  --progress-track: #e7e7e4;
   --progress-fill: var(--spark-bloom);
   --rainbow: var(--spark-bloom);
   --heat-end: #c96442;
@@ -3656,10 +3656,10 @@ dialog[data-media-viewer]::backdrop {
 }
 
 /*
- * Claude structural overrides. Claude is a warm conversation desk: one
- * hairline, white sheet cards, sans page statements, an ink action, one
- * terracotta spark, and a sidebar shell. Everything is scoped so the other
- * skins keep their own manners.
+ * Claude structural overrides. Claude is a quiet conversation desk: a clean
+ * white canvas, one hairline, white sheet cards, sans page statements, an ink
+ * action, one terracotta spark, and a sidebar shell. Everything is scoped so
+ * the other skins keep their own manners.
  */
 [data-skin="claude"] .border-2,
 [data-skin="claude"] .border-\[3px\] { border-width: 1px; }
@@ -3745,7 +3745,7 @@ dialog[data-media-viewer]::backdrop {
 [data-skin="claude"] [class*="hover:-translate"]:hover { translate: none; transform: none; }
 [data-skin="claude"] [class*="active:translate"]:active { translate: none; transform: none; }
 
-/* Shell: the sidebar ground is a half-step warmer than the page, active
+/* Shell: the sidebar ground is a half-step quieter than the page, active
    routes wash soft neutral, and terracotta stays on the brand spark. */
 [data-skin="claude"] .app-mark { border-radius: 8px; border-color: transparent; background-color: var(--ink); box-shadow: none; }
 [data-skin="claude"] .claude-sidebar { background-color: var(--secondary); border-right: 1px solid var(--border); }
