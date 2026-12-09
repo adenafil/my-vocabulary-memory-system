@@ -1,5 +1,5 @@
 import type { Context, MiddlewareHandler } from "hono";
-import { getConnInfo } from "hono/bun";
+import { getConnInfo } from "@hono/bun";
 import { timingSafeEqual } from "node:crypto";
 import { AppError } from "../../http/errors";
 import type { AppVariables } from "../../http/request-context";
