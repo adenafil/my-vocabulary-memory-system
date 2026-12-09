@@ -36,7 +36,7 @@
     "@aws-sdk/s3-request-presigner": "^3.1187.0",
     "@hono/zod-validator": "^0.7.6",
     "@vocabulary-memory/markdown": "workspace:*",
-    "drizzle-orm": "^0.44.7",
+    "drizzle-orm": "^0.45.4",
     "hono": "^4.13.24",
     "sharp": "^0.35.6",
     "web-push": "^3.6.7",
