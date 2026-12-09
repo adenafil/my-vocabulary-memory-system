@@ -58,9 +58,9 @@ SAKURA_CENTER_RADIUS = 16.0
 # is the Album skin.
 # skin → {mode → (ink, bloom)}
 PALETTES: dict[str, dict[str, tuple[tuple[int, ...], tuple[int, ...]]]] = {
-    "studio": {
-        "light": ((0x2B, 0x3A, 0x30, 255), (0xB4, 0xD0, 0xAE, 255)),
-        "dark": ((0x0F, 0x13, 0x0E, 255), (0xB4, 0xD0, 0xAE, 255)),
+    "claude": {
+        "light": ((0x17, 0x16, 0x14, 255), (0xD9, 0x77, 0x57, 255)),
+        "dark": ((0x1F, 0x1E, 0x1D, 255), (0xE0, 0x8A, 0x68, 255)),
     },
     "terminal": {
         "light": ((0x12, 0x20, 0x16, 255), (0xA3, 0xE6, 0x35, 255)),
@@ -78,17 +78,13 @@ PALETTES: dict[str, dict[str, tuple[tuple[int, ...], tuple[int, ...]]]] = {
         "light": ((0x2B, 0x1B, 0x11, 255), (0xE0, 0xA6, 0x4F, 255)),
         "dark": ((0x09, 0x06, 0x04, 255), (0xF0, 0xBD, 0x6E, 255)),
     },
-    "midnight": {
-        "light": ((0x0D, 0x14, 0x12, 255), (0xB8, 0xE6, 0x3A, 255)),
-        "dark": ((0x07, 0x09, 0x09, 255), (0xC8, 0xF3, 0x1E, 255)),
-    },
     "sakura": {
         "light": ((0x3A, 0x2F, 0x35, 255), (0xD9, 0x8F, 0xA3, 255)),
         "dark": ((0x14, 0x0F, 0x1C, 255), (0xE9, 0xB3, 0xC1, 255)),
     },
 }
 DEFAULT_SKIN = "album"
-SKIN_ORDER = ("sakura", "studio", "terminal", "album", "broadsheet", "cinema", "midnight")
+SKIN_ORDER = ("sakura", "claude", "terminal", "album", "broadsheet", "cinema")
 MODE_ORDER = ("light", "dark")
 CSS_SELECTORS = {
     ("terminal", "light"): ":root",
@@ -97,12 +93,10 @@ CSS_SELECTORS = {
     ("album", "dark"): '[data-skin="album"].dark',
     ("broadsheet", "light"): '[data-skin="broadsheet"]',
     ("broadsheet", "dark"): '[data-skin="broadsheet"].dark',
-    ("studio", "light"): '[data-skin="studio"]',
-    ("studio", "dark"): '[data-skin="studio"].dark',
+    ("claude", "light"): '[data-skin="claude"]',
+    ("claude", "dark"): '[data-skin="claude"].dark',
     ("cinema", "light"): '[data-skin="cinema"]',
     ("cinema", "dark"): '[data-skin="cinema"].dark',
-    ("midnight", "light"): '[data-skin="midnight"]',
-    ("midnight", "dark"): '[data-skin="midnight"].dark',
     ("sakura", "light"): '[data-skin="sakura"]',
     ("sakura", "dark"): '[data-skin="sakura"].dark',
 }

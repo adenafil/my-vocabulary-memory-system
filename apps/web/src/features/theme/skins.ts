@@ -1,4 +1,4 @@
-export type SkinId = "terminal" | "album" | "broadsheet" | "studio" | "cinema" | "midnight" | "sakura";
+export type SkinId = "terminal" | "album" | "broadsheet" | "claude" | "cinema" | "sakura";
 /** The register actually rendered after resolving the user's preference. */
 export type ThemeMode = "light" | "dark";
 /** What the user chose: follow the device, or pin a register. */
@@ -91,37 +91,37 @@ export const SKINS: readonly SkinDefinition[] = [
     },
   },
   {
-    id: "studio",
-    name: "Studio",
-    tagline: "Warm, quiet study",
-    description: "Warm paper, white cards, sage actions, and color only where it means something.",
+    id: "claude",
+    name: "Claude",
+    tagline: "Warm paper, terracotta pen",
+    description: "A quiet conversation desk: warm paper, sheet cards, serif statements, one terracotta pen, and a sidebar shell.",
     preview: {
-      fontFamily: "var(--font-sans)",
-      radius: 24,
+      fontFamily: '"Newsreader Variable", "Iowan Old Style", Georgia, serif',
+      radius: 16,
       shadow: "soft",
-      label: "studio",
-      chipRadius: 999,
+      label: "claude",
+      chipRadius: 8,
     },
     palette: {
       light: {
-        bg: "#f7f6f0",
+        bg: "#fbfaf8",
         surface: "#ffffff",
-        line: "#e1ded2",
-        text: "#253028",
-        muted: "#66705f",
-        accent: "#486b52",
+        line: "#e6e1d8",
+        text: "#23211d",
+        muted: "#76716a",
+        accent: "#b85a36",
         accentInk: "#ffffff",
-        signal: "#9a5b3d",
+        signal: "#9c4a2b",
       },
       dark: {
-        bg: "#151a15",
-        surface: "#1d231c",
-        line: "#343b32",
-        text: "#e8eae1",
-        muted: "#a3ab9d",
-        accent: "#b4d0ae",
-        accentInk: "#162014",
-        signal: "#d9a27c",
+        bg: "#252422",
+        surface: "#2f2e2c",
+        line: "#3a3936",
+        text: "#f7f5ef",
+        muted: "#a5a198",
+        accent: "#e08a68",
+        accentInk: "#1f1e1d",
+        signal: "#ef9d7c",
       },
     },
   },
@@ -265,41 +265,6 @@ export const SKINS: readonly SkinDefinition[] = [
       },
     },
   },
-  {
-    id: "midnight",
-    name: "Midnight",
-    tagline: "Quiet hours, clear thoughts",
-    description: "A calm room after hours: soft charcoal, generous rounded surfaces, one lime action, and a moonlight focus.",
-    preview: {
-      fontFamily: "var(--font-sans)",
-      radius: 18,
-      shadow: "soft",
-      label: "midnight",
-      chipRadius: 999,
-    },
-    palette: {
-      light: {
-        bg: "#eef1ee",
-        surface: "#ffffff",
-        line: "#d7ded8",
-        text: "#121916",
-        muted: "#5f6b64",
-        accent: "#b8e63a",
-        accentInk: "#0d1507",
-        signal: "#4a6288",
-      },
-      dark: {
-        bg: "#0f1110",
-        surface: "#191c1a",
-        line: "#2b302d",
-        text: "#e9ece8",
-        muted: "#9aa39d",
-        accent: "#c8f31e",
-        accentInk: "#0b1406",
-        signal: "#9db8e8",
-      },
-    },
-  },
 ] as const;
 
 export const DEFAULT_SKIN: SkinId = "album";
@@ -311,9 +276,10 @@ export function isSkinId(value: string | null): value is SkinId {
 /**
  * Retired skins keep their visitors on the closest living skin instead of
  * dropping them back to Album. Editorial's paper-and-serif manner is the
- * direct ancestor of Broadsheet.
+ * direct ancestor of Broadsheet; Studio's warm paper and Midnight's calm
+ * charcoal both live on in Claude's warm desk.
  */
-const LEGACY_SKIN_ALIASES: Readonly<Record<string, SkinId>> = { editorial: "broadsheet" };
+const LEGACY_SKIN_ALIASES: Readonly<Record<string, SkinId>> = { editorial: "broadsheet", studio: "claude", midnight: "claude" };
 
 export function resolveSkinId(value: string | null): SkinId | null {
   if (isSkinId(value)) return value;

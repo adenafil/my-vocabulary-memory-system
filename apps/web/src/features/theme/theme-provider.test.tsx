@@ -7,12 +7,11 @@ function Probe() {
   const { skin, mode, preference, setSkin, setPreference } = useTheme();
   return <div>
     <output data-testid="state">{skin}:{mode}:{preference}</output>
-    <button type="button" onClick={() => setSkin("studio")}>studio</button>
+    <button type="button" onClick={() => setSkin("claude")}>claude</button>
     <button type="button" onClick={() => setSkin("terminal")}>terminal</button>
     <button type="button" onClick={() => setSkin("album")}>album</button>
     <button type="button" onClick={() => setSkin("broadsheet")}>broadsheet</button>
     <button type="button" onClick={() => setSkin("cinema")}>cinema</button>
-    <button type="button" onClick={() => setSkin("midnight")}>midnight</button>
     <button type="button" onClick={() => setSkin("sakura")}>sakura</button>
     <button type="button" onClick={() => setPreference("dark")}>dark</button>
     <button type="button" onClick={() => setPreference("light")}>light</button>
@@ -178,16 +177,16 @@ describe("ThemeProvider", () => {
     expect(window.localStorage.getItem("wordkeep-mode")).toBe("dark");
   });
 
-  test("applies and persists the Studio skin", async () => {
+  test("applies and persists the Claude skin", async () => {
     const user = userEvent.setup();
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
     await user.click(screen.getByRole("button", { name: "terminal" }));
-    await user.click(screen.getByRole("button", { name: "studio" }));
+    await user.click(screen.getByRole("button", { name: "claude" }));
 
-    expect(screen.getByTestId("state")).toHaveTextContent("studio:light");
-    expect(document.documentElement.dataset.skin).toBe("studio");
-    expect(window.localStorage.getItem("wordkeep-skin")).toBe("studio");
+    expect(screen.getByTestId("state")).toHaveTextContent("claude:light");
+    expect(document.documentElement.dataset.skin).toBe("claude");
+    expect(window.localStorage.getItem("wordkeep-skin")).toBe("claude");
   });
 
   test("falls back to Album when the retired Garden skin is saved", () => {
@@ -232,15 +231,24 @@ describe("ThemeProvider", () => {
     expect(window.localStorage.getItem("wordkeep-skin")).toBe("cinema");
   });
 
-  test("applies and persists the Midnight skin", async () => {
-    const user = userEvent.setup();
+  test("moves a saved Studio skin to Claude", () => {
+    window.localStorage.setItem("wordkeep-skin", "studio");
+
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    await user.click(screen.getByRole("button", { name: "midnight" }));
+    expect(screen.getByTestId("state")).toHaveTextContent("claude:light");
+    expect(document.documentElement.dataset.skin).toBe("claude");
+    expect(window.localStorage.getItem("wordkeep-skin")).toBe("claude");
+  });
 
-    expect(screen.getByTestId("state")).toHaveTextContent("midnight:light");
-    expect(document.documentElement.dataset.skin).toBe("midnight");
-    expect(window.localStorage.getItem("wordkeep-skin")).toBe("midnight");
+  test("moves a saved Midnight skin to Claude", () => {
+    window.localStorage.setItem("wordkeep-skin", "midnight");
+
+    render(<ThemeProvider><Probe /></ThemeProvider>);
+
+    expect(screen.getByTestId("state")).toHaveTextContent("claude:light");
+    expect(document.documentElement.dataset.skin).toBe("claude");
+    expect(window.localStorage.getItem("wordkeep-skin")).toBe("claude");
   });
 
   test("applies and persists the Sakura skin", async () => {
@@ -274,13 +282,13 @@ describe("ThemeProvider", () => {
     expect(window.localStorage.getItem("wordkeep-skin")).toBe("sakura");
   });
 
-  test("restores a saved Studio skin without migrating it", () => {
-    window.localStorage.setItem("wordkeep-skin", "studio");
+  test("restores a saved Claude skin without migrating it", () => {
+    window.localStorage.setItem("wordkeep-skin", "claude");
 
     render(<ThemeProvider><Probe /></ThemeProvider>);
 
-    expect(screen.getByTestId("state")).toHaveTextContent("studio:light");
-    expect(window.localStorage.getItem("wordkeep-skin")).toBe("studio");
+    expect(screen.getByTestId("state")).toHaveTextContent("claude:light");
+    expect(window.localStorage.getItem("wordkeep-skin")).toBe("claude");
   });
 
   test("restores saved skin and register values", () => {
@@ -318,14 +326,11 @@ describe("ThemeProvider", () => {
     await user.click(screen.getByRole("button", { name: "cinema" }));
     expect(meta.content).toBe("#0d0907");
 
-    await user.click(screen.getByRole("button", { name: "midnight" }));
-    expect(meta.content).toBe("#0f1110");
-
-    await user.click(screen.getByRole("button", { name: "studio" }));
-    expect(meta.content).toBe("#151a15");
+    await user.click(screen.getByRole("button", { name: "claude" }));
+    expect(meta.content).toBe("#252422");
 
     await user.click(screen.getByRole("button", { name: "light" }));
-    expect(meta.content).toBe("#f7f6f0");
+    expect(meta.content).toBe("#fbfaf8");
 
     await user.click(screen.getByRole("button", { name: "sakura" }));
     expect(meta.content).toBe("#fff7f5");
@@ -360,9 +365,9 @@ describe("ThemeProvider", () => {
     expect(spark.getAttribute("href")).toBe("/icons/favicon-cinema-dark.svg");
     expect(alt.getAttribute("href")).toBe("/icons/favicon-cinema-dark.png");
 
-    await user.click(screen.getByRole("button", { name: "midnight" }));
-    expect(spark.getAttribute("href")).toBe("/icons/favicon-midnight-dark.svg");
-    expect(alt.getAttribute("href")).toBe("/icons/favicon-midnight-dark.png");
+    await user.click(screen.getByRole("button", { name: "claude" }));
+    expect(spark.getAttribute("href")).toBe("/icons/favicon-claude-dark.svg");
+    expect(alt.getAttribute("href")).toBe("/icons/favicon-claude-dark.png");
 
     await user.click(screen.getByRole("button", { name: "album" }));
     expect(spark.getAttribute("href")).toBe("/icons/favicon-album-dark.svg");

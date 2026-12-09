@@ -863,21 +863,18 @@ only in `/etc/wordkeep/api.env` on the VPS, never in GitHub Actions.
 
 ## Web workflow
 
-The React interface uses Tailwind CSS and shadcn/ui components. It ships seven
+The React interface uses Tailwind CSS and shadcn/ui components. It ships six
 visual skins — **Album** (the default: the strict neubrutalist sticker album —
 off-white graph paper, 3px black outlines, hard zero-blur shadows, square
 corners, and flat canonical stickers in both registers), **Sakura** (a Japanese
 study journal of petal paper, rose ink, and a matcha signal by day; a plum-navy
 Yozakura night with dusty rose and lantern light; and a living layer of swaying
-branches, blossoms, and drifting petals), **Studio** (warm paper, white cards,
-sage actions, and colour reserved for status), **Terminal** (hairline grid, mono
+branches, blossoms, and drifting petals), **Claude** (warm paper, sheet cards, a terracotta pen, serif statements, and a sidebar shell on desktop with a drawer on mobile), **Terminal** (hairline grid, mono
 headings, lime and teal signal accents), **Broadsheet** (newspaper-white pages,
 a blackletter masthead, serif headlines, hairline rules, news-blue links, and a
 stop-press red for edition marks), **Cinema** (a projection room of warm black,
 amber light, cream subtitles, and a velvet-red signal, with a sun-faded matinee
-print for its light register), and **Midnight** (soft charcoal, generous rounded
-surfaces, one lime action with a moonlight focus, and a cool first-light
-register) — each in light and dark. **Settings** (in the account
+print for its light register) — each in light and dark. **Settings** (in the account
 menu) gathers review goal and spacing, review cards, appearance, pronunciation
 voice, page zoom lock, install, start page, and Termux API keys into four
 sections. The **Appearance** section switches skin and register; the choice is
@@ -886,7 +883,7 @@ that stops pinch and Ctrl + scroll zoom where the browser allows it; browser
 menu zoom, keyboard shortcuts, and accessibility zoom still work. A saved skin
 is kept on existing devices; Album is the fallback only when no valid skin is
 stored, and a retired skin maps to its closest living relative (Editorial
-visitors land on Broadsheet). It supports login, optional Capture Sessions, concurrent multi-file
+visitors land on Broadsheet; Studio and Midnight visitors land on Claude). It supports login, optional Capture Sessions, concurrent multi-file
 upload, single text or split-text capture, capture filtering and selection,
 permanent deletion,
 draft curation, explicit status changes, term search and creation, encounter
