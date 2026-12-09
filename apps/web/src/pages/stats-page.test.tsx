@@ -130,7 +130,13 @@ const learning = {
 };
 
 vi.mock("@/features/terms/term-api", () => ({
-  getStatsOverview: vi.fn(async () => ({ learned: [], forgotten: [] })),
+  getStatsOverview: vi.fn(async () => ({
+    learned: Array.from({ length: 10 }, (_, index) => ({ term: { id: `learned-${index}`, canonicalForm: `learned word ${index + 1}` } })),
+    forgotten: [
+      { term: { id: "slipping-1", canonicalForm: "shaky word one" } },
+      { term: { id: "slipping-2", canonicalForm: "shaky word two" } },
+    ],
+  })),
   getStatsLearning: vi.fn(async () => learning),
   getStatsActivity: vi.fn(async () => ({
     days: 365,
@@ -162,32 +168,63 @@ function renderPage() {
   return render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
 }
 
+async function openDetail() {
+  await userEvent.click(await screen.findByRole("button", { name: /Detail & trends/ }));
+}
+
 describe("stats page", () => {
   test("no longer renders the most frequent list", async () => {
     renderPage();
-    expect(await screen.findByText("Review health")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "This week" })).toBeInTheDocument();
     expect(screen.queryByText("Most frequent")).not.toBeInTheDocument();
   });
 
   test("does not repeat archive totals as stat cards", async () => {
     renderPage();
-    expect(await screen.findByText("Review health")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "This week" })).toBeInTheDocument();
     expect(screen.queryByText("Unique terms")).not.toBeInTheDocument();
     expect(screen.queryByText("Seen 2× / 3×+")).not.toBeInTheDocument();
     expect(screen.queryByText(/Inbox 1/)).not.toBeInTheDocument();
   });
 
-  test("shows this week against last week with the streak", async () => {
+  test("shows this week as one summary sentence with the streak", async () => {
     renderPage();
     expect(await screen.findByRole("heading", { name: "This week" })).toBeInTheDocument();
     expect(screen.getByText("6-day streak")).toBeInTheDocument();
-    expect(screen.getByText("1,154")).toBeInTheDocument();
-    expect(screen.getByText("+984 vs last wk to date")).toBeInTheDocument();
-    expect(screen.getByText("6/6")).toBeInTheDocument();
+    expect(screen.getByText(/1,154 reviews this week so far/)).toBeInTheDocument();
+    expect(screen.getByText(/up 984 from the same point last week/)).toBeInTheDocument();
+    expect(screen.getByText(/active on 6 of 6 days/)).toBeInTheDocument();
   });
 
-  test("shows the due forecast", async () => {
+  test("keeps the detail panels collapsed by default", async () => {
     renderPage();
+    expect(await screen.findByRole("heading", { name: "This week" })).toBeInTheDocument();
+    expect(screen.queryByText("What each pace buys you")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "How ratings move" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Coming due" })).not.toBeInTheDocument();
+  });
+
+  test("shows the ready-to-review panel with today's goal and a review CTA", async () => {
+    renderPage();
+    expect(await screen.findByText("1,011 ready to review")).toBeInTheDocument();
+    expect(screen.getByText(/20 \/ 60 reviews today/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Start a review session" })).toHaveAttribute("href", "/review");
+    expect(screen.getByRole("link", { name: "Adjust goal in Settings" })).toHaveAttribute("href", "/settings");
+  });
+
+  test("previews slipping and learned words near the top", async () => {
+    renderPage();
+    const watch = await screen.findByRole("region", { name: "Words to watch" });
+    expect(await within(watch).findByText("shaky word one")).toBeInTheDocument();
+    expect(within(watch).getByRole("link", { name: "Review shaky terms" })).toHaveAttribute("href", "/review?recognition=familiar,uncertain,unknown");
+    expect(within(watch).getByText("learned word 1")).toBeInTheDocument();
+    expect(within(watch).queryByText("learned word 9")).not.toBeInTheDocument();
+    expect(within(watch).getByText("+2 more")).toBeInTheDocument();
+  });
+
+  test("shows the due forecast inside the detail disclosure", async () => {
+    renderPage();
+    await openDetail();
     const forecast = await screen.findByRole("region", { name: "Coming due" });
     expect(within(forecast).getByText("893")).toBeInTheDocument();
     expect(within(forecast).getByText("501")).toBeInTheDocument();
@@ -195,6 +232,7 @@ describe("stats page", () => {
 
   test("shows the rating movement spread and the weekly climb/slip trend", async () => {
     renderPage();
+    await openDetail();
     const movement = await screen.findByRole("region", { name: "How ratings move" });
     expect(within(movement).getByText("How far ratings moved")).toBeInTheDocument();
     expect(within(movement).getByText("Climbs vs slips by week")).toBeInTheDocument();
@@ -206,6 +244,7 @@ describe("stats page", () => {
   test("explains a jargon label when its hint is tapped", async () => {
     vi.stubGlobal("ResizeObserver", MockResizeObserver);
     renderPage();
+    await openDetail();
     await screen.findByRole("region", { name: "How ratings move" });
 
     await userEvent.click(screen.getByRole("button", { name: "What is How far ratings moved?" }));
@@ -213,17 +252,20 @@ describe("stats page", () => {
     expect(await screen.findByText(/The bars group those comparisons by how far the rating moved/)).toBeInTheDocument();
   });
 
-  test("shows the queue split and the eligible recognition mix", async () => {
+  test("shows the queue split and the eligible recognition mix in detail", async () => {
     renderPage();
     expect(await screen.findByText("1,011 ready to review")).toBeInTheDocument();
-    expect(screen.getByText("1,108 reviewable")).toBeInTheDocument();
-    expect(screen.getByText("700")).toBeInTheDocument();
-    expect(screen.getAllByText("97").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("1,005").length).toBeGreaterThan(0);
+    await openDetail();
+    const reviewHealth = await screen.findByRole("region", { name: "Review health" });
+    expect(within(reviewHealth).getByText("1,108 reviewable")).toBeInTheDocument();
+    expect(within(reviewHealth).getByText("700")).toBeInTheDocument();
+    expect(within(reviewHealth).getAllByText("97").length).toBeGreaterThan(0);
+    expect(within(reviewHealth).getAllByText("1,005").length).toBeGreaterThan(0);
   });
 
   test("makes the scrollable projection table a named, focusable region", async () => {
     renderPage();
+    await openDetail();
     const region = await screen.findByRole("region", { name: /Queue turnaround and backlog projection/i });
     expect(region).toHaveAttribute("tabindex", "0");
     expect(within(region).getByRole("table")).toBeInTheDocument();
@@ -231,6 +273,7 @@ describe("stats page", () => {
 
   test("prices each scenario and marks the goal", async () => {
     renderPage();
+    await openDetail();
     expect(await screen.findByText("What each pace buys you")).toBeInTheDocument();
     expect(screen.getByText("15.5 days")).toBeInTheDocument();
     expect(screen.getByText("62 days")).toBeInTheDocument();
@@ -241,6 +284,7 @@ describe("stats page", () => {
 
   test("shows the leakage warning and the measured pace", async () => {
     renderPage();
+    await openDetail();
     expect(await screen.findByText("Effort that repeats itself")).toBeInTheDocument();
     expect(screen.getByText("82")).toBeInTheDocument();
     expect(screen.getByText("8s")).toBeInTheDocument();
@@ -249,13 +293,14 @@ describe("stats page", () => {
 
   test("shows the daily goal read-only and points to Settings", async () => {
     renderPage();
-    expect(await screen.findByText("20 / 60 reviews")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Adjust in Settings" })).toHaveAttribute("href", "/settings");
+    expect(await screen.findByText(/20 \/ 60 reviews today/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Adjust goal in Settings" })).toHaveAttribute("href", "/settings");
     expect(screen.queryByLabelText("Reviews per day")).not.toBeInTheDocument();
   });
 
   test("shows the configured review spacing", async () => {
     renderPage();
+    await openDetail();
     expect(await screen.findByText("Reviewed in the last 7 days")).toBeInTheDocument();
     expect(screen.getByText(/Scheduled by the 7-day review spacing/)).toBeInTheDocument();
   });
