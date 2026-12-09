@@ -1,11 +1,12 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useQuery } from "@tanstack/react-query";
-import { DotsThree, DownloadSimple, List, MagnifyingGlass, Plus, Question, SidebarSimple, X } from "@phosphor-icons/react";
+import { DotsThree, DownloadSimple, List, MagnifyingGlass, PencilSimple, Question, SidebarSimple, X } from "@phosphor-icons/react";
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { Link, NavLink } from "react-router";
-import { BrandTile } from "@/components/brand/sakura-mark";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { sessionQuery } from "@/features/auth/auth";
+import { listSessions } from "@/features/sessions/session-api";
+import type { CaptureSession } from "@/types/api";
 import { cn } from "@/lib/utils";
 import { ScrollProgress } from "./scroll-progress";
 
@@ -69,7 +70,7 @@ function ClaudeAccountMenu({ collapsed, items }: { collapsed: boolean; items: Cl
         >
           <span
             aria-hidden="true"
-            className="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground"
+            className="claude-avatar grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
           >
             {username ? userInitials(username) : "?"}
           </span>
@@ -90,6 +91,51 @@ function ClaudeAccountMenu({ collapsed, items }: { collapsed: boolean; items: Cl
         {items(close)}
       </PopoverContent>
     </Popover>
+  );
+}
+
+function recentSessionLabel(session: CaptureSession): string {
+  return session.name || session.sourceTitle || "Untitled Session";
+}
+
+/** Recent sessions, mirroring the Recents list in Claude's sidebar. Renders
+ *  nothing while loading, on error, or when the archive is empty. */
+function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
+  const recentsQuery = useQuery({
+    queryKey: ["sessions", "recent", 6],
+    queryFn: ({ signal }) => listSessions({ limit: 6, signal }),
+    staleTime: 30_000,
+  });
+  const sessions = recentsQuery.data?.sessions ?? [];
+  if (sessions.length === 0) return null;
+
+  return (
+    <div className="mt-4">
+      <p className="px-2.5 pb-1 text-[11px] font-medium text-muted-foreground">Recent</p>
+      <ul className="grid gap-0.5">
+        {sessions.slice(0, 5).map(session => (
+          <li key={session.id}>
+            <NavLink
+              to={`/sessions/${session.id}`}
+              onClick={onNavigate}
+              title={recentSessionLabel(session)}
+              className="claude-nav-link flex min-h-8 items-center rounded-md px-2.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
+            >
+              <span className="min-w-0 truncate">{recentSessionLabel(session)}</span>
+            </NavLink>
+          </li>
+        ))}
+      </ul>
+      {sessions.length > 5 && (
+        <Link
+          to="/sessions"
+          onClick={onNavigate}
+          className="mt-0.5 inline-flex min-h-7 items-center rounded-md px-2.5 text-[12px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
+        >
+          Show more
+        </Link>
+      )}
+    </div>
   );
 }
 
@@ -117,27 +163,23 @@ function SidebarContent({
   };
 
   const secondaryClass = cn(
-    "claude-nav-link claude-sidebar-link relative flex min-h-9 items-center rounded-md text-[13px] transition-colors",
-    collapsed ? "mx-auto h-9 w-10 justify-center px-0" : "gap-2.5 px-2.5",
+    "claude-nav-link claude-sidebar-link relative flex min-h-8 items-center rounded-md text-[13px] transition-colors",
+    collapsed ? "mx-auto h-8 w-10 justify-center px-0" : "gap-2.5 px-2.5",
   );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className={collapsed ? "flex shrink-0 flex-col items-center gap-1 px-2 pt-4 pb-2" : "flex shrink-0 items-center gap-2 px-4 pt-4 pb-3"}>
+      <div className={collapsed ? "flex shrink-0 flex-col items-center gap-1 px-2 pt-4 pb-2" : "flex shrink-0 items-center gap-2 px-3 pt-4 pb-3"}>
+        {headerControl}
         <Link
           to="/"
           aria-label="Wordkeep home"
           onClick={onNavigate}
-          className={cn("group flex min-w-0 items-center gap-2.5", collapsed && "justify-center")}
+          className="flex min-w-0 items-center"
         >
-          <span className="app-mark grid size-8 shrink-0 place-items-center overflow-hidden">
-            <BrandTile className="size-full" />
-          </span>
-          {!collapsed && <span className="wordmark min-w-0 truncate text-[1.0625rem]">Wordkeep</span>}
-          {collapsed && <span className="sr-only">Wordkeep</span>}
+          {!collapsed ? <span className="wordmark min-w-0 truncate text-lg leading-none">Wordkeep</span> : <span className="sr-only">Wordkeep</span>}
         </Link>
         {!collapsed && <span className="flex-1" />}
-        {headerControl}
       </div>
 
       <div className={cn("flex min-h-0 flex-1 flex-col", collapsed ? "px-2" : "px-3")}>
@@ -147,10 +189,10 @@ function SidebarContent({
           aria-label={collapsed ? "New session" : undefined}
           className={cn(
             "claude-cta claude-sidebar-link group relative flex shrink-0 items-center rounded-lg text-[13px] font-medium transition-[background-color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
-            collapsed ? "mx-auto size-10 justify-center" : "min-h-10 w-full gap-2.5 px-3",
+            collapsed ? "mx-auto size-10 justify-center" : "min-h-9 w-full gap-2.5 px-3",
           )}
         >
-          <Plus size={16} weight="bold" aria-hidden className="shrink-0" />
+          <PencilSimple size={16} weight="regular" aria-hidden className="shrink-0" />
           {collapsed ? (
             <>
               <span className="sr-only">New session</span>
@@ -173,8 +215,8 @@ function SidebarContent({
                       aria-label={collapsed ? destination.label : undefined}
                       onClick={onNavigate}
                       className={cn(
-                        "claude-nav-link claude-sidebar-link group relative flex min-h-9 items-center rounded-md text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
-                        collapsed ? "mx-auto h-9 w-10 justify-center px-0" : "gap-2.5 px-2.5",
+                        "claude-nav-link claude-sidebar-link group relative flex min-h-8 items-center rounded-md text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
+                        collapsed ? "mx-auto h-8 w-10 justify-center px-0" : "gap-2.5 px-2.5",
                       )}
                     >
                       {({ isActive }) => (
@@ -196,6 +238,8 @@ function SidebarContent({
               })}
             </ul>
           </nav>
+
+          {!collapsed && <ClaudeRecents onNavigate={onNavigate} />}
 
           <div aria-hidden="true" className="claude-divider mx-2.5 my-2.5" />
 
@@ -345,11 +389,8 @@ export function ClaudeMobileHeader({ drawerOpen, onOpenMenu }: { drawerOpen: boo
         >
           <List size={20} weight="bold" aria-hidden />
         </button>
-        <Link to="/" aria-label="Wordkeep home" className="flex min-w-0 items-center gap-2.5">
-          <span className="app-mark grid size-8 shrink-0 place-items-center overflow-hidden">
-            <BrandTile className="size-full" />
-          </span>
-          <span className="wordmark truncate text-[1.0625rem]">Wordkeep</span>
+        <Link to="/" aria-label="Wordkeep home" className="flex min-w-0 items-center">
+          <span className="wordmark truncate text-lg leading-none">Wordkeep</span>
         </Link>
       </div>
       <ScrollProgress />
