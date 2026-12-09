@@ -14,6 +14,10 @@ vi.mock("@/features/pwa/install-banner", () => ({ InstallBanner: () => null }));
 vi.mock("@/features/pwa/offline-banner", () => ({ OfflineBanner: () => <p role="status">You are offline</p> }));
 vi.mock("@/features/shortcuts/shortcut-help-dialog", () => ({ ShortcutHelpDialog: () => null }));
 vi.mock("@/features/search/archive-search-dialog", () => ({ ArchiveSearchDialog: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="Search the archive"><input aria-label="Search the archive" /></div> : null }));
+vi.mock("@/features/auth/auth", () => ({
+  logout: vi.fn(async () => undefined),
+  sessionQuery: { queryKey: ["session"], queryFn: async () => ({ user: { id: "u1", username: "emmanuel" } }), staleTime: 60_000, retry: false },
+}));
 
 /** Radix measures its popper content with ResizeObserver, which jsdom lacks. */
 class MockResizeObserver {
@@ -240,4 +244,67 @@ test("keeps the fifth Stats tab outside Broadsheet", () => {
 
   expect(within(getBottomNav()).getAllByRole("link").map(link => link.textContent)).toEqual(["Sessions", "Inbox", "Terms", "Review", "Stats"]);
   expect(getBottomNav().querySelector(".grid-cols-5")).not.toBeNull();
+});
+
+test("gives Claude a collapsible sidebar with the username in the account row", async () => {
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const sidebar = document.querySelector("#claude-sidebar")!;
+  const user = userEvent.setup();
+
+  expect(sidebar).not.toBeNull();
+  expect(document.querySelector(".app-header")).toBeNull();
+  expect(document.querySelector('[data-claude-sidebar="expanded"]')).not.toBeNull();
+  expect(within(sidebar as HTMLElement).getByRole("navigation", { name: "Workspace" }).querySelectorAll("a").length).toBe(5);
+  expect(await within(sidebar as HTMLElement).findByRole("button", { name: /Account emmanuel/ })).toHaveTextContent("emmanuel");
+
+  await user.click(within(sidebar as HTMLElement).getByRole("button", { name: "Collapse sidebar" }));
+  expect(sidebar).toHaveClass("w-[72px]");
+  expect(document.querySelector('[data-claude-sidebar="collapsed"]')).not.toBeNull();
+  expect(window.localStorage.getItem("wordkeep-claude-sidebar.v1")).toBe("collapsed");
+
+  await user.click(within(sidebar as HTMLElement).getByRole("button", { name: "Expand sidebar" }));
+  expect(sidebar).toHaveClass("w-[252px]");
+  expect(window.localStorage.getItem("wordkeep-claude-sidebar.v1")).toBe("expanded");
+});
+
+test("restores the Claude sidebar collapsed from storage", () => {
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  window.localStorage.setItem("wordkeep-claude-sidebar.v1", "collapsed");
+  renderShell("/inbox");
+
+  const sidebar = document.querySelector("#claude-sidebar")!;
+  expect(sidebar).toHaveClass("w-[72px]");
+  expect(within(sidebar as HTMLElement).getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
+  expect(document.querySelector('[data-claude-sidebar="collapsed"]')).not.toBeNull();
+});
+
+test("opens the Claude drawer from the mobile header and closes it on navigation", async () => {
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const user = userEvent.setup();
+
+  await user.click(screen.getByRole("button", { name: "Open menu" }));
+  const drawer = await screen.findByRole("dialog", { name: "Navigation menu" });
+  expect(within(drawer).getByRole("link", { name: "New session" })).toHaveAttribute("href", "/sessions");
+  expect(within(drawer).getByRole("navigation", { name: "Workspace" })).toBeInTheDocument();
+
+  await user.click(within(drawer).getByRole("link", { name: "Inbox" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Navigation menu" })).not.toBeInTheDocument());
+});
+
+test("hides the bottom tabs for Claude outside Moments and keeps the docked bar on Moments", () => {
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+
+  expect(document.querySelector(".app-bottom-bar")).toBeNull();
+  expect(document.querySelector("nav[data-selection-hidden]")).toBeNull();
+  cleanup();
+
+  renderShell("/moments");
+  const dockedNav = document.querySelector("nav[data-selection-hidden]");
+  expect(dockedNav).not.toBeNull();
+  expect(dockedNav).not.toHaveClass("app-bottom-bar");
 });

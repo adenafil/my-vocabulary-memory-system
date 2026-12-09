@@ -1,6 +1,6 @@
-import { BookOpenText, ChartBar, DownloadSimple, Eye, GearSix, MagnifyingGlass, Question, SignOut, Stack, Tray, UserCircle } from "@phosphor-icons/react";
+import { BookOpenText, ChartBar, DownloadSimple, Eye, GearSix, MagnifyingGlass, Palette, Question, SignOut, Stack, Tray, UserCircle } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -21,10 +21,11 @@ import { logout } from "@/features/auth/auth";
 import { unsubscribeCurrentDevice } from "@/features/notifications/push-client";
 import { ChromeVisibilityProvider, useChromeHidden } from "./chrome-visibility";
 import { CaptureSelectionModeProvider, useCaptureSelectionMode } from "./capture-selection-mode";
+import { CLAUDE_SIDEBAR_STORAGE_KEY, ClaudeDrawer, ClaudeMobileHeader, ClaudeSidebar, readClaudeSidebarCollapsed } from "./claude-sidebar";
 import { ScrollProgress } from "./scroll-progress";
 
-// The archive overlay is a Broadsheet-only destination, so its chunk should
-// not sit in the first paint of the six other skins.
+// The archive overlay is a Broadsheet/Claude destination, so its chunk
+// should not sit in the first paint of the other skins.
 const ArchiveSearchDialog = lazy(() => import("@/features/search/archive-search-dialog").then(module => ({ default: module.ArchiveSearchDialog })));
 
 /**
@@ -68,13 +69,24 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
   const [helpOpen, setHelpOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [claudeSidebarCollapsed, setClaudeSidebarCollapsed] = useState(readClaudeSidebarCollapsed);
+  const [claudeDrawerOpen, setClaudeDrawerOpen] = useState(false);
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CLAUDE_SIDEBAR_STORAGE_KEY, claudeSidebarCollapsed ? "collapsed" : "expanded");
+    } catch {
+      // Storage can be unavailable; the layout still works for this visit.
+    }
+  }, [claudeSidebarCollapsed]);
   const openHelp = useCallback(() => setHelpOpen(true), []);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
   const openArchive = useCallback(() => setSearchOpen(true), []);
   const isBroadsheet = skin === "broadsheet";
+  const isClaude = skin === "claude";
+  const hasArchiveSearch = isBroadsheet || isClaude;
   // Broadsheet's utility icons use the thinner cut; every other skin keeps bold.
   const utilityIconWeight = isBroadsheet ? "regular" as const : "bold" as const;
-  useGlobalShortcuts({ helpOpen, onOpenHelp: openHelp, onCloseHelp: closeHelp, ...(isBroadsheet ? { onOpenArchive: openArchive } : {}) });
+  useGlobalShortcuts({ helpOpen, onOpenHelp: openHelp, onCloseHelp: closeHelp, ...(hasArchiveSearch ? { onOpenArchive: openArchive } : {}) });
   // A Broadsheet story in the installed app can trade the bottom tabs for its
   // own toolbar. Mobile web and every other skin keep the tabs.
   const isStoryRoute = /^\/(sessions|terms)\/[^/]+\/?$/.test(pathname);
@@ -103,10 +115,25 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
   ] as const;
   const bottomDestinations = isBroadsheet ? destinations.filter(destination => destination.workspace !== "stats") : destinations;
   const bottomNav = <div className={`app-bottom-nav grid ${isBroadsheet ? "grid-cols-4" : "grid-cols-5"} gap-1 rounded-[22px] border-2 border-ink bg-card p-1.5 shadow-hard-lg`}>{bottomDestinations.map(destination => <NavLink key={destination.to} to={destination.to} aria-label={destination.label} title={destination.label} className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-0.5 py-1 transition-transform ${isActive ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-transparent text-muted-foreground hover:bg-secondary"}`}>{({ isActive }) => <><destination.Icon size={22} weight={isActive ? "fill" : utilityIconWeight} aria-hidden /><span className="text-[0.6875rem] font-black uppercase leading-none tracking-wider">{destination.label}</span></>}</NavLink>)}</div>;
-  return <div data-chrome-hidden={chromeHidden} data-mobile-article={isBroadsheet ? mobileArticleMode : undefined} data-immersive={immersive ? "true" : undefined} className={`paper-grid relative isolate w-full min-w-0 overflow-x-clip ${isMomentRoute ? "flex h-dvh flex-col overflow-hidden" : "min-h-dvh"} ${immersive ? "pt-[env(safe-area-inset-top)]" : ""}`}>
+  const accountItemClass = "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50";
+  const renderAccountItems = (close: () => void) => <>
+    <Link to="/settings" onClick={close} className={accountItemClass}><GearSix weight={utilityIconWeight} aria-hidden className="size-4 shrink-0" />Settings</Link>
+    {isBroadsheet && <>
+      <Link to="/stats" onClick={close} className={accountItemClass}><ChartBar weight={utilityIconWeight} aria-hidden className="size-4 shrink-0" />Stats</Link>
+      <button type="button" onClick={() => { close(); setSearchOpen(true); }} className={accountItemClass}><MagnifyingGlass weight="regular" aria-hidden className="size-4 shrink-0" />Search the archive</button>
+      <button type="button" onClick={() => { close(); openHelp(); }} className={accountItemClass}><Question weight={utilityIconWeight} aria-hidden className="size-4 shrink-0" />Keyboard shortcuts</button>
+      {installPrompt && <button type="button" onClick={() => { close(); void install(); }} className={accountItemClass}><DownloadSimple weight={utilityIconWeight} aria-hidden className="size-4 shrink-0" />Install app</button>}
+    </>}
+    {isClaude && <Link to="/settings?tab=appearance" onClick={close} className={accountItemClass}><Palette weight={utilityIconWeight} aria-hidden className="size-4 shrink-0" />Appearance</Link>}
+    <div className="mt-1 border-t border-border pt-1">
+      <button type="button" onClick={() => { close(); logoutMutation.mutate(); }} disabled={logoutMutation.isPending} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-60"><SignOut weight={utilityIconWeight} aria-hidden className="size-4 shrink-0" />{logoutMutation.isPending ? "Signing out…" : "Log out"}</button>
+    </div>
+  </>;
+
+  return <div data-chrome-hidden={chromeHidden} data-mobile-article={isBroadsheet ? mobileArticleMode : undefined} data-immersive={immersive ? "true" : undefined} data-claude-sidebar={isClaude && !immersive ? (claudeSidebarCollapsed ? "collapsed" : "expanded") : undefined} className={`paper-grid relative isolate w-full min-w-0 overflow-x-clip ${isMomentRoute ? "flex h-dvh flex-col overflow-hidden" : "min-h-dvh"} ${immersive ? "pt-[env(safe-area-inset-top)]" : ""} ${isClaude && !immersive ? `${claudeSidebarCollapsed ? "lg:pl-[72px]" : "lg:pl-[252px]"} transition-[padding] duration-[180ms] ease-out motion-reduce:transition-none` : ""}`}>
     <a href="#main-content" className="skip-link sr-only focus:not-sr-only focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:border-2 focus:border-ink focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:shadow-hard">Skip to content</a>
     <SakuraAtmosphere />
-    {!immersive && <header data-hidden={chromeHidden} className={`app-header sticky top-0 z-30 w-full border-b border-border bg-background ${isMomentRoute ? "hidden md:block" : ""}`}>
+    {!immersive && !isClaude && <header data-hidden={chromeHidden} className={`app-header sticky top-0 z-30 w-full border-b border-border bg-background ${isMomentRoute ? "hidden md:block" : ""}`}>
       <div className="broadsheet-dateline" aria-hidden="true">
         <span>{formatEditionDate(new Date())}</span>
         <span className="broadsheet-tagline">All the words fit to print</span>
@@ -139,22 +166,18 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
               <Button variant="ghost" size="icon" className="app-action" aria-label="Account" title="Account"><UserCircle weight={utilityIconWeight} /></Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-[min(15rem,calc(100vw-2rem))] p-2">
-              <Link to="/settings" onClick={() => setAccountOpen(false)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><GearSix weight={utilityIconWeight} aria-hidden className="size-4 shrink-0" />Settings</Link>
-              {isBroadsheet && <>
-                <Link to="/stats" onClick={() => setAccountOpen(false)} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><ChartBar weight="regular" aria-hidden className="size-4 shrink-0" />Stats</Link>
-                <button type="button" onClick={() => { setAccountOpen(false); setSearchOpen(true); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><MagnifyingGlass weight="regular" aria-hidden className="size-4 shrink-0" />Search the archive</button>
-                <button type="button" onClick={() => { setAccountOpen(false); openHelp(); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><Question weight="regular" aria-hidden className="size-4 shrink-0" />Keyboard shortcuts</button>
-                {installPrompt && <button type="button" onClick={() => { setAccountOpen(false); void install(); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"><DownloadSimple weight="regular" aria-hidden className="size-4 shrink-0" />Install app</button>}
-              </>}
-              <div className="mt-1 border-t border-border pt-1">
-                <button type="button" onClick={() => logoutMutation.mutate()} disabled={logoutMutation.isPending} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-60"><SignOut weight={utilityIconWeight} aria-hidden className="size-4 shrink-0" />{logoutMutation.isPending ? "Signing out…" : "Log out"}</button>
-              </div>
+              {renderAccountItems(() => setAccountOpen(false))}
             </PopoverContent>
           </Popover>
         </div>
       </div>
       <ScrollProgress />
     </header>}
+    {!immersive && isClaude && <>
+      <ClaudeSidebar destinations={destinations} collapsed={claudeSidebarCollapsed} onToggleCollapsed={() => setClaudeSidebarCollapsed(value => !value)} accountMenuItems={renderAccountItems} installAvailable={Boolean(installPrompt)} onInstall={() => void install()} onOpenSearch={openArchive} onOpenHelp={openHelp} />
+      <ClaudeMobileHeader drawerOpen={claudeDrawerOpen} onOpenMenu={() => setClaudeDrawerOpen(true)} />
+      <ClaudeDrawer open={claudeDrawerOpen} onOpenChange={setClaudeDrawerOpen} destinations={destinations} accountMenuItems={renderAccountItems} installAvailable={Boolean(installPrompt)} onInstall={() => void install()} onOpenSearch={openArchive} onOpenHelp={openHelp} />
+    </>}
     {!immersive && isBroadsheet && isSectionRoute && <nav className="broadsheet-section-rail" aria-label="Sections">
       {destinations.map(destination => <NavLink key={destination.to} to={destination.to} className={({ isActive }) => isActive ? "is-active" : undefined}>{destination.label}</NavLink>)}
     </nav>}
@@ -162,7 +185,7 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
       <OfflineBanner />
       <InstallBanner />
     </div>
-    <div id="main-content" tabIndex={-1} className={isMomentRoute ? "relative z-10 min-h-0 min-w-0 flex-1 overflow-hidden outline-none" : immersive ? "relative z-10 min-w-0 outline-none" : "relative z-10 pb-[calc(120px_+_env(safe-area-inset-bottom))] outline-none md:pb-0"}>
+    <div id="main-content" tabIndex={-1} className={isMomentRoute ? "relative z-10 min-h-0 min-w-0 flex-1 overflow-hidden outline-none" : immersive ? "relative z-10 min-w-0 outline-none" : isClaude ? "relative z-10 pb-[calc(24px_+_env(safe-area-inset-bottom))] outline-none md:pb-0" : "relative z-10 pb-[calc(120px_+_env(safe-area-inset-bottom))] outline-none md:pb-0"}>
       <Outlet />
     </div>
     {!immersive && !isMomentRoute && <footer className="broadsheet-footer">
@@ -219,8 +242,8 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
       <span>Wordkeep · Page {printFolio(pathname)}</span>
       <span>{typeof window === "undefined" ? pathname : window.location.href}</span>
     </div>}
-    {!immersive && !hideBottomNav && <nav aria-label="Workspace" data-hidden={chromeHidden} data-selection-hidden={captureSelection.active ? "true" : "false"} inert={captureSelection.active ? true : undefined} aria-hidden={captureSelection.active || undefined} className={`${isMomentRoute ? "relative shrink-0 px-3 pt-2 pb-[calc(12px_+_env(safe-area-inset-bottom))]" : "app-bottom-bar fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-30"} md:hidden`}>{bottomNav}</nav>}
-    <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} archiveSearch={isBroadsheet} />
-    {isBroadsheet && searchOpen && <Suspense fallback={null}><ArchiveSearchDialog open onOpenChange={setSearchOpen} /></Suspense>}
+    {!immersive && !hideBottomNav && (!isClaude || isMomentRoute) && <nav aria-label="Workspace" data-hidden={chromeHidden} data-selection-hidden={captureSelection.active ? "true" : "false"} inert={captureSelection.active ? true : undefined} aria-hidden={captureSelection.active || undefined} className={`${isMomentRoute ? "relative shrink-0 px-3 pt-2 pb-[calc(12px_+_env(safe-area-inset-bottom))]" : "app-bottom-bar fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-30"} md:hidden`}>{bottomNav}</nav>}
+    <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} archiveSearch={hasArchiveSearch} />
+    {hasArchiveSearch && searchOpen && <Suspense fallback={null}><ArchiveSearchDialog open onOpenChange={setSearchOpen} /></Suspense>}
   </div>;
 }
