@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { Link } from "react-router";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -100,9 +99,6 @@ export function ReviewHealthSection() {
   const leakageRatio = value.pace.reviewsTotal > 0
     ? (value.leakage.sameDayRepeats / value.pace.reviewsTotal) * 100
     : 0;
-  const today = value.pace.reviewsToday;
-  const goal = value.pace.goal;
-  const fill = goal > 0 ? Math.min(100, Math.round((today / goal) * 100)) : 0;
 
   return <section aria-label="Review health" className="mt-10">
     <div className="flex flex-wrap items-end justify-between gap-4">
@@ -115,48 +111,27 @@ export function ReviewHealthSection() {
 
     {!hasQueue && <p className="mt-5 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-6 text-center text-sm text-muted-foreground">No reviewable terms yet. Curate a capture to start the queue.</p>}
 
-    <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <div className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">Queue</p>
-            <h3 className="mt-1 text-xl font-black">{number(queue.eligible)} ready to review</h3>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Sticker tone="cyan">{number(queue.reviewable)} reviewable</Sticker>
-            <StatsHint term="reviewable" />
-          </div>
+    <div className="mt-6 rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">Queue</p>
+          <h3 className="mt-1 text-xl font-black">{number(queue.eligible)} ready to review</h3>
         </div>
-        <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
-          <StatTile label="Never reviewed" value={number(queue.neverReviewed)} term="neverReviewed" hint="No saved review yet" />
-          <StatTile label="In cooldown" value={number(queue.inCooldown)} term="cooldown" hint={`Reviewed in the last ${dayLabel(value.intervalDays)}`} />
-          <StatTile label="Eligible" value={number(queue.eligible)} term="eligible" hint="Available right now" />
-        </dl>
-        <RecognitionBar health={value} />
-      </div>
-
-      <div className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">Today</p>
-            <h3 className="mt-1 text-xl font-black">{number(today)} / {number(goal)} reviews</h3>
-          </div>
-          <Badge className={value.pace.goalMet ? "bg-sticker-lime text-sticker-ink" : "bg-sticker-yellow text-sticker-ink"}>{value.pace.goalMet ? "Goal met" : `${fill}%`}</Badge>
-        </div>
-        <div className="mt-4 h-4 overflow-hidden rounded-full border-2 border-ink bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(today, goal)} aria-label="Reviews completed today against the daily goal">
-          <div className={`h-full ${value.pace.goalMet ? "bg-sticker-lime" : "bg-sticker-yellow"}`} style={{ width: `${fill}%` }} />
-        </div>
-        <dl className="mt-4 grid grid-cols-2 gap-4">
-          <StatTile label="Average active day" value={`${value.pace.averagePerActiveDay}`} term="averageActiveDay" hint={`${number(value.pace.reviewsLast30Days)} reviews in 30 days`} />
-          <StatTile label="New terms inflow" value={`${value.pace.inflowPerDay.last7Days}/day`} term="inflow" hint={`${value.pace.inflowPerDay.last30Days}/day over 30 days`} />
-        </dl>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t-2 border-border pt-4">
-          <p className="flex items-center gap-1.5 text-xs leading-snug text-muted-foreground">
-            <StatsHint term="dailyGoal" /> Goal and review spacing live in Settings.
-          </p>
-          <Link to="/settings" className="text-sm font-bold underline decoration-2 underline-offset-4 hover:text-primary">Adjust in Settings</Link>
+        <div className="flex items-center gap-1.5">
+          <Sticker tone="cyan">{number(queue.reviewable)} reviewable</Sticker>
+          <StatsHint term="reviewable" />
         </div>
       </div>
+      <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
+        <StatTile label="Never reviewed" value={number(queue.neverReviewed)} term="neverReviewed" hint="No saved review yet" />
+        <StatTile label="In cooldown" value={number(queue.inCooldown)} term="cooldown" hint={`Reviewed in the last ${dayLabel(value.intervalDays)}`} />
+        <StatTile label="Eligible" value={number(queue.eligible)} term="eligible" hint="Available right now" />
+      </dl>
+      <RecognitionBar health={value} />
+      <dl className="mt-4 grid grid-cols-2 gap-4 border-t-2 border-border pt-4">
+        <StatTile label="Average active day" value={`${value.pace.averagePerActiveDay}`} term="averageActiveDay" hint={`${number(value.pace.reviewsLast30Days)} reviews in 30 days`} />
+        <StatTile label="New terms inflow" value={`${value.pace.inflowPerDay.last7Days}/day`} term="inflow" hint={`${value.pace.inflowPerDay.last30Days}/day over 30 days`} />
+      </dl>
     </div>
 
     <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">

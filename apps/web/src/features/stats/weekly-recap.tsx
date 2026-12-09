@@ -1,7 +1,6 @@
-import { ArrowDownRight, ArrowUpRight, Fire } from "@phosphor-icons/react";
+import { Fire } from "@phosphor-icons/react";
 import { Sticker } from "@/components/ui/sticker";
-import { StatTile } from "@/features/stats/stat-tile";
-import { StatsHint, StatsLabel } from "@/features/stats/stats-hint";
+import { StatsHint } from "@/features/stats/stats-hint";
 import { formatCalendarDate } from "@/lib/utils";
 import type { StatsLearningStreak, StatsRecapDay, StatsRecapWeek } from "@/types/api";
 
@@ -24,17 +23,6 @@ function rangeLabel(week: StatsRecapWeek): string {
     return `${start.getUTCDate()}–${end.getUTCDate()} ${monthYear}`;
   }
   return `${new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" }).format(start)} – ${formatCalendarDate(week.endDate)}`;
-}
-
-function Delta({ current, previous, suffix = "vs last wk", goodDirection = "up" }: { current: number; previous: number; suffix?: string; goodDirection?: "up" | "down" }) {
-  const delta = current - previous;
-  if (delta === 0) return <span className="font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-muted-foreground">same as last wk</span>;
-  const good = goodDirection === "up" ? delta > 0 : delta < 0;
-  const Icon = delta > 0 ? ArrowUpRight : ArrowDownRight;
-  return <span className={`inline-flex items-center gap-0.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.08em] ${good ? "text-foreground" : "text-destructive"}`}>
-    <Icon weight="bold" aria-hidden className="size-3" />
-    {delta > 0 ? "+" : ""}{delta.toLocaleString()} {suffix}
-  </span>;
 }
 
 /** The matching slice of last week, so a partial week is never compared with a full one. */
@@ -76,12 +64,23 @@ function ReviewBars({ current, previous }: { current: StatsRecapWeek; previous: 
   </div>;
 }
 
-export function WeeklyRecap({ current, previous, streak }: { current: StatsRecapWeek; previous: StatsRecapWeek; streak: StatsLearningStreak }) {
+/** One quiet sentence for the week, replacing the tile grid and the breakdown list. */
+function summarySentence(current: StatsRecapWeek, previous: StatsRecapWeek): string {
   const totals = current.totals;
   const elapsed = Math.max(1, current.daysElapsed);
   const before = summarizeDays(previous.days.slice(0, elapsed));
-  const comparisonLabel = elapsed < 7 ? "vs last wk to date" : "vs last wk";
+  const delta = totals.reviews - before.reviews;
+  const comparison = elapsed < 7 ? "from the same point last week" : "than last week";
+  const deltaText = delta > 0
+    ? `up ${delta.toLocaleString()} ${comparison}`
+    : delta < 0
+      ? `down ${Math.abs(delta).toLocaleString()} ${comparison}`
+      : `level with ${elapsed < 7 ? "the same point last week" : "last week"}`;
+  const soFar = elapsed < 7 ? " so far" : "";
+  return `${totals.reviews.toLocaleString()} reviews this week${soFar} (${deltaText}), ${totals.newTerms.toLocaleString()} new terms, ${totals.up.toLocaleString()} ratings up and ${totals.down.toLocaleString()} down, active on ${totals.activeDays} of ${elapsed} days.`;
+}
 
+export function WeeklyRecap({ current, previous, streak }: { current: StatsRecapWeek; previous: StatsRecapWeek; streak: StatsLearningStreak }) {
   return <section aria-labelledby="weekly-recap-title" className="rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
@@ -100,43 +99,10 @@ export function WeeklyRecap({ current, previous, streak }: { current: StatsRecap
       </div>
     </div>
 
-    <dl className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
-      <StatTile label="Reviews" value={totals.reviews.toLocaleString()} term="review" tone="accent" hint={<Delta current={totals.reviews} previous={before.reviews} suffix={comparisonLabel} />} />
-      <StatTile label="New terms" value={totals.newTerms.toLocaleString()} term="newTerm" hint={<Delta current={totals.newTerms} previous={before.newTerms} suffix={comparisonLabel} />} />
-      <StatTile label="Active days" value={`${totals.activeDays}/${elapsed}`} term="activeDay" hint={<span className="font-mono text-[0.6875rem] uppercase tracking-[0.08em] text-muted-foreground">days with a review</span>} />
-      <StatTile label="Sessions" value={totals.sessions.toLocaleString()} term="session" hint={<Delta current={totals.sessions} previous={before.sessions} suffix={comparisonLabel} />} />
-      <StatTile label="Moved up" value={totals.up.toLocaleString()} hint={<Delta current={totals.up} previous={before.up} suffix={comparisonLabel} />} />
-      <StatTile label="Moved down" value={totals.down.toLocaleString()} hint={<Delta current={totals.down} previous={before.down} suffix={comparisonLabel} goodDirection="down" />} />
-    </dl>
+    <p className="mt-4 max-w-[72ch] text-base leading-relaxed">{summarySentence(current, previous)}</p>
 
-    <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+    <div className="mt-5">
       <ReviewBars current={current} previous={previous} />
-      <div className="min-w-0 border-t-2 border-border pt-4 xl:border-l-2 xl:border-t-0 xl:pl-5 xl:pt-0">
-        <h3 className="text-sm font-black uppercase tracking-[0.06em]">Where the week went</h3>
-        <dl className="mt-3 space-y-2.5 text-sm">
-          <div className="flex items-baseline justify-between gap-3">
-            <dt className="text-muted-foreground"><StatsLabel term="capture">Captures</StatsLabel></dt>
-            <dd className="font-mono font-bold">{totals.captures.toLocaleString()} <span className="text-[0.6875rem] font-normal text-muted-foreground">/ {totals.curated.toLocaleString()} curated</span></dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-3">
-            <dt className="text-muted-foreground"><StatsLabel term="encounter">Encounters</StatsLabel></dt>
-            <dd className="font-mono font-bold">{totals.encounters.toLocaleString()}</dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-3">
-            <dt className="text-muted-foreground">Reviews rated known</dt>
-            <dd className="font-mono font-bold">{totals.known.toLocaleString()}</dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-3">
-            <dt className="text-muted-foreground"><StatsLabel term="reachedKnown">Reached known</StatsLabel></dt>
-            <dd className="font-mono font-bold">+{totals.gainedKnown.toLocaleString()} <span className="text-[0.6875rem] font-normal text-muted-foreground">−{totals.lostKnown.toLocaleString()} slipped</span></dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-3 border-t-2 border-border pt-2.5">
-            <dt className="text-muted-foreground"><StatsLabel term="netMovement">Net movement</StatsLabel></dt>
-            <dd className={`font-mono font-black ${totals.up - totals.down < 0 ? "text-destructive" : ""}`}>{totals.up - totals.down > 0 ? "+" : ""}{(totals.up - totals.down).toLocaleString()}</dd>
-          </div>
-        </dl>
-        <p className="mt-3 text-[0.6875rem] leading-snug text-muted-foreground">Net movement counts only reviews saved this week: up moves minus down moves.</p>
-      </div>
     </div>
   </section>;
 }
