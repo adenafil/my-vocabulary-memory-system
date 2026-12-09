@@ -483,46 +483,46 @@
 
 [data-skin="claude"] {
   /* Claude — light register. Warm paper, sheet cards, one terracotta pen. */
-  --background: #faf9f5;
+  --background: #fbfaf8;
   --foreground: #171614;
-  --card: #fffdf8;
+  --card: #ffffff;
   --card-foreground: var(--foreground);
-  --popover: #fffdf8;
+  --popover: #ffffff;
   --popover-foreground: var(--foreground);
-  --primary: #b4542f;
-  --primary-foreground: #fffdf8;
+  --primary: #b85a36;
+  --primary-foreground: #ffffff;
   /* The app-icon bloom sits on the ink tile, where the pen is too close. */
   --spark-bloom: #d97757;
-  --signal: #9b4526;
-  --secondary: #f0eee6;
-  --muted: #ece9df;
-  --muted-foreground: #736f66;
+  --signal: #9c4a2b;
+  --secondary: #f3f1ec;
+  --muted: #edeae5;
+  --muted-foreground: #76716a;
   --destructive: #a5483c;
   --destructive-foreground: #fff8f3;
   --border: #e6e1d6;
-  --input: #fffdf8;
+  --input: #ffffff;
   /* Form-field edges need a 3:1 boundary; decorative hairlines are too faint. */
-  --input-border: #8f8a7c;
-  --ring: #b4542f;
+  --input-border: #8d877b;
+  --ring: #b85a36;
   --ink: #171614;
   --stage: #171614;
   --overlay: #171614;
   --hard-shadow: #e6e1d6;
   --header-offset: calc(57px + env(safe-area-inset-top));
   --sticker-ink: #3a352e;
-  --sticker-ivory: #fffdf8;
-  --sticker-yellow: #f3e5c3;
-  --sticker-pink: #f2d7cf;
-  --sticker-lime: #dde5cb;
-  --sticker-purple: #e0d9e8;
-  --sticker-cyan: #d5e4e0;
-  --sticker-orange: #f3ddc4;
-  --sticker-teal: #d3e6e1;
-  --sticker-rose: #eed3d8;
-  --sticker-indigo: #d9def0;
-  --sticker-mint: #dbe9dc;
-  --sticker-peach: #f2ddca;
-  --sticker-sand: #eadfc9;
+  --sticker-ivory: #ffffff;
+  --sticker-yellow: #efe3c8;
+  --sticker-pink: #f0dcd4;
+  --sticker-lime: #dfe4d2;
+  --sticker-purple: #e2dde6;
+  --sticker-cyan: #dbe5e1;
+  --sticker-orange: #f2e0cb;
+  --sticker-teal: #d7e5e0;
+  --sticker-rose: #efd9dd;
+  --sticker-indigo: #dde0ec;
+  --sticker-mint: #dfe9df;
+  --sticker-peach: #f3e1d2;
+  --sticker-sand: #ece3d2;
 
   /* Muted cousins for the status dots and icon chips on sheet cards. */
   --mark-yellow: #8a6a1f;
@@ -539,55 +539,55 @@
   --mark-sand: #7a6d52;
 
   /* Soft selected fills stay quieter than the primary action. */
-  --soft-accent: #e8e5dc;
+  --soft-accent: #e9e6e0;
   --soft-accent-ink: #45413a;
 
   --type-heading: "Public Sans Variable", "Public Sans", "Aptos", "Segoe UI", sans-serif;
   --type-body: "Public Sans Variable", "Public Sans", "Aptos", "Segoe UI", sans-serif;
-  --type-display: "Source Serif 4 Variable", "Source Serif 4", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --type-display: "Newsreader Variable", "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   --font-sans: var(--type-body);
   --font-heading: var(--type-heading);
   --line-width: 1px;
   --radius-control: 10px;
   --radius-frame: 16px;
   --radius-chip: 999px;
-  --plate-shadow-sm: 0 1px 2px rgb(23 22 20 / 0.04);
-  --plate-shadow: 0 1px 2px rgb(23 22 20 / 0.05);
+  --plate-shadow-sm: 0 1px 2px rgb(35 32 28 / 0.03);
+  --plate-shadow: 0 1px 2px rgb(35 32 28 / 0.04);
   --plate-shadow-lg: 0 1px 2px rgb(23 22 20 / 0.05), 0 20px 50px -28px rgb(23 22 20 / 0.35);
   --plate-shadow-xl: 0 1px 2px rgb(23 22 20 / 0.06), 0 24px 64px -24px rgb(23 22 20 / 0.45);
   --grid-line: transparent;
-  --progress-track: #e3ded2;
+  --progress-track: #e9e5dc;
   --progress-fill: var(--primary);
   --rainbow: var(--primary);
 }
 
 [data-skin="claude"].dark {
   /* Claude — dark register. Warm charcoal paper, lifted sheet, hot pen. */
-  --background: #262624;
+  --background: #252422;
   --foreground: #f7f5ef;
-  --card: #30302e;
+  --card: #2f2e2c;
   --card-foreground: var(--foreground);
-  --popover: #30302e;
+  --popover: #2f2e2c;
   --popover-foreground: var(--foreground);
   --primary: #e08a68;
   --primary-foreground: #1f1e1d;
   --spark-bloom: #e08a68;
   --signal: #ef9d7c;
-  --secondary: #1f1e1d;
+  --secondary: #1e1d1c;
   --muted: #232220;
   --muted-foreground: #a5a198;
   --destructive: #e79a8c;
   --destructive-foreground: #2a100c;
   --border: #3a3936;
   --input: #242320;
-  --input-border: #6d6a63;
+  --input-border: #7d7a73;
   --ring: #e08a68;
   --ink: #1f1e1d;
   --stage: #0f0e0d;
   --overlay: #0f0e0d;
   --hard-shadow: #000000;
   --sticker-ink: #ece8df;
-  --sticker-ivory: #30302e;
+  --sticker-ivory: #2f2e2c;
   --sticker-yellow: #d9c58b;
   --sticker-pink: #d8aca2;
   --sticker-lime: #b8d4aa;
@@ -3683,15 +3683,22 @@ dialog[data-media-viewer]::backdrop {
 
 /* Type: Public Sans carries structure, Source Serif carries statements. */
 [data-skin="claude"] .font-sans { font-family: var(--type-body); }
-[data-skin="claude"] .font-black:where(:not(.font-mono)) { font-family: var(--type-heading); font-weight: 600; letter-spacing: -0.02em; }
+[data-skin="claude"] .font-black:where(:not(.font-mono)) { font-family: var(--type-heading); font-weight: 500; letter-spacing: -0.02em; }
 [data-skin="claude"] :is(h2, h3, h4, h5, h6),
 [data-skin="claude"] [role="tab"],
-[data-skin="claude"] label { font-family: var(--type-heading); font-weight: 600; letter-spacing: -0.025em; }
+[data-skin="claude"] label { font-family: var(--type-heading); font-weight: 500; letter-spacing: -0.02em; }
+/* Claude's UI voice is regular-to-medium: bold utilities settle to 500,
+   while emphasis inside prose keeps its full strength. */
+[data-skin="claude"] .font-bold { font-weight: 500; }
+[data-skin="claude"] :is(p, li, blockquote, dd, td) strong.font-bold { font-weight: 700; }
 [data-skin="claude"] :is(h1, .wordmark, dd.font-black:not(.font-mono)) {
   font-family: var(--type-display);
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-optical-sizing: auto;
+  font-weight: 400;
+  letter-spacing: -0.015em;
 }
+/* Page statements stay at conversation-headline scale, not poster scale. */
+[data-skin="claude"] h1 { font-size: clamp(1.75rem, 4vw, 2.5rem); line-height: 1.15; }
 [data-skin="claude"] :is(p, li, blockquote, dd, td) strong.font-black {
   font-family: var(--type-body);
   font-weight: 700;
@@ -3715,12 +3722,14 @@ dialog[data-media-viewer]::backdrop {
   background-color: color-mix(in oklab, var(--background) 95%, transparent);
   backdrop-filter: blur(6px);
 }
-[data-skin="claude"] .claude-cta { border: 1px solid var(--border); background-color: var(--card); color: var(--foreground); }
-[data-skin="claude"] .claude-cta:hover { border-color: var(--input-border); background-color: var(--popover); }
-[data-skin="claude"] .claude-cta svg { color: var(--signal); }
+[data-skin="claude"] .claude-cta { border: 1px solid transparent; background-color: var(--soft-accent); color: var(--foreground); }
+[data-skin="claude"] .claude-cta:hover { background-color: color-mix(in oklab, var(--soft-accent) 72%, var(--foreground)); }
+[data-skin="claude"] .claude-cta svg { color: color-mix(in oklab, var(--foreground) 75%, var(--soft-accent)); }
 [data-skin="claude"] .claude-nav-link { color: color-mix(in oklab, var(--foreground) 70%, var(--secondary)); }
 [data-skin="claude"] .claude-nav-link:hover { background-color: color-mix(in oklab, var(--soft-accent) 60%, transparent); color: var(--foreground); }
-[data-skin="claude"] .claude-nav-link[aria-current="page"] { background-color: var(--soft-accent); color: var(--foreground); font-weight: 600; }
+[data-skin="claude"] .claude-nav-link[aria-current="page"] { background-color: var(--soft-accent); color: var(--foreground); font-weight: 500; }
+[data-skin="claude"] .claude-avatar { background-color: #9a958a; color: #ffffff; }
+[data-skin="claude"].dark .claude-avatar { background-color: #6d6a63; color: #f7f5ef; }
 [data-skin="claude"] .claude-nav-link svg { color: var(--muted-foreground); }
 [data-skin="claude"] .claude-nav-link:hover svg,
 [data-skin="claude"] .claude-nav-link[aria-current="page"] svg { color: var(--signal); }
