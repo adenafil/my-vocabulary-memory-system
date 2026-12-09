@@ -52,7 +52,7 @@ function userInitials(username: string | undefined): string {
 /** Footer account row: avatar chip + username, popover opening above. */
 function ClaudeAccountMenu({ collapsed, items }: { collapsed: boolean; items: ClaudeAccountMenuItems }) {
   const session = useQuery(sessionQuery);
-  const username = session.data?.user.username;
+  const username = session.data?.user?.username;
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
 
