@@ -3681,7 +3681,7 @@ dialog[data-media-viewer]::backdrop {
 [data-skin="claude"] .rounded-\[22px\] { border-radius: 16px; }
 [data-skin="claude"] .rounded-full { border-radius: 999px; }
 
-/* Type: Public Sans carries structure, Source Serif carries statements. */
+/* Type: Public Sans carries structure, Newsreader carries statements. */
 [data-skin="claude"] .font-sans { font-family: var(--type-body); }
 [data-skin="claude"] .font-black:where(:not(.font-mono)) { font-family: var(--type-heading); font-weight: 500; letter-spacing: -0.02em; }
 [data-skin="claude"] :is(h2, h3, h4, h5, h6),
