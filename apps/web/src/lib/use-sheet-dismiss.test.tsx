@@ -236,7 +236,8 @@ describe("sheet swipe dismissal", () => {
     act(() => { vi.advanceTimersByTime(300); });
 
     expect(onDismiss).not.toHaveBeenCalled();
-    expect(content.style.transform).toBe("translate3d(0px, 0, 0)");
+    // jsdom >= 31 serializes zero lengths as 0px instead of 0.
+    expect(content.style.transform).toMatch(/^translate3d\(0px, 0(?:px)?, 0(?:px)?\)$/);
   });
 
   test("stays put when the viewport is above the mobile breakpoint", () => {
