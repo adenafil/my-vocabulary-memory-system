@@ -21,6 +21,8 @@ const loaders = {
     import("@fontsource-variable/newsreader/standard-italic.css"),
   ]),
   lora: () => import("@fontsource-variable/lora/wght.css"),
+  publicSans: () => import("@fontsource-variable/public-sans/wght.css"),
+  sourceSerif4: () => import("@fontsource-variable/source-serif-4/wght.css"),
   libreFranklin: () => import("@fontsource-variable/libre-franklin/wght.css"),
   unifrakturMaguntia: () => import("@fontsource/unifrakturmaguntia/latin-400.css"),
 } satisfies Record<string, () => Promise<unknown>>;
@@ -31,9 +33,8 @@ const skinFonts: Record<SkinId, FontKey[]> = {
   album: [],
   terminal: ["spaceGrotesk", "ibmPlexMono"],
   broadsheet: ["libreFranklin", "ibmPlexMono", "newsreader", "unifrakturMaguntia"],
-  studio: ["spaceGrotesk", "ibmPlexMono", "newsreader"],
+  claude: ["publicSans", "sourceSerif4", "ibmPlexMono"],
   cinema: ["spaceGrotesk", "ibmPlexMono"],
-  midnight: ["spaceGrotesk", "ibmPlexMono"],
   sakura: ["spaceGrotesk", "ibmPlexMono", "lora"],
 };
 

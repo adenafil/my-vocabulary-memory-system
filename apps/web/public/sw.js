@@ -13,13 +13,14 @@
 // per-skin manifests and install icons so a cached shell cannot keep pointing
 // at the old Studio identity, v7 to precache those manifests for offline
 // installs, v8 when the Garden skin was retired, v9 when Album became the
-// default skin, and v10 when Editorial retired and Broadsheet took its place.
+// default skin, v10 when Editorial retired and Broadsheet took its place,
+// and v11 when Studio and Midnight retired and Claude took their place.
 // Activation above deletes every cache whose key is not this version's.
-const SHELL_CACHE = "wordkeep-shell-v10";
+const SHELL_CACHE = "wordkeep-shell-v11";
 // Keep this list in sync with SKINS in src/features/theme/skins.ts and the
 // manifest set written by scripts/generate-icons.py.
 const SKIN_MANIFESTS = [
-  "terminal", "album", "broadsheet", "studio", "cinema", "midnight", "sakura",
+  "terminal", "album", "broadsheet", "claude", "cinema", "sakura",
 ].flatMap(skin => [`/manifests/${skin}-light.webmanifest`, `/manifests/${skin}-dark.webmanifest`]);
 const SHARE_DB = "wordkeep-share";
 const SHARE_STORE = "pending";

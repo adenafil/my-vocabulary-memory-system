@@ -3,7 +3,7 @@ import { DEFAULT_SKIN, isSkinId, resolveSkinId, SKINS } from "./skins";
 
 describe("skin registry", () => {
   test("registers every skin with a complete palette in both registers", () => {
-    expect(SKINS.map(skin => skin.id)).toEqual(["sakura", "studio", "terminal", "album", "broadsheet", "cinema", "midnight"]);
+    expect(SKINS.map(skin => skin.id)).toEqual(["sakura", "claude", "terminal", "album", "broadsheet", "cinema"]);
 
     for (const skin of SKINS) {
       expect(skin.name).not.toBe("");
@@ -23,8 +23,8 @@ describe("skin registry", () => {
     expect(SKINS.find(skin => skin.id === "cinema")?.tagline).toBe("Keep the scene, keep the words");
   });
 
-  test("keeps the Midnight tagline exact", () => {
-    expect(SKINS.find(skin => skin.id === "midnight")?.tagline).toBe("Quiet hours, clear thoughts");
+  test("keeps the Claude tagline exact", () => {
+    expect(SKINS.find(skin => skin.id === "claude")?.tagline).toBe("Warm paper, terracotta pen");
   });
 
   test("keeps the Sakura tagline exact", () => {
@@ -37,12 +37,13 @@ describe("skin registry", () => {
 
   test("keeps Album as the default and recognizes every registered skin", () => {
     expect(DEFAULT_SKIN).toBe("album");
-    expect(isSkinId("studio")).toBe(true);
+    expect(isSkinId("studio")).toBe(false);
     expect(isSkinId("garden")).toBe(false);
     expect(isSkinId("broadsheet")).toBe(true);
     expect(isSkinId("editorial")).toBe(false);
     expect(isSkinId("cinema")).toBe(true);
-    expect(isSkinId("midnight")).toBe(true);
+    expect(isSkinId("claude")).toBe(true);
+    expect(isSkinId("midnight")).toBe(false);
     expect(isSkinId("sakura")).toBe(true);
     expect(isSkinId("unknown")).toBe(false);
     expect(isSkinId(null)).toBe(false);
@@ -53,5 +54,11 @@ describe("skin registry", () => {
     expect(resolveSkinId("broadsheet")).toBe("broadsheet");
     expect(resolveSkinId("garden")).toBeNull();
     expect(resolveSkinId(null)).toBeNull();
+  });
+
+  test("moves the retired Studio and Midnight skins to Claude", () => {
+    expect(resolveSkinId("studio")).toBe("claude");
+    expect(resolveSkinId("midnight")).toBe("claude");
+    expect(resolveSkinId("claude")).toBe("claude");
   });
 });
