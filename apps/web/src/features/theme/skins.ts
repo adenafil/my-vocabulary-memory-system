@@ -93,8 +93,8 @@ export const SKINS: readonly SkinDefinition[] = [
   {
     id: "claude",
     name: "Claude",
-    tagline: "Warm ivory, one terracotta spark",
-    description: "A quiet conversation desk: warm ivory paper, white sheet cards, quiet sans type, an ink action, and one terracotta spark.",
+    tagline: "White paper, one terracotta spark",
+    description: "A quiet conversation desk: a clean white canvas, white sheet cards, quiet sans type, an ink action, and one terracotta spark.",
     preview: {
       fontFamily: '"Public Sans Variable", "Public Sans", "Aptos", "Segoe UI", sans-serif',
       radius: 12,
@@ -104,11 +104,11 @@ export const SKINS: readonly SkinDefinition[] = [
     },
     palette: {
       light: {
-        bg: "#faf9f5",
+        bg: "#fcfcfb",
         surface: "#ffffff",
-        line: "#e8e6dc",
+        line: "#e7e7e4",
         text: "#141413",
-        muted: "#6b6961",
+        muted: "#666666",
         accent: "#141413",
         accentInk: "#faf9f5",
         signal: "#a94f2f",
