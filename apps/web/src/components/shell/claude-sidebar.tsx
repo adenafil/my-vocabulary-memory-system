@@ -22,6 +22,12 @@ export function readClaudeSidebarCollapsed(): boolean {
   }
 }
 
+/** Claude's sidebar runs one step larger than the rest of the UI. Source Sans 3
+ *  carries a smaller x-height than Anthropic Sans, so phones step up to 16px
+ *  while the desktop rail holds at 15px. */
+const claudeSidebarText = "text-base lg:text-[15px]";
+const claudeSidebarRow = "min-h-10 lg:min-h-9";
+
 export type ClaudeDestination = {
   to: string;
   label: string;
@@ -65,13 +71,14 @@ function ClaudeAccountMenu({ collapsed, items }: { collapsed: boolean; items: Cl
           aria-label={username ? `Account ${username}` : "Account"}
           aria-expanded={open}
           className={cn(
-            "claude-nav-link claude-sidebar-link group relative flex items-center rounded-lg text-left text-[15px] transition-colors lg:text-sm",
+            "claude-nav-link claude-sidebar-link group relative flex items-center rounded-lg text-left transition-colors",
+            claudeSidebarText,
             collapsed ? "mx-auto size-10 justify-center px-0" : "min-h-11 w-full gap-2.5 px-2 py-1.5",
           )}
         >
           <span
             aria-hidden="true"
-            className="claude-avatar grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
+            className="claude-avatar grid size-8 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
           >
             {username ? userInitials(username) : "?"}
           </span>
@@ -83,10 +90,10 @@ function ClaudeAccountMenu({ collapsed, items }: { collapsed: boolean; items: Cl
           ) : (
             <>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-medium leading-tight lg:text-sm">{username ?? "Account"}</span>
-                <span className="mt-0.5 block text-xs leading-tight text-muted-foreground">Free</span>
+                <span className={cn("block truncate font-medium leading-tight", claudeSidebarText)}>{username ?? "Account"}</span>
+                <span className="mt-0.5 block text-[13px] leading-tight text-muted-foreground">Free</span>
               </span>
-              <CaretUpDown size={14} aria-hidden className="shrink-0 text-muted-foreground" />
+              <CaretUpDown size={16} aria-hidden className="shrink-0 text-muted-foreground" />
             </>
           )}
         </button>
@@ -115,7 +122,7 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
 
   return (
     <div className="mt-4">
-      <p className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">Recents</p>
+      <p className="px-2.5 pb-1.5 text-[13px] font-medium text-muted-foreground">Recents</p>
       <ul className="grid grid-cols-1 gap-0.5">
         {sessions.slice(0, 5).map(session => (
           <li key={session.id} className="min-w-0">
@@ -123,7 +130,11 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
               to={`/sessions/${session.id}`}
               onClick={onNavigate}
               title={recentSessionLabel(session)}
-              className="claude-nav-link flex min-h-8 min-w-0 items-center rounded-md px-2.5 text-[15px] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 lg:text-sm"
+              className={cn(
+                "claude-nav-link flex min-w-0 items-center rounded-md px-2.5 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
+                claudeSidebarRow,
+                claudeSidebarText,
+              )}
             >
               <span className="min-w-0 flex-1 truncate">{recentSessionLabel(session)}</span>
             </NavLink>
@@ -134,7 +145,7 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
         <Link
           to="/sessions"
           onClick={onNavigate}
-          className="mt-0.5 inline-flex min-h-7 items-center rounded-md px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 lg:text-xs"
+          className="mt-1 inline-flex min-h-8 items-center rounded-md px-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 lg:text-[13px]"
         >
           Show more
         </Link>
@@ -167,8 +178,10 @@ function SidebarContent({
   };
 
   const secondaryClass = cn(
-    "claude-nav-link claude-sidebar-link relative flex min-h-8 items-center rounded-md text-[15px] transition-colors lg:text-sm",
-    collapsed ? "mx-auto h-8 w-10 justify-center px-0" : "gap-2.5 px-2.5",
+    "claude-nav-link claude-sidebar-link relative flex items-center rounded-md transition-colors",
+    claudeSidebarRow,
+    claudeSidebarText,
+    collapsed ? "mx-auto h-9 w-10 justify-center px-0" : "gap-2.5 px-2.5",
   );
 
   return (
@@ -193,11 +206,12 @@ function SidebarContent({
           onClick={onNavigate}
           aria-label={collapsed ? "New session" : undefined}
           className={cn(
-            "claude-cta claude-sidebar-link group relative flex shrink-0 items-center rounded-lg text-[15px] font-medium transition-[background-color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 lg:text-sm",
-            collapsed ? "mx-auto size-10 justify-center" : "min-h-9 w-full gap-2.5 px-3",
+            "claude-cta claude-sidebar-link group relative flex shrink-0 items-center rounded-lg font-medium transition-[background-color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
+            claudeSidebarText,
+            collapsed ? "mx-auto size-10 justify-center" : "min-h-10 w-full gap-2.5 px-3 lg:min-h-9",
           )}
         >
-          <PencilSimple size={16} weight="regular" aria-hidden className="shrink-0" />
+          <PencilSimple size={18} weight="regular" aria-hidden className="shrink-0" />
           {collapsed ? (
             <>
               <span className="sr-only">New session</span>
@@ -224,13 +238,15 @@ function SidebarContent({
                       aria-label={collapsed ? destination.label : undefined}
                       onClick={onNavigate}
                       className={cn(
-                        "claude-nav-link claude-sidebar-link group relative flex min-h-8 items-center rounded-md text-[15px] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 lg:text-sm",
-                        collapsed ? "mx-auto h-8 w-10 justify-center px-0" : "gap-2.5 px-2.5",
+                        "claude-nav-link claude-sidebar-link group relative flex items-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
+                        claudeSidebarRow,
+                        claudeSidebarText,
+                        collapsed ? "mx-auto h-9 w-10 justify-center px-0" : "gap-2.5 px-2.5",
                       )}
                     >
                       {({ isActive }) => (
                         <>
-                          <Icon size={16} weight={isActive ? "fill" : "regular"} aria-hidden className="shrink-0" />
+                          <Icon size={18} weight={isActive ? "fill" : "regular"} aria-hidden className="shrink-0" />
                           {collapsed ? (
                             <>
                               <span className="sr-only">{destination.label}</span>
@@ -252,7 +268,7 @@ function SidebarContent({
 
           <div className="grid gap-0.5">
             <button type="button" className={secondaryClass} onClick={runSecondary(onOpenSearch)}>
-              <MagnifyingGlass size={16} weight="regular" aria-hidden className="shrink-0" />
+              <MagnifyingGlass size={18} weight="regular" aria-hidden className="shrink-0" />
               {collapsed ? (
                 <>
                   <span className="sr-only">Search the archive</span>
@@ -263,7 +279,7 @@ function SidebarContent({
               )}
             </button>
             <button type="button" className={secondaryClass} onClick={runSecondary(onOpenHelp)}>
-              <Question size={16} weight="regular" aria-hidden className="shrink-0" />
+              <Question size={18} weight="regular" aria-hidden className="shrink-0" />
               {collapsed ? (
                 <>
                   <span className="sr-only">Keyboard shortcuts</span>
@@ -275,7 +291,7 @@ function SidebarContent({
             </button>
             {installAvailable && (
               <button type="button" className={secondaryClass} onClick={runSecondary(onInstall)}>
-                <DownloadSimple size={16} weight="regular" aria-hidden className="shrink-0" />
+                <DownloadSimple size={18} weight="regular" aria-hidden className="shrink-0" />
                 {collapsed ? (
                   <>
                     <span className="sr-only">Install app</span>
@@ -355,9 +371,9 @@ export function ClaudeDrawer({
       <button
         type="button"
         aria-label="Close menu"
-        className="grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
+        className="grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
       >
-        <X size={18} weight="bold" aria-hidden />
+        <X size={20} weight="bold" aria-hidden />
       </button>
     </DialogPrimitive.Close>
   );
@@ -369,7 +385,7 @@ export function ClaudeDrawer({
         <DialogPrimitive.Content
           id="claude-sidebar-drawer"
           aria-describedby={undefined}
-          className="claude-drawer fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(300px,85vw)] flex-col pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] focus:outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-left data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left"
+          className="claude-drawer fixed inset-y-0 left-0 z-50 flex h-dvh w-full max-w-none flex-col pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] focus:outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-left data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left"
         >
           <DialogPrimitive.Title className="sr-only">Navigation menu</DialogPrimitive.Title>
           <DialogPrimitive.Description className="sr-only">Wordkeep workspace navigation and account actions.</DialogPrimitive.Description>

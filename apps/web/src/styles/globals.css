@@ -3736,7 +3736,7 @@ dialog[data-media-viewer]::backdrop {
 [data-skin="claude"] .claude-sidebar { background-color: var(--secondary); border-right: 1px solid var(--border); }
 /* The drawer is edge-to-edge on mobile, not a floating dialog, so it keeps
    square corners. This out-ranks the generic `[role="dialog"]` radius below. */
-[data-skin="claude"] .claude-drawer { border-radius: 0; background-color: var(--secondary); border-right: 1px solid var(--border); box-shadow: var(--plate-shadow-xl); }
+[data-skin="claude"] .claude-drawer { border-radius: 0; background-color: var(--secondary); border-right: 0; box-shadow: var(--plate-shadow-xl); }
 [data-skin="claude"] .claude-mobile-header {
   border-bottom: 1px solid var(--border);
   background-color: color-mix(in oklab, var(--background) 95%, transparent);
@@ -3769,7 +3769,7 @@ dialog[data-media-viewer]::backdrop {
   background-color: var(--popover);
   color: var(--foreground);
   padding: 4px 8px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.2;
   box-shadow: var(--plate-shadow-lg);
