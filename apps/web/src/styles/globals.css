@@ -3728,7 +3728,9 @@ dialog[data-media-viewer]::backdrop {
    routes wash soft neutral, and terracotta stays on the brand spark. */
 [data-skin="claude"] .app-mark { border-radius: 8px; border-color: transparent; background-color: var(--ink); box-shadow: none; }
 [data-skin="claude"] .claude-sidebar { background-color: var(--secondary); border-right: 1px solid var(--border); }
-[data-skin="claude"] .claude-drawer { background-color: var(--secondary); border-right: 1px solid var(--border); box-shadow: var(--plate-shadow-xl); }
+/* The drawer is edge-to-edge on mobile, not a floating dialog, so it keeps
+   square corners. This out-ranks the generic `[role="dialog"]` radius below. */
+[data-skin="claude"] .claude-drawer { border-radius: 0; background-color: var(--secondary); border-right: 1px solid var(--border); box-shadow: var(--plate-shadow-xl); }
 [data-skin="claude"] .claude-mobile-header {
   border-bottom: 1px solid var(--border);
   background-color: color-mix(in oklab, var(--background) 95%, transparent);
@@ -3891,7 +3893,8 @@ html[data-skin="claude"][data-chrome-hidden="true"]:not(:has(.app-header :focus-
 [data-skin="claude"] :is(input, textarea)::placeholder {
   color: color-mix(in oklab, var(--muted-foreground) 78%, transparent);
 }
-[data-skin="claude"] [role="dialog"] { border-radius: 16px; }
+/* Floating dialogs round their corners; the mobile drawer stays square. */
+[data-skin="claude"] [role="dialog"]:not(.claude-drawer) { border-radius: 16px; }
 
 /* Archive search. The overlay's markup carries broadsheet-* names, but it is
    also Claude's ⌘K palette; restyle it here so the newspaper defaults never
