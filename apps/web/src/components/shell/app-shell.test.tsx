@@ -5,10 +5,12 @@ import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { InstallPromptProvider } from "@/features/pwa/install-prompt";
+import { listCaptures } from "@/features/captures/capture-api";
 import { deleteSession, listSessions, setSessionPinned } from "@/features/sessions/session-api";
 import { ThemeProvider } from "@/features/theme/theme-provider";
 import { AppShell } from "./app-shell";
 import { useCaptureSelectionChrome } from "./capture-selection-mode";
+import type { Capture, ImageCapture, MomentCapture, TextCapture } from "@/types/api";
 
 vi.mock("@/features/pwa/install-button", () => ({ InstallButton: () => null }));
 vi.mock("@/features/pwa/install-banner", () => ({ InstallBanner: () => null }));
@@ -35,6 +37,13 @@ vi.mock("@/features/sessions/session-api", () => ({
   createUploadBatch: vi.fn(async () => { throw new Error("not used"); }),
   listSessionTerms: vi.fn(async () => { throw new Error("not used"); }),
 }));
+vi.mock("@/features/captures/capture-api", async importOriginal => {
+  const actual = await importOriginal<typeof import("@/features/captures/capture-api")>();
+  return {
+    ...actual,
+    listCaptures: vi.fn(async () => ({ captures: [] as Capture[], nextCursor: null as string | null })),
+  };
+});
 
 /** Radix measures its popper content with ResizeObserver, which jsdom lacks. */
 class MockResizeObserver {
@@ -111,6 +120,51 @@ function sessionFixture(index: number) {
 
 function recentsIn(sidebar: HTMLElement) {
   return within(sidebar).getAllByRole("link").filter(link => link.getAttribute("href")?.startsWith("/sessions/"));
+}
+
+function captureBase(index: number) {
+  return {
+    id: `c${index}`,
+    status: "inbox" as const,
+    originalFilename: null as string | null,
+    subtitleStartMs: null as number | null,
+    subtitleEndMs: null as number | null,
+    contextText: null as string | null,
+    contextSource: "manual" as const,
+    ocrStatus: "not_applicable" as const,
+    ocrText: null as string | null,
+    ocrConfidence: null as number | null,
+    ocrWeakWords: null as number | null,
+    translation: null as string | null,
+    personalNote: null as string | null,
+    sourceType: null as string | null,
+    sourceTitle: null as string | null,
+    sourceDetail: null as string | null,
+    sourceUrl: null as string | null,
+    encounteredAt: null as string | null,
+    uploadedAt: "2026-12-01T00:00:00.000Z",
+    curatedAt: null as string | null,
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    captureSessionId: null as string | null,
+    sessionName: null as string | null,
+    sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
+  };
+}
+
+function textCapture(index: number, overrides: Partial<TextCapture> = {}): TextCapture {
+  return { ...captureBase(index), kind: "text", textContent: `Passage ${index}`, mimeType: null, byteSize: null, width: null, height: null, imageUrl: null, ...overrides };
+}
+
+function imageCapture(index: number, overrides: Partial<ImageCapture> = {}): ImageCapture {
+  return { ...captureBase(index), kind: "image", textContent: null, mimeType: "image/png", byteSize: 12, width: 10, height: 10, imageUrl: "/image.png", ...overrides };
+}
+
+function momentCapture(index: number, overrides: Partial<MomentCapture> = {}): MomentCapture {
+  return { ...captureBase(index), kind: "moment", textContent: null, mimeType: null, byteSize: null, width: null, height: null, imageUrl: null, ...overrides };
+}
+
+function inboxIn(sidebar: HTMLElement) {
+  return within(sidebar).getAllByRole("link").filter(link => link.getAttribute("href")?.startsWith("/captures/"));
 }
 
 function getBottomNav() {
@@ -304,7 +358,7 @@ test("gives Claude the spark, Recents-first navigation, and a plan in the accoun
   expect(recents).toHaveClass("text-[13px]");
   const workspace = within(sidebar as HTMLElement).getByRole("navigation", { name: "Workspace" });
   expect(recents.compareDocumentPosition(workspace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(within(sidebar as HTMLElement).queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+  expect(within(sidebar as HTMLElement).queryByRole("button", { name: "Show more recents" })).not.toBeInTheDocument();
 
   await user.click(within(sidebar as HTMLElement).getByRole("button", { name: "Collapse sidebar" }));
   expect(sidebar).toHaveClass("w-[64px]");
@@ -328,13 +382,13 @@ test("pages Claude Recents ten at a time", async () => {
   const user = userEvent.setup();
 
   await waitFor(() => expect(recentsIn(sidebar)).toHaveLength(10));
-  expect(within(sidebar).getByRole("button", { name: "Show more" })).toBeInTheDocument();
+  expect(within(sidebar).getByRole("button", { name: "Show more recents" })).toBeInTheDocument();
   expect(listSessions).toHaveBeenCalledWith(expect.objectContaining({ limit: 10 }));
 
-  await user.click(within(sidebar).getByRole("button", { name: "Show more" }));
+  await user.click(within(sidebar).getByRole("button", { name: "Show more recents" }));
 
   await waitFor(() => expect(recentsIn(sidebar)).toHaveLength(20));
-  expect(within(sidebar).queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+  expect(within(sidebar).queryByRole("button", { name: "Show more recents" })).not.toBeInTheDocument();
   expect(listSessions).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 10, cursor: "cursor-2" }));
 });
 
@@ -393,6 +447,74 @@ test("opens the mobile session action sheet above the drawer", async () => {
   expect(await screen.findByRole("heading", { name: "Edit session" })).toBeInTheDocument();
   await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("heading", { name: "Edit session" })).not.toBeInTheDocument());
+});
+
+test("lists inbox captures in the sidebar and pages them ten at a time", async () => {
+  const firstPage = Array.from({ length: 10 }, (_, index) => textCapture(index + 1, { contextText: `Inbox context ${index + 1}` }));
+  const secondPage = Array.from({ length: 10 }, (_, index) => textCapture(index + 11, { contextText: `Inbox context ${index + 11}` }));
+  vi.mocked(listCaptures)
+    .mockResolvedValueOnce({ captures: firstPage, nextCursor: "inbox-2" })
+    .mockResolvedValueOnce({ captures: secondPage, nextCursor: null });
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const sidebar = document.querySelector("#claude-sidebar") as HTMLElement;
+  const user = userEvent.setup();
+
+  await waitFor(() => expect(inboxIn(sidebar)).toHaveLength(10));
+  expect(within(sidebar).getByText("Inbox", { selector: "p" })).toBeInTheDocument();
+  expect(listCaptures).toHaveBeenCalledWith(expect.objectContaining({ status: "inbox", limit: 10 }));
+  expect(within(sidebar).getByRole("button", { name: "Show more inbox captures" })).toBeInTheDocument();
+
+  await user.click(within(sidebar).getByRole("button", { name: "Show more inbox captures" }));
+
+  await waitFor(() => expect(inboxIn(sidebar)).toHaveLength(20));
+  expect(within(sidebar).queryByRole("button", { name: "Show more inbox captures" })).not.toBeInTheDocument();
+  expect(listCaptures).toHaveBeenLastCalledWith(expect.objectContaining({ status: "inbox", limit: 10, cursor: "inbox-2" }));
+});
+
+test("labels inbox rows by context, passage, source, filename, and fallback", async () => {
+  vi.mocked(listCaptures).mockResolvedValueOnce({
+    captures: [
+      textCapture(1, { contextText: "A typed context" }),
+      textCapture(2, { contextText: null, textContent: "A passage from the text" }),
+      imageCapture(3, { sourceTitle: "A saved source" }),
+      imageCapture(4, { originalFilename: "scan-page.png" }),
+      momentCapture(5),
+    ],
+    nextCursor: null,
+  });
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const sidebar = document.querySelector("#claude-sidebar") as HTMLElement;
+
+  await waitFor(() => expect(inboxIn(sidebar)).toHaveLength(5));
+  expect(within(sidebar).getByRole("link", { name: "A typed context" })).toHaveAttribute("href", "/captures/c1");
+  expect(within(sidebar).getByRole("link", { name: "A passage from the text" })).toHaveAttribute("href", "/captures/c2");
+  expect(within(sidebar).getByRole("link", { name: "A saved source" })).toHaveAttribute("href", "/captures/c3");
+  expect(within(sidebar).getByRole("link", { name: "scan-page.png" })).toHaveAttribute("href", "/captures/c4");
+  expect(within(sidebar).getByRole("link", { name: "Untitled capture" })).toHaveAttribute("href", "/captures/c5");
+});
+
+test("hides the inbox section when the queue is empty", async () => {
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const sidebar = document.querySelector("#claude-sidebar") as HTMLElement;
+
+  await waitFor(() => expect(listCaptures).toHaveBeenCalled());
+  expect(within(sidebar).queryByText("Inbox", { selector: "p" })).not.toBeInTheDocument();
+});
+
+test("opens an inbox capture from the drawer and closes it", async () => {
+  vi.mocked(listCaptures).mockResolvedValueOnce({ captures: [textCapture(1, { contextText: "Drawer capture" })], nextCursor: null });
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const user = userEvent.setup();
+
+  await user.click(screen.getByRole("button", { name: "Open menu" }));
+  const drawer = await screen.findByRole("dialog", { name: "Navigation menu" });
+  await user.click(await within(drawer).findByRole("link", { name: "Drawer capture" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Navigation menu" })).not.toBeInTheDocument());
 });
 
 test("restores the Claude sidebar collapsed from storage", () => {

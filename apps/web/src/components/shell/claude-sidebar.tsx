@@ -10,9 +10,11 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { sessionQuery } from "@/features/auth/auth";
+import { listCaptures } from "@/features/captures/capture-api";
 import { deleteSession, listSessions, setSessionPinned } from "@/features/sessions/session-api";
 import { SessionEditDialog } from "@/features/sessions/session-edit-dialog";
-import type { CaptureSession } from "@/types/api";
+import { markdownToPlainText } from "@/lib/markdown";
+import type { Capture, CaptureSession } from "@/types/api";
 import { cn } from "@/lib/utils";
 import { ScrollProgress } from "./scroll-progress";
 
@@ -112,6 +114,20 @@ function ClaudeAccountMenu({ collapsed, items }: { collapsed: boolean; items: Cl
 
 function recentSessionLabel(session: CaptureSession): string {
   return session.name || session.sourceTitle || "Untitled Session";
+}
+
+function ClaudeShowMore({ label, onClick, busy }: { label: string; onClick: () => void; busy: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      disabled={busy}
+      className="mt-1 inline-flex min-h-8 items-center rounded-md px-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-60 lg:text-[13px]"
+    >
+      {busy ? "Loading…" : "Show more"}
+    </button>
+  );
 }
 
 type SessionActionHandlers = {
@@ -288,14 +304,7 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
         })}
       </ul>
       {recentsQuery.hasNextPage && (
-        <button
-          type="button"
-          onClick={() => void recentsQuery.fetchNextPage()}
-          disabled={recentsQuery.isFetchingNextPage}
-          className="mt-1 inline-flex min-h-8 items-center rounded-md px-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-60 lg:text-[13px]"
-        >
-          {recentsQuery.isFetchingNextPage ? "Loading…" : "Show more"}
-        </button>
+        <ClaudeShowMore label="Show more recents" onClick={() => void recentsQuery.fetchNextPage()} busy={recentsQuery.isFetchingNextPage} />
       )}
       {sheetSession && (
         <ClaudeSessionActionSheet
@@ -329,6 +338,62 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+      )}
+    </div>
+  );
+}
+
+/** One-line label for an inbox row, matching the capture card's precedence:
+ *  context, then the text passage or source title, then the filename. */
+function inboxCaptureLabel(capture: Capture): string {
+  const context = markdownToPlainText(capture.contextText ?? "").trim();
+  if (context) return context;
+  if (capture.kind === "text") {
+    const passage = markdownToPlainText(capture.textContent).trim();
+    if (passage) return passage;
+  }
+  return capture.sourceTitle?.trim() || capture.originalFilename?.trim() || "Untitled capture";
+}
+
+/** Inbox captures that are still waiting for curation, kept beside Recents so
+ *  the queue is reachable without opening the Inbox workspace. */
+function ClaudeInbox({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
+  const inboxQuery = useInfiniteQuery({
+    queryKey: ["captures", "inbox", "sidebar"],
+    queryFn: ({ pageParam, signal }) => listCaptures({ status: "inbox", limit: 10, ...(pageParam ? { cursor: pageParam } : {}), signal }),
+    initialPageParam: "",
+    getNextPageParam: page => page.nextCursor ?? undefined,
+    staleTime: 30_000,
+  });
+  const captures = [...new Map((inboxQuery.data?.pages.flatMap(page => page.captures) ?? []).map(capture => [capture.id, capture])).values()];
+  if (captures.length === 0) return null;
+
+  return (
+    <div className="mt-4">
+      <p className="px-2.5 pb-1.5 text-[13px] font-medium text-muted-foreground">Inbox</p>
+      <ul className="grid grid-cols-1 gap-0.5">
+        {captures.map(capture => {
+          const label = inboxCaptureLabel(capture);
+          return (
+            <li key={capture.id} className="min-w-0">
+              <Link
+                to={`/captures/${capture.id}`}
+                onClick={onNavigate}
+                title={label}
+                className={cn(
+                  "claude-nav-link flex min-w-0 items-center rounded-md px-2.5 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
+                  claudeSidebarRow,
+                  claudeSidebarText,
+                )}
+              >
+                <span className="min-w-0 flex-1 truncate">{label}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      {inboxQuery.hasNextPage && (
+        <ClaudeShowMore label="Show more inbox captures" onClick={() => void inboxQuery.fetchNextPage()} busy={inboxQuery.isFetchingNextPage} />
       )}
     </div>
   );
@@ -404,6 +469,7 @@ function SidebarContent({
 
         <div className={cn("mt-4 min-h-0 flex-1 pb-2", !collapsed && "overflow-y-auto")}>
           {!collapsed && <ClaudeRecents onNavigate={onNavigate} />}
+          {!collapsed && <ClaudeInbox onNavigate={onNavigate} />}
 
           {!collapsed && <div aria-hidden="true" className="claude-divider mx-2.5 my-2.5" />}
 

@@ -3,14 +3,14 @@ import type { Capture, CaptureKind, CaptureStatus, ExploreCapture } from "@/type
 
 export type CaptureSort = "default" | "oldest" | "newest" | "random";
 
-export function listCaptures(input: { status: CaptureStatus; cursor?: string; captureSessionId?: string | null; sort?: CaptureSort; seed?: string; query?: string }) {
-  const query = new URLSearchParams({ status: input.status, limit: "20" });
+export function listCaptures(input: { status: CaptureStatus; cursor?: string; captureSessionId?: string | null; sort?: CaptureSort; seed?: string; query?: string; limit?: number; signal?: AbortSignal }) {
+  const query = new URLSearchParams({ status: input.status, limit: String(input.limit ?? 20) });
   if (input.sort && input.sort !== "default") query.set("sort", input.sort);
   if (input.seed) query.set("seed", input.seed);
   if (input.query) query.set("query", input.query);
   if (input.cursor) query.set("cursor", input.cursor);
   if (input.captureSessionId !== undefined) query.set("captureSessionId", input.captureSessionId ?? "none");
-  return api<{ captures: Capture[]; nextCursor: string | null }>(`/api/v1/captures?${query}`);
+  return api<{ captures: Capture[]; nextCursor: string | null }>(`/api/v1/captures?${query}`, input.signal ? { signal: input.signal } : {});
 }
 
 export function getCaptureCounts(input?: { captureSessionId?: string; query?: string }) {
