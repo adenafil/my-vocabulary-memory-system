@@ -278,8 +278,11 @@ test("gives Claude the spark, Recents-first navigation, and a plan in the accoun
   const account = await within(sidebar as HTMLElement).findByRole("button", { name: /Account emmanuel/ });
   expect(account).toHaveTextContent("emmanuel");
   expect(account).toHaveTextContent("Free");
-  expect(await within(sidebar as HTMLElement).findByRole("link", { name: "Latihan soal CPNS 2026" })).toHaveAttribute("href", "/sessions/s1");
+  const recentLink = await within(sidebar as HTMLElement).findByRole("link", { name: "Latihan soal CPNS 2026" });
+  expect(recentLink).toHaveAttribute("href", "/sessions/s1");
+  expect(recentLink).toHaveClass("text-base", "lg:text-[15px]", "min-h-10", "lg:min-h-9");
   const recents = within(sidebar as HTMLElement).getByText("Recents");
+  expect(recents).toHaveClass("text-[13px]");
   const workspace = within(sidebar as HTMLElement).getByRole("navigation", { name: "Workspace" });
   expect(recents.compareDocumentPosition(workspace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(within(sidebar as HTMLElement).getByRole("link", { name: "Show more" })).toHaveAttribute("href", "/sessions");
@@ -324,7 +327,10 @@ test("opens the Claude drawer from the mobile header and closes it on navigation
   expect(mobileHeader.querySelector(".claude-brand-spark")).not.toBeNull();
   await user.click(screen.getByRole("button", { name: "Open menu" }));
   const drawer = await screen.findByRole("dialog", { name: "Navigation menu" });
+  expect(drawer).toHaveClass("w-full", "max-w-none");
+  expect(drawer).not.toHaveClass("w-[min(300px,85vw)]");
   expect(within(drawer).getByRole("link", { name: "New session" })).toHaveAttribute("href", "/sessions?new=1");
+  expect(within(drawer).getByRole("link", { name: "Inbox" })).toHaveClass("text-base", "lg:text-[15px]");
   expect(within(drawer).getByRole("navigation", { name: "Workspace" })).toBeInTheDocument();
 
   await user.click(within(drawer).getByRole("link", { name: "Inbox" }));
