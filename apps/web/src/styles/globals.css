@@ -544,10 +544,13 @@
   --soft-accent: #f0f0ee;
   --soft-accent-ink: #141413;
 
-  --type-heading: "Public Sans Variable", "Public Sans", "Aptos", "Segoe UI", sans-serif;
-  --type-body: "Public Sans Variable", "Public Sans", "Aptos", "Segoe UI", sans-serif;
-  --type-display: var(--type-heading);
-  --type-mono: "IBM Plex Mono", "Cascadia Mono", monospace;
+  /* Source Sans 3 carries the UI; Source Serif 4 voices the wordmark,
+     statements, headings, and editorial copy; JetBrains Mono keeps code. */
+  --type-serif: "Source Serif 4 Variable", "Source Serif 4", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --type-heading: "Source Sans 3 Variable", "Source Sans 3", "Aptos", "Segoe UI", sans-serif;
+  --type-body: "Source Sans 3 Variable", "Source Sans 3", "Aptos", "Segoe UI", sans-serif;
+  --type-display: var(--type-serif);
+  --type-mono: "JetBrains Mono Variable", "JetBrains Mono", "Cascadia Mono", monospace;
   --font-sans: var(--type-body);
   --font-heading: var(--type-heading);
   --font-mono: var(--type-mono);
@@ -3698,11 +3701,14 @@ dialog[data-media-viewer]::backdrop {
 [data-skin="claude"] .rounded-\[22px\] { border-radius: 16px; }
 [data-skin="claude"] .rounded-full { border-radius: 999px; }
 
-/* Type: Public Sans carries the whole interface. The wordmark and page
-   statements are sans; IBM Plex Mono survives only in code. */
+/* Type: Source Sans 3 carries the UI, controls, and metadata; Source Serif 4
+   voices the wordmark, statements, headings, and editorial copy. JetBrains
+   Mono keeps code. --type-heading stays sans so font-heading controls never
+   turn into serif. */
 [data-skin="claude"] .font-sans { font-family: var(--type-body); }
-[data-skin="claude"] .font-black:where(:not(.font-mono)) { font-family: var(--type-heading); font-weight: 500; letter-spacing: -0.02em; }
-[data-skin="claude"] :is(h2, h3, h4, h5, h6),
+/* Structural headings and the wordmark are excluded here so their serif rule
+   below is not outranked by this utility's class-level specificity. */
+[data-skin="claude"] .font-black:where(:not(.font-mono, h1, h2, h3, h4, h5, h6, .wordmark)) { font-family: var(--type-heading); font-weight: 500; letter-spacing: -0.02em; }
 [data-skin="claude"] [role="tab"] { font-family: var(--type-heading); font-weight: 500; letter-spacing: -0.02em; }
 [data-skin="claude"] label {
   font-family: var(--type-body);
@@ -3715,15 +3721,30 @@ dialog[data-media-viewer]::backdrop {
    while emphasis inside prose keeps its full strength. */
 [data-skin="claude"] .font-bold { font-weight: 500; }
 [data-skin="claude"] :is(p, li, blockquote, dd, td) strong.font-bold { font-weight: 700; }
-[data-skin="claude"] :is(h1, .wordmark) {
-  font-family: var(--type-heading);
+/* Serif display: wordmark, page statements, section headings, and card titles
+   speak in Source Serif 4 while controls and labels stay sans. */
+[data-skin="claude"] :is(h1, h2, h3, h4, h5, h6, .wordmark) {
+  font-family: var(--type-serif);
   font-optical-sizing: auto;
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-weight: 500;
+  letter-spacing: -0.01em;
 }
 [data-skin="claude"] .wordmark { font-size: 1.0625rem; letter-spacing: -0.015em; }
 /* Page statements stay at conversation-headline scale, not poster scale. */
-[data-skin="claude"] h1 { font-size: clamp(1.75rem, 3vw, 2rem); line-height: 1.2; }
+[data-skin="claude"] h1 { font-size: clamp(1.75rem, 3vw, 2rem); line-height: 1.2; letter-spacing: -0.015em; }
+/* Editorial copy — definitions, notes, captured context, deks, and quotes —
+   runs in the serif; the UI around it stays sans. */
+[data-skin="claude"] :is([data-markdown], [data-page-dek], [data-session-dek], blockquote) {
+  font-family: var(--type-serif);
+  font-optical-sizing: auto;
+}
+[data-skin="claude"] [data-markdown] :is(code, pre, kbd, samp) { font-family: var(--type-mono); }
+/* Inline emphasis inherits its reading face; only structural bold uses the UI
+   sans. This keeps serif prose serif when a strong tag carries font-black. */
+[data-skin="claude"] :is(p, li, blockquote, dd, td) strong.font-black {
+  font-family: inherit;
+  font-weight: 700;
+}
 /* UI metadata is sans and sentence case; mono is reserved for code. */
 [data-skin="claude"] .font-mono:not(code):not(pre):not(kbd):not(samp) {
   font-family: var(--type-body);
@@ -3732,10 +3753,6 @@ dialog[data-media-viewer]::backdrop {
 }
 [data-skin="claude"] .uppercase { text-transform: none; letter-spacing: normal; }
 [data-skin="claude"] :is(code, pre, kbd, samp) { font-family: var(--type-mono); }
-[data-skin="claude"] :is(p, li, blockquote, dd, td) strong.font-black {
-  font-family: var(--type-body);
-  font-weight: 700;
-}
 
 /* Soft plates instead of hard offsets; no hover lift or press translate. */
 [data-skin="claude"] .shadow-hard-sm { box-shadow: var(--plate-shadow-sm); }
@@ -4158,7 +4175,8 @@ html[data-skin="claude"][data-chrome-hidden="true"]:not(:has(.app-header :focus-
 }
 [data-skin="claude"] .session-icon svg { display: none; }
 [data-skin="claude"] .session-card h2 {
-  font-family: var(--type-heading);
+  font-family: var(--type-serif);
+  font-optical-sizing: auto;
   font-size: 1.125rem;
   font-weight: 500;
   line-height: 1.35;
