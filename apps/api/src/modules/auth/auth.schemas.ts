@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { normalizeEmail, MAX_EMAIL_LENGTH } from "./email";
 
 export const loginSchema = z.strictObject({
-  username: z.string().trim().min(1).max(100),
+  email: z.string().trim().max(MAX_EMAIL_LENGTH).transform(normalizeEmail).pipe(z.email()),
   password: z.string().min(1).max(1_024),
 });
 

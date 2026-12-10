@@ -38,6 +38,7 @@ beforeAll(async () => {
   authRepository.users.set("owner", {
     id: crypto.randomUUID(),
     username: "owner",
+    email: "owner@wordkeep.test",
     passwordHash: await Bun.password.hash("correct horse battery staple", {
       algorithm: "argon2id",
       memoryCost: 4_096,
@@ -47,7 +48,7 @@ beforeAll(async () => {
   const response = await app.request("/api/v1/auth/login", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ username: "owner", password: "correct horse battery staple" }),
+    body: JSON.stringify({ email: "owner@wordkeep.test", password: "correct horse battery staple" }),
   });
   cookie = response.headers.get("set-cookie") ?? "";
 });

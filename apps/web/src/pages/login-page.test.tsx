@@ -10,24 +10,34 @@ vi.mock("@/features/auth/auth", () => ({
   login: vi.fn().mockRejectedValue(new Error("Invalid credentials")),
 }));
 
+function renderLogin() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const router = createMemoryRouter([{ path: "/login", Component: LoginPage }], { initialEntries: ["/login"] });
+  return render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+}
+
 describe("login page", () => {
   afterEach(() => {
     cleanup();
   });
 
   test("validates required credentials before submitting", async () => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    const router = createMemoryRouter([{ path: "/login", Component: LoginPage }], { initialEntries: ["/login"] });
-    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+    renderLogin();
     await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
-    expect(await screen.findByText("Enter your username.")).toBeInTheDocument();
+    expect(await screen.findByText("Enter your email.")).toBeInTheDocument();
     expect(await screen.findByText("Enter your password.")).toBeInTheDocument();
   });
 
+  test("rejects a malformed email before submitting", async () => {
+    renderLogin();
+    await userEvent.type(screen.getByLabelText("Email"), "owner");
+    await userEvent.type(screen.getByLabelText("Password"), "correct horse");
+    await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
+    expect(await screen.findByText("Enter a valid email address.")).toBeInTheDocument();
+  });
+
   test("reveals the password on request without submitting", async () => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    const router = createMemoryRouter([{ path: "/login", Component: LoginPage }], { initialEntries: ["/login"] });
-    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+    renderLogin();
 
     const password = screen.getByLabelText("Password");
     expect(password).toHaveAttribute("type", "password");
@@ -40,13 +50,16 @@ describe("login page", () => {
     expect(toggle).toHaveAttribute("aria-controls", "password");
   });
 
-  test("renders a single minimal card without marketing copy", async () => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    const router = createMemoryRouter([{ path: "/login", Component: LoginPage }], { initialEntries: ["/login"] });
-    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
-    expect(await screen.findByRole("heading", { name: /welcome back/i })).toBeInTheDocument();
-    expect(screen.queryByText(/private by design/i)).not.toBeInTheDocument();
+  test("opens with the archive statement and one privacy note", async () => {
+    const { container } = renderLogin();
+    expect(await screen.findByRole("heading", { name: /every word, kept/i })).toBeInTheDocument();
+    expect(screen.getByText(/a private archive for the language you meet/i)).toBeInTheDocument();
+    expect(screen.getByText(/private by design/i)).toBeInTheDocument();
     expect(screen.queryByText(/no background ai/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/authorized keeper only/i)).not.toBeInTheDocument();
+
+    const image = container.querySelector("img");
+    expect(image).toHaveAttribute("src", "/images/login-archive.webp");
+    expect(image).toHaveAttribute("alt", "");
   });
 });

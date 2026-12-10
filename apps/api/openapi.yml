@@ -107,7 +107,7 @@ paths:
       operationId: authLogin
       summary: Log in and start a session
       description: |
-        Verifies the owner's credentials and sets the HttpOnly
+        Verifies the owner's email and password and sets the HttpOnly
         `vocabulary_session` cookie. Rate limited to 10 attempts per 15
         minutes per client.
       security: []
@@ -2683,12 +2683,12 @@ components:
 
     LoginRequest:
       type: object
-      required: [username, password]
+      required: [email, password]
       properties:
-        username:
+        email:
           type: string
-          minLength: 1
-          maxLength: 100
+          format: email
+          maxLength: 254
         password:
           type: string
           minLength: 1

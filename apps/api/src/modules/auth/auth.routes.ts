@@ -27,7 +27,7 @@ export function createAuthRoutes(authService: AuthService, config: AuthConfig) {
     }),
     async (context) => {
       const input = context.req.valid("json");
-      const session = await authService.login(input.username, input.password);
+      const session = await authService.login(input.email, input.password);
       setSessionCookie(context, config, session.token, session.expiresAt);
       return context.json({ user: session.user }, 200);
     },

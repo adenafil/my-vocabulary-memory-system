@@ -2,13 +2,16 @@ import { getConfig } from "../src/config/env";
 import { createDatabase } from "../src/db/client";
 import { DrizzleAuthRepository } from "../src/modules/auth/auth.repository";
 import { readPasswordTwice } from "../src/modules/auth/password-prompt";
-import { assertValidPassword, parseUsernameArg, resetUserPassword } from "../src/modules/auth/user-management";
+import {
+  assertValidPassword,
+  parseEmailArg,
+  resetUserPassword,
+  RESET_USAGE,
+} from "../src/modules/auth/user-management";
 
-const USAGE = "Usage: bun run user:reset-password --username=<name>";
-
-let usernameInput: string;
+let email: string;
 try {
-  usernameInput = parseUsernameArg(Bun.argv.slice(2), USAGE);
+  email = parseEmailArg(Bun.argv.slice(2), RESET_USAGE);
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   process.exit(1);
@@ -26,8 +29,8 @@ try {
 const connection = createDatabase(getConfig());
 
 try {
-  const username = await resetUserPassword(new DrizzleAuthRepository(connection.db), usernameInput, newPassword);
-  console.log(`Password updated for "${username}". All sessions were revoked; log in again on every device.`);
+  const owner = await resetUserPassword(new DrizzleAuthRepository(connection.db), email, newPassword);
+  console.log(`Password updated for ${owner.username} <${owner.email}>. All sessions were revoked; log in again on every device.`);
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   process.exitCode = 1;

@@ -88,18 +88,20 @@ beforeAll(async () => {
   authRepository.users.set("owner", {
     id: OWNER_ID,
     username: "owner",
+    email: "owner@wordkeep.test",
     passwordHash: await Bun.password.hash(PASSWORD, { algorithm: "argon2id", memoryCost: 4096, timeCost: 1 }),
   });
   authRepository.users.set("other", {
     id: OTHER_ID,
     username: "other",
+    email: "other@wordkeep.test",
     passwordHash: await Bun.password.hash(PASSWORD, { algorithm: "argon2id", memoryCost: 4096, timeCost: 1 }),
   });
   keyRepository.usernames.set(OWNER_ID, "owner");
   keyRepository.usernames.set(OTHER_ID, "other");
 
-  ownerToken = await createKey("owner", "OwnerTermux");
-  otherToken = await createKey("other", "OtherTermux");
+  ownerToken = await createKey("owner@wordkeep.test", "OwnerTermux");
+  otherToken = await createKey("other@wordkeep.test", "OtherTermux");
 });
 
 beforeEach(() => {
@@ -381,7 +383,7 @@ describe("remote video imports", () => {
     const login = await app.request("/api/v1/auth/login", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ username: "owner", password: PASSWORD }),
+      body: JSON.stringify({ email: "owner@wordkeep.test", password: PASSWORD }),
     });
     expect(login.status).toBe(200);
     const cookie = login.headers.get("set-cookie") ?? "";
@@ -459,11 +461,11 @@ type RemoteImport = {
   userId: string | null;
 };
 
-async function createKey(username: string, name: string): Promise<string> {
+async function createKey(email: string, name: string): Promise<string> {
   const login = await app.request("/api/v1/auth/login", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ username, password: PASSWORD }),
+    body: JSON.stringify({ email, password: PASSWORD }),
   });
   expect(login.status).toBe(200);
   const cookie = login.headers.get("set-cookie") ?? "";

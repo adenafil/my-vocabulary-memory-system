@@ -23,7 +23,7 @@ export class UnauthorizedError extends AppError {
 
 export class InvalidCredentialsError extends AppError {
   constructor() {
-    super("INVALID_CREDENTIALS", "Username or password is incorrect.", 401);
+    super("INVALID_CREDENTIALS", "Email or password is incorrect.", 401);
   }
 }
 

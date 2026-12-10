@@ -78,17 +78,19 @@ Set up a local development environment with these steps:
    bun run db:migrate
    ```
 
-5. Create the only application user. Pass the username as an argument; the
-   command prompts for the password twice without displaying it:
+5. Create the only application user. The email address is the sign-in
+   identity; the optional username is the display name and API-key identity.
+   The command prompts for the password twice without displaying it:
 
    ```sh
-   bun run user:create --username=owner
+   bun run user:create --email=owner@example.com [--username=owner]
    ```
 
-   The password must contain 12 to 1,024 characters. The command refuses to
-   create a second user and never prints the password or password hash. Don't
-   pass the password as a command-line argument because shell history, process
-   listings, and deployment logs can expose it.
+   The username defaults to the part of the email before `@`. The password
+   must contain 12 to 1,024 characters. The command refuses to create a second
+   user and never prints the password or password hash. Don't pass the password
+   as a command-line argument because shell history, process listings, and
+   deployment logs can expose it.
 
 6. Start the API and web application:
 
@@ -107,13 +109,23 @@ If you forget the owner password, run the administrative reset command on the
 machine that has access to the production environment and database:
 
 ```sh
-bun run user:reset-password --username=owner
+bun run user:reset-password --email=owner@example.com
 ```
 
 The command prompts for the new password twice without displaying it. A
 successful reset updates the Argon2id password hash and revokes every active
 session for that user in one database transaction. Log in again with the new
 password on each device.
+
+To change the owner's sign-in address, run:
+
+```sh
+bun run user:set-email --email=owner@example.com
+```
+
+This updates the single existing user without touching the password or any
+sessions. It refuses to run when no user exists or when more than one user is
+present.
 
 The deprecated `user:bootstrap` command remains available for existing setup
 automation, but new installations must use `user:create`.
@@ -152,9 +164,9 @@ drift apart.
 
 - **Base URL:** `http://localhost:3000` by default; the API listens on `PORT`
   and the web dev server proxies `/api` and `/health` to it.
-- **Browser auth:** `POST /api/v1/auth/login` sets the HttpOnly
-  `vocabulary_session` cookie. Health probes and login are public; every other
-  endpoint requires the cookie.
+- **Browser auth:** `POST /api/v1/auth/login` takes an email and password and
+  sets the HttpOnly `vocabulary_session` cookie. Health probes and login are
+  public; every other endpoint requires the cookie.
 - **API-key auth:** the remote video-import endpoints also accept `X-API-Key`
   with the `video_import` scope. Create keys with `POST /api/v1/api-keys`; the
   token is returned once and only its hash is stored.
@@ -661,7 +673,7 @@ the phone.
    ```sh
    curl -s -c cookies.txt \
      -H 'content-type: application/json' \
-     -d '{"username":"YOUR_NAME","password":"YOUR_PASSWORD"}' \
+     -d '{"email":"YOUR_EMAIL","password":"YOUR_PASSWORD"}' \
      https://api.example.com/api/v1/auth/login
 
    curl -s -b cookies.txt \

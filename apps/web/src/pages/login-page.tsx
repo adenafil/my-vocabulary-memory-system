@@ -16,7 +16,14 @@ import { Sticker } from "@/components/ui/sticker";
 import { login, sessionQuery } from "@/features/auth/auth";
 import { usePageTitle } from "@/lib/use-page-title";
 
-const loginSchema = z.object({ username: z.string().trim().min(1, "Enter your username."), password: z.string().min(1, "Enter your password.") });
+const loginSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .min(1, "Enter your email.")
+    .pipe(z.email("Enter a valid email address.")),
+  password: z.string().min(1, "Enter your password."),
+});
 type LoginValues = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
@@ -25,7 +32,7 @@ export function LoginPage() {
   const [params] = useSearchParams();
   const queryClient = useQueryClient();
   const [showPassword, setShowPassword] = useState(false);
-  const form = useForm<LoginValues>({ resolver: zodResolver(loginSchema), defaultValues: { username: "", password: "" } });
+  const form = useForm<LoginValues>({ resolver: zodResolver(loginSchema), defaultValues: { email: "", password: "" } });
   const mutation = useMutation({
     mutationFn: login,
     onSuccess: async data => {
@@ -40,36 +47,98 @@ export function LoginPage() {
     queryClient.fetchQuery(sessionQuery).then(() => navigate(destination, { replace: true })).catch(() => undefined);
   }, [navigate, queryClient, params]);
 
-  return <main data-page="login" className="sakura-login relative isolate grid min-h-dvh place-items-center overflow-hidden bg-background p-6">
-      <SakuraScene />
-      <div aria-hidden className="rainbow-strip fixed inset-x-0 top-0 h-1.5 border-b-2 border-ink" />
-      <form className="sakura-login-card relative z-10 w-full max-w-sm rounded-2xl border-2 border-ink bg-card p-6 shadow-hard-lg sm:p-8" onSubmit={form.handleSubmit(values => mutation.mutate(values), errors => focusFirstError(form, errors))}>
-        <Sticker tone="pink" className="absolute -top-3.5 right-6">Private archive</Sticker>
-        <div className="wordmark flex items-center justify-center gap-2 text-lg font-bold tracking-[-0.03em]"><BrandTile className="size-9" />Wordkeep</div>
-        <h1 className="mt-6 text-center text-3xl font-black tracking-[-0.04em]">Welcome back.</h1><p className="mt-2 text-center leading-relaxed text-muted-foreground">Good to see you again. Sign in to pick up where you left off.</p>
-        <p className="broadsheet-login-tagline">All the words fit to print</p>
-        <div className="mt-8 space-y-5">
-          <div className="space-y-2"><Label htmlFor="username">Username</Label><Input id="username" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus {...form.register("username")} {...fieldA11y("username", form.formState.errors.username)} /><FieldError id="username" error={form.formState.errors.username} /></div>
-          <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
-            <div className="relative">
-              <Input id="password" type={showPassword ? "text" : "password"} autoComplete="current-password" className="pr-12" {...form.register("password")} {...fieldA11y("password", form.formState.errors.password)} />
-              <button
-                type="button"
-                aria-controls="password"
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                aria-pressed={showPassword}
-                onClick={() => setShowPassword(value => !value)}
-                className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40"
-              >
-                {showPassword ? <EyeSlash weight="bold" aria-hidden /> : <Eye weight="bold" aria-hidden />}
-              </button>
+  return (
+    <main data-page="login" className="login-page paper-grid relative isolate min-h-dvh overflow-hidden bg-background">
+      <div className="login-wash" aria-hidden />
+      <div className="login-layout">
+        <section className="login-copy">
+          <SakuraScene />
+          <header className="login-brand">
+            <BrandTile className="login-brand-mark" />
+            <span className="wordmark">Wordkeep</span>
+          </header>
+
+          <div className="login-body">
+            <div className="login-intro">
+              <h1>Every word, kept.</h1>
+              <p className="login-subhead">A private archive for the language you meet.</p>
             </div>
-            <FieldError id="password" error={form.formState.errors.password} />
+
+            <form
+              className="login-card"
+              noValidate
+              onSubmit={form.handleSubmit(values => mutation.mutate(values), errors => focusFirstError(form, errors))}
+            >
+              <Sticker tone="pink" className="login-sticker">Private archive</Sticker>
+
+              <div className="login-field">
+                <Label htmlFor="email" className="sr-only">Email</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder="Enter your email"
+                  autoFocus
+                  {...form.register("email")}
+                  {...fieldA11y("email", form.formState.errors.email)}
+                />
+                <FieldError id="email" error={form.formState.errors.email} />
+              </div>
+
+              <div className="login-field">
+                <Label htmlFor="password" className="sr-only">Password</Label>
+                <div className="relative">
+                  <Input
+                    id="password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    placeholder="Enter your password"
+                    className="pr-12"
+                    {...form.register("password")}
+                    {...fieldA11y("password", form.formState.errors.password)}
+                  />
+                  <button
+                    type="button"
+                    aria-controls="password"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword(value => !value)}
+                    className="login-reveal"
+                  >
+                    {showPassword ? <EyeSlash weight="bold" aria-hidden /> : <Eye weight="bold" aria-hidden />}
+                  </button>
+                </div>
+                <FieldError id="password" error={form.formState.errors.password} />
+              </div>
+
+              {mutation.isError && <Alert>That email and password didn&apos;t match. Try again.</Alert>}
+
+              <Button className="login-submit w-full" size="lg" disabled={mutation.isPending}>
+                {mutation.isPending ? "Signing in…" : <>Sign in <ArrowRight weight="bold" /></>}
+              </Button>
+              <p className="login-privacy">Private by design. Your archive stays yours.</p>
+            </form>
           </div>
-          {mutation.isError && <Alert>That username and password didn&apos;t match. Try again.</Alert>}
-          <Button className="w-full" size="lg" disabled={mutation.isPending}>{mutation.isPending ? "Signing in…" : <>Sign in <ArrowRight weight="bold" /></>}</Button>
-        </div>
-      </form>
-    </main>;
+        </section>
+
+        <aside className="login-visual" aria-hidden>
+          <div className="login-visual-frame">
+            {/* Photograph: Hannah Olinger / Unsplash. */}
+            <img
+              src="/images/login-archive.webp"
+              alt=""
+              width={1200}
+              height={1600}
+              loading="eager"
+              fetchPriority="high"
+              decoding="async"
+            />
+          </div>
+        </aside>
+      </div>
+    </main>
+  );
 }

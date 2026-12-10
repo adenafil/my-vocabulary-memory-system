@@ -8,7 +8,7 @@ export const sessionQuery = {
   retry: false,
 };
 
-export function login(input: { username: string; password: string }) {
+export function login(input: { email: string; password: string }) {
   return api<{ user: User }>("/api/v1/auth/login", { method: "POST", body: JSON.stringify(input) });
 }
 

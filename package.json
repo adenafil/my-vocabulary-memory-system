@@ -24,6 +24,7 @@
     "user:bootstrap": "bun --filter @vocabulary-memory/api user:bootstrap",
     "user:create": "bun --env-file=.env apps/api/scripts/create-user.ts",
     "user:reset-password": "bun --env-file=.env apps/api/scripts/reset-password.ts",
+    "user:set-email": "bun --env-file=.env apps/api/scripts/set-email.ts",
     "connections:check": "bun --filter @vocabulary-memory/api connections:check",
     "media:cleanup": "bun --filter @vocabulary-memory/api media:cleanup",
     "ocr:backfill": "bun --filter @vocabulary-memory/api ocr:backfill",

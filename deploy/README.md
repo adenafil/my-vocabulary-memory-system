@@ -845,7 +845,7 @@ phone drives them through the remote API.
    ```sh
    curl -s -c cookies.txt \
      -H 'content-type: application/json' \
-     -d '{"username":"YOUR_NAME","password":"YOUR_PASSWORD"}' \
+     -d '{"email":"YOUR_EMAIL","password":"YOUR_PASSWORD"}' \
      https://api.example.com/api/v1/auth/login
 
    curl -s -b cookies.txt \
