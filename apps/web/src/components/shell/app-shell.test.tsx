@@ -324,7 +324,7 @@ test("opens the Claude drawer from the mobile header and closes it on navigation
   expect(mobileHeader.querySelector(".claude-brand-spark")).not.toBeNull();
   await user.click(screen.getByRole("button", { name: "Open menu" }));
   const drawer = await screen.findByRole("dialog", { name: "Navigation menu" });
-  expect(within(drawer).getByRole("link", { name: "New session" })).toHaveAttribute("href", "/sessions");
+  expect(within(drawer).getByRole("link", { name: "New session" })).toHaveAttribute("href", "/sessions?new=1");
   expect(within(drawer).getByRole("navigation", { name: "Workspace" })).toBeInTheDocument();
 
   await user.click(within(drawer).getByRole("link", { name: "Inbox" }));
