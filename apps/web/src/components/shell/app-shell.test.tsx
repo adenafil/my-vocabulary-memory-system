@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { InstallPromptProvider } from "@/features/pwa/install-prompt";
-import { listSessions } from "@/features/sessions/session-api";
+import { deleteSession, listSessions, setSessionPinned } from "@/features/sessions/session-api";
 import { ThemeProvider } from "@/features/theme/theme-provider";
 import { AppShell } from "./app-shell";
 import { useCaptureSelectionChrome } from "./capture-selection-mode";
@@ -22,7 +22,7 @@ vi.mock("@/features/auth/auth", () => ({
 vi.mock("@/features/sessions/session-api", () => ({
   listSessions: vi.fn(async () => ({
     sessions: ["Latihan soal CPNS 2026", "Filosofi logo Wordkeep", "Sesi ketiga", "Sesi keempat", "Sesi kelima", "Sesi keenam"].map((name, index) => ({
-      id: `s${index + 1}`, name, sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null, pinnedAt: null,
+      id: `s${index + 1}`, name, sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null, pinnedAt: null as string | null,
       createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z",
     })),
     nextCursor: null,
@@ -92,6 +92,25 @@ function renderRoute(path: string, element?: ReactNode) {
 function renderShell(path = "/inbox", element?: ReactNode) {
   renderRoute(path, element);
   return screen.getByRole("banner");
+}
+
+function sessionFixture(index: number) {
+  return {
+    id: `s${index}`,
+    name: `Recent ${index}`,
+    sourceType: null,
+    sourceTitle: null,
+    sourceDetail: null,
+    sourceUrl: null,
+    encounteredAt: null,
+    pinnedAt: null as string | null,
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+  };
+}
+
+function recentsIn(sidebar: HTMLElement) {
+  return within(sidebar).getAllByRole("link").filter(link => link.getAttribute("href")?.startsWith("/sessions/"));
 }
 
 function getBottomNav() {
@@ -285,7 +304,7 @@ test("gives Claude the spark, Recents-first navigation, and a plan in the accoun
   expect(recents).toHaveClass("text-[13px]");
   const workspace = within(sidebar as HTMLElement).getByRole("navigation", { name: "Workspace" });
   expect(recents.compareDocumentPosition(workspace) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(within(sidebar as HTMLElement).getByRole("link", { name: "Show more" })).toHaveAttribute("href", "/sessions");
+  expect(within(sidebar as HTMLElement).queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
 
   await user.click(within(sidebar as HTMLElement).getByRole("button", { name: "Collapse sidebar" }));
   expect(sidebar).toHaveClass("w-[64px]");
@@ -295,6 +314,85 @@ test("gives Claude the spark, Recents-first navigation, and a plan in the accoun
   await user.click(within(sidebar as HTMLElement).getByRole("button", { name: "Expand sidebar" }));
   expect(sidebar).toHaveClass("w-[288px]");
   expect(window.localStorage.getItem("wordkeep-claude-sidebar.v1")).toBe("expanded");
+});
+
+test("pages Claude Recents ten at a time", async () => {
+  const firstPage = Array.from({ length: 10 }, (_, index) => sessionFixture(index + 1));
+  const secondPage = Array.from({ length: 10 }, (_, index) => sessionFixture(index + 11));
+  vi.mocked(listSessions)
+    .mockResolvedValueOnce({ sessions: firstPage, nextCursor: "cursor-2" })
+    .mockResolvedValueOnce({ sessions: secondPage, nextCursor: null });
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const sidebar = document.querySelector("#claude-sidebar") as HTMLElement;
+  const user = userEvent.setup();
+
+  await waitFor(() => expect(recentsIn(sidebar)).toHaveLength(10));
+  expect(within(sidebar).getByRole("button", { name: "Show more" })).toBeInTheDocument();
+  expect(listSessions).toHaveBeenCalledWith(expect.objectContaining({ limit: 10 }));
+
+  await user.click(within(sidebar).getByRole("button", { name: "Show more" }));
+
+  await waitFor(() => expect(recentsIn(sidebar)).toHaveLength(20));
+  expect(within(sidebar).queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+  expect(listSessions).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 10, cursor: "cursor-2" }));
+});
+
+test("pins, renames, and deletes a recent from its desktop actions", async () => {
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  vi.mocked(setSessionPinned).mockResolvedValueOnce({ session: { ...sessionFixture(1), name: "Latihan soal CPNS 2026", pinnedAt: "2026-12-02T00:00:00.000Z" } });
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const sidebar = document.querySelector("#claude-sidebar") as HTMLElement;
+  const user = userEvent.setup();
+
+  const trigger = await within(sidebar).findByRole("button", { name: "Actions for Latihan soal CPNS 2026" });
+  expect(trigger).toHaveClass("opacity-0");
+
+  await user.click(trigger);
+  await user.click(await screen.findByRole("menuitem", { name: "Pin session" }));
+  await waitFor(() => expect(setSessionPinned).toHaveBeenCalledWith("s1", true));
+
+  await user.click(within(sidebar).getByRole("button", { name: "Actions for Latihan soal CPNS 2026" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Rename session" }));
+  expect(await screen.findByRole("heading", { name: "Edit session" })).toBeInTheDocument();
+  expect(screen.getByDisplayValue("Latihan soal CPNS 2026")).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Edit session" })).not.toBeInTheDocument());
+
+  await user.click(within(sidebar).getByRole("button", { name: "Actions for Latihan soal CPNS 2026" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Delete session" }));
+  expect(await screen.findByText("What should happen to the captures?")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Delete session & captures" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Keep captures" }));
+  await waitFor(() => expect(deleteSession).toHaveBeenCalledWith("s1", "detach"));
+});
+
+test("opens the mobile session action sheet above the drawer", async () => {
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  vi.mocked(setSessionPinned).mockResolvedValueOnce({ session: { ...sessionFixture(1), name: "Latihan soal CPNS 2026", pinnedAt: "2026-12-02T00:00:00.000Z" } });
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const user = userEvent.setup();
+
+  await user.click(screen.getByRole("button", { name: "Open menu" }));
+  const drawer = await screen.findByRole("dialog", { name: "Navigation menu" });
+  await user.click(await within(drawer).findByRole("button", { name: "Session actions for Latihan soal CPNS 2026" }));
+
+  const sheet = await screen.findByRole("dialog", { name: "Latihan soal CPNS 2026" });
+  expect(within(sheet).getByRole("button", { name: "Pin session" })).toBeInTheDocument();
+  expect(within(sheet).getByRole("button", { name: "Rename session" })).toBeInTheDocument();
+  expect(within(sheet).getByRole("button", { name: "Delete session" })).toBeInTheDocument();
+
+  await user.click(within(sheet).getByRole("button", { name: "Pin session" }));
+  await waitFor(() => expect(setSessionPinned).toHaveBeenCalledWith("s1", true));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Latihan soal CPNS 2026" })).not.toBeInTheDocument());
+
+  await user.click(await within(drawer).findByRole("button", { name: "Session actions for Latihan soal CPNS 2026" }));
+  await user.click(within(await screen.findByRole("dialog", { name: "Latihan soal CPNS 2026" })).getByRole("button", { name: "Rename session" }));
+  expect(await screen.findByRole("heading", { name: "Edit session" })).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Edit session" })).not.toBeInTheDocument());
 });
 
 test("restores the Claude sidebar collapsed from storage", () => {

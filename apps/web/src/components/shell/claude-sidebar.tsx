@@ -1,12 +1,17 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { useQuery } from "@tanstack/react-query";
-import { CaretUpDown, DownloadSimple, List, MagnifyingGlass, PencilSimple, Question, SidebarSimple, X } from "@phosphor-icons/react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CaretUpDown, DotsThree, DownloadSimple, List, MagnifyingGlass, PencilSimple, PushPin, Question, SidebarSimple, Trash, X } from "@phosphor-icons/react";
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
-import { Link, NavLink } from "react-router";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { toast } from "sonner";
 import { WordsparkMark } from "@/components/brand/wordspark";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { sessionQuery } from "@/features/auth/auth";
-import { listSessions } from "@/features/sessions/session-api";
+import { deleteSession, listSessions, setSessionPinned } from "@/features/sessions/session-api";
+import { SessionEditDialog } from "@/features/sessions/session-edit-dialog";
 import type { CaptureSession } from "@/types/api";
 import { cn } from "@/lib/utils";
 import { ScrollProgress } from "./scroll-progress";
@@ -109,46 +114,221 @@ function recentSessionLabel(session: CaptureSession): string {
   return session.name || session.sourceTitle || "Untitled Session";
 }
 
+type SessionActionHandlers = {
+  onTogglePin: (session: CaptureSession) => void;
+  onRename: (session: CaptureSession) => void;
+  onDelete: (session: CaptureSession) => void;
+};
+
+function SessionMenuItems({ session, onTogglePin, onRename, onDelete }: SessionActionHandlers & { session: CaptureSession }) {
+  return (
+    <>
+      <DropdownMenuItem onSelect={() => onTogglePin(session)}>
+        <PushPin aria-hidden /> {session.pinnedAt ? "Unpin session" : "Pin session"}
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onRename(session)}>
+        <PencilSimple aria-hidden /> Rename session
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem className="text-destructive focus:bg-destructive/10 focus:text-destructive" onSelect={() => onDelete(session)}>
+        <Trash aria-hidden /> Delete session
+      </DropdownMenuItem>
+    </>
+  );
+}
+
+/** Claude's mobile session menu: a bottom action sheet that sits above the
+ *  navigation drawer, with the same pin/rename/delete actions as the desktop
+ *  dropdown. */
+function ClaudeSessionActionSheet({ session, open, onOpenChange, onTogglePin, onRename, onDelete }: SessionActionHandlers & { session: CaptureSession; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const label = recentSessionLabel(session);
+  const run = (action: (session: CaptureSession) => void) => () => {
+    onOpenChange(false);
+    action(session);
+  };
+  const actionClass = "flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-base font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50";
+
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-overlay/65 data-[state=open]:animate-in data-[state=open]:fade-in data-[state=closed]:animate-out data-[state=closed]:fade-out" />
+        <DialogPrimitive.Content className="fixed inset-x-0 bottom-0 z-[70] rounded-t-2xl border-t border-border bg-card px-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] pt-2 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] focus:outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom">
+          <div className="px-2 pb-2 pt-2">
+            <DialogPrimitive.Title className="truncate text-sm font-semibold text-foreground">{label}</DialogPrimitive.Title>
+            <DialogPrimitive.Description className="text-[13px] text-muted-foreground">Session actions</DialogPrimitive.Description>
+          </div>
+          <div className="grid gap-0.5">
+            <button type="button" className={actionClass} onClick={run(onTogglePin)}>
+              <PushPin size={20} aria-hidden className="shrink-0 text-muted-foreground" />
+              {session.pinnedAt ? "Unpin session" : "Pin session"}
+            </button>
+            <button type="button" className={actionClass} onClick={run(onRename)}>
+              <PencilSimple size={20} aria-hidden className="shrink-0 text-muted-foreground" />
+              Rename session
+            </button>
+            <button type="button" className={cn(actionClass, "text-destructive hover:bg-destructive/10")} onClick={run(onDelete)}>
+              <Trash size={20} aria-hidden className="shrink-0" />
+              Delete session
+            </button>
+          </div>
+          <div aria-hidden="true" className="mx-2 my-1 border-t border-border" />
+          <DialogPrimitive.Close asChild>
+            <button type="button" className={cn(actionClass, "justify-center text-muted-foreground")}>Cancel</button>
+          </DialogPrimitive.Close>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  );
+}
+
 /** Recent sessions, mirroring the Recents list in Claude's sidebar. Renders
- *  nothing while loading, on error, or when the archive is empty. */
+ *  nothing while loading, on error, or when the archive is empty. The list is
+ *  cursor-paged ten at a time, and each row carries Claude's 3-dot actions:
+ *  a dropdown on the desktop rail and a bottom sheet in the mobile drawer. */
 function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
-  const recentsQuery = useQuery({
-    queryKey: ["sessions", "recent", 6],
-    queryFn: ({ signal }) => listSessions({ limit: 6, signal }),
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [sheetSession, setSheetSession] = useState<CaptureSession | null>(null);
+  const [editSession, setEditSession] = useState<CaptureSession | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<CaptureSession | null>(null);
+
+  const recentsQuery = useInfiniteQuery({
+    queryKey: ["sessions", "recent"],
+    queryFn: ({ pageParam, signal }) => listSessions({ limit: 10, ...(pageParam ? { cursor: pageParam } : {}), signal }),
+    initialPageParam: "",
+    getNextPageParam: page => page.nextCursor ?? undefined,
     staleTime: 30_000,
   });
-  const sessions = recentsQuery.data?.sessions ?? [];
+  const sessions = [...new Map((recentsQuery.data?.pages.flatMap(page => page.sessions) ?? []).map(session => [session.id, session])).values()];
+
+  const pin = useMutation({
+    mutationFn: ({ session, pinned }: { session: CaptureSession; pinned: boolean }) => setSessionPinned(session.id, pinned),
+    onSuccess: async data => {
+      client.setQueryData(["session-detail", data.session.id], data);
+      await client.resetQueries({ queryKey: ["sessions", "recent"] });
+      await client.invalidateQueries({ queryKey: ["sessions"], predicate: query => query.queryKey[1] !== "recent" });
+      toast.success(data.session.pinnedAt ? "Session pinned." : "Session unpinned.");
+    },
+    onError: error => toast.error(error.message),
+  });
+
+  const remove = useMutation({
+    mutationFn: ({ session, disposition }: { session: CaptureSession; disposition: "detach" | "delete" }) => deleteSession(session.id, disposition),
+    onSuccess: async (_data, variables) => {
+      const deletedId = variables.session.id;
+      setDeleteTarget(null);
+      client.removeQueries({ queryKey: ["session-detail", deletedId] });
+      await Promise.all([
+        client.resetQueries({ queryKey: ["sessions", "recent"] }),
+        client.invalidateQueries({ queryKey: ["sessions"], predicate: query => query.queryKey[1] !== "recent" }),
+        client.invalidateQueries({ queryKey: ["captures"] }),
+        client.invalidateQueries({ queryKey: ["capture-counts"] }),
+        client.invalidateQueries({ queryKey: ["stats-activity"] }),
+      ]);
+      toast.success("Session deleted.");
+      if (pathname === `/sessions/${deletedId}`) void navigate("/sessions");
+    },
+    onError: error => toast.error(error.message),
+  });
+
+  const togglePin = (session: CaptureSession) => pin.mutate({ session, pinned: !session.pinnedAt });
+  const openRename = (session: CaptureSession) => setEditSession(session);
+  const openDelete = (session: CaptureSession) => setDeleteTarget(session);
+  const triggerClass = "absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-[opacity,background-color,color] hover:bg-secondary hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50";
+
   if (sessions.length === 0) return null;
 
   return (
     <div className="mt-4">
       <p className="px-2.5 pb-1.5 text-[13px] font-medium text-muted-foreground">Recents</p>
       <ul className="grid grid-cols-1 gap-0.5">
-        {sessions.slice(0, 5).map(session => (
-          <li key={session.id} className="min-w-0">
-            <NavLink
-              to={`/sessions/${session.id}`}
-              onClick={onNavigate}
-              title={recentSessionLabel(session)}
-              className={cn(
-                "claude-nav-link flex min-w-0 items-center rounded-md px-2.5 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
-                claudeSidebarRow,
-                claudeSidebarText,
-              )}
-            >
-              <span className="min-w-0 flex-1 truncate">{recentSessionLabel(session)}</span>
-            </NavLink>
-          </li>
-        ))}
+        {sessions.map(session => {
+          const label = recentSessionLabel(session);
+          const active = pathname === `/sessions/${session.id}`;
+          return (
+            <li key={session.id} className="claude-recents-row group/row relative min-w-0">
+              <NavLink
+                to={`/sessions/${session.id}`}
+                onClick={onNavigate}
+                title={label}
+                className={cn(
+                  "claude-nav-link flex min-w-0 items-center rounded-md pl-2.5 pr-9 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
+                  claudeSidebarRow,
+                  claudeSidebarText,
+                )}
+              >
+                {session.pinnedAt && <PushPin size={13} weight="fill" aria-hidden className="mr-1.5 shrink-0 text-muted-foreground" />}
+                <span className="min-w-0 flex-1 truncate">{label}</span>
+              </NavLink>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={`Actions for ${label}`}
+                    className={cn(triggerClass, "hidden lg:grid", active ? "opacity-100" : "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 data-[state=open]:opacity-100")}
+                  >
+                    <DotsThree size={20} weight="bold" aria-hidden />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-[12rem]">
+                  <SessionMenuItems session={session} onTogglePin={togglePin} onRename={openRename} onDelete={openDelete} />
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <button
+                type="button"
+                aria-label={`Session actions for ${label}`}
+                className={cn(triggerClass, "lg:hidden")}
+                onClick={() => setSheetSession(session)}
+              >
+                <DotsThree size={20} weight="bold" aria-hidden />
+              </button>
+            </li>
+          );
+        })}
       </ul>
-      {sessions.length > 5 && (
-        <Link
-          to="/sessions"
-          onClick={onNavigate}
-          className="mt-1 inline-flex min-h-8 items-center rounded-md px-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 lg:text-[13px]"
+      {recentsQuery.hasNextPage && (
+        <button
+          type="button"
+          onClick={() => void recentsQuery.fetchNextPage()}
+          disabled={recentsQuery.isFetchingNextPage}
+          className="mt-1 inline-flex min-h-8 items-center rounded-md px-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-60 lg:text-[13px]"
         >
-          Show more
-        </Link>
+          {recentsQuery.isFetchingNextPage ? "Loading…" : "Show more"}
+        </button>
+      )}
+      {sheetSession && (
+        <ClaudeSessionActionSheet
+          session={sheetSession}
+          open
+          onOpenChange={open => !open && setSheetSession(null)}
+          onTogglePin={togglePin}
+          onRename={openRename}
+          onDelete={openDelete}
+        />
+      )}
+      {editSession && (
+        <SessionEditDialog
+          session={editSession}
+          trigger={null}
+          open
+          onOpenChange={open => !open && setEditSession(null)}
+        />
+      )}
+      {deleteTarget && (
+        <AlertDialog open onOpenChange={open => !open && setDeleteTarget(null)}>
+          <AlertDialogContent className="z-[60] max-h-[calc(100dvh-2rem)] overflow-y-auto sm:w-[min(620px,calc(100%-2rem))]">
+            <AlertDialogHeader className="space-y-3">
+              <AlertDialogTitle>What should happen to the captures?</AlertDialogTitle>
+              <AlertDialogDescription>Keep them as loose captures and preserve effective source metadata, or permanently delete “{recentSessionLabel(deleteTarget)}” and every capture inside it.</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="mt-8 flex-col gap-4 sm:flex-row">
+              <AlertDialogCancel className="w-full sm:w-auto sm:flex-1">Cancel</AlertDialogCancel>
+              <Button type="button" variant="secondary" className="w-full sm:w-auto sm:flex-1" disabled={remove.isPending} onClick={() => remove.mutate({ session: deleteTarget, disposition: "detach" })}>Keep captures</Button>
+              <AlertDialogAction className="w-full sm:w-auto sm:flex-1" disabled={remove.isPending} onClick={() => remove.mutate({ session: deleteTarget, disposition: "delete" })}>Delete session &amp; captures</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
     </div>
   );
