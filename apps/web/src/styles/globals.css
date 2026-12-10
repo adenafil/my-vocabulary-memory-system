@@ -3692,6 +3692,12 @@ dialog[data-media-viewer]::backdrop {
   letter-spacing: -0.01em;
 }
 [data-skin="claude"] .wordmark { font-size: 1.0625rem; letter-spacing: -0.015em; }
+/* The sidebar lockup runs closer to Claude's own brand scale: 20px on the
+   desktop rail, 26px in the mobile drawer, with the spark stepping up to
+   match. Login and the slim mobile header keep the quieter global size. */
+[data-skin="claude"] .claude-sidebar .wordmark { font-size: 1.25rem; }
+[data-skin="claude"] .claude-drawer .wordmark { font-size: 1.625rem; letter-spacing: -0.02em; }
+[data-skin="claude"] .claude-drawer .claude-brand-spark { width: 1.5rem; height: 1.5rem; }
 /* Page statements stay at conversation-headline scale, not poster scale. */
 [data-skin="claude"] h1 { font-size: clamp(1.75rem, 3vw, 2rem); line-height: 1.2; letter-spacing: -0.015em; }
 /* Editorial copy — definitions, notes, captured context, deks, and quotes —

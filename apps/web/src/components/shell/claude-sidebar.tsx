@@ -65,7 +65,7 @@ function ClaudeAccountMenu({ collapsed, items }: { collapsed: boolean; items: Cl
           aria-label={username ? `Account ${username}` : "Account"}
           aria-expanded={open}
           className={cn(
-            "claude-nav-link claude-sidebar-link group relative flex items-center rounded-lg text-left text-[13px] transition-colors",
+            "claude-nav-link claude-sidebar-link group relative flex items-center rounded-lg text-left text-[15px] transition-colors lg:text-sm",
             collapsed ? "mx-auto size-10 justify-center px-0" : "min-h-11 w-full gap-2.5 px-2 py-1.5",
           )}
         >
@@ -83,8 +83,8 @@ function ClaudeAccountMenu({ collapsed, items }: { collapsed: boolean; items: Cl
           ) : (
             <>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium leading-tight">{username ?? "Account"}</span>
-                <span className="mt-0.5 block text-[11px] leading-tight text-muted-foreground">Free</span>
+                <span className="block truncate text-[15px] font-medium leading-tight lg:text-sm">{username ?? "Account"}</span>
+                <span className="mt-0.5 block text-xs leading-tight text-muted-foreground">Free</span>
               </span>
               <CaretUpDown size={14} aria-hidden className="shrink-0 text-muted-foreground" />
             </>
@@ -115,7 +115,7 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
 
   return (
     <div className="mt-4">
-      <p className="px-2.5 pb-1 text-[11px] font-medium text-muted-foreground">Recents</p>
+      <p className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">Recents</p>
       <ul className="grid grid-cols-1 gap-0.5">
         {sessions.slice(0, 5).map(session => (
           <li key={session.id} className="min-w-0">
@@ -123,7 +123,7 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
               to={`/sessions/${session.id}`}
               onClick={onNavigate}
               title={recentSessionLabel(session)}
-              className="claude-nav-link flex min-h-8 min-w-0 items-center rounded-md px-2.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
+              className="claude-nav-link flex min-h-8 min-w-0 items-center rounded-md px-2.5 text-[15px] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 lg:text-sm"
             >
               <span className="min-w-0 flex-1 truncate">{recentSessionLabel(session)}</span>
             </NavLink>
@@ -134,7 +134,7 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
         <Link
           to="/sessions"
           onClick={onNavigate}
-          className="mt-0.5 inline-flex min-h-7 items-center rounded-md px-2.5 text-[12px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
+          className="mt-0.5 inline-flex min-h-7 items-center rounded-md px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 lg:text-xs"
         >
           Show more
         </Link>
@@ -167,7 +167,7 @@ function SidebarContent({
   };
 
   const secondaryClass = cn(
-    "claude-nav-link claude-sidebar-link relative flex min-h-8 items-center rounded-md text-[13px] transition-colors",
+    "claude-nav-link claude-sidebar-link relative flex min-h-8 items-center rounded-md text-[15px] transition-colors lg:text-sm",
     collapsed ? "mx-auto h-8 w-10 justify-center px-0" : "gap-2.5 px-2.5",
   );
 
@@ -193,7 +193,7 @@ function SidebarContent({
           onClick={onNavigate}
           aria-label={collapsed ? "New session" : undefined}
           className={cn(
-            "claude-cta claude-sidebar-link group relative flex shrink-0 items-center rounded-lg text-[13px] font-medium transition-[background-color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
+            "claude-cta claude-sidebar-link group relative flex shrink-0 items-center rounded-lg text-[15px] font-medium transition-[background-color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 lg:text-sm",
             collapsed ? "mx-auto size-10 justify-center" : "min-h-9 w-full gap-2.5 px-3",
           )}
         >
@@ -224,7 +224,7 @@ function SidebarContent({
                       aria-label={collapsed ? destination.label : undefined}
                       onClick={onNavigate}
                       className={cn(
-                        "claude-nav-link claude-sidebar-link group relative flex min-h-8 items-center rounded-md text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
+                        "claude-nav-link claude-sidebar-link group relative flex min-h-8 items-center rounded-md text-[15px] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 lg:text-sm",
                         collapsed ? "mx-auto h-8 w-10 justify-center px-0" : "gap-2.5 px-2.5",
                       )}
                     >
