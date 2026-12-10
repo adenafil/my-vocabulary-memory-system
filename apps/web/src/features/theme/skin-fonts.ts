@@ -21,7 +21,16 @@ const loaders = {
     import("@fontsource-variable/newsreader/standard-italic.css"),
   ]),
   lora: () => import("@fontsource-variable/lora/wght.css"),
-  publicSans: () => import("@fontsource-variable/public-sans/wght.css"),
+  // Claude's UI sans and editorial serif. Source Serif's standard files keep
+  // the optical-size axis live so headings sharpen and prose settles.
+  sourceSans: () => Promise.all([
+    import("@fontsource-variable/source-sans-3/wght.css"),
+    import("@fontsource-variable/source-sans-3/wght-italic.css"),
+  ]),
+  sourceSerif: () => Promise.all([
+    import("@fontsource-variable/source-serif-4/standard.css"),
+    import("@fontsource-variable/source-serif-4/standard-italic.css"),
+  ]),
   libreFranklin: () => import("@fontsource-variable/libre-franklin/wght.css"),
   unifrakturMaguntia: () => import("@fontsource/unifrakturmaguntia/latin-400.css"),
 } satisfies Record<string, () => Promise<unknown>>;
@@ -32,7 +41,7 @@ const skinFonts: Record<SkinId, FontKey[]> = {
   album: [],
   terminal: ["spaceGrotesk", "ibmPlexMono"],
   broadsheet: ["libreFranklin", "ibmPlexMono", "newsreader", "unifrakturMaguntia"],
-  claude: ["publicSans", "ibmPlexMono"],
+  claude: ["sourceSans", "sourceSerif"],
   cinema: ["spaceGrotesk", "ibmPlexMono"],
   sakura: ["spaceGrotesk", "ibmPlexMono", "lora"],
 };

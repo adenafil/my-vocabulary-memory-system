@@ -8,8 +8,10 @@ import { watchForStaleChunks } from "@/features/pwa/stale-chunk-reload";
 import { ensureSkinFonts } from "@/features/theme/skin-fonts";
 import { isSkinId } from "@/features/theme/skins";
 // Album is the default skin, so its four families stay in the first payload.
-// Skins that need Space Grotesk, IBM Plex Mono, Newsreader, or Lora fetch those
-// chunks on selection (see features/theme/skin-fonts.ts).
+// Skins that need Space Grotesk, IBM Plex Mono, Newsreader, Lora, Source Sans 3,
+// or Source Serif 4 fetch those chunks on selection (see
+// features/theme/skin-fonts.ts). JetBrains Mono stays eager for Album and
+// covers Claude's code.
 import "@fontsource-variable/plus-jakarta-sans/wght.css";
 import "@fontsource-variable/dm-sans/wght.css";
 import "@fontsource-variable/jetbrains-mono/wght.css";
