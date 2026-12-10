@@ -3914,6 +3914,168 @@ html[data-skin="claude"][data-chrome-hidden="true"]:not(:has(.app-header :focus-
 }
 [data-skin="claude"] [role="dialog"] { border-radius: 16px; }
 
+/* Archive search. The overlay's markup carries broadsheet-* names, but it is
+   also Claude's ⌘K palette; restyle it here so the newspaper defaults never
+   leak into the calm sheet. */
+@media (min-width: 640px) {
+  [data-skin="claude"] .broadsheet-search-dialog { width: min(680px, calc(100% - 2rem)); }
+}
+[data-skin="claude"] .broadsheet-search-header { padding-top: 1.1rem; padding-right: 4.25rem; }
+/* The 44px field would otherwise leave the shared 36px close chip riding high. */
+[data-skin="claude"] .broadsheet-search-dialog > button[aria-label="Close"] { top: 1.35rem; }
+[data-skin="claude"] .broadsheet-search-field {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 2.75rem;
+  padding: 0 0.5rem 0 0.85rem;
+  border: 1px solid var(--input-border);
+  border-radius: 10px;
+  background-color: var(--input);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+[data-skin="claude"] .broadsheet-search-field:focus-within {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 22%, transparent);
+}
+[data-skin="claude"] .broadsheet-search-field > svg {
+  flex: none;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  color: var(--muted-foreground);
+}
+[data-skin="claude"] .broadsheet-search-field input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.625rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  font-family: var(--type-body);
+  font-size: 1rem;
+  line-height: 1.4;
+  outline: none;
+  box-shadow: none;
+}
+[data-skin="claude"] .broadsheet-search-field input:focus-visible { outline: none; box-shadow: none; }
+[data-skin="claude"] .broadsheet-search-field input::-webkit-search-cancel-button,
+[data-skin="claude"] .broadsheet-search-field input::-webkit-search-decoration {
+  appearance: none;
+  -webkit-appearance: none;
+}
+[data-skin="claude"] .broadsheet-search-field button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border: 0;
+  border-radius: 999px;
+  background-color: transparent;
+  color: var(--muted-foreground);
+}
+[data-skin="claude"] .broadsheet-search-field button:hover {
+  background-color: var(--muted);
+  color: var(--foreground);
+}
+[data-skin="claude"] .broadsheet-search-hint {
+  margin-top: 0.55rem;
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted-foreground);
+}
+[data-skin="claude"] .broadsheet-search-body { padding-top: 1rem; }
+[data-skin="claude"] .broadsheet-search-idle { display: grid; gap: 1.5rem; }
+/* The dialog's section labels are Broadsheet furniture everywhere else, so
+   they stay hidden until this overlay opts back in. */
+[data-skin="claude"] .broadsheet-search-dialog .broadsheet-kicker {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-family: var(--type-body);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.3;
+  text-transform: none;
+  color: var(--muted-foreground);
+}
+[data-skin="claude"] .broadsheet-search-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin-top: 0.5rem;
+  font-family: var(--type-body);
+  font-size: 0.8125rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+[data-skin="claude"] .broadsheet-search-links a {
+  color: var(--signal);
+  text-decoration: none;
+}
+[data-skin="claude"] .broadsheet-search-links a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+[data-skin="claude"] .broadsheet-search-status {
+  margin-bottom: 0.65rem;
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted-foreground);
+}
+[data-skin="claude"] .broadsheet-search-empty {
+  padding: 0.75rem 0 1rem;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+[data-skin="claude"] .broadsheet-search-body > section + section { margin-top: 1.25rem; }
+[data-skin="claude"] .broadsheet-search-list { margin-top: 0.35rem; }
+[data-skin="claude"] .broadsheet-search-list li + li { border-top: 1px solid var(--border); }
+[data-skin="claude"] .broadsheet-search-list button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.4rem;
+  border: 0;
+  border-radius: 8px;
+  background-color: transparent;
+  text-align: left;
+  transition: background-color 120ms ease;
+}
+[data-skin="claude"] .broadsheet-search-list button:hover { background-color: var(--muted); }
+[data-skin="claude"] .broadsheet-search-list button:has(.broadsheet-search-hit) { justify-content: space-between; }
+[data-skin="claude"] .broadsheet-search-list button > svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: var(--muted-foreground);
+}
+[data-skin="claude"] .broadsheet-search-list button > span:not(.broadsheet-search-hit) {
+  min-width: 0;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+[data-skin="claude"] .broadsheet-search-hit { display: flex; min-width: 0; flex-direction: column; gap: 0.15rem; }
+[data-skin="claude"] .broadsheet-search-hit strong {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+[data-skin="claude"] .broadsheet-search-hit > span {
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  color: var(--muted-foreground);
+}
+[data-skin="claude"] .broadsheet-search-dialog .broadsheet-folio-mark { display: none; }
+
 /* An unknown rating is a quiet tinted pill, not a warning block. The red
    survives as ink on paper rather than as a saturated fill. */
 [data-skin="claude"] .sticker-label[data-tone="red"] {
