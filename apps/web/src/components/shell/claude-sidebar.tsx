@@ -189,7 +189,7 @@ function SidebarContent({
 
       <div className={cn("flex min-h-0 flex-1 flex-col", collapsed ? "px-2" : "px-3")}>
         <Link
-          to="/sessions"
+          to="/sessions?new=1"
           onClick={onNavigate}
           aria-label={collapsed ? "New session" : undefined}
           className={cn(

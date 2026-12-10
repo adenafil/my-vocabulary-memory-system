@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,15 +8,17 @@ import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFoot
 import { Textarea } from "@/components/ui/textarea";
 import { createSession } from "./session-api";
 
-export function SessionForm() {
-  const [open, setOpen] = useState(false);
+export function SessionForm({ trigger, open: controlledOpen, onOpenChange }: { trigger?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void }) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = onOpenChange ?? setUncontrolledOpen;
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: (form: HTMLFormElement) => { const data = new FormData(form); const value = (key: string) => String(data.get(key) ?? "").trim() || null; return createSession({ name: value("name"), sourceType: value("sourceType"), sourceTitle: value("sourceTitle"), sourceDetail: value("sourceDetail"), sourceUrl: value("sourceUrl"), encounteredAt: null }); },
     onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["sessions"] }); setOpen(false); toast.success("Session created."); },
   });
   return <Sheet open={open} onOpenChange={setOpen}>
-    <SheetTrigger asChild><Button variant="secondary">New Session</Button></SheetTrigger>
+    {trigger === null ? null : <SheetTrigger asChild>{trigger ?? <Button variant="secondary">New Session</Button>}</SheetTrigger>}
     <SheetContent>
       <SheetHeader><SheetTitle>Create a Session</SheetTitle><SheetDescription>Group captures from one episode, chapter, article, game, or conversation. Every field is optional.</SheetDescription></SheetHeader>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={event => { event.preventDefault(); mutation.mutate(event.currentTarget); }}>

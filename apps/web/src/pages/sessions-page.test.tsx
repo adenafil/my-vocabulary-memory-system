@@ -43,12 +43,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderSessions() {
+function renderSessions(initialEntry = "/sessions") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const router = createMemoryRouter([
     { path: "/sessions", Component: SessionsPage },
     { path: "/sessions/:sessionId", Component: () => <div>Detail page</div> },
-  ], { initialEntries: ["/sessions"] });
+  ], { initialEntries: [initialEntry] });
   render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
   return router;
 }
@@ -72,6 +72,33 @@ describe("sessions page edit", () => {
     expect(await screen.findByText(/Fix the name or source details/)).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/sessions");
     expect(vi.mocked(updateSession)).not.toHaveBeenCalled();
+  });
+});
+
+describe("sessions page create", () => {
+  test("opens the create sheet from the new-session flag and clears it on close", async () => {
+    mockedList.mockResolvedValue({ sessions: [session], nextCursor: null } as never);
+    const user = userEvent.setup();
+    const router = renderSessions("/sessions?new=1");
+
+    expect(await screen.findByRole("dialog", { name: "Create a Session" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Close" }));
+
+    await waitFor(() => expect(router.state.location.search).toBe(""));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Create a Session" })).not.toBeInTheDocument());
+  });
+
+  test("opens the create sheet from the page action and records the flag", async () => {
+    mockedList.mockResolvedValue({ sessions: [session], nextCursor: null } as never);
+    const user = userEvent.setup();
+    const router = renderSessions();
+
+    await screen.findByRole("heading", { name: "Shameless night" });
+    await user.click(screen.getByRole("button", { name: "New Session" }));
+
+    expect(await screen.findByRole("dialog", { name: "Create a Session" })).toBeInTheDocument();
+    expect(router.state.location.search).toBe("?new=1");
   });
 });
 

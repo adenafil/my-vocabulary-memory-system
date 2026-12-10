@@ -23,6 +23,7 @@ import type { CaptureSession } from "@/types/api";
 
 const SEARCH_LIMIT = 50;
 const SEARCH_MIN_LENGTH = 2;
+const NEW_SESSION_PARAM = "new";
 
 function SessionGridSkeleton() {
   return <div data-sessions-grid className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">{[1, 2, 3].map(item => <Skeleton key={item} className="h-64 rounded-2xl border-2 border-ink/20" />)}</div>;
@@ -33,6 +34,15 @@ export function SessionsPage() {
   const client = useQueryClient();
   const [params, setParams] = useSearchParams();
   const urlQuery = params.get("q") ?? "";
+  const newSessionOpen = params.get(NEW_SESSION_PARAM) === "1";
+  const setNewSessionOpen = (open: boolean) => {
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      if (open) next.set(NEW_SESSION_PARAM, "1");
+      else next.delete(NEW_SESSION_PARAM);
+      return next;
+    }, { replace: !open });
+  };
   const [query, setQuery] = useState(urlQuery);
   const [debounced, setDebounced] = useState(urlQuery);
   const searchValue = debounced.trim();
@@ -154,7 +164,7 @@ export function SessionsPage() {
           {query.trim().length === 1 && <p className="text-xs leading-relaxed text-muted-foreground">Type one more character to search.</p>}
         </search>
       </div>
-      <div className="broadsheet-sessions-actions grid w-full grid-cols-1 gap-3 sm:flex sm:w-auto sm:flex-wrap"><UploadQueue label="Quick upload" /><SessionForm /></div>
+      <div className="broadsheet-sessions-actions grid w-full grid-cols-1 gap-3 sm:flex sm:w-auto sm:flex-wrap"><UploadQueue label="Quick upload" /><SessionForm open={newSessionOpen} onOpenChange={setNewSessionOpen} /></div>
     </header>
 
     <div className="broadsheet-tempo-rule" aria-hidden="true" />
