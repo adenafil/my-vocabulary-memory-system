@@ -19,6 +19,8 @@ export const users = pgTable(
   {
     id: uuid("id").primaryKey(),
     username: text("username").notNull(),
+    /** The sign-in identity. Nullable only for rows created before email auth. */
+    email: text("email"),
     passwordHash: text("password_hash").notNull(),
     defaultWorkspace: defaultWorkspaceEnum("default_workspace").notNull().default("sessions"),
     reviewDailyGoal: integer("review_daily_goal").notNull().default(DEFAULT_REVIEW_DAILY_GOAL),
@@ -28,6 +30,7 @@ export const users = pgTable(
   },
   (table) => [
     uniqueIndex("users_username_unique").on(table.username),
+    uniqueIndex("users_email_unique").on(table.email),
     // Literal bounds keep the generated migration valid; Drizzle treats
     // interpolated numbers as bind parameters in DDL.
     check(

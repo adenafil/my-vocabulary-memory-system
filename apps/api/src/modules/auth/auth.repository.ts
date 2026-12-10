@@ -5,7 +5,14 @@ import { sessions, users } from "../../db/schema";
 export type AuthUserRecord = {
   id: string;
   username: string;
+  email: string | null;
   passwordHash: string;
+};
+
+export type UserIdentityRecord = {
+  id: string;
+  username: string;
+  email: string | null;
 };
 
 export type ActiveSessionRecord = {
@@ -16,7 +23,10 @@ export type ActiveSessionRecord = {
 };
 
 export interface AuthRepository {
+  findUserByEmail(email: string): Promise<AuthUserRecord | null>;
   findUserByUsername(username: string): Promise<AuthUserRecord | null>;
+  listUserIdentities(): Promise<UserIdentityRecord[]>;
+  updateEmail(userId: string, email: string): Promise<void>;
   createSession(input: { id: string; userId: string; tokenHash: string; expiresAt: Date }): Promise<void>;
   findActiveSessionByTokenHash(tokenHash: string, now: Date): Promise<ActiveSessionRecord | null>;
   deleteSessionByTokenHash(tokenHash: string): Promise<void>;
@@ -29,13 +39,33 @@ export interface AuthRepository {
 export class DrizzleAuthRepository implements AuthRepository {
   constructor(private readonly db: Database) {}
 
+  async findUserByEmail(email: string): Promise<AuthUserRecord | null> {
+    const [record] = await this.db
+      .select({ id: users.id, username: users.username, email: users.email, passwordHash: users.passwordHash })
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1);
+    return record ?? null;
+  }
+
   async findUserByUsername(username: string): Promise<AuthUserRecord | null> {
     const [record] = await this.db
-      .select({ id: users.id, username: users.username, passwordHash: users.passwordHash })
+      .select({ id: users.id, username: users.username, email: users.email, passwordHash: users.passwordHash })
       .from(users)
       .where(eq(users.username, username))
       .limit(1);
     return record ?? null;
+  }
+
+  async listUserIdentities(): Promise<UserIdentityRecord[]> {
+    return this.db
+      .select({ id: users.id, username: users.username, email: users.email })
+      .from(users)
+      .orderBy(users.createdAt);
+  }
+
+  async updateEmail(userId: string, email: string): Promise<void> {
+    await this.db.update(users).set({ email, updatedAt: new Date() }).where(eq(users.id, userId));
   }
 
   async createSession(input: { id: string; userId: string; tokenHash: string; expiresAt: Date }): Promise<void> {

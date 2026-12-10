@@ -47,18 +47,20 @@ beforeAll(async () => {
   authRepository.users.set("owner", {
     id: "11111111-1111-4111-8111-111111111111",
     username: "owner",
+    email: "owner@wordkeep.test",
     passwordHash: await Bun.password.hash(PASSWORD, { algorithm: "argon2id", memoryCost: 4096, timeCost: 1 }),
   });
   authRepository.users.set("other", {
     id: "22222222-2222-4222-8222-222222222222",
     username: "other",
+    email: "other@wordkeep.test",
     passwordHash: await Bun.password.hash(PASSWORD, { algorithm: "argon2id", memoryCost: 4096, timeCost: 1 }),
   });
   keyRepository.usernames.set("11111111-1111-4111-8111-111111111111", "owner");
   keyRepository.usernames.set("22222222-2222-4222-8222-222222222222", "other");
 
-  cookie = await login("owner");
-  otherCookie = await login("other");
+  cookie = await login("owner@wordkeep.test");
+  otherCookie = await login("other@wordkeep.test");
   const created = await createKey(cookie, "Termux");
   apiToken = (await created.json() as { token: string }).token;
 });
@@ -195,11 +197,11 @@ describe("API keys", () => {
   });
 });
 
-async function login(username: string): Promise<string> {
+async function login(email: string): Promise<string> {
   const response = await app.request("/api/v1/auth/login", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ username, password: PASSWORD }),
+    body: JSON.stringify({ email, password: PASSWORD }),
   });
   expect(response.status).toBe(200);
   return response.headers.get("set-cookie") ?? "";

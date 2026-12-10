@@ -1,4 +1,5 @@
-import type { AuthRepository } from "./auth.repository";
+import type { AuthRepository, UserIdentityRecord } from "./auth.repository";
+import { parseEmailAddress } from "./email";
 
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_LENGTH = 1_024;
@@ -8,6 +9,10 @@ const HASH_OPTIONS = {
   memoryCost: 19_456,
   timeCost: 2,
 } as const;
+
+const CREATE_USAGE = "Usage: bun run user:create --email=<address> [--username=<name>]";
+const RESET_USAGE = "Usage: bun run user:reset-password --email=<address>";
+const SET_EMAIL_USAGE = "Usage: bun run user:set-email --email=<address>";
 
 export function normalizeUsername(input: string): string {
   return input.normalize("NFKC").trim().toLocaleLowerCase("en-US");
@@ -33,33 +38,62 @@ export function assertValidPassword(password: string): void {
 
 const PASSWORD_ARG_NAMES = new Set(["password", "new-password", "new_password", "p"]);
 
-export function parseUsernameArg(argv: string[], usage: string): string {
+function rejectPasswordArguments(argv: string[]): void {
   for (const arg of argv) {
     const name = arg.replace(/^-+/, "").split("=")[0]?.toLowerCase() ?? "";
     if (PASSWORD_ARG_NAMES.has(name)) {
       throw new Error("Refusing password via command-line arguments. Type it into the hidden prompt instead.");
     }
   }
+}
 
+function readOption(argv: string[], names: string[], usage: string): string | undefined {
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]!;
-    if (arg === "--username" || arg === "-u") {
-      const value = argv[index + 1];
-      if (!value || value.startsWith("-")) {
-        throw new Error(`Missing value for --username. ${usage}`);
+    const equals = arg.startsWith("--") ? arg.indexOf("=") : -1;
+    if (equals > 0 && names.includes(arg.slice(0, equals))) {
+      const value = arg.slice(equals + 1);
+      if (!value) {
+        throw new Error(`Missing value for ${names[0]}. ${usage}`);
       }
       return value;
     }
-    if (arg.startsWith("--username=")) {
-      const value = arg.slice("--username=".length);
-      if (!value) {
-        throw new Error(`Missing value for --username. ${usage}`);
+    if (names.includes(arg)) {
+      const value = argv[index + 1];
+      if (!value || value.startsWith("-")) {
+        throw new Error(`Missing value for ${names[0]}. ${usage}`);
       }
       return value;
     }
   }
+  return undefined;
+}
 
-  throw new Error(`Username is required. ${usage}`);
+export function parseEmailArg(argv: string[], usage: string): string {
+  rejectPasswordArguments(argv);
+  const value = readOption(argv, ["--email", "-e"], usage);
+  if (!value) {
+    throw new Error(`Email is required. ${usage}`);
+  }
+  try {
+    return parseEmailAddress(value);
+  } catch (error) {
+    throw new Error(error instanceof Error ? `${error.message} ${usage}` : `${String(error)} ${usage}`);
+  }
+}
+
+export function parseUsernameArg(argv: string[], usage: string): string {
+  rejectPasswordArguments(argv);
+  const value = readOption(argv, ["--username", "-u"], usage);
+  if (!value) {
+    throw new Error(`Username is required. ${usage}`);
+  }
+  return value;
+}
+
+export function parseOptionalUsernameArg(argv: string[], usage: string): string | undefined {
+  rejectPasswordArguments(argv);
+  return readOption(argv, ["--username", "-u"], usage);
 }
 
 export async function hashPassword(password: string): Promise<string> {
@@ -68,35 +102,61 @@ export async function hashPassword(password: string): Promise<string> {
 
 export async function createOwner(
   repository: Pick<AuthRepository, "countUsers" | "createUser">,
-  usernameInput: string,
+  emailInput: string,
   password: string,
-): Promise<string> {
+  usernameInput?: string,
+): Promise<UserIdentityRecord> {
   assertValidPassword(password);
-  const username = normalizeUsername(usernameInput);
-  assertValidUsername(username, "Usage: bun run user:create --username=<name>");
+  const email = parseEmailAddress(emailInput);
+  const username = normalizeUsername(usernameInput ?? email.split("@")[0] ?? "");
+  assertValidUsername(username, CREATE_USAGE);
   if ((await repository.countUsers()) > 0) {
     throw new Error("A user already exists. Public or repeated bootstrap is disabled.");
   }
-  await repository.createUser({
+  const user = {
     id: crypto.randomUUID(),
     username,
+    email,
     passwordHash: await hashPassword(password),
-  });
-  return username;
+  };
+  await repository.createUser(user);
+  return { id: user.id, username, email };
 }
 
 export async function resetUserPassword(
   repository: AuthRepository,
-  usernameInput: string,
+  emailInput: string,
   newPassword: string,
-): Promise<string> {
+): Promise<UserIdentityRecord> {
   assertValidPassword(newPassword);
-  const username = normalizeUsername(usernameInput);
-  assertValidUsername(username, "Usage: bun run user:reset-password --username=<name>");
-  const user = await repository.findUserByUsername(username);
+  const email = parseEmailAddress(emailInput);
+  const user = await repository.findUserByEmail(email);
   if (!user) {
-    throw new Error(`User "${username}" was not found.`);
+    throw new Error(`No user signs in with "${email}".`);
   }
   await repository.resetPassword(user.id, await hashPassword(newPassword));
-  return username;
+  return { id: user.id, username: user.username, email: user.email };
 }
+
+/** Backfill the sign-in address for the one existing owner. */
+export async function setUserEmail(
+  repository: AuthRepository,
+  emailInput: string,
+): Promise<UserIdentityRecord> {
+  const email = parseEmailAddress(emailInput);
+  const identities = await repository.listUserIdentities();
+  if (identities.length === 0) {
+    throw new Error("No user exists yet. Create the owner first.");
+  }
+  if (identities.length > 1) {
+    throw new Error("More than one user exists. This archive is single-owner by design.");
+  }
+  const owner = identities[0]!;
+  if (owner.email === email) {
+    return owner;
+  }
+  await repository.updateEmail(owner.id, email);
+  return { ...owner, email };
+}
+
+export { CREATE_USAGE, RESET_USAGE, SET_EMAIL_USAGE };

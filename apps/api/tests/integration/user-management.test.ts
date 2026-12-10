@@ -22,14 +22,14 @@ integrationTest("resets a stored password and revokes the user's sessions", asyn
   const repository = new DrizzleAuthRepository(db);
   const targetId = crypto.randomUUID();
   const otherId = crypto.randomUUID();
-  const targetUsername = `reset-target-${targetId}`;
-  const otherUsername = `reset-other-${otherId}`;
+  const targetEmail = `reset-target-${targetId}@wordkeep.test`;
+  const otherEmail = `reset-other-${otherId}@wordkeep.test`;
 
   try {
     await runMigrations(db);
     await db.insert(schema.users).values([
-      { id: targetId, username: targetUsername, passwordHash: "old-target-hash" },
-      { id: otherId, username: otherUsername, passwordHash: "other-hash" },
+      { id: targetId, username: "reset-target", email: targetEmail, passwordHash: "old-target-hash" },
+      { id: otherId, username: "reset-other", email: otherEmail, passwordHash: "other-hash" },
     ]);
     await db.insert(schema.sessions).values([
       {
@@ -46,9 +46,9 @@ integrationTest("resets a stored password and revokes the user's sessions", asyn
       },
     ]);
 
-    await resetUserPassword(repository, targetUsername, "replacement-password");
+    await resetUserPassword(repository, targetEmail, "replacement-password");
 
-    const target = await repository.findUserByUsername(targetUsername);
+    const target = await repository.findUserByEmail(targetEmail);
     expect(target).not.toBeNull();
     expect(await Bun.password.verify("replacement-password", target!.passwordHash)).toBe(true);
     expect(await db.select().from(schema.sessions).where(eq(schema.sessions.userId, targetId))).toHaveLength(0);
