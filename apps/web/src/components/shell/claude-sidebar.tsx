@@ -16,6 +16,7 @@ import { SessionEditDialog } from "@/features/sessions/session-edit-dialog";
 import { markdownToPlainText } from "@/lib/markdown";
 import type { Capture, CaptureSession } from "@/types/api";
 import { cn } from "@/lib/utils";
+import { ClaudeInboxActionSheet, ClaudeInboxMenuItems, useClaudeInboxCaptureActions } from "./claude-inbox-actions";
 import { ScrollProgress } from "./scroll-progress";
 
 /** Persisted collapse state for the Claude sidebar (expanded on first visit). */
@@ -34,6 +35,7 @@ export function readClaudeSidebarCollapsed(): boolean {
  *  while the desktop rail holds at 15px. */
 const claudeSidebarText = "text-base lg:text-[15px]";
 const claudeSidebarRow = "min-h-10 lg:min-h-9";
+const claudeRowTriggerClass = "absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-[opacity,background-color,color] hover:bg-secondary hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50";
 
 export type ClaudeDestination = {
   to: string;
@@ -251,7 +253,7 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
   const togglePin = (session: CaptureSession) => pin.mutate({ session, pinned: !session.pinnedAt });
   const openRename = (session: CaptureSession) => setEditSession(session);
   const openDelete = (session: CaptureSession) => setDeleteTarget(session);
-  const triggerClass = "absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-[opacity,background-color,color] hover:bg-secondary hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50";
+  const triggerClass = claudeRowTriggerClass;
 
   if (sessions.length === 0) return null;
 
@@ -358,6 +360,9 @@ function inboxCaptureLabel(capture: Capture): string {
 /** Inbox captures that are still waiting for curation, kept beside Recents so
  *  the queue is reachable without opening the Inbox workspace. */
 function ClaudeInbox({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
+  const { pathname } = useLocation();
+  const [sheetCapture, setSheetCapture] = useState<Capture | null>(null);
+  const { perform, pending, dialogs } = useClaudeInboxCaptureActions();
   const inboxQuery = useInfiniteQuery({
     queryKey: ["captures", "inbox", "sidebar"],
     queryFn: ({ pageParam, signal }) => listCaptures({ status: "inbox", limit: 10, ...(pageParam ? { cursor: pageParam } : {}), signal }),
@@ -366,36 +371,77 @@ function ClaudeInbox({ onNavigate }: { onNavigate?: (() => void) | undefined }) 
     staleTime: 30_000,
   });
   const captures = [...new Map((inboxQuery.data?.pages.flatMap(page => page.captures) ?? []).map(capture => [capture.id, capture])).values()];
-  if (captures.length === 0) return null;
+
+  const overlays = <>
+    {sheetCapture && (
+      <ClaudeInboxActionSheet
+        capture={sheetCapture}
+        label={inboxCaptureLabel(sheetCapture)}
+        open
+        onOpenChange={open => !open && setSheetCapture(null)}
+        onAction={action => perform(sheetCapture, action)}
+        pending={pending}
+      />
+    )}
+    {dialogs}
+  </>;
+
+  if (captures.length === 0) return overlays;
 
   return (
-    <div className="mt-4">
-      <p className="px-2.5 pb-1.5 text-[13px] font-medium text-muted-foreground">Inbox</p>
-      <ul className="grid grid-cols-1 gap-0.5">
-        {captures.map(capture => {
-          const label = inboxCaptureLabel(capture);
-          return (
-            <li key={capture.id} className="min-w-0">
-              <Link
-                to={`/captures/${capture.id}`}
-                onClick={onNavigate}
-                title={label}
-                className={cn(
-                  "claude-nav-link flex min-w-0 items-center rounded-md px-2.5 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
-                  claudeSidebarRow,
-                  claudeSidebarText,
-                )}
-              >
-                <span className="min-w-0 flex-1 truncate">{label}</span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-      {inboxQuery.hasNextPage && (
-        <ClaudeShowMore label="Show more inbox captures" onClick={() => void inboxQuery.fetchNextPage()} busy={inboxQuery.isFetchingNextPage} />
-      )}
-    </div>
+    <>
+      <div className="mt-4">
+        <p className="px-2.5 pb-1.5 text-[13px] font-medium text-muted-foreground">Inbox</p>
+        <ul className="grid grid-cols-1 gap-0.5">
+          {captures.map(capture => {
+            const label = inboxCaptureLabel(capture);
+            const active = pathname === `/captures/${capture.id}`;
+            return (
+              <li key={capture.id} className="claude-inbox-row group/row relative min-w-0">
+                <Link
+                  to={`/captures/${capture.id}`}
+                  onClick={onNavigate}
+                  title={label}
+                  className={cn(
+                    "claude-nav-link flex min-w-0 items-center rounded-md pl-2.5 pr-9 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
+                    claudeSidebarRow,
+                    claudeSidebarText,
+                  )}
+                >
+                  <span className="min-w-0 flex-1 truncate">{label}</span>
+                </Link>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={`Actions for ${label}`}
+                      className={cn(claudeRowTriggerClass, "hidden lg:grid", active ? "opacity-100" : "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 data-[state=open]:opacity-100")}
+                    >
+                      <DotsThree size={20} weight="bold" aria-hidden />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="min-w-[12rem]">
+                    <ClaudeInboxMenuItems capture={capture} onAction={action => perform(capture, action)} pending={pending} />
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <button
+                  type="button"
+                  aria-label={`Capture actions for ${label}`}
+                  className={cn(claudeRowTriggerClass, "lg:hidden")}
+                  onClick={() => setSheetCapture(capture)}
+                >
+                  <DotsThree size={20} weight="bold" aria-hidden />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {inboxQuery.hasNextPage && (
+          <ClaudeShowMore label="Show more inbox captures" onClick={() => void inboxQuery.fetchNextPage()} busy={inboxQuery.isFetchingNextPage} />
+        )}
+      </div>
+      {overlays}
+    </>
   );
 }
 

@@ -5,13 +5,16 @@ import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { InstallPromptProvider } from "@/features/pwa/install-prompt";
-import { listCaptures } from "@/features/captures/capture-api";
+import { deleteCapture, getCapture, listCaptures, requestCaptureFrame, updateCapture } from "@/features/captures/capture-api";
 import { deleteSession, listSessions, setSessionPinned } from "@/features/sessions/session-api";
 import { ThemeProvider } from "@/features/theme/theme-provider";
 import { AppShell } from "./app-shell";
 import { useCaptureSelectionChrome } from "./capture-selection-mode";
 import type { Capture, ImageCapture, MomentCapture, TextCapture } from "@/types/api";
 
+vi.mock("@/features/captures/youtube-moment-player", () => ({
+  YouTubeMomentPlayer: ({ title }: { title?: string | null }) => <div data-testid="youtube-moment-player">{title}</div>,
+}));
 vi.mock("@/features/pwa/install-button", () => ({ InstallButton: () => null }));
 vi.mock("@/features/pwa/install-banner", () => ({ InstallBanner: () => null }));
 vi.mock("@/features/pwa/offline-banner", () => ({ OfflineBanner: () => <p role="status">You are offline</p> }));
@@ -42,6 +45,10 @@ vi.mock("@/features/captures/capture-api", async importOriginal => {
   return {
     ...actual,
     listCaptures: vi.fn(async () => ({ captures: [] as Capture[], nextCursor: null as string | null })),
+    getCapture: vi.fn(async () => { throw new Error("not used"); }),
+    updateCapture: vi.fn(async () => { throw new Error("not used"); }),
+    requestCaptureFrame: vi.fn(async () => { throw new Error("not used"); }),
+    deleteCapture: vi.fn(async () => { throw new Error("not used"); }),
   };
 });
 
@@ -493,6 +500,178 @@ test("labels inbox rows by context, passage, source, filename, and fallback", as
   expect(within(sidebar).getByRole("link", { name: "A saved source" })).toHaveAttribute("href", "/captures/c3");
   expect(within(sidebar).getByRole("link", { name: "scan-page.png" })).toHaveAttribute("href", "/captures/c4");
   expect(within(sidebar).getByRole("link", { name: "Untitled capture" })).toHaveAttribute("href", "/captures/c5");
+});
+
+test("changes status and curates an inbox capture from its desktop actions", async () => {
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  const capture = textCapture(1, { contextText: "Desktop inbox capture" });
+  vi.mocked(listCaptures)
+    .mockResolvedValueOnce({ captures: [capture], nextCursor: null })
+    .mockResolvedValueOnce({ captures: [capture], nextCursor: null });
+  vi.mocked(updateCapture)
+    .mockResolvedValueOnce({ capture: { ...capture, status: "curated" } })
+    .mockResolvedValueOnce({ capture: { ...capture, status: "curated" } });
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const sidebar = document.querySelector("#claude-sidebar") as HTMLElement;
+  const user = userEvent.setup();
+
+  const trigger = await within(sidebar).findByRole("button", { name: "Actions for Desktop inbox capture" });
+  expect(trigger).toHaveClass("opacity-0");
+  await user.click(trigger);
+
+  expect(await screen.findByRole("menuitemradio", { name: "Inbox" })).toHaveAttribute("aria-checked", "true");
+  expect(screen.getByRole("menuitemradio", { name: "In progress" })).toBeInTheDocument();
+  expect(screen.getByRole("menuitemradio", { name: "Curated" })).toBeInTheDocument();
+  expect(screen.getByRole("menuitemradio", { name: "Archived" })).toBeInTheDocument();
+  expect(screen.getByRole("menuitem", { name: "Curate" })).toBeInTheDocument();
+  expect(screen.getByRole("menuitem", { name: "Edit details" })).toBeInTheDocument();
+  expect(screen.getByRole("menuitem", { name: "Details" })).toBeInTheDocument();
+  expect(screen.getByRole("menuitem", { name: "Add term" })).toBeInTheDocument();
+  expect(screen.queryByRole("menuitem", { name: "Play moment" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("menuitem", { name: /still frame/i })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("menuitemradio", { name: "Curated" }));
+  await waitFor(() => expect(updateCapture).toHaveBeenCalledWith("c1", { status: "curated" }));
+
+  await waitFor(() => expect(within(sidebar).getByRole("button", { name: "Actions for Desktop inbox capture" })).toBeInTheDocument());
+  await user.click(within(sidebar).getByRole("button", { name: "Actions for Desktop inbox capture" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Curate" }));
+  await waitFor(() => expect(updateCapture).toHaveBeenCalledWith("c1", { status: "curated" }));
+});
+
+test("saves Curation details from an inbox row without leaving the page", async () => {
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  const capture = textCapture(1, { contextText: "Inbox sheet capture" });
+  vi.mocked(listCaptures).mockResolvedValueOnce({ captures: [capture], nextCursor: null });
+  vi.mocked(getCapture).mockResolvedValueOnce({ capture });
+  vi.mocked(updateCapture).mockResolvedValueOnce({ capture: { ...capture, contextText: "Updated sidebar context" } });
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const sidebar = document.querySelector("#claude-sidebar") as HTMLElement;
+  const user = userEvent.setup();
+
+  await user.click(await within(sidebar).findByRole("button", { name: "Actions for Inbox sheet capture" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Edit details" }));
+  const contextField = await screen.findByLabelText("Context");
+  await user.clear(contextField);
+  await user.type(contextField, "Updated sidebar context");
+  await user.click(screen.getByRole("button", { name: /Save changes/ }));
+
+  await waitFor(() => expect(updateCapture).toHaveBeenCalledWith("c1", expect.objectContaining({
+    textContent: "Passage 1",
+    contextText: "Updated sidebar context",
+  })));
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Curation details" })).not.toBeInTheDocument());
+});
+
+test("opens edit, details, and term sheets, then deletes an inbox capture from its desktop actions", async () => {
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  const capture = textCapture(1, { contextText: "Inbox sheet capture" });
+  vi.mocked(listCaptures).mockResolvedValueOnce({ captures: [capture], nextCursor: null });
+  vi.mocked(getCapture)
+    .mockResolvedValueOnce({ capture })
+    .mockResolvedValueOnce({ capture });
+  vi.mocked(deleteCapture).mockResolvedValueOnce(undefined);
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const sidebar = document.querySelector("#claude-sidebar") as HTMLElement;
+  const user = userEvent.setup();
+
+  await within(sidebar).findByRole("button", { name: "Actions for Inbox sheet capture" });
+  await user.click(within(sidebar).getByRole("button", { name: "Actions for Inbox sheet capture" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Edit details" }));
+  expect(await screen.findByRole("heading", { name: "Curation details" })).toBeInTheDocument();
+  await waitFor(() => expect(getCapture).toHaveBeenCalledWith("c1"));
+  expect(screen.getByDisplayValue("Inbox sheet capture")).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Curation details" })).not.toBeInTheDocument());
+
+  await user.click(within(sidebar).getByRole("button", { name: "Actions for Inbox sheet capture" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Details" }));
+  const detailsHeading = await screen.findByRole("heading", { name: "Capture details" });
+  const detailsSheet = detailsHeading.closest('[role="dialog"]') as HTMLElement;
+  expect(within(detailsSheet).getByText("Inbox sheet capture")).toBeInTheDocument();
+  await user.click(within(detailsSheet).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Capture details" })).not.toBeInTheDocument());
+
+  await user.click(within(sidebar).getByRole("button", { name: "Actions for Inbox sheet capture" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Add term" }));
+  expect(await screen.findByRole("heading", { name: "Link a term" })).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Link a term" })).not.toBeInTheDocument());
+
+  await user.click(within(sidebar).getByRole("button", { name: "Actions for Inbox sheet capture" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Delete capture" }));
+  expect(await screen.findByText("Delete this capture permanently?")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Delete permanently" }));
+  await waitFor(() => expect(deleteCapture).toHaveBeenCalledWith("c1"));
+});
+
+test("plays a YouTube moment and requests a still frame for inbox moments only", async () => {
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  const capture = momentCapture(1, {
+    contextText: "YouTube moment context",
+    sourceTitle: "Saved video",
+    sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    subtitleStartMs: 1_000,
+    subtitleEndMs: 4_000,
+  });
+  vi.mocked(listCaptures).mockResolvedValueOnce({ captures: [capture], nextCursor: null });
+  vi.mocked(requestCaptureFrame).mockResolvedValueOnce({ capture: { ...capture, frameStatus: "queued" } });
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const sidebar = document.querySelector("#claude-sidebar") as HTMLElement;
+  const user = userEvent.setup();
+
+  await user.click(await within(sidebar).findByRole("button", { name: "Actions for YouTube moment context" }));
+  expect(screen.getByRole("menuitem", { name: "Play moment" })).toBeInTheDocument();
+  expect(screen.getByRole("menuitem", { name: "Generate still frame" })).toBeInTheDocument();
+  await user.click(screen.getByRole("menuitem", { name: "Play moment" }));
+  expect(await screen.findByRole("heading", { name: "Hear this moment." })).toBeInTheDocument();
+  expect(screen.getByTestId("youtube-moment-player")).toHaveTextContent("Saved video");
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Hear this moment." })).not.toBeInTheDocument());
+
+  await user.click(within(sidebar).getByRole("button", { name: "Actions for YouTube moment context" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Generate still frame" }));
+  const frameTitle = await screen.findByText("Generate a still frame?");
+  const frameDialog = frameTitle.closest('[role="alertdialog"]') as HTMLElement;
+  expect(within(frameDialog).getByText(/re-downloads this section around/)).toBeInTheDocument();
+  await user.click(within(frameDialog).getByRole("button", { name: "Generate still frame" }));
+  await waitFor(() => expect(requestCaptureFrame).toHaveBeenCalledWith("c1"));
+});
+
+test("opens the mobile capture action sheet above the drawer and runs an action", async () => {
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  const capture = imageCapture(1, { contextText: "Drawer inbox capture" });
+  vi.mocked(listCaptures).mockResolvedValueOnce({ captures: [capture], nextCursor: null });
+  vi.mocked(updateCapture).mockResolvedValueOnce({ capture: { ...capture, status: "archived" } });
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const user = userEvent.setup();
+
+  await user.click(screen.getByRole("button", { name: "Open menu" }));
+  const drawer = await screen.findByRole("dialog", { name: "Navigation menu" });
+  const trigger = await within(drawer).findByRole("button", { name: "Capture actions for Drawer inbox capture" });
+  expect(trigger).toHaveClass("lg:hidden");
+  await user.click(trigger);
+
+  const sheet = await screen.findByRole("dialog", { name: "Drawer inbox capture" });
+  expect(sheet).toHaveClass("z-[70]");
+  expect(within(sheet).getByRole("button", { name: "Inbox" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(sheet).getByRole("button", { name: "In progress" })).toBeInTheDocument();
+  expect(within(sheet).getByRole("button", { name: "Curated" })).toBeInTheDocument();
+  expect(within(sheet).getByRole("button", { name: "Archived" })).toBeInTheDocument();
+  expect(within(sheet).getByRole("button", { name: "Edit details" })).toBeInTheDocument();
+  expect(within(sheet).getByRole("button", { name: "Details" })).toBeInTheDocument();
+  expect(within(sheet).getByRole("button", { name: "Add term" })).toBeInTheDocument();
+  expect(within(sheet).queryByRole("button", { name: "Play moment" })).not.toBeInTheDocument();
+  expect(within(sheet).queryByRole("button", { name: /still frame/i })).not.toBeInTheDocument();
+
+  await user.click(within(sheet).getByRole("button", { name: "Archived" }));
+  await waitFor(() => expect(updateCapture).toHaveBeenCalledWith("c1", { status: "archived" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Drawer inbox capture" })).not.toBeInTheDocument());
 });
 
 test("hides the inbox section when the queue is empty", async () => {
