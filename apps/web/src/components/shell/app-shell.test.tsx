@@ -456,6 +456,72 @@ test("opens the mobile session action sheet above the drawer", async () => {
   await waitFor(() => expect(screen.queryByRole("heading", { name: "Edit session" })).not.toBeInTheDocument());
 });
 
+test("expands Claude Recents rows into In progress and Inbox queue links", async () => {
+  vi.mocked(listSessions).mockResolvedValueOnce({
+    sessions: [
+      { ...sessionFixture(1), name: "Mixed session", inProgressCount: 2, inboxCount: 3 },
+      { ...sessionFixture(2), name: "Inbox only", inProgressCount: 0, inboxCount: 4 },
+      { ...sessionFixture(3), name: "Empty queues", inProgressCount: 0, inboxCount: 0 },
+      { ...sessionFixture(4), name: "Legacy counts" },
+    ],
+    nextCursor: null,
+  });
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const sidebar = document.querySelector("#claude-sidebar") as HTMLElement;
+  const user = userEvent.setup();
+
+  const expand = await within(sidebar).findByRole("button", { name: "Expand queues for Mixed session" });
+  expect(expand).toHaveAttribute("aria-expanded", "false");
+  expect(within(sidebar).queryByRole("link", { name: "In progress (2)" })).not.toBeInTheDocument();
+  expect(within(sidebar).queryByRole("link", { name: "Inbox (3)" })).not.toBeInTheDocument();
+
+  await user.click(expand);
+  const collapse = within(sidebar).getByRole("button", { name: "Collapse queues for Mixed session" });
+  expect(collapse).toHaveAttribute("aria-expanded", "true");
+  const inProgressLink = within(sidebar).getByRole("link", { name: "In progress (2)" });
+  const inboxLink = within(sidebar).getByRole("link", { name: "Inbox (3)" });
+  expect(inProgressLink).toHaveAttribute("href", "/sessions/s1?status=in_progress");
+  expect(inboxLink).toHaveAttribute("href", "/sessions/s1?status=inbox");
+  expect(inProgressLink.compareDocumentPosition(inboxLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  await user.click(collapse);
+  expect(within(sidebar).getByRole("button", { name: "Expand queues for Mixed session" })).toHaveAttribute("aria-expanded", "false");
+  expect(within(sidebar).queryByRole("link", { name: "In progress (2)" })).not.toBeInTheDocument();
+  expect(within(sidebar).queryByRole("link", { name: "Inbox (3)" })).not.toBeInTheDocument();
+
+  await user.click(within(sidebar).getByRole("button", { name: "Expand queues for Inbox only" }));
+  expect(within(sidebar).getByRole("link", { name: "Inbox (4)" })).toHaveAttribute("href", "/sessions/s2?status=inbox");
+  expect(within(sidebar).queryByRole("link", { name: /In progress/ })).not.toBeInTheDocument();
+  expect(within(sidebar).queryByRole("button", { name: /queues for Empty queues/ })).not.toBeInTheDocument();
+  expect(within(sidebar).queryByRole("button", { name: /queues for Legacy counts/ })).not.toBeInTheDocument();
+});
+
+test("expands session queues in the mobile drawer and closes it on navigation", async () => {
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  vi.mocked(listSessions).mockResolvedValueOnce({
+    sessions: [{ ...sessionFixture(1), name: "Drawer session", inProgressCount: 1, inboxCount: 2 }],
+    nextCursor: null,
+  });
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const user = userEvent.setup();
+
+  await user.click(screen.getByRole("button", { name: "Open menu" }));
+  const drawer = await screen.findByRole("dialog", { name: "Navigation menu" });
+  const expand = await within(drawer).findByRole("button", { name: "Expand queues for Drawer session" });
+  expect(expand).toHaveAttribute("aria-expanded", "false");
+
+  await user.click(expand);
+  expect(within(drawer).getByRole("link", { name: "In progress (1)" })).toHaveAttribute("href", "/sessions/s1?status=in_progress");
+  const inboxLink = within(drawer).getByRole("link", { name: "Inbox (2)" });
+  expect(inboxLink).toHaveAttribute("href", "/sessions/s1?status=inbox");
+  expect(within(drawer).getByRole("button", { name: "Session actions for Drawer session" })).toBeInTheDocument();
+
+  await user.click(inboxLink);
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Navigation menu" })).not.toBeInTheDocument());
+});
+
 test("lists inbox captures in the sidebar and pages them ten at a time", async () => {
   const firstPage = Array.from({ length: 10 }, (_, index) => textCapture(index + 1, { contextText: `Inbox context ${index + 1}` }));
   const secondPage = Array.from({ length: 10 }, (_, index) => textCapture(index + 11, { contextText: `Inbox context ${index + 11}` }));

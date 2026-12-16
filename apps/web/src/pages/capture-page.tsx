@@ -321,7 +321,7 @@ export function CapturePage() {
         ...timing, ...(status ? { status } : {}), ...(capture?.kind === "text" ? { textContent: emptyToNull(values.textContent) } : {}), contextText: emptyToNull(values.contextText), translation: emptyToNull(values.translation), personalNote: emptyToNull(values.personalNote), sourceType: emptyToNull(values.sourceType), sourceTitle: emptyToNull(values.sourceTitle), sourceDetail: emptyToNull(values.sourceDetail), sourceUrl: emptyToNull(values.sourceUrl), encounteredAt: values.encounteredAt ? fromDateTimeLocalValue(values.encounteredAt, capture?.sourceOverrides.encounteredAt) : null,
       });
     },
-    onSuccess: async (data, variables) => { await queryClient.invalidateQueries({ queryKey: ["capture", variables.captureId] }); await queryClient.invalidateQueries({ queryKey: ["captures"] }); await queryClient.invalidateQueries({ queryKey: ["capture-counts"] }); await queryClient.invalidateQueries({ queryKey: ["stats-activity"] }); if (variables.captureId === activeCaptureId.current) form.reset(form.getValues()); toast.success(!variables.status && capture?.status === "inbox" && data.capture.status === "in_progress" ? "Saved. Moved to in progress." : variables.status === "curated" ? "Capture marked as curated." : "Capture saved."); },
+    onSuccess: async (data, variables) => { await queryClient.invalidateQueries({ queryKey: ["capture", variables.captureId] }); await queryClient.invalidateQueries({ queryKey: ["captures"] }); await queryClient.invalidateQueries({ queryKey: ["capture-counts"] }); await queryClient.invalidateQueries({ queryKey: ["sessions"] }); await queryClient.invalidateQueries({ queryKey: ["stats-activity"] }); if (variables.captureId === activeCaptureId.current) form.reset(form.getValues()); toast.success(!variables.status && capture?.status === "inbox" && data.capture.status === "in_progress" ? "Saved. Moved to in progress." : variables.status === "curated" ? "Capture marked as curated." : "Capture saved."); },
   });
   const mutationCaptureId = mutation.variables?.captureId;
   useEffect(() => { if (mutationCaptureId && mutationCaptureId !== captureId && !mutation.isPending) mutation.reset(); }, [captureId, mutationCaptureId, mutation.isPending]);
@@ -343,6 +343,7 @@ export function CapturePage() {
       });
       await queryClient.invalidateQueries({ queryKey: ["captures"] });
       await queryClient.invalidateQueries({ queryKey: ["capture-counts"] });
+      await queryClient.invalidateQueries({ queryKey: ["sessions"] });
       await queryClient.invalidateQueries({ queryKey: ["stats-activity"] });
       toast.success("Status updated. Your unsaved fields are still here.");
     },
