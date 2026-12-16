@@ -1,4 +1,4 @@
-import { Copy, Key } from "@phosphor-icons/react";
+import { Copy, Key } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -75,13 +75,13 @@ export function ApiKeysSettings({ enabled = true }: { enabled?: boolean }) {
 
   return <>
     {createdToken !== null && <section aria-labelledby="new-api-key-token" className="rounded-2xl border-2 border-ink bg-sticker-lime/40 p-4">
-      <h3 id="new-api-key-token" className="flex items-center gap-2 text-lg font-black"><Key weight="bold" /> Copy this token now</h3>
+      <h3 id="new-api-key-token" className="flex items-center gap-2 text-lg font-black"><Key strokeWidth={2.25} /> Copy this token now</h3>
       <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
         It is shown once. If you lose it, revoke the key and create a new one.
       </p>
       <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start">
         <code className="min-w-0 flex-1 break-all rounded-xl border-2 border-ink bg-card px-3 py-2 font-mono text-xs">{createdToken}</code>
-        <Button type="button" variant="secondary" onClick={() => void copyToken(createdToken)}><Copy weight="bold" /> Copy token</Button>
+        <Button type="button" variant="secondary" onClick={() => void copyToken(createdToken)}><Copy strokeWidth={2.25} /> Copy token</Button>
       </div>
       <p className="mt-3 text-xs font-bold uppercase tracking-[0.1em] text-muted-foreground">On the phone</p>
       <code className="mt-1 block break-all rounded-xl border-2 border-ink bg-card px-3 py-2 font-mono text-xs">export WORDKEEP_API_KEY={createdToken}</code>
@@ -186,7 +186,7 @@ export function ApiKeysDialog({ open, onOpenChange }: {
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="sm:max-w-[640px]">
       <DialogHeader>
-        <DialogTitle className="flex items-center gap-2"><Key weight="bold" /> Termux API keys</DialogTitle>
+        <DialogTitle className="flex items-center gap-2"><Key strokeWidth={2.25} /> Termux API keys</DialogTitle>
         <DialogDescription>
           Keys let the Termux video importer upload frames without a browser session.
           Each key can only use the video import API.

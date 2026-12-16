@@ -1,10 +1,4 @@
-import {
-  ArrowSquareOut,
-  CheckCircle,
-  DownloadSimple,
-  SpinnerGap,
-  WarningCircle,
-} from "@phosphor-icons/react";
+import { ExternalLink, CircleCheck, Download, LoaderCircle, CircleExclamationPoint } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { Link } from "react-router";
@@ -760,18 +754,18 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
           {subtitleMode === "embedded" && <>
             {matroskaFilm && !subtitleEngineDownloading
               ? <div className="rounded-xl border-2 border-ink/20 bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
-                <DownloadSimple weight="bold" className="mr-1 inline" />
+                <Download strokeWidth={2.25} className="mr-1 inline" />
                 Text subtitles inside this MKV or WebM are read directly from this phone. Video and audio are skipped, so it usually takes seconds. An external SRT skips even that.
               </div>
               : <div className="rounded-xl border-2 border-ink/20 bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
-                <DownloadSimple weight="bold" className="mr-1 inline" />
+                <Download strokeWidth={2.25} className="mr-1 inline" />
                 {subtitleEngineDownloading
                   ? "The subtitle engine is downloading about 31 MB once. Your browser caches it for later imports."
                   : "The embedded-subtitle engine downloads about 31 MB once. External SRT skips the download and the wait."}
               </div>}
 
             {tracksStatus === "idle" && <Button type="button" variant="secondary" onClick={() => void readEmbeddedTracks()} disabled={!film || filmStatus !== "ready"}>
-              <DownloadSimple weight="bold" /> Read embedded tracks
+              <Download strokeWidth={2.25} /> Read embedded tracks
             </Button>}
 
             {tracksStatus === "loading" && <EngineProgress progress={tracksProgress} label="Reading the subtitle tracks…" />}
@@ -782,7 +776,7 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
 
             {tracksStatus === "ready" && <>
               {tracks.length === 0
-                ? <Alert><WarningCircle weight="bold" className="mr-2 inline" /> This file has no subtitle track. Choose an SRT file instead.</Alert>
+                ? <Alert><CircleExclamationPoint strokeWidth={2.25} className="mr-2 inline" /> This file has no subtitle track. Choose an SRT file instead.</Alert>
                 : <div className="space-y-2">
                   <HelpLabel htmlFor="phone-subtitle-track" label="embedded subtitle track" help="Text tracks from the file. English or the default full track is picked first. Forced and partial tracks are skipped automatically; image-based tracks such as PGS need an external SRT.">
                     Embedded track
@@ -800,10 +794,10 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
                 </div>}
 
               {!tracks.some((track) => track.textBased) && tracks.length > 0 && <Alert>
-                <WarningCircle weight="bold" className="mr-2 inline" /> Every subtitle track here is image-based (for example PGS or VobSub). Choose an SRT file instead.
+                <CircleExclamationPoint strokeWidth={2.25} className="mr-2 inline" /> Every subtitle track here is image-based (for example PGS or VobSub). Choose an SRT file instead.
               </Alert>}
               {forcedTrackSelected && <Alert>
-                <WarningCircle weight="bold" className="mr-2 inline" /> This track looks forced or partial. It usually covers only signs and foreign dialogue. Pick a fuller track or use an SRT file.
+                <CircleExclamationPoint strokeWidth={2.25} className="mr-2 inline" /> This track looks forced or partial. It usually covers only signs and foreign dialogue. Pick a fuller track or use an SRT file.
               </Alert>}
 
               {embeddedStatus === "reading" && <EngineProgress key={trackIndex ?? "none"} progress={embeddedProgress} label="Reading the selected subtitle track…" />}
@@ -922,13 +916,13 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
           </section>
 
           {runError && <Alert>
-            <WarningCircle weight="bold" className="mr-2 inline" />
+            <CircleExclamationPoint strokeWidth={2.25} className="mr-2 inline" />
             {runError}
           </Alert>}
 
           {!active && runResult && <section className="rounded-2xl border-2 border-ink bg-card p-4">
             <div className="flex items-center gap-2">
-              <CheckCircle weight="bold" className="text-sticker-lime" />
+              <CircleCheck strokeWidth={2.25} className="text-sticker-lime" />
               <h2 className="font-heading text-sm font-bold">
                 {runResult.failedCues > 0 ? "Import finished with failed cues" : "Import complete"}
               </h2>
@@ -940,7 +934,7 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
               <Button asChild variant="secondary" size="sm"><Link to={destinationPath} onClick={onClose}>
-                <ArrowSquareOut weight="bold" /> Open {destination ? "Session" : "Inbox"}
+                <ExternalLink strokeWidth={2.25} /> Open {destination ? "Session" : "Inbox"}
               </Link></Button>
               {runResult.failedCues > 0 && <Button type="button" size="sm" onClick={continueImport}>
                 Retry failed cues
@@ -980,7 +974,7 @@ function FileCard({ film, meta, status, error, tooLarge, onRetry }: {
     <p className="mt-2 break-words text-xs text-muted-foreground">{film.name}</p>
     {status === "opening" && <p className="mt-2 font-mono text-xs uppercase tracking-wider text-muted-foreground">Reading the file…</p>}
     {status === "checking" && <p className="mt-2 font-mono text-xs uppercase tracking-wider text-muted-foreground">Checking that this phone can decode it…</p>}
-    {status === "ready" && <p className="mt-2 flex items-center gap-1 text-xs font-semibold text-muted-foreground"><CheckCircle weight="bold" /> This phone can decode the film.</p>}
+    {status === "ready" && <p className="mt-2 flex items-center gap-1 text-xs font-semibold text-muted-foreground"><CircleCheck strokeWidth={2.25} /> This phone can decode the film.</p>}
     {status === "error" && error && <Alert className="mt-3">
       {error}
       {!tooLarge && <Button type="button" variant="secondary" size="sm" className="mt-3" onClick={onRetry}>Check again</Button>}
@@ -996,7 +990,7 @@ function SubtitleSummaryCard({ summary, sparse }: { summary: SubtitleSummary; sp
       {summary.lastStartMs !== null && <Badge variant="outline">{formatSubtitleTime(summary.lastStartMs)}</Badge>}
     </div>
     {sparse && <Alert>
-      <WarningCircle weight="bold" className="mr-2 inline" />
+      <CircleExclamationPoint strokeWidth={2.25} className="mr-2 inline" />
       This subtitle looks partial: only {summary.cueCount} cue{summary.cueCount === 1 ? "" : "s"} were found. Check that it is the full track, not a forced or signs-only subtitle.
     </Alert>}
   </div>;
@@ -1018,7 +1012,7 @@ function EngineProgress({ progress, label }: {
   return <div className="rounded-xl border-2 border-ink/20 bg-muted/40 p-3">
     <div className="flex flex-wrap items-start justify-between gap-2">
       <p role="status" aria-live="polite" className="flex items-center gap-2 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-foreground">
-        {percent === null && <SpinnerGap className="animate-spin" size={13} weight="bold" aria-hidden="true" />}
+        {percent === null && <LoaderCircle className="animate-spin" size={13} strokeWidth={2.25} aria-hidden="true" />}
         {label}
       </p>
       <span className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground" aria-hidden="true">

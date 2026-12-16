@@ -1,5 +1,5 @@
 import * as SelectPrimitive from "@radix-ui/react-select";
-import { Eye, FlagPennant, ImageSquare, PencilSimple, SealCheck, SlidersHorizontal, Trash } from "@phosphor-icons/react";
+import { Eye, Flag, Image, Pencil, BadgeCheck, SlidersHorizontal, Trash } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem } from "@/components/ui/select";
@@ -115,7 +115,7 @@ export function CaptureActionRail({
         title={`Status: ${captureStatusLabel[capture.status]}. Click to change.`}
         className={cn(RAIL_TILE_CLASS, "shadow-hard-sm", TONE_SOFT[statusTone], TONE_INK[statusTone])}
       >
-        <FlagPennant weight={capture.status === "curated" ? "fill" : "bold"} aria-hidden />
+        <Flag fill={capture.status === "curated" ? "currentColor" : "none"} aria-hidden />
         <span className="max-w-full break-words">{captureStatusLabel[capture.status]}</span>
       </SelectPrimitive.Trigger>
       <SelectContent side="left" align="center" className="w-44">
@@ -127,7 +127,7 @@ export function CaptureActionRail({
     </Select>
 
     {capture.status !== "curated" && <CaptureRailButton
-      icon={<SealCheck weight="bold" aria-hidden />}
+      icon={<BadgeCheck strokeWidth={2.25} aria-hidden />}
       label="Curate"
       aria-label="Mark curated"
       title="Mark curated"
@@ -137,7 +137,7 @@ export function CaptureActionRail({
 
     <CaptureRailButton
       ref={editDetailsRef}
-      icon={<PencilSimple weight="bold" aria-hidden />}
+      icon={<Pencil strokeWidth={2.25} aria-hidden />}
       label="Edit"
       aria-label={hasDetails ? "Edit details" : "Add details"}
       title={hasDetails ? "Edit details" : "Add details"}
@@ -147,7 +147,7 @@ export function CaptureActionRail({
 
     <CaptureRailButton
       ref={showDetailsRef}
-      icon={<Eye weight="bold" aria-hidden />}
+      icon={<Eye strokeWidth={2.25} aria-hidden />}
       label="Details"
       aria-label="Show details"
       title="Show details"
@@ -159,7 +159,7 @@ export function CaptureActionRail({
 
     {capture.kind === "moment" && (frameBusy
       ? <CaptureRailButton
-        icon={<ImageSquare weight="bold" aria-hidden />}
+        icon={<Image strokeWidth={2.25} aria-hidden />}
         label={frameLabel}
         aria-label={frameStatus === "queued" ? "Still frame queued" : frameStatus === "processing" ? "Still frame rendering" : "Queueing still frame"}
         disabled
@@ -167,7 +167,7 @@ export function CaptureActionRail({
       : <AlertDialog>
         <AlertDialogTrigger asChild>
           <CaptureRailButton
-            icon={<ImageSquare weight="bold" aria-hidden />}
+            icon={<Image strokeWidth={2.25} aria-hidden />}
             label={frameLabel}
             aria-label={frameStatus === "failed" ? "Retry still frame" : "Generate still frame"}
             title={frameStatus === "failed" ? "Retry still frame" : "Generate still frame"}
@@ -191,7 +191,7 @@ export function CaptureActionRail({
     <AlertDialog>
       <AlertDialogTrigger asChild>
         <CaptureRailButton
-          icon={<Trash weight="bold" aria-hidden />}
+          icon={<Trash strokeWidth={2.25} aria-hidden />}
           label="Delete"
           aria-label="Delete capture"
           title="Delete capture"
@@ -241,7 +241,7 @@ export function CaptureActionRail({
               : "text-muted-foreground hover:bg-secondary hover:text-foreground",
           )}
         >
-          <SlidersHorizontal weight="bold" aria-hidden />
+          <SlidersHorizontal strokeWidth={2.25} aria-hidden />
           <span>Actions</span>
           {errorMessage !== null && <span aria-hidden className="absolute right-1.5 top-1.5 size-2 rounded-full bg-destructive" />}
         </button>

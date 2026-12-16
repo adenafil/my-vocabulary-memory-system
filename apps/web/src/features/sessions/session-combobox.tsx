@@ -1,4 +1,4 @@
-import { CaretDown, Check, MagnifyingGlass, PushPin, SpinnerGap } from "@phosphor-icons/react";
+import { ChevronDown, Check, Search, Pin, LoaderCircle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
@@ -171,7 +171,7 @@ export function SessionCombobox({ id, value, valueLabel, onChange, disabled = fa
         aria-controls={open ? listId : undefined}
       >
         <span className="min-w-0 flex-1 truncate">{selectedLabel}</span>
-        <CaretDown className="shrink-0" />
+        <ChevronDown className="shrink-0" />
       </button>
     </PopoverTrigger>
     <PopoverContent
@@ -181,7 +181,7 @@ export function SessionCombobox({ id, value, valueLabel, onChange, disabled = fa
     >
       <div className="border-b-2 border-ink p-2">
         <div className="relative">
-          <MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={inputRef}
             role="combobox"
@@ -223,11 +223,11 @@ export function SessionCombobox({ id, value, valueLabel, onChange, disabled = fa
             <span className="block truncate font-bold">{option.label}</span>
             {option.meta && <span className="mt-0.5 block truncate font-mono text-[0.6875rem] uppercase tracking-[0.06em] text-muted-foreground">{option.meta}</span>}
           </span>
-          {option.id === value && <Check weight="bold" className="shrink-0" />}
-          {option.pinned && <span role="img" aria-label="Pinned" title="Pinned" className="shrink-0 text-muted-foreground"><PushPin weight="fill" /></span>}
+          {option.id === value && <Check strokeWidth={2.25} className="shrink-0" />}
+          {option.pinned && <span role="img" aria-label="Pinned" title="Pinned" className="shrink-0 text-muted-foreground"><Pin fill="currentColor" /></span>}
         </button>)}
       </div>
-      {sourcePending && <div role="status" className="flex items-center gap-2 border-t-2 border-ink px-3 py-2 text-xs text-muted-foreground"><SpinnerGap className="animate-spin" /> {canSearch ? "Searching sessions…" : "Loading sessions…"}</div>}
+      {sourcePending && <div role="status" className="flex items-center gap-2 border-t-2 border-ink px-3 py-2 text-xs text-muted-foreground"><LoaderCircle className="animate-spin" /> {canSearch ? "Searching sessions…" : "Loading sessions…"}</div>}
       {sourceError && <div role="alert" className="border-t-2 border-ink px-3 py-2 text-xs font-semibold text-destructive">Couldn’t search sessions. Try again.</div>}
       {!sourcePending && !sourceError && sourceSessions.length === 0 && <div className="border-t-2 border-ink px-3 py-2 text-xs text-muted-foreground">{canSearch ? "No matching sessions." : "No sessions yet. Create one from the Sessions page."}</div>}
       <div className="border-t-2 border-ink px-3 py-2 text-[0.6875rem] leading-relaxed text-muted-foreground">

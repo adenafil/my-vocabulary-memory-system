@@ -1,4 +1,4 @@
-import { Trash, X } from "@phosphor-icons/react";
+import { Trash, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -69,7 +69,7 @@ export function CaptureSelectionBar({ count, pending = false, onDelete, onCancel
       </Button>)}
     </span>}
 
-    <Button type="button" variant="destructive" size="icon" className="col-start-2 row-start-1 shrink-0 rounded-full" disabled={count === 0 || pending} onClick={onDelete} aria-label={`Delete ${count} selected ${noun}`}><Trash weight="bold" /></Button>
-    <Button type="button" variant="ghost" size="icon" className="col-start-3 row-start-1 shrink-0" onClick={onCancel} aria-label="Cancel selection"><X weight="bold" /></Button>
+    <Button type="button" variant="destructive" size="icon" className="col-start-2 row-start-1 shrink-0 rounded-full" disabled={count === 0 || pending} onClick={onDelete} aria-label={`Delete ${count} selected ${noun}`}><Trash strokeWidth={2.25} /></Button>
+    <Button type="button" variant="ghost" size="icon" className="col-start-3 row-start-1 shrink-0" onClick={onCancel} aria-label="Cancel selection"><X strokeWidth={2.25} /></Button>
   </div>;
 }

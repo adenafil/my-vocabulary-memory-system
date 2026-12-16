@@ -1,4 +1,4 @@
-import { Play } from "@phosphor-icons/react";
+import { Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { resolveYouTubeMoment, youtubeThumbnailUrl, type YouTubeMomentSource } from "./youtube-moment";
@@ -68,7 +68,7 @@ export function MomentPlayButton({ capture, label = "Play moment", variant = "se
   return <Dialog>
     <DialogTrigger asChild>
       <Button type="button" size="sm" variant={variant}>
-        <Play weight="fill" /> {label}
+        <Play fill="currentColor" /> {label}
       </Button>
     </DialogTrigger>
     <MomentPlayDialogContent capture={capture} />

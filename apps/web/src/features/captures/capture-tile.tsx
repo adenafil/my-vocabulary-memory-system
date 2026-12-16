@@ -1,4 +1,4 @@
-import { Check, ImageSquare, Play, StackPlus, TextAlignLeft } from "@phosphor-icons/react";
+import { Check, Image, Play, LayersPlus, TextAlignStart } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { Sticker } from "@/components/ui/sticker";
@@ -354,25 +354,25 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
 
   const media = <div ref={mediaRef} data-capture-media className="relative aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink shadow-hard">
     {capture.kind === "text"
-      ? <div className="grid h-full place-items-center bg-sticker-ivory p-5 text-left text-sticker-ink"><div className="min-w-0"><Sticker tone="cyan"><TextAlignLeft weight="bold" /> Text</Sticker><p className="mt-3 line-clamp-4 text-sm font-bold leading-snug">{textExcerpt(capture.textContent, 220)}</p></div></div>
+      ? <div className="grid h-full place-items-center bg-sticker-ivory p-5 text-left text-sticker-ink"><div className="min-w-0"><Sticker tone="cyan"><TextAlignStart strokeWidth={2.25} /> Text</Sticker><p className="mt-3 line-clamp-4 text-sm font-bold leading-snug">{textExcerpt(capture.textContent, 220)}</p></div></div>
       : capture.kind === "moment"
         ? <div className="relative h-full overflow-hidden bg-sticker-ink text-left text-sticker-ivory">
             {moment && <YouTubeMomentThumbnail moment={moment} className="absolute inset-0 h-full w-full object-cover" />}
-            <Sticker tone="yellow" className="absolute left-3 top-3"><Play weight="fill" /> Moment</Sticker>
-            <span aria-hidden className="absolute left-1/2 top-1/2 grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-sm"><Play size={18} weight="fill" /></span>
+            <Sticker tone="yellow" className="absolute left-3 top-3"><Play fill="currentColor" /> Moment</Sticker>
+            <span aria-hidden className="absolute left-1/2 top-1/2 grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-sm"><Play size={18} fill="currentColor" /></span>
             {momentTimestamp && <MomentTimestampBadge timestamp={momentTimestamp} className="absolute bottom-3 right-3" />}
           </div>
-        : capture.imageUrl ? <img src={capture.imageUrl} alt="" width={capture.width ?? 1600} height={capture.height ?? 1000} loading="lazy" draggable={false} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" /> : <div className="grid h-full place-items-center bg-muted text-muted-foreground"><ImageSquare size={40} /></div>}
+        : capture.imageUrl ? <img src={capture.imageUrl} alt="" width={capture.width ?? 1600} height={capture.height ?? 1000} loading="lazy" draggable={false} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" /> : <div className="grid h-full place-items-center bg-muted text-muted-foreground"><Image size={40} /></div>}
     {/* The selected wash covers the largest surface of the tile, so the state
         survives a busy screenshot and sunlit phone screens. It sits below the
         badges, which keep their own contrast. */}
     <span aria-hidden className={`pointer-events-none absolute inset-0 bg-ring/20 transition-opacity duration-150 motion-reduce:transition-none ${selected ? "opacity-100" : "opacity-0"}`} />
-    {selecting && <span aria-hidden className={`absolute left-2 top-2 z-10 grid size-8 place-items-center rounded-full border-2 border-ink shadow-hard-sm transition-colors ${selected ? "bg-ring text-background" : "bg-card text-muted-foreground"}`}>{selected && <Check size={16} weight="bold" />}</span>}
+    {selecting && <span aria-hidden className={`absolute left-2 top-2 z-10 grid size-8 place-items-center rounded-full border-2 border-ink shadow-hard-sm transition-colors ${selected ? "bg-ring text-background" : "bg-card text-muted-foreground"}`}>{selected && <Check size={16} strokeWidth={2.25} />}</span>}
     {!selecting && capture.kind !== "moment" && capture.contextSource === "subtitle_auto" && <Sticker tone="yellow" className="absolute left-2 top-2">Auto caption</Sticker>}
-    {capture.kind === "image" && (capture.frameCount ?? 0) > 1 && <span className="absolute bottom-2 left-2" aria-label={`${capture.frameCount} frames in this capture`}><Sticker tone="cyan"><ImageSquare size={11} weight="bold" /> {capture.frameCount} frames</Sticker></span>}
-    {capture.kind === "moment" && (capture.frameCount ?? 0) > 1 && !capture.frameStatus && <span className="absolute bottom-2 left-2" aria-label={`${capture.frameCount} moments in this capture`}><Sticker tone="cyan"><StackPlus size={11} weight="bold" /> {capture.frameCount} moments</Sticker></span>}
+    {capture.kind === "image" && (capture.frameCount ?? 0) > 1 && <span className="absolute bottom-2 left-2" aria-label={`${capture.frameCount} frames in this capture`}><Sticker tone="cyan"><Image size={11} strokeWidth={2.25} /> {capture.frameCount} frames</Sticker></span>}
+    {capture.kind === "moment" && (capture.frameCount ?? 0) > 1 && !capture.frameStatus && <span className="absolute bottom-2 left-2" aria-label={`${capture.frameCount} moments in this capture`}><Sticker tone="cyan"><LayersPlus size={11} strokeWidth={2.25} /> {capture.frameCount} moments</Sticker></span>}
     {capture.kind === "moment" && capture.frameStatus && <span className="absolute bottom-2 left-2"><Sticker tone={capture.frameStatus === "failed" ? "pink" : "cyan"}>{momentFrameStatusLabel(capture.frameStatus)}</Sticker></span>}
-    <Sticker tone={selected ? "pink" : captureStatusTone(capture.status)} className="absolute right-2 top-2 z-10">{selected ? <><Check size={11} weight="bold" aria-hidden /> Selected</> : captureStatusLabel[capture.status]}</Sticker>
+    <Sticker tone={selected ? "pink" : captureStatusTone(capture.status)} className="absolute right-2 top-2 z-10">{selected ? <><Check size={11} strokeWidth={2.25} aria-hidden /> Selected</> : captureStatusLabel[capture.status]}</Sticker>
   </div>;
 
   const caption = <div className={`min-w-0 py-4 ${canLoop ? "pr-12" : ""}`}>

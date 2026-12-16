@@ -1,4 +1,4 @@
-import { BookmarkSimple, ClockCounterClockwise, DotsThree, Headphones, Pause, Printer, ShareNetwork } from "@phosphor-icons/react";
+import { Bookmark, RotateCcwClock, Ellipsis, Headphones, Pause, Printer, Share2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, type To } from "react-router";
@@ -100,19 +100,19 @@ export function ArticleToolbar({ title, listenText, pinned, pinPending, onToggle
   return <>
     <nav ref={toolbarRef} className="broadsheet-story-toolbar" aria-label="Article tools" data-visible={visible ? "true" : "false"}>
       {onTogglePin && <button type="button" onClick={onTogglePin} disabled={pinPending} aria-pressed={Boolean(pinned)}>
-        <BookmarkSimple weight={pinned ? "fill" : "regular"} aria-hidden />
+        <Bookmark fill={pinned ? "currentColor" : "none"} aria-hidden />
         <span>{pinned ? "Saved" : "Save"}</span>
       </button>}
       <button type="button" onClick={() => void share()}>
-        <ShareNetwork weight="regular" aria-hidden />
+        <Share2 aria-hidden />
         <span>Share</span>
       </button>
       {supported && <button type="button" data-listen onClick={listen} aria-label={status === "playing" ? "Pause reading" : "Listen to this article"}>
-        {status === "playing" ? <Pause weight="fill" aria-hidden /> : <Headphones weight="regular" aria-hidden />}
+        {status === "playing" ? <Pause fill="currentColor" aria-hidden /> : <Headphones aria-hidden />}
         <span>{status === "playing" ? "Pause" : listenMinutes > 0 ? `${listenMinutes} min` : "Listen"}</span>
       </button>}
       <button type="button" onClick={() => setMoreOpen(true)}>
-        <DotsThree weight="regular" aria-hidden />
+        <Ellipsis aria-hidden />
         <span>More</span>
       </button>
     </nav>
@@ -148,8 +148,8 @@ export function ArticleToolbar({ title, listenText, pinned, pinPending, onToggle
           </section>
         </SheetBody>
         <SheetFooter className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          {reviewHref && <Link to={reviewHref} className="broadsheet-footer-action" onClick={() => setMoreOpen(false)}><ClockCounterClockwise weight="regular" aria-hidden /> Review this story</Link>}
-          <button type="button" className="broadsheet-footer-action" onClick={printEdition}><Printer weight="regular" aria-hidden /> Print edition</button>
+          {reviewHref && <Link to={reviewHref} className="broadsheet-footer-action" onClick={() => setMoreOpen(false)}><RotateCcwClock aria-hidden /> Review this story</Link>}
+          <button type="button" className="broadsheet-footer-action" onClick={printEdition}><Printer aria-hidden /> Print edition</button>
           <Link to="/settings?tab=appearance" className="broadsheet-footer-action" onClick={() => setMoreOpen(false)}>Appearance</Link>
         </SheetFooter>
       </SheetContent>}

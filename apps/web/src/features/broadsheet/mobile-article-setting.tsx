@@ -1,10 +1,10 @@
-import { Article, NavigationArrow } from "@phosphor-icons/react";
+import { FileText, Navigation } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { setMobileArticlePattern, useMobileArticlePattern, type MobileArticlePattern } from "./mobile-article-pattern";
 
-const OPTIONS: Array<{ value: MobileArticlePattern; label: string; description: string; Icon: typeof Article }> = [
-  { value: "toolbar", label: "Story toolbar", description: "In the installed app, replace the bottom tabs with Save, Share, Listen, and More while a story is open.", Icon: Article },
-  { value: "tabs", label: "Bottom tabs", description: "Keep the bottom tabs and leave the story tools inline under the byline.", Icon: NavigationArrow },
+const OPTIONS: Array<{ value: MobileArticlePattern; label: string; description: string; Icon: typeof FileText }> = [
+  { value: "toolbar", label: "Story toolbar", description: "In the installed app, replace the bottom tabs with Save, Share, Listen, and More while a story is open.", Icon: FileText },
+  { value: "tabs", label: "Bottom tabs", description: "Keep the bottom tabs and leave the story tools inline under the byline.", Icon: Navigation },
 ];
 
 /** Reader preference for the Broadsheet phone layout. Stored on this device. */
@@ -25,7 +25,7 @@ export function MobileArticleSetting() {
             active ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-ink bg-card hover:bg-secondary",
           )}
         >
-          <option.Icon size={20} weight={active ? "fill" : "bold"} aria-hidden className="mt-0.5 shrink-0" />
+          <option.Icon size={20} strokeWidth={active ? 2.5 : 2} aria-hidden className="mt-0.5 shrink-0" />
           <span className="min-w-0">
             <span className="block text-sm font-bold">{option.label}</span>
             <span className={cn("mt-0.5 block text-xs leading-snug", active ? "opacity-80" : "text-muted-foreground")}>{option.description}</span>

@@ -1,6 +1,6 @@
 import * as React from "react";
 import * as SheetPrimitive from "@radix-ui/react-dialog";
-import { X } from "@phosphor-icons/react";
+import { X } from "lucide-react";
 import { useSheetDismiss } from "@/lib/use-sheet-dismiss";
 import { cn } from "@/lib/utils";
 
@@ -36,7 +36,7 @@ export function SheetContent({ className, children, closeLabel = "Close", ref, .
       >
         {children}
         <SheetPrimitive.Close ref={closeButtonRef} className="absolute right-4 top-[calc(env(safe-area-inset-top)+1rem)] grid size-9 place-items-center rounded-lg border-2 border-ink bg-card shadow-hard-sm transition-transform hover:-translate-y-0.5 active:translate-y-0 active:shadow-none" aria-label={closeLabel}>
-          <X weight="bold" />
+          <X strokeWidth={2.25} />
         </SheetPrimitive.Close>
       </SheetPrimitive.Content>
     </SheetPrimitive.Portal>

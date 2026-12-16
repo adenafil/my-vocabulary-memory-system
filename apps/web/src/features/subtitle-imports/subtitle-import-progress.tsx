@@ -1,4 +1,4 @@
-import { Subtitles } from "@phosphor-icons/react";
+import { Captions } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
@@ -68,7 +68,7 @@ export function SubtitleImportProgress({ captureSessionId }: { captureSessionId?
 
   return <section className="mt-6 rounded-2xl border-2 border-ink bg-card p-4 shadow-hard-sm" aria-label="Subtitle import progress">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-2"><Subtitles weight="bold" /><h2 className="font-heading text-sm font-bold">Subtitles are arriving</h2></div>
+      <div className="flex items-center gap-2"><Captions strokeWidth={2.25} /><h2 className="font-heading text-sm font-bold">Subtitles are arriving</h2></div>
       <Badge>About 30 cues / minute</Badge>
     </div>
     <div className="mt-4 grid min-w-0 grid-cols-1 gap-3">

@@ -1,4 +1,4 @@
-import { CaretDown } from "@phosphor-icons/react";
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { LearningDetail } from "@/features/stats/learning-section";
 import { ReviewHealthSection } from "@/features/stats/review-health-section";
@@ -24,7 +24,7 @@ export function StatsDetail() {
         <span className="mt-1 block text-2xl font-black">Detail &amp; trends</span>
         <span className="mt-1 block text-sm text-muted-foreground">Due forecast, review hours, how ratings move, queue health, spacing, leakage, and pace projections.</span>
       </span>
-      <CaretDown weight="bold" aria-hidden className={`size-6 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+      <ChevronDown strokeWidth={2.25} aria-hidden className={`size-6 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
     </button>
 
     {open && <div id="stats-detail-content" className="mt-6 space-y-6">

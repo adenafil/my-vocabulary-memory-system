@@ -1,4 +1,4 @@
-import { Plus, Sparkle, X } from "@phosphor-icons/react";
+import { Plus, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -305,7 +305,7 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
                           aria-label={`Remove ${item}`}
                           className="grid size-5 place-items-center rounded-full transition-colors hover:bg-sticker-ink/15"
                         >
-                          <X weight="bold" className="size-3" />
+                          <X strokeWidth={2.25} className="size-3" />
                         </button>
                       </span>
                     ))}
@@ -339,7 +339,7 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
               {suggestions.length > 0 && (
                 <div>
                   <p className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-                    <Sparkle weight="bold" className="size-3" /> Words from this capture
+                    <Sparkles strokeWidth={2.25} className="size-3" /> Words from this capture
                   </p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {suggestions.map(word => (
@@ -351,7 +351,7 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
                         disabled={copying !== null || items.length >= MAX_VOCABULARY_ITEMS}
                         className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-card px-3 py-1 text-sm font-semibold shadow-hard-sm transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-hard active:translate-y-0 active:shadow-none disabled:pointer-events-none disabled:opacity-45"
                       >
-                        <Plus weight="bold" className="size-3" /> {word}
+                        <Plus strokeWidth={2.25} className="size-3" /> {word}
                       </button>
                     ))}
                   </div>

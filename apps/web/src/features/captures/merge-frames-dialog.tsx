@@ -1,4 +1,4 @@
-import { Play, StackPlus } from "@phosphor-icons/react";
+import { Play, LayersPlus } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -49,7 +49,7 @@ function CueChoice(props: {
     <span className="h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 border-ink/25 bg-muted">
       {cue.kind === "image"
         ? <img src={`/api/v1/captures/${cue.id}/image`} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" />
-        : <span className="flex h-full flex-col items-center justify-center gap-1 text-muted-foreground"><Play size={16} weight="fill" /><span className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.06em]">No still</span></span>}
+        : <span className="flex h-full flex-col items-center justify-center gap-1 text-muted-foreground"><Play size={16} fill="currentColor" /><span className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.06em]">No still</span></span>}
     </span>
     <span className="min-w-0 flex-1">
       <span className="flex flex-wrap items-center gap-2">
@@ -221,7 +221,7 @@ export function MergeFramesDialog(props: {
         setOpen(true);
       }}
     >
-      <StackPlus weight="bold" /> Merge {units}
+      <LayersPlus strokeWidth={2.25} /> Merge {units}
     </Button>
     <Dialog open={open} onOpenChange={(nextOpen) => {
       if (mutation.isPending) return;
@@ -259,7 +259,7 @@ export function MergeFramesDialog(props: {
               <span className="h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 border-ink/25 bg-muted">
                 {capture.imageUrl
                   ? <img src={capture.imageUrl} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" />
-                  : <span className="flex h-full flex-col items-center justify-center gap-1 text-muted-foreground"><Play size={16} weight="fill" /><span className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.06em]">No still</span></span>}
+                  : <span className="flex h-full flex-col items-center justify-center gap-1 text-muted-foreground"><Play size={16} fill="currentColor" /><span className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.06em]">No still</span></span>}
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -310,7 +310,7 @@ export function MergeFramesDialog(props: {
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <DialogClose asChild><Button type="button" variant="secondary" disabled={mutation.isPending}>Cancel</Button></DialogClose>
             <Button type="button" disabled={selectedCues.length === 0 || mutation.isPending} onClick={() => mutation.mutate()}>
-              <StackPlus weight="bold" /> {mutation.isPending ? "Merging…" : `Merge ${mergedCount} ${mergedUnits}`}
+              <LayersPlus strokeWidth={2.25} /> {mutation.isPending ? "Merging…" : `Merge ${mergedCount} ${mergedUnits}`}
             </Button>
           </div>
         </DialogFooter>

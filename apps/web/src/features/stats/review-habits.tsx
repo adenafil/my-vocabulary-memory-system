@@ -1,4 +1,4 @@
-import { Clock } from "@phosphor-icons/react";
+import { Clock } from "lucide-react";
 import { Sticker } from "@/components/ui/sticker";
 import { StatsHint } from "@/features/stats/stats-hint";
 
@@ -17,7 +17,7 @@ export function ReviewHoursPanel({ hours }: { hours: Array<{ hour: number; revie
         <p className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">Last 30 days, WIB <StatsHint term="wib" /></p>
         <h2 id="review-hours-title" className="mt-1 text-2xl font-black">When you review</h2>
       </div>
-      <Sticker tone="purple"><Clock weight="bold" aria-hidden className="size-3.5" />{total.toLocaleString()} reviews</Sticker>
+      <Sticker tone="purple"><Clock strokeWidth={2.25} aria-hidden className="size-3.5" />{total.toLocaleString()} reviews</Sticker>
     </div>
 
     {total === 0 ? <div className="mt-5 flex flex-1 items-center"><p className="w-full rounded-xl border-2 border-dashed border-ink bg-muted/40 p-6 text-center text-sm text-muted-foreground">No reviews in the last 30 days yet.</p></div>

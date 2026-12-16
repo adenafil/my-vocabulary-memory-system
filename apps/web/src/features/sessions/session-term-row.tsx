@@ -1,4 +1,4 @@
-import { ArrowUpRight, ImageSquare, Play, TextAlignLeft } from "@phosphor-icons/react";
+import { ArrowUpRight, Image, Play, TextAlignStart } from "lucide-react";
 import { Link } from "react-router";
 import { ExpandableMarkdown } from "@/components/ui/expandable-markdown";
 import { Sticker } from "@/components/ui/sticker";
@@ -36,7 +36,7 @@ function capturePreview(entry: SessionTermEntry) {
   if (entry.capture.kind === "text") {
     return <div className="grid min-h-36 place-items-center bg-sticker-ivory p-4 text-sticker-ink">
       <div className="min-w-0">
-        <Sticker tone="cyan"><TextAlignLeft weight="bold" /> Text</Sticker>
+        <Sticker tone="cyan"><TextAlignStart strokeWidth={2.25} /> Text</Sticker>
         <p className="mt-3 line-clamp-4 break-words text-sm font-bold leading-snug">{label || "Empty text capture"}</p>
       </div>
     </div>;
@@ -50,7 +50,7 @@ function capturePreview(entry: SessionTermEntry) {
       {moment && <YouTubeMomentThumbnail moment={moment} className="absolute inset-0 h-full w-full object-cover" />}
       <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-sticker-ink/80 via-sticker-ink/20 to-sticker-ink/25" />
       <div className="relative flex items-center justify-between gap-2">
-        <Sticker tone="yellow"><Play weight="fill" /> Moment</Sticker>
+        <Sticker tone="yellow"><Play fill="currentColor" /> Moment</Sticker>
         {timestamp && <MomentTimestampBadge timestamp={timestamp} />}
       </div>
       <p className="relative mt-4 line-clamp-3 break-words text-sm font-bold leading-snug">{label || "Listen to this timestamped moment"}</p>
@@ -58,7 +58,7 @@ function capturePreview(entry: SessionTermEntry) {
   }
   return entry.capture.imageUrl
     ? <img src={entry.capture.imageUrl} alt={label || "Saved screenshot"} loading="lazy" draggable={false} className="aspect-[16/10] w-full object-cover" />
-    : <div className="grid aspect-[16/10] place-items-center bg-muted text-muted-foreground"><ImageSquare size={32} /></div>;
+    : <div className="grid aspect-[16/10] place-items-center bg-muted text-muted-foreground"><Image size={32} /></div>;
 }
 
 export function SessionTermRow({ entry, sessionId, sort, query }: {

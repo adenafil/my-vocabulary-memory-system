@@ -1,4 +1,4 @@
-import { Check, Copy } from "@phosphor-icons/react";
+import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -126,7 +126,7 @@ export function CopyUsagePromptDialog({
   return <Dialog open={open} onOpenChange={changeOpen}>
     <DialogTrigger asChild>
       <Button type="button" variant="secondary" size="sm" className={className} aria-label={`Copy usage prompt for ${target}`}>
-        <Copy weight="bold" /> Copy usage prompt
+        <Copy strokeWidth={2.25} /> Copy usage prompt
       </Button>
     </DialogTrigger>
     <DialogContent>
@@ -164,7 +164,7 @@ export function CopyUsagePromptDialog({
                   "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 border-current",
                   selected && "bg-primary-foreground text-primary",
                 )}>
-                  {selected && <Check weight="bold" className="size-3" />}
+                  {selected && <Check strokeWidth={2.25} className="size-3" />}
                 </span>
                 <span className="min-w-0">
                   <span className="block font-black">{LEVEL_LABELS[option]}</span>
@@ -209,7 +209,7 @@ export function CopyUsagePromptDialog({
                   "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 border-current",
                   selected && "bg-primary-foreground text-primary",
                 )}>
-                  {selected && <Check weight="bold" className="size-3" />}
+                  {selected && <Check strokeWidth={2.25} className="size-3" />}
                 </span>
                 <span className="min-w-0">
                   <span className="block font-black">{GLOSS_LABELS[option]}</span>
@@ -229,7 +229,7 @@ export function CopyUsagePromptDialog({
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <DialogClose asChild><Button type="button" variant="secondary">Cancel</Button></DialogClose>
           <Button type="button" disabled={copying} onClick={() => void copyPrompt()}>
-            <Copy weight="bold" /> {copying ? "Copying…" : "Copy prompt"}
+            <Copy strokeWidth={2.25} /> {copying ? "Copying…" : "Copy prompt"}
           </Button>
         </div>
       </DialogFooter>

@@ -1,4 +1,4 @@
-import { CaretDown } from "@phosphor-icons/react";
+import { ChevronDown } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
@@ -66,7 +66,7 @@ export function ExpandableMarkdown({ value, label, className, collapsedClassName
       {label}
       {expanded && showToggle && <Button type="button" variant="ghost" size="sm" className="min-h-11 sm:min-h-9" aria-expanded={expanded} aria-controls={contentId} onClick={() => setExpanded(false)}>
         Show less
-        <CaretDown weight="bold" className="rotate-180" />
+        <ChevronDown strokeWidth={2.25} className="rotate-180" />
       </Button>}
     </div>}
     <div className="relative mt-2">
@@ -77,7 +77,7 @@ export function ExpandableMarkdown({ value, label, className, collapsedClassName
     </div>
     {collapsed && showToggle && <Button type="button" variant="secondary" className="mt-2 w-full sm:w-auto" aria-expanded={expanded} aria-controls={contentId} onClick={() => setExpanded(true)}>
       Show full meaning
-      <CaretDown weight="bold" />
+      <ChevronDown strokeWidth={2.25} />
     </Button>}
   </div>;
 }

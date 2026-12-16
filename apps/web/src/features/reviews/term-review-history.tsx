@@ -1,4 +1,4 @@
-import { ArrowRight } from "@phosphor-icons/react";
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
@@ -59,7 +59,7 @@ export function TermReviewHistory({ reviews, termId, termSearch }: { reviews: Te
         ? <div className="mt-6 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center">
           <p className="font-black">No deliberate check-ins yet.</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Ratings and notes you save from the Review flow land here, separate from the encounter timeline.</p>
-          <Button asChild variant="secondary" size="sm" className="mt-4"><Link to="/review">Start reviewing <ArrowRight weight="bold" /></Link></Button>
+          <Button asChild variant="secondary" size="sm" className="mt-4"><Link to="/review">Start reviewing <ArrowRight strokeWidth={2.25} /></Link></Button>
         </div>
         : <div className="mt-6 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-6 text-center text-sm text-muted-foreground">
           <p>No check-ins rated {filter === "all" ? "yet" : recognitionLabel[filter]}.</p>

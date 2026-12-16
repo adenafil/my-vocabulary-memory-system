@@ -1,4 +1,4 @@
-import { Repeat, SpeakerHigh, SpeakerSimpleHigh } from "@phosphor-icons/react";
+import { Repeat, Volume2, Volume1 } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { markdownToPlainText } from "@/lib/markdown";
@@ -53,8 +53,8 @@ export function LoopContextButton({ captureId, text, label = "context", classNam
     }}
   >
     {looping
-      ? <SpeakerSimpleHigh weight="fill" className="speaker-pulse" aria-hidden />
-      : <SpeakerHigh weight="bold" aria-hidden />}
-    <Repeat size={9} weight="bold" aria-hidden className="absolute -bottom-0.5 -right-0.5" />
+      ? <Volume1 strokeWidth={2.5} className="speaker-pulse" aria-hidden />
+      : <Volume2 strokeWidth={2.25} aria-hidden />}
+    <Repeat size={9} strokeWidth={2.25} aria-hidden className="absolute -bottom-0.5 -right-0.5" />
   </Button>;
 }

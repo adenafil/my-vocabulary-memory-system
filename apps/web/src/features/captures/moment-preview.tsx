@@ -1,4 +1,4 @@
-import { Play } from "@phosphor-icons/react";
+import { Play } from "lucide-react";
 import { Sticker } from "@/components/ui/sticker";
 import { markdownToPlainText } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
@@ -36,7 +36,7 @@ export function MomentPreview({ capture, className = "", showPlay = false, thumb
     {moment && <YouTubeMomentThumbnail moment={moment} quality="maxresdefault" loading={thumbnailPriority ? "eager" : "lazy"} className="absolute inset-0 h-full w-full object-cover" />}
     <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-sticker-ink/90 via-sticker-ink/35 to-sticker-ink/15" />
     <div className="relative flex flex-wrap items-center justify-between gap-2">
-      <Sticker tone="yellow"><Play weight="fill" /> Moment</Sticker>
+      <Sticker tone="yellow"><Play fill="currentColor" /> Moment</Sticker>
       {timestamp && <MomentTimestampBadge timestamp={timestamp} />}
     </div>
     <div className="relative flex flex-col gap-4">

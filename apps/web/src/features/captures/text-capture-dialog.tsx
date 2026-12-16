@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { TextAlignLeft } from "@phosphor-icons/react";
+import { TextAlignStart } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -245,7 +245,7 @@ export function TextCaptureDialog({ captureSessionId = null }: { captureSessionI
   const saving = mutation.isPending;
 
   return <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetTrigger asChild><Button variant="secondary" className="w-full sm:w-auto"><TextAlignLeft weight="bold" /> Add text</Button></SheetTrigger>
+    <SheetTrigger asChild><Button variant="secondary" className="w-full sm:w-auto"><TextAlignStart strokeWidth={2.25} /> Add text</Button></SheetTrigger>
     <SheetContent className={mode === "split" ? "sm:w-[min(760px,calc(100%-2rem))]" : undefined}>
       <SheetHeader>
         <SheetTitle>{mode === "split" ? "Split a page into cards" : "Save a text"}</SheetTitle>

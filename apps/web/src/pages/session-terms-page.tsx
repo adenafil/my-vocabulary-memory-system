@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpenText, MagnifyingGlass, X } from "@phosphor-icons/react";
+import { ArrowLeft, BookOpenText, Search, X } from "lucide-react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Alert } from "@/components/ui/alert";
@@ -73,7 +73,7 @@ export function SessionTermsPage() {
     </div>
 
     <header data-page-header className="mt-6 border-b-2 border-ink pb-8 md:pb-9">
-      <Sticker tone="purple"><BookOpenText weight="bold" /> Session terms</Sticker>
+      <Sticker tone="purple"><BookOpenText strokeWidth={2.25} /> Session terms</Sticker>
       <h1 className="mt-4 max-w-full break-words text-balance text-[clamp(2.5rem,7vw,4.5rem)] font-black leading-[0.92] tracking-[-0.045em] [overflow-wrap:anywhere]">Terms from this Session.</h1>
       <p className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">
         Every term you linked while curating captures in <Link to={`/sessions/${sessionId}`} className="font-bold text-foreground underline decoration-sticker-purple decoration-2 underline-offset-4 hover:bg-sticker-purple hover:text-sticker-ink">{heading}</Link>. A term seen in several captures appears once per capture.
@@ -94,7 +94,7 @@ export function SessionTermsPage() {
             <span aria-live="polite" className="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-muted-foreground">{captureSearch.busy || (searching && terms.isFetching) ? "Searching…" : ""}</span>
           </div>
           <div className="relative">
-            <MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <Input
               id="session-term-search"
               className="pl-10 pr-11"
@@ -106,7 +106,7 @@ export function SessionTermsPage() {
               value={captureSearch.query}
               onChange={event => captureSearch.setQuery(event.target.value)}
             />
-            {captureSearch.query && <button type="button" className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40" aria-label="Clear search terms" onClick={captureSearch.clear}><X weight="bold" /></button>}
+            {captureSearch.query && <button type="button" className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40" aria-label="Clear search terms" onClick={captureSearch.clear}><X strokeWidth={2.25} /></button>}
           </div>
           {searchCount !== null && <p className="text-xs leading-relaxed text-muted-foreground">{searchCount} {searchCount === 1 ? "encounter matches" : "encounters match"} “{captureSearch.search}”.</p>}
         </div>
@@ -129,7 +129,7 @@ export function SessionTermsPage() {
           : entries.length === 0
             ? <div className="mt-6 grid min-h-64 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center">
               <div>
-                <IconSticker tone="purple" size="lg" className="mx-auto"><BookOpenText size={30} weight="bold" /></IconSticker>
+                <IconSticker tone="purple" size="lg" className="mx-auto"><BookOpenText size={30} strokeWidth={2.25} /></IconSticker>
                 <h2 className="mt-4 text-2xl font-black">{searching ? "No matching terms." : "No terms here yet."}</h2>
                 <p className="mt-2 max-w-[46ch] text-muted-foreground">{searching ? `No encounter in this Session matches “${captureSearch.search}”.` : "Curate a capture and link a term to start this list. Terms only appear once an encounter connects them to a capture."}</p>
                 <div className="mt-5 flex flex-wrap items-center justify-center gap-2">

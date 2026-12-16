@@ -1,4 +1,4 @@
-import { X } from "@phosphor-icons/react";
+import { X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
@@ -94,7 +94,7 @@ export function ImageZoomViewer({ src, alt, onClose, returnFocus }: { src: strin
       <span aria-live="polite" className="min-w-12 text-center font-mono text-xs text-white">{Math.round(zoom * 100)}%</span>
       <Button type="button" variant="ghost" size="icon" aria-label="Zoom in" className="text-white hover:bg-white/15" onClick={() => changeZoom(zoom + 0.5)}>+</Button>
       <Button type="button" variant="ghost" size="icon" aria-label="Reset zoom" className="text-white hover:bg-white/15" onClick={() => changeZoom(1)}>1:1</Button>
-      <button ref={closeButton} type="button" aria-label="Close image viewer" className="inline-flex size-11 items-center justify-center text-white hover:bg-white/15" onClick={onClose}><X weight="bold" /></button>
+      <button ref={closeButton} type="button" aria-label="Close image viewer" className="inline-flex size-11 items-center justify-center text-white hover:bg-white/15" onClick={onClose}><X strokeWidth={2.25} /></button>
     </div>
     <div ref={area} tabIndex={0} role="group" aria-label="Image zoom area. Use arrow keys to pan, plus and minus to zoom, and 0 to reset." className="relative grid min-h-0 flex-1 touch-none place-items-center overflow-hidden" onClick={event => {
       event.stopPropagation();

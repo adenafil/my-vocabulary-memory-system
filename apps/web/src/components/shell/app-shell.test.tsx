@@ -357,10 +357,12 @@ test("gives Claude the spark, Recents-first navigation, and a plan in the accoun
   expect(within(sidebar as HTMLElement).getByRole("navigation", { name: "Workspace" }).querySelectorAll("a").length).toBe(5);
   const account = await within(sidebar as HTMLElement).findByRole("button", { name: /Account emmanuel/ });
   expect(account).toHaveTextContent("emmanuel");
-  expect(account).toHaveTextContent("Free");
+  expect(account).toHaveTextContent("Ultra");
+  expect(account).not.toHaveTextContent("Free");
   const recentLink = await within(sidebar as HTMLElement).findByRole("link", { name: "Latihan soal CPNS 2026" });
   expect(recentLink).toHaveAttribute("href", "/sessions/s1");
   expect(recentLink).toHaveClass("text-base", "lg:text-[15px]", "min-h-10", "lg:min-h-9");
+  expect(recentLink.querySelector("svg")?.classList.contains("lucide-message-circle")).toBe(true);
   const recents = within(sidebar as HTMLElement).getByText("Recents");
   expect(recents).toHaveClass("text-[13px]");
   const workspace = within(sidebar as HTMLElement).getByRole("navigation", { name: "Workspace" });
@@ -395,6 +397,30 @@ test("hides the native scrollbar on the Claude sidebar and mobile drawer without
   expect(drawerScroller).not.toBeNull();
   expect(drawerScroller).toHaveClass("overflow-y-auto", "[scrollbar-width:none]", "[&::-webkit-scrollbar]:hidden");
   expect(within(drawer).getByRole("navigation", { name: "Workspace" })).toBeInTheDocument();
+});
+
+test("switches Claude theme mode from the account popover", async () => {
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const sidebar = document.querySelector("#claude-sidebar") as HTMLElement;
+  const user = userEvent.setup();
+
+  const account = await within(sidebar).findByRole("button", { name: /Account emmanuel/ });
+  await user.click(account);
+  await user.click(await screen.findByRole("combobox", { name: "Theme" }));
+  await user.click(await screen.findByRole("option", { name: "Dark" }));
+  await waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(true));
+  expect(window.localStorage.getItem("wordkeep-mode")).toBe("dark");
+
+  await user.click(screen.getByRole("combobox", { name: "Theme" }));
+  await user.click(await screen.findByRole("option", { name: "System" }));
+  await waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(false));
+  expect(window.localStorage.getItem("wordkeep-mode")).toBeNull();
+
+  await user.click(screen.getByRole("combobox", { name: "Theme" }));
+  await user.click(await screen.findByRole("option", { name: "Light" }));
+  await waitFor(() => expect(window.localStorage.getItem("wordkeep-mode")).toBe("light"));
 });
 
 test("pages Claude Recents ten at a time", async () => {
@@ -668,6 +694,7 @@ test("lists inbox captures in the sidebar and pages them ten at a time", async (
   const user = userEvent.setup();
 
   await waitFor(() => expect(inboxIn(sidebar)).toHaveLength(10));
+  expect(inboxIn(sidebar)[0]?.querySelector("svg")?.classList.contains("lucide-inbox")).toBe(true);
   expect(within(sidebar).getByText("Inbox", { selector: "p" })).toBeInTheDocument();
   expect(listCaptures).toHaveBeenCalledWith(expect.objectContaining({ status: "inbox", limit: 10 }));
   expect(within(sidebar).getByRole("button", { name: "Show more inbox captures" })).toBeInTheDocument();

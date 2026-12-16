@@ -1,4 +1,4 @@
-import { DownloadSimple, Brain, Warning } from "@phosphor-icons/react";
+import { Download, Brain, TriangleExclamationPoint } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -49,12 +49,12 @@ function AttentionSection({ journeys, isError, error }: { journeys: StatsOvervie
     <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">Words to watch</p>
     <div className="mt-4 grid gap-6 lg:grid-cols-2">
       <div>
-        <h2 className="flex flex-wrap items-center gap-2 text-xl font-black"><Warning weight="bold" /> Slipping <span className="font-mono text-xs font-bold uppercase text-muted-foreground">knew it, now unsure</span> <StatsHint term="slipping" /></h2>
+        <h2 className="flex flex-wrap items-center gap-2 text-xl font-black"><TriangleExclamationPoint strokeWidth={2.25} /> Slipping <span className="font-mono text-xs font-bold uppercase text-muted-foreground">knew it, now unsure</span> <StatsHint term="slipping" /></h2>
         <JourneyList items={journeys.forgotten} emptyText="No slipping terms. Revisit any term to keep its contexts fresh." tone="outline" />
         {journeys.forgotten.length > 0 ? <Button asChild variant="secondary" size="sm" className="mt-4"><Link to="/review?recognition=familiar,uncertain,unknown">Review shaky terms</Link></Button> : null}
       </div>
       <div>
-        <h2 className="flex flex-wrap items-center gap-2 text-xl font-black"><Brain weight="bold" /> Learned <span className="font-mono text-xs font-bold uppercase text-muted-foreground">unknown → known</span> <StatsHint term="learned" /></h2>
+        <h2 className="flex flex-wrap items-center gap-2 text-xl font-black"><Brain strokeWidth={2.25} /> Learned <span className="font-mono text-xs font-bold uppercase text-muted-foreground">unknown → known</span> <StatsHint term="learned" /></h2>
         <JourneyList items={journeys.learned} emptyText="Nothing has travelled from unknown to known yet. That is normal." tone="secondary" />
       </div>
     </div>
@@ -109,7 +109,7 @@ export function StatsPage() {
     <footer className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t-2 border-border pt-5">
       <p className="text-sm text-muted-foreground">Your data — every session, capture, term, and encounter as one JSON file. Deleting a capture updates every number here.</p>
       <Button variant="secondary" size="sm" disabled={downloading || download.isPending} onClick={() => { setDownloading(true); download.mutate(); }}>
-        <DownloadSimple weight="bold" aria-hidden className="mr-1.5 size-4" />
+        <Download strokeWidth={2.25} aria-hidden className="mr-1.5 size-4" />
         {downloading || download.isPending ? "Preparing…" : "Export archive (JSON)"}
       </Button>
     </footer>

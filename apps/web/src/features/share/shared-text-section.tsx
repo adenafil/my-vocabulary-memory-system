@@ -1,4 +1,4 @@
-import { ArrowClockwise, Check, Copy, TextAlignLeft, Trash, Warning } from "@phosphor-icons/react";
+import { RotateCw, Check, Copy, TextAlignStart, Trash, TriangleExclamationPoint } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -401,7 +401,7 @@ export function SharedTextSection({ onCountChange }: { onCountChange?: (count: n
   if (loadError && items.length === 0) {
     return (
       <section className="mt-8 rounded-2xl border-2 border-ink bg-card p-8 text-center shadow-hard">
-        <IconSticker tone="pink" size="lg" className="mx-auto"><Warning size={30} weight="bold" /></IconSticker>
+        <IconSticker tone="pink" size="lg" className="mx-auto"><TriangleExclamationPoint size={30} strokeWidth={2.25} /></IconSticker>
         <h2 className="mt-4 text-2xl font-black">Could not read saved text.</h2>
         <p className="mt-2 text-muted-foreground">{loadError}</p>
         <Button className="mt-6" onClick={() => void load()}>Try again</Button>
@@ -437,7 +437,7 @@ export function SharedTextSection({ onCountChange }: { onCountChange?: (count: n
           const discarding = discardingId === item.id;
           return (
             <div key={item.id} className="flex items-start gap-3 p-4">
-              <IconSticker tone="cyan" size="sm" className="mt-0.5"><TextAlignLeft size={16} weight="bold" /></IconSticker>
+              <IconSticker tone="cyan" size="sm" className="mt-0.5"><TextAlignStart size={16} strokeWidth={2.25} /></IconSticker>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold leading-relaxed">{preview(item.textContent)}</p>
                 {item.sourceTitle && <p className="mt-1 truncate text-xs text-muted-foreground">Source: {item.sourceTitle}</p>}
@@ -454,26 +454,26 @@ export function SharedTextSection({ onCountChange }: { onCountChange?: (count: n
                 )}
               </div>
               <span className="flex shrink-0 items-center gap-1">
-                {item.status === "saving" && <IconSticker tone="yellow" size="sm"><ArrowClockwise className="animate-spin" size={14} weight="bold" /></IconSticker>}
+                {item.status === "saving" && <IconSticker tone="yellow" size="sm"><RotateCw className="animate-spin" size={14} strokeWidth={2.25} /></IconSticker>}
                 {item.status === "saved" && (
                   <>
                     {item.captureId && <Button asChild variant="ghost" size="sm"><Link to={`/captures/${item.captureId}`}>Open</Link></Button>}
-                    <IconSticker tone="lime" size="sm"><Check size={14} weight="bold" /></IconSticker>
+                    <IconSticker tone="lime" size="sm"><Check size={14} strokeWidth={2.25} /></IconSticker>
                   </>
                 )}
                 {item.status === "duplicate" && (
                   <>
                     {item.captureId && <Button asChild variant="ghost" size="sm"><Link to={`/captures/${item.captureId}`}>Original</Link></Button>}
-                    <IconSticker tone="ivory" size="sm"><Copy size={14} weight="bold" /></IconSticker>
+                    <IconSticker tone="ivory" size="sm"><Copy size={14} strokeWidth={2.25} /></IconSticker>
                   </>
                 )}
                 {item.status === "failed" && !item.invalid && (
                   <Button variant="ghost" size="icon" disabled={saving} onClick={() => void retryItem(item)} aria-label="Retry saving shared text">
-                    <ArrowClockwise />
+                    <RotateCw />
                   </Button>
                 )}
                 <Button variant="ghost" size="icon" onClick={() => void copyItem(item)} aria-label="Copy shared text" title="Copy text">
-                  {copyId === item.id ? <IconSticker tone="lime" size="sm"><Check size={14} weight="bold" /></IconSticker> : <Copy />}
+                  {copyId === item.id ? <IconSticker tone="lime" size="sm"><Check size={14} strokeWidth={2.25} /></IconSticker> : <Copy />}
                 </Button>
                 {item.status !== "saving" && item.status !== "saved" && item.status !== "duplicate" && (
                   armed
@@ -481,7 +481,7 @@ export function SharedTextSection({ onCountChange }: { onCountChange?: (count: n
                     : <Button variant="ghost" size="icon" disabled={saving || discarding} onClick={() => void discardItem(item)} aria-label="Discard shared text" title="Discard this text from this device"><Trash /></Button>
                 )}
                 {(item.status === "saved" || item.status === "duplicate" || item.status === "failed") && item.message?.includes("local copy could not be cleared") && (
-                  <IconSticker tone="pink" size="sm"><Warning size={14} weight="fill" /></IconSticker>
+                  <IconSticker tone="pink" size="sm"><TriangleExclamationPoint size={14} strokeWidth={2.25} /></IconSticker>
                 )}
               </span>
             </div>

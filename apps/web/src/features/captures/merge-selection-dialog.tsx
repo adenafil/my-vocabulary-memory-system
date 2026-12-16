@@ -1,4 +1,4 @@
-import { ImageSquare, Play, StackPlus } from "@phosphor-icons/react";
+import { Image, Play, LayersPlus } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
@@ -24,8 +24,8 @@ function CapturePreview({ capture, role }: { capture: Capture; role: "target" | 
       {capture.kind === "image" && capture.imageUrl
         ? <img src={capture.imageUrl} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" />
         : capture.kind === "image"
-          ? <ImageSquare size={20} className="text-muted-foreground" />
-          : <Play size={18} weight="fill" className="text-muted-foreground" />}
+          ? <Image size={20} className="text-muted-foreground" />
+          : <Play size={18} fill="currentColor" className="text-muted-foreground" />}
     </span>
     <span className="min-w-0 flex-1">
       <span className="flex flex-wrap items-center gap-1.5">
@@ -115,7 +115,7 @@ export function MergeSelectionDialog(props: {
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <DialogClose asChild><Button type="button" variant="secondary" disabled={mutation.isPending}>Cancel</Button></DialogClose>
           <Button type="button" disabled={mutation.isPending} onClick={() => mutation.mutate()}>
-            <StackPlus weight="bold" /> {mutation.isPending ? "Merging…" : `Merge ${total} ${plan.units}`}
+            <LayersPlus strokeWidth={2.25} /> {mutation.isPending ? "Merging…" : `Merge ${total} ${plan.units}`}
           </Button>
         </div>
       </DialogFooter>

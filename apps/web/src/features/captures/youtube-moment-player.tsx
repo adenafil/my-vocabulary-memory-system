@@ -1,4 +1,4 @@
-import { ArrowClockwise, ArrowSquareOut, Play, Repeat, SpeakerHigh, SpeakerSlash, YoutubeLogo } from "@phosphor-icons/react";
+import { RotateCw, ExternalLink, Play, Repeat, Volume2, VolumeX, SquarePlay } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -721,12 +721,12 @@ export function YouTubeMomentPlayer({
         ? <>
           {status === "error"
             ? <div role="alert" className="pointer-events-auto grid h-full place-items-center gap-3 px-6 text-center text-sticker-ivory">
-              <YoutubeLogo size={40} weight="fill" />
+              <SquarePlay size={40} strokeWidth={2.25} />
               <div>
                 <p className="font-bold">YouTube refused to play this moment in the app.</p>
                 <p className="mt-1 text-sm text-sticker-ivory/75">The video may be private, age-restricted, or the channel may have changed its embedding settings.</p>
               </div>
-              <Button asChild variant="ivory" size="sm"><a href={watchUrl} target="_blank" rel="noreferrer">Open on YouTube <ArrowSquareOut weight="bold" /></a></Button>
+              <Button asChild variant="ivory" size="sm"><a href={watchUrl} target="_blank" rel="noreferrer">Open on YouTube <ExternalLink strokeWidth={2.25} /></a></Button>
             </div>
             : <>
               {iframeSrc && <iframe
@@ -756,13 +756,13 @@ export function YouTubeMomentPlayer({
               )}
               {needsGesture && (
                 <button type="button" onClick={replay} className="pointer-events-auto absolute inset-0 grid place-items-center bg-sticker-ink/55 text-sticker-ivory">
-                  <span className="grid size-16 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-lg"><Play size={28} weight="fill" /></span>
+                  <span className="grid size-16 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-lg"><Play size={28} fill="currentColor" /></span>
                   <span className="absolute left-1/2 top-[calc(50%+2.75rem)] -translate-x-1/2 whitespace-nowrap font-mono text-[0.6875rem] font-bold uppercase tracking-[0.14em]">Tap to play</span>
                 </button>
               )}
               {!preview && status === "ended" && (
                 <button type="button" onClick={replay} className="pointer-events-auto absolute inset-0 grid place-items-center bg-sticker-ink/55 text-sticker-ivory">
-                  <span className="grid size-16 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-lg"><ArrowClockwise size={26} weight="bold" /></span>
+                  <span className="grid size-16 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-lg"><RotateCw size={26} strokeWidth={2.25} /></span>
                   <span className="absolute left-1/2 top-[calc(50%+2.75rem)] -translate-x-1/2 whitespace-nowrap font-mono text-[0.6875rem] font-bold uppercase tracking-[0.14em]">Replay moment</span>
                 </button>
               )}
@@ -775,7 +775,7 @@ export function YouTubeMomentPlayer({
                     aria-pressed={soundOn}
                     className="grid size-9 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-sm"
                   >
-                    {soundOn ? <SpeakerHigh size={16} weight="fill" /> : <SpeakerSlash size={16} weight="fill" />}
+                    {soundOn ? <Volume2 size={16} strokeWidth={2.25} /> : <VolumeX size={16} strokeWidth={2.25} />}
                   </button>
                   <a
                     href={watchUrl}
@@ -784,7 +784,7 @@ export function YouTubeMomentPlayer({
                     aria-label="Open this moment on YouTube"
                     className="grid size-9 place-items-center rounded-full border-2 border-sticker-ivory bg-sticker-ink/70 text-sticker-ivory"
                   >
-                    <ArrowSquareOut size={15} weight="bold" />
+                    <ExternalLink size={15} strokeWidth={2.25} />
                   </a>
                 </div>
               )}
@@ -793,16 +793,16 @@ export function YouTubeMomentPlayer({
         : <>
           {resolvedPosterUrl
             ? <img src={resolvedPosterUrl} alt="" onError={failPoster} className={cn("h-full w-full", posterFit === "cover" ? "object-cover" : "object-contain")} />
-            : <div className="grid h-full place-items-center text-sticker-ivory/70"><YoutubeLogo size={64} weight="fill" /></div>}
+            : <div className="grid h-full place-items-center text-sticker-ivory/70"><SquarePlay size={64} strokeWidth={2.25} /></div>}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-sticker-ink/85 via-sticker-ink/10 to-transparent" />
-          <div className="pointer-events-none absolute left-3 top-3"><Sticker tone="pink"><YoutubeLogo size={12} weight="fill" /> YouTube moment</Sticker></div>
+          <div className="pointer-events-none absolute left-3 top-3"><Sticker tone="pink"><SquarePlay size={12} strokeWidth={2.25} /> YouTube moment</Sticker></div>
           <button
             type="button"
             onClick={activate}
             aria-label={`Play this moment from ${rangeLabel}`}
             className="absolute inset-0 grid place-items-center text-sticker-ivory transition-colors hover:bg-sticker-ink/15"
           >
-            <span className="grid size-16 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-lg transition-transform hover:scale-105"><Play size={28} weight="fill" /></span>
+            <span className="grid size-16 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-lg transition-transform hover:scale-105"><Play size={28} fill="currentColor" /></span>
           </button>
           <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex min-w-0 flex-wrap items-end justify-between gap-2 text-sticker-ivory">
             <p className="min-w-0 truncate text-sm font-bold">{title ?? "YouTube"}{channel ? <span className="font-normal text-sticker-ivory/70"> · {channel}</span> : null}</p>
@@ -821,7 +821,7 @@ export function YouTubeMomentPlayer({
         </p>
         <a href={watchUrl} target="_blank" rel="noreferrer" aria-label="Watch this moment on YouTube" className={cn("inline-flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] underline decoration-2 underline-offset-4", isStage ? "text-sticker-ivory/75 hover:text-sticker-ivory" : "hover:text-foreground")}>
           Watch at {rangeLabel}
-          <ArrowSquareOut size={12} weight="bold" />
+          <ExternalLink size={12} strokeWidth={2.25} />
         </a>
       </div>
       : <div className={cn(
@@ -829,17 +829,17 @@ export function YouTubeMomentPlayer({
         isStage ? "border-t border-white/15 bg-black/25" : "border-t-2 border-ink bg-card",
       )}>
         <Button type="button" size="sm" variant={isStage ? "ghost" : "secondary"} className={isStage ? "border-white/30 text-white hover:border-white/50 hover:bg-white/10" : undefined} onClick={replay} disabled={!activated || status === "error"}>
-          <ArrowClockwise weight="bold" /> Replay
+          <RotateCw strokeWidth={2.25} /> Replay
         </Button>
         <Button type="button" size="sm" variant={loop ? "pink" : isStage ? "ghost" : "secondary"} className={isStage && !loop ? "border-white/30 text-white hover:border-white/50 hover:bg-white/10" : undefined} aria-pressed={loop} onClick={toggleLoop} disabled={!activated || status === "error" || apiUnavailable} title="Loop this cue. YouTube pauses embedded playback when the app is in the background.">
-          <Repeat weight="bold" /> {loop ? "Looping" : "Loop"}
+          <Repeat strokeWidth={2.25} /> {loop ? "Looping" : "Loop"}
         </Button>
         <div role="group" aria-label="Playback speed" className="flex items-center gap-1">
           {SPEEDS.map(value => <Button key={value} type="button" size="sm" variant={rate === value ? "cyan" : "ghost"} className={isStage && rate !== value ? "border-white/30 text-white hover:border-white/50 hover:bg-white/10" : undefined} aria-pressed={rate === value} onClick={() => changeRate(value)} disabled={!activated || status === "error" || apiUnavailable}>{value}×</Button>)}
         </div>
         <a href={watchUrl} target="_blank" rel="noreferrer" aria-label="Open on YouTube" className={cn("ml-auto inline-flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] underline decoration-2 underline-offset-4", isStage ? "text-sticker-ivory/75 hover:text-sticker-ivory" : "hover:text-foreground")}>
           <span className={isStage ? "hidden sm:inline" : undefined}>Open on YouTube</span>
-          <ArrowSquareOut size={12} weight="bold" />
+          <ExternalLink size={12} strokeWidth={2.25} />
         </a>
       </div>)}
 
@@ -863,7 +863,7 @@ function EmbedBlockedPanel({ posterUrl, preview, rangeLabel, watchUrl }: EmbedBl
     return <div className="relative h-full w-full overflow-hidden bg-sticker-ink">
       {posterUrl && <img src={posterUrl} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover opacity-60" />}
       <div className="absolute inset-0 bg-gradient-to-t from-sticker-ink/90 via-sticker-ink/35 to-sticker-ink/10" />
-      <div className="absolute left-3 top-3"><Sticker tone="pink"><YoutubeLogo size={12} weight="fill" /> Plays on YouTube</Sticker></div>
+      <div className="absolute left-3 top-3"><Sticker tone="pink"><SquarePlay size={12} strokeWidth={2.25} /> Plays on YouTube</Sticker></div>
       <a
         href={watchUrl}
         target="_blank"
@@ -872,7 +872,7 @@ function EmbedBlockedPanel({ posterUrl, preview, rangeLabel, watchUrl }: EmbedBl
         className="pointer-events-auto absolute bottom-2 right-2 inline-flex items-center gap-1.5 rounded-md border border-sticker-ivory/35 bg-sticker-ink/80 px-2 py-1 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-sticker-ivory hover:bg-sticker-ink"
       >
         {rangeLabel}
-        <ArrowSquareOut size={12} weight="bold" />
+        <ExternalLink size={12} strokeWidth={2.25} />
       </a>
     </div>;
   }
@@ -881,13 +881,13 @@ function EmbedBlockedPanel({ posterUrl, preview, rangeLabel, watchUrl }: EmbedBl
     {posterUrl && <img src={posterUrl} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-contain opacity-35" />}
     <div className="absolute inset-0 bg-sticker-ink/65" />
     <div className="relative grid justify-items-center gap-3">
-      <YoutubeLogo size={40} weight="fill" />
+      <SquarePlay size={40} strokeWidth={2.25} />
       <div>
         <p className="font-bold">This moment plays on YouTube.</p>
         <p className="mt-1 text-sm text-sticker-ivory/75">Embedding is disabled for this video, so the player stays closed here.</p>
       </div>
       <Button asChild variant="ivory" size="sm">
-        <a href={watchUrl} target="_blank" rel="noreferrer">Watch on YouTube at {rangeLabel} <ArrowSquareOut weight="bold" /></a>
+        <a href={watchUrl} target="_blank" rel="noreferrer">Watch on YouTube at {rangeLabel} <ExternalLink strokeWidth={2.25} /></a>
       </Button>
     </div>
   </div>;

@@ -1,11 +1,11 @@
-import { Asterisk, Check, FilmStrip, FlowerLotus, Monitor, Moon, Newspaper, Sticker, Sun, TerminalWindow } from "@phosphor-icons/react";
+import { Asterisk, Check, Film, Flower2, Monitor, Moon, Newspaper, Sticker, Sun, SquareTerminal } from "lucide-react";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { pwaIconPath } from "./pwa-assets";
 import { DEFAULT_SKIN, SKINS, type SkinDefinition, type ThemeMode, type ThemePreference } from "./skins";
 import { useTheme } from "./theme-provider";
 
-const SKIN_ICONS = { terminal: TerminalWindow, album: Sticker, broadsheet: Newspaper, claude: Asterisk, cinema: FilmStrip, sakura: FlowerLotus } as const;
+const SKIN_ICONS = { terminal: SquareTerminal, album: Sticker, broadsheet: Newspaper, claude: Asterisk, cinema: Film, sakura: Flower2 } as const;
 
 function SkinPreview({ skin, mode }: { skin: SkinDefinition; mode: ThemeMode }) {
   const palette = skin.palette[mode];
@@ -64,11 +64,11 @@ export function SkinGrid() {
         >
           <SkinPreview skin={definition} mode={mode} />
           <span className="mt-3 flex items-center gap-2">
-            <Icon size={16} weight="bold" aria-hidden />
+            <Icon size={16} strokeWidth={2.25} aria-hidden />
             <span className="text-sm font-black">{definition.name}</span>
             {definition.id === DEFAULT_SKIN && <span className="rounded-full border border-border px-1.5 py-0.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Default</span>}
             <span className={cn("ml-auto grid size-5 place-items-center rounded-full border", active ? "border-sticker-ink bg-primary text-sticker-ink" : "border-border text-transparent")}>
-              <Check size={12} weight="bold" aria-hidden />
+              <Check size={12} strokeWidth={2.25} aria-hidden />
             </span>
           </span>
           <span className="mt-1 block font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">{definition.tagline}</span>
@@ -102,7 +102,7 @@ export function RegisterSettings() {
               active ? "border-sticker-ink bg-primary text-sticker-ink" : "border-ink bg-card hover:bg-secondary",
             )}
           >
-            <Icon size={16} weight="bold" aria-hidden />
+            <Icon size={16} strokeWidth={2.25} aria-hidden />
             {label}
           </button>
         );

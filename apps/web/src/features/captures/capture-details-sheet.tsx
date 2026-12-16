@@ -1,4 +1,4 @@
-import { ArrowsOutLineVertical, FloppyDisk, Images, MagicWand, Play, Subtitles } from "@phosphor-icons/react";
+import { Split, Save, Images, WandSparkles, Play, Captions } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { Link } from "react-router";
@@ -161,7 +161,7 @@ export function CaptureDetailsSheet(props: {
                 {!isYouTubeCapture(capture) && <LoopContextButton captureId={capture.id} text={capture.contextText ?? ""} label="saved context" />}
                 {capture.kind === "image" && capture.imageUrl && capture.contextSource !== "subtitle" && capture.contextSource !== "subtitle_auto" && (
                   <Button type="button" variant="secondary" size="sm" onClick={onExtractFromScreenshot}>
-                    <MagicWand weight="bold" /> Extract from screenshot
+                    <WandSparkles strokeWidth={2.25} /> Extract from screenshot
                   </Button>
                 )}
               </div>
@@ -200,7 +200,7 @@ export function CaptureDetailsSheet(props: {
           {frames.length > 1 && <section className="space-y-3 rounded-xl border-2 border-ink bg-sticker-cyan/10 p-3" aria-labelledby="merged-frames-title">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <p id="merged-frames-title" className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground"><Images weight="bold" /> {frameTitle}</p>
+                <p id="merged-frames-title" className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground"><Images strokeWidth={2.25} /> {frameTitle}</p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {framesAreMoments
                     ? "Review each folded cue. Split restores every source moment as its own capture, and a still generated after the merge is discarded."
@@ -214,7 +214,7 @@ export function CaptureDetailsSheet(props: {
               </div>
               {onSplitFrames && <AlertDialog>
                 <AlertDialogTrigger asChild>
-                  <Button type="button" variant="secondary" size="sm" disabled={splitPending}><ArrowsOutLineVertical weight="bold" /> Split {frameNoun}</Button>
+                  <Button type="button" variant="secondary" size="sm" disabled={splitPending}><Split strokeWidth={2.25} /> Split {frameNoun}</Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
@@ -289,7 +289,7 @@ export function CaptureDetailsSheet(props: {
             <p aria-live="polite" className="font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">{pending ? "Saving…" : form.formState.isDirty ? "Unsaved changes" : "No unsaved changes"}</p>
             <div className="flex flex-col-reverse gap-3 sm:flex-row">
               <SheetClose asChild><Button type="button" variant="secondary">Close</Button></SheetClose>
-              <Button type="submit" disabled={pending}><FloppyDisk weight="bold" /> Save changes</Button>
+              <Button type="submit" disabled={pending}><Save strokeWidth={2.25} /> Save changes</Button>
             </div>
           </div>
         </SheetFooter>
@@ -340,7 +340,7 @@ function MomentTimingEditor({ capture, form, merged }: {
 
   return <section className="space-y-3 rounded-xl border-2 border-dashed border-ink/35 bg-muted/30 p-3" aria-labelledby="moment-timing-title">
     <div>
-      <p id="moment-timing-title" className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground"><Subtitles weight="bold" /> Moment timing</p>
+      <p id="moment-timing-title" className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground"><Captions strokeWidth={2.25} /> Moment timing</p>
       <p className="mt-1 text-sm text-muted-foreground">{merged ? "Trim the whole merged card. Only this capture changes." : "Trim the cue this card plays. Only this capture changes."}</p>
       {merged && <p className="mt-2 rounded-lg border border-ink/20 bg-card px-3 py-2 text-sm text-muted-foreground">This card plays as one continuous window from its first cue to its last. Split it if you need to adjust individual cues.</p>}
     </div>
@@ -373,7 +373,7 @@ function MomentTimingEditor({ capture, form, merged }: {
     </div>}
 
     <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" variant="secondary" size="sm" onClick={startPreview} disabled={!draftMoment}><Play weight="bold" /> {previewNonce === null ? "Preview timing" : "Replay preview"}</Button>
+      <Button type="button" variant="secondary" size="sm" onClick={startPreview} disabled={!draftMoment}><Play strokeWidth={2.25} /> {previewNonce === null ? "Preview timing" : "Replay preview"}</Button>
       <Button type="button" variant="ghost" size="sm" onClick={resetTiming} disabled={startValue === savedStart && endValue === savedEnd}>Reset</Button>
     </div>
 
