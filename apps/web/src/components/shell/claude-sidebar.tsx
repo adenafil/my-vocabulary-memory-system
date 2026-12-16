@@ -572,7 +572,7 @@ function SidebarContent({
           )}
         </Link>
 
-        <div className={cn("mt-4 min-h-0 flex-1 pb-2", !collapsed && "overflow-y-auto")}>
+        <div data-claude-sidebar-scroll="" className={cn("mt-4 min-h-0 flex-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", !collapsed && "overflow-y-auto")}>
           {!collapsed && <ClaudeRecents onNavigate={onNavigate} />}
           {!collapsed && <ClaudeInbox onNavigate={onNavigate} />}
 

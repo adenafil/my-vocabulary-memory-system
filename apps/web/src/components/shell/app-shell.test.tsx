@@ -377,6 +377,26 @@ test("gives Claude the spark, Recents-first navigation, and a plan in the accoun
   expect(window.localStorage.getItem("wordkeep-claude-sidebar.v1")).toBe("expanded");
 });
 
+test("hides the native scrollbar on the Claude sidebar and mobile drawer without removing scroll", async () => {
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const sidebar = document.querySelector("#claude-sidebar") as HTMLElement;
+  const user = userEvent.setup();
+
+  const desktopScroller = sidebar.querySelector("[data-claude-sidebar-scroll]") as HTMLElement;
+  expect(desktopScroller).not.toBeNull();
+  expect(desktopScroller).toHaveClass("overflow-y-auto", "[scrollbar-width:none]", "[&::-webkit-scrollbar]:hidden");
+  expect(within(sidebar).getByRole("navigation", { name: "Workspace" })).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Open menu" }));
+  const drawer = await screen.findByRole("dialog", { name: "Navigation menu" });
+  const drawerScroller = drawer.querySelector("[data-claude-sidebar-scroll]") as HTMLElement;
+  expect(drawerScroller).not.toBeNull();
+  expect(drawerScroller).toHaveClass("overflow-y-auto", "[scrollbar-width:none]", "[&::-webkit-scrollbar]:hidden");
+  expect(within(drawer).getByRole("navigation", { name: "Workspace" })).toBeInTheDocument();
+});
+
 test("pages Claude Recents ten at a time", async () => {
   const firstPage = Array.from({ length: 10 }, (_, index) => sessionFixture(index + 1));
   const secondPage = Array.from({ length: 10 }, (_, index) => sessionFixture(index + 11));
