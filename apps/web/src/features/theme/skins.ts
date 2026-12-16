@@ -104,7 +104,7 @@ export const SKINS: readonly SkinDefinition[] = [
     },
     palette: {
       light: {
-        bg: "#fcfcfb",
+        bg: "#fafafa",
         surface: "#ffffff",
         line: "#e7e7e4",
         text: "#141413",
@@ -114,7 +114,7 @@ export const SKINS: readonly SkinDefinition[] = [
         signal: "#a94f2f",
       },
       dark: {
-        bg: "#262624",
+        bg: "#1f1e1d",
         surface: "#30302e",
         line: "#3d3d3a",
         text: "#faf9f5",
