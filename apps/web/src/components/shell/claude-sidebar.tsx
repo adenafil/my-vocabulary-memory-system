@@ -280,15 +280,29 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
           const hasQueues = queues.length > 0;
           const expanded = hasQueues && expandedSessions.has(session.id);
           return (
-            <li key={session.id} className="claude-recents-row group/row relative min-w-0">
-              <div className="flex min-w-0 items-center">
-                {hasQueues ? (
+            <li key={session.id} className="claude-recents-row group/row min-w-0">
+              <div className="relative flex min-w-0 items-center">
+                <NavLink
+                  to={`/sessions/${session.id}`}
+                  onClick={onNavigate}
+                  title={label}
+                  className={cn(
+                    "claude-nav-link flex min-w-0 flex-1 items-center rounded-md pl-2.5 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
+                    hasQueues ? "pr-[4.5rem]" : "pr-9",
+                    claudeSidebarRow,
+                    claudeSidebarText,
+                  )}
+                >
+                  <span className="min-w-0 flex-1 truncate">{label}</span>
+                  {session.pinnedAt && <PushPin size={13} weight="fill" aria-hidden className="ml-1.5 shrink-0 text-muted-foreground" />}
+                </NavLink>
+                {hasQueues && (
                   <button
                     type="button"
                     aria-label={`${expanded ? "Collapse" : "Expand"} queues for ${label}`}
                     aria-expanded={expanded}
                     onClick={() => toggleQueues(session.id)}
-                    className="ml-0.5 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
+                    className="absolute right-10 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
                   >
                     <CaretRight
                       size={15}
@@ -297,45 +311,30 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
                       className={cn("transition-transform motion-reduce:transition-none", expanded && "rotate-90")}
                     />
                   </button>
-                ) : (
-                  <span aria-hidden="true" className="ml-0.5 size-7 shrink-0" />
                 )}
-                <NavLink
-                  to={`/sessions/${session.id}`}
-                  onClick={onNavigate}
-                  title={label}
-                  className={cn(
-                    "claude-nav-link flex min-w-0 flex-1 items-center rounded-md pl-1 pr-9 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
-                    claudeSidebarRow,
-                    claudeSidebarText,
-                  )}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={`Actions for ${label}`}
+                      className={cn(triggerClass, "hidden lg:grid", active ? "opacity-100" : "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 data-[state=open]:opacity-100")}
+                    >
+                      <DotsThree size={20} weight="bold" aria-hidden />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="min-w-[12rem]">
+                    <SessionMenuItems session={session} onTogglePin={togglePin} onRename={openRename} onDelete={openDelete} />
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <button
+                  type="button"
+                  aria-label={`Session actions for ${label}`}
+                  className={cn(triggerClass, "lg:hidden")}
+                  onClick={() => setSheetSession(session)}
                 >
-                  {session.pinnedAt && <PushPin size={13} weight="fill" aria-hidden className="mr-1.5 shrink-0 text-muted-foreground" />}
-                  <span className="min-w-0 flex-1 truncate">{label}</span>
-                </NavLink>
+                  <DotsThree size={20} weight="bold" aria-hidden />
+                </button>
               </div>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={`Actions for ${label}`}
-                    className={cn(triggerClass, "hidden lg:grid", active ? "opacity-100" : "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 data-[state=open]:opacity-100")}
-                  >
-                    <DotsThree size={20} weight="bold" aria-hidden />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="min-w-[12rem]">
-                  <SessionMenuItems session={session} onTogglePin={togglePin} onRename={openRename} onDelete={openDelete} />
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <button
-                type="button"
-                aria-label={`Session actions for ${label}`}
-                className={cn(triggerClass, "lg:hidden")}
-                onClick={() => setSheetSession(session)}
-              >
-                <DotsThree size={20} weight="bold" aria-hidden />
-              </button>
               {expanded && (
                 <ul className="mb-0.5 mt-0.5 grid gap-0.5 pl-8">
                   {queues.map(queue => (
