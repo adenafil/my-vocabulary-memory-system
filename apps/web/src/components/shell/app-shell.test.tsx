@@ -517,6 +517,41 @@ test("expands Claude Recents rows into In progress and Inbox queue links", async
   expect(within(sidebar).queryByRole("button", { name: /queues for Legacy counts/ })).not.toBeInTheDocument();
 });
 
+test("aligns Claude Recents titles with the section heading and scopes row controls to the row", async () => {
+  vi.mocked(listSessions).mockResolvedValueOnce({
+    sessions: [
+      { ...sessionFixture(1), name: "Queued session", inProgressCount: 1, inboxCount: 2 },
+      { ...sessionFixture(2), name: "Plain session" },
+    ],
+    nextCursor: null,
+  });
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const sidebar = document.querySelector("#claude-sidebar") as HTMLElement;
+  const user = userEvent.setup();
+
+  const queuedLink = await within(sidebar).findByRole("link", { name: "Queued session" });
+  expect(within(sidebar).getByText("Recents")).toHaveClass("px-2.5");
+  expect(queuedLink).toHaveClass("pl-2.5", "pr-[4.5rem]");
+  expect(queuedLink.previousElementSibling).toBeNull();
+  const row = queuedLink.parentElement as HTMLElement;
+  expect(row).toHaveClass("relative", "flex");
+  const expand = within(row).getByRole("button", { name: "Expand queues for Queued session" });
+  expect(expand).toHaveClass("right-10");
+  expect(queuedLink.compareDocumentPosition(expand) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  const plainLink = within(sidebar).getByRole("link", { name: "Plain session" });
+  expect(plainLink).toHaveClass("pl-2.5", "pr-9");
+  expect(plainLink.previousElementSibling).toBeNull();
+  expect(within(plainLink.parentElement as HTMLElement).queryByRole("button", { name: /queues for Plain session/ })).not.toBeInTheDocument();
+
+  await user.click(expand);
+  const inProgress = within(sidebar).getByRole("link", { name: "In progress (1)" });
+  expect(inProgress.closest("ul")?.parentElement).toHaveClass("claude-recents-row");
+  expect(inProgress.closest("ul")?.parentElement).not.toBe(row);
+  expect(within(row).getByRole("button", { name: "Collapse queues for Queued session" })).toBeInTheDocument();
+});
+
 test("expands session queues in the mobile drawer and closes it on navigation", async () => {
   vi.stubGlobal("ResizeObserver", MockResizeObserver);
   vi.mocked(listSessions).mockResolvedValueOnce({
