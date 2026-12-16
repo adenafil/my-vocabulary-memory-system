@@ -3764,6 +3764,15 @@ html[data-skin="claude"] body,
 [data-skin="claude"] .claude-nav-link:hover svg,
 [data-skin="claude"] .claude-nav-link[aria-current="page"] svg { color: var(--foreground); }
 [data-skin="claude"] .claude-nav-link:hover { color: var(--foreground); }
+/* The dark sidebar keeps primary labels and icons at full ivory so they read
+   like the light-on-dark rail in Claude.ai; tertiary labels and counts stay muted. */
+[data-skin="claude"].dark .claude-sidebar .claude-nav-link,
+[data-skin="claude"].dark .claude-sidebar .claude-nav-link svg,
+[data-skin="claude"].dark .claude-sidebar .claude-cta svg,
+[data-skin="claude"].dark .claude-drawer .claude-nav-link,
+[data-skin="claude"].dark .claude-drawer .claude-nav-link svg,
+[data-skin="claude"].dark .claude-drawer .claude-cta svg,
+[data-skin="claude"].dark .claude-drawer-close { color: var(--foreground); }
 [data-skin="claude"] .claude-divider { border-top: 1px solid var(--border); }
 [data-skin="claude"] .claude-tooltip {
   position: absolute;

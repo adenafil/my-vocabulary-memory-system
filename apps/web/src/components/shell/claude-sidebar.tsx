@@ -722,7 +722,7 @@ export function ClaudeDrawer({
       <button
         type="button"
         aria-label="Close menu"
-        className="grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
+        className="claude-drawer-close grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
       >
         <X size={20} weight="bold" aria-hidden />
       </button>
