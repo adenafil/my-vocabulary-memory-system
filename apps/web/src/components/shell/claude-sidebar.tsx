@@ -1,6 +1,6 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CaretUpDown, DotsThree, DownloadSimple, List, MagnifyingGlass, PencilSimple, PushPin, Question, SidebarSimple, Trash, X } from "@phosphor-icons/react";
+import { CaretRight, CaretUpDown, DotsThree, DownloadSimple, List, MagnifyingGlass, PencilSimple, PushPin, Question, SidebarSimple, Trash, X } from "@phosphor-icons/react";
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -210,6 +210,7 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
   const [sheetSession, setSheetSession] = useState<CaptureSession | null>(null);
   const [editSession, setEditSession] = useState<CaptureSession | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CaptureSession | null>(null);
+  const [expandedSessions, setExpandedSessions] = useState<Set<string>>(() => new Set());
 
   const recentsQuery = useInfiniteQuery({
     queryKey: ["sessions", "recent"],
@@ -253,6 +254,12 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
   const togglePin = (session: CaptureSession) => pin.mutate({ session, pinned: !session.pinnedAt });
   const openRename = (session: CaptureSession) => setEditSession(session);
   const openDelete = (session: CaptureSession) => setDeleteTarget(session);
+  const toggleQueues = (sessionId: string) => setExpandedSessions(current => {
+    const next = new Set(current);
+    if (next.has(sessionId)) next.delete(sessionId);
+    else next.add(sessionId);
+    return next;
+  });
   const triggerClass = claudeRowTriggerClass;
 
   if (sessions.length === 0) return null;
@@ -264,21 +271,49 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
         {sessions.map(session => {
           const label = recentSessionLabel(session);
           const active = pathname === `/sessions/${session.id}`;
+          const inProgressCount = session.inProgressCount ?? 0;
+          const inboxCount = session.inboxCount ?? 0;
+          const queues = [
+            ...(inProgressCount > 0 ? [{ status: "in_progress", label: "In progress", count: inProgressCount }] : []),
+            ...(inboxCount > 0 ? [{ status: "inbox", label: "Inbox", count: inboxCount }] : []),
+          ] as const;
+          const hasQueues = queues.length > 0;
+          const expanded = hasQueues && expandedSessions.has(session.id);
           return (
             <li key={session.id} className="claude-recents-row group/row relative min-w-0">
-              <NavLink
-                to={`/sessions/${session.id}`}
-                onClick={onNavigate}
-                title={label}
-                className={cn(
-                  "claude-nav-link flex min-w-0 items-center rounded-md pl-2.5 pr-9 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
-                  claudeSidebarRow,
-                  claudeSidebarText,
+              <div className="flex min-w-0 items-center">
+                {hasQueues ? (
+                  <button
+                    type="button"
+                    aria-label={`${expanded ? "Collapse" : "Expand"} queues for ${label}`}
+                    aria-expanded={expanded}
+                    onClick={() => toggleQueues(session.id)}
+                    className="ml-0.5 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
+                  >
+                    <CaretRight
+                      size={15}
+                      weight="bold"
+                      aria-hidden
+                      className={cn("transition-transform motion-reduce:transition-none", expanded && "rotate-90")}
+                    />
+                  </button>
+                ) : (
+                  <span aria-hidden="true" className="ml-0.5 size-7 shrink-0" />
                 )}
-              >
-                {session.pinnedAt && <PushPin size={13} weight="fill" aria-hidden className="mr-1.5 shrink-0 text-muted-foreground" />}
-                <span className="min-w-0 flex-1 truncate">{label}</span>
-              </NavLink>
+                <NavLink
+                  to={`/sessions/${session.id}`}
+                  onClick={onNavigate}
+                  title={label}
+                  className={cn(
+                    "claude-nav-link flex min-w-0 flex-1 items-center rounded-md pl-1 pr-9 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
+                    claudeSidebarRow,
+                    claudeSidebarText,
+                  )}
+                >
+                  {session.pinnedAt && <PushPin size={13} weight="fill" aria-hidden className="mr-1.5 shrink-0 text-muted-foreground" />}
+                  <span className="min-w-0 flex-1 truncate">{label}</span>
+                </NavLink>
+              </div>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button
@@ -301,6 +336,30 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
               >
                 <DotsThree size={20} weight="bold" aria-hidden />
               </button>
+              {expanded && (
+                <ul className="mb-0.5 mt-0.5 grid gap-0.5 pl-8">
+                  {queues.map(queue => (
+                    <li key={queue.status}>
+                      <Link
+                        to={`/sessions/${session.id}?status=${queue.status}`}
+                        onClick={onNavigate}
+                        aria-label={`${queue.label} (${queue.count})`}
+                        className="claude-nav-link flex min-h-8 items-center gap-2 rounded-md pl-2.5 pr-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 lg:min-h-7 lg:text-[13px]"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "size-1.5 shrink-0 rounded-full",
+                            queue.status === "in_progress" ? "bg-[var(--mark-yellow)]" : "bg-[var(--mark-pink)]",
+                          )}
+                        />
+                        <span className="min-w-0 flex-1 truncate">{queue.label}</span>
+                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">({queue.count})</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           );
         })}
