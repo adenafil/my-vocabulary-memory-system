@@ -30,8 +30,17 @@ export const partOfSpeechOptions = ["noun", "pronoun", "verb", "adjective", "adv
 type Values = z.infer<typeof schema>;
 const minimumSearchLength = 2;
 
-export function TermDialog({ captureId, frameId, trigger }: { captureId: string; frameId?: string | null; /** Optional custom trigger, e.g. the capture action rail tile. */ trigger?: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function TermDialog({ captureId, frameId, trigger, open: controlledOpen, onOpenChange }: {
+  captureId: string;
+  frameId?: string | null;
+  /** Optional custom trigger, e.g. the capture action rail tile. Pass null when controlled. */
+  trigger?: ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = onOpenChange ?? setUncontrolledOpen;
   const [selectedTerm, setSelectedTerm] = useState<Term | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeResultIndex, setActiveResultIndex] = useState(-1);
@@ -61,6 +70,7 @@ export function TermDialog({ captureId, frameId, trigger }: { captureId: string;
       await queryClient.invalidateQueries({ queryKey: ["capture", captureId] });
       await queryClient.invalidateQueries({ queryKey: ["captures"] });
       await queryClient.invalidateQueries({ queryKey: ["capture-counts"] });
+      await queryClient.invalidateQueries({ queryKey: ["sessions"] });
       await queryClient.invalidateQueries({ queryKey: ["stats-activity"] });
       toast.success(wasInbox ? "Term linked to this moment. Moved to in progress." : "Term linked to this moment.");
       setOpen(false); setSelectedTerm(null); setSearchOpen(false); form.reset();
@@ -91,7 +101,7 @@ export function TermDialog({ captureId, frameId, trigger }: { captureId: string;
       setSearchOpen(false);
     }
   };
-  const onOpenChange = (next: boolean) => { setOpen(next); if (!next) { setSelectedTerm(null); setSearchOpen(false); form.reset(); } };
+  const handleOpenChange = (next: boolean) => { setOpen(next); if (!next) { setSelectedTerm(null); setSearchOpen(false); form.reset(); } };
   const visibleResults = debouncedQuery === trimmedQuery ? (results.data?.terms ?? []) : [];
   const isWaitingForResults = canSearch && (debouncedQuery !== trimmedQuery || results.isPending || results.isFetching);
   const showSearchPanel = searchOpen && canSearch && !selectedTerm;
@@ -116,8 +126,8 @@ export function TermDialog({ captureId, frameId, trigger }: { captureId: string;
     }
   };
 
-  return <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetTrigger asChild>{trigger ?? <Button><Plus weight="bold" /> Add term</Button>}</SheetTrigger>
+  return <Sheet open={open} onOpenChange={handleOpenChange}>
+    {trigger === null ? null : <SheetTrigger asChild>{trigger ?? <Button><Plus weight="bold" /> Add term</Button>}</SheetTrigger>}
     <SheetContent className="sm:w-[min(720px,calc(100%-2rem))]" onFocus={closeSearchOnFocusOutside}>
       <SheetHeader><SheetTitle>Link a term</SheetTitle><SheetDescription>Choose an existing canonical term, or create one before recording how it appeared here.</SheetDescription></SheetHeader>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={form.handleSubmit(values => mutation.mutate(values), errors => focusFirstError(form, errors))}>

@@ -15,11 +15,9 @@ type MomentPlayButtonProps = {
   variant?: "secondary" | "ghost" | "outline";
 };
 
-/**
- * A compact play trigger for surfaces that should not load a player inline,
- * such as term timelines and review cards.
- */
-export function MomentPlayButton({ capture, label = "Play moment", variant = "secondary" }: MomentPlayButtonProps) {
+type MomentPlayCapture = MomentPlayButtonProps["capture"];
+
+function MomentPlayDialogContent({ capture }: { capture: MomentPlayCapture }) {
   const moment = resolveYouTubeMoment(capture);
   if (!moment) return null;
 
@@ -30,30 +28,49 @@ export function MomentPlayButton({ capture, label = "Play moment", variant = "se
   const posterFallbackUrl = capture.imageUrl ? null : youtubeThumbnailUrl(moment);
   const posterFit = capture.imageUrl ? "contain" as const : "cover" as const;
 
+  return <DialogContent className="w-[min(720px,calc(100%-2rem))]">
+    <DialogHeader>
+      <DialogTitle>Hear this moment.</DialogTitle>
+      <DialogDescription>{capture.sourceTitle || capture.sourceDetail ? `${sourceLine} · ${cueCopy}` : cueCopy}</DialogDescription>
+    </DialogHeader>
+    <DialogBody>
+      <YouTubeMomentPlayer
+        moment={moment}
+        posterUrl={posterUrl}
+        posterFallbackUrl={posterFallbackUrl}
+        posterFit={posterFit}
+        title={capture.sourceTitle}
+        channel={capture.sourceDetail}
+        contextText={capture.contextText}
+        autoActivate
+      />
+      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Loop the cue while you shadow the speaker. YouTube pauses embedded playback when you leave the app; open YouTube for background listening.</p>
+    </DialogBody>
+  </DialogContent>;
+}
+
+/** Controlled version for menus and sheets that trigger playback from outside the dialog. */
+export function MomentPlayDialog({ capture, open, onOpenChange }: { capture: MomentPlayCapture; open: boolean; onOpenChange: (open: boolean) => void }) {
+  if (!resolveYouTubeMoment(capture)) return null;
+
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <MomentPlayDialogContent capture={capture} />
+  </Dialog>;
+}
+
+/**
+ * A compact play trigger for surfaces that should not load a player inline,
+ * such as term timelines and review cards.
+ */
+export function MomentPlayButton({ capture, label = "Play moment", variant = "secondary" }: MomentPlayButtonProps) {
+  if (!resolveYouTubeMoment(capture)) return null;
+
   return <Dialog>
     <DialogTrigger asChild>
       <Button type="button" size="sm" variant={variant}>
         <Play weight="fill" /> {label}
       </Button>
     </DialogTrigger>
-    <DialogContent className="w-[min(720px,calc(100%-2rem))]">
-      <DialogHeader>
-        <DialogTitle>Hear this moment.</DialogTitle>
-        <DialogDescription>{capture.sourceTitle || capture.sourceDetail ? `${sourceLine} · ${cueCopy}` : cueCopy}</DialogDescription>
-      </DialogHeader>
-      <DialogBody>
-        <YouTubeMomentPlayer
-          moment={moment}
-          posterUrl={posterUrl}
-          posterFallbackUrl={posterFallbackUrl}
-          posterFit={posterFit}
-          title={capture.sourceTitle}
-          channel={capture.sourceDetail}
-          contextText={capture.contextText}
-          autoActivate
-        />
-        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Loop the cue while you shadow the speaker. YouTube pauses embedded playback when you leave the app; open YouTube for background listening.</p>
-      </DialogBody>
-    </DialogContent>
+    <MomentPlayDialogContent capture={capture} />
   </Dialog>;
 }
