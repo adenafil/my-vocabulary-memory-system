@@ -1,4 +1,4 @@
-import { Bell, BellSlash, PaperPlaneTilt } from "@phosphor-icons/react";
+import { Bell, BellOff, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -64,7 +64,7 @@ export function ReviewCardsSettings({ cards }: { cards: ReviewCardsController })
     <section className="rounded-2xl border-2 border-ink bg-card p-4" aria-labelledby="review-cards-status">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 id="review-cards-status" className="flex items-center gap-2 text-lg font-black"><Bell weight="bold" aria-hidden /> Review cards</h3>
+          <h3 id="review-cards-status" className="flex items-center gap-2 text-lg font-black"><Bell strokeWidth={2.25} aria-hidden /> Review cards</h3>
           <p className="mt-1 text-sm leading-snug text-muted-foreground">{status.detail}</p>
         </div>
         <Badge variant={state.settings.enabled ? "default" : "outline"}>{status.label}</Badge>
@@ -90,7 +90,7 @@ export function ReviewCardsSettings({ cards }: { cards: ReviewCardsController })
           disabled={test.isPending || enabledDevices === 0}
           onClick={() => test.mutate()}
         >
-          <PaperPlaneTilt weight="bold" /> {test.isPending ? "Sending…" : "Send test card"}
+          <Send strokeWidth={2.25} /> {test.isPending ? "Sending…" : "Send test card"}
         </Button>
         <p className="text-xs text-muted-foreground">{enabledDevices} device{enabledDevices === 1 ? "" : "s"} receiving cards.</p>
       </div>
@@ -166,7 +166,7 @@ export function ReviewCardsSettings({ cards }: { cards: ReviewCardsController })
         {paused
           ? <Button variant="secondary" size="sm" disabled={pause.isPending} onClick={() => pause.mutate(null)}>Resume all devices</Button>
           : <Button variant="secondary" size="sm" disabled={pause.isPending} onClick={() => pause.mutate(new Date(Date.now() + 8 * 60 * 60 * 1_000).toISOString())}>Pause all devices · 8h</Button>}
-        {state.settings.enabled && <Button variant="ghost" size="sm" disabled={busy} onClick={() => saveSettings.mutate({ enabled: false })}><BellSlash weight="bold" /> Turn off everywhere</Button>}
+        {state.settings.enabled && <Button variant="ghost" size="sm" disabled={busy} onClick={() => saveSettings.mutate({ enabled: false })}><BellOff strokeWidth={2.25} /> Turn off everywhere</Button>}
       </div>
       <p className="mt-2 text-xs leading-snug text-muted-foreground">Pause and “turn off everywhere” apply to every registered device, not just this browser.</p>
     </section>

@@ -1,4 +1,4 @@
-import { ArrowRight, Eye, EyeSlash, Shuffle, SlidersHorizontal } from "@phosphor-icons/react";
+import { ArrowRight, Eye, EyeOff, Shuffle, SlidersHorizontal } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -77,7 +77,7 @@ function ReviewEmptyState({ reason, hasRecognitionFilter, onQueueChange, onClear
       ? <><h2 className="mt-4 text-2xl font-black">Nothing to review in this Session.</h2><p className="mt-2 text-muted-foreground">Curate a capture in this Session and link a term to it first.</p><Button asChild variant="secondary" className="mt-5"><Link to={`/sessions/${captureSessionId}`}>Back to Session</Link></Button></>
       : <><h2 className="mt-4 text-2xl font-black">Nothing to review.</h2><p className="mt-2 text-muted-foreground">Link a term to a capture first — moments without encounters stay out of review.</p><Button asChild variant="secondary" className="mt-5"><Link to="/terms">Browse terms</Link></Button></>;
   }
-  return <div className="grid min-h-64 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="lime" size="lg" className="mx-auto"><Shuffle size={30} weight="bold" /></IconSticker>{content}</div></div>;
+  return <div className="grid min-h-64 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="lime" size="lg" className="mx-auto"><Shuffle size={30} strokeWidth={2.25} /></IconSticker>{content}</div></div>;
 }
 
 export function ReviewPage() {
@@ -311,7 +311,7 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
         aria-haspopup="dialog"
         aria-expanded={setupOpen}
       >
-        <IconSticker tone="yellow" size="sm"><SlidersHorizontal size={16} weight="bold" /></IconSticker>
+        <IconSticker tone="yellow" size="sm"><SlidersHorizontal size={16} strokeWidth={2.25} /></IconSticker>
         <span className="min-w-0 flex-1">
           <span className="block font-heading text-sm font-bold tracking-[-0.01em]">Review setup</span>
           <span className="mt-0.5 block break-words text-xs leading-relaxed text-muted-foreground">{setupSummary}</span>
@@ -364,8 +364,8 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
                 {isSavingCurrent && <p role="status" className="text-sm text-muted-foreground">Saving review…</p>}
                 <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
                   <MomentPlayButton capture={item.encounter.capture} label="Hear it" />
-                  <Button variant="ghost" disabled={isSavingCurrent} onClick={() => advanceReview()}><EyeSlash /> Skip without rating</Button>
-                  <Button asChild variant="secondary"><Link to={`/captures/${item.encounter.capture.id}${frameId ? `?frame=${frameId}` : ""}`}>Open capture <ArrowRight weight="bold" /></Link></Button>
+                  <Button variant="ghost" disabled={isSavingCurrent} onClick={() => advanceReview()}><EyeOff /> Skip without rating</Button>
+                  <Button asChild variant="secondary"><Link to={`/captures/${item.encounter.capture.id}${frameId ? `?frame=${frameId}` : ""}`}>Open capture <ArrowRight strokeWidth={2.25} /></Link></Button>
                   {revealed && <CopyUsagePromptDialog term={item.term} encounter={item.encounter} capture={item.encounter.capture} otherEncounters={item.otherEncounters} />}
                 </div>
                 {save.isError && failedTermId === item?.term.id && <Alert>{save.error.message}</Alert>}

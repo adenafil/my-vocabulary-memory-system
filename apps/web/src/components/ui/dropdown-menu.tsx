@@ -1,6 +1,6 @@
 import * as React from "react";
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
-import { Check } from "@phosphor-icons/react";
+import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const DropdownMenu = DropdownMenuPrimitive.Root;
@@ -36,7 +36,7 @@ export function DropdownMenuRadioItem({ className, children, ...props }: React.C
     {...props}
   >
     <span className="absolute left-2.5 flex size-4 items-center justify-center">
-      <DropdownMenuPrimitive.ItemIndicator><Check weight="bold" /></DropdownMenuPrimitive.ItemIndicator>
+      <DropdownMenuPrimitive.ItemIndicator><Check strokeWidth={2.25} /></DropdownMenuPrimitive.ItemIndicator>
     </span>
     {children}
   </DropdownMenuPrimitive.RadioItem>;

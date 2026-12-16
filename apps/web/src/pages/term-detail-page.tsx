@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ArrowsMerge, ClockCounterClockwise, DotsThree, PencilSimple } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, Merge, RotateCcwClock, Ellipsis, Pencil } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
@@ -118,18 +118,18 @@ export function TermDetailPage() {
         </div>
       </header>
       <div className="broadsheet-article-actions mt-3 flex flex-wrap items-center gap-2 sm:justify-end">
-        <Button asChild variant="secondary" size="sm"><Link to={{ pathname: `/terms/${termId}/reviews`, search: params.toString() }}><ClockCounterClockwise /> Review history</Link></Button>
+        <Button asChild variant="secondary" size="sm"><Link to={{ pathname: `/terms/${termId}/reviews`, search: params.toString() }}><RotateCcwClock /> Review history</Link></Button>
         <div className="broadsheet-hide flex items-center gap-2">
           <TermMergeDialog term={value.term} encounterCount={value.encounterCount} />
           <TermEditDialog term={value.term} />
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" className="broadsheet-overflow" aria-label="More term actions"><DotsThree weight="bold" /> More</Button>
+            <Button variant="ghost" size="sm" className="broadsheet-overflow" aria-label="More term actions"><Ellipsis strokeWidth={2.25} /> More</Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent>
-            <DropdownMenuItem onSelect={() => setMergeOpen(true)}><ArrowsMerge aria-hidden /> Merge term</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setEditOpen(true)}><PencilSimple aria-hidden /> Edit term</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setMergeOpen(true)}><Merge aria-hidden /> Merge term</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setEditOpen(true)}><Pencil aria-hidden /> Edit term</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         <TermMergeDialog term={value.term} encounterCount={value.encounterCount} trigger={null} open={mergeOpen} onOpenChange={setMergeOpen} />
@@ -221,7 +221,7 @@ export function TermDetailPage() {
                 {contextText && <div className="mt-3 flex min-w-0 items-start gap-2"><MarkdownText value={contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /><PronounceButton text={markdownToPlainText(contextText)} label="Play context sentence" className="shrink-0" /></div>}
                 <p className="mt-3 truncate font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">{[encounter.capture.sourceType, encounter.capture.sourceTitle, encounter.capture.sourceDetail].filter(Boolean).join(" · ") || "No source recorded"}</p>
                 {encounter.note && <div className="mt-3"><p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Encounter note</p><MarkdownText value={encounter.note} className="mt-1 text-sm text-muted-foreground" /></div>}
-                <div data-encounter-actions className="mt-4 flex flex-wrap items-center gap-2"><MomentPlayButton capture={encounter.capture} label="Hear it" /><CopyUsagePromptDialog term={value.term} encounter={encounter} capture={encounter.capture} otherEncounters={value.encounters} /><Button asChild variant="secondary" size="sm"><Link to={`/captures/${encounter.capture.id}${frameId ? `?frame=${frameId}` : ""}`}>Open capture <ArrowRight weight="bold" /></Link></Button></div>
+                <div data-encounter-actions className="mt-4 flex flex-wrap items-center gap-2"><MomentPlayButton capture={encounter.capture} label="Hear it" /><CopyUsagePromptDialog term={value.term} encounter={encounter} capture={encounter.capture} otherEncounters={value.encounters} /><Button asChild variant="secondary" size="sm"><Link to={`/captures/${encounter.capture.id}${frameId ? `?frame=${frameId}` : ""}`}>Open capture <ArrowRight strokeWidth={2.25} /></Link></Button></div>
               </div>
             </article>
           </li>;

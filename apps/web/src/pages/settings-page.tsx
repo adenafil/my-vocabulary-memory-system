@@ -1,4 +1,4 @@
-import { Bell, BookOpenText, ChartBar, DownloadSimple, Eye, GearSix, Key, Palette, SpeakerHigh, Stack, Tray, YoutubeLogo } from "@phosphor-icons/react";
+import { Bell, BookOpenText, ChartBar, Download, Eye, Settings, Key, Palette, Volume2, Layers, Inbox, SquarePlay } from "lucide-react";
 import type { ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { Alert } from "@/components/ui/alert";
@@ -20,9 +20,9 @@ import { usePageTitle } from "@/lib/use-page-title";
 import { cn } from "@/lib/utils";
 import type { DefaultWorkspace } from "@/types/api";
 
-const startPages: Array<{ workspace: DefaultWorkspace; label: string; Icon: typeof Stack }> = [
-  { workspace: "sessions", label: "Sessions", Icon: Stack },
-  { workspace: "inbox", label: "Inbox", Icon: Tray },
+const startPages: Array<{ workspace: DefaultWorkspace; label: string; Icon: typeof Layers }> = [
+  { workspace: "sessions", label: "Sessions", Icon: Layers },
+  { workspace: "inbox", label: "Inbox", Icon: Inbox },
   { workspace: "terms", label: "Terms", Icon: BookOpenText },
   { workspace: "review", label: "Review", Icon: Eye },
   { workspace: "stats", label: "Stats", Icon: ChartBar },
@@ -47,7 +47,7 @@ function StartPageSetting() {
   const update = useUpdatePreferences();
   const current = preferences.data?.defaultWorkspace ?? "sessions";
 
-  return <SettingsCard title="Start page" eyebrow="General" icon={<Stack weight="bold" aria-hidden className="size-3.5" />} id="start-page-title">
+  return <SettingsCard title="Start page" eyebrow="General" icon={<Layers strokeWidth={2.25} aria-hidden className="size-3.5" />} id="start-page-title">
     <p className="text-sm leading-relaxed text-muted-foreground">The workspace opened when you visit Wordkeep.</p>
     <div role="group" aria-label="Start page" className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
       {startPages.map((page) => {
@@ -63,7 +63,7 @@ function StartPageSetting() {
             active ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-ink bg-card hover:bg-secondary",
           )}
         >
-          <page.Icon size={20} weight={active ? "fill" : "bold"} aria-hidden />
+          <page.Icon size={20} strokeWidth={active ? 2.5 : 2} aria-hidden />
           {page.label}
         </button>;
       })}
@@ -85,10 +85,10 @@ function NotificationSettings() {
 
 function InstallSetting() {
   const { prompt, install } = useInstallPrompt();
-  return <SettingsCard title="Install the app" eyebrow="Appearance" icon={<DownloadSimple weight="bold" aria-hidden className="size-3.5" />} id="install-app-title">
+  return <SettingsCard title="Install the app" eyebrow="Appearance" icon={<Download strokeWidth={2.25} aria-hidden className="size-3.5" />} id="install-app-title">
     <p className="text-sm leading-relaxed text-muted-foreground">Install Wordkeep for a full-screen window and an icon on your home screen. The icon follows the skin and register you choose above.</p>
     {prompt
-      ? <Button type="button" className="mt-3" onClick={() => void install()}><DownloadSimple weight="bold" /> Install Wordkeep</Button>
+      ? <Button type="button" className="mt-3" onClick={() => void install()}><Download strokeWidth={2.25} /> Install Wordkeep</Button>
       : <p className="mt-3 rounded-xl border-2 border-dashed border-ink bg-muted/40 p-3 text-xs leading-snug text-muted-foreground">Already installed, or this browser is not offering an install prompt right now. On iPhone, use Share → Add to Home Screen.</p>}
   </SettingsCard>;
 }
@@ -118,17 +118,17 @@ export function SettingsPage() {
 
   return <main data-page="settings" className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <header data-page-header className="border-b-2 border-ink pb-8">
-      <div className="flex items-center gap-2 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground"><GearSix weight="bold" aria-hidden /> Settings</div>
+      <div className="flex items-center gap-2 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-muted-foreground"><Settings strokeWidth={2.25} aria-hidden /> Settings</div>
       <h1 className="mt-4 text-[clamp(2.5rem,10vw,3.75rem)] font-black leading-[0.92] tracking-[-0.04em]">Make it yours.</h1>
       <p data-page-dek className="mt-4 max-w-[58ch] text-sm leading-relaxed text-muted-foreground sm:text-base">Review rhythm, cards, appearance, and the tools that connect Wordkeep to your devices — all in one place.</p>
     </header>
 
     <Tabs value={tab} onValueChange={changeTab} orientation="vertical" className="mt-8 grid gap-6 md:grid-cols-[220px_minmax(0,1fr)] md:items-start">
       <TabsList aria-label="Settings sections" className="grid w-full grid-cols-2 gap-2 overflow-visible rounded-none border-0 bg-transparent p-0 shadow-none md:flex md:flex-col md:gap-1.5">
-        <TabsTrigger value="review" className={settingsTabClass}><Eye weight="bold" aria-hidden /> Review</TabsTrigger>
-        <TabsTrigger value="notifications" className={settingsTabClass}><Bell weight="bold" aria-hidden /> Notifications</TabsTrigger>
-        <TabsTrigger value="appearance" className={settingsTabClass}><Palette weight="bold" aria-hidden /> Appearance</TabsTrigger>
-        <TabsTrigger value="general" className={settingsTabClass}><Key weight="bold" aria-hidden /> General</TabsTrigger>
+        <TabsTrigger value="review" className={settingsTabClass}><Eye strokeWidth={2.25} aria-hidden /> Review</TabsTrigger>
+        <TabsTrigger value="notifications" className={settingsTabClass}><Bell strokeWidth={2.25} aria-hidden /> Notifications</TabsTrigger>
+        <TabsTrigger value="appearance" className={settingsTabClass}><Palette strokeWidth={2.25} aria-hidden /> Appearance</TabsTrigger>
+        <TabsTrigger value="general" className={settingsTabClass}><Key strokeWidth={2.25} aria-hidden /> General</TabsTrigger>
       </TabsList>
 
       <TabsContent value="review" className="mt-0 min-w-0 space-y-6">
@@ -141,14 +141,14 @@ export function SettingsPage() {
       </TabsContent>
 
       <TabsContent value="appearance" className="mt-0 min-w-0 space-y-6">
-        <SettingsCard title="Skin and register" eyebrow="Appearance" icon={<Palette weight="bold" aria-hidden className="size-3.5" />} id="appearance-title">
+        <SettingsCard title="Skin and register" eyebrow="Appearance" icon={<Palette strokeWidth={2.25} aria-hidden className="size-3.5" />} id="appearance-title">
           <AppearancePanel />
         </SettingsCard>
-        <SettingsCard title="Pronunciation voice" eyebrow="Speech" icon={<SpeakerHigh weight="bold" aria-hidden className="size-3.5" />} id="voice-title">
+        <SettingsCard title="Pronunciation voice" eyebrow="Speech" icon={<Volume2 strokeWidth={2.25} aria-hidden className="size-3.5" />} id="voice-title">
           <VoiceSettings />
         </SettingsCard>
         <div className="broadsheet-only">
-          <SettingsCard title="Mobile article navigation" eyebrow="Broadsheet" icon={<Eye weight="bold" aria-hidden className="size-3.5" />} id="mobile-article-title">
+          <SettingsCard title="Mobile article navigation" eyebrow="Broadsheet" icon={<Eye strokeWidth={2.25} aria-hidden className="size-3.5" />} id="mobile-article-title">
             <MobileArticleSetting />
           </SettingsCard>
         </div>
@@ -158,11 +158,11 @@ export function SettingsPage() {
 
       <TabsContent value="general" className="mt-0 min-w-0 space-y-6">
         <StartPageSetting />
-        <SettingsCard title="Termux API keys" eyebrow="General" icon={<Key weight="bold" aria-hidden className="size-3.5" />} id="api-keys-title">
+        <SettingsCard title="Termux API keys" eyebrow="General" icon={<Key strokeWidth={2.25} aria-hidden className="size-3.5" />} id="api-keys-title">
           <p className="text-sm leading-relaxed text-muted-foreground">Keys let the Termux video importer upload frames without a browser session. Each key can only use the video import API.</p>
           <div className="mt-4"><ApiKeysSettings /></div>
         </SettingsCard>
-        <SettingsCard title="YouTube cookies" eyebrow="Video imports" icon={<YoutubeLogo weight="bold" aria-hidden className="size-3.5" />} id="youtube-cookies-title">
+        <SettingsCard title="YouTube cookies" eyebrow="Video imports" icon={<SquarePlay strokeWidth={2.25} aria-hidden className="size-3.5" />} id="youtube-cookies-title">
           <YouTubeCookieSettings />
         </SettingsCard>
       </TabsContent>

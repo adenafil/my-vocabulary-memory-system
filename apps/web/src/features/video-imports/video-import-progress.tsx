@@ -1,4 +1,4 @@
-import { FilmStrip } from "@phosphor-icons/react";
+import { Film } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -108,7 +108,7 @@ export function VideoImportProgress({ captureSessionId }: { captureSessionId?: s
 
   return <section className="mt-6 rounded-2xl border-2 border-ink bg-card p-4 shadow-hard-sm" aria-label="Video import progress">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-2"><FilmStrip weight="bold" /><h2 className="font-heading text-sm font-bold">Frames from video</h2></div>
+      <div className="flex items-center gap-2"><Film strokeWidth={2.25} /><h2 className="font-heading text-sm font-bold">Frames from video</h2></div>
       <Badge>Runs on request</Badge>
     </div>
     <div className="mt-4 grid min-w-0 grid-cols-1 gap-3">

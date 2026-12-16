@@ -1,4 +1,4 @@
-import { Trash } from "@phosphor-icons/react";
+import { Trash } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { toast } from "sonner";

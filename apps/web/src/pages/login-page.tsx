@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, Eye, EyeSlash } from "@phosphor-icons/react";
+import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -108,7 +108,7 @@ export function LoginPage() {
                     onClick={() => setShowPassword(value => !value)}
                     className="login-reveal"
                   >
-                    {showPassword ? <EyeSlash weight="bold" aria-hidden /> : <Eye weight="bold" aria-hidden />}
+                    {showPassword ? <EyeOff strokeWidth={2.25} aria-hidden /> : <Eye strokeWidth={2.25} aria-hidden />}
                   </button>
                 </div>
                 <FieldError id="password" error={form.formState.errors.password} />
@@ -117,7 +117,7 @@ export function LoginPage() {
               {mutation.isError && <Alert>That email and password didn&apos;t match. Try again.</Alert>}
 
               <Button className="login-submit w-full" size="lg" disabled={mutation.isPending}>
-                {mutation.isPending ? "Signing in…" : <>Sign in <ArrowRight weight="bold" /></>}
+                {mutation.isPending ? "Signing in…" : <>Sign in <ArrowRight strokeWidth={2.25} /></>}
               </Button>
               <p className="login-privacy">Private by design. Your archive stays yours.</p>
             </form>

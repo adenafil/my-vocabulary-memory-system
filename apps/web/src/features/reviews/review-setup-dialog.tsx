@@ -1,4 +1,4 @@
-import { Check } from "@phosphor-icons/react";
+import { Check } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -96,7 +96,7 @@ export function ReviewSetupDialog({ open, onOpenChange, value, sessionLabel, onA
                   "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 border-current",
                   selected && "bg-primary-foreground text-primary",
                 )}>
-                  {selected && <Check weight="bold" className="size-3" />}
+                  {selected && <Check strokeWidth={2.25} className="size-3" />}
                 </span>
                 <span className="min-w-0">
                   <span className="block font-black">{option.label}</span>

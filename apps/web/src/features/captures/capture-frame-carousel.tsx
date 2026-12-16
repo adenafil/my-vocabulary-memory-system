@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ImageBroken, MagnifyingGlassPlus } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, ImageOff, ZoomIn } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type TouchEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Sticker } from "@/components/ui/sticker";
@@ -174,7 +174,7 @@ export function CaptureFrameCarousel({
           onClick={(event) => onOpenViewer({ src: active.imageUrl!, alt: imageAlt, trigger: event.currentTarget })}
         >
           {image}
-          {variant === "full" && <Sticker tone="yellow" className="pointer-events-none absolute right-3 top-3 transition-opacity opacity-0 max-sm:opacity-100 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100"><MagnifyingGlassPlus size={14} weight="bold" /> Tap to zoom</Sticker>}
+          {variant === "full" && <Sticker tone="yellow" className="pointer-events-none absolute right-3 top-3 transition-opacity opacity-0 max-sm:opacity-100 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100"><ZoomIn size={14} strokeWidth={2.25} /> Tap to zoom</Sticker>}
         </button>
         : <div className="grid w-full place-items-center overflow-hidden bg-muted">{image}</div>}
 
@@ -183,9 +183,9 @@ export function CaptureFrameCarousel({
 
     {hasMultiple && <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-ink/10 px-4 py-3">
       <div className="flex items-center gap-2">
-        <Button type="button" variant="secondary" size="iconSm" disabled={safeIndex === 0} onClick={() => goTo(safeIndex - 1)} aria-label="Previous frame"><ArrowLeft weight="bold" /></Button>
+        <Button type="button" variant="secondary" size="iconSm" disabled={safeIndex === 0} onClick={() => goTo(safeIndex - 1)} aria-label="Previous frame"><ArrowLeft strokeWidth={2.25} /></Button>
         <span className="min-w-10 text-center font-mono text-[0.6875rem] font-bold tracking-[0.08em] text-muted-foreground" aria-live="polite">{safeIndex + 1} / {imageFrames.length}</span>
-        <Button type="button" variant="secondary" size="iconSm" disabled={safeIndex === imageFrames.length - 1} onClick={() => goTo(safeIndex + 1)} aria-label="Next frame"><ArrowRight weight="bold" /></Button>
+        <Button type="button" variant="secondary" size="iconSm" disabled={safeIndex === imageFrames.length - 1} onClick={() => goTo(safeIndex + 1)} aria-label="Next frame"><ArrowRight strokeWidth={2.25} /></Button>
       </div>
       {showReturn && <Button type="button" variant="ghost" size="sm" onClick={() => goTo(initialSlideIndex)}>Back to this term&apos;s frame</Button>}
     </div>}
@@ -201,7 +201,7 @@ export function CaptureFrameCarousel({
       >
         {frame.imageUrl
           ? <img src={frame.imageUrl} alt="" width={frame.width ?? 1600} height={frame.height ?? 1000} loading="lazy" className="h-full w-full object-cover" />
-          : <span className="grid h-full place-items-center bg-muted"><ImageBroken size={14} /></span>}
+          : <span className="grid h-full place-items-center bg-muted"><ImageOff size={14} /></span>}
         {frame.id === initialFrameId && <span aria-hidden="true" className="absolute bottom-1 right-1 size-1.5 rounded-full bg-sticker-purple ring-1 ring-card" />}
       </button>)}
     </div>}

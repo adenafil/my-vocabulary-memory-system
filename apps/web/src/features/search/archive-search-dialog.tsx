@@ -1,4 +1,4 @@
-import { Clock, MagnifyingGlass, X } from "@phosphor-icons/react";
+import { Clock, Search, X } from "lucide-react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -81,7 +81,7 @@ export function ArchiveSearchDialog({ open, onOpenChange }: { open: boolean; onO
       <DialogHeader className="broadsheet-search-header">
         <DialogTitle className="sr-only">Search the archive</DialogTitle>
         <div className="broadsheet-search-field">
-          <MagnifyingGlass weight="bold" aria-hidden />
+          <Search strokeWidth={2.25} aria-hidden />
           <input
             type="search"
             aria-label="Search the archive"
@@ -90,7 +90,7 @@ export function ArchiveSearchDialog({ open, onOpenChange }: { open: boolean; onO
             maxLength={200}
             onChange={event => setQuery(event.target.value)}
           />
-          {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search"><X weight="bold" aria-hidden /></button>}
+          {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search"><X strokeWidth={2.25} aria-hidden /></button>}
         </div>
         <p className="broadsheet-search-hint">Stories and dictionary entries · Esc to close</p>
       </DialogHeader>
@@ -101,7 +101,7 @@ export function ArchiveSearchDialog({ open, onOpenChange }: { open: boolean; onO
             <ul className="broadsheet-search-list">
               {recent.map(item => <li key={item}>
                 <button type="button" onClick={() => setQuery(item)}>
-                  <Clock weight="bold" aria-hidden />
+                  <Clock strokeWidth={2.25} aria-hidden />
                   <span>{item}</span>
                 </button>
               </li>)}

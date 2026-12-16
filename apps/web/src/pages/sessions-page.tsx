@@ -1,4 +1,4 @@
-import { FolderOpen, MagnifyingGlass, X } from "@phosphor-icons/react";
+import { FolderOpen, Search, X } from "lucide-react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -157,9 +157,9 @@ export function SessionsPage() {
         <search aria-label="Session search" className="broadsheet-session-search mt-6 block w-full max-w-md space-y-2">
           <Label htmlFor="session-search">Search sessions</Label>
           <div className="relative">
-            <MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <Input id="session-search" className="pl-10 pr-11" autoComplete="off" maxLength={200} placeholder="Book, series, chapter…" value={query} onChange={event => setQuery(event.target.value)} />
-            {query && <button type="button" className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40" aria-label="Clear session search" onClick={clearSearch}><X weight="bold" /></button>}
+            {query && <button type="button" className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40" aria-label="Clear session search" onClick={clearSearch}><X strokeWidth={2.25} /></button>}
           </div>
           {query.trim().length === 1 && <p className="text-xs leading-relaxed text-muted-foreground">Type one more character to search.</p>}
         </search>
@@ -180,12 +180,12 @@ export function SessionsPage() {
       {searchQuery.isError && <Alert className="mt-6">{searchQuery.error.message}</Alert>}
       {searchResults.length > 0 ? renderCards(searchResults)
         : searchBusy ? <SessionGridSkeleton />
-          : !searchQuery.isError && <section className="broadsheet-empty mt-10 grid min-h-64 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="cyan" size="lg" className="mx-auto"><MagnifyingGlass size={30} weight="bold" /></IconSticker><h2 className="mt-5 text-2xl font-black tracking-tight">No Sessions match “{searchValue}”.</h2><p className="mt-2 text-muted-foreground">Try a session name, source title, or source detail.</p><Button variant="secondary" className="mt-6" onClick={clearSearch}>Clear search</Button></div></section>}
+          : !searchQuery.isError && <section className="broadsheet-empty mt-10 grid min-h-64 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><div><IconSticker tone="cyan" size="lg" className="mx-auto"><Search size={30} strokeWidth={2.25} /></IconSticker><h2 className="mt-5 text-2xl font-black tracking-tight">No Sessions match “{searchValue}”.</h2><p className="mt-2 text-muted-foreground">Try a session name, source title, or source detail.</p><Button variant="secondary" className="mt-6" onClick={clearSearch}>Clear search</Button></div></section>}
       {searchResults.length === SEARCH_LIMIT && <p className="mt-5 text-sm text-muted-foreground">Showing the first {SEARCH_LIMIT} matches. Refine your search to narrow it down.</p>}
     </section>
       : sessionsQuery.isPending ? <SessionGridSkeleton />
         : sessionsQuery.isError && sessions.length === 0 ? <Alert className="mt-10">{sessionsQuery.error.message}</Alert>
-          : sessions.length === 0 ? <section className="sakura-empty broadsheet-empty mt-12 grid min-h-80 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><SakuraEmptySprig /><div className="relative z-10"><IconSticker tone="lime" size="lg" className="mx-auto"><FolderOpen size={30} weight="bold" /></IconSticker><h2 className="mt-5 text-3xl font-black">No Sessions yet.</h2><p className="mt-2 text-muted-foreground">Create one for your next film, book, or conversation—or use Quick upload.</p></div></section>
+          : sessions.length === 0 ? <section className="sakura-empty broadsheet-empty mt-12 grid min-h-80 place-items-center rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center"><SakuraEmptySprig /><div className="relative z-10"><IconSticker tone="lime" size="lg" className="mx-auto"><FolderOpen size={30} strokeWidth={2.25} /></IconSticker><h2 className="mt-5 text-3xl font-black">No Sessions yet.</h2><p className="mt-2 text-muted-foreground">Create one for your next film, book, or conversation—or use Quick upload.</p></div></section>
             : <div data-sessions-layout className="mt-10">
               <div data-sessions-main>
                 {renderCards(sessions, "")}

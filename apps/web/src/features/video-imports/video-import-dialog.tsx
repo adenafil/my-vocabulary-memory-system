@@ -1,4 +1,4 @@
-import { DeviceMobile, FilmStrip, Subtitles, WarningCircle, YoutubeLogo } from "@phosphor-icons/react";
+import { Smartphone, Film, Captions, CircleExclamationPoint, SquarePlay } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -222,26 +222,26 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
     <div className="grid gap-2 sm:grid-cols-2">
       <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
         <input type="radio" name="import-source" value="file" checked={mode === "file"} onChange={() => { setMode("file"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
-        <span><span className="flex items-center gap-1.5 font-bold"><FilmStrip weight="bold" /> Server file</span><span className="mt-0.5 block text-xs text-muted-foreground">A film already in the drop folder.</span></span>
+        <span><span className="flex items-center gap-1.5 font-bold"><Film strokeWidth={2.25} /> Server file</span><span className="mt-0.5 block text-xs text-muted-foreground">A film already in the drop folder.</span></span>
       </label>
       <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
         <input type="radio" name="import-source" value="youtube" checked={mode === "youtube"} onChange={() => { setMode("youtube"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
-        <span><span className="flex items-center gap-1.5 font-bold"><YoutubeLogo weight="bold" /> YouTube URL</span><span className="mt-0.5 block text-xs text-muted-foreground">Downloaded by the server, then deleted.</span></span>
+        <span><span className="flex items-center gap-1.5 font-bold"><SquarePlay strokeWidth={2.25} /> YouTube URL</span><span className="mt-0.5 block text-xs text-muted-foreground">Downloaded by the server, then deleted.</span></span>
       </label>
       <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
         <input type="radio" name="import-source" value="phone" checked={mode === "phone"} onChange={() => { setMode("phone"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
-        <span><span className="flex items-center gap-1.5 font-bold"><DeviceMobile weight="bold" /> From this phone</span><span className="mt-0.5 block text-xs text-muted-foreground">Read here; only the frames are uploaded.</span></span>
+        <span><span className="flex items-center gap-1.5 font-bold"><Smartphone strokeWidth={2.25} /> From this phone</span><span className="mt-0.5 block text-xs text-muted-foreground">Read here; only the frames are uploaded.</span></span>
       </label>
       <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
         <input type="radio" name="import-source" value="srt" checked={mode === "srt"} onChange={() => { setMode("srt"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
-        <span><span className="flex items-center gap-1.5 font-bold"><Subtitles weight="bold" /> SRT only</span><span className="mt-0.5 block text-xs text-muted-foreground">A subtitle file without a film. Text captures only.</span></span>
+        <span><span className="flex items-center gap-1.5 font-bold"><Captions strokeWidth={2.25} /> SRT only</span><span className="mt-0.5 block text-xs text-muted-foreground">A subtitle file without a film. Text captures only.</span></span>
       </label>
     </div>
   </fieldset>;
 
   return <>
     <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetTrigger asChild><Button variant="secondary" className="w-full sm:w-auto"><FilmStrip weight="bold" /> Import</Button></SheetTrigger>
+    <SheetTrigger asChild><Button variant="secondary" className="w-full sm:w-auto"><Film strokeWidth={2.25} /> Import</Button></SheetTrigger>
     <SheetContent className="sm:w-[min(720px,calc(100%-2rem))]">
       <SheetHeader>
         <SheetTitle>{mode === "phone" ? "Import from phone" : mode === "srt" ? "Import subtitles" : "Import a video"}</SheetTitle>
@@ -303,8 +303,8 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
           </div>}
         </div>}
 
-        {hdr && <Alert><WarningCircle weight="bold" className="mr-2 inline" /> HDR video is not supported yet. This file cannot be queued.</Alert>}
-        {tooLarge && <Alert><WarningCircle weight="bold" className="mr-2 inline" /> {probe?.width} × {probe?.height} exceeds the 1080p limit. This file cannot be queued.</Alert>}
+        {hdr && <Alert><CircleExclamationPoint strokeWidth={2.25} className="mr-2 inline" /> HDR video is not supported yet. This file cannot be queued.</Alert>}
+        {tooLarge && <Alert><CircleExclamationPoint strokeWidth={2.25} className="mr-2 inline" /> {probe?.width} × {probe?.height} exceeds the 1080p limit. This file cannot be queued.</Alert>}
         {selectedFile?.inUse && <Alert>This video already has an import in progress. Pick another file or wait for the worker.</Alert>}
 
         <fieldset className="grid gap-2" disabled={!probe || blocked}>
@@ -331,10 +331,10 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
           </Select>
           {textTracks.length === 0 && <p className="text-sm text-muted-foreground">This file has no text subtitle track. Switch to Upload SRT.</p>}
           {textTracks.length > 0 && fullTextTracks.length === 0 && (
-            <Alert><WarningCircle weight="bold" className="mr-2 inline" /> This file only has forced or partial text tracks. Upload a full SRT instead.</Alert>
+            <Alert><CircleExclamationPoint strokeWidth={2.25} className="mr-2 inline" /> This file only has forced or partial text tracks. Upload a full SRT instead.</Alert>
           )}
           {forcedTrackSelected && (
-            <Alert><WarningCircle weight="bold" className="mr-2 inline" /> This track looks forced or partial. It usually covers only signs and foreign dialogue. Pick a fuller track or upload a full SRT.</Alert>
+            <Alert><CircleExclamationPoint strokeWidth={2.25} className="mr-2 inline" /> This track looks forced or partial. It usually covers only signs and foreign dialogue. Pick a fuller track or upload a full SRT.</Alert>
           )}
         </div>}
 
@@ -384,7 +384,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
           </div>
 
           {youtube.isError && <Alert>
-            <WarningCircle weight="bold" className="mr-2 inline" />
+            <CircleExclamationPoint strokeWidth={2.25} className="mr-2 inline" />
             {youtube.error.message}
             {isYouTubeCookieError(youtube.error) && <Link to="/settings?tab=general" className="mt-2 block font-bold underline underline-offset-4">Open Settings → General to upload fresh YouTube cookies</Link>}
           </Alert>}
@@ -400,7 +400,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
             </div>
             <div><p className="font-semibold leading-snug">{inspection.video.title}</p><p className="text-xs text-muted-foreground">{inspection.video.channel ?? "Unknown channel"} · {inspection.cueCount.toLocaleString("en-US")} usable cues</p></div>
             {inspection.video.playableInEmbed === false && <Alert>
-              <WarningCircle weight="bold" className="mr-2 inline" />
+              <CircleExclamationPoint strokeWidth={2.25} className="mr-2 inline" />
               Embedding is disabled for this video. Captions and still frames import normally, but moments open on YouTube instead of playing inside the app.
             </Alert>}
             <div className="space-y-2">
@@ -462,7 +462,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
           </div>}
 
           {selectedYouTubeTrack?.origin === "auto" && <Alert>
-            <WarningCircle weight="bold" className="mr-2 inline" />
+            <CircleExclamationPoint strokeWidth={2.25} className="mr-2 inline" />
             These captions are auto-generated. The frames are marked <strong>Automatic captions</strong> and link back to the exact YouTube timestamp so you can check the wording. Repeated rolling text and sound-only cues are removed; wording is never rewritten.
           </Alert>}
 

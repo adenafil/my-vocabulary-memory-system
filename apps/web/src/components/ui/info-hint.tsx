@@ -1,4 +1,4 @@
-import { Question } from "@phosphor-icons/react";
+import { CircleQuestionMark } from "lucide-react";
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -73,7 +73,7 @@ export function InfoHint({
         onPointerEnter={handlePointerEnter}
         onPointerLeave={handlePointerLeave}
       >
-        <Question weight="bold" aria-hidden className="size-3" />
+        <CircleQuestionMark strokeWidth={2.25} aria-hidden className="size-3" />
       </button>
     </PopoverTrigger>
     <PopoverContent

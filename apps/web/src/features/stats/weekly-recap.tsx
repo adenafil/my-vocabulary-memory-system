@@ -1,4 +1,4 @@
-import { Fire } from "@phosphor-icons/react";
+import { Flame } from "lucide-react";
 import { Sticker } from "@/components/ui/sticker";
 import { StatsHint } from "@/features/stats/stats-hint";
 import { formatCalendarDate } from "@/lib/utils";
@@ -90,7 +90,7 @@ export function WeeklyRecap({ current, previous, streak }: { current: StatsRecap
       <div className="flex flex-col items-end gap-1">
         <div className="flex items-center gap-1.5">
           <Sticker tone={streak.current > 0 ? "lime" : "paper"}>
-            <Fire weight="bold" aria-hidden className="size-3.5" />
+            <Flame strokeWidth={2.25} aria-hidden className="size-3.5" />
             {streak.current > 0 ? `${streak.current}-day streak` : "No streak yet"}
           </Sticker>
           <StatsHint term="streak" />

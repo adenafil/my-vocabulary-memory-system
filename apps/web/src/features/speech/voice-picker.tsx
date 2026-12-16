@@ -1,4 +1,4 @@
-import { Check, SpeakerHigh } from "@phosphor-icons/react";
+import { Check, Volume2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -67,7 +67,7 @@ export function VoicePicker() {
   if (!isSpeechSupported()) return null;
   return <Popover>
     <PopoverTrigger asChild>
-      <Button variant="ghost" size="icon" className="app-action" aria-label="Pronunciation voice" title="Pronunciation voice"><SpeakerHigh weight="bold" /></Button>
+      <Button variant="ghost" size="icon" className="app-action" aria-label="Pronunciation voice" title="Pronunciation voice"><Volume2 strokeWidth={2.25} /></Button>
     </PopoverTrigger>
     <PopoverContent align="end" className="flex max-h-[min(var(--radix-popover-content-available-height,70dvh),70dvh)] w-[min(360px,calc(100vw-2rem))] flex-col overflow-hidden p-0">
       <div className="shrink-0 px-4 pb-3 pt-4">
@@ -93,6 +93,6 @@ function VoiceOption({ label, hint, selected, onSelect }: { label: string; hint:
       <span className="block truncate text-sm font-bold">{label}</span>
       <span className="block font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">{hint}</span>
     </span>
-    {selected && <Check weight="bold" className="shrink-0" aria-hidden />}
+    {selected && <Check strokeWidth={2.25} className="shrink-0" aria-hidden />}
   </button>;
 }

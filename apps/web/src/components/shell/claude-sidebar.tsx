@@ -1,6 +1,6 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CaretRight, CaretUpDown, DotsThree, DownloadSimple, List, MagnifyingGlass, PencilSimple, PushPin, Question, SidebarSimple, Trash, X } from "@phosphor-icons/react";
+import { ChevronRight, ChevronsUpDown, CircleQuestionMark, Download, Ellipsis, Inbox, List, MessageCircle, Monitor, Moon, PanelLeft, Pencil, Pin, Search, Sun, Trash, X } from "lucide-react";
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -9,7 +9,10 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { sessionQuery } from "@/features/auth/auth";
+import { isThemePreference } from "@/features/theme/skins";
+import { useTheme } from "@/features/theme/theme-provider";
 import { listCaptures } from "@/features/captures/capture-api";
 import { deleteSession, listSessions, setSessionPinned } from "@/features/sessions/session-api";
 import { SessionEditDialog } from "@/features/sessions/session-edit-dialog";
@@ -41,7 +44,7 @@ export type ClaudeDestination = {
   to: string;
   label: string;
   workspace: string;
-  Icon: ComponentType<{ size?: number | string; weight?: "regular" | "fill" | "bold"; className?: string }>;
+  Icon: ComponentType<{ size?: number | string; strokeWidth?: number; fill?: string; className?: string }>;
 };
 
 /** The account popover body, built by the shell so header and sidebar share
@@ -70,9 +73,16 @@ function userInitials(username: string | undefined): string {
   return username?.trim().slice(0, 2).toUpperCase() || "?";
 }
 
+const CLAUDE_THEME_OPTIONS = [
+  { value: "light", label: "Light", Icon: Sun },
+  { value: "dark", label: "Dark", Icon: Moon },
+  { value: "system", label: "System", Icon: Monitor },
+] as const;
+
 /** Footer account row: avatar chip + username, popover opening above. */
 function ClaudeAccountMenu({ collapsed, items }: { collapsed: boolean; items: ClaudeAccountMenuItems }) {
   const session = useQuery(sessionQuery);
+  const { preference, setPreference } = useTheme();
   const username = session.data?.user?.username;
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
@@ -105,14 +115,38 @@ function ClaudeAccountMenu({ collapsed, items }: { collapsed: boolean; items: Cl
             <>
               <span className="min-w-0 flex-1">
                 <span className={cn("block truncate font-medium leading-tight", claudeSidebarText)}>{username ?? "Account"}</span>
-                <span className="mt-0.5 block text-[13px] leading-tight text-muted-foreground">Free</span>
+                <span className="mt-0.5 block text-[13px] leading-tight text-muted-foreground">Ultra</span>
               </span>
-              <CaretUpDown size={16} aria-hidden className="shrink-0 text-muted-foreground" />
+              <ChevronsUpDown size={16} aria-hidden className="shrink-0 text-muted-foreground" />
             </>
           )}
         </button>
       </PopoverTrigger>
       <PopoverContent side="top" align="start" className="w-[min(15rem,calc(100vw-2rem))] p-2">
+        <div className="px-1 pb-2">
+          <p className="pb-1.5 text-[13px] font-medium text-foreground">Theme</p>
+          <Select
+            value={preference}
+            onValueChange={value => {
+              if (isThemePreference(value)) setPreference(value);
+            }}
+          >
+            <SelectTrigger aria-label="Theme" className="min-h-10 rounded-lg border border-border bg-input px-2.5 text-sm">
+              <SelectValue placeholder="Theme" />
+            </SelectTrigger>
+            <SelectContent>
+              {CLAUDE_THEME_OPTIONS.map(({ value, label, Icon }) => (
+                <SelectItem key={value} value={value}>
+                  <span className="inline-flex items-center gap-2">
+                    <Icon size={15} strokeWidth={2} aria-hidden />
+                    {label}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <div aria-hidden="true" className="mt-2 border-t border-border" />
+        </div>
         {items(close)}
       </PopoverContent>
     </Popover>
@@ -147,10 +181,10 @@ function SessionMenuItems({ session, onTogglePin, onRename, onDelete }: SessionA
   return (
     <>
       <DropdownMenuItem onSelect={() => onTogglePin(session)}>
-        <PushPin aria-hidden /> {session.pinnedAt ? "Unpin session" : "Pin session"}
+        <Pin aria-hidden /> {session.pinnedAt ? "Unpin session" : "Pin session"}
       </DropdownMenuItem>
       <DropdownMenuItem onSelect={() => onRename(session)}>
-        <PencilSimple aria-hidden /> Rename session
+        <Pencil aria-hidden /> Rename session
       </DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuItem className="text-destructive focus:bg-destructive/10 focus:text-destructive" onSelect={() => onDelete(session)}>
@@ -182,11 +216,11 @@ function ClaudeSessionActionSheet({ session, open, onOpenChange, onTogglePin, on
           </div>
           <div className="grid gap-0.5">
             <button type="button" className={actionClass} onClick={run(onTogglePin)}>
-              <PushPin size={20} aria-hidden className="shrink-0 text-muted-foreground" />
+              <Pin size={20} aria-hidden className="shrink-0 text-muted-foreground" />
               {session.pinnedAt ? "Unpin session" : "Pin session"}
             </button>
             <button type="button" className={actionClass} onClick={run(onRename)}>
-              <PencilSimple size={20} aria-hidden className="shrink-0 text-muted-foreground" />
+              <Pencil size={20} aria-hidden className="shrink-0 text-muted-foreground" />
               Rename session
             </button>
             <button type="button" className={cn(actionClass, "text-destructive hover:bg-destructive/10")} onClick={run(onDelete)}>
@@ -288,7 +322,7 @@ function ClaudeRecents({
 
   return (
     <div className="mt-4">
-      <p className="px-2.5 pb-1.5 text-[13px] font-medium text-muted-foreground">Recents</p>
+      <p className="claude-section-label px-2.5 pb-1.5 text-[13px] font-medium text-muted-foreground">Recents</p>
       <ul className="grid grid-cols-1 gap-0.5">
         {sessions.map(session => {
           const label = recentSessionLabel(session);
@@ -318,8 +352,9 @@ function ClaudeRecents({
                     claudeSidebarText,
                   )}
                 >
+                  <MessageCircle size={16} strokeWidth={1.75} aria-hidden className="mr-2 shrink-0" />
                   <span className="min-w-0 flex-1 truncate">{label}</span>
-                  {session.pinnedAt && <PushPin size={13} weight="fill" aria-hidden className="ml-1.5 shrink-0 text-muted-foreground" />}
+                  {session.pinnedAt && <Pin size={13} fill="currentColor" aria-hidden className="ml-1.5 shrink-0 text-muted-foreground" />}
                 </Link>
                 {hasQueues && (
                   <button
@@ -329,9 +364,9 @@ function ClaudeRecents({
                     onClick={() => onToggleQueues(session.id)}
                     className="absolute right-10 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
                   >
-                    <CaretRight
+                    <ChevronRight
                       size={15}
-                      weight="bold"
+                      strokeWidth={2.25}
                       aria-hidden
                       className={cn("transition-transform motion-reduce:transition-none", expanded && "rotate-90")}
                     />
@@ -344,7 +379,7 @@ function ClaudeRecents({
                       aria-label={`Actions for ${label}`}
                       className={cn(triggerClass, "hidden lg:grid", active ? "opacity-100" : "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 data-[state=open]:opacity-100")}
                     >
-                      <DotsThree size={20} weight="bold" aria-hidden />
+                      <Ellipsis size={20} strokeWidth={2.25} aria-hidden />
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="min-w-[12rem]">
@@ -357,7 +392,7 @@ function ClaudeRecents({
                   className={cn(triggerClass, "lg:hidden")}
                   onClick={() => setSheetSession(session)}
                 >
-                  <DotsThree size={20} weight="bold" aria-hidden />
+                  <Ellipsis size={20} strokeWidth={2.25} aria-hidden />
                 </button>
               </div>
               {expanded && (
@@ -475,7 +510,7 @@ function ClaudeInbox({ onNavigate }: { onNavigate?: (() => void) | undefined }) 
   return (
     <>
       <div className="mt-4">
-        <p className="px-2.5 pb-1.5 text-[13px] font-medium text-muted-foreground">Inbox</p>
+        <p className="claude-section-label px-2.5 pb-1.5 text-[13px] font-medium text-muted-foreground">Inbox</p>
         <ul className="grid grid-cols-1 gap-0.5">
           {captures.map(capture => {
             const label = inboxCaptureLabel(capture);
@@ -492,6 +527,7 @@ function ClaudeInbox({ onNavigate }: { onNavigate?: (() => void) | undefined }) 
                     claudeSidebarText,
                   )}
                 >
+                  <Inbox size={16} strokeWidth={1.75} aria-hidden className="mr-2 shrink-0" />
                   <span className="min-w-0 flex-1 truncate">{label}</span>
                 </Link>
                 <DropdownMenu>
@@ -501,7 +537,7 @@ function ClaudeInbox({ onNavigate }: { onNavigate?: (() => void) | undefined }) 
                       aria-label={`Actions for ${label}`}
                       className={cn(claudeRowTriggerClass, "hidden lg:grid", active ? "opacity-100" : "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 data-[state=open]:opacity-100")}
                     >
-                      <DotsThree size={20} weight="bold" aria-hidden />
+                      <Ellipsis size={20} strokeWidth={2.25} aria-hidden />
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="min-w-[12rem]">
@@ -514,7 +550,7 @@ function ClaudeInbox({ onNavigate }: { onNavigate?: (() => void) | undefined }) 
                   className={cn(claudeRowTriggerClass, "lg:hidden")}
                   onClick={() => setSheetCapture(capture)}
                 >
-                  <DotsThree size={20} weight="bold" aria-hidden />
+                  <Ellipsis size={20} strokeWidth={2.25} aria-hidden />
                 </button>
               </li>
             );
@@ -589,7 +625,7 @@ function SidebarContent({
             collapsed ? "mx-auto size-10 justify-center" : "min-h-10 w-full gap-2.5 px-3 lg:min-h-9",
           )}
         >
-          <PencilSimple size={18} weight="regular" aria-hidden className="shrink-0" />
+          <Pencil size={18} aria-hidden className="shrink-0" />
           {collapsed ? (
             <>
               <span className="sr-only">New session</span>
@@ -632,7 +668,7 @@ function SidebarContent({
                     >
                       {({ isActive }) => (
                         <>
-                          <Icon size={18} weight={isActive ? "fill" : "regular"} aria-hidden className="shrink-0" />
+                          <Icon size={18} strokeWidth={isActive ? 2.5 : 2} aria-hidden className="shrink-0" />
                           {collapsed ? (
                             <>
                               <span className="sr-only">{destination.label}</span>
@@ -654,7 +690,7 @@ function SidebarContent({
 
           <div className="grid gap-0.5">
             <button type="button" className={secondaryClass} onClick={runSecondary(onOpenSearch)}>
-              <MagnifyingGlass size={18} weight="regular" aria-hidden className="shrink-0" />
+              <Search size={18} aria-hidden className="shrink-0" />
               {collapsed ? (
                 <>
                   <span className="sr-only">Search the archive</span>
@@ -665,7 +701,7 @@ function SidebarContent({
               )}
             </button>
             <button type="button" className={secondaryClass} onClick={runSecondary(onOpenHelp)}>
-              <Question size={18} weight="regular" aria-hidden className="shrink-0" />
+              <CircleQuestionMark size={18} aria-hidden className="shrink-0" />
               {collapsed ? (
                 <>
                   <span className="sr-only">Keyboard shortcuts</span>
@@ -677,7 +713,7 @@ function SidebarContent({
             </button>
             {installAvailable && (
               <button type="button" className={secondaryClass} onClick={runSecondary(onInstall)}>
-                <DownloadSimple size={18} weight="regular" aria-hidden className="shrink-0" />
+                <Download size={18} aria-hidden className="shrink-0" />
                 {collapsed ? (
                   <>
                     <span className="sr-only">Install app</span>
@@ -715,7 +751,7 @@ export function ClaudeSidebar({
       onClick={onToggleCollapsed}
       className="claude-nav-link claude-sidebar-link relative grid size-8 shrink-0 place-items-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
     >
-      <SidebarSimple size={16} weight="regular" aria-hidden />
+      <PanelLeft size={16} aria-hidden />
       {collapsed && <SidebarTooltip label="Expand sidebar" />}
     </button>
   );
@@ -759,7 +795,7 @@ export function ClaudeDrawer({
         aria-label="Close menu"
         className="claude-drawer-close grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
       >
-        <X size={20} weight="bold" aria-hidden />
+        <X size={20} strokeWidth={2.25} aria-hidden />
       </button>
     </DialogPrimitive.Close>
   );
@@ -796,7 +832,7 @@ export function ClaudeMobileHeader({ drawerOpen, onOpenMenu }: { drawerOpen: boo
           onClick={onOpenMenu}
           className="grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
         >
-          <List size={20} weight="bold" aria-hidden />
+          <List size={20} strokeWidth={2.25} aria-hidden />
         </button>
         <Link to="/" aria-label="Wordkeep home" className="flex min-w-0 items-center gap-2">
           <WordsparkMark className="claude-brand-spark size-5 shrink-0" />

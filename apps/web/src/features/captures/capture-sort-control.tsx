@@ -1,4 +1,4 @@
-import { Shuffle } from "@phosphor-icons/react";
+import { Shuffle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { CaptureSort } from "./capture-api";

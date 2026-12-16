@@ -1,4 +1,4 @@
-import { MagnifyingGlass, X } from "@phosphor-icons/react";
+import { Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CAPTURE_SEARCH_MAX_LENGTH, CAPTURE_SEARCH_MIN_LENGTH } from "./use-capture-search";
@@ -26,7 +26,7 @@ export function CaptureSearchField({ id, query, onQueryChange, onClear, busy = f
       <span aria-live="polite" className="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-muted-foreground">{busy ? "Searching…" : ""}</span>
     </div>
     <div className="relative mt-2">
-      <MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+      <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
       <Input
         id={id}
         className="pl-10 pr-11"
@@ -39,7 +39,7 @@ export function CaptureSearchField({ id, query, onQueryChange, onClear, busy = f
         aria-describedby={hintId}
         onChange={event => onQueryChange(event.target.value)}
       />
-      {query && <button type="button" className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40" aria-label="Clear search text" onClick={onClear}><X weight="bold" /></button>}
+      {query && <button type="button" className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40" aria-label="Clear search text" onClick={onClear}><X strokeWidth={2.25} /></button>}
     </div>
     {hint && <p id={hintId} className="mt-2 text-xs leading-relaxed text-muted-foreground">{hint}</p>}
   </div>;

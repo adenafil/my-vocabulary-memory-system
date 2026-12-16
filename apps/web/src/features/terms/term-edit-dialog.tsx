@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { PencilSimple } from "@phosphor-icons/react";
+import { Pencil } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
@@ -59,7 +59,7 @@ export function TermEditDialog({ term, trigger, open: controlledOpen, onOpenChan
   };
 
   return <Sheet open={open} onOpenChange={handleOpenChange}>
-    {trigger === null ? null : <SheetTrigger asChild>{trigger ?? <Button variant="secondary" size="sm"><PencilSimple /> Edit term</Button>}</SheetTrigger>}
+    {trigger === null ? null : <SheetTrigger asChild>{trigger ?? <Button variant="secondary" size="sm"><Pencil /> Edit term</Button>}</SheetTrigger>}
     <SheetContent>
       <SheetHeader><SheetTitle>Edit term</SheetTitle><SheetDescription>Renaming or reclassifying keeps every encounter — the timeline follows the term. Moving onto an existing form and part of speech is rejected; use “Merge term” on this page to combine duplicates instead.</SheetDescription></SheetHeader>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={form.handleSubmit(values => mutation.mutate(values), errors => focusFirstError(form, errors))}>

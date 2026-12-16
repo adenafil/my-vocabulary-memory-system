@@ -1,4 +1,4 @@
-import { Bell, PaperPlaneTilt, SlidersHorizontal } from "@phosphor-icons/react";
+import { Bell, Send, SlidersHorizontal } from "lucide-react";
 import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -36,7 +36,7 @@ export function ReviewCardsMenu() {
           title={`Review cards — ${status.label}`}
           className="app-action"
         >
-          <Bell weight="bold" aria-hidden />
+          <Bell strokeWidth={2.25} aria-hidden />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" collisionPadding={16} className="w-[min(340px,calc(100vw-2rem))]">
@@ -68,7 +68,7 @@ export function ReviewCardsMenu() {
             disabled={cards.test.isPending || enabledDevices === 0}
             onClick={() => cards.test.mutate()}
           >
-            <PaperPlaneTilt weight="bold" /> {cards.test.isPending ? "Sending…" : "Send test card"}
+            <Send strokeWidth={2.25} /> {cards.test.isPending ? "Sending…" : "Send test card"}
           </Button>
           <Button
             variant="secondary"
@@ -78,7 +78,7 @@ export function ReviewCardsMenu() {
               setSetupOpen(true);
             }}
           >
-            <SlidersHorizontal weight="bold" /> Setup
+            <SlidersHorizontal strokeWidth={2.25} /> Setup
           </Button>
         </div>
 

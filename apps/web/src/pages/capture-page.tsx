@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { FloppyDisk, NotePencil, PlusCircle, Subtitles } from "@phosphor-icons/react";
+import { Save, NotebookPen, CirclePlus, Captions } from "lucide-react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -687,7 +687,7 @@ export function CapturePage() {
 
     <CaptureActionRail
       capture={capture}
-      addTermAction={<TermDialog captureId={captureId} frameId={frames.length > 1 ? activeFrame?.id ?? null : null} trigger={<CaptureRailButton icon={<PlusCircle weight="bold" aria-hidden />} label="Add term" />} />}
+      addTermAction={<TermDialog captureId={captureId} frameId={frames.length > 1 ? activeFrame?.id ?? null : null} trigger={<CaptureRailButton icon={<CirclePlus strokeWidth={2.25} aria-hidden />} label="Add term" />} />}
       onStatusChange={status => statusMutation.mutate(status)}
       statusPending={statusMutation.isPending}
       onMarkCurated={handleMarkCurated}
@@ -709,19 +709,19 @@ export function CapturePage() {
       <header className="min-w-0 border-b-2 border-ink pb-6">
         <h1 className="mt-4 text-[clamp(2rem,4vw,3.6rem)] font-black leading-[0.94] tracking-[-0.04em]">What happened here?</h1>
         <p className="mt-3 font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-muted-foreground">Added {formatDate(capture.uploadedAt, { dateStyle: "medium", timeStyle: "short" })}</p>
-        {capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg border-2 border-ink/20 bg-muted/50 px-2 py-1 font-mono text-[0.6875rem] tracking-[0.08em] text-muted-foreground"><Subtitles weight="bold" /> {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}</p>}
+        {capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg border-2 border-ink/20 bg-muted/50 px-2 py-1 font-mono text-[0.6875rem] tracking-[0.08em] text-muted-foreground"><Captions strokeWidth={2.25} /> {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}</p>}
       </header>
 
       <section className="mt-8" aria-labelledby="terms-title">
         <div>
-          <Sticker tone="purple"><NotePencil weight="bold" /> Terms in this moment</Sticker>
+          <Sticker tone="purple"><NotebookPen strokeWidth={2.25} /> Terms in this moment</Sticker>
           <h2 id="terms-title" className="mt-4 text-3xl font-black tracking-[-0.035em]">Language worth keeping.</h2>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">Link this moment to a canonical term while preserving the exact form and meaning you encountered.</p>
         </div>
         <div className="mt-7">{encountersLoading ? <div role="status" aria-label="Loading linked terms" className="grid gap-3 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8"><Skeleton className="mx-auto h-4 w-52" /><Skeleton className="mx-auto h-3 w-36" /></div> : <EncounterList captureId={captureId} encounters={capture.encounters ?? []} />}</div>
       </section>
 
-      {showSaveBar && <div className="fixed left-3 right-3 bottom-[calc(16px_+_env(safe-area-inset-bottom))] z-30 flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-card px-3 py-2 shadow-hard-lg lg:bottom-5 lg:left-[calc(51.5%+2.25rem)] lg:right-[2.25rem] xl:left-[calc(51.5%+3.5rem)] xl:right-[3.5rem]"><span role="status" className="min-w-0 truncate font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">{detailsSavePending ? "Saving…" : detailsSaveError !== null ? "Save failed — try again" : "Draft has unsaved changes"}</span><Button size="sm" className="shrink-0" disabled={mutation.isPending} onClick={handleSave}><FloppyDisk /> Save details</Button></div>}
+      {showSaveBar && <div className="fixed left-3 right-3 bottom-[calc(16px_+_env(safe-area-inset-bottom))] z-30 flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-card px-3 py-2 shadow-hard-lg lg:bottom-5 lg:left-[calc(51.5%+2.25rem)] lg:right-[2.25rem] xl:left-[calc(51.5%+3.5rem)] xl:right-[3.5rem]"><span role="status" className="min-w-0 truncate font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">{detailsSavePending ? "Saving…" : detailsSaveError !== null ? "Save failed — try again" : "Draft has unsaved changes"}</span><Button size="sm" className="shrink-0" disabled={mutation.isPending} onClick={handleSave}><Save /> Save details</Button></div>}
     </section>
     <AlertDialog open={blocker.state === "blocked"}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Leave with unsaved changes?</AlertDialogTitle><AlertDialogDescription>Your edits to this capture have not been saved. Leaving now will discard them.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel onClick={() => blocker.reset?.()}>Keep editing</AlertDialogCancel><AlertDialogAction onClick={() => blocker.proceed?.()}>Discard and leave</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     {viewerOpen && capture.kind === "image" && activeFrameImageUrl && <ImageZoomViewer src={activeFrameImageUrl} alt={frames.length > 1 ? `Frame ${activeFrameIndex + 1} enlarged` : "Screenshot enlarged"} returnFocus={viewerTrigger.current} onClose={() => setViewerOpen(false)} />}

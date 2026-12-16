@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Eye, EyeSlash, Sparkle } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Sparkles } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -82,7 +82,7 @@ export function QuickReviewPage() {
   if (termQuery.isError) {
     return <main data-page="quick-review" className="mx-auto w-full max-w-[640px] px-4 py-8 md:px-8">
       <Alert>This card could not be opened. {termQuery.error.message}</Alert>
-      <Button asChild variant="secondary" className="mt-4"><Link to="/review"><ArrowLeft weight="bold" /> Back to review</Link></Button>
+      <Button asChild variant="secondary" className="mt-4"><Link to="/review"><ArrowLeft strokeWidth={2.25} /> Back to review</Link></Button>
     </main>;
   }
 
@@ -92,7 +92,7 @@ export function QuickReviewPage() {
       <h1 className="mt-4 text-3xl font-black tracking-[-0.03em]">This encounter has moved.</h1>
       <p className="mt-2 text-sm leading-relaxed text-muted-foreground">The term may have been merged or the encounter removed since the card was sent. Nothing is lost — open review to see what is waiting now.</p>
       <div className="mt-5 flex flex-wrap gap-2">
-        <Button asChild><Link to="/review">Open review <ArrowRight weight="bold" /></Link></Button>
+        <Button asChild><Link to="/review">Open review <ArrowRight strokeWidth={2.25} /></Link></Button>
         <Button asChild variant="secondary"><Link to={`/terms/${termId}`}>Open term</Link></Button>
       </div>
     </main>;
@@ -108,7 +108,7 @@ export function QuickReviewPage() {
 
   return <main data-page="quick-review" className="mx-auto w-full max-w-[640px] px-4 py-8 md:px-8">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <Button asChild variant="ghost" size="sm"><Link to="/review"><ArrowLeft weight="bold" /> Review</Link></Button>
+      <Button asChild variant="ghost" size="sm"><Link to="/review"><ArrowLeft strokeWidth={2.25} /> Review</Link></Button>
       <Badge variant="outline">Quick card</Badge>
     </div>
 
@@ -154,9 +154,9 @@ export function QuickReviewPage() {
         {contextText && <div className="flex min-w-0 items-start gap-2"><MarkdownText value={contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /><PronounceButton text={markdownToPlainText(contextText)} label="Play context sentence" className="shrink-0" /></div>}
 
         {!revealed
-          ? <Button variant="secondary" className="w-full" onClick={() => setRevealed(true)}><Eye weight="bold" /> Reveal meaning</Button>
+          ? <Button variant="secondary" className="w-full" onClick={() => setRevealed(true)}><Eye strokeWidth={2.25} /> Reveal meaning</Button>
           : <div className="rounded-xl border-2 border-ink bg-sticker-ivory p-4 text-sticker-ink">
-            <div className="flex items-center gap-2"><Sparkle weight="fill" /><p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.14em]">Meaning in this context</p></div>
+            <div className="flex items-center gap-2"><Sparkles fill="currentColor" /><p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.14em]">Meaning in this context</p></div>
             <MarkdownText value={encounter.meaningInContext} fallback="No contextual meaning was recorded." className="mt-3 text-sm leading-relaxed" />
             {encounter.note?.trim() && <MarkdownText value={encounter.note} className="mt-3 border-t-2 border-sticker-ink/20 pt-3 text-sm leading-relaxed text-current/80" />}
           </div>}
@@ -180,7 +180,7 @@ export function QuickReviewPage() {
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
           <Button asChild variant="ghost" size="sm"><Link to={`/captures/${capture.id}${frameId ? `?frame=${frameId}` : ""}`}>Open capture</Link></Button>
-          <Button asChild variant="ghost" size="sm"><Link to="/review">Not now <EyeSlash weight="bold" /></Link></Button>
+          <Button asChild variant="ghost" size="sm"><Link to="/review">Not now <EyeOff strokeWidth={2.25} /></Link></Button>
         </div>
       </div>
     </article>

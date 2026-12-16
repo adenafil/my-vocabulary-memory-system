@@ -1,4 +1,4 @@
-import { ArrowRight, PushPin, Stack } from "@phosphor-icons/react";
+import { ArrowRight, Pin, Layers } from "lucide-react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { IconSticker, Sticker } from "@/components/ui/sticker";
@@ -51,7 +51,7 @@ export function SessionCard({ session, index, onTogglePin, pinPending = false, l
           <span aria-hidden className="session-index">{String(index + 1).padStart(2, "0")}</span>
           <span className="broadsheet-kicker broadsheet-lead-kicker" lang="id" title="Lead story">Laporan Utama</span>
           <span className="broadsheet-kicker session-kicker-default">{lead ? "Latest session" : source.sourceType || "Session"}</span>
-          <IconSticker tone="ivory" size="sm" className="session-icon">{pinned ? <PushPin size={20} weight="fill" /> : <Stack size={20} weight="bold" />}</IconSticker>
+          <IconSticker tone="ivory" size="sm" className="session-icon">{pinned ? <Pin size={20} fill="currentColor" /> : <Layers size={20} strokeWidth={2.25} />}</IconSticker>
         </div>
         <div className="session-card-tools flex items-center gap-2">
           <span className="session-capture-count">{session.captureCount ?? 0} captures</span>
@@ -66,7 +66,7 @@ export function SessionCard({ session, index, onTogglePin, pinPending = false, l
             disabled={pinPending}
             onClick={() => onTogglePin(session)}
           >
-            <PushPin weight={pinned ? "fill" : "regular"} />
+            <Pin fill={pinned ? "currentColor" : "none"} />
           </Button>
           <SessionEditDialog session={session} />
         </div>
@@ -91,9 +91,9 @@ export function SessionCard({ session, index, onTogglePin, pinPending = false, l
         <span className="session-stat">{session.archivedCount ?? 0} archived</span>
       </span>
       <Link to={`/sessions/${session.id}`} aria-label={`Open ${heading}`} className="broadsheet-continue">
-        {lead ? "Continue reading" : "Continued on A2"} <ArrowRight size={14} weight="bold" className="shrink-0" />
+        {lead ? "Continue reading" : "Continued on A2"} <ArrowRight size={14} strokeWidth={2.25} className="shrink-0" />
       </Link>
-      <Link to={`/sessions/${session.id}`} aria-label={`Open ${heading}`} className="broadsheet-arrow"><ArrowRight size={24} weight="bold" className="shrink-0 transition-transform group-hover:translate-x-1" /></Link>
+      <Link to={`/sessions/${session.id}`} aria-label={`Open ${heading}`} className="broadsheet-arrow"><ArrowRight size={24} strokeWidth={2.25} className="shrink-0 transition-transform group-hover:translate-x-1" /></Link>
     </div>
   </article>;
 }

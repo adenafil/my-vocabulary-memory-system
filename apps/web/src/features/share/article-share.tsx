@@ -1,4 +1,4 @@
-import { EnvelopeSimple, LinkSimple, Printer } from "@phosphor-icons/react";
+import { Mail, Link, Printer } from "lucide-react";
 import { toast } from "sonner";
 
 /**
@@ -18,8 +18,8 @@ export function ArticleShare({ title }: { title: string }) {
   };
   const mailto = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(window.location.href)}`;
   return <div className="broadsheet-share">
-    <button type="button" onClick={copyLink}><LinkSimple weight="regular" aria-hidden /> Copy link</button>
-    <a href={mailto}><EnvelopeSimple weight="regular" aria-hidden /> Email</a>
-    <button type="button" onClick={() => window.print()}><Printer weight="regular" aria-hidden /> Print</button>
+    <button type="button" onClick={copyLink}><Link aria-hidden /> Copy link</button>
+    <a href={mailto}><Mail aria-hidden /> Email</a>
+    <button type="button" onClick={() => window.print()}><Printer aria-hidden /> Print</button>
   </div>;
 }

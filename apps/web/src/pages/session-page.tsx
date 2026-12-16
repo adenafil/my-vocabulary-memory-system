@@ -1,4 +1,4 @@
-import { ArrowLeft, BookmarkSimple, BookOpenText, CheckSquare, DotsThree, Eye, ImageSquare, LinkBreak, PencilSimple, StackPlus, Trash } from "@phosphor-icons/react";
+import { ArrowLeft, Bookmark, BookOpenText, SquareCheck, Ellipsis, Eye, Image, LinkBroken, Pencil, LayersPlus, Trash } from "lucide-react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -151,14 +151,14 @@ export function SessionPage() {
     ...(mergePlan ? [{
       key: "merge",
       label: "Merge",
-      icon: <StackPlus weight="bold" />,
+      icon: <LayersPlus strokeWidth={2.25} />,
       onClick: () => setMergeOpen(true),
       disabled: bulkDelete.isPending || detach.isPending || frameRequests.isPending,
     }] : []),
     ...(selectedMoments.length > 0 ? [{
       key: "frames",
       label: "Generate stills",
-      icon: <ImageSquare weight="bold" />,
+      icon: <Image strokeWidth={2.25} />,
       onClick: () => frameRequests.mutate(),
       disabled: frameRequests.isPending || bulkDelete.isPending || detach.isPending,
       pending: frameRequests.isPending,
@@ -167,7 +167,7 @@ export function SessionPage() {
     ...(selected.length > 0 ? [{
       key: "detach",
       label: "Detach",
-      icon: <LinkBreak weight="bold" />,
+      icon: <LinkBroken strokeWidth={2.25} />,
       onClick: () => detach.mutate(),
       disabled: detach.isPending || bulkDelete.isPending || frameRequests.isPending,
       pending: detach.isPending,
@@ -176,7 +176,7 @@ export function SessionPage() {
     ...(items.length > 0 ? [{
       key: "select-all",
       label: allLoadedSelected ? "Deselect all" : items.length === 1 ? "Select all" : `Select all ${items.length}`,
-      icon: <CheckSquare weight="bold" />,
+      icon: <SquareCheck strokeWidth={2.25} />,
       onClick: allLoadedSelected ? clear : () => selectAll(items.map(item => item.id)),
       disabled: bulkDelete.isPending || detach.isPending || frameRequests.isPending,
       showWhenEmpty: true,
@@ -262,10 +262,10 @@ export function SessionPage() {
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" className="broadsheet-overflow" aria-label="More session actions"><DotsThree weight="bold" /> More</Button>
+            <Button variant="ghost" size="sm" className="broadsheet-overflow" aria-label="More session actions"><Ellipsis strokeWidth={2.25} /> More</Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent>
-            <DropdownMenuItem onSelect={() => setEditOpen(true)}><PencilSimple aria-hidden /> Edit session</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setEditOpen(true)}><Pencil aria-hidden /> Edit session</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="text-destructive focus:bg-destructive/10 focus:text-destructive" onSelect={() => setDeleteOpen(true)}><Trash aria-hidden /> Delete session</DropdownMenuItem>
           </DropdownMenuContent>
@@ -313,7 +313,7 @@ export function SessionPage() {
         <ArticleListenButton text={listenText} />
         <ArticleShare title={heading} />
         <button type="button" className="broadsheet-save" onClick={() => pin.mutate(!value.pinnedAt)} aria-pressed={Boolean(value.pinnedAt)} disabled={pin.isPending}>
-          <BookmarkSimple weight={value.pinnedAt ? "fill" : "regular"} aria-hidden /> {value.pinnedAt ? "Saved" : "Save"}
+          <Bookmark fill={value.pinnedAt ? "currentColor" : "none"} aria-hidden /> {value.pinnedAt ? "Saved" : "Save"}
         </button>
       </div>
       {videoId && <figure className="broadsheet-article-hero">
@@ -324,8 +324,8 @@ export function SessionPage() {
         </figcaption>
       </figure>}
       <div className="broadsheet-session-actions mt-6 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
-        <Button asChild><Link to={`/review?session=${value.id}`}><Eye weight="bold" /> Review Session</Link></Button>
-        <Button asChild variant="secondary"><Link to={`/sessions/${value.id}/terms`}><BookOpenText weight="bold" /> Terms</Link></Button>
+        <Button asChild><Link to={`/review?session=${value.id}`}><Eye strokeWidth={2.25} /> Review Session</Link></Button>
+        <Button asChild variant="secondary"><Link to={`/sessions/${value.id}/terms`}><BookOpenText strokeWidth={2.25} /> Terms</Link></Button>
         <UploadQueue captureSessionId={sessionId} variant="secondary" />
         <VideoImportDialog captureSessionId={sessionId} />
         <TextCaptureDialog captureSessionId={sessionId} />
@@ -337,7 +337,7 @@ export function SessionPage() {
           <ArticleListenButton text={listenText} />
           <ArticleShare title={heading} />
           <button type="button" className="broadsheet-save" onClick={() => pin.mutate(!value.pinnedAt)} aria-pressed={Boolean(value.pinnedAt)} disabled={pin.isPending}>
-            <BookmarkSimple weight={value.pinnedAt ? "fill" : "regular"} aria-hidden /> {value.pinnedAt ? "Saved" : "Save"}
+            <Bookmark fill={value.pinnedAt ? "currentColor" : "none"} aria-hidden /> {value.pinnedAt ? "Saved" : "Save"}
           </button>
         </div>
       </ArticleRailSection>

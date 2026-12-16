@@ -1,4 +1,4 @@
-import { CheckCircle, ShieldCheck, Trash, UploadSimple, WarningCircle, YoutubeLogo } from "@phosphor-icons/react";
+import { CircleCheck, ShieldCheck, Trash, Upload, CircleExclamationPoint, SquarePlay } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -68,7 +68,7 @@ export function YouTubeCookieSettings() {
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center gap-2">
       <Badge variant={cookies?.configured ? "default" : "outline"}>
-        {cookies?.configured ? <CheckCircle weight="bold" aria-hidden /> : <WarningCircle weight="bold" aria-hidden />}
+        {cookies?.configured ? <CircleCheck strokeWidth={2.25} aria-hidden /> : <CircleExclamationPoint strokeWidth={2.25} aria-hidden />}
         {cookies?.configured ? "Cookies uploaded" : "No cookies uploaded"}
       </Badge>
       {readOnly && <Badge variant="destructive">Read-only path</Badge>}
@@ -80,12 +80,12 @@ export function YouTubeCookieSettings() {
     </p>
 
     {readOnly && <Alert>
-      <WarningCircle weight="bold" className="mr-2 inline" />
+      <CircleExclamationPoint strokeWidth={2.25} className="mr-2 inline" />
       The server&apos;s cookie path is read-only. Set <code>YOUTUBE_COOKIES_PATH</code> to a folder the service user can write, then reload this page.
     </Alert>}
 
     <div className="rounded-xl border-2 border-ink/20 bg-muted/40 p-3 text-sm">
-      <p className="flex items-center gap-2 font-bold"><ShieldCheck weight="bold" aria-hidden /> How to export cookies</p>
+      <p className="flex items-center gap-2 font-bold"><ShieldCheck strokeWidth={2.25} aria-hidden /> How to export cookies</p>
       <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs leading-relaxed text-muted-foreground">
         <li>Use a dedicated browser profile and sign in to youtube.com.</li>
         <li>Install a Netscape cookie exporter such as <strong>Get cookies.txt LOCALLY</strong>.</li>
@@ -116,7 +116,7 @@ export function YouTubeCookieSettings() {
         disabled={!file || busy || readOnly}
         onClick={() => { if (file) upload.mutate(file); }}
       >
-        <UploadSimple weight="bold" aria-hidden />
+        <Upload strokeWidth={2.25} aria-hidden />
         {upload.isPending ? "Uploading…" : "Upload cookies"}
       </Button>
     </div>
@@ -125,11 +125,11 @@ export function YouTubeCookieSettings() {
     {clear.isError && <Alert>{clear.error.message}</Alert>}
 
     {cookies?.configured && <div className="flex items-center justify-between gap-3 border-t-2 border-ink/10 pt-3">
-      <p className="flex items-center gap-2 text-xs text-muted-foreground"><YoutubeLogo weight="bold" aria-hidden /> Remove the jar to stop using cookies.</p>
+      <p className="flex items-center gap-2 text-xs text-muted-foreground"><SquarePlay strokeWidth={2.25} aria-hidden /> Remove the jar to stop using cookies.</p>
       <AlertDialog>
         <AlertDialogTrigger asChild>
           <Button type="button" variant="ghost" size="sm" className="text-destructive" disabled={busy || readOnly}>
-            <Trash weight="bold" aria-hidden /> Remove
+            <Trash strokeWidth={2.25} aria-hidden /> Remove
           </Button>
         </AlertDialogTrigger>
         <AlertDialogContent>

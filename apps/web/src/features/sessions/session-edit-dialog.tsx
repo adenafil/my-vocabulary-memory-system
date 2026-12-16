@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { PencilSimple } from "@phosphor-icons/react";
+import { Pencil } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
@@ -71,7 +71,7 @@ export function SessionEditDialog({ session, trigger, open: controlledOpen, onOp
   };
 
   return <Sheet open={open} onOpenChange={handleOpenChange}>
-    {trigger === null ? null : <SheetTrigger asChild>{trigger ?? <Button variant="ivory" size="sm" aria-label={`Edit ${session.name || session.sourceTitle || "session"}`}><PencilSimple /> Edit</Button>}</SheetTrigger>}
+    {trigger === null ? null : <SheetTrigger asChild>{trigger ?? <Button variant="ivory" size="sm" aria-label={`Edit ${session.name || session.sourceTitle || "session"}`}><Pencil /> Edit</Button>}</SheetTrigger>}
     <SheetContent>
       <SheetHeader><SheetTitle>Edit session</SheetTitle><SheetDescription>Fix the name or source details. Captures stay in this session — only the shared metadata changes.</SheetDescription></SheetHeader>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={form.handleSubmit(values => mutation.mutate(values), errors => focusFirstError(form, errors))}>

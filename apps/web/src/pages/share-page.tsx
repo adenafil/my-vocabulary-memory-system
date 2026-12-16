@@ -1,4 +1,4 @@
-import { ArrowClockwise, ArrowDown, ArrowUp, Check, Copy, FileImage, Play, Scissors, Trash, Tray, Warning } from "@phosphor-icons/react";
+import { RotateCw, ArrowDown, ArrowUp, Check, Copy, FileImage, Play, Scissors, Trash, Inbox, TriangleExclamationPoint } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -1095,7 +1095,7 @@ export function SharePage() {
           <p className="mt-8 font-mono text-xs font-bold uppercase tracking-wider text-muted-foreground">Checking for shared files…</p>
         ) : loadError && items.length === 0 ? (
           <section className="mt-8 rounded-2xl border-2 border-ink bg-card p-8 text-center shadow-hard">
-            <IconSticker tone="pink" size="lg" className="mx-auto"><Warning size={30} weight="bold" /></IconSticker>
+            <IconSticker tone="pink" size="lg" className="mx-auto"><TriangleExclamationPoint size={30} strokeWidth={2.25} /></IconSticker>
             <h2 className="mt-4 text-2xl font-black">Could not read saved screenshots.</h2>
             <p className="mt-2 text-muted-foreground">{loadError}</p>
             <Button className="mt-6" onClick={() => void loadPending()}>Try again</Button>
@@ -1106,7 +1106,7 @@ export function SharePage() {
           )
         ) : items.length === 0 ? (
           <section className="mt-8 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center">
-            <IconSticker tone="pink" size="lg" className="mx-auto"><Tray size={30} weight="bold" /></IconSticker>
+            <IconSticker tone="pink" size="lg" className="mx-auto"><Inbox size={30} strokeWidth={2.25} /></IconSticker>
             <h2 className="mt-4 text-2xl font-black">Nothing shared yet.</h2>
             <p className="mt-2 text-muted-foreground">Share a screenshot or some text from any app to Wordkeep and it will land here.</p>
             <Button asChild className="mt-6"><Link to="/inbox">Open inbox</Link></Button>
@@ -1117,17 +1117,17 @@ export function SharePage() {
               <section className="mt-8 rounded-2xl border-2 border-ink bg-card p-4 shadow-hard">
                 <p className="text-sm font-bold">Check the story order ({groupCount} set{groupCount === 1 ? "" : "s"}).</p>
                 <p className="mt-1 text-sm text-muted-foreground">Numbers become the saved order. Order cannot be changed after upload starts.</p>
-                <Button className="mt-3" disabled={processing || reordering} onClick={startAll}><Play weight="bold" /> {reordering ? "Saving order…" : "Start upload"}</Button>
+                <Button className="mt-3" disabled={processing || reordering} onClick={startAll}><Play strokeWidth={2.25} /> {reordering ? "Saving order…" : "Start upload"}</Button>
               </section>
             )}
             {pendingCount > 0 && started && (
               <div className="mt-8">
-                <Button disabled={processing || reordering} onClick={startAll}><Play weight="bold" /> {processing ? "Uploading…" : reordering ? "Saving order…" : "Start upload"}</Button>
+                <Button disabled={processing || reordering} onClick={startAll}><Play strokeWidth={2.25} /> {processing ? "Uploading…" : reordering ? "Saving order…" : "Start upload"}</Button>
               </div>
             )}
             {retryableFailed > 0 && !processing && !reordering && (
               <div className="mt-4">
-                <Button variant="secondary" onClick={startAll}><Play weight="bold" /> Retry {retryableFailed} failed</Button>
+                <Button variant="secondary" onClick={startAll}><Play strokeWidth={2.25} /> Retry {retryableFailed} failed</Button>
               </div>
             )}
             <section className="mt-4 divide-y-2 divide-ink overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-hard">
@@ -1149,7 +1149,7 @@ export function SharePage() {
                     <span aria-label={`Position ${item.position + 1} of ${total}`} title={`Position ${item.position + 1} of ${total}`} className="grid size-8 shrink-0 place-items-center rounded-md border-2 border-sticker-ink bg-sticker-yellow font-mono text-xs font-black text-sticker-ink shadow-hard-sm">
                       {item.position + 1}
                     </span>
-                    <FileImage className="shrink-0" weight="bold" />
+                    <FileImage className="shrink-0" strokeWidth={2.25} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-bold">{item.file.name}</p>
                       <p className={`truncate font-mono text-[0.6875rem] uppercase tracking-wider ${item.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}>
@@ -1165,25 +1165,25 @@ export function SharePage() {
                         )}
                       </span>
                     )}
-                    {item.status === "uploading" && <IconSticker tone="yellow" size="sm"><ArrowClockwise className="animate-spin" size={14} weight="bold" /></IconSticker>}
+                    {item.status === "uploading" && <IconSticker tone="yellow" size="sm"><RotateCw className="animate-spin" size={14} strokeWidth={2.25} /></IconSticker>}
                     {item.status === "saved" && (
                       <>
                         {item.captureId && <Button asChild variant="ghost" size="sm"><Link to={`/captures/${item.captureId}`}>Open</Link></Button>}
-                        <IconSticker tone="lime" size="sm"><Check size={14} weight="bold" /></IconSticker>
+                        <IconSticker tone="lime" size="sm"><Check size={14} strokeWidth={2.25} /></IconSticker>
                       </>
                     )}
                     {item.status === "duplicate" && (
                       <>
                         {item.captureId && <Button asChild variant="ghost" size="sm"><Link to={`/captures/${item.captureId}`}>Original</Link></Button>}
-                        <IconSticker tone="ivory" size="sm"><Copy size={14} weight="bold" /></IconSticker>
+                        <IconSticker tone="ivory" size="sm"><Copy size={14} strokeWidth={2.25} /></IconSticker>
                       </>
                     )}
                     {item.status === "failed" && (
                       <>
-                        <IconSticker tone="pink" size="sm"><Warning size={14} weight="fill" /></IconSticker>
+                        <IconSticker tone="pink" size="sm"><TriangleExclamationPoint size={14} strokeWidth={2.25} /></IconSticker>
                         {!item.invalid && (
                           <Button variant="ghost" size="icon" disabled={processing || reordering} onClick={() => void retryItem(item)} aria-label={`Retry ${item.file.name}`}>
-                            <ArrowClockwise />
+                            <RotateCw />
                           </Button>
                         )}
                       </>

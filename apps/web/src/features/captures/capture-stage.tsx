@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, CaretDown, Check, Copy, ImageBroken, Scan, ShareNetwork, Subtitles } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, ChevronDown, Check, Copy, ImageOff, Scan, Share2, Captions } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type TouchEvent as ReactTouchEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
@@ -217,19 +217,19 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
   return <section onFocus={event => { lastStageFocus.current = event.target; }} className="capture-stage sticky top-[var(--header-offset)] z-10 flex max-h-[clamp(240px,60dvh,560px)] min-w-0 flex-col bg-stage text-white before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-stage before:content-[''] lg:sticky lg:z-auto lg:h-[calc(100dvh_-_var(--header-offset))] lg:max-h-none lg:min-h-[55dvh] lg:p-8 xl:p-12">
     {detailsHidden
       ? <div className="flex items-center justify-between gap-3 px-4 py-3 lg:px-0">
-        <Button ref={backButton} type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onBack}><ArrowLeft weight="bold" /> Back</Button>
-        <Button ref={showButton} type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={() => setDetails(true)} aria-expanded="false">Show capture <CaretDown weight="bold" /></Button>
+        <Button ref={backButton} type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onBack}><ArrowLeft strokeWidth={2.25} /> Back</Button>
+        <Button ref={showButton} type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={() => setDetails(true)} aria-expanded="false">Show capture <ChevronDown strokeWidth={2.25} /></Button>
       </div>
       : <>
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 lg:px-0 lg:pt-0">
-          <Button ref={backButton} type="button" variant="ghost" className="w-fit border-white/35 text-white hover:bg-white/10" onClick={onBack}><ArrowLeft weight="bold" /> Back</Button>
+          <Button ref={backButton} type="button" variant="ghost" className="w-fit border-white/35 text-white hover:bg-white/10" onClick={onBack}><ArrowLeft strokeWidth={2.25} /> Back</Button>
           <div className="ml-auto flex items-center gap-2">
             {navEnabled && navIndex >= 0 && <div className="flex items-center gap-2">
-              <Button variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" disabled={navIndex <= 0} onClick={onPrevious} aria-label="Previous capture"><ArrowLeft weight="bold" /></Button>
+              <Button variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" disabled={navIndex <= 0} onClick={onPrevious} aria-label="Previous capture"><ArrowLeft strokeWidth={2.25} /></Button>
               <span className="min-w-16 text-center font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-white/70">{navIndex + 1} / {navHasNextPage ? `${navItemCount}+` : navItemCount}</span>
-              <Button variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" disabled={navIndex >= navItemCount - 1 && !navHasNextPage} onClick={onNext} aria-label="Next capture"><ArrowRight weight="bold" /></Button>
+              <Button variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" disabled={navIndex >= navItemCount - 1 && !navHasNextPage} onClick={onNext} aria-label="Next capture"><ArrowRight strokeWidth={2.25} /></Button>
             </div>}
-            {isMobile && <Button ref={hideButton} type="button" variant="ghost" size="iconSm" className="border-white/35 text-white hover:bg-white/10" onClick={() => setDetails(false)} aria-expanded="true" aria-label="Hide capture"><CaretDown weight="bold" className="rotate-180" /></Button>}
+            {isMobile && <Button ref={hideButton} type="button" variant="ghost" size="iconSm" className="border-white/35 text-white hover:bg-white/10" onClick={() => setDetails(false)} aria-expanded="true" aria-label="Hide capture"><ChevronDown strokeWidth={2.25} className="rotate-180" /></Button>}
           </div>
         </div>
         <div
@@ -277,11 +277,11 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
                     {hasMultipleFrames && <div className="flex w-full min-w-0 max-w-2xl flex-col items-center gap-2">
                       {capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && (
                         <p className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-2 py-1 text-center font-mono text-[0.6875rem] tracking-[0.08em] text-white/75">
-                          <Subtitles weight="bold" /> {imageFrames.length} frames · {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}
+                          <Captions strokeWidth={2.25} /> {imageFrames.length} frames · {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}
                         </p>
                       )}
                       <div data-testid="capture-frame-carousel" role="group" aria-label="Frames in this capture" className="flex w-full min-w-0 items-center justify-center gap-2">
-                        <Button type="button" variant="ghost" size="iconSm" className="shrink-0 border-white/30 text-white hover:bg-white/10" disabled={safeFrameIndex === 0} onClick={() => onFrameChange(safeFrameIndex - 1)} aria-label="Previous frame"><ArrowLeft weight="bold" /></Button>
+                        <Button type="button" variant="ghost" size="iconSm" className="shrink-0 border-white/30 text-white hover:bg-white/10" disabled={safeFrameIndex === 0} onClick={() => onFrameChange(safeFrameIndex - 1)} aria-label="Previous frame"><ArrowLeft strokeWidth={2.25} /></Button>
                         <div className="flex min-w-0 flex-1 items-center justify-start gap-1.5 overflow-x-auto px-0.5 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:justify-center">
                           {imageFrames.map((frame, index) => <button
                             key={frame.id}
@@ -293,15 +293,15 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
                           >
                             {frame.imageUrl
                               ? <img src={frame.imageUrl} alt="" width={frame.width ?? 1600} height={frame.height ?? 1000} loading="lazy" className="h-full w-full object-cover" />
-                              : <span className="grid h-full place-items-center bg-white/10"><ImageBroken size={14} /></span>}
+                              : <span className="grid h-full place-items-center bg-white/10"><ImageOff size={14} /></span>}
                           </button>)}
                         </div>
-                        <Button type="button" variant="ghost" size="iconSm" className="shrink-0 border-white/30 text-white hover:bg-white/10" disabled={safeFrameIndex === imageFrames.length - 1} onClick={() => onFrameChange(safeFrameIndex + 1)} aria-label="Next frame"><ArrowRight weight="bold" /></Button>
+                        <Button type="button" variant="ghost" size="iconSm" className="shrink-0 border-white/30 text-white hover:bg-white/10" disabled={safeFrameIndex === imageFrames.length - 1} onClick={() => onFrameChange(safeFrameIndex + 1)} aria-label="Next frame"><ArrowRight strokeWidth={2.25} /></Button>
                         <span className="min-w-10 shrink-0 text-center font-mono text-[0.6875rem] tracking-[0.08em] text-white/65" aria-live="polite">{safeFrameIndex + 1} / {imageFrames.length}</span>
                       </div>
                     </div>}
                   </>
-                  : <ImageBroken size={52} className="text-white/55" />}
+                  : <ImageOff size={52} className="text-white/55" />}
               </div>}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 lg:px-0">
@@ -336,10 +336,10 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
                 className={`relative z-10 min-h-9 rounded-full px-3.5 text-[0.6875rem] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${effectiveMediaMode === "video" ? "text-sticker-ink" : "text-white/70 hover:text-white"}`}
               >Video</button>
             </div>}
-            <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onCopyPrompt}>{promptCopied ? <><Check weight="bold" /> Copied</> : <><Copy weight="bold" /> Copy AI prompt</>}</Button>
-            {capture.kind === "image" && activeImageUrl && activeFrameIsPrimary && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onOpenOcr}><Scan weight="bold" /> Copy AI prompt + OCR</Button>}
-            {capture.kind === "image" && activeImageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onShareImage} disabled={sharePhase === "preparing"}>{sharePhase === "preparing" ? "Preparing image…" : sharePhase === "ready" ? "Tap to share" : <><ShareNetwork weight="bold" /> Share image</>}</Button>}
-            {capture.kind === "text" && capture.textContent && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onShareText} disabled={textSharePending}><ShareNetwork weight="bold" /> Share text</Button>}
+            <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onCopyPrompt}>{promptCopied ? <><Check strokeWidth={2.25} /> Copied</> : <><Copy strokeWidth={2.25} /> Copy AI prompt</>}</Button>
+            {capture.kind === "image" && activeImageUrl && activeFrameIsPrimary && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onOpenOcr}><Scan strokeWidth={2.25} /> Copy AI prompt + OCR</Button>}
+            {capture.kind === "image" && activeImageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onShareImage} disabled={sharePhase === "preparing"}>{sharePhase === "preparing" ? "Preparing image…" : sharePhase === "ready" ? "Tap to share" : <><Share2 strokeWidth={2.25} /> Share image</>}</Button>}
+            {capture.kind === "text" && capture.textContent && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onShareText} disabled={textSharePending}><Share2 strokeWidth={2.25} /> Share text</Button>}
           </div>
           <p className="sr-only" aria-live="polite">
             {promptCopied ? "AI prompt copied." : sharePhase === "preparing" ? "Preparing image to share." : sharePhase === "ready" ? "Image ready to share." : textSharePending ? "Preparing text to share." : ""}

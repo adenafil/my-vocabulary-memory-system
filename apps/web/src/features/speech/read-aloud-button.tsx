@@ -1,4 +1,4 @@
-import { Check, Pause, Play, SpeakerHigh, Stop } from "@phosphor-icons/react";
+import { Check, Pause, Play, Volume2, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -19,10 +19,10 @@ export function ReadAloudButton({ text, className }: { text: string; className?:
   if (!supported || !text.trim()) return null;
   const controlClassName = "border-transparent text-sticker-ink hover:border-sticker-ink/20 hover:bg-sticker-ink/10";
   return <div className={cn("flex flex-wrap items-center gap-2", className)}>
-    {status === "idle" && <Button type="button" variant="ivory" size="sm" onClick={play}><SpeakerHigh weight="bold" /> Read aloud</Button>}
-    {status === "playing" && <Button type="button" variant="ivory" size="sm" onClick={pause}><Pause weight="fill" /> Pause</Button>}
-    {status === "paused" && <Button type="button" variant="ivory" size="sm" onClick={resume}><Play weight="fill" /> Resume</Button>}
-    {status !== "idle" && <Button type="button" variant="ghost" size="sm" className={controlClassName} onClick={stop}><Stop weight="fill" /> Stop</Button>}
+    {status === "idle" && <Button type="button" variant="ivory" size="sm" onClick={play}><Volume2 strokeWidth={2.25} /> Read aloud</Button>}
+    {status === "playing" && <Button type="button" variant="ivory" size="sm" onClick={pause}><Pause fill="currentColor" /> Pause</Button>}
+    {status === "paused" && <Button type="button" variant="ivory" size="sm" onClick={resume}><Play fill="currentColor" /> Resume</Button>}
+    {status !== "idle" && <Button type="button" variant="ghost" size="sm" className={controlClassName} onClick={stop}><Square fill="currentColor" /> Stop</Button>}
     <Popover>
       <PopoverTrigger asChild>
         <Button
@@ -48,7 +48,7 @@ export function ReadAloudButton({ text, className }: { text: string; className?:
             className={`flex w-full items-center justify-between gap-2 rounded-lg border-2 px-2 py-2 text-left transition-colors ${value === rate ? "border-ink bg-sticker-lime/40" : "border-transparent hover:bg-secondary"}`}
           >
             <span className="font-mono text-xs font-bold">{formatRate(value)}</span>
-            {value === rate && <Check weight="bold" className="shrink-0" aria-hidden />}
+            {value === rate && <Check strokeWidth={2.25} className="shrink-0" aria-hidden />}
           </button>)}
         </div>
       </PopoverContent>

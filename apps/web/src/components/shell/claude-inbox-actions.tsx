@@ -1,6 +1,6 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, Eye, FlagPennant, ImageSquare, PencilSimple, Play, PlusCircle, SealCheck, Trash } from "@phosphor-icons/react";
+import { Check, Eye, Flag, Image, Pencil, Play, CirclePlus, BadgeCheck, Trash } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -79,22 +79,22 @@ export function ClaudeInboxMenuItems({ capture, onAction, pending = false }: {
     </DropdownMenuRadioGroup>
     <DropdownMenuSeparator />
     {capture.status !== "curated" && <DropdownMenuItem disabled={pending} onSelect={() => onAction({ kind: "curate" })}>
-      <SealCheck aria-hidden /> Curate
+      <BadgeCheck aria-hidden /> Curate
     </DropdownMenuItem>}
     <DropdownMenuItem disabled={pending} onSelect={() => onAction({ kind: "edit" })}>
-      <PencilSimple aria-hidden /> Edit details
+      <Pencil aria-hidden /> Edit details
     </DropdownMenuItem>
     <DropdownMenuItem disabled={pending} onSelect={() => onAction({ kind: "details" })}>
       <Eye aria-hidden /> Details
     </DropdownMenuItem>
     <DropdownMenuItem disabled={pending} onSelect={() => onAction({ kind: "add-term" })}>
-      <PlusCircle aria-hidden /> Add term
+      <CirclePlus aria-hidden /> Add term
     </DropdownMenuItem>
     {playable && <DropdownMenuItem disabled={pending} onSelect={() => onAction({ kind: "play" })}>
       <Play aria-hidden /> Play moment
     </DropdownMenuItem>}
     {capture.kind === "moment" && <DropdownMenuItem disabled={pending || frame.busy} onSelect={() => onAction({ kind: "frame" })}>
-      <ImageSquare aria-hidden /> {frame.label}
+      <Image aria-hidden /> {frame.label}
     </DropdownMenuItem>}
     <DropdownMenuSeparator />
     <DropdownMenuItem className="text-destructive focus:bg-destructive/10 focus:text-destructive" disabled={pending} onSelect={() => onAction({ kind: "delete" })}>
@@ -140,20 +140,20 @@ export function ClaudeInboxActionSheet({ capture, label, open, onOpenChange, onA
                 disabled={pending || active}
                 onClick={run({ kind: "status", status })}
               >
-                <FlagPennant size={20} aria-hidden className="shrink-0 text-muted-foreground" />
+                <Flag size={20} aria-hidden className="shrink-0 text-muted-foreground" />
                 <span className="flex-1">{captureStatusLabel[status]}</span>
-                {active && <Check size={18} weight="bold" aria-hidden />}
+                {active && <Check size={18} strokeWidth={2.25} aria-hidden />}
               </button>;
             })}
           </div>
           <div aria-hidden="true" className="mx-2 my-1 border-t border-border" />
           <div className="grid gap-0.5">
             {capture.status !== "curated" && <button type="button" className={actionClass} disabled={pending} onClick={run({ kind: "curate" })}>
-              <SealCheck size={20} aria-hidden className="shrink-0 text-muted-foreground" />
+              <BadgeCheck size={20} aria-hidden className="shrink-0 text-muted-foreground" />
               Curate
             </button>}
             <button type="button" className={actionClass} disabled={pending} onClick={run({ kind: "edit" })}>
-              <PencilSimple size={20} aria-hidden className="shrink-0 text-muted-foreground" />
+              <Pencil size={20} aria-hidden className="shrink-0 text-muted-foreground" />
               Edit details
             </button>
             <button type="button" className={actionClass} disabled={pending} onClick={run({ kind: "details" })}>
@@ -161,7 +161,7 @@ export function ClaudeInboxActionSheet({ capture, label, open, onOpenChange, onA
               Details
             </button>
             <button type="button" className={actionClass} disabled={pending} onClick={run({ kind: "add-term" })}>
-              <PlusCircle size={20} aria-hidden className="shrink-0 text-muted-foreground" />
+              <CirclePlus size={20} aria-hidden className="shrink-0 text-muted-foreground" />
               Add term
             </button>
             {playable && <button type="button" className={actionClass} disabled={pending} onClick={run({ kind: "play" })}>
@@ -169,7 +169,7 @@ export function ClaudeInboxActionSheet({ capture, label, open, onOpenChange, onA
               Play moment
             </button>}
             {capture.kind === "moment" && <button type="button" className={actionClass} disabled={pending || frame.busy} onClick={run({ kind: "frame" })}>
-              <ImageSquare size={20} aria-hidden className="shrink-0 text-muted-foreground" />
+              <Image size={20} aria-hidden className="shrink-0 text-muted-foreground" />
               {frame.label}
             </button>}
             <button type="button" className={cn(actionClass, "text-destructive hover:bg-destructive/10")} disabled={pending} onClick={run({ kind: "delete" })}>

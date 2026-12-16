@@ -1,4 +1,4 @@
-import { Headphones, Pause, Play, Stop } from "@phosphor-icons/react";
+import { Headphones, Pause, Play, Square } from "lucide-react";
 import { DEFAULT_SPEECH_WORDS_PER_MINUTE, estimateReadingMinutes } from "@/lib/reading-time";
 import { useReadAloud } from "./use-read-aloud";
 
@@ -18,10 +18,10 @@ export function ArticleListenButton({ text, className }: { text: string; classNa
       onClick={status === "playing" ? pause : status === "paused" ? resume : play}
       aria-label={status === "playing" ? "Pause reading" : status === "paused" ? "Resume reading" : "Listen to this article"}
     >
-      {status === "playing" ? <Pause weight="fill" aria-hidden /> : status === "paused" ? <Play weight="fill" aria-hidden /> : <Headphones weight="regular" aria-hidden />}
+      {status === "playing" ? <Pause fill="currentColor" aria-hidden /> : status === "paused" ? <Play fill="currentColor" aria-hidden /> : <Headphones aria-hidden />}
       {label}
     </button>
     {minutes > 0 && <span className="article-listen-duration"><span aria-hidden>· </span>{minutes} min</span>}
-    {status !== "idle" && <button type="button" className="article-listen-stop" onClick={stop} aria-label="Stop reading"><Stop weight="fill" aria-hidden /> Stop</button>}
+    {status !== "idle" && <button type="button" className="article-listen-stop" onClick={stop} aria-label="Stop reading"><Square fill="currentColor" aria-hidden /> Stop</button>}
   </div>;
 }

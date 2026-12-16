@@ -1,4 +1,4 @@
-import { SpeakerHigh, SpeakerSimpleHigh } from "@phosphor-icons/react";
+import { Volume2, Volume1 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSpeechSynthesis } from "./use-speech-synthesis";
 
@@ -29,6 +29,6 @@ export function PronounceButton({ text, label, className }: { text: string; labe
       speak(text);
     }}
   >
-    {speaking ? <SpeakerSimpleHigh weight="fill" className="speaker-pulse" /> : <SpeakerHigh weight="bold" />}
+    {speaking ? <Volume1 strokeWidth={2.5} className="speaker-pulse" /> : <Volume2 strokeWidth={2.25} />}
   </Button>;
 }

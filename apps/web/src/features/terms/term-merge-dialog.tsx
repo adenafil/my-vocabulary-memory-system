@@ -1,4 +1,4 @@
-import { ArrowsMerge, MagnifyingGlass, SpinnerGap } from "@phosphor-icons/react";
+import { Merge, Search, LoaderCircle } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
@@ -96,17 +96,17 @@ export function TermMergeDialog({ term, encounterCount, trigger, open: controlle
   };
 
   return <Sheet open={open} onOpenChange={handleOpenChange}>
-    {trigger === null ? null : <SheetTrigger asChild>{trigger ?? <Button variant="secondary" size="sm"><ArrowsMerge /> Merge term</Button>}</SheetTrigger>}
+    {trigger === null ? null : <SheetTrigger asChild>{trigger ?? <Button variant="secondary" size="sm"><Merge /> Merge term</Button>}</SheetTrigger>}
     <SheetContent className="sm:w-[min(720px,calc(100%-2rem))]">
       <SheetHeader><SheetTitle>Merge “{term.canonicalForm}”</SheetTitle><SheetDescription>Move every encounter and review onto another term, then delete this one. Use this to clean up duplicates — to fix a single capture, edit that encounter instead.</SheetDescription></SheetHeader>
       <SheetBody className="grid content-start gap-5 [&>*]:min-w-0">
         <div className="space-y-2">
           <HelpLabel htmlFor="merge-target" label="merge into" help="Search your archive for the term that should keep the history.">Merge into</HelpLabel>
-          <div className="relative"><MagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="merge-target" className="pl-10" autoComplete="off" placeholder="Search terms…" autoCapitalize="none" spellCheck={false} value={query} onChange={event => setQuery(event.target.value)} /></div>
+          <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id="merge-target" className="pl-10" autoComplete="off" placeholder="Search terms…" autoCapitalize="none" spellCheck={false} value={query} onChange={event => setQuery(event.target.value)} /></div>
           {target && <div className="flex min-h-14 flex-wrap items-center gap-3 rounded-xl border-2 border-ink bg-sticker-yellow/25 px-3 py-2" data-testid="selected-merge-target"><div className="min-w-0 flex-1"><strong className="block break-words line-clamp-2">{target.canonicalForm}</strong><span className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">{target.partOfSpeech || "Unspecified"}</span></div><Button type="button" variant="ghost" size="sm" className="w-full sm:w-auto" onClick={() => setTarget(null)}>Change</Button></div>}
           {trimmedQuery.length >= minimumSearchLength && !target && <div className="overflow-hidden border-2 border-ink bg-popover shadow-hard-sm">
             <div role="listbox" aria-label="Merge target matches" className="max-h-56 overflow-y-auto" aria-live="polite">
-              {isWaitingForResults ? <div className="flex items-center gap-2 px-3 py-4 text-sm text-muted-foreground"><SpinnerGap className="animate-spin" /> Searching your vocabulary…</div>
+              {isWaitingForResults ? <div className="flex items-center gap-2 px-3 py-4 text-sm text-muted-foreground"><LoaderCircle className="animate-spin" /> Searching your vocabulary…</div>
                 : results.isError ? <div className="px-3 py-4 text-sm text-destructive">Couldn’t search your vocabulary.</div>
                 : visibleResults.length > 0 ? visibleResults.map(candidate => <button key={candidate.id} type="button" role="option" aria-selected={false} className="flex w-full items-center justify-between gap-4 border-b-2 border-border px-3 py-3 text-left last:border-b-0 hover:bg-secondary focus-visible:bg-secondary focus-visible:outline-none" onClick={() => choose(candidate)}><strong className="truncate">{candidate.canonicalForm}</strong><span className="shrink-0 font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">{candidate.partOfSpeech || "Unspecified"}</span></button>)
                 : <div className="px-3 py-4"><p className="text-sm font-bold">No matching term</p><p className="mt-1 text-xs text-muted-foreground">Merge needs an existing term to absorb this history.</p></div>}
@@ -116,7 +116,7 @@ export function TermMergeDialog({ term, encounterCount, trigger, open: controlle
         </div>
 
         {target && <div className="rounded-xl border-2 border-ink bg-muted p-4 text-sm leading-relaxed" aria-live="polite">
-          {targetDetail.isPending ? <p className="flex items-center gap-2 text-muted-foreground"><SpinnerGap className="animate-spin" /> Loading “{target.canonicalForm}”…</p>
+          {targetDetail.isPending ? <p className="flex items-center gap-2 text-muted-foreground"><LoaderCircle className="animate-spin" /> Loading “{target.canonicalForm}”…</p>
             : targetDetail.isError || !targetDetail.data ? <p className="text-destructive">Couldn’t load “{target.canonicalForm}”.</p>
             : <>
               <p><strong>Move {encounterCount} encounter{encounterCount === 1 ? "" : "s"} and {sourceReviews.data ? sourceReviews.data.reviews.length : sourceReviews.isError ? "?" : "…"} review{(sourceReviews.data?.reviews.length ?? 0) === 1 ? "" : "s"} from “{term.canonicalForm}” into “{target.canonicalForm}”, which already has {targetDetail.data.encounterCount} encounter{targetDetail.data.encounterCount === 1 ? "" : "s"}.</strong></p>

@@ -1,4 +1,4 @@
-import { CalendarBlank, Hourglass } from "@phosphor-icons/react";
+import { Calendar, Hourglass } from "lucide-react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Sticker } from "@/components/ui/sticker";
@@ -27,7 +27,7 @@ export function DueForecastPanel({ forecast, intervalDays }: { forecast: StatsDu
         <h2 id="due-forecast-title" className="mt-1 text-2xl font-black">Coming due</h2>
       </div>
       <Sticker tone="cyan">
-        <CalendarBlank weight="bold" aria-hidden className="size-3.5" />
+        <Calendar strokeWidth={2.25} aria-hidden className="size-3.5" />
         {horizonTotal.toLocaleString()} in the next 7 days
       </Sticker>
     </div>
@@ -66,7 +66,7 @@ export function DueForecastPanel({ forecast, intervalDays }: { forecast: StatsDu
     <Button asChild variant="secondary" size="sm" className="mt-4 self-start"><Link to="/review">Start a review session</Link></Button>
 
     <p className="mt-auto flex items-start gap-1.5 pt-4 text-[0.6875rem] leading-snug text-muted-foreground">
-      <Hourglass weight="bold" aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+      <Hourglass strokeWidth={2.25} aria-hidden className="mt-0.5 size-3.5 shrink-0" />
       Bars show how many terms leave their rest each day, so you can plan the load before it arrives.
     </p>
   </section>;

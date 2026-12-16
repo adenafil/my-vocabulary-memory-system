@@ -1,4 +1,4 @@
-import { BookOpenText, ChartBar, DownloadSimple, Eye, GearSix, MagnifyingGlass, Palette, Question, SignOut, Stack, Tray, UserCircle } from "@phosphor-icons/react";
+import { BookOpenText, ChartBar, Download, Eye, Settings, Search, Palette, CircleQuestionMark, LogOut, Layers, Inbox, CircleUserRound } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
@@ -99,7 +99,7 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
   const isClaude = skin === "claude";
   const hasArchiveSearch = isBroadsheet || isClaude;
   // Broadsheet's utility icons use the thinner cut; every other skin keeps bold.
-  const utilityIconWeight = isBroadsheet ? "regular" as const : "bold" as const;
+  const utilityIconStroke = isBroadsheet ? 1.75 : 2.25;
   useGlobalShortcuts({ helpOpen, onOpenHelp: openHelp, onCloseHelp: closeHelp, ...(hasArchiveSearch ? { onOpenArchive: openArchive } : {}) });
   // A Broadsheet story in the installed app can trade the bottom tabs for its
   // own toolbar. Mobile web and every other skin keep the tabs.
@@ -121,26 +121,26 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
   });
 
   const destinations = [
-    { workspace: "sessions", to: "/sessions", label: "Sessions", folio: "A1", Icon: Stack },
-    { workspace: "inbox", to: "/inbox", label: "Inbox", folio: "A3", Icon: Tray },
+    { workspace: "sessions", to: "/sessions", label: "Sessions", folio: "A1", Icon: Layers },
+    { workspace: "inbox", to: "/inbox", label: "Inbox", folio: "A3", Icon: Inbox },
     { workspace: "terms", to: "/terms", label: "Terms", folio: "B1", Icon: BookOpenText },
     { workspace: "review", to: "/review", label: "Review", folio: "B3", Icon: Eye },
     { workspace: "stats", to: "/stats", label: "Stats", folio: "C1", Icon: ChartBar },
   ] as const;
   const bottomDestinations = isBroadsheet ? destinations.filter(destination => destination.workspace !== "stats") : destinations;
-  const bottomNav = <div className={`app-bottom-nav grid ${isBroadsheet ? "grid-cols-4" : "grid-cols-5"} gap-1 rounded-[22px] border-2 border-ink bg-card p-1.5 shadow-hard-lg`}>{bottomDestinations.map(destination => <NavLink key={destination.to} to={destination.to} aria-label={destination.label} title={destination.label} className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-0.5 py-1 transition-transform ${isActive ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-transparent text-muted-foreground hover:bg-secondary"}`}>{({ isActive }) => <><destination.Icon size={22} weight={isActive ? "fill" : utilityIconWeight} aria-hidden /><span className="text-[0.6875rem] font-black uppercase leading-none tracking-wider">{destination.label}</span></>}</NavLink>)}</div>;
+  const bottomNav = <div className={`app-bottom-nav grid ${isBroadsheet ? "grid-cols-4" : "grid-cols-5"} gap-1 rounded-[22px] border-2 border-ink bg-card p-1.5 shadow-hard-lg`}>{bottomDestinations.map(destination => <NavLink key={destination.to} to={destination.to} aria-label={destination.label} title={destination.label} className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-0.5 py-1 transition-transform ${isActive ? "border-sticker-ink bg-primary text-sticker-ink shadow-hard-sm" : "border-transparent text-muted-foreground hover:bg-secondary"}`}>{({ isActive }) => <><destination.Icon size={22} strokeWidth={isActive ? utilityIconStroke + 0.5 : utilityIconStroke} aria-hidden /><span className="text-[0.6875rem] font-black uppercase leading-none tracking-wider">{destination.label}</span></>}</NavLink>)}</div>;
   const accountItemClass = "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50";
   const renderAccountItems = (close: () => void) => <>
-    <Link to="/settings" onClick={close} className={accountItemClass}><GearSix weight={utilityIconWeight} aria-hidden className="size-4 shrink-0" />Settings</Link>
+    <Link to="/settings" onClick={close} className={accountItemClass}><Settings strokeWidth={utilityIconStroke} aria-hidden className="size-4 shrink-0" />Settings</Link>
     {isBroadsheet && <>
-      <Link to="/stats" onClick={close} className={accountItemClass}><ChartBar weight={utilityIconWeight} aria-hidden className="size-4 shrink-0" />Stats</Link>
-      <button type="button" onClick={() => { close(); setSearchOpen(true); }} className={accountItemClass}><MagnifyingGlass weight="regular" aria-hidden className="size-4 shrink-0" />Search the archive</button>
-      <button type="button" onClick={() => { close(); openHelp(); }} className={accountItemClass}><Question weight={utilityIconWeight} aria-hidden className="size-4 shrink-0" />Keyboard shortcuts</button>
-      {installPrompt && <button type="button" onClick={() => { close(); void install(); }} className={accountItemClass}><DownloadSimple weight={utilityIconWeight} aria-hidden className="size-4 shrink-0" />Install app</button>}
+      <Link to="/stats" onClick={close} className={accountItemClass}><ChartBar strokeWidth={utilityIconStroke} aria-hidden className="size-4 shrink-0" />Stats</Link>
+      <button type="button" onClick={() => { close(); setSearchOpen(true); }} className={accountItemClass}><Search aria-hidden className="size-4 shrink-0" />Search the archive</button>
+      <button type="button" onClick={() => { close(); openHelp(); }} className={accountItemClass}><CircleQuestionMark strokeWidth={utilityIconStroke} aria-hidden className="size-4 shrink-0" />Keyboard shortcuts</button>
+      {installPrompt && <button type="button" onClick={() => { close(); void install(); }} className={accountItemClass}><Download strokeWidth={utilityIconStroke} aria-hidden className="size-4 shrink-0" />Install app</button>}
     </>}
-    {isClaude && <Link to="/settings?tab=appearance" onClick={close} className={accountItemClass}><Palette weight={utilityIconWeight} aria-hidden className="size-4 shrink-0" />Appearance</Link>}
+    {isClaude && <Link to="/settings?tab=appearance" onClick={close} className={accountItemClass}><Palette strokeWidth={utilityIconStroke} aria-hidden className="size-4 shrink-0" />Appearance</Link>}
     <div className="mt-1 border-t border-border pt-1">
-      <button type="button" onClick={() => { close(); logoutMutation.mutate(); }} disabled={logoutMutation.isPending} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-60"><SignOut weight={utilityIconWeight} aria-hidden className="size-4 shrink-0" />{logoutMutation.isPending ? "Signing out…" : "Log out"}</button>
+      <button type="button" onClick={() => { close(); logoutMutation.mutate(); }} disabled={logoutMutation.isPending} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-semibold text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:opacity-60"><LogOut strokeWidth={utilityIconStroke} aria-hidden className="size-4 shrink-0" />{logoutMutation.isPending ? "Signing out…" : "Log out"}</button>
     </div>
   </>;
 
@@ -171,13 +171,13 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
         <Link to="/sessions" className="broadsheet-today">Today’s Paper</Link>
         <div className="ml-auto flex items-center gap-0.5 sm:gap-1 md:ml-0">
           <Button variant="ghost" size="icon" className="broadsheet-search" title="Search the archive (⌘K)" aria-label="Search your archive" onClick={openArchive}>
-            <MagnifyingGlass weight="regular" />
+            <Search />
           </Button>
-          <Button variant="ghost" size="icon" className="app-action hidden md:inline-flex" onClick={openHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><Question weight={utilityIconWeight} /></Button>
+          <Button variant="ghost" size="icon" className="app-action hidden md:inline-flex" onClick={openHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><CircleQuestionMark strokeWidth={utilityIconStroke} /></Button>
           <InstallButton />
           <Popover open={accountOpen} onOpenChange={setAccountOpen}>
             <PopoverTrigger asChild>
-              <Button variant="ghost" size="icon" className="app-action" aria-label="Account" title="Account"><UserCircle weight={utilityIconWeight} /></Button>
+              <Button variant="ghost" size="icon" className="app-action" aria-label="Account" title="Account"><CircleUserRound strokeWidth={utilityIconStroke} /></Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-[min(15rem,calc(100vw-2rem))] p-2">
               {renderAccountItems(() => setAccountOpen(false))}
