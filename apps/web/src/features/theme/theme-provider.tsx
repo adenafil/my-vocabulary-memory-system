@@ -77,7 +77,8 @@ function syncColorScheme(preference: ThemePreference) {
 function syncThemeColor(skin: SkinId, mode: ThemeMode) {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (!meta) return;
-  const background = getComputedStyle(document.documentElement).getPropertyValue("--background").trim();
+  const styles = getComputedStyle(document.documentElement);
+  const background = styles.getPropertyValue("--page-background").trim() || styles.getPropertyValue("--background").trim();
   const palette = SKINS.find(item => item.id === skin)?.palette[mode];
   meta.content = background || palette?.bg || "#fffdf5";
 }

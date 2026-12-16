@@ -327,10 +327,10 @@ describe("ThemeProvider", () => {
     expect(meta.content).toBe("#0d0907");
 
     await user.click(screen.getByRole("button", { name: "claude" }));
-    expect(meta.content).toBe("#262624");
+    expect(meta.content).toBe("#1f1e1d");
 
     await user.click(screen.getByRole("button", { name: "light" }));
-    expect(meta.content).toBe("#fcfcfb");
+    expect(meta.content).toBe("#fafafa");
 
     await user.click(screen.getByRole("button", { name: "sakura" }));
     expect(meta.content).toBe("#fff7f5");

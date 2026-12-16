@@ -485,6 +485,9 @@
   /* Claude — light register. Clean white paper, white sheets, an ink action,
      and one terracotta spark. */
   --background: #fcfcfb;
+  /* Shell grounds: the page sits a half-step quieter than the lifted sidebar. */
+  --page-background: #fafafa;
+  --sidebar-background: #fcfcfb;
   --foreground: #141413;
   --card: #ffffff;
   --card-foreground: var(--foreground);
@@ -578,6 +581,8 @@
   /* Claude — dark register. Warm charcoal paper, lifted sheets, an ivory
      action, and the same terracotta spark. */
   --background: #262624;
+  --page-background: #1f1e1d;
+  --sidebar-background: #262624;
   --foreground: #faf9f5;
   --card: #30302e;
   --card-foreground: var(--foreground);
@@ -3730,16 +3735,20 @@ dialog[data-media-viewer]::backdrop {
 [data-skin="claude"] [class*="hover:-translate"]:hover { translate: none; transform: none; }
 [data-skin="claude"] [class*="active:translate"]:active { translate: none; transform: none; }
 
-/* Shell: the sidebar ground is a half-step quieter than the page, active
-   routes wash soft neutral, and terracotta stays on the brand spark. */
+/* Shell: the page is the quieter ground and the sidebar lifts a half-step
+   above it; active routes wash soft neutral and terracotta stays on the brand
+   spark. */
+html[data-skin="claude"],
+html[data-skin="claude"] body,
+[data-skin="claude"] .paper-grid { background-color: var(--page-background); }
 [data-skin="claude"] .app-mark { border-radius: 8px; border-color: transparent; background-color: var(--ink); box-shadow: none; }
-[data-skin="claude"] .claude-sidebar { background-color: var(--secondary); border-right: 1px solid var(--border); }
+[data-skin="claude"] .claude-sidebar { background-color: var(--sidebar-background); border-right: 1px solid var(--border); }
 /* The drawer is edge-to-edge on mobile, not a floating dialog, so it keeps
    square corners. This out-ranks the generic `[role="dialog"]` radius below. */
-[data-skin="claude"] .claude-drawer { border-radius: 0; background-color: var(--secondary); border-right: 0; box-shadow: var(--plate-shadow-xl); }
+[data-skin="claude"] .claude-drawer { border-radius: 0; background-color: var(--sidebar-background); border-right: 0; box-shadow: var(--plate-shadow-xl); }
 [data-skin="claude"] .claude-mobile-header {
   border-bottom: 1px solid var(--border);
-  background-color: color-mix(in oklab, var(--background) 95%, transparent);
+  background-color: color-mix(in oklab, var(--page-background) 95%, transparent);
   backdrop-filter: blur(6px);
 }
 [data-skin="claude"] .claude-brand-spark { color: var(--spark-bloom); }
@@ -3871,7 +3880,7 @@ html[data-skin="claude"][data-chrome-hidden="true"]:not(:has(.app-header :focus-
   box-shadow: none;
 }
 [data-skin="claude"] .broadsheet-sessions-actions > :first-child:hover {
-  background-color: var(--secondary);
+  background-color: var(--muted);
 }
 [data-skin="claude"] .broadsheet-sessions-actions > :last-child {
   border-color: transparent;
@@ -4081,7 +4090,7 @@ html[data-skin="claude"][data-chrome-hidden="true"]:not(:has(.app-header :focus-
   box-shadow: none;
 }
 [data-skin="claude"] [data-review-rating]:hover {
-  background-color: var(--secondary);
+  background-color: var(--soft-accent);
 }
 [data-skin="claude"] [data-review-rating]::before {
   content: "";
