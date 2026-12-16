@@ -3757,12 +3757,14 @@ html[data-skin="claude"] body,
 [data-skin="claude"] .claude-cta svg { color: color-mix(in oklab, var(--foreground) 70%, var(--soft-accent)); }
 [data-skin="claude"] .claude-nav-link { color: color-mix(in oklab, var(--foreground) 72%, var(--secondary)); }
 [data-skin="claude"] .claude-nav-link:hover { background-color: color-mix(in oklab, var(--soft-accent) 72%, transparent); color: var(--foreground); }
-[data-skin="claude"] .claude-nav-link[aria-current="page"] { background-color: var(--soft-accent); color: var(--foreground); font-weight: 500; }
+[data-skin="claude"] .claude-nav-link[aria-current="page"],
+[data-skin="claude"] .claude-nav-link[data-active="true"] { background-color: var(--soft-accent); color: var(--foreground); font-weight: 500; }
 [data-skin="claude"] .claude-avatar { background-color: #9a958a; color: #ffffff; }
 [data-skin="claude"].dark .claude-avatar { background-color: #6d6a63; color: #faf9f5; }
 [data-skin="claude"] .claude-nav-link svg { color: var(--muted-foreground); }
 [data-skin="claude"] .claude-nav-link:hover svg,
-[data-skin="claude"] .claude-nav-link[aria-current="page"] svg { color: var(--foreground); }
+[data-skin="claude"] .claude-nav-link[aria-current="page"] svg,
+[data-skin="claude"] .claude-nav-link[data-active="true"] svg { color: var(--foreground); }
 [data-skin="claude"] .claude-nav-link:hover { color: var(--foreground); }
 /* The dark sidebar keeps primary labels and icons at full ivory so they read
    like the light-on-dark rail in Claude.ai; tertiary labels and counts stay muted. */

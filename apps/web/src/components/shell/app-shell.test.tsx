@@ -96,17 +96,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderRoute(path: string, element?: ReactNode) {
+function renderRoute(path: string, element?: ReactNode, initialPath = path) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter([{
     Component: AppShell,
     children: [{ path, element: element ?? <p>{path} page</p> }],
-  }], { initialEntries: [path] });
+  }], { initialEntries: [initialPath] });
   render(<QueryClientProvider client={client}><ThemeProvider><InstallPromptProvider><RouterProvider router={router} /></InstallPromptProvider></ThemeProvider></QueryClientProvider>);
 }
 
-function renderShell(path = "/inbox", element?: ReactNode) {
-  renderRoute(path, element);
+function renderShell(path = "/inbox", element?: ReactNode, initialPath = path) {
+  renderRoute(path, element, initialPath);
   return screen.getByRole("banner");
 }
 
@@ -575,6 +575,85 @@ test("expands session queues in the mobile drawer and closes it on navigation", 
 
   await user.click(inboxLink);
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Navigation menu" })).not.toBeInTheDocument());
+});
+
+test("keeps Claude queue expansion across sidebar collapse and drawer remounts", async () => {
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  vi.mocked(listSessions).mockResolvedValueOnce({
+    sessions: [{ ...sessionFixture(1), name: "Persistent session", inProgressCount: 2, inboxCount: 3 }],
+    nextCursor: null,
+  });
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const sidebar = document.querySelector("#claude-sidebar") as HTMLElement;
+  const user = userEvent.setup();
+
+  const expand = await within(sidebar).findByRole("button", { name: "Expand queues for Persistent session" });
+  await user.click(expand);
+  expect(within(sidebar).getByRole("link", { name: "In progress (2)" })).toBeInTheDocument();
+
+  await user.click(within(sidebar).getByRole("button", { name: "Collapse sidebar" }));
+  expect(within(sidebar).queryByRole("link", { name: "In progress (2)" })).not.toBeInTheDocument();
+  await user.click(within(sidebar).getByRole("button", { name: "Expand sidebar" }));
+  expect(await within(sidebar).findByRole("link", { name: "In progress (2)" })).toBeInTheDocument();
+  expect(within(sidebar).getByRole("button", { name: "Collapse queues for Persistent session" })).toHaveAttribute("aria-expanded", "true");
+
+  await user.click(screen.getByRole("button", { name: "Open menu" }));
+  let drawer = await screen.findByRole("dialog", { name: "Navigation menu" });
+  expect(await within(drawer).findByRole("button", { name: "Collapse queues for Persistent session" })).toHaveAttribute("aria-expanded", "true");
+  expect(within(drawer).getByRole("link", { name: "Inbox (3)" })).toBeInTheDocument();
+
+  await user.click(within(drawer).getByRole("button", { name: "Collapse queues for Persistent session" }));
+  expect(within(drawer).queryByRole("link", { name: "Inbox (3)" })).not.toBeInTheDocument();
+  await user.click(within(drawer).getByRole("button", { name: "Close menu" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Navigation menu" })).not.toBeInTheDocument());
+
+  await user.click(screen.getByRole("button", { name: "Open menu" }));
+  drawer = await screen.findByRole("dialog", { name: "Navigation menu" });
+  expect(await within(drawer).findByRole("button", { name: "Expand queues for Persistent session" })).toHaveAttribute("aria-expanded", "false");
+  expect(within(drawer).queryByRole("link", { name: "Inbox (3)" })).not.toBeInTheDocument();
+});
+
+test("reveals and marks the active Claude queue for a deep link without duplicating aria-current", async () => {
+  vi.mocked(listSessions).mockResolvedValueOnce({
+    sessions: [{ ...sessionFixture(1), name: "Deep linked", inProgressCount: 2, inboxCount: 3 }],
+    nextCursor: null,
+  });
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/sessions/s1", undefined, "/sessions/s1?status=in_progress");
+  const sidebar = document.querySelector("#claude-sidebar") as HTMLElement;
+  const user = userEvent.setup();
+
+  const sessionLink = await within(sidebar).findByRole("link", { name: "Deep linked" });
+  expect(within(sidebar).getByRole("button", { name: "Collapse queues for Deep linked" })).toHaveAttribute("aria-expanded", "true");
+  expect(sessionLink).toHaveAttribute("data-active", "true");
+  expect(sessionLink).not.toHaveAttribute("aria-current");
+
+  const inProgressLink = within(sidebar).getByRole("link", { name: "In progress (2)" });
+  const inboxLink = within(sidebar).getByRole("link", { name: "Inbox (3)" });
+  expect(inProgressLink).toHaveAttribute("aria-current", "page");
+  expect(inProgressLink).toHaveClass("claude-nav-link");
+  expect(inboxLink).not.toHaveAttribute("aria-current");
+
+  await user.click(inboxLink);
+  await waitFor(() => expect(within(sidebar).getByRole("link", { name: "Inbox (3)" })).toHaveAttribute("aria-current", "page"));
+  expect(within(sidebar).getByRole("link", { name: "In progress (2)" })).not.toHaveAttribute("aria-current");
+  const activeSessionLink = within(sidebar).getByRole("link", { name: "Deep linked" });
+  expect(activeSessionLink).toHaveAttribute("data-active", "true");
+  expect(activeSessionLink).not.toHaveAttribute("aria-current");
+
+  await user.click(within(sidebar).getByRole("button", { name: "Collapse queues for Deep linked" }));
+  await waitFor(() => expect(within(sidebar).queryByRole("link", { name: "Inbox (3)" })).not.toBeInTheDocument());
+  expect(within(sidebar).getByRole("button", { name: "Expand queues for Deep linked" })).toHaveAttribute("aria-expanded", "false");
+  expect(activeSessionLink).toHaveAttribute("data-active", "true");
+  // Let effects settle to confirm the manual collapse is not undone by the auto-reveal.
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(within(sidebar).queryByRole("link", { name: "Inbox (3)" })).not.toBeInTheDocument();
+
+  await user.click(activeSessionLink);
+  await waitFor(() => expect(within(sidebar).getByRole("link", { name: "Deep linked" })).toHaveAttribute("aria-current", "page"));
+  expect(within(sidebar).getByRole("link", { name: "Deep linked" })).toHaveAttribute("data-active", "true");
+  expect(within(sidebar).queryByRole("link", { name: "Inbox (3)" })).not.toBeInTheDocument();
 });
 
 test("lists inbox captures in the sidebar and pages them ten at a time", async () => {

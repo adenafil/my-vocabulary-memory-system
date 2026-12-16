@@ -71,6 +71,20 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
   const [accountOpen, setAccountOpen] = useState(false);
   const [claudeSidebarCollapsed, setClaudeSidebarCollapsed] = useState(readClaudeSidebarCollapsed);
   const [claudeDrawerOpen, setClaudeDrawerOpen] = useState(false);
+  const [claudeExpandedQueues, setClaudeExpandedQueues] = useState<Set<string>>(() => new Set());
+  // Queue expansion lives in the shell so collapsing the desktop rail or
+  // remounting the mobile drawer keeps the open session groups in sync.
+  const toggleClaudeQueues = useCallback((sessionId: string) => {
+    setClaudeExpandedQueues(current => {
+      const next = new Set(current);
+      if (next.has(sessionId)) next.delete(sessionId);
+      else next.add(sessionId);
+      return next;
+    });
+  }, []);
+  const expandClaudeQueues = useCallback((sessionId: string) => {
+    setClaudeExpandedQueues(current => (current.has(sessionId) ? current : new Set(current).add(sessionId)));
+  }, []);
   useEffect(() => {
     try {
       window.localStorage.setItem(CLAUDE_SIDEBAR_STORAGE_KEY, claudeSidebarCollapsed ? "collapsed" : "expanded");
@@ -174,9 +188,9 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
       <ScrollProgress />
     </header>}
     {!immersive && isClaude && <>
-      <ClaudeSidebar destinations={destinations} collapsed={claudeSidebarCollapsed} onToggleCollapsed={() => setClaudeSidebarCollapsed(value => !value)} accountMenuItems={renderAccountItems} installAvailable={Boolean(installPrompt)} onInstall={() => void install()} onOpenSearch={openArchive} onOpenHelp={openHelp} />
+      <ClaudeSidebar destinations={destinations} collapsed={claudeSidebarCollapsed} onToggleCollapsed={() => setClaudeSidebarCollapsed(value => !value)} accountMenuItems={renderAccountItems} installAvailable={Boolean(installPrompt)} onInstall={() => void install()} onOpenSearch={openArchive} onOpenHelp={openHelp} expandedQueues={claudeExpandedQueues} onToggleQueues={toggleClaudeQueues} onExpandQueues={expandClaudeQueues} />
       <ClaudeMobileHeader drawerOpen={claudeDrawerOpen} onOpenMenu={() => setClaudeDrawerOpen(true)} />
-      <ClaudeDrawer open={claudeDrawerOpen} onOpenChange={setClaudeDrawerOpen} destinations={destinations} accountMenuItems={renderAccountItems} installAvailable={Boolean(installPrompt)} onInstall={() => void install()} onOpenSearch={openArchive} onOpenHelp={openHelp} />
+      <ClaudeDrawer open={claudeDrawerOpen} onOpenChange={setClaudeDrawerOpen} destinations={destinations} accountMenuItems={renderAccountItems} installAvailable={Boolean(installPrompt)} onInstall={() => void install()} onOpenSearch={openArchive} onOpenHelp={openHelp} expandedQueues={claudeExpandedQueues} onToggleQueues={toggleClaudeQueues} onExpandQueues={expandClaudeQueues} />
     </>}
     {!immersive && isBroadsheet && isSectionRoute && <nav className="broadsheet-section-rail" aria-label="Sections">
       {destinations.map(destination => <NavLink key={destination.to} to={destination.to} className={({ isActive }) => isActive ? "is-active" : undefined}>{destination.label}</NavLink>)}

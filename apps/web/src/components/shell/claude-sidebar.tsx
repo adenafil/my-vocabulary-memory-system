@@ -55,6 +55,11 @@ type SidebarSharedProps = {
   onInstall: () => void;
   onOpenSearch: () => void;
   onOpenHelp: () => void;
+  /** Recents queue expansion is owned by the shell so it survives sidebar
+   *  collapse and drawer remounts. */
+  expandedQueues: ReadonlySet<string>;
+  onToggleQueues: (sessionId: string) => void;
+  onExpandQueues: (sessionId: string) => void;
 };
 
 function SidebarTooltip({ label }: { label: string }) {
@@ -203,14 +208,23 @@ function ClaudeSessionActionSheet({ session, open, onOpenChange, onTogglePin, on
  *  nothing while loading, on error, or when the archive is empty. The list is
  *  cursor-paged ten at a time, and each row carries Claude's 3-dot actions:
  *  a dropdown on the desktop rail and a bottom sheet in the mobile drawer. */
-function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
+function ClaudeRecents({
+  onNavigate,
+  expandedQueues,
+  onToggleQueues,
+  onExpandQueues,
+}: {
+  onNavigate?: (() => void) | undefined;
+  expandedQueues: ReadonlySet<string>;
+  onToggleQueues: (sessionId: string) => void;
+  onExpandQueues: (sessionId: string) => void;
+}) {
   const client = useQueryClient();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [sheetSession, setSheetSession] = useState<CaptureSession | null>(null);
   const [editSession, setEditSession] = useState<CaptureSession | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CaptureSession | null>(null);
-  const [expandedSessions, setExpandedSessions] = useState<Set<string>>(() => new Set());
 
   const recentsQuery = useInfiniteQuery({
     queryKey: ["sessions", "recent"],
@@ -254,12 +268,20 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
   const togglePin = (session: CaptureSession) => pin.mutate({ session, pinned: !session.pinnedAt });
   const openRename = (session: CaptureSession) => setEditSession(session);
   const openDelete = (session: CaptureSession) => setDeleteTarget(session);
-  const toggleQueues = (sessionId: string) => setExpandedSessions(current => {
-    const next = new Set(current);
-    if (next.has(sessionId)) next.delete(sessionId);
-    else next.add(sessionId);
-    return next;
-  });
+  const statusParam = new URLSearchParams(search).get("status");
+  const activeSession = sessions.find(session => `/sessions/${session.id}` === pathname);
+  const activeSessionId = activeSession?.id;
+  const activeQueueCount = statusParam === "in_progress"
+    ? activeSession?.inProgressCount ?? 0
+    : statusParam === "inbox"
+      ? activeSession?.inboxCount ?? 0
+      : 0;
+  useEffect(() => {
+    // Reveal the matching queue on a deep link or queue jump, but never fight
+    // a manual collapse while the same route stays open.
+    if (!activeSessionId || activeQueueCount <= 0) return;
+    onExpandQueues(activeSessionId);
+  }, [activeQueueCount, activeSessionId, onExpandQueues, statusParam]);
   const triggerClass = claudeRowTriggerClass;
 
   if (sessions.length === 0) return null;
@@ -278,14 +300,17 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
             ...(inboxCount > 0 ? [{ status: "inbox", label: "Inbox", count: inboxCount }] : []),
           ] as const;
           const hasQueues = queues.length > 0;
-          const expanded = hasQueues && expandedSessions.has(session.id);
+          const expanded = hasQueues && expandedQueues.has(session.id);
+          const activeQueueStatus = active ? queues.find(queue => queue.status === statusParam)?.status : undefined;
           return (
             <li key={session.id} className="claude-recents-row group/row min-w-0">
               <div className="relative flex min-w-0 items-center">
-                <NavLink
+                <Link
                   to={`/sessions/${session.id}`}
                   onClick={onNavigate}
                   title={label}
+                  data-active={active ? "true" : undefined}
+                  aria-current={active && !activeQueueStatus ? "page" : undefined}
                   className={cn(
                     "claude-nav-link flex min-w-0 flex-1 items-center rounded-md pl-2.5 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
                     hasQueues ? "pr-[4.5rem]" : "pr-9",
@@ -295,13 +320,13 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
                 >
                   <span className="min-w-0 flex-1 truncate">{label}</span>
                   {session.pinnedAt && <PushPin size={13} weight="fill" aria-hidden className="ml-1.5 shrink-0 text-muted-foreground" />}
-                </NavLink>
+                </Link>
                 {hasQueues && (
                   <button
                     type="button"
                     aria-label={`${expanded ? "Collapse" : "Expand"} queues for ${label}`}
                     aria-expanded={expanded}
-                    onClick={() => toggleQueues(session.id)}
+                    onClick={() => onToggleQueues(session.id)}
                     className="absolute right-10 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
                   >
                     <CaretRight
@@ -343,6 +368,7 @@ function ClaudeRecents({ onNavigate }: { onNavigate?: (() => void) | undefined }
                         to={`/sessions/${session.id}?status=${queue.status}`}
                         onClick={onNavigate}
                         aria-label={`${queue.label} (${queue.count})`}
+                        aria-current={activeQueueStatus === queue.status ? "page" : undefined}
                         className="claude-nav-link flex min-h-8 items-center gap-2 rounded-md pl-2.5 pr-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 lg:min-h-7 lg:text-[13px]"
                       >
                         <span
@@ -518,6 +544,9 @@ function SidebarContent({
   onInstall,
   onOpenSearch,
   onOpenHelp,
+  expandedQueues,
+  onToggleQueues,
+  onExpandQueues,
   headerControl,
   onNavigate,
 }: SidebarContentProps) {
@@ -572,7 +601,14 @@ function SidebarContent({
         </Link>
 
         <div data-claude-sidebar-scroll="" className={cn("mt-4 min-h-0 flex-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", !collapsed && "overflow-y-auto")}>
-          {!collapsed && <ClaudeRecents onNavigate={onNavigate} />}
+          {!collapsed && (
+            <ClaudeRecents
+              onNavigate={onNavigate}
+              expandedQueues={expandedQueues}
+              onToggleQueues={onToggleQueues}
+              onExpandQueues={onExpandQueues}
+            />
+          )}
           {!collapsed && <ClaudeInbox onNavigate={onNavigate} />}
 
           {!collapsed && <div aria-hidden="true" className="claude-divider mx-2.5 my-2.5" />}
