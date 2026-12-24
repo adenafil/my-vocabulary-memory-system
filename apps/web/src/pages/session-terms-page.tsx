@@ -94,7 +94,7 @@ export function SessionTermsPage() {
             <span aria-live="polite" className="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-muted-foreground">{captureSearch.busy || (searching && terms.isFetching) ? "Searching…" : ""}</span>
           </div>
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               id="session-term-search"
               className="pl-10 pr-11"

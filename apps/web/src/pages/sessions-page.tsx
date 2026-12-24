@@ -157,7 +157,7 @@ export function SessionsPage() {
         <search aria-label="Session search" className="broadsheet-session-search mt-6 block w-full max-w-md space-y-2">
           <Label htmlFor="session-search">Search sessions</Label>
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input id="session-search" className="pl-10 pr-11" autoComplete="off" maxLength={200} placeholder="Book, series, chapter…" value={query} onChange={event => setQuery(event.target.value)} />
             {query && <button type="button" className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40" aria-label="Clear session search" onClick={clearSearch}><X strokeWidth={2.25} /></button>}
           </div>

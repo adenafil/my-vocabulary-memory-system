@@ -3427,7 +3427,7 @@ html {
   color: var(--muted-foreground);
 }
 [data-skin="broadsheet"] .broadsheet-session-search input {
-  padding-left: 1.9rem;
+  padding-left: 2.5rem;
   border: 0;
   border-bottom: 1px solid var(--border);
   border-radius: 0;
@@ -3873,7 +3873,7 @@ html[data-skin="claude"][data-chrome-hidden="true"]:not(:has(.app-header :focus-
   border-color: var(--input-border);
   border-radius: 10px;
   background-color: var(--card);
-  padding-left: 2.25rem;
+  padding-left: 2.5rem;
   font-size: 0.875rem;
   box-shadow: none;
 }

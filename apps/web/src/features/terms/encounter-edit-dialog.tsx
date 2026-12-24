@@ -113,7 +113,7 @@ export function EncounterEditDialog({ captureId, encounter }: { captureId: strin
                   <Button type="button" variant="ghost" size="sm" className="w-full sm:w-auto" onClick={() => { setTermQuery(selectedTerm.canonicalForm); setSearchOpen(true); }}>Change</Button>
                 </div>
                 : <>
-                  <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input id={`term-${encounter.id}`} className="pl-10" autoComplete="off" placeholder="Search terms…" autoCapitalize="none" spellCheck={false} value={termQuery} onChange={event => setTermQuery(event.target.value)} onFocus={() => setSearchOpen(true)} /></div>
+                  <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input id={`term-${encounter.id}`} className="pl-10" autoComplete="off" placeholder="Search terms…" autoCapitalize="none" spellCheck={false} value={termQuery} onChange={event => setTermQuery(event.target.value)} onFocus={() => setSearchOpen(true)} /></div>
                   {trimmedQuery.length >= minimumSearchLength
                     ? <div className="overflow-hidden border-2 border-ink bg-popover shadow-hard-sm">
                       <div role="listbox" aria-label="Term matches" className="max-h-56 overflow-y-auto" aria-live="polite">
