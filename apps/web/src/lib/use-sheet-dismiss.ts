@@ -1,4 +1,23 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import {
+  SWIPE_AXIS_LOCK_DISTANCE as AXIS_LOCK_DISTANCE,
+  SWIPE_AXIS_LOCK_RATIO as AXIS_LOCK_RATIO,
+  SWIPE_CLICK_SUPPRESSION_MS as CLICK_SUPPRESSION_MS,
+  SWIPE_DISMISS_MS as DISMISS_MS,
+  SWIPE_EASE_OUT as EASE_OUT,
+  SWIPE_FLICK_MIN_DISTANCE as FLICK_MIN_DISTANCE,
+  SWIPE_IGNORE_SELECTOR as IGNORE_SELECTOR,
+  SWIPE_LEFT_EDGE_GUARD as LEFT_EDGE_GUARD,
+  SWIPE_MOVE_TOLERANCE as MOVE_TOLERANCE,
+  SWIPE_SPRING_BACK_MS as SPRING_BACK_MS,
+  SWIPE_TEXT_ENTRY_SELECTOR as TEXT_ENTRY_SELECTOR,
+  SWIPE_VELOCITY_WINDOW_MS as VELOCITY_WINDOW_MS,
+  cancelRunningAnimations,
+  findTouch,
+  readWidth,
+  releaseVelocity,
+  startsInHorizontalScroller,
+} from "./swipe-gesture";
 
 type SheetDismissOptions = {
   overlayRef: RefObject<HTMLElement | null>;
@@ -16,27 +35,10 @@ type Gesture = {
 };
 
 const MOBILE_QUERY = "(max-width: 639px)";
-const TEXT_ENTRY_SELECTOR = "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox'], [role='slider']";
-const IGNORE_SELECTOR = "[data-sheet-drag-ignore]";
-// Safari's back gesture starts at the left edge; leave it alone in browser tabs.
-const LEFT_EDGE_GUARD = 20;
 const DISMISS_FRACTION = 0.3;
 const DISMISS_MIN_DISTANCE = 56;
-const FLICK_MIN_DISTANCE = 24;
 const DISMISS_VELOCITY = 0.55;
-// A scroll often starts with a small sideways drift as the thumb rolls. Wait
-// for a clearly horizontal move before taking the gesture over from the browser.
-const AXIS_LOCK_DISTANCE = 16;
-const AXIS_LOCK_RATIO = 2;
-const MOVE_TOLERANCE = 8;
-const CLICK_SUPPRESSION_MS = 350;
-const SPRING_BACK_MS = 200;
-const DISMISS_MS = 180;
-// A refused close (for example the phone-import confirmation) keeps the sheet
-// mounted; give React a beat to commit before springing it back into view.
 const DISMISS_SETTLE_MS = 90;
-const VELOCITY_WINDOW_MS = 120;
-const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 /**
  * A swipe-right dismissal for the mobile full-screen sheet. The gesture only
@@ -321,45 +323,4 @@ export function shouldDismissSheet(offset: number, width: number, velocity: numb
   if (offset < FLICK_MIN_DISTANCE) return false;
   const distanceThreshold = Math.max(DISMISS_MIN_DISTANCE, width * DISMISS_FRACTION);
   return offset >= distanceThreshold || velocity >= DISMISS_VELOCITY;
-}
-
-function findTouch(touches: TouchList, identifier: number) {
-  for (let index = 0; index < touches.length; index += 1) {
-    const touch = touches[index];
-    if (touch?.identifier === identifier) return touch;
-  }
-  return null;
-}
-
-function readWidth(element: HTMLElement | null) {
-  const measured = element?.getBoundingClientRect().width ?? 0;
-  return measured > 0 ? measured : window.innerWidth;
-}
-
-function releaseVelocity(samples: Gesture["samples"], endX: number, endAt: number) {
-  const cutoff = endAt - VELOCITY_WINDOW_MS;
-  const recent = samples.filter((sample) => sample.at >= cutoff);
-  recent.push({ x: endX, at: endAt });
-  if (recent.length < 2) return 0;
-  const first = recent[0]!;
-  const last = recent[recent.length - 1]!;
-  const elapsed = last.at - first.at;
-  return elapsed > 0 ? (last.x - first.x) / elapsed : 0;
-}
-
-function startsInHorizontalScroller(target: Element, root: HTMLElement) {
-  let element: Element | null = target;
-  while (element && element !== root) {
-    if (element instanceof HTMLElement) {
-      const overflowX = window.getComputedStyle(element).overflowX;
-      if ((overflowX === "auto" || overflowX === "scroll") && element.scrollWidth > element.clientWidth + 1) return true;
-    }
-    element = element.parentElement;
-  }
-  return false;
-}
-
-function cancelRunningAnimations(element: HTMLElement | null) {
-  if (!element || typeof element.getAnimations !== "function") return;
-  element.getAnimations().forEach((animation) => animation.cancel());
 }

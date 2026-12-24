@@ -881,7 +881,7 @@ off-white graph paper, 3px black outlines, hard zero-blur shadows, square
 corners, and flat canonical stickers in both registers), **Sakura** (a Japanese
 study journal of petal paper, rose ink, and a matcha signal by day; a plum-navy
 Yozakura night with dusty rose and lantern light; and a living layer of swaying
-branches, blossoms, and drifting petals), **Claude** (clean white paper, a #fafafa sidebar, white sheet cards, an ink action, one terracotta spark, serif statements, and a sidebar shell on desktop with a drawer on mobile), **Terminal** (hairline grid, mono
+branches, blossoms, and drifting petals), **Claude** (clean white paper, a #fafafa sidebar, white sheet cards, an ink action, one terracotta spark, serif statements, and a sidebar shell on desktop with a swipeable drawer on mobile), **Terminal** (hairline grid, mono
 headings, lime and teal signal accents), **Broadsheet** (newspaper-white pages,
 a blackletter masthead, serif headlines, hairline rules, news-blue links, and a
 stop-press red for edition marks), **Cinema** (a projection room of warm black,

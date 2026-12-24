@@ -17,6 +17,7 @@ import { listCaptures } from "@/features/captures/capture-api";
 import { deleteSession, listSessions, setSessionPinned } from "@/features/sessions/session-api";
 import { SessionEditDialog } from "@/features/sessions/session-edit-dialog";
 import { markdownToPlainText } from "@/lib/markdown";
+import { useDrawerSwipe } from "@/lib/use-drawer-swipe";
 import type { Capture, CaptureSession } from "@/types/api";
 import { cn } from "@/lib/utils";
 import { ClaudeInboxActionSheet, ClaudeInboxMenuItems, useClaudeInboxCaptureActions } from "./claude-inbox-actions";
@@ -788,6 +789,8 @@ export function ClaudeDrawer({
     return () => desktop.removeEventListener("change", onChange);
   }, [open, onOpenChange]);
 
+  const { setOverlayNode, setContentNode } = useDrawerSwipe({ open, onOpenChange });
+
   const close = (
     <DialogPrimitive.Close asChild>
       <button
@@ -803,8 +806,9 @@ export function ClaudeDrawer({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-overlay/65 data-[state=open]:animate-in data-[state=open]:fade-in data-[state=closed]:animate-out data-[state=closed]:fade-out" />
+        <DialogPrimitive.Overlay ref={setOverlayNode} className="fixed inset-0 z-40 bg-overlay/65 data-[state=open]:animate-in data-[state=open]:fade-in data-[state=closed]:animate-out data-[state=closed]:fade-out" />
         <DialogPrimitive.Content
+          ref={setContentNode}
           id="claude-sidebar-drawer"
           aria-describedby={undefined}
           className="claude-drawer fixed inset-y-0 left-0 z-50 flex h-dvh w-full max-w-none flex-col pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] focus:outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-left data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left"
