@@ -85,6 +85,11 @@ function makeScrollable(element: HTMLElement) {
   Object.defineProperty(element, "clientWidth", { configurable: true, value: 300 });
 }
 
+function transformX(element: HTMLElement) {
+  const match = element.style.transform.match(/translate3d\((-?[\d.]+)px/);
+  return match ? Number(match[1]) : Number.NaN;
+}
+
 describe("drawer swipe gestures", () => {
   test("opens after a right swipe and follows the finger", () => {
     vi.useFakeTimers();
@@ -93,15 +98,25 @@ describe("drawer swipe gestures", () => {
     const page = screen.getByTestId("page");
 
     touchStart(page, 40, 40);
-    expect(touchMove(page, 100, 42)).toBe(false);
-    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    // The axis-lock travel is a dead zone: at 16px the drawer is still fully
+    // offscreen instead of popping in by the gain-scaled lock distance.
+    expect(touchMove(page, 56, 42)).toBe(false);
     expect(onOpenChange).toHaveBeenCalledWith(true);
     const drawer = screen.getByTestId("drawer");
-    expect(drawer.style.transform).toContain("translate3d(-285px");
-    expect(Number(screen.getByTestId("overlay").style.opacity)).toBeCloseTo(105 / 390);
+    expect(drawer.style.transform).toContain("translate3d(-390px");
+    expect(drawer.style.animation).toBe("none");
+
+    expect(touchMove(page, 100, 42)).toBe(false);
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    expect(drawer.style.transform).toContain("translate3d(-313px");
+    expect(Number(screen.getByTestId("overlay").style.opacity)).toBeCloseTo(77 / 390);
+    expect(drawer.style.transition).toBe("none");
+    expect(drawer.style.willChange).toBe("transform");
+    expect(screen.getByTestId("overlay").style.animation).toBe("none");
+    expect(screen.getByTestId("overlay").style.willChange).toBe("opacity");
 
     touchMove(page, 220, 42);
-    expect(drawer.style.transform).toContain("translate3d(-75px");
+    expect(drawer.style.transform).toContain("translate3d(-103px");
 
     touchEnd(page, 220, 42);
     act(() => { vi.advanceTimersByTime(400); });
@@ -109,6 +124,9 @@ describe("drawer swipe gestures", () => {
     expect(screen.getByTestId("drawer").style.transform).toBe("");
     expect(screen.getByTestId("drawer").style.transition).toBe("");
     expect(screen.getByTestId("overlay").style.opacity).toBe("");
+    // Animation stays suppressed for this mount so clearing the transform
+    // cannot restart the CSS enter animation.
+    expect(screen.getByTestId("drawer").style.animation).toBe("none");
     expect(onOpenChange).toHaveBeenCalledTimes(1);
   });
 
@@ -121,7 +139,7 @@ describe("drawer swipe gestures", () => {
 
     touchStart(button, 40, 40);
     touchMove(button, 62, 40);
-    expect(screen.getByTestId("drawer").style.transform).toContain("translate3d(-351.5px");
+    expect(screen.getByTestId("drawer").style.transform).toContain("translate3d(-379.5px");
     touchEnd(button, 62, 40);
 
     fireEvent.click(button);
@@ -159,15 +177,15 @@ describe("drawer swipe gestures", () => {
     render(<Harness onOpenChange={onOpenChange} />);
     const page = screen.getByTestId("page");
 
-    touchStart(page, 320, 40);
+    touchStart(page, 300, 40);
     touchMove(page, 380, 42);
     const drawer = screen.getByTestId("drawer");
-    expect(drawer.style.transform).toContain("translate3d(-285px");
-    expect(Number(screen.getByTestId("overlay").style.opacity)).toBeCloseTo(105 / 390);
+    expect(drawer.style.transform).toContain("translate3d(-278px");
+    expect(Number(screen.getByTestId("overlay").style.opacity)).toBeCloseTo(112 / 390);
     touchEnd(page, 380, 42);
     act(() => { vi.advanceTimersByTime(400); });
 
-    // 105px is below the uncapped 30% threshold (117px) but past the 96px cap.
+    // 112px is below the uncapped 30% threshold (117px) but past the 96px cap.
     expect(onOpenChange).toHaveBeenLastCalledWith(true);
     expect(screen.getByTestId("drawer").style.transform).toBe("");
   });
@@ -188,6 +206,70 @@ describe("drawer swipe gestures", () => {
 
     expect(onOpenChange).toHaveBeenLastCalledWith(true);
     expect(screen.getByTestId("drawer").style.transform).toBe("");
+  });
+
+  test("measures the drawer width once per closing drag", () => {
+    vi.useFakeTimers();
+    const onOpenChange = vi.fn();
+    render(<Harness initialOpen onOpenChange={onOpenChange} />);
+    const drawer = screen.getByTestId("drawer");
+    const measure = vi.spyOn(drawer, "getBoundingClientRect");
+
+    touchStart(drawer, 300, 40);
+    touchMove(drawer, 240, 42);
+    expect(measure).toHaveBeenCalledTimes(1);
+    touchMove(drawer, 180, 42);
+    touchMove(drawer, 120, 42);
+    expect(measure).toHaveBeenCalledTimes(1);
+
+    touchEnd(drawer, 120, 42);
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+  });
+
+  test("grabs a spring-back animation and continues the drag", () => {
+    vi.useFakeTimers();
+    const onOpenChange = vi.fn();
+    render(<Harness initialOpen onOpenChange={onOpenChange} />);
+    const drawer = screen.getByTestId("drawer");
+
+    touchStart(drawer, 300, 40);
+    touchMove(drawer, 278, 40);
+    touchEnd(drawer, 278, 40);
+    // The spring-back toward open is now animating; grabbing it must not wait.
+    touchStart(drawer, 300, 40);
+    touchMove(drawer, 240, 42);
+    expect(transformX(drawer)).toBeCloseTo(-59.4);
+    touchMove(drawer, 100, 42);
+    expect(transformX(drawer)).toBeCloseTo(-248.4);
+    touchEnd(drawer, 100, 42);
+    act(() => { vi.advanceTimersByTime(300); });
+
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByTestId("drawer")).not.toBeInTheDocument();
+  });
+
+  test("grabs a closing settle animation and pulls the drawer back from its frozen position", () => {
+    vi.useFakeTimers();
+    const onOpenChange = vi.fn();
+    render(<Harness onOpenChange={onOpenChange} />);
+    const page = screen.getByTestId("page");
+
+    touchStart(page, 40, 40);
+    touchMove(page, 62, 40);
+    touchEnd(page, 62, 40);
+    // The cancelled opening is animating closed; the drawer element still
+    // exists until the settle completes.
+    const drawer = screen.getByTestId("drawer");
+    touchStart(drawer, 100, 40);
+    touchMove(drawer, 300, 42);
+    // Frozen at -390px, then pulled right by (200 - 16) * 1.35 = 248.4px.
+    expect(transformX(drawer)).toBeCloseTo(-141.6);
+    touchEnd(drawer, 300, 42);
+    act(() => { vi.advanceTimersByTime(300); });
+
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByTestId("drawer")).not.toBeInTheDocument();
   });
 
   test("ignores vertical drags, wrong-direction swipes, and the guarded left edge", () => {
@@ -250,11 +332,11 @@ describe("drawer swipe gestures", () => {
 
     touchStart(drawer, 300, 40);
     expect(touchMove(drawer, 240, 42)).toBe(false);
-    expect(drawer.style.transform).toContain("translate3d(-81px");
-    expect(Number(screen.getByTestId("overlay").style.opacity)).toBeCloseTo(1 - 81 / 390);
+    expect(drawer.style.transform).toContain("translate3d(-59.4px");
+    expect(Number(screen.getByTestId("overlay").style.opacity)).toBeCloseTo(1 - 59.4 / 390);
 
     touchMove(drawer, 100, 42);
-    expect(drawer.style.transform).toContain("translate3d(-270px");
+    expect(drawer.style.transform).toContain("translate3d(-248.4px");
 
     touchEnd(drawer, 100, 42);
     expect(drawer.style.transform).toContain("translate3d(-390px");
@@ -279,7 +361,7 @@ describe("drawer swipe gestures", () => {
     touchEnd(drawer, 240, 40);
     act(() => { vi.advanceTimersByTime(300); });
 
-    // 60px of finger travel draws 81px (below 117px); the flick velocity commits.
+    // 60px of finger travel draws 59.4px after the dead zone (below 117px); the flick velocity commits.
     expect(screen.queryByTestId("drawer")).not.toBeInTheDocument();
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
   });

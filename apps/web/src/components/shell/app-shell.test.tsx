@@ -992,16 +992,17 @@ test("opens the Claude drawer by swiping right and closes it by swiping left", a
   fireEvent.touchStart(page, { touches: [point(40)], changedTouches: [point(40)] });
   fireEvent.touchMove(page, { touches: [point(140)], changedTouches: [point(140)] });
   const drawer = await screen.findByRole("dialog", { name: "Navigation menu" });
-  expect(drawer.style.transform).toContain("translate3d(-215px");
+  expect(drawer.style.transform).toContain("translate3d(-243px");
+  expect(drawer.style.animation).toBe("none");
   fireEvent.touchMove(page, { touches: [point(240)], changedTouches: [point(240)] });
-  expect(drawer.style.transform).toContain("translate3d(-40px");
+  expect(drawer.style.transform).toContain("translate3d(-68px");
   fireEvent.touchEnd(page, { changedTouches: [point(240)] });
   await waitFor(() => expect(drawer.style.transform).toBe(""));
   expect(screen.getByRole("dialog", { name: "Navigation menu" })).toBeInTheDocument();
 
   fireEvent.touchStart(drawer, { touches: [point(300)], changedTouches: [point(300)] });
   fireEvent.touchMove(drawer, { touches: [point(150)], changedTouches: [point(150)] });
-  expect(drawer.style.transform).toContain("translate3d(-202.5px");
+  expect(drawer.style.transform).toContain("translate3d(-180.9");
   fireEvent.touchEnd(drawer, { changedTouches: [point(150)] });
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Navigation menu" })).not.toBeInTheDocument());
 });

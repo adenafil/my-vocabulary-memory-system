@@ -32,8 +32,13 @@ type DrawerGesture = {
   axis: "pending" | "horizontal" | "vertical";
   mode: "opening" | "closing";
   offset: number;
+  baseOffset: number;
+  width: number;
+  widthMeasured: boolean;
   dragged: boolean;
   samples: SwipeSample[];
+  regrabbed: boolean;
+  frozenSettleOpen?: boolean | undefined;
 };
 
 /** Matches the Claude shell breakpoint: the drawer only exists below `lg`. */
@@ -56,8 +61,31 @@ function drawerGain(mode: DrawerGesture["mode"]) {
   return mode === "opening" ? DRAWER_OPEN_GAIN : DRAWER_CLOSE_GAIN;
 }
 
-function drawerOffset(along: number, width: number, gain: number) {
-  return Math.min(width, Math.max(0, along * gain));
+function drawerOffset(signedAlong: number, baseOffset: number, width: number, gain: number) {
+  // Reserve the axis-lock travel as a dead zone: the drawer is still at its
+  // starting position when horizontal lock engages, then moves from there.
+  const travel = signedAlong >= 0
+    ? Math.max(0, signedAlong - SWIPE_AXIS_LOCK_DISTANCE)
+    : Math.min(0, signedAlong + SWIPE_AXIS_LOCK_DISTANCE);
+  return Math.min(width, Math.max(0, baseOffset + travel * gain));
+}
+
+function translateXFromTransform(transform: string) {
+  const match = transform.match(/matrix3d\(([^)]*)\)/) ?? transform.match(/matrix\(([^)]*)\)/);
+  if (match) {
+    const values = match[1]!.split(",").map(part => Number.parseFloat(part));
+    const x = match[0].startsWith("matrix3d(") ? values[12] : values[4];
+    if (Number.isFinite(x)) return x!;
+  }
+  const translate = transform.match(/translate3d\(([^,)]*)/) ?? transform.match(/translateX\(([^)]*)\)/);
+  const x = translate ? Number.parseFloat(translate[1]!) : Number.NaN;
+  return Number.isFinite(x) ? x : 0;
+}
+
+function currentTranslateX(element: HTMLElement) {
+  const computed = window.getComputedStyle(element).transform;
+  if (computed && computed !== "none") return translateXFromTransform(computed);
+  return translateXFromTransform(element.style.transform);
 }
 
 /**
@@ -66,7 +94,9 @@ function drawerOffset(along: number, width: number, gain: number) {
  * scrollers, and open dialogs pulls the drawer in under the finger. When open,
  * a left swipe pulls it out and fades the overlay. Releasing past the same
  * distance/flick thresholds commits the motion; otherwise it springs back.
- * Vertical scrolling and clicks after a drag are left undisturbed.
+ * A settle animation can be grabbed again and continues from its current
+ * visual position. Vertical scrolling and clicks after a drag are left
+ * undisturbed.
  */
 export function useDrawerSwipe({ open, onOpenChange }: DrawerSwipeOptions) {
   const contentRef = useRef<HTMLElement | null>(null);
@@ -79,35 +109,56 @@ export function useDrawerSwipe({ open, onOpenChange }: DrawerSwipeOptions) {
   const suppressClick = useRef(false);
   const clickTimer = useRef<number | null>(null);
   const animationCleanup = useRef<(() => void) | null>(null);
+  const settleTargetRef = useRef<boolean | null>(null);
+  const settleWidthRef = useRef<number | null>(null);
+
+  const prepareDragStyles = useCallback(() => {
+    // Set the drag-only styles once, when horizontal lock engages (or when a
+    // node mounts mid-gesture). Touchmove then only writes transform/opacity,
+    // with no layout reads or repeated style setup on the hot path. Leaving
+    // `animation: none` in place until unmount prevents the CSS enter/exit
+    // animation from replaying when the inline styles are cleared.
+    const content = contentRef.current;
+    if (content) {
+      content.style.animation = "none";
+      content.style.transition = "none";
+      content.style.willChange = "transform";
+    }
+    const overlay = overlayRef.current;
+    if (overlay) {
+      overlay.style.animation = "none";
+      overlay.style.transition = "none";
+      overlay.style.willChange = "opacity";
+    }
+  }, []);
 
   const applyDrag = useCallback((current: DrawerGesture, width: number) => {
     const content = contentRef.current;
     const overlay = overlayRef.current;
     const progress = Math.min(1, Math.max(0, current.offset / width));
     if (content) {
-      content.style.transition = "none";
-      content.style.willChange = "transform";
       content.style.transform = `translate3d(${current.mode === "opening" ? current.offset - width : -current.offset}px, 0, 0)`;
     }
     if (overlay) {
-      overlay.style.transition = "none";
       overlay.style.opacity = String(current.mode === "opening" ? progress : 1 - progress);
     }
   }, []);
 
-  const applyActiveDrag = useCallback(() => {
+  const applyActiveDrag = useCallback((measuredNode?: HTMLElement | null) => {
     const current = gesture.current;
     if (!current || current.axis !== "horizontal") return;
-    // The dialog mounts with an enter animation; cancel it before the inline
-    // transform takes over so the drawer appears exactly under the finger.
-    cancelRunningAnimations(contentRef.current);
-    cancelRunningAnimations(overlayRef.current);
-    applyDrag(current, Math.max(readWidth(contentRef.current), 1));
-  }, [applyDrag]);
+    if (measuredNode && !current.widthMeasured) {
+      current.width = Math.max(readWidth(measuredNode), 1);
+      current.widthMeasured = true;
+    }
+    if (!current.width) current.width = Math.max(window.innerWidth, 1);
+    prepareDragStyles();
+    applyDrag(current, current.width);
+  }, [applyDrag, prepareDragStyles]);
 
   const setContentNode = useCallback((node: HTMLDivElement | null) => {
     contentRef.current = node;
-    if (node) applyActiveDrag();
+    if (node) applyActiveDrag(node);
   }, [applyActiveDrag]);
 
   const setOverlayNode = useCallback((node: HTMLDivElement | null) => {
@@ -180,45 +231,90 @@ export function useDrawerSwipe({ open, onOpenChange }: DrawerSwipeOptions) {
       timer = window.setTimeout(finish, duration + SETTLE_BUFFER_MS);
     }
 
-    function settleOpen() {
-      if (!contentRef.current) return;
+    function settleOpen(widthHint?: number) {
+      const content = contentRef.current;
+      if (!content) return;
+      settleTargetRef.current = true;
+      settleWidthRef.current = Math.max(widthHint ?? readWidth(content), 1);
       animateTo(0, 1, SWIPE_SPRING_BACK_MS, () => {
-        const content = contentRef.current;
-        const overlay = overlayRef.current;
-        if (content) {
-          content.style.transition = "";
-          content.style.transform = "";
-          content.style.willChange = "";
+        settleTargetRef.current = null;
+        settleWidthRef.current = null;
+        const currentContent = contentRef.current;
+        const currentOverlay = overlayRef.current;
+        if (currentContent) {
+          // Keep `animation: none` from prepareDragStyles until unmount so
+          // clearing the transform cannot restart the CSS enter animation.
+          currentContent.style.transition = "";
+          currentContent.style.transform = "";
+          currentContent.style.willChange = "";
         }
-        if (overlay) {
-          overlay.style.transition = "";
-          overlay.style.opacity = "";
+        if (currentOverlay) {
+          currentOverlay.style.transition = "";
+          currentOverlay.style.opacity = "";
+          currentOverlay.style.willChange = "";
         }
       });
     }
 
-    function settleClosed() {
-      if (!contentRef.current) {
+    function settleClosed(widthHint?: number) {
+      settleTargetRef.current = false;
+      const content = contentRef.current;
+      if (!content) {
+        settleTargetRef.current = null;
+        settleWidthRef.current = null;
         onOpenChangeRef.current(false);
         return;
       }
-      const width = Math.max(readWidth(contentRef.current), 1);
+      const width = Math.max(widthHint ?? readWidth(content), 1);
+      settleWidthRef.current = width;
       animateTo(-width, 0, SWIPE_DISMISS_MS, () => {
+        settleTargetRef.current = null;
+        settleWidthRef.current = null;
         onOpenChangeRef.current(false);
       });
+    }
+
+    function resumeFrozenSettle(current: DrawerGesture) {
+      if (current.frozenSettleOpen === undefined) return;
+      if (current.frozenSettleOpen) settleOpen(current.width || undefined);
+      else settleClosed(current.width || undefined);
+    }
+
+    function freezeSettle(current: DrawerGesture) {
+      const content = contentRef.current;
+      if (!content) return;
+      const width = Math.max(settleWidthRef.current ?? readWidth(content), 1);
+      const x = Math.min(0, Math.max(-width, currentTranslateX(content)));
+      cancelAnimation();
+      current.width = width;
+      current.widthMeasured = true;
+      current.baseOffset = -x;
+      current.offset = current.baseOffset;
+      prepareDragStyles();
+      applyDrag(current, width);
     }
 
     function cancelActiveGesture(current: DrawerGesture) {
       gesture.current = null;
       stopTouchTracking();
-      if (current.axis !== "horizontal") return;
-      if (current.mode === "opening") settleClosed();
-      else settleOpen();
+      if (current.frozenSettleOpen !== undefined) {
+        resumeFrozenSettle(current);
+      } else if (current.axis !== "horizontal") {
+        return;
+      } else if (current.mode === "opening") {
+        settleClosed(current.width || undefined);
+      } else {
+        settleOpen(current.width || undefined);
+      }
       if (current.dragged) suppressClickAfterDrag();
     }
 
     function onTouchStart(event: TouchEvent) {
-      if (gesture.current || animationCleanup.current) return;
+      if (gesture.current) return;
+      // A touch during a settle animation grabs the drawer mid-flight; the
+      // animation is frozen below once the touch target checks pass.
+      const settling = animationCleanup.current !== null;
+      if (settling && !openRef.current) return;
       if (event.touches.length !== 1) return;
       if (!drawerEnabled()) return;
       const touch = event.touches[0]!;
@@ -236,16 +332,23 @@ export function useDrawerSwipe({ open, onOpenChange }: DrawerSwipeOptions) {
         if (element?.closest(SWIPE_TEXT_ENTRY_SELECTOR) || element?.closest(SWIPE_IGNORE_SELECTOR)) return;
         if (element && startsInHorizontalScroller(element)) return;
       }
-      gesture.current = {
+      const nextGesture: DrawerGesture = {
         touchId: touch.identifier,
         startX: touch.clientX,
         startY: touch.clientY,
         axis: "pending",
         mode: closing ? "closing" : "opening",
         offset: 0,
+        baseOffset: 0,
+        width: 0,
+        widthMeasured: false,
         dragged: false,
         samples: [{ x: touch.clientX, at: performance.now() }],
+        regrabbed: settling,
+        frozenSettleOpen: settling ? (settleTargetRef.current ?? true) : undefined,
       };
+      gesture.current = nextGesture;
+      if (settling) freezeSettle(nextGesture);
       window.addEventListener("touchmove", onTouchMove, { passive: false });
       window.addEventListener("touchend", onTouchEnd);
       window.addEventListener("touchcancel", onTouchCancel);
@@ -266,27 +369,39 @@ export function useDrawerSwipe({ open, onOpenChange }: DrawerSwipeOptions) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_AXIS_LOCK_DISTANCE) return;
         if (Math.abs(dx) <= Math.abs(dy) * SWIPE_AXIS_LOCK_RATIO) {
           // A vertical gesture belongs to the browser scroll, now and for the
-          // rest of the touch: stop listening so scrolling stays cheap.
+          // rest of the touch: stop listening so scrolling stays cheap. A
+          // regrabbed settle animation resumes toward its previous target.
           gesture.current = null;
           stopTouchTracking();
+          resumeFrozenSettle(current);
           return;
         }
         const along = current.mode === "opening" ? dx : -dx;
-        if (along <= 0) {
+        if (along <= 0 && !current.regrabbed) {
           gesture.current = null;
           stopTouchTracking();
           return;
         }
         current.axis = "horizontal";
+        if (!current.widthMeasured) {
+          current.width = Math.max(readWidth(contentRef.current), 1);
+          current.widthMeasured = contentRef.current !== null;
+        }
+        prepareDragStyles();
         cancelRunningAnimations(contentRef.current);
         cancelRunningAnimations(overlayRef.current);
         if (current.mode === "opening") onOpenChangeRef.current(true);
       }
       if (current.axis !== "horizontal") return;
       if (event.cancelable) event.preventDefault();
-      const width = Math.max(readWidth(contentRef.current), 1);
+      if (!current.widthMeasured && contentRef.current) {
+        current.width = Math.max(readWidth(contentRef.current), 1);
+        current.widthMeasured = true;
+      }
+      if (!current.width) current.width = Math.max(window.innerWidth, 1);
+      const width = current.width;
       const along = current.mode === "opening" ? dx : -dx;
-      current.offset = drawerOffset(along, width, drawerGain(current.mode));
+      current.offset = drawerOffset(along, current.baseOffset, width, drawerGain(current.mode));
       if (current.offset > SWIPE_MOVE_TOLERANCE) current.dragged = true;
       const now = performance.now();
       current.samples.push({ x: touch.clientX, at: now });
@@ -301,20 +416,28 @@ export function useDrawerSwipe({ open, onOpenChange }: DrawerSwipeOptions) {
       if (!touch) return;
       gesture.current = null;
       stopTouchTracking();
-      if (current.axis !== "horizontal") return;
+      if (current.axis !== "horizontal") {
+        resumeFrozenSettle(current);
+        return;
+      }
       const now = performance.now();
-      const width = Math.max(readWidth(contentRef.current), 1);
+      if (!current.widthMeasured && contentRef.current) {
+        current.width = Math.max(readWidth(contentRef.current), 1);
+        current.widthMeasured = true;
+      }
+      if (!current.width) current.width = Math.max(window.innerWidth, 1);
+      const width = current.width;
       const gain = drawerGain(current.mode);
       const along = current.mode === "opening" ? touch.clientX - current.startX : current.startX - touch.clientX;
-      const offset = drawerOffset(along, width, gain);
+      const offset = drawerOffset(along, current.baseOffset, width, gain);
       const rawVelocity = releaseVelocity(current.samples, touch.clientX, now);
       const velocity = (current.mode === "opening" ? rawVelocity : -rawVelocity) * gain;
       const commit = current.mode === "opening"
         ? shouldDismissSheet(offset, width, velocity, DRAWER_OPEN_MAX_COMMIT_DISTANCE)
         : shouldDismissSheet(offset, width, velocity);
       const shouldOpen = current.mode === "opening" ? commit : !commit;
-      if (shouldOpen) settleOpen();
-      else settleClosed();
+      if (shouldOpen) settleOpen(width);
+      else settleClosed(width);
       if (current.dragged) suppressClickAfterDrag();
     }
 
@@ -343,7 +466,7 @@ export function useDrawerSwipe({ open, onOpenChange }: DrawerSwipeOptions) {
       clearClickTimer();
       cancelAnimation();
     };
-  }, [applyDrag]);
+  }, [applyDrag, prepareDragStyles]);
 
   return { setOverlayNode, setContentNode };
 }
