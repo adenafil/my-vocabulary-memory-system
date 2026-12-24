@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -72,6 +72,19 @@ function stubStandalone(matches = true) {
   }));
 }
 
+function stubDrawerMobileViewport() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(max-width: 1023px)",
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+}
+
 function setDocumentScroll(scrollTop: number) {
   const scroller = document.scrollingElement ?? document.documentElement;
   Object.defineProperty(window, "scrollY", { configurable: true, value: scrollTop });
@@ -85,6 +98,8 @@ function scrollDocumentTo(scrollTop: number) {
   window.dispatchEvent(new Event("scroll"));
 }
 
+const originalInnerWidth = window.innerWidth;
+
 beforeEach(() => {
   setDocumentScroll(0);
 });
@@ -94,6 +109,7 @@ afterEach(() => {
   document.querySelectorAll("[data-scroll-root]").forEach(node => node.remove());
   window.localStorage.clear();
   vi.unstubAllGlobals();
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: originalInnerWidth });
 });
 
 function renderRoute(path: string, element?: ReactNode, initialPath = path) {
@@ -960,6 +976,33 @@ test("opens the Claude drawer from the mobile header and closes it on navigation
   expect(within(drawer).getByRole("navigation", { name: "Workspace" })).toBeInTheDocument();
 
   await user.click(within(drawer).getByRole("link", { name: "Inbox" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Navigation menu" })).not.toBeInTheDocument());
+});
+
+test("opens the Claude drawer by swiping right and closes it by swiping left", async () => {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  stubDrawerMobileViewport();
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  await waitFor(() => expect(listSessions).toHaveBeenCalled());
+
+  const point = (clientX: number) => ({ identifier: 1, clientX, clientY: 80 });
+  const page = screen.getByText("/inbox page");
+  fireEvent.touchStart(page, { touches: [point(40)], changedTouches: [point(40)] });
+  fireEvent.touchMove(page, { touches: [point(140)], changedTouches: [point(140)] });
+  const drawer = await screen.findByRole("dialog", { name: "Navigation menu" });
+  expect(drawer.style.transform).toContain("translate3d(-290px");
+  fireEvent.touchMove(page, { touches: [point(240)], changedTouches: [point(240)] });
+  expect(drawer.style.transform).toContain("translate3d(-190px");
+  fireEvent.touchEnd(page, { changedTouches: [point(240)] });
+  await waitFor(() => expect(drawer.style.transform).toBe(""));
+  expect(screen.getByRole("dialog", { name: "Navigation menu" })).toBeInTheDocument();
+
+  fireEvent.touchStart(drawer, { touches: [point(300)], changedTouches: [point(300)] });
+  fireEvent.touchMove(drawer, { touches: [point(150)], changedTouches: [point(150)] });
+  expect(drawer.style.transform).toContain("translate3d(-150px");
+  fireEvent.touchEnd(drawer, { changedTouches: [point(150)] });
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Navigation menu" })).not.toBeInTheDocument());
 });
 
