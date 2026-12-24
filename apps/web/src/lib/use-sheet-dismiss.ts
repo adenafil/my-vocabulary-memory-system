@@ -318,9 +318,17 @@ export function useSheetDismiss({ overlayRef, onDismiss }: SheetDismissOptions) 
   return { setContentNode };
 }
 
-/** Distance, or a short but fast flick, dismisses the sheet. */
-export function shouldDismissSheet(offset: number, width: number, velocity: number) {
+/**
+ * Distance, or a short but fast flick, dismisses the sheet. Callers may cap
+ * the distance threshold with `maxDistance` (the drawer does on wide phones).
+ */
+export function shouldDismissSheet(
+  offset: number,
+  width: number,
+  velocity: number,
+  maxDistance = Number.POSITIVE_INFINITY,
+) {
   if (offset < FLICK_MIN_DISTANCE) return false;
-  const distanceThreshold = Math.max(DISMISS_MIN_DISTANCE, width * DISMISS_FRACTION);
+  const distanceThreshold = Math.min(maxDistance, Math.max(DISMISS_MIN_DISTANCE, width * DISMISS_FRACTION));
   return offset >= distanceThreshold || velocity >= DISMISS_VELOCITY;
 }
