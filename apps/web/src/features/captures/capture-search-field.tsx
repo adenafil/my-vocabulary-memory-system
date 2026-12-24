@@ -26,7 +26,7 @@ export function CaptureSearchField({ id, query, onQueryChange, onClear, busy = f
       <span aria-live="polite" className="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-muted-foreground">{busy ? "Searching…" : ""}</span>
     </div>
     <div className="relative mt-2">
-      <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+      <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         id={id}
         className="pl-10 pr-11"

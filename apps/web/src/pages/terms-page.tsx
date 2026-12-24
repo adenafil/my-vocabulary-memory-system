@@ -106,7 +106,7 @@ export function TermsPage() {
         <div className="space-y-2">
           <Label htmlFor="term-search">Search encounters</Label>
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input id="term-search" className="pl-10" placeholder="shelled out, pay-per-view…" value={query} onChange={event => setQuery(event.target.value)} autoComplete="off" />
           </div>
         </div>
