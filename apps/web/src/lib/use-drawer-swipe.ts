@@ -41,9 +41,23 @@ const DRAWER_MEDIA_QUERY = "(max-width: 1023px)";
 // Any open modal layer (the capture action sheet, dialogs, menus) owns the touch.
 const OPEN_LAYER_SELECTOR = '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"], [role="listbox"][data-state="open"]';
 const SETTLE_BUFFER_MS = 60;
+// Move the drawer faster than the finger so a swipe still feels responsive
+// when it starts near the right edge of a phone screen.
+const DRAWER_OPEN_GAIN = 1.75;
+const DRAWER_CLOSE_GAIN = 1.35;
+// Wide (< lg) tablets commit the open swipe well before 30% of the viewport.
+const DRAWER_OPEN_MAX_COMMIT_DISTANCE = 96;
 
 function drawerEnabled() {
   return typeof window.matchMedia === "function" && window.matchMedia(DRAWER_MEDIA_QUERY).matches;
+}
+
+function drawerGain(mode: DrawerGesture["mode"]) {
+  return mode === "opening" ? DRAWER_OPEN_GAIN : DRAWER_CLOSE_GAIN;
+}
+
+function drawerOffset(along: number, width: number, gain: number) {
+  return Math.min(width, Math.max(0, along * gain));
 }
 
 /**
@@ -272,7 +286,7 @@ export function useDrawerSwipe({ open, onOpenChange }: DrawerSwipeOptions) {
       if (event.cancelable) event.preventDefault();
       const width = Math.max(readWidth(contentRef.current), 1);
       const along = current.mode === "opening" ? dx : -dx;
-      current.offset = Math.min(width, Math.max(0, along));
+      current.offset = drawerOffset(along, width, drawerGain(current.mode));
       if (current.offset > SWIPE_MOVE_TOLERANCE) current.dragged = true;
       const now = performance.now();
       current.samples.push({ x: touch.clientX, at: now });
@@ -290,11 +304,14 @@ export function useDrawerSwipe({ open, onOpenChange }: DrawerSwipeOptions) {
       if (current.axis !== "horizontal") return;
       const now = performance.now();
       const width = Math.max(readWidth(contentRef.current), 1);
+      const gain = drawerGain(current.mode);
       const along = current.mode === "opening" ? touch.clientX - current.startX : current.startX - touch.clientX;
-      const offset = Math.min(width, Math.max(0, along));
+      const offset = drawerOffset(along, width, gain);
       const rawVelocity = releaseVelocity(current.samples, touch.clientX, now);
-      const velocity = current.mode === "opening" ? rawVelocity : -rawVelocity;
-      const commit = shouldDismissSheet(offset, width, velocity);
+      const velocity = (current.mode === "opening" ? rawVelocity : -rawVelocity) * gain;
+      const commit = current.mode === "opening"
+        ? shouldDismissSheet(offset, width, velocity, DRAWER_OPEN_MAX_COMMIT_DISTANCE)
+        : shouldDismissSheet(offset, width, velocity);
       const shouldOpen = current.mode === "opening" ? commit : !commit;
       if (shouldOpen) settleOpen();
       else settleClosed();
