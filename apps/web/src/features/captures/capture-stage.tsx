@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, ChevronDown, Check, Copy, ImageOff, Scan, Share2
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type Ref, type TouchEvent as ReactTouchEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
+import { ReadAloudPassage, SpokenText } from "@/features/speech/read-aloud-passage";
 import { formatSubtitleRange } from "@/lib/utils";
 import type { Capture, CaptureFrame } from "@/types/api";
 import { readCaptureMediaViewPreference, writeCaptureMediaViewPreference } from "./capture-media-view";
@@ -260,13 +261,15 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
             </div>
             : capture.kind === "text"
               ? <figure className="flex max-h-full w-full flex-col overflow-hidden rounded-2xl border-2 border-sticker-ink bg-sticker-ivory p-6 text-sticker-ink shadow-hard-lg md:p-8">
-                <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-                  <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-current/60">Text capture</p>
-                  <ReadAloudButton text={capture.textContent} />
-                </div>
-                <div className="mt-3 min-h-0 overflow-y-auto">
-                  <blockquote className="whitespace-pre-wrap text-lg leading-relaxed md:text-xl">{capture.textContent}</blockquote>
-                </div>
+                <ReadAloudPassage text={capture.textContent}>
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+                    <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-current/60">Text capture</p>
+                    <ReadAloudButton />
+                  </div>
+                  <div className="mt-3 min-h-0 overflow-y-auto">
+                    <blockquote className="whitespace-pre-wrap text-lg leading-relaxed md:text-xl"><SpokenText text={capture.textContent} /></blockquote>
+                  </div>
+                </ReadAloudPassage>
               </figure>
               : <div className="grid min-h-0 w-full min-w-0 place-items-center gap-3">
                 {activeImageUrl

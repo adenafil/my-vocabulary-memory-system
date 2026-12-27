@@ -16,6 +16,7 @@ import { MomentPreview } from "@/features/captures/moment-preview";
 import { createReview } from "@/features/reviews/review-api";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
+import { ReadAloudPassage, SpokenText } from "@/features/speech/read-aloud-passage";
 import { getTermDetail } from "@/features/terms/term-api";
 import { markdownToPlainText } from "@/lib/markdown";
 import { usePageTitle } from "@/lib/use-page-title";
@@ -127,10 +128,12 @@ export function QuickReviewPage() {
       </div>
 
       {capture.kind === "text"
-        ? <div className="border-b-2 border-ink bg-sticker-ivory text-sticker-ink">
-          <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-0"><Sticker tone="cyan">Text capture</Sticker><ReadAloudButton text={capture.textContent ?? ""} /></div>
-          <blockquote className="max-h-64 overflow-y-auto whitespace-pre-wrap p-5 pt-3 text-sm leading-relaxed md:text-base">{capture.textContent}</blockquote>
-        </div>
+        ? <ReadAloudPassage text={capture.textContent ?? ""}>
+          <div className="border-b-2 border-ink bg-sticker-ivory text-sticker-ink">
+            <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-0"><Sticker tone="cyan">Text capture</Sticker><ReadAloudButton /></div>
+            <blockquote className="max-h-64 overflow-y-auto whitespace-pre-wrap p-5 pt-3 text-sm leading-relaxed md:text-base"><SpokenText text={capture.textContent ?? ""} /></blockquote>
+          </div>
+        </ReadAloudPassage>
         : capture.kind === "moment"
           ? <MomentPreview capture={capture} className="min-h-64 border-b-2 border-ink" />
           : <div className="border-b-2 border-ink bg-muted">

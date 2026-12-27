@@ -17,6 +17,7 @@ import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
 import { MomentPreview } from "@/features/captures/moment-preview";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
+import { ReadAloudPassage, SpokenText } from "@/features/speech/read-aloud-passage";
 import { CopyUsagePromptDialog } from "@/features/terms/copy-usage-prompt-dialog";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { ReviewSetupDialog, type ReviewSetup } from "@/features/reviews/review-setup-dialog";
@@ -330,10 +331,12 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
                 <RecognitionBadge value={item.encounter.recognition} />
               </div>
               {item.encounter.capture.kind === "text"
-                ? <div className="border-b-2 border-ink bg-sticker-ivory text-sticker-ink">
-                  <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-0"><Sticker tone="cyan">Text capture</Sticker><ReadAloudButton text={item.encounter.capture.textContent ?? ""} /></div>
-                  <div className="max-h-[70vh] overflow-y-auto p-5 pt-3"><blockquote className="whitespace-pre-wrap text-base leading-relaxed md:text-lg">{item.encounter.capture.textContent}</blockquote></div>
-                </div>
+                ? <ReadAloudPassage text={item.encounter.capture.textContent ?? ""}>
+                  <div className="border-b-2 border-ink bg-sticker-ivory text-sticker-ink">
+                    <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-0"><Sticker tone="cyan">Text capture</Sticker><ReadAloudButton /></div>
+                    <div className="max-h-[70vh] overflow-y-auto p-5 pt-3"><blockquote className="whitespace-pre-wrap text-base leading-relaxed md:text-lg"><SpokenText text={item.encounter.capture.textContent ?? ""} /></blockquote></div>
+                  </div>
+                </ReadAloudPassage>
                 : item.encounter.capture.kind === "moment"
                   ? <MomentPreview capture={item.encounter.capture} className="min-h-72 border-b-2 border-ink" />
                   : <div className="border-b-2 border-ink bg-muted">

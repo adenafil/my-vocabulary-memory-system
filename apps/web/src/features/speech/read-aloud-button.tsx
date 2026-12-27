@@ -3,20 +3,16 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { READ_ALOUD_RATES, type ReadAloudRate } from "./speech";
-import { useReadAloud } from "./use-read-aloud";
+import { useReadAloudPassage } from "./read-aloud-passage";
+import { useReadAloud, type ReadAloudController } from "./use-read-aloud";
 
 function formatRate(rate: ReadAloudRate): string {
   return `${rate}×`;
 }
 
-/**
- * Reads a text capture aloud with the app's English pronunciation voice.
- * Offers pause, resume, stop, and a remembered reading speed. Renders nothing
- * where the Web Speech API is unavailable or the passage is empty.
- */
-export function ReadAloudButton({ text, className }: { text: string; className?: string }) {
-  const { supported, status, rate, play, pause, resume, stop, changeRate } = useReadAloud(text);
-  if (!supported || !text.trim()) return null;
+function ReadAloudControls({ reader, className }: { reader: ReadAloudController; className?: string | undefined }) {
+  const { supported, hasText, status, rate, play, pause, resume, stop, changeRate } = reader;
+  if (!supported || !hasText) return null;
   const controlClassName = "border-transparent text-sticker-ink hover:border-sticker-ink/20 hover:bg-sticker-ink/10";
   return <div className={cn("flex flex-wrap items-center gap-2", className)}>
     {status === "idle" && <Button type="button" variant="ivory" size="sm" onClick={play}><Volume2 strokeWidth={2.25} /> Read aloud</Button>}
@@ -54,4 +50,23 @@ export function ReadAloudButton({ text, className }: { text: string; className?:
       </PopoverContent>
     </Popover>
   </div>;
+}
+
+function StandaloneReadAloudButton({ text, className }: { text: string; className?: string | undefined }) {
+  const reader = useReadAloud(text);
+  return <ReadAloudControls reader={reader} className={className} />;
+}
+
+/**
+ * Reads a text capture aloud with the app's English pronunciation voice.
+ * Offers pause, resume, stop, and a remembered reading speed. Renders nothing
+ * where the Web Speech API is unavailable or the passage is empty.
+ *
+ * Inside a ReadAloudPassage, it shares that passage's reader so the visible
+ * text can highlight the word being spoken.
+ */
+export function ReadAloudButton({ text = "", className }: { text?: string | undefined; className?: string | undefined }) {
+  const passage = useReadAloudPassage();
+  if (passage) return <ReadAloudControls reader={passage} className={className} />;
+  return <StandaloneReadAloudButton text={text} className={className} />;
 }
