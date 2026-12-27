@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { getTermDetail } from "@/features/terms/term-api";
+import { READ_ALOUD_HIGHLIGHT_NAME } from "@/lib/markdown-highlight";
 import { TermDetailPage } from "./term-detail-page";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -260,6 +262,65 @@ describe("term detail page", () => {
 
     expect(speak).toHaveBeenCalledTimes(1);
     expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "shelled out for pay-per-view", lang: "en-US" });
+  });
+
+  test("reads the term heading, markdown note, and part of speech as one highlighted passage", async () => {
+    class MockUtterance {
+      lang = "";
+      rate = 1;
+      pitch = 0;
+      voice: SpeechSynthesisVoice | null = null;
+      onstart: (() => void) | null = null;
+      onboundary: ((event: { name?: string; charIndex: number }) => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: ((event: { error: string }) => void) | null = null;
+      constructor(public text: string) {}
+    }
+    class FakeHighlight {
+      ranges: Range[];
+      constructor(...ranges: Range[]) { this.ranges = ranges; }
+    }
+    const base = await getTermDetail("term-1");
+    vi.mocked(getTermDetail).mockResolvedValueOnce({
+      ...base,
+      term: { ...base.term, generalNote: "A **brave** new word" },
+    });
+    const highlights = new Map<string, FakeHighlight>();
+    const utterances: MockUtterance[] = [];
+    const synth = { speak: vi.fn((utterance: MockUtterance) => utterances.push(utterance)), cancel: vi.fn(), pause: vi.fn(), resume: vi.fn(), speaking: false, pending: false, getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    vi.stubGlobal("CSS", { highlights });
+    vi.stubGlobal("Highlight", FakeHighlight);
+    vi.stubGlobal("SpeechSynthesisUtterance", MockUtterance);
+    vi.stubGlobal("speechSynthesis", synth);
+    renderPage();
+
+    await screen.findByText("Encounters");
+    expect(screen.getByText("brave").tagName).toBe("STRONG");
+    const listens = screen.getAllByRole("button", { name: "Listen to this article" });
+    expect(listens).toHaveLength(2);
+    await userEvent.click(listens[0]!);
+
+    expect(utterances[0]!.text).toBe("shell out. A brave new word. phrasal verb");
+    act(() => utterances[0]!.onstart?.());
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.querySelector("mark")?.textContent).toBe("shell");
+    act(() => utterances[0]!.onboundary?.({ name: "word", charIndex: 6 }));
+    expect(heading.querySelector("mark")?.textContent).toBe("out");
+
+    act(() => utterances[0]!.onboundary?.({ name: "word", charIndex: 11 }));
+    expect(highlights.get(READ_ALOUD_HIGHLIGHT_NAME)?.ranges.map(range => range.toString())).toEqual(["A"]);
+    act(() => utterances[0]!.onboundary?.({ name: "word", charIndex: 13 }));
+    expect(highlights.get(READ_ALOUD_HIGHLIGHT_NAME)?.ranges.map(range => range.toString())).toEqual(["brave"]);
+    expect(screen.getByText("brave").tagName).toBe("STRONG");
+
+    act(() => utterances[0]!.onboundary?.({ name: "word", charIndex: 29 }));
+    expect(heading.querySelector("mark")).toBeNull();
+    expect(screen.getByText("phrasal", { selector: "mark" })).toBeInTheDocument();
+
+    expect(screen.getAllByRole("button", { name: "Pause reading" })).toHaveLength(2);
+    await userEvent.click(screen.getAllByRole("button", { name: "Pause reading" })[1]!);
+    expect(synth.pause).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("button", { name: "Resume reading" })).toHaveLength(2);
   });
 
   test("offers the saved YouTube moment on a video capture", async () => {

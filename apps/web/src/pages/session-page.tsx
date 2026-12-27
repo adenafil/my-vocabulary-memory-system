@@ -40,6 +40,8 @@ import { VideoImportProgress } from "@/features/video-imports/video-import-progr
 import { stopLoopingSpeech } from "@/features/speech/looping-speech-session";
 import { usePageTitle } from "@/lib/use-page-title";
 import { ArticleListenButton } from "@/features/speech/article-listen-button";
+import { ReadAloudPassage, SpokenText } from "@/features/speech/read-aloud-passage";
+import { joinSpokenParts } from "@/features/speech/speech-text";
 import { ArticleShare } from "@/features/share/article-share";
 import { estimateReadingMinutes } from "@/lib/reading-time";
 import { formatBylineDate, formatDate } from "@/lib/utils";
@@ -206,7 +208,8 @@ export function SessionPage() {
   const bylineDate = formatBylineDate(value.encounteredAt || value.createdAt);
   const editionDate = formatDate(value.encounteredAt || value.createdAt, { dateStyle: "long" });
   const updatedLabel = value.updatedAt ? formatDate(value.updatedAt, { hour: "numeric", minute: "2-digit" }) : null;
-  const listenText = [source.synopsis, meta].filter(Boolean).join(". ");
+  const listen = joinSpokenParts([source.synopsis, meta]);
+  const listenText = listen.text;
   const readingMinutes = estimateReadingMinutes(listenText);
   const sourceLabel = [source.sourceType, source.sourceTitle, source.detail].filter(Boolean).join(" · ") || "your archive";
   const videoId = sessionYouTubeVideoId(value);
@@ -252,7 +255,7 @@ export function SessionPage() {
   const searchSummary = searchValue && searchCount !== null ? `${searchCount} ${searchCount === 1 ? "match" : "matches"} for “${searchValue}”` : undefined;
   const tileSearch = `?from=session&sessionId=${sessionId}${filter !== "all" ? `&status=${filter}` : ""}${sort !== "default" ? `&sort=${sort}` : ""}${seed ? `&seed=${encodeURIComponent(seed)}` : ""}${searchValue ? `&q=${encodeURIComponent(searchValue)}` : ""}`;
 
-  return <main data-page="session" onClick={dismissSelection} className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16">
+  return <ReadAloudPassage text={listenText}><main data-page="session" onClick={dismissSelection} className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="broadsheet-backlink"><Button asChild variant="ghost"><Link to="/sessions"><ArrowLeft /> Sessions</Link></Button></div>
       <div className="flex flex-wrap items-center gap-2">
@@ -294,8 +297,8 @@ export function SessionPage() {
       <p className="broadsheet-kicker mt-1">{source.sourceType || "Session"}</p>
       <h1 className="mt-4 max-w-full break-words text-balance text-[clamp(2.5rem,7vw,5rem)] font-black leading-[0.92] tracking-[-0.045em] [overflow-wrap:anywhere]">{heading}</h1>
       <div className="mt-5 max-w-[58ch]">
-        {meta && <p className="session-source-meta break-words font-mono text-xs uppercase tracking-wider text-muted-foreground">{meta}</p>}
-        {source.synopsis && <p data-page-dek className="mt-3 text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base">{source.synopsis}</p>}
+        {meta && <p className="session-source-meta break-words font-mono text-xs uppercase tracking-wider text-muted-foreground"><SpokenText text={meta} start={listen.parts[1]?.start ?? 0} /></p>}
+        {source.synopsis && <p data-page-dek className="mt-3 text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base"><SpokenText text={source.synopsis} start={listen.parts[0]?.start ?? 0} /></p>}
       </div>
       <div className="broadsheet-byline-block" id="article-byline">
         <div>
@@ -413,5 +416,5 @@ export function SessionPage() {
     {mergeOpen && mergePlan && <MergeSelectionDialog open onOpenChange={setMergeOpen} plan={mergePlan} onMerged={cancel} />}
     <ArticleToolbar title={heading} listenText={listenText} pinned={Boolean(value.pinnedAt)} pinPending={pin.isPending} onTogglePin={() => pin.mutate(!value.pinnedAt)} />
     <AlertDialog open={confirmBulkDelete} onOpenChange={setConfirmBulkDelete}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{selected.length === 1 ? "Permanently delete this capture?" : `Permanently delete ${selected.length} captures?`}</AlertDialogTitle><AlertDialogDescription>{selected.length === 1 ? "Its media, metadata, and linked encounters will be removed. Canonical terms remain." : "Their media, metadata, and linked encounters will be removed. Canonical terms remain."}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={bulkDelete.isPending} onClick={() => bulkDelete.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
-  </main>;
+  </main></ReadAloudPassage>;
 }

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { toast } from "sonner";
 import { LoopContextButton } from "./loop-context-button";
 import { LoopingSpeechDriver } from "./looping-speech-driver";
-import { getLoopingSpeech, stopLoopingSpeech } from "./looping-speech-session";
+import { getLoopingSpeech, getLoopingSpeechPlayback, stopLoopingSpeech } from "./looping-speech-session";
 import { claimReadAloud, releaseReadAloud } from "./read-aloud-session";
 import { SPEECH_VOICE_STORAGE_KEY } from "./speech";
 
@@ -18,6 +18,7 @@ class MockUtterance {
   pitch = 0;
   voice: SpeechSynthesisVoice | null = null;
   onstart: (() => void) | null = null;
+  onboundary: ((event: { name?: string; charIndex: number }) => void) | null = null;
   onend: (() => void) | null = null;
   onerror: ((event: { error: string }) => void) | null = null;
   constructor(public text: string) {}
@@ -149,5 +150,52 @@ describe("looping speech driver", () => {
 
     expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Couldn't read this context on this device.");
     expect(getLoopingSpeech()).toBeNull();
+  });
+
+  test("publishes the spoken word range and clears it between passes", () => {
+    vi.useFakeTimers();
+    const { utterances } = installSpeechMock();
+    renderLoop("cap-1", "The rain stopped.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
+    expect(getLoopingSpeechPlayback()).toEqual({ id: "cap-1", status: "idle", range: null });
+
+    act(() => utterances[0]!.onstart?.());
+    expect(getLoopingSpeechPlayback()).toEqual({ id: "cap-1", status: "playing", range: { start: 0, end: 3 } });
+
+    act(() => utterances[0]!.onboundary?.({ name: "word", charIndex: 4 }));
+    expect(getLoopingSpeechPlayback()).toEqual({ id: "cap-1", status: "playing", range: { start: 4, end: 8 } });
+
+    act(() => utterances[0]!.onend?.());
+    expect(getLoopingSpeechPlayback()).toEqual({ id: "cap-1", status: "idle", range: null });
+    expect(getLoopingSpeech()).toEqual({ id: "cap-1", text: "The rain stopped." });
+
+    act(() => vi.advanceTimersByTime(350));
+    expect(utterances).toHaveLength(2);
+    act(() => utterances[1]!.onstart?.());
+    expect(getLoopingSpeechPlayback()).toEqual({ id: "cap-1", status: "playing", range: { start: 0, end: 3 } });
+  });
+
+  test("drops stale highlight updates after stopping or switching cards", () => {
+    const { utterances } = installSpeechMock();
+    render(<>
+      <LoopingSpeechDriver />
+      <LoopContextButton captureId="cap-1" text="The first passage." />
+      <LoopContextButton captureId="cap-2" text="The second passage." />
+    </>);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Loop context aloud" })[0]!);
+    act(() => utterances[0]!.onstart?.());
+    fireEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
+    expect(getLoopingSpeechPlayback()).toEqual({ id: "cap-2", status: "idle", range: null });
+
+    act(() => utterances[0]!.onboundary?.({ name: "word", charIndex: 4 }));
+    expect(getLoopingSpeechPlayback()).toEqual({ id: "cap-2", status: "idle", range: null });
+
+    act(() => utterances[1]!.onstart?.());
+    expect(getLoopingSpeechPlayback()?.range).toEqual({ start: 0, end: 3 });
+    fireEvent.click(screen.getByRole("button", { name: "Stop looping context" }));
+    act(() => utterances[1]!.onboundary?.({ name: "word", charIndex: 4 }));
+    expect(getLoopingSpeechPlayback()).toBeNull();
   });
 });

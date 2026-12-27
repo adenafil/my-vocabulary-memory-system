@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useForm } from "react-hook-form";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { CaptureDetailsSheet, CaptureDetailsSummary, CaptureDetailsViewSheet } from "./capture-details-sheet";
 import type { CaptureDetailsValues } from "./capture-details-schema";
 import { formatSubtitleTimecode } from "@/lib/utils";
+import { LoopingSpeechDriver } from "@/features/speech/looping-speech-driver";
 import { getLoopingSpeech, stopLoopingSpeech } from "@/features/speech/looping-speech-session";
+import { READ_ALOUD_HIGHLIGHT_NAME } from "@/lib/markdown-highlight";
 import type { Capture, ImageCapture, MomentCapture } from "@/types/api";
 
 function installSpeechSupport() {
@@ -130,6 +132,59 @@ describe("capture details summary looping", () => {
     render(<CaptureDetailsSummary capture={{ ...imageCapture, contextText: null }} />);
 
     expect(screen.queryByRole("button", { name: /loop .* aloud/i })).not.toBeInTheDocument();
+  });
+
+  test("highlights the spoken word in markdown context and expands the clip while looping", async () => {
+    class MockUtterance {
+      lang = "";
+      rate = 1;
+      pitch = 0;
+      voice: SpeechSynthesisVoice | null = null;
+      onstart: (() => void) | null = null;
+      onboundary: ((event: { name?: string; charIndex: number }) => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: ((event: { error: string }) => void) | null = null;
+      constructor(public text: string) {}
+    }
+    class FakeHighlight {
+      ranges: Range[];
+      constructor(...ranges: Range[]) { this.ranges = ranges; }
+    }
+    const highlights = new Map<string, FakeHighlight>();
+    const utterances: MockUtterance[] = [];
+    vi.stubGlobal("CSS", { highlights });
+    vi.stubGlobal("Highlight", FakeHighlight);
+    vi.stubGlobal("SpeechSynthesisUtterance", MockUtterance);
+    vi.stubGlobal("speechSynthesis", {
+      speak: vi.fn((utterance: MockUtterance) => utterances.push(utterance)),
+      cancel: vi.fn(),
+      getVoices: () => [],
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    render(<>
+      <LoopingSpeechDriver />
+      <CaptureDetailsSummary capture={{ ...imageCapture, contextText: "A **bright** new day." }} />
+    </>);
+    const markdown = document.querySelector("[data-markdown]") as HTMLElement | null;
+    expect(markdown).not.toBeNull();
+    expect(markdown).toHaveClass("line-clamp-3");
+    expect(screen.getByText("bright").tagName).toBe("STRONG");
+
+    await userEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
+    expect(markdown).not.toHaveClass("line-clamp-3");
+    expect(utterances[0]!.text).toBe("A bright new day.");
+
+    act(() => utterances[0]!.onstart?.());
+    expect(highlights.get(READ_ALOUD_HIGHLIGHT_NAME)?.ranges.map(range => range.toString())).toEqual(["A"]);
+
+    act(() => utterances[0]!.onboundary?.({ name: "word", charIndex: 2 }));
+    expect(highlights.get(READ_ALOUD_HIGHLIGHT_NAME)?.ranges.map(range => range.toString())).toEqual(["bright"]);
+    expect(screen.getByText("bright").tagName).toBe("STRONG");
+
+    await userEvent.click(screen.getByRole("button", { name: "Stop looping context" }));
+    expect(markdown).toHaveClass("line-clamp-3");
+    expect(highlights.has(READ_ALOUD_HIGHLIGHT_NAME)).toBe(false);
   });
 });
 

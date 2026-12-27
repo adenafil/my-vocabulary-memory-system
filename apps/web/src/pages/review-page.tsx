@@ -15,6 +15,7 @@ import { CaptureFrameCarousel } from "@/features/captures/capture-frame-carousel
 import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
 import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
 import { MomentPreview } from "@/features/captures/moment-preview";
+import { ContextSentence } from "@/features/speech/context-sentence";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { ReadAloudPassage, SpokenText } from "@/features/speech/read-aloud-passage";
@@ -355,7 +356,7 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
                   </div>}
               <div className="space-y-4 p-5">
                 {item.encounter.surfaceForm && <div className="flex min-w-0 flex-wrap items-center gap-2"><p className="min-w-0 break-words text-lg font-black">“{item.encounter.surfaceForm}”</p><PronounceButton text={item.encounter.surfaceForm} /></div>}
-                {contextText && <div className="flex min-w-0 items-start gap-2"><MarkdownText value={contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /><PronounceButton text={markdownToPlainText(contextText)} label="Play context sentence" className="shrink-0" /></div>}
+                {contextText && <div className="flex min-w-0 items-start gap-2"><ContextSentence text={contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /></div>}
                 {revealed
                   ? <div className="space-y-3 rounded-xl border-2 border-ink bg-sticker-ivory p-4 text-sticker-ink"><div><Sticker tone="purple">Meaning in this context</Sticker><MarkdownText value={item.encounter.meaningInContext} fallback="No contextual meaning was recorded." className="mt-3 text-sm leading-relaxed" /></div>{translation && <div className="border-t-2 border-sticker-ink/20 pt-3"><p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-current/70">Translation</p><MarkdownText value={translation} className="mt-1 text-sm leading-relaxed text-current/80" /></div>}{item.encounter.note?.trim() && <div className="border-t-2 border-sticker-ink/20 pt-3"><p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-current/70">Encounter note</p><MarkdownText value={item.encounter.note} className="mt-1 text-sm leading-relaxed text-current/80" /></div>}<p className="font-mono text-[0.6875rem] uppercase tracking-wider text-current/60">First encountered {formatDate(item.encounter.createdAt, { dateStyle: "medium" })}</p></div>
                   : <Button variant="secondary" className="w-full sm:w-auto" onClick={() => setRevealed(true)}><Eye /> Reveal answer</Button>}

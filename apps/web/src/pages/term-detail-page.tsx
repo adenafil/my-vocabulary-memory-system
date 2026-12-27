@@ -19,7 +19,10 @@ import { ArticleSummary } from "@/features/broadsheet/article-summary";
 import { ArticleToolbar } from "@/features/broadsheet/article-toolbar";
 import { useBroadsheetRailData } from "@/features/broadsheet/use-broadsheet-rail-data";
 import { ArticleListenButton } from "@/features/speech/article-listen-button";
+import { ContextSentence } from "@/features/speech/context-sentence";
 import { PronounceButton } from "@/features/speech/pronounce-button";
+import { ReadAloudPassage, SpokenMarkdown, SpokenText } from "@/features/speech/read-aloud-passage";
+import { joinSpokenParts } from "@/features/speech/speech-text";
 import { ArticleShare } from "@/features/share/article-share";
 import { CopyUsagePromptDialog } from "@/features/terms/copy-usage-prompt-dialog";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
@@ -65,14 +68,16 @@ export function TermDetailPage() {
   const updatedAt = value.lastSeen ?? value.firstSeen;
   const updatedLabel = updatedAt ? formatDate(updatedAt, { hour: "numeric", minute: "2-digit" }) : null;
   const bylineDate = formatBylineDate(updatedAt ?? new Date().toISOString());
-  const termListenText = [value.term.canonicalForm, value.term.generalNote ? markdownToPlainText(value.term.generalNote) : "", value.term.partOfSpeech].filter(Boolean).join(". ");
+  const generalNotePlainText = value.term.generalNote ? markdownToPlainText(value.term.generalNote) : "";
+  const listen = joinSpokenParts([value.term.canonicalForm, generalNotePlainText, value.term.partOfSpeech]);
+  const termListenText = listen.text;
   const readingMinutes = estimateReadingMinutes(termListenText);
   const heroEncounter = value.encounters.find(encounter => (value.framesByCapture?.[encounter.capture.id] ?? []).some(frame => frame.imageUrl)) ?? value.encounters.find(encounter => encounter.capture.imageUrl) ?? null;
   const heroFrame = heroEncounter ? (value.framesByCapture?.[heroEncounter.capture.id] ?? []).find(frame => frame.imageUrl) ?? null : null;
   const heroImageUrl = heroFrame?.imageUrl ?? heroEncounter?.capture.imageUrl ?? null;
   const heroCaption = markdownToPlainText(heroFrame?.contextText ?? heroEncounter?.capture.contextText ?? heroEncounter?.surfaceForm ?? "") || "A moment from the archive";
   const heroSource = [heroEncounter?.capture.sourceTitle, heroEncounter?.capture.sourceDetail].filter(Boolean).join(" · ") || "Your archive";
-  return <main data-page="term" className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
+  return <ReadAloudPassage text={termListenText}><main data-page="term" className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <div className="term-header-stack">
       <div className="broadsheet-backlink flex flex-wrap items-center gap-3">
         <Button asChild variant="ghost"><Link to={backHref}><ArrowLeft /> {backLabel}</Link></Button>
@@ -83,10 +88,10 @@ export function TermDetailPage() {
           <p className="broadsheet-page-date">{formatDate(new Date().toISOString(), { dateStyle: "long" })} · Page B2{updatedLabel ? ` · Updated ${updatedLabel}` : ""}</p>
         </div>
         <p className="broadsheet-kicker mt-1">Term</p>
-        <div className="mt-2 flex flex-wrap items-center gap-3"><h1 className="min-w-0 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]">{value.term.canonicalForm}</h1><PronounceButton text={value.term.canonicalForm} /></div>
-        {value.term.generalNote && <MarkdownText value={value.term.generalNote} className="broadsheet-dek broadsheet-dropcap mt-4 max-w-3xl leading-relaxed text-muted-foreground" />}
+        <div className="mt-2 flex flex-wrap items-center gap-3"><h1 className="min-w-0 break-words text-[clamp(2.5rem,9vw,5rem)] font-black leading-[0.9] tracking-[-0.045em]"><SpokenText text={value.term.canonicalForm} start={listen.parts[0]?.start ?? 0} /></h1><PronounceButton text={value.term.canonicalForm} /></div>
+        {value.term.generalNote && <SpokenMarkdown markdown={value.term.generalNote} text={generalNotePlainText} start={listen.parts[1]?.start ?? 0} className="broadsheet-dek broadsheet-dropcap mt-4 max-w-3xl leading-relaxed text-muted-foreground" />}
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          {value.term.partOfSpeech && <Badge variant="secondary">{value.term.partOfSpeech}</Badge>}
+          {value.term.partOfSpeech && <Badge variant="secondary"><SpokenText text={value.term.partOfSpeech} start={listen.parts[2]?.start ?? 0} /></Badge>}
           <p data-term-meta className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">First seen {value.firstSeen ? formatDate(value.firstSeen, { dateStyle: "medium" }) : "—"} · Last seen {value.lastSeen ? formatDate(value.lastSeen, { dateStyle: "medium" }) : "—"} · {value.encounterCount} {value.encounterCount === 1 ? "encounter" : "encounters"}</p>
         </div>
         <div className="broadsheet-byline-block" id="article-byline">
@@ -218,7 +223,7 @@ export function TermDetailPage() {
                 </div>
                 {encounter.surfaceForm && <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2"><p className="min-w-0 break-words text-lg font-black">“{encounter.surfaceForm}”</p><PronounceButton text={encounter.surfaceForm} /></div>}
                 <MarkdownText value={encounter.meaningInContext} fallback="No contextual meaning added." className="mt-2 text-sm leading-relaxed" />
-                {contextText && <div className="mt-3 flex min-w-0 items-start gap-2"><MarkdownText value={contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /><PronounceButton text={markdownToPlainText(contextText)} label="Play context sentence" className="shrink-0" /></div>}
+                {contextText && <div className="mt-3 flex min-w-0 items-start gap-2"><ContextSentence text={contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /></div>}
                 <p className="mt-3 truncate font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">{[encounter.capture.sourceType, encounter.capture.sourceTitle, encounter.capture.sourceDetail].filter(Boolean).join(" · ") || "No source recorded"}</p>
                 {encounter.note && <div className="mt-3"><p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Encounter note</p><MarkdownText value={encounter.note} className="mt-1 text-sm text-muted-foreground" /></div>}
                 <div data-encounter-actions className="mt-4 flex flex-wrap items-center gap-2"><MomentPlayButton capture={encounter.capture} label="Hear it" /><CopyUsagePromptDialog term={value.term} encounter={encounter} capture={encounter.capture} otherEncounters={value.encounters} /><Button asChild variant="secondary" size="sm"><Link to={`/captures/${encounter.capture.id}${frameId ? `?frame=${frameId}` : ""}`}>Open capture <ArrowRight strokeWidth={2.25} /></Link></Button></div>
@@ -237,5 +242,5 @@ export function TermDetailPage() {
       </div>
     </nav>
     <ArticleToolbar title={value.term.canonicalForm} listenText={termListenText} reviewHref={{ pathname: `/terms/${termId}/reviews`, search: params.toString() }} />
-  </main>;
+  </main></ReadAloudPassage>;
 }

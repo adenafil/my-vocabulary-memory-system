@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { getStoredReadAloudRate, getStoredVoiceURI, isSpeechSupported, pickEnglishVoice, setStoredReadAloudRate, type ReadAloudRate } from "./speech";
 import { splitPassageForSpeechChunks, type SpeechChunk } from "./passage-speech";
 import { claimReadAloud, getActiveReaderId, releaseReadAloud, subscribeToReadAloud } from "./read-aloud-session";
+import { createSpeechTracker, type SpeechTracker } from "./speech-timing";
 
 /** Error codes the browser reports for our own cancel() calls — not real failures. */
 const SILENT_ERROR_CODES = new Set(["canceled", "cancelled", "interrupted"]);
@@ -13,76 +14,15 @@ const SILENT_ERROR_CODES = new Set(["canceled", "cancelled", "interrupted"]);
  */
 const RESTART_DELAY_MS = 50;
 
-/** Rough timing used when an engine never emits word boundary events. */
-const FALLBACK_BASE_WORD_MS = 70;
-const FALLBACK_CHAR_MS = 65;
-
 export type ReadAloudStatus = "idle" | "playing" | "paused";
 export type ReadAloudRange = { start: number; end: number };
-
-type SpeechWord = { start: number; end: number; text: string };
-
-type FallbackState = {
-  generation: number;
-  chunk: SpeechChunk;
-  words: SpeechWord[];
-  wordIndex: number;
-  timer: number | null;
-  wordEndsAt: number;
-  pausedRemainingMs: number | null;
-};
-
-function splitChunkWords(text: string): SpeechWord[] {
-  const words: SpeechWord[] = [];
-  const pattern = /\S+/g;
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(text)) !== null) {
-    words.push({ start: match.index, end: match.index + match[0].length, text: match[0] });
-  }
-  return words;
-}
-
-function estimateWordDurationMs(word: string, rate: ReadAloudRate): number {
-  const letters = word.replace(/[^\p{L}\p{N}]/gu, "");
-  const pause = /[.!?…]["'”’)\]]*$/.test(word) ? 220 : /[,;:—–]["'”’)\]]*$/.test(word) ? 100 : 0;
-  const duration = (FALLBACK_BASE_WORD_MS + Math.max(letters.length, 1) * FALLBACK_CHAR_MS + pause) / rate;
-  return Math.max(80, duration);
-}
-
-function wordRangeFromBoundary(text: string, charIndex: number): { start: number; end: number } | null {
-  if (!Number.isFinite(charIndex)) return null;
-  let cursor = Math.max(0, Math.min(text.length - 1, Math.floor(charIndex)));
-  if (cursor >= text.length) return null;
-  if (/\s/.test(text[cursor]!)) {
-    while (cursor < text.length && /\s/.test(text[cursor]!)) cursor += 1;
-    if (cursor >= text.length) return null;
-  }
-  let start = cursor;
-  while (start > 0 && !/\s/.test(text[start - 1]!)) start -= 1;
-  let end = cursor;
-  while (end < text.length && !/\s/.test(text[end]!)) end += 1;
-  return end > start ? { start, end } : null;
-}
-
-function mapChunkRange(chunk: SpeechChunk, start: number, end: number): ReadAloudRange | null {
-  let first = Number.POSITIVE_INFINITY;
-  let last = -1;
-  const limit = Math.min(end, chunk.offsets.length);
-  for (let index = Math.max(0, start); index < limit; index += 1) {
-    const offset = chunk.offsets[index];
-    if (offset === undefined || offset < 0) continue;
-    if (offset < first) first = offset;
-    if (offset + 1 > last) last = offset + 1;
-  }
-  return last > first ? { start: first, end: last } : null;
-}
 
 /**
  * Reads a text capture aloud in English, one short chunk at a time so long
  * passages aren't cut off. Playback can be paused, resumed, stopped, and
  * restarted at a different speed; the speed is remembered across sessions.
- * Word boundary events drive the spoken-word highlight, with estimated
- * timing as a fallback for engines that omit them.
+ * Word boundary events drive the spoken-word highlight, with an adaptive
+ * timing model as a watchdog for engines that omit or delay them.
  */
 export function useReadAloud(text: string) {
   const supported = isSpeechSupported();
@@ -107,73 +47,12 @@ export function useReadAloud(text: string) {
   const restartTimerRef = useRef<number | null>(null);
   /** A paused passage whose speed changed must restart rather than resume. */
   const restartOnResumeRef = useRef(false);
-  const fallbackRef = useRef<FallbackState | null>(null);
+  const trackerRef = useRef<SpeechTracker | null>(null);
 
-  const scheduleFallbackTick = useCallback((state: FallbackState, delay: number) => {
-    state.timer = window.setTimeout(() => {
-      if (fallbackRef.current !== state) return;
-      state.timer = null;
-      if (state.generation !== generationRef.current) return;
-      const nextIndex = state.wordIndex + 1;
-      if (nextIndex >= state.words.length) return;
-      state.wordIndex = nextIndex;
-      const word = state.words[nextIndex]!;
-      const range = mapChunkRange(state.chunk, word.start, word.end);
-      if (range) setSpokenRange(range);
-      const duration = estimateWordDurationMs(word.text, rateRef.current);
-      state.wordEndsAt = performance.now() + duration;
-      scheduleFallbackTick(state, duration);
-    }, Math.max(1, delay));
+  const stopTracker = useCallback(() => {
+    trackerRef.current?.stop();
+    trackerRef.current = null;
   }, []);
-
-  const clearFallback = useCallback(() => {
-    const state = fallbackRef.current;
-    if (state && state.timer !== null) window.clearTimeout(state.timer);
-    fallbackRef.current = null;
-  }, []);
-
-  const startFallback = useCallback((chunk: SpeechChunk, generation: number) => {
-    const previous = fallbackRef.current;
-    if (previous && previous.timer !== null) window.clearTimeout(previous.timer);
-    const words = splitChunkWords(chunk.text);
-    if (words.length === 0) {
-      fallbackRef.current = null;
-      return;
-    }
-    const firstWord = words[0]!;
-    const state: FallbackState = {
-      generation,
-      chunk,
-      words,
-      wordIndex: 0,
-      timer: null,
-      wordEndsAt: 0,
-      pausedRemainingMs: null,
-    };
-    fallbackRef.current = state;
-    setSpokenRange(mapChunkRange(chunk, firstWord.start, firstWord.end));
-    const duration = estimateWordDurationMs(firstWord.text, rateRef.current);
-    state.wordEndsAt = performance.now() + duration;
-    scheduleFallbackTick(state, duration);
-  }, [scheduleFallbackTick]);
-
-  const pauseFallback = useCallback(() => {
-    const state = fallbackRef.current;
-    if (!state || state.timer === null) return;
-    window.clearTimeout(state.timer);
-    state.timer = null;
-    state.pausedRemainingMs = Math.max(0, state.wordEndsAt - performance.now());
-  }, []);
-
-  const resumeFallback = useCallback(() => {
-    const state = fallbackRef.current;
-    if (!state || state.timer !== null || state.pausedRemainingMs === null) return;
-    if (state.generation !== generationRef.current) return;
-    const delay = Math.max(1, state.pausedRemainingMs);
-    state.pausedRemainingMs = null;
-    state.wordEndsAt = performance.now() + delay;
-    scheduleFallbackTick(state, delay);
-  }, [scheduleFallbackTick]);
 
   useEffect(() => {
     if (!supported) return;
@@ -201,10 +80,10 @@ export function useReadAloud(text: string) {
     restartOnResumeRef.current = false;
     activeRef.current = false;
     generationRef.current += 1;
-    clearFallback();
+    stopTracker();
     setSpokenRange(null);
     setStatus("idle");
-  }, [clearFallback, ownsQueue, status]);
+  }, [ownsQueue, status, stopTracker]);
 
   // A different capture or a saved edit is a different passage; never keep
   // reading text that is no longer on screen.
@@ -213,17 +92,17 @@ export function useReadAloud(text: string) {
     generationRef.current += 1;
     activeRef.current = false;
     restartOnResumeRef.current = false;
-    clearFallback();
+    stopTracker();
     setSpokenRange(null);
     if (supported) window.speechSynthesis.cancel();
     releaseReadAloud(readerId);
     setStatus("idle");
-  }, [clearFallback, text, supported, readerId]);
+  }, [stopTracker, text, supported, readerId]);
 
   useEffect(() => {
     return () => {
       if (restartTimerRef.current !== null) window.clearTimeout(restartTimerRef.current);
-      clearFallback();
+      stopTracker();
       releaseReadAloud(readerId);
       if (!supported || !activeRef.current) return;
       generationRef.current += 1;
@@ -232,39 +111,52 @@ export function useReadAloud(text: string) {
       // visible control to stop it.
       window.speechSynthesis.cancel();
     };
-  }, [clearFallback, supported, readerId]);
+  }, [stopTracker, supported, readerId]);
 
   const enqueue = useCallback((remaining: SpeechChunk[], baseIndex: number, generation: number) => {
     if (generation !== generationRef.current) return;
     const synth = window.speechSynthesis;
+    const rateForRun = rateRef.current;
     const voice = pickEnglishVoice(voicesRef.current.length > 0 ? voicesRef.current : synth.getVoices(), getStoredVoiceURI());
     remaining.forEach((chunk, offset) => {
       const index = baseIndex + offset;
       const utterance = new SpeechSynthesisUtterance(chunk.text);
       utterance.lang = "en-US";
-      utterance.rate = rateRef.current;
+      utterance.rate = rateForRun;
       utterance.pitch = 1;
       if (voice) utterance.voice = voice;
+      // The tracker starts with the utterance so each queued chunk picks up
+      // the pace the previous chunk just learned for this voice and speed.
+      let tracker: SpeechTracker | null = null;
       utterance.onstart = () => {
         if (generation !== generationRef.current) return;
         chunkIndexRef.current = index;
+        const nextTracker = createSpeechTracker(chunk, {
+          voice,
+          rate: rateForRun,
+          onRange: range => {
+            if (generation !== generationRef.current) return;
+            if (trackerRef.current !== nextTracker) return;
+            setSpokenRange(range);
+          },
+        });
+        tracker = nextTracker;
+        trackerRef.current = nextTracker;
         setStatus("playing");
-        startFallback(chunk, generation);
+        nextTracker.start();
       };
       utterance.onboundary = event => {
         if (generation !== generationRef.current) return;
+        if (!tracker || trackerRef.current !== tracker) return;
         const name = event.name?.toLowerCase();
         if (name && name !== "word") return;
-        const localRange = wordRangeFromBoundary(chunk.text, event.charIndex);
-        if (!localRange) return;
-        const range = mapChunkRange(chunk, localRange.start, localRange.end);
-        if (!range) return;
-        clearFallback();
-        setSpokenRange(range);
+        tracker.boundary(event.charIndex);
       };
       utterance.onend = () => {
         if (generation !== generationRef.current) return;
-        clearFallback();
+        tracker?.end();
+        if (trackerRef.current === tracker) trackerRef.current = null;
+        tracker = null;
         if (offset === remaining.length - 1) {
           activeRef.current = false;
           releaseReadAloud(readerId);
@@ -274,7 +166,9 @@ export function useReadAloud(text: string) {
       };
       utterance.onerror = event => {
         if (generation !== generationRef.current) return;
-        clearFallback();
+        tracker?.stop();
+        if (trackerRef.current === tracker) trackerRef.current = null;
+        tracker = null;
         activeRef.current = false;
         releaseReadAloud(readerId);
         setSpokenRange(null);
@@ -289,14 +183,14 @@ export function useReadAloud(text: string) {
       };
       synth.speak(utterance);
     });
-  }, [clearFallback, readerId, startFallback]);
+  }, [readerId]);
 
   const begin = useCallback((fromIndex: number) => {
     if (!supported) return;
     const synth = window.speechSynthesis;
     const remaining = chunks.slice(fromIndex);
     if (remaining.length === 0) {
-      clearFallback();
+      stopTracker();
       setSpokenRange(null);
       setStatus("idle");
       return;
@@ -305,7 +199,7 @@ export function useReadAloud(text: string) {
       window.clearTimeout(restartTimerRef.current);
       restartTimerRef.current = null;
     }
-    clearFallback();
+    stopTracker();
     setSpokenRange(null);
     const wasActive = synth.speaking || synth.pending;
     // Claim the single speech queue first so a paused control from another card
@@ -325,7 +219,7 @@ export function useReadAloud(text: string) {
     };
     if (wasActive) restartTimerRef.current = window.setTimeout(start, RESTART_DELAY_MS);
     else start();
-  }, [chunks, clearFallback, enqueue, readerId, supported]);
+  }, [chunks, enqueue, readerId, stopTracker, supported]);
 
   const play = useCallback(() => {
     if (!supported || chunks.length === 0) return;
@@ -336,10 +230,10 @@ export function useReadAloud(text: string) {
   const pause = useCallback(() => {
     if (!supported || status !== "playing") return;
     restartOnResumeRef.current = false;
-    pauseFallback();
+    if (trackerRef.current) trackerRef.current.pause();
     window.speechSynthesis.pause();
     setStatus("paused");
-  }, [pauseFallback, status, supported]);
+  }, [status, supported]);
 
   const resume = useCallback(() => {
     if (!supported || status !== "paused") return;
@@ -349,9 +243,9 @@ export function useReadAloud(text: string) {
       return;
     }
     window.speechSynthesis.resume();
-    resumeFallback();
+    trackerRef.current?.resume();
     setStatus("playing");
-  }, [begin, resumeFallback, status, supported]);
+  }, [begin, status, supported]);
 
   const stop = useCallback(() => {
     if (restartTimerRef.current !== null) {
@@ -362,13 +256,13 @@ export function useReadAloud(text: string) {
     restartOnResumeRef.current = false;
     activeRef.current = false;
     generationRef.current += 1;
-    clearFallback();
+    stopTracker();
     setSpokenRange(null);
     // Never cancel a queue another reader now owns.
     if (supported && wasActive) window.speechSynthesis.cancel();
     releaseReadAloud(readerId);
     setStatus("idle");
-  }, [clearFallback, readerId, supported]);
+  }, [readerId, stopTracker, supported]);
 
   const changeRate = useCallback((next: ReadAloudRate) => {
     if (next === rateRef.current) return;
