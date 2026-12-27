@@ -1,12 +1,16 @@
-import { Plus, Sparkles, X } from "lucide-react";
-import { useEffect, useMemo, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { ChevronDown, Plus, Sparkles, X } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useMemo, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { isImeComposing, isImeConfirmingEnter } from "@/lib/ime";
+import { cn } from "@/lib/utils";
 import { useFinePointer } from "@/lib/use-fine-pointer";
 import { MAX_VOCABULARY_ITEMS, mergeVocabularyItems, parseVocabularyItems, suggestVocabularyItems } from "./vocabulary-focus";
+
+/** jsdom reports zero heights, so long test content still gets a toggle. */
+const COLLAPSED_SOURCE_TEXT_LENGTH = 320;
 
 type VocabularyFocusDialogProps = {
   open: boolean;
@@ -24,6 +28,8 @@ type VocabularyFocusDialogProps = {
   onCopyScreenshot?: () => Promise<boolean>;
   onOpenChange: (open: boolean) => void;
   onCopy: (items: string[], options: { includeImage: boolean; screenshotCopied?: boolean }) => Promise<boolean>;
+  /** Control that opened the sheet; focus returns here when it closes. */
+  returnFocus?: RefObject<HTMLElement | null>;
 };
 
 /**
@@ -32,7 +38,7 @@ type VocabularyFocusDialogProps = {
  * Image captures then choose whether the prompt should assume an attached
  * screenshot or work from the saved text only.
  */
-export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScreenshot, onOpenChange, onCopy }: VocabularyFocusDialogProps) {
+export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScreenshot, onOpenChange, onCopy, returnFocus }: VocabularyFocusDialogProps) {
   const finePointer = useFinePointer();
   const [items, setItems] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
@@ -40,13 +46,38 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
   const [chosenItems, setChosenItems] = useState<string[]>([]);
   const [copying, setCopying] = useState<"copy" | "skip" | "image" | "text" | "screenshot" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sourceExpanded, setSourceExpanded] = useState(false);
+  const [sourceCanExpand, setSourceCanExpand] = useState(false);
+  const sourceTextId = useId();
+  // The sheet portal mounts after the first commit, so track the node in
+  // state to re-measure once the text element actually exists.
+  const [sourceNode, setSourceNode] = useState<HTMLParagraphElement | null>(null);
+  const sourceTextValue = sourceText?.trim() ?? "";
 
   useEffect(() => {
     if (!open) return;
     setStep("words");
     setCopying(null);
     setError(null);
+    setSourceExpanded(false);
   }, [open]);
+
+  // Measure the collapsed source text so the toggle only appears when the
+  // preview actually clips. Expanded text stays in the sheet's one scroller.
+  useLayoutEffect(() => {
+    if (sourceExpanded || !sourceTextValue || !sourceNode) return;
+    const measure = () => {
+      const overflows = sourceNode.clientHeight > 0
+        ? sourceNode.scrollHeight > sourceNode.clientHeight + 1
+        : sourceTextValue.length > COLLAPSED_SOURCE_TEXT_LENGTH;
+      setSourceCanExpand(current => current === overflows ? current : overflows);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(sourceNode);
+    return () => observer.disconnect();
+  }, [sourceExpanded, sourceNode, sourceTextValue]);
 
   const suggestions = useMemo(() => {
     const selected = new Set(items.map(item => item.toLowerCase()));
@@ -182,22 +213,22 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
   const textAvailable = imagePrompt?.textAvailable === true;
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{askingScreenshot ? "Screenshot copied" : askingImage ? "Use the screenshot?" : "Choose words for section 2"}</DialogTitle>
-          <DialogDescription>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
+      <SheetContent closeLabel="Close vocabulary picker" onCloseAutoFocus={event => { event.preventDefault(); returnFocus?.current?.focus(); }}>
+        <SheetHeader>
+          <SheetTitle>{askingScreenshot ? "Screenshot copied" : askingImage ? "Use the screenshot?" : "Choose words for section 2"}</SheetTitle>
+          <SheetDescription>
             {askingScreenshot
               ? "Paste the screenshot into your AI chat first, then come back here for the prompt."
               : askingImage
                 ? "Choose whether the copied prompt should tell the AI to read the screenshot you attach, or analyze only the text saved in this capture. No image is uploaded automatically."
                 : "Section 2 breaks down vocabulary. Add the exact words or phrases you want analyzed, or skip and let the AI choose."}
-          </DialogDescription>
-        </DialogHeader>
+          </SheetDescription>
+        </SheetHeader>
 
         {askingScreenshot ? (
           <>
-            <DialogBody className="space-y-4">
+            <SheetBody className="space-y-4">
               <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed">
                 <li>Switch to your AI chat and paste the screenshot.</li>
                 <li>Return here and copy the prompt.</li>
@@ -206,9 +237,9 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
                 The screenshot is resized to keep image tokens low. If the subtitles look too small to read, attach the original image from this capture instead.
               </p>
               {error !== null && <p role="alert" className="text-sm font-semibold text-destructive">{error}</p>}
-            </DialogBody>
+            </SheetBody>
 
-            <DialogFooter>
+            <SheetFooter>
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <Button type="button" variant="ghost" onClick={() => { setError(null); setStep("image-context"); }} disabled={copying !== null}>
                   Back
@@ -222,11 +253,11 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
                   </Button>
                 </div>
               </div>
-            </DialogFooter>
+            </SheetFooter>
           </>
         ) : askingImage ? (
           <>
-            <DialogBody className="space-y-4">
+            <SheetBody className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <Button
                   type="button"
@@ -257,9 +288,9 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
               )}
 
               {error !== null && <p role="alert" className="text-sm font-semibold text-destructive">{error}</p>}
-            </DialogBody>
+            </SheetBody>
 
-            <DialogFooter>
+            <SheetFooter>
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <Button type="button" variant="ghost" onClick={() => { setError(null); setStep("words"); }} disabled={copying !== null}>
                   Back
@@ -270,15 +301,40 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
                     : "Section 2 will let the AI choose the vocabulary."}
                 </p>
               </div>
-            </DialogFooter>
+            </SheetFooter>
           </>
         ) : (
           <>
-            <DialogBody className="space-y-5">
+            <SheetBody className="space-y-5">
               <div>
                 <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Source text</p>
                 {sourceText ? (
-                  <p className="mt-2 max-h-36 overflow-y-auto whitespace-pre-wrap rounded-xl border-2 border-dashed border-ink/40 bg-muted/40 p-3 text-sm leading-relaxed">{sourceText}</p>
+                  <>
+                    <div className="mt-2 rounded-xl border-2 border-dashed border-ink/40 bg-muted/40 p-3">
+                      <p
+                        id={sourceTextId}
+                        ref={setSourceNode}
+                        className={cn(
+                          "whitespace-pre-wrap break-words text-sm leading-relaxed",
+                          !sourceExpanded && sourceCanExpand && "max-h-[7.125rem] overflow-hidden",
+                        )}
+                      >{sourceText}</p>
+                    </div>
+                    {sourceCanExpand && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="mt-1"
+                        aria-expanded={sourceExpanded}
+                        aria-controls={sourceTextId}
+                        onClick={() => setSourceExpanded(current => !current)}
+                      >
+                        {sourceExpanded ? "Show less" : "Show more"}
+                        <ChevronDown strokeWidth={2.25} className={cn("transition-transform motion-reduce:transition-none", sourceExpanded && "rotate-180")} />
+                      </Button>
+                    )}
+                  </>
                 ) : (
                   <p className="mt-2 rounded-xl border-2 border-dashed border-ink/40 bg-muted/40 p-3 text-sm text-muted-foreground">
                     No source text is saved for this capture. Type the words you want below.
@@ -359,9 +415,9 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
               )}
 
               {error !== null && <p role="alert" className="text-sm font-semibold text-destructive">{error}</p>}
-            </DialogBody>
+            </SheetBody>
 
-            <DialogFooter>
+            <SheetFooter>
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <Button type="button" variant="ghost" onClick={() => advance([], "skip")} disabled={copying !== null}>
                   {copying === "skip" ? "Copying…" : "Skip — let AI choose"}
@@ -376,10 +432,10 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
                         : "Copy prompt"}
                 </Button>
               </div>
-            </DialogFooter>
+            </SheetFooter>
           </>
         )}
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }

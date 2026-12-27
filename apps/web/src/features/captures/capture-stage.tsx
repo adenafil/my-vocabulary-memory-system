@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, ChevronDown, Check, Copy, ImageOff, Scan, Share2, Captions } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type TouchEvent as ReactTouchEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type Ref, type TouchEvent as ReactTouchEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { formatSubtitleRange } from "@/lib/utils";
@@ -31,6 +31,8 @@ type CaptureStageProps = {
   onNext: () => void;
   onFrameChange: (index: number) => void;
   onCopyPrompt: () => void;
+  /** Returns focus to the prompt trigger after its vocabulary sheet closes. */
+  copyPromptRef?: Ref<HTMLButtonElement>;
   onOpenOcr: () => void;
   onShareImage: () => void;
   onShareText: () => void;
@@ -58,7 +60,7 @@ function resolveInitialMediaMode(capture: Capture, moment: YouTubeMoment | null)
  * control hands focus back to the stage, so a keyboard user is never dropped
  * onto the document.
  */
-export function CaptureStage({ capture, frames, activeFrameIndex, moment, momentPaused, isMobile, promptCopied, sharePhase, textSharePending, navEnabled, navIndex, navItemCount, navHasNextPage, onBack, onPrevious, onNext, onFrameChange, onCopyPrompt, onOpenOcr, onShareImage, onShareText, onOpenViewer }: CaptureStageProps) {
+export function CaptureStage({ capture, frames, activeFrameIndex, moment, momentPaused, isMobile, promptCopied, sharePhase, textSharePending, navEnabled, navIndex, navItemCount, navHasNextPage, onBack, onPrevious, onNext, onFrameChange, onCopyPrompt, copyPromptRef, onOpenOcr, onShareImage, onShareText, onOpenViewer }: CaptureStageProps) {
   // A merged moment can hold image-less source cues after its still exists.
   // Only frames with an image become slides; the rest stay in Curation details.
   const imageFrames = capture.kind === "image" ? frames.filter((frame) => frame.imageUrl !== null) : [];
@@ -336,7 +338,7 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
                 className={`relative z-10 min-h-9 rounded-full px-3.5 text-[0.6875rem] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${effectiveMediaMode === "video" ? "text-sticker-ink" : "text-white/70 hover:text-white"}`}
               >Video</button>
             </div>}
-            <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onCopyPrompt}>{promptCopied ? <><Check strokeWidth={2.25} /> Copied</> : <><Copy strokeWidth={2.25} /> Copy AI prompt</>}</Button>
+            <Button ref={copyPromptRef} type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onCopyPrompt}>{promptCopied ? <><Check strokeWidth={2.25} /> Copied</> : <><Copy strokeWidth={2.25} /> Copy AI prompt</>}</Button>
             {capture.kind === "image" && activeImageUrl && activeFrameIsPrimary && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onOpenOcr}><Scan strokeWidth={2.25} /> Copy AI prompt + OCR</Button>}
             {capture.kind === "image" && activeImageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onShareImage} disabled={sharePhase === "preparing"}>{sharePhase === "preparing" ? "Preparing image…" : sharePhase === "ready" ? "Tap to share" : <><Share2 strokeWidth={2.25} /> Share image</>}</Button>}
             {capture.kind === "text" && capture.textContent && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onShareText} disabled={textSharePending}><Share2 strokeWidth={2.25} /> Share text</Button>}
