@@ -110,6 +110,7 @@ class MockUtterance {
   pitch = 0;
   voice: SpeechSynthesisVoice | null = null;
   onstart: (() => void) | null = null;
+  onboundary: ((event: { name?: string; charIndex: number }) => void) | null = null;
   onend: (() => void) | null = null;
   onerror: ((event: { error: string }) => void) | null = null;
   constructor(public text: string) {}
@@ -214,6 +215,43 @@ describe("capture tile", () => {
     await userEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
 
     expect(utterances[0]!.text).toBe(contextText);
+  });
+
+  test("highlights the looping context on the card and expands it while active", async () => {
+    const { utterances } = installSpeechMock();
+    renderTile(imageWithContext);
+    const heading = screen.getByRole("heading", { level: 2 });
+    expect(heading).toHaveClass("truncate");
+
+    await userEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
+    expect(heading).not.toHaveClass("truncate");
+    expect(heading).toHaveTextContent(contextText);
+
+    act(() => utterances[0]!.onstart?.());
+    expect(heading.querySelector("mark")?.textContent).toBe("Oh,");
+
+    act(() => utterances[0]!.onboundary?.({ name: "word", charIndex: 4 }));
+    expect(heading.querySelector("mark")?.textContent).toBe("yeah.");
+
+    await userEvent.click(screen.getByRole("button", { name: "Stop looping context" }));
+    expect(heading).toHaveClass("truncate");
+    expect(heading.querySelector("mark")).toBeNull();
+  });
+
+  test("keeps a text capture heading clamped until its context is read aloud", async () => {
+    const { utterances } = installSpeechMock();
+    renderTile({ ...textWithContext, contextText: "**A long saved context that needs more than two lines to show in full when it is read aloud on a card.**" });
+    const heading = screen.getByRole("heading", { level: 2 });
+    expect(heading).toHaveClass("line-clamp-2");
+
+    await userEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
+    expect(heading).not.toHaveClass("line-clamp-2");
+
+    act(() => utterances[0]!.onstart?.());
+    expect(heading.querySelector("mark")).not.toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Stop looping context" }));
+    expect(heading).toHaveClass("line-clamp-2");
   });
 
   test("hides the loop control for a text capture without context", () => {

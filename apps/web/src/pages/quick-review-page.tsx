@@ -14,6 +14,7 @@ import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
 import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
 import { MomentPreview } from "@/features/captures/moment-preview";
 import { createReview } from "@/features/reviews/review-api";
+import { ContextSentence } from "@/features/speech/context-sentence";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { ReadAloudPassage, SpokenText } from "@/features/speech/read-aloud-passage";
@@ -154,7 +155,7 @@ export function QuickReviewPage() {
 
       <div className="space-y-4 p-5">
         {encounter.surfaceForm && <div className="flex min-w-0 flex-wrap items-center gap-2"><p className="text-lg font-black">“{encounter.surfaceForm}”</p><PronounceButton text={encounter.surfaceForm} label={`Play pronunciation of the form shown “${encounter.surfaceForm}”`} /></div>}
-        {contextText && <div className="flex min-w-0 items-start gap-2"><MarkdownText value={contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /><PronounceButton text={markdownToPlainText(contextText)} label="Play context sentence" className="shrink-0" /></div>}
+        {contextText && <div className="flex min-w-0 items-start gap-2"><ContextSentence text={contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /></div>}
 
         {!revealed
           ? <Button variant="secondary" className="w-full" onClick={() => setRevealed(true)}><Eye strokeWidth={2.25} /> Reveal meaning</Button>

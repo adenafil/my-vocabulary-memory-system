@@ -1,8 +1,9 @@
-import { memo, type ReactNode } from "react";
+import { memo, useEffect, useId, useRef, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { normalizeInlineListMarkers, stripOuterMarkdownFence } from "@/lib/markdown";
+import { applyCssHighlight, clearCssHighlight, type TextHighlightRange } from "@/lib/markdown-highlight";
 import { cn } from "@/lib/utils";
 
 const REMARK_PLUGINS = [remarkGfm, remarkBreaks];
@@ -36,8 +37,40 @@ const MARKDOWN_COMPONENTS: Components = {
   input: ({ node: _node, className, ...props }) => <input {...props} className={cn("mr-1 align-middle accent-sticker-purple", className)} />,
 };
 
-export const MarkdownText = memo(function MarkdownText({ value, className, fallback }: { value: string | null | undefined; className?: string; fallback?: ReactNode }) {
+/**
+ * The rendered markdown tree is kept separate from the highlight prop so a
+ * moving spoken-word range updates the CSS highlight without re-parsing the
+ * markdown on every word.
+ */
+const MarkdownBody = memo(function MarkdownBody({ text }: { text: string }) {
+  return <Markdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>{text}</Markdown>;
+});
+
+export const MarkdownText = memo(function MarkdownText({ value, className, fallback, highlight }: {
+  value: string | null | undefined;
+  className?: string | undefined;
+  fallback?: ReactNode;
+  /** Highlights a plain-text range without changing the rendered markup. */
+  highlight?: { text: string; range: TextHighlightRange | null } | undefined;
+}) {
   const text = normalizeInlineListMarkers(stripOuterMarkdownFence(value?.trim() ?? ""));
+  const rootRef = useRef<HTMLDivElement>(null);
+  const highlightOwner = useId();
+  const highlightText = highlight?.text;
+  const rangeStart = highlight?.range?.start ?? -1;
+  const rangeEnd = highlight?.range?.end ?? -1;
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !highlightText || rangeStart < 0 || rangeEnd <= rangeStart) {
+      clearCssHighlight(highlightOwner);
+      return;
+    }
+    applyCssHighlight(highlightOwner, root, highlightText, { start: rangeStart, end: rangeEnd });
+  }, [highlightOwner, highlightText, rangeStart, rangeEnd, text]);
+
+  useEffect(() => () => clearCssHighlight(highlightOwner), [highlightOwner]);
+
   if (!text) return fallback == null ? null : <div className={cn("break-words", className)}>{fallback}</div>;
-  return <div data-markdown className={cn("break-words", className)}><Markdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>{text}</Markdown></div>;
+  return <div ref={rootRef} data-markdown className={cn("break-words", className)}><MarkdownBody text={text} /></div>;
 });

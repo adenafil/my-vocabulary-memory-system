@@ -6523,6 +6523,16 @@ html[data-skin="claude"][data-chrome-hidden="true"]:not(:has(.app-header :focus-
 [data-skin="sakura"].dark .sakura-scene-branch { opacity: 0.62; }
 [data-skin="sakura"] .sakura-seal { right: clamp(1.25rem, 3vw, 2.5rem); bottom: clamp(1.25rem, 3vw, 2.5rem); }
 
+/* The word currently being spoken in markdown-rendered passages. */
+::highlight(read-aloud) {
+  background-color: var(--sticker-yellow);
+  color: var(--sticker-ink);
+  text-decoration-line: underline;
+  text-decoration-color: var(--sticker-ink);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+}
+
 @keyframes terminal-caret {
   0%, 45% { opacity: 1; }
   50%, 100% { opacity: 0; }

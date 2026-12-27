@@ -1,9 +1,10 @@
 import { Check, Image, Play, LayersPlus, TextAlignStart } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { Sticker } from "@/components/ui/sticker";
 import { LoopContextButton } from "@/features/speech/loop-context-button";
-import { startLoopingSpeech, stopLoopingSpeech, toggleLoopingSpeech } from "@/features/speech/looping-speech-session";
+import { getLoopingSpeech, getLoopingSpeechPlaybackFor, startLoopingSpeech, stopLoopingSpeech, subscribeToLoopingSpeech, subscribeToLoopingSpeechPlayback, toggleLoopingSpeech } from "@/features/speech/looping-speech-session";
+import { HighlightedText } from "@/features/speech/read-aloud-passage";
 import { isSpeechSupported } from "@/features/speech/speech";
 import { markdownToPlainText } from "@/lib/markdown";
 import { captureStatusLabel, captureStatusTone } from "@/lib/tones";
@@ -108,16 +109,21 @@ type CaptureTileProps = {
 };
 
 export function CaptureTile({ capture, selected, selecting, onToggle, onStartSelection, showSession = true, search = "", highlighted = false, dimUnselected = false, onOpen }: CaptureTileProps) {
+  const loopActive = useSyncExternalStore(subscribeToLoopingSpeech, getLoopingSpeech, () => null);
+  const loopPlayback = useSyncExternalStore(subscribeToLoopingSpeechPlayback, () => getLoopingSpeechPlaybackFor(capture.id), () => null);
+  const looping = loopActive?.id === capture.id;
+  const loopRange = looping ? loopPlayback?.range ?? null : null;
   const contextTitle = markdownToPlainText(capture.contextText ?? "");
   const momentTimestamp = capture.kind === "moment" && capture.subtitleStartMs !== null
     ? formatMomentTimestamp(capture.subtitleStartMs)
     : null;
   const isTextCapture = capture.kind === "text";
-  // A text card is a scanning surface, not a reader. Its title stays clamped in
-  // every state so hover, keyboard focus, and selection never change the grid's
-  // row height. Translation stays on the capture detail page; the caption only
-  // shows the original Context or a passage excerpt. Image and moment cards
-  // keep the reveal behavior.
+  // A text card is a scanning surface, not a reader. Its title stays clamped
+  // except while it is actively being read aloud, so hover, keyboard focus,
+  // and selection never change the grid's row height but the spoken word can
+  // scroll into view. Translation stays on the capture detail page; the caption
+  // only shows the original Context or a passage excerpt. Image and moment
+  // cards keep the reveal behavior.
   const passageTitle = textExcerpt(capture.textContent ?? "");
   const title = isTextCapture
     ? contextTitle || passageTitle || "Uncurated encounter"
@@ -379,9 +385,11 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
     <p className="truncate font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">{sessionLabel}{formatDate(capture.uploadedAt)}</p>
     <h2 className={cn(
       "mt-1 text-base font-bold tracking-[-0.02em]",
-      isTextCapture ? "line-clamp-2 break-words" : selected ? "break-words leading-snug" : "truncate",
-      !isTextCapture && !selected && nonTextTitleRevealClasses,
-    )}>{title}</h2>
+      looping
+        ? "whitespace-normal break-words leading-snug"
+        : isTextCapture ? "line-clamp-2 break-words" : selected ? "break-words leading-snug" : "truncate",
+      !isTextCapture && !selected && !looping && nonTextTitleRevealClasses,
+    )}>{looping && loopRange ? <HighlightedText text={title} range={loopRange} /> : title}</h2>
   </div>;
 
   // Kept outside the media control and in the same slot in both modes so it is

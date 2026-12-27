@@ -139,3 +139,11 @@ export function splitPassageForSpeechChunks(text: string, maxChars = PASSAGE_CHU
 export function splitPassageForSpeech(text: string, maxChars = PASSAGE_CHUNK_MAX_CHARS): string[] {
   return splitPassageForSpeechChunks(text, maxChars).map(chunk => chunk.text);
 }
+
+/** Wraps already-plain text as one utterance chunk with identity offsets. */
+export function plainSpeechChunk(text: string): SpeechChunk {
+  return {
+    text,
+    offsets: Array.from({ length: text.length }, (_, index) => index),
+  };
+}

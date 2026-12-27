@@ -1,5 +1,5 @@
 import { Split, Save, Images, WandSparkles, Play, Captions } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { Link } from "react-router";
 import { Alert } from "@/components/ui/alert";
@@ -15,6 +15,8 @@ import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFoot
 import { Sticker } from "@/components/ui/sticker";
 import { Textarea } from "@/components/ui/textarea";
 import { LoopContextButton } from "@/features/speech/loop-context-button";
+import { getLoopingSpeech, getLoopingSpeechPlaybackFor, subscribeToLoopingSpeech, subscribeToLoopingSpeechPlayback } from "@/features/speech/looping-speech-session";
+import { markdownToPlainText } from "@/lib/markdown";
 import { captureStatusLabel, captureStatusTone } from "@/lib/tones";
 import { cn, formatSubtitleRange, formatSubtitleTimecode, parseSubtitleTimecode } from "@/lib/utils";
 import type { Capture } from "@/types/api";
@@ -32,6 +34,11 @@ export function hasCaptureDetails(capture: Capture) {
 }
 
 export function CaptureDetailsSummary({ capture, expanded = false, showCurationMeta = false }: { capture: Capture; expanded?: boolean; showCurationMeta?: boolean }) {
+  const loopActive = useSyncExternalStore(subscribeToLoopingSpeech, getLoopingSpeech, () => null);
+  const loopPlayback = useSyncExternalStore(subscribeToLoopingSpeechPlayback, () => getLoopingSpeechPlaybackFor(capture.id), () => null);
+  const looping = loopActive?.id === capture.id;
+  const loopRange = looping ? loopPlayback?.range ?? null : null;
+  const contextPlainText = capture.contextText ? markdownToPlainText(capture.contextText) : "";
   const source = [capture.sourceType, capture.sourceTitle, capture.sourceDetail].filter(Boolean).join(" · ");
   const rows: Array<SummaryRow | null> = [
     showCurationMeta ? { label: "Status", content: <Sticker tone={captureStatusTone(capture.status)}>{captureStatusLabel[capture.status]}</Sticker> } : null,
@@ -44,7 +51,11 @@ export function CaptureDetailsSummary({ capture, expanded = false, showCurationM
     capture.contextText ? {
       label: "Context",
       content: <div className="flex min-w-0 items-start gap-2">
-        <MarkdownText value={capture.contextText} className={cn("min-w-0 flex-1", !expanded && "line-clamp-3")} />
+        <MarkdownText
+          value={capture.contextText}
+          className={cn("min-w-0 flex-1", !expanded && !looping && "line-clamp-3")}
+          highlight={loopRange && contextPlainText ? { text: contextPlainText, range: loopRange } : undefined}
+        />
         {/* YouTube captures already have a player; the looping reader skips them. */}
         {!isYouTubeCapture(capture) && <LoopContextButton captureId={capture.id} text={capture.contextText} label="context" className="shrink-0" />}
       </div>,

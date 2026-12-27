@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { deleteCaptures, getCaptureCounts, listSessionCaptures, mergeCaptureFrames, setCaptureSession } from "@/features/captures/capture-api";
@@ -137,17 +137,21 @@ class MockUtterance {
   pitch = 0;
   voice: SpeechSynthesisVoice | null = null;
   onstart: (() => void) | null = null;
+  onboundary: ((event: { name?: string; charIndex: number }) => void) | null = null;
   onend: (() => void) | null = null;
   onerror: ((event: { error: string }) => void) | null = null;
   constructor(public text: string) {}
 }
 
 function installSpeechMock() {
-  const speak = vi.fn();
+  const utterances: MockUtterance[] = [];
+  const speak = vi.fn((utterance: MockUtterance) => {
+    utterances.push(utterance);
+  });
   const synth = { speak, cancel: vi.fn(), pause: vi.fn(), resume: vi.fn(), speaking: false, pending: false, getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() };
   vi.stubGlobal("SpeechSynthesisUtterance", MockUtterance);
   vi.stubGlobal("speechSynthesis", synth);
-  return { speak, synth };
+  return { speak, synth, utterances };
 }
 
 describe("session page capture links", () => {
@@ -245,6 +249,49 @@ describe("session page long copy", () => {
     expect(screen.getAllByText("The Beautiful Person (2008)")).toHaveLength(1);
     expect(screen.getAllByText("Movie").length).toBeGreaterThan(0);
     expect(screen.getByText(synopsis)).toBeInTheDocument();
+  });
+});
+
+describe("session page article listening", () => {
+  test("reads the synopsis and metadata as one highlighted passage shared by both listen controls", async () => {
+    const synopsis = "The quiet town learned to listen closely to every passing voice and every story told along the river.";
+    setupMocks();
+    mockedSession.mockResolvedValue({
+      session: {
+        id: "session-1",
+        name: "Pagination session",
+        sourceType: "Movie",
+        sourceTitle: "Pagination session",
+        sourceDetail: synopsis,
+        sourceUrl: null,
+        encounteredAt: null,
+        createdAt: "2026-09-19T12:00:00.000Z",
+        updatedAt: "2026-09-19T12:00:00.000Z",
+      },
+    } as never);
+    const { utterances, synth } = installSpeechMock();
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderSession("/sessions/session-1");
+
+    await screen.findByRole("heading", { level: 1, name: "Pagination session" });
+    const listenButtons = screen.getAllByRole("button", { name: "Listen to this article" });
+    expect(listenButtons).toHaveLength(2);
+    await user.click(listenButtons[0]!);
+
+    expect(utterances[0]!.text).toBe(`${synopsis}. Movie`);
+    act(() => utterances[0]!.onstart?.());
+    const dek = document.querySelector("[data-page-dek]")!;
+    expect(dek.querySelector("mark")?.textContent).toBe("The");
+    act(() => utterances[0]!.onboundary?.({ name: "word", charIndex: 4 }));
+    expect(dek.querySelector("mark")?.textContent).toBe("quiet");
+
+    act(() => utterances[0]!.onboundary?.({ name: "word", charIndex: synopsis.length + 2 }));
+    expect(document.querySelector(".session-source-meta mark")?.textContent).toBe("Movie");
+
+    expect(screen.getAllByRole("button", { name: "Pause reading" })).toHaveLength(2);
+    await user.click(screen.getAllByRole("button", { name: "Pause reading" })[1]!);
+    expect(synth.pause).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("button", { name: "Resume reading" })).toHaveLength(2);
   });
 });
 

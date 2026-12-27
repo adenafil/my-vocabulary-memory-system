@@ -1,10 +1,11 @@
-import { Bookmark, RotateCcwClock, Ellipsis, Headphones, Pause, Printer, Share2 } from "lucide-react";
+import { Bookmark, RotateCcwClock, Ellipsis, Headphones, Pause, Play, Printer, Share2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, type To } from "react-router";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useIsStandalone } from "@/features/pwa/standalone";
-import { useReadAloud } from "@/features/speech/use-read-aloud";
+import { useReadAloudPassage } from "@/features/speech/read-aloud-passage";
+import { useReadAloud, type ReadAloudController } from "@/features/speech/use-read-aloud";
 import { DEFAULT_SPEECH_WORDS_PER_MINUTE, estimateReadingMinutes } from "@/lib/reading-time";
 import { toast } from "sonner";
 import { useMobileArticlePattern } from "./mobile-article-pattern";
@@ -39,14 +40,25 @@ type ArticleToolbarProps = {
  * thumb reach. Mobile web keeps the bottom tabs; installed-app readers can
  * restore them in Settings.
  */
-export function ArticleToolbar({ title, listenText, pinned, pinPending, onTogglePin, reviewHref }: ArticleToolbarProps) {
+export function ArticleToolbar(props: ArticleToolbarProps) {
+  const passage = useReadAloudPassage();
+  if (passage) return <ArticleToolbarContent {...props} reader={passage} />;
+  return <StandaloneArticleToolbar {...props} />;
+}
+
+function StandaloneArticleToolbar(props: ArticleToolbarProps) {
+  const reader = useReadAloud(props.listenText);
+  return <ArticleToolbarContent {...props} reader={reader} />;
+}
+
+function ArticleToolbarContent({ title, listenText, pinned, pinPending, onTogglePin, reviewHref, reader }: ArticleToolbarProps & { reader: ReadAloudController }) {
   const pattern = useMobileArticlePattern();
   const standalone = useIsStandalone();
   const [visible, setVisible] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const toolbarRef = useRef<HTMLElement>(null);
   const { scale, setScale } = useReadingScale();
-  const { supported, status, play, pause, resume } = useReadAloud(listenText);
+  const { supported, status, play, pause, resume } = reader;
   const listenMinutes = estimateReadingMinutes(listenText, DEFAULT_SPEECH_WORDS_PER_MINUTE);
 
   useEffect(() => {
@@ -107,9 +119,9 @@ export function ArticleToolbar({ title, listenText, pinned, pinPending, onToggle
         <Share2 aria-hidden />
         <span>Share</span>
       </button>
-      {supported && <button type="button" data-listen onClick={listen} aria-label={status === "playing" ? "Pause reading" : "Listen to this article"}>
-        {status === "playing" ? <Pause fill="currentColor" aria-hidden /> : <Headphones aria-hidden />}
-        <span>{status === "playing" ? "Pause" : listenMinutes > 0 ? `${listenMinutes} min` : "Listen"}</span>
+      {supported && <button type="button" data-listen onClick={listen} aria-label={status === "playing" ? "Pause reading" : status === "paused" ? "Resume reading" : "Listen to this article"}>
+        {status === "playing" ? <Pause fill="currentColor" aria-hidden /> : status === "paused" ? <Play fill="currentColor" aria-hidden /> : <Headphones aria-hidden />}
+        <span>{status === "playing" ? "Pause" : status === "paused" ? "Resume" : listenMinutes > 0 ? `${listenMinutes} min` : "Listen"}</span>
       </button>}
       <button type="button" onClick={() => setMoreOpen(true)}>
         <Ellipsis aria-hidden />

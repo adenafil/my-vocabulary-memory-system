@@ -1,14 +1,10 @@
 import { Headphones, Pause, Play, Square } from "lucide-react";
 import { DEFAULT_SPEECH_WORDS_PER_MINUTE, estimateReadingMinutes } from "@/lib/reading-time";
-import { useReadAloud } from "./use-read-aloud";
+import { useReadAloudPassage } from "./read-aloud-passage";
+import { useReadAloud, type ReadAloudController } from "./use-read-aloud";
 
-/**
- * The "Listen to this article" cue on a Broadsheet story. It is deliberately
- * its own control: the shared ReadAloudButton carries the full speed picker,
- * while an article only needs play, pause, stop, and a reading-time estimate.
- */
-export function ArticleListenButton({ text, className }: { text: string; className?: string }) {
-  const { supported, status, play, pause, resume, stop } = useReadAloud(text);
+function ArticleListenContent({ text, className, reader }: { text: string; className?: string | undefined; reader: ReadAloudController }) {
+  const { supported, status, play, pause, resume, stop } = reader;
   if (!supported || !text.trim()) return null;
   const minutes = estimateReadingMinutes(text, DEFAULT_SPEECH_WORDS_PER_MINUTE);
   const label = status === "playing" ? "Pause" : status === "paused" ? "Resume" : "Listen to this article";
@@ -24,4 +20,22 @@ export function ArticleListenButton({ text, className }: { text: string; classNa
     {minutes > 0 && <span className="article-listen-duration"><span aria-hidden>· </span>{minutes} min</span>}
     {status !== "idle" && <button type="button" className="article-listen-stop" onClick={stop} aria-label="Stop reading"><Square fill="currentColor" aria-hidden /> Stop</button>}
   </div>;
+}
+
+function StandaloneArticleListenButton({ text, className }: { text: string; className?: string | undefined }) {
+  const reader = useReadAloud(text);
+  return <ArticleListenContent text={text} className={className} reader={reader} />;
+}
+
+/**
+ * The "Listen to this article" cue on a Broadsheet story. It is deliberately
+ * its own control: the shared ReadAloudButton carries the full speed picker,
+ * while an article only needs play, pause, stop, and a reading-time estimate.
+ * Inside a ReadAloudPassage it shares that story's reader with every other
+ * listen control on the page.
+ */
+export function ArticleListenButton({ text, className }: { text: string; className?: string | undefined }) {
+  const passage = useReadAloudPassage();
+  if (passage) return <ArticleListenContent text={text} className={className} reader={passage} />;
+  return <StandaloneArticleListenButton text={text} className={className} />;
 }
