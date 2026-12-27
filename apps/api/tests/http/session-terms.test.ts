@@ -78,6 +78,7 @@ function makeRow(id: string, createdAt: string, capture: SessionTermRow["capture
     recognition: "unknown",
     note: null,
     createdAt: new Date(createdAt),
+    threadItem: null,
     term,
     capture,
   };

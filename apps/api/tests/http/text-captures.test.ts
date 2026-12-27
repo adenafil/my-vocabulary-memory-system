@@ -27,12 +27,16 @@ class FakeSearchRepository implements SearchRepository {
     for (const encounter of this.encounters.encounters.values()) {
       const term = this.terms.terms.get(encounter.termId)!;
       const capture = this.captures.captures.get(encounter.captureId)!;
-      const haystacks = [term.canonicalForm, term.normalizedForm, encounter.surfaceForm, encounter.meaningInContext, encounter.note, capture.textContent, capture.contextText, capture.translation, capture.personalNote];
+      const threadItem = encounter.threadItemId
+        ? (this.captures.threadItems.get(encounter.captureId) ?? []).find(item => item.id === encounter.threadItemId) ?? null
+        : null;
+      const haystacks = [term.canonicalForm, term.normalizedForm, encounter.surfaceForm, encounter.meaningInContext, encounter.note, capture.textContent, capture.contextText, capture.translation, capture.personalNote, threadItem?.text];
       if (haystacks.some(field => field?.toLowerCase().includes(needle))) {
         hits.push({
           encounter,
           term: { id: term.id, canonicalForm: term.canonicalForm, normalizedForm: term.normalizedForm, partOfSpeech: term.partOfSpeech },
           capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, contextText: capture.contextText, translation: capture.translation, personalNote: capture.personalNote, sourceTitle: capture.sourceTitle, encounteredAt: capture.encounteredAt, uploadedAt: capture.uploadedAt },
+          threadItem: threadItem ? { id: threadItem.id, position: threadItem.position, text: threadItem.text } : null,
         });
       }
     }

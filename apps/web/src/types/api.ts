@@ -25,6 +25,20 @@ export type CaptureOcrStatus =
   | "dismissed"
   | "not_applicable";
 
+export type ThreadItemSummary = {
+  id: string;
+  position: number;
+  text: string;
+};
+
+export type CaptureThreadItem = ThreadItemSummary & {
+  captureId: string;
+  startOffset: number | null;
+  endOffset: number | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type TimelineEncounterCapture = {
   id: string;
   status: CaptureStatus;
@@ -56,6 +70,8 @@ export type TimelineEncounter = {
   updatedAt: string;
   /** Optional because older cached term payloads predate frame linking. */
   frameId?: string | null;
+  /** Paragraph this encounter is anchored to, when the capture has a Thread. */
+  threadItem?: ThreadItemSummary | null;
   capture: TimelineEncounterCapture;
 };
 
@@ -103,6 +119,8 @@ export type ReviewCandidate = {
     createdAt: string;
     /** Optional because older cached review payloads predate frame linking. */
     frameId?: string | null;
+    /** Paragraph this encounter is anchored to, when the capture has a Thread. */
+    threadItem?: ThreadItemSummary | null;
     capture: {
       id: string;
       status: CaptureStatus;
@@ -394,6 +412,8 @@ export type SessionTermEntry = {
   note: string | null;
   createdAt: string;
   term: Pick<Term, "id" | "canonicalForm" | "normalizedForm" | "partOfSpeech">;
+  /** Paragraph this encounter is anchored to, when the capture has a Thread. */
+  threadItem?: ThreadItemSummary | null;
   capture: TimelineEncounterCapture;
 };
 
@@ -418,6 +438,8 @@ export type SearchHit = {
   note: string | null;
   createdAt: string;
   term: Pick<Term, "id" | "canonicalForm" | "normalizedForm" | "partOfSpeech">;
+  /** Paragraph this encounter is anchored to, when the capture has a Thread. */
+  threadItem?: ThreadItemSummary | null;
   capture: {
     id: string;
     status: CaptureStatus;
@@ -437,6 +459,8 @@ export type Encounter = {
   captureId: string;
   /** Set when the encounter came from one frame of a merged capture. */
   captureMediaId?: string | null;
+  /** Set when the encounter is anchored to one paragraph of a Thread. */
+  threadItemId?: string | null;
   termId: string;
   surfaceForm: string | null;
   meaningInContext: string | null;
@@ -490,6 +514,8 @@ type CaptureBase = {
   curatedAt: string | null;
   updatedAt: string;
   encounters?: Encounter[];
+  /** Ordered paragraphs when the capture has a Thread. Present on detail responses. */
+  threadItems?: CaptureThreadItem[];
   /** Number of frames folded into this capture. Older cached payloads may omit it. */
   frameCount?: number;
   /** Present when this capture comes from a video import cue. */

@@ -13,6 +13,17 @@ import { deleteEncounter } from "./term-api";
 import { EncounterEditDialog } from "./encounter-edit-dialog";
 
 export function EncounterList({ captureId, encounters }: { captureId: string; encounters: Encounter[] }) {
+  if (!encounters.length) return <div className="rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center text-sm text-muted-foreground">No terms yet. Start with the phrase that caught your attention.</div>;
+
+  return <div className="grid gap-4">
+    {encounters.map(encounter => <EncounterCard key={encounter.id} captureId={captureId} encounter={encounter} />)}
+  </div>;
+}
+
+export function EncounterCard({ captureId, encounter }: {
+  captureId: string;
+  encounter: Encounter;
+}) {
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: deleteEncounter,
@@ -22,26 +33,8 @@ export function EncounterList({ captureId, encounters }: { captureId: string; en
       toast.success("Encounter removed. The term remains in your archive.");
     },
   });
-
-  if (!encounters.length) return <div className="rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8 text-center text-sm text-muted-foreground">No terms yet. Start with the phrase that caught your attention.</div>;
-
-  return <div className="grid gap-4">
-    {encounters.map(encounter => <EncounterCard
-      key={encounter.id}
-      captureId={captureId}
-      encounter={encounter}
-      onRemove={() => mutation.mutate(encounter.id)}
-      removePending={mutation.isPending && mutation.variables === encounter.id}
-    />)}
-  </div>;
-}
-
-function EncounterCard({ captureId, encounter, onRemove, removePending }: {
-  captureId: string;
-  encounter: Encounter;
-  onRemove: () => void;
-  removePending: boolean;
-}) {
+  const removePending = mutation.isPending;
+  const onRemove = () => mutation.mutate(encounter.id);
   const surfaceForm = encounter.surfaceForm?.trim() ?? "";
   return <article className="rounded-2xl border-2 border-ink bg-card p-4 shadow-hard sm:p-5">
     <div className="flex items-start justify-between gap-3">

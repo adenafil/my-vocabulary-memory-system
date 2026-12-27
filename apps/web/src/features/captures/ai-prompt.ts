@@ -463,6 +463,36 @@ function buildMomentAiAnalysisPrompt(capture: Capture, vocabularyItems: readonly
   ].join("\n");
 }
 
+/**
+ * Paragraph-scoped prompt for one Thread paragraph. It mirrors the text
+ * capture prompt and uses only that paragraph's text as the source, so the
+ * whole-page context, translation, and notes never leak in.
+ */
+export function buildThreadParagraphAiPrompt(capture: Capture, paragraphText: string, vocabularyItems: readonly string[] = []): string {
+  const normalizedItems = normalizeVocabularyItems(vocabularyItems);
+  return [
+    "Analyze the saved English text below.",
+    "Explain the result in Indonesian. Keep the English words and phrases",
+    "being analyzed in their original form.",
+    "",
+    "Saved text:",
+    cleaned(paragraphText) ?? "None recorded.",
+    "",
+    "Grounding rules:",
+    "",
+    "1. Treat the saved text as the exact source. Do not silently rewrite or",
+    "   complete it. Mark any ambiguous or uncertain parts.",
+    "2. Do not invent plot details, speakers, relationships, or background that",
+    "   cannot be established from the text.",
+    "",
+    ...archiveSectionLines(normalizedItems),
+    "",
+    "Known source information:",
+    formatSourceLine(capture),
+    "",
+  ].join("\n");
+}
+
 export function buildAiAnalysisPrompt(capture: Capture, options: AiAnalysisPromptOptions = {}): string {
   const vocabularyItems = normalizeVocabularyItems(options.vocabularyItems);
   if (capture.kind === "text") return buildTextAiAnalysisPrompt(capture, vocabularyItems);

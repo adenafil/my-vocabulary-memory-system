@@ -1,0 +1,334 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { deleteCaptureThreadItem, getCapture, listCaptures, listSessionCaptures, saveCaptureThread } from "@/features/captures/capture-api";
+import { createEncounter, createTerm, searchTerms } from "@/features/terms/term-api";
+import type { Capture, CaptureThreadItem, Encounter, TextCapture } from "@/types/api";
+import { CapturePage } from "./capture-page";
+
+vi.mock("@/features/captures/capture-api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/captures/capture-api")>();
+  return {
+    ...actual,
+    getCapture: vi.fn(),
+    listCaptures: vi.fn(async () => ({ captures: [], nextCursor: null })),
+    listSessionCaptures: vi.fn(async () => ({ captures: [], nextCursor: null })),
+    saveCaptureThread: vi.fn(),
+    deleteCaptureThreadItem: vi.fn(),
+  };
+});
+
+vi.mock("@/features/terms/term-api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/terms/term-api")>();
+  return {
+    ...actual,
+    createEncounter: vi.fn(),
+    createTerm: vi.fn(),
+    searchTerms: vi.fn(async () => ({ terms: [] })),
+  };
+});
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
+
+const mockedGet = vi.mocked(getCapture);
+const mockedSaveThread = vi.mocked(saveCaptureThread);
+const mockedDeleteThreadItem = vi.mocked(deleteCaptureThreadItem);
+const mockedCreateEncounter = vi.mocked(createEncounter);
+const mockedCreateTerm = vi.mocked(createTerm);
+const mockedSearchTerms = vi.mocked(searchTerms);
+const mockedListCaptures = vi.mocked(listCaptures);
+const mockedListSessionCaptures = vi.mocked(listSessionCaptures);
+
+const PARAGRAPH_ONE = "The first paragraph describes shelling out for a new laptop after the old one stopped charging during a busy week of work. It also mentions the annoyance of comparing prices late at night.";
+const PARAGRAPH_TWO = "The second paragraph explains how a surprise bill arrived and made the whole month feel a little tighter than expected, so every small purchase needed a second thought.";
+
+function threadItem(overrides: Partial<CaptureThreadItem>): CaptureThreadItem {
+  return {
+    id: "item-p1",
+    captureId: "cap-thread",
+    position: 1,
+    text: PARAGRAPH_ONE,
+    startOffset: 0,
+    endOffset: PARAGRAPH_ONE.length,
+    createdAt: "2026-10-01T00:00:00.000Z",
+    updatedAt: "2026-10-01T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function makeEncounter(overrides: Partial<Encounter> = {}): Encounter {
+  const term = overrides.term ?? { id: "term-1", canonicalForm: "ledger", normalizedForm: "ledger", partOfSpeech: "noun" };
+  return {
+    id: "encounter-1",
+    captureId: "cap-thread",
+    threadItemId: null,
+    termId: term.id,
+    surfaceForm: null,
+    meaningInContext: "A recorded meaning.",
+    recognition: "unknown",
+    note: null,
+    createdAt: "2026-10-01T00:00:00.000Z",
+    updatedAt: "2026-10-01T00:00:00.000Z",
+    term,
+    ...overrides,
+  };
+}
+
+function makeTextCapture(overrides: Partial<TextCapture> = {}): TextCapture {
+  return {
+    id: "cap-thread",
+    status: "inbox",
+    kind: "text",
+    textContent: `${PARAGRAPH_ONE}\n\n${PARAGRAPH_TWO}`,
+    originalFilename: null,
+    subtitleStartMs: null,
+    subtitleEndMs: null,
+    mimeType: null,
+    byteSize: null,
+    width: null,
+    height: null,
+    contextText: "Page-level context for the capture.",
+    contextSource: "manual",
+    ocrStatus: "not_applicable",
+    ocrText: null,
+    ocrConfidence: null,
+    ocrWeakWords: null,
+    translation: "Terjemahan halaman.",
+    personalNote: "A note about the whole page.",
+    sourceType: "article",
+    sourceTitle: "The Source",
+    sourceDetail: "Section 2",
+    sourceUrl: null,
+    encounteredAt: null,
+    uploadedAt: "2026-10-01T00:00:00.000Z",
+    curatedAt: null,
+    updatedAt: "2026-10-01T00:00:00.000Z",
+    imageUrl: null,
+    encounters: [],
+    threadItems: [],
+    captureSessionId: null,
+    sessionName: null,
+    sourceOverrides: { sourceType: null, sourceTitle: null, sourceDetail: null, sourceUrl: null, encounteredAt: null },
+    ...overrides,
+  };
+}
+
+let currentCapture: Capture;
+
+function renderPage() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const router = createMemoryRouter([{ path: "/captures/:captureId", Component: CapturePage }], { initialEntries: ["/captures/cap-thread"] });
+  return render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+}
+
+beforeEach(() => {
+  mockedGet.mockImplementation(async () => ({ capture: currentCapture }));
+  mockedListCaptures.mockResolvedValue({ captures: [], nextCursor: null } as never);
+  mockedListSessionCaptures.mockResolvedValue({ captures: [], nextCursor: null } as never);
+  mockedSearchTerms.mockResolvedValue({ terms: [] });
+});
+
+afterEach(() => {
+  cleanup();
+  delete (navigator as unknown as Record<string, unknown>).clipboard;
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("capture page thread", () => {
+  test("builds, edits, saves, and reloads ordered paragraphs", async () => {
+    currentCapture = makeTextCapture();
+    mockedSaveThread.mockImplementation(async (_captureId, items) => {
+      const threadItems = items.map((item, index) => threadItem({
+        id: item.id ?? `item-p${index + 1}`,
+        position: index + 1,
+        text: item.text,
+        startOffset: item.startOffset ?? null,
+        endOffset: item.endOffset ?? null,
+      }));
+      currentCapture = { ...currentCapture, status: "in_progress", threadItems };
+      return { capture: currentCapture };
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Build thread" }));
+    const sheet = await screen.findByRole("dialog", { name: "Review this Thread" });
+    const paragraphs = within(sheet).getAllByRole("textbox");
+    expect(paragraphs).toHaveLength(2);
+    expect(paragraphs[0]).toHaveValue(PARAGRAPH_ONE);
+    expect(paragraphs[1]).toHaveValue(PARAGRAPH_TWO);
+
+    await user.clear(paragraphs[1]!);
+    await user.type(paragraphs[1]!, "Edited second paragraph about a surprise bill.");
+    await user.click(within(sheet).getByRole("button", { name: "Save thread" }));
+
+    await waitFor(() => expect(mockedSaveThread).toHaveBeenCalledWith("cap-thread", [
+      { text: PARAGRAPH_ONE, startOffset: 0, endOffset: PARAGRAPH_ONE.length },
+      { text: "Edited second paragraph about a surprise bill." },
+    ]));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Review this Thread" })).not.toBeInTheDocument());
+    expect(toast.success).toHaveBeenCalledWith("Thread saved. Moved to in progress.");
+
+    const firstSection = screen.getByRole("region", { name: "Paragraph p1" });
+    const secondSection = screen.getByRole("region", { name: "Paragraph p2" });
+    expect(firstSection).toHaveTextContent(PARAGRAPH_ONE);
+    expect(secondSection).toHaveTextContent("Edited second paragraph about a surprise bill.");
+
+    cleanup();
+    renderPage();
+
+    expect(await screen.findByRole("region", { name: "Paragraph p1" })).toHaveTextContent(PARAGRAPH_ONE);
+    expect(screen.getByRole("region", { name: "Paragraph p2" })).toHaveTextContent("Edited second paragraph about a surprise bill.");
+  });
+
+  test("anchors a new term to its paragraph and keeps page-level terms separate", async () => {
+    currentCapture = makeTextCapture({
+      status: "in_progress",
+      threadItems: [
+        threadItem({ id: "item-p1", position: 1, text: PARAGRAPH_ONE }),
+        threadItem({ id: "item-p2", position: 2, text: PARAGRAPH_TWO, startOffset: null, endOffset: null }),
+      ],
+      encounters: [
+        makeEncounter({ id: "enc-anchored", threadItemId: "item-p1", term: { id: "term-wander", canonicalForm: "wander", normalizedForm: "wander", partOfSpeech: "verb" } }),
+        makeEncounter({ id: "enc-page", threadItemId: null, term: { id: "term-ledger", canonicalForm: "ledger", normalizedForm: "ledger", partOfSpeech: "noun" } }),
+      ],
+    });
+    mockedCreateTerm.mockResolvedValue({ term: { id: "term-sprawl", canonicalForm: "sprawl", normalizedForm: "sprawl", partOfSpeech: "" } });
+    mockedCreateEncounter.mockImplementation(async (captureId, input) => {
+      const encounter = makeEncounter({
+        id: "enc-new",
+        captureId,
+        threadItemId: input.threadItemId ?? null,
+        termId: input.termId,
+        term: { id: "term-sprawl", canonicalForm: "sprawl", normalizedForm: "sprawl", partOfSpeech: "" },
+      });
+      currentCapture = { ...currentCapture, encounters: [...(currentCapture.encounters ?? []), encounter] };
+      return { encounter };
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    const firstSection = await screen.findByRole("region", { name: "Paragraph p1" });
+    const secondSection = screen.getByRole("region", { name: "Paragraph p2" });
+    const pageLevel = screen.getByRole("region", { name: "Page-level terms" });
+    expect(within(firstSection).getByRole("link", { name: "wander" })).toBeInTheDocument();
+    expect(within(pageLevel).getByRole("link", { name: "ledger" })).toBeInTheDocument();
+    expect(within(secondSection).queryByRole("link", { name: "wander" })).not.toBeInTheDocument();
+
+    await user.click(within(firstSection).getByRole("button", { name: "Add term" }));
+    const dialog = await screen.findByRole("dialog", { name: "Link a term" });
+    await user.type(within(dialog).getByLabelText("Canonical term"), "sprawl");
+    await user.click(within(dialog).getByRole("button", { name: "Create and link term" }));
+
+    await waitFor(() => expect(mockedCreateEncounter).toHaveBeenCalledWith("cap-thread", expect.objectContaining({
+      termId: "term-sprawl",
+      threadItemId: "item-p1",
+    })));
+    expect(await within(firstSection).findByRole("link", { name: "sprawl" })).toBeInTheDocument();
+    expect(within(pageLevel).queryByRole("link", { name: "sprawl" })).not.toBeInTheDocument();
+  });
+
+  test("copies an AI prompt scoped to one paragraph", async () => {
+    currentCapture = makeTextCapture({
+      status: "in_progress",
+      threadItems: [
+        threadItem({ id: "item-p1", position: 1, text: PARAGRAPH_ONE }),
+        threadItem({ id: "item-p2", position: 2, text: PARAGRAPH_TWO, startOffset: null, endOffset: null }),
+      ],
+    });
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Copy AI prompt for paragraph 2" }));
+    const dialog = await screen.findByRole("dialog", { name: "Choose words for section 2" });
+    expect(within(dialog).getByText(PARAGRAPH_TWO)).toBeInTheDocument();
+    expect(within(dialog).queryByText(PARAGRAPH_ONE)).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: /skip/i }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const copied = writeText.mock.calls[0]?.[0] as string;
+    expect(copied).toContain(PARAGRAPH_TWO);
+    expect(copied).toContain("The Source");
+    expect(copied).not.toContain(PARAGRAPH_ONE);
+    expect(copied).not.toContain("Page-level context for the capture.");
+    expect(copied).not.toContain("Terjemahan halaman.");
+    expect(copied).not.toContain("A note about the whole page.");
+    expect(toast.success).toHaveBeenCalledWith("Paragraph p2 prompt copied. Paste it in your AI chat.", { id: "capture-copy" });
+  });
+
+  test("confirms deletion of a paragraph with linked terms and falls back to page-level", async () => {
+    const anchored = makeEncounter({ id: "enc-anchored", threadItemId: "item-p1", term: { id: "term-wander", canonicalForm: "wander", normalizedForm: "wander", partOfSpeech: "verb" } });
+    currentCapture = makeTextCapture({
+      status: "in_progress",
+      threadItems: [
+        threadItem({ id: "item-p1", position: 1, text: PARAGRAPH_ONE }),
+        threadItem({ id: "item-p2", position: 2, text: PARAGRAPH_TWO, startOffset: null, endOffset: null }),
+      ],
+      encounters: [anchored],
+    });
+    mockedDeleteThreadItem.mockImplementation(async (_captureId, itemId) => {
+      currentCapture = {
+        ...currentCapture,
+        threadItems: (currentCapture.threadItems ?? []).filter(item => item.id !== itemId).map((item, index) => ({ ...item, position: index + 1 })),
+        encounters: (currentCapture.encounters ?? []).map(encounter => encounter.threadItemId === itemId ? { ...encounter, threadItemId: null } : encounter),
+      };
+      return { capture: currentCapture };
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Delete paragraph 1" }));
+    const confirm = await screen.findByRole("alertdialog");
+    expect(within(confirm).getByText(/This paragraph has 1 linked term/)).toBeInTheDocument();
+    expect(within(confirm).getByText(/keeps that encounter on this capture as page-level term/)).toBeInTheDocument();
+    await user.click(within(confirm).getByRole("button", { name: "Delete paragraph" }));
+
+    await waitFor(() => expect(mockedDeleteThreadItem).toHaveBeenCalledWith("cap-thread", "item-p1"));
+    await waitFor(() => expect(screen.getByRole("region", { name: "Paragraph p1" })).toHaveTextContent(PARAGRAPH_TWO));
+    expect(screen.queryByText(PARAGRAPH_ONE)).not.toBeInTheDocument();
+    expect(toast.success).toHaveBeenCalledWith("Paragraph 1 deleted. 1 linked term stays on this capture as page-level.");
+    const pageLevel = screen.getByRole("region", { name: "Page-level terms" });
+    expect(within(pageLevel).getByRole("link", { name: "wander" })).toBeInTheDocument();
+  });
+
+  test("confirms removing a linked paragraph in the editor before saving", async () => {
+    currentCapture = makeTextCapture({
+      status: "in_progress",
+      threadItems: [
+        threadItem({ id: "item-p1", position: 1, text: PARAGRAPH_ONE, startOffset: null, endOffset: null }),
+        threadItem({ id: "item-p2", position: 2, text: PARAGRAPH_TWO, startOffset: null, endOffset: null }),
+      ],
+      encounters: [makeEncounter({ id: "enc-anchored", threadItemId: "item-p2" })],
+    });
+    mockedSaveThread.mockImplementation(async (_captureId, items) => {
+      currentCapture = {
+        ...currentCapture,
+        threadItems: items.map((item, index) => threadItem({ id: item.id ?? `item-new-${index}`, position: index + 1, text: item.text, startOffset: item.startOffset ?? null, endOffset: item.endOffset ?? null })),
+        encounters: [],
+      };
+      return { capture: currentCapture };
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Edit thread" }));
+    const sheet = await screen.findByRole("dialog", { name: "Review this Thread" });
+    await user.click(within(sheet).getByRole("button", { name: "Remove paragraph 2" }));
+    const confirm = await screen.findByRole("alertdialog");
+    expect(within(confirm).getByText(/This paragraph has 1 linked term/)).toBeInTheDocument();
+    await user.click(within(confirm).getByRole("button", { name: "Remove paragraph" }));
+    await user.click(within(sheet).getByRole("button", { name: "Save thread" }));
+
+    await waitFor(() => expect(mockedSaveThread).toHaveBeenCalledWith("cap-thread", [
+      { id: "item-p1", text: PARAGRAPH_ONE },
+    ]));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Paragraph p2" })).not.toBeInTheDocument());
+  });
+});

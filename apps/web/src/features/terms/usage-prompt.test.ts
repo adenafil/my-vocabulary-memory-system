@@ -49,6 +49,18 @@ function makeEncounter(overrides: Partial<TimelineEncounter> = {}): TimelineEnco
 }
 
 describe("buildUsagePrompt", () => {
+  test("prefers an anchored Thread paragraph over capture context", () => {
+    const prompt = buildUsagePrompt({
+      term: makeTerm(),
+      encounter: makeEncounter({ threadItem: { id: "p2", position: 2, text: "A paragraph with **cut out** inside." } }),
+      capture: makeCapture({ kind: "text", textContent: "Full page text.", contextText: "Capture-level context." }),
+    });
+
+    expect(prompt).toContain('Context sentence: "A paragraph with cut out inside."');
+    expect(prompt).not.toContain("Full page text.");
+    expect(prompt).not.toContain("Capture-level context.");
+  });
+
   test("anchors examples to this encounter's contextual definition", () => {
     const prompt = buildUsagePrompt({
       term: makeTerm(),

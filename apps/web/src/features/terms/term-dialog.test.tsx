@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { toast } from "sonner";
 import { createEncounter, createTerm, searchTerms } from "./term-api";
 import { TermDialog } from "./term-dialog";
 
@@ -141,6 +142,27 @@ describe("term dialog", () => {
     await user.click(screen.getByRole("button", { name: /link existing term/i }));
 
     await waitFor(() => expect(mockedCreateEncounter).toHaveBeenCalledWith("cap-1", expect.objectContaining({ termId: "term-1", captureMediaId: "frame-2" })));
+  });
+
+  test("anchors a new encounter to the selected Thread paragraph", async () => {
+    mockedSearchTerms.mockResolvedValue({ terms: [{ id: "term-1", canonicalForm: "cash", normalizedForm: "cash", partOfSpeech: "noun" }] });
+    mockedCreateEncounter.mockResolvedValue({ encounter: { id: "encounter-1" } } as never);
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TermDialog captureId="cap-1" threadItemId="item-p2" />
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: /add term/i }));
+    expect(await screen.findByText(/how it appeared in this paragraph/i)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Canonical term"), "cash");
+    await user.click(await screen.findByRole("option", { name: /cash/i }));
+    await user.click(screen.getByRole("button", { name: /link existing term/i }));
+
+    await waitFor(() => expect(mockedCreateEncounter).toHaveBeenCalledWith("cap-1", expect.objectContaining({ termId: "term-1", threadItemId: "item-p2" })));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Term linked to this paragraph."));
   });
 
   test("leaves the frame empty when the capture has no frame carousel", async () => {

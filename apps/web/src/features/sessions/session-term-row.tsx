@@ -19,6 +19,8 @@ const textExcerpt = (value: string, limit = 220) => {
 };
 
 function previewText(entry: SessionTermEntry) {
+  const paragraph = markdownToPlainText(entry.threadItem?.text ?? "").trim();
+  if (paragraph) return textExcerpt(paragraph);
   const context = markdownToPlainText(entry.capture.contextText ?? "");
   if (entry.capture.kind === "text") return textExcerpt(markdownToPlainText(entry.capture.textContent ?? "") || context);
   return textExcerpt(context);

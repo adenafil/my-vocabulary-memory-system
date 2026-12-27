@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { buildAiAnalysisPrompt, copyTextToClipboard } from "./ai-prompt";
+import { buildAiAnalysisPrompt, buildThreadParagraphAiPrompt, copyTextToClipboard } from "./ai-prompt";
 import type { Capture } from "@/types/api";
 
 afterEach(() => {
@@ -331,6 +331,31 @@ describe("buildAiAnalysisPrompt", () => {
     expect(prompt).not.toContain("screenshot");
     expect(prompt).not.toContain("OCR");
     expect(prompt).not.toContain("Transcribe");
+  });
+
+  test("scopes a Thread paragraph prompt to that paragraph without leaking page context", () => {
+    const prompt = buildThreadParagraphAiPrompt(makeCapture({
+      kind: "text",
+      textContent: "First paragraph about a laptop.\n\nSecond paragraph about a surprise bill.",
+      contextText: "Whole-page context that belongs to the page.",
+      translation: "Terjemahan halaman.",
+      personalNote: "A note about the whole page.",
+      sourceType: "Article",
+      sourceTitle: "Tech weekly",
+    } as Partial<Capture>), "Second paragraph about a surprise bill.", ["surprise bill"]);
+
+    expect(prompt).toContain("Analyze the saved English text below.");
+    expect(prompt).toContain("Saved text:\nSecond paragraph about a surprise bill.");
+    expect(prompt).toContain("Explain the result in Indonesian");
+    expect(prompt).toContain("Only break down these items selected by the user for section 2:");
+    expect(prompt).toContain("     - surprise bill");
+    expect(prompt).toContain("Article · Tech weekly");
+    expect(prompt).toContain("Return only the following four sections");
+    expect(prompt).not.toContain("First paragraph about a laptop.");
+    expect(prompt).not.toContain("Whole-page context that belongs to the page.");
+    expect(prompt).not.toContain("Terjemahan halaman.");
+    expect(prompt).not.toContain("A note about the whole page.");
+    expect(prompt).not.toContain("screenshot");
   });
 
   test("restricts section 2 to the vocabulary items the user picked", () => {

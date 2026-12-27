@@ -156,6 +156,23 @@ export function updateCapture(id: string, input: Record<string, string | number 
   return api<{ capture: Capture }>(`/api/v1/captures/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 }
 
+export type SaveCaptureThreadItemInput = {
+  id?: string;
+  text: string;
+  startOffset?: number | null;
+  endOffset?: number | null;
+};
+
+/** Replaces the ordered paragraphs of one capture's Thread. */
+export function saveCaptureThread(captureId: string, items: SaveCaptureThreadItemInput[]) {
+  return api<{ capture: Capture }>(`/api/v1/captures/${captureId}/thread`, { method: "PUT", body: JSON.stringify({ items }) });
+}
+
+/** Deletes one paragraph; anchored encounters fall back to page-level. */
+export function deleteCaptureThreadItem(captureId: string, itemId: string) {
+  return api<{ capture: Capture }>(`/api/v1/captures/${captureId}/thread/${itemId}`, { method: "DELETE" });
+}
+
 export function uploadCapture(file: File, batch?: { id: string; position: number }, pdf?: PdfPageUploadMetadata) {
   const body = new FormData();
   body.set("image", file);

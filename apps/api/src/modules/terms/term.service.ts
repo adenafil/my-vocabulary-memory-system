@@ -117,6 +117,7 @@ export class TermService {
           captureMediaId: encounter.captureMediaId,
           forms: [encounter.surfaceForm, term.canonicalForm],
         }),
+        threadItem: encounter.threadItem,
         capture: {
           id: encounter.capture.id,
           status: encounter.capture.status,

@@ -1,7 +1,8 @@
 import { and, asc, desc, eq, gt, ilike, lt, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { captures, encounters, terms } from "../../db/schema";
+import { captures, captureThreadItems, encounters, terms } from "../../db/schema";
 import { escapeLikePattern } from "../../lib/sql";
+import type { ThreadItemSummary } from "../encounters/encounter.repository";
 import type { SessionTermCursor } from "./session-term-cursor";
 
 export type SessionTermSort = "recent" | "alpha";
@@ -14,6 +15,7 @@ export type SessionTermRow = {
   recognition: typeof encounters.$inferSelect.recognition;
   note: string | null;
   createdAt: Date;
+  threadItem: ThreadItemSummary | null;
   term: Pick<typeof terms.$inferSelect, "id" | "canonicalForm" | "normalizedForm" | "partOfSpeech">;
   capture: Pick<
     typeof captures.$inferSelect,
@@ -54,6 +56,7 @@ function searchCondition(query: string | undefined): SQL | undefined {
     ilike(encounters.surfaceForm, pattern),
     ilike(encounters.meaningInContext, pattern),
     ilike(encounters.note, pattern),
+    ilike(captureThreadItems.text, pattern),
   );
 }
 
@@ -89,7 +92,7 @@ export class DrizzleSessionTermRepository implements SessionTermRepository {
       // Rows of the same term stay together; each term's captures run newest first.
       ? [asc(terms.canonicalForm), asc(terms.partOfSpeech), asc(terms.id), desc(createdAtMs), desc(encounters.id)]
       : [desc(createdAtMs), desc(encounters.id)];
-    return this.db
+    const rows = await this.db
       .select({
         id: encounters.id,
         surfaceForm: encounters.surfaceForm,
@@ -97,6 +100,11 @@ export class DrizzleSessionTermRepository implements SessionTermRepository {
         recognition: encounters.recognition,
         note: encounters.note,
         createdAt: createdAtMs,
+        threadItem: {
+          id: captureThreadItems.id,
+          position: captureThreadItems.position,
+          text: captureThreadItems.text,
+        },
         term: {
           id: terms.id,
           canonicalForm: terms.canonicalForm,
@@ -126,6 +134,7 @@ export class DrizzleSessionTermRepository implements SessionTermRepository {
       .from(encounters)
       .innerJoin(terms, eq(encounters.termId, terms.id))
       .innerJoin(captures, eq(encounters.captureId, captures.id))
+      .leftJoin(captureThreadItems, eq(encounters.threadItemId, captureThreadItems.id))
       .where(and(
         eq(captures.captureSessionId, input.sessionId),
         searchCondition(input.query),
@@ -133,6 +142,12 @@ export class DrizzleSessionTermRepository implements SessionTermRepository {
       ))
       .orderBy(...orderBy)
       .limit(input.limit);
+    return rows.map(({ threadItem, ...row }) => ({
+      ...row,
+      threadItem: threadItem?.id && threadItem.position !== null && threadItem.text !== null
+        ? { id: threadItem.id, position: threadItem.position, text: threadItem.text }
+        : null,
+    }));
   }
 
   async count(input: { sessionId: string; query?: string | undefined }): Promise<SessionTermCounts> {
@@ -145,6 +160,7 @@ export class DrizzleSessionTermRepository implements SessionTermRepository {
       .from(encounters)
       .innerJoin(terms, eq(encounters.termId, terms.id))
       .innerJoin(captures, eq(encounters.captureId, captures.id))
+      .leftJoin(captureThreadItems, eq(encounters.threadItemId, captureThreadItems.id))
       .where(and(
         eq(captures.captureSessionId, input.sessionId),
         searchCondition(input.query),

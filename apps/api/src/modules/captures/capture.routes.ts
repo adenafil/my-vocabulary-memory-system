@@ -6,7 +6,7 @@ import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
 import type { CaptureService } from "./capture.service";
 import type { OcrService } from "./ocr.service";
-import { bulkDeleteCapturesSchema, captureCountsQuerySchema, captureFrameParamsSchema, captureIdSchema, captureListQuerySchema, captureUploadMetadataSchema, createTextBatchSchema, createTextCaptureSchema, exploreQuerySchema, extractCaptureTextSchema, mergeCaptureFramesSchema, requestCaptureFramesSchema, setCaptureSessionSchema, subtitleContextQuerySchema, updateCaptureSchema } from "./capture.schemas";
+import { bulkDeleteCapturesSchema, captureCountsQuerySchema, captureFrameParamsSchema, captureIdSchema, captureListQuerySchema, captureThreadItemParamsSchema, captureUploadMetadataSchema, createTextBatchSchema, createTextCaptureSchema, exploreQuerySchema, extractCaptureTextSchema, mergeCaptureFramesSchema, requestCaptureFramesSchema, saveCaptureThreadSchema, setCaptureSessionSchema, subtitleContextQuerySchema, updateCaptureSchema } from "./capture.schemas";
 
 export function createCaptureRoutes(captureService: CaptureService, ocrService?: OcrService) {
   const routes = new Hono<{ Variables: AppVariables }>();
@@ -252,6 +252,33 @@ export function createCaptureRoutes(captureService: CaptureService, ocrService?:
       }
     }),
     async (context) => context.json({ capture: await captureService.getById(context.req.valid("param").captureId) }),
+  );
+
+  routes.put(
+    "/:captureId/thread",
+    requireSession,
+    zValidator("param", captureIdSchema, (result, context) => {
+      if (!result.success) return validationErrorResponse(result, context as never);
+    }),
+    zValidator("json", saveCaptureThreadSchema, (result, context) => {
+      if (!result.success) return validationErrorResponse(result, context as never);
+    }),
+    async (context) => context.json(await captureService.saveThread(
+      context.req.valid("param").captureId,
+      context.req.valid("json").items,
+    )),
+  );
+
+  routes.delete(
+    "/:captureId/thread/:itemId",
+    requireSession,
+    zValidator("param", captureThreadItemParamsSchema, (result, context) => {
+      if (!result.success) return validationErrorResponse(result, context as never);
+    }),
+    async (context) => {
+      const { captureId, itemId } = context.req.valid("param");
+      return context.json(await captureService.deleteThreadItem(captureId, itemId));
+    },
   );
 
   routes.delete("/:captureId", requireSession, zValidator("param", captureIdSchema), async (context) => {

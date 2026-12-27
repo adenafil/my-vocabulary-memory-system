@@ -14,6 +14,8 @@ export const createEncounterSchema = z.strictObject({
   termId: z.uuid(),
   /** The merged frame the term was linked from; null means the primary frame. */
   captureMediaId: z.uuid().nullable().optional(),
+  /** Paragraph inside the capture's Thread the term was linked from. */
+  threadItemId: z.uuid().nullable().optional(),
   ...encounterFields,
 });
 

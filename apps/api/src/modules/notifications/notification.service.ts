@@ -152,7 +152,12 @@ function sourceOf(candidate: ReviewCandidate): string | null {
 
 function contextOf(candidate: ReviewCandidate): string | null {
   const capture = candidate.encounter.capture;
-  const context = markdownToPlainText(frameOf(candidate)?.contextText?.trim() || capture.contextText?.trim() || "");
+  const context = markdownToPlainText(
+    candidate.encounter.threadItem?.text?.trim()
+      || frameOf(candidate)?.contextText?.trim()
+      || capture.contextText?.trim()
+      || "",
+  );
   if (context) return context;
   return capture.kind === "text" ? capture.textContent?.trim() || null : null;
 }

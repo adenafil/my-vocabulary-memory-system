@@ -32,6 +32,7 @@ function candidate(overrides: Partial<Candidate> = {}): Candidate {
       recognition: "uncertain",
       note: null,
       createdAt: new Date("2026-10-01T03:00:00.000Z"),
+      threadItem: null,
       frameId: null,
       capture: {
         id: "capture-1",

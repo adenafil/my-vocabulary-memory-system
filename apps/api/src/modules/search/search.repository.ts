@@ -1,8 +1,9 @@
 import { desc, eq, ilike, or } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { captures, encounters, terms } from "../../db/schema";
+import { captures, captureThreadItems, encounters, terms } from "../../db/schema";
 import { normalizeTerm } from "../../db/schema";
 import { escapeLikePattern } from "../../lib/sql";
+import type { ThreadItemSummary } from "../encounters/encounter.repository";
 
 export type SearchHit = {
   encounter: typeof encounters.$inferSelect;
@@ -12,6 +13,7 @@ export type SearchHit = {
     | "id" | "status" | "kind" | "textContent" | "contextText" | "translation"
     | "personalNote" | "sourceTitle" | "encounteredAt" | "uploadedAt"
   >;
+  threadItem: ThreadItemSummary | null;
 };
 
 export interface SearchRepository {
@@ -46,10 +48,16 @@ export class DrizzleSearchRepository implements SearchRepository {
           encounteredAt: captures.encounteredAt,
           uploadedAt: captures.uploadedAt,
         },
+        threadItem: {
+          id: captureThreadItems.id,
+          position: captureThreadItems.position,
+          text: captureThreadItems.text,
+        },
       })
       .from(encounters)
       .innerJoin(terms, eq(encounters.termId, terms.id))
       .innerJoin(captures, eq(encounters.captureId, captures.id))
+      .leftJoin(captureThreadItems, eq(encounters.threadItemId, captureThreadItems.id))
       .where(
         or(
           ilike(terms.canonicalForm, termPattern),
@@ -61,10 +69,16 @@ export class DrizzleSearchRepository implements SearchRepository {
           ilike(captures.contextText, rawPattern),
           ilike(captures.translation, rawPattern),
           ilike(captures.personalNote, rawPattern),
+          ilike(captureThreadItems.text, rawPattern),
         ),
       )
       .orderBy(desc(encounters.createdAt), desc(encounters.id))
       .limit(limit);
-    return rows;
+    return rows.map(({ threadItem, ...row }) => ({
+      ...row,
+      threadItem: threadItem?.id && threadItem.position !== null && threadItem.text !== null
+        ? { id: threadItem.id, position: threadItem.position, text: threadItem.text }
+        : null,
+    }));
   }
 }

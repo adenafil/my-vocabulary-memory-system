@@ -18,6 +18,7 @@ function toEntry(row: SessionTermRow, imageUrl: string | null) {
     recognition: row.recognition,
     note: row.note,
     createdAt: row.createdAt,
+    threadItem: row.threadItem,
     term: row.term,
     capture: {
       id: row.capture.id,
