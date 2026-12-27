@@ -100,6 +100,13 @@ export type CaptureRecord = NewCapture & {
 
 export type DuplicateCapture = Pick<CaptureRecord, "id" | "status" | "mimeType" | "byteSize" | "width" | "height" | "uploadedAt">;
 
+export type PdfPageDuplicateLookup = {
+  documentName: string;
+  pageNumber: number;
+  pageCount: number;
+  contentHash: string;
+};
+
 export type NewTextBatchCapture = {
   id: string;
   position: number;
@@ -335,6 +342,8 @@ export interface CaptureRepository {
   createTextBatch(input: CreateTextBatchInput): Promise<CreateTextBatchResult>;
   createImageIfAbsent(input: NewCapture & { contentHash: string }): Promise<CaptureRecord | null>;
   findByContentHash(contentHash: string): Promise<DuplicateCapture | null>;
+  /** Legacy PDF pages were stored with their raw image hash; match them by page identity too. */
+  findPdfPageByContentHash(input: PdfPageDuplicateLookup): Promise<DuplicateCapture | null>;
   list(input: ListCapturesInput): Promise<CaptureWithCuration[]>;
   countByStatus(input?: { captureSessionId?: string | null; query?: string }): Promise<Record<CaptureStatus, number>>;
   findById(id: string): Promise<CaptureWithCuration | null>;
@@ -621,6 +630,28 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       })
       .from(captures)
       .where(eq(captures.contentHash, contentHash))
+      .limit(1);
+    return record ?? null;
+  }
+
+  async findPdfPageByContentHash(input: PdfPageDuplicateLookup): Promise<DuplicateCapture | null> {
+    const [record] = await this.db
+      .select({
+        id: captures.id,
+        status: captures.status,
+        mimeType: captures.mimeType,
+        byteSize: captures.byteSize,
+        width: captures.width,
+        height: captures.height,
+        uploadedAt: captures.uploadedAt,
+      })
+      .from(captures)
+      .where(and(
+        eq(captures.contentHash, input.contentHash),
+        eq(captures.pdfDocumentName, input.documentName),
+        eq(captures.pdfPageNumber, input.pageNumber),
+        eq(captures.pdfPageCount, input.pageCount),
+      ))
       .limit(1);
     return record ?? null;
   }

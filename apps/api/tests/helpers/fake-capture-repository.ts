@@ -18,6 +18,7 @@ import type {
   MergedFrames,
   NewCapture,
   OcrCandidate,
+  PdfPageDuplicateLookup,
   RecordedOcrResult,
   RecordOcrResultInput,
   ReplacedMedia,
@@ -287,6 +288,18 @@ export class FakeCaptureRepository implements CaptureRepository {
       await barrier.promise;
     }
     const found = [...this.captures.values()].find(capture => capture.contentHash === contentHash);
+    if (!found) return null;
+    const { id, status, mimeType, byteSize, width, height, uploadedAt } = found;
+    return { id, status, mimeType, byteSize, width, height, uploadedAt };
+  }
+
+  async findPdfPageByContentHash(input: PdfPageDuplicateLookup): Promise<DuplicateCapture | null> {
+    const found = [...this.captures.values()].find(capture =>
+      capture.contentHash === input.contentHash
+      && capture.pdfDocumentName === input.documentName
+      && capture.pdfPageNumber === input.pageNumber
+      && capture.pdfPageCount === input.pageCount
+    );
     if (!found) return null;
     const { id, status, mimeType, byteSize, width, height, uploadedAt } = found;
     return { id, status, mimeType, byteSize, width, height, uploadedAt };

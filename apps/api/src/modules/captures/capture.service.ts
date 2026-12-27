@@ -44,6 +44,21 @@ export type CaptureUpload = {
 
 export type CaptureUploadResult = DuplicateCapture & { duplicate: boolean };
 
+async function pdfPageContentHash(
+  imageContentHash: string,
+  pdf: Pick<PdfPageMetadata, "documentName" | "pageNumber" | "pageCount">,
+): Promise<string> {
+  const input = new TextEncoder().encode(JSON.stringify([
+    "wordkeep:pdf-page:v1",
+    pdf.documentName,
+    pdf.pageNumber,
+    pdf.pageCount,
+    imageContentHash,
+  ]));
+  const digest = await crypto.subtle.digest("SHA-256", input);
+  return Buffer.from(digest).toString("hex");
+}
+
 export type CreateTextCaptureInput = {
   textContent: string;
   sourceType?: string | null | undefined;
@@ -104,7 +119,11 @@ export class CaptureService {
       input.bytes,
       pdf ? { maximumDimension: imagePolicy.pdfDisplay.maximumDimension } : undefined,
     );
-    const duplicate = await this.repository.findByContentHash(processed.contentHash);
+    // Blank PDF pages can render to identical image bytes. Include the page
+    // identity in the stored hash so each page is distinct while re-uploading
+    // the same page still deduplicates.
+    const contentHash = pdf ? await pdfPageContentHash(processed.contentHash, pdf) : processed.contentHash;
+    const duplicate = await this.findDuplicate(contentHash, processed.contentHash, pdf);
     if (duplicate) return { ...duplicate, duplicate: true };
     let membership = { captureSessionId: null as string | null, uploadBatchId: null as string | null, batchPosition: null as number | null };
     if (input.uploadBatchId) {
@@ -136,7 +155,7 @@ export class CaptureService {
         width: processed.display.width,
         height: processed.display.height,
         mediaVersion: imagePolicy.mediaVersion,
-        contentHash: processed.contentHash,
+        contentHash,
         pdfPageNumber: pdf?.pageNumber ?? null,
         pdfPageCount: pdf?.pageCount ?? null,
         pdfDocumentName: pdf?.documentName ?? null,
@@ -146,7 +165,7 @@ export class CaptureService {
       });
       if (!created) {
         await this.cleanupUploadedObjects(attemptedKeys);
-        const concurrentDuplicate = await this.repository.findByContentHash(processed.contentHash);
+        const concurrentDuplicate = await this.findDuplicate(contentHash, processed.contentHash, pdf);
         if (!concurrentDuplicate) throw new Error("Duplicate capture was not found after a content hash conflict.");
         return { ...concurrentDuplicate, duplicate: true };
       }
@@ -164,6 +183,22 @@ export class CaptureService {
       await this.cleanupUploadedObjects(attemptedKeys);
       throw error;
     }
+  }
+
+  private async findDuplicate(
+    contentHash: string,
+    imageContentHash: string,
+    pdf: PdfPageMetadata | null,
+  ): Promise<DuplicateCapture | null> {
+    const duplicate = await this.repository.findByContentHash(contentHash);
+    if (duplicate || !pdf) return duplicate;
+    // Pages imported before PDF-specific hashes still carry the raw image hash.
+    return this.repository.findPdfPageByContentHash({
+      documentName: pdf.documentName,
+      pageNumber: pdf.pageNumber,
+      pageCount: pdf.pageCount,
+      contentHash: imageContentHash,
+    });
   }
 
   private async cleanupUploadedObjects(objectKeys: string[]): Promise<void> {

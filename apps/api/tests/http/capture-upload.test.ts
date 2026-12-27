@@ -225,6 +225,69 @@ describe("POST /api/v1/captures", () => {
     });
   });
 
+  test("stores identical blank PDF pages on different pages as distinct captures", async () => {
+    const first = await uploadForm(pdfUploadForm());
+    expect(first.status).toBe(201);
+    const firstBody = await first.json() as { capture: { id: string }; duplicate: boolean };
+    expect(firstBody.duplicate).toBe(false);
+
+    const second = await uploadForm(pdfUploadForm({ pdfPageNumber: "3" }));
+    expect(second.status).toBe(201);
+    const secondBody = await second.json() as { capture: { id: string }; duplicate: boolean };
+    expect(secondBody.duplicate).toBe(false);
+    expect(secondBody.capture.id).not.toBe(firstBody.capture.id);
+
+    expect(captureRepository.captures.size).toBe(2);
+    expect(storage.objects.size).toBe(2);
+    const hashes = [...captureRepository.captures.values()].map(capture => capture.contentHash);
+    expect(new Set(hashes).size).toBe(2);
+    expect(hashes).not.toContain("fixture-content-hash");
+  });
+
+  test("still deduplicates the same PDF page", async () => {
+    const first = await uploadForm(pdfUploadForm());
+    expect(first.status).toBe(201);
+    const firstBody = await first.json() as { capture: { id: string }; duplicate: boolean };
+    expect(firstBody.duplicate).toBe(false);
+
+    const second = await uploadForm(pdfUploadForm());
+    expect(second.status).toBe(200);
+    const secondBody = await second.json() as { capture: { id: string }; duplicate: boolean };
+    expect(secondBody.duplicate).toBe(true);
+    expect(secondBody.capture.id).toBe(firstBody.capture.id);
+    expect(captureRepository.captures.size).toBe(1);
+    expect(storage.objects.size).toBe(1);
+  });
+
+  test("deduplicates legacy PDF pages that still store the raw image hash", async () => {
+    const legacy = await captureRepository.create({
+      id: crypto.randomUUID(),
+      kind: "image",
+      textContent: null,
+      objectKey: "captures/2026/12/legacy/display.webp",
+      originalFilename: "page-2.jpg",
+      mimeType: "image/webp",
+      byteSize: 20,
+      width: 100,
+      height: 100,
+      mediaVersion: 1,
+      contentHash: "fixture-content-hash",
+      pdfPageNumber: 2,
+      pdfPageCount: 5,
+      pdfDocumentName: "Annual Report",
+      pdfPageText: "Hello\nWorld",
+      pdfTextSpans: pdfSpans,
+    });
+
+    const response = await uploadForm(pdfUploadForm());
+    expect(response.status).toBe(200);
+    const body = await response.json() as { capture: { id: string }; duplicate: boolean };
+    expect(body.duplicate).toBe(true);
+    expect(body.capture.id).toBe(legacy.id);
+    expect(captureRepository.captures.size).toBe(1);
+    expect(storage.objects.size).toBe(0);
+  });
+
   test("accepts a scanned PDF page with empty text and no spans", async () => {
     const form = pdfUploadForm();
     form.set("pdfPageText", "");
