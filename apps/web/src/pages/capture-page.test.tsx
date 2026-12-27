@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ChromeVisibilityProvider } from "@/components/shell/chrome-visibility";
 import { deleteCapture, extractCaptureText, getCapture, getSubtitleContext, listCaptures, listSessionCaptures, mergeCaptureFrames, setCaptureSession, updateCapture } from "@/features/captures/capture-api";
+import { CAPTURE_ACTION_RAIL_STORAGE_KEY } from "@/features/captures/capture-action-rail-dock";
 import { CAPTURE_MEDIA_VIEW_STORAGE_KEY } from "@/features/captures/capture-media-view";
 import { getSession, listSessions } from "@/features/sessions/session-api";
 import { getLoopingSpeech, startLoopingSpeech, stopLoopingSpeech } from "@/features/speech/looping-speech-session";
@@ -137,12 +138,17 @@ function setupMocks() {
   return mockNavigate;
 }
 
+const ORIGINAL_INNER_WIDTH = window.innerWidth;
+const ORIGINAL_INNER_HEIGHT = window.innerHeight;
+
 afterEach(() => {
   cleanup();
   stopLoopingSpeech();
   vi.clearAllMocks();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: ORIGINAL_INNER_WIDTH });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: ORIGINAL_INNER_HEIGHT });
   window.localStorage.clear();
 });
 
@@ -162,6 +168,21 @@ function renderCaptureWithClient(initialEntry: string) {
   const router = createMemoryRouter([{ path: "/captures/:captureId", Component: CapturePageWithChrome }], { initialEntries: [initialEntry] });
   render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
   return { router, queryClient };
+}
+
+/**
+ * CapturePage's navigate hook is mocked in this suite, so this helper wires it
+ * back to the memory router when a test needs the route itself to change.
+ */
+function renderCaptureWithRouting(initialEntry: string) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const router = createMemoryRouter([{ path: "/captures/:captureId", Component: CapturePageWithChrome }], { initialEntries: [initialEntry] });
+  const mockNavigate = vi.fn((to: unknown, options?: unknown) => {
+    void router.navigate(to as never, options as never);
+  });
+  mockedNavigateHook.mockReturnValue(mockNavigate as never);
+  render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+  return { router, queryClient, mockNavigate };
 }
 
 async function openCaptureDetails(user = userEvent.setup()) {
@@ -351,7 +372,7 @@ describe("capture page session navigation", () => {
     expect(screen.queryByRole("dialog", { name: "Image detail viewer" })).not.toBeInTheDocument();
   });
 
-  test("suspends arrow-key navigation while the viewer is open", async () => {
+  test("lets the viewer own arrow-key navigation while open", async () => {
     const mockNavigate = setupMocks();
     const user = userEvent.setup();
     renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
@@ -361,8 +382,13 @@ describe("capture page session navigation", () => {
     expect(screen.getByRole("dialog", { name: "Image detail viewer" })).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: "ArrowRight" });
-    expect(mockNavigate).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox");
+    });
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("dialog", { name: "Image detail viewer" })).toBeInTheDocument();
 
+    mockNavigate.mockClear();
     await user.click(screen.getByRole("button", { name: "Close image viewer" }));
     fireEvent.keyDown(window, { key: "ArrowRight" });
     await waitFor(() => {
@@ -488,6 +514,233 @@ describe("capture page session navigation", () => {
 
     await user.click(screen.getByRole("button", { name: "Close image viewer" }));
     await waitFor(() => expect(document.activeElement).toBe(enlarge));
+  });
+
+  test("hides viewer navigation when only one image exists in the list", async () => {
+    setupMocks();
+    const textRow = (id: string): Capture => ({
+      ...makeCapture(id),
+      kind: "text",
+      textContent: "A line worth keeping.",
+      imageUrl: null,
+      mimeType: null,
+      byteSize: null,
+      width: null,
+      height: null,
+    });
+    mockedInboxList.mockResolvedValue({ captures: [textRow("cap-text-a"), inbox2, textRow("cap-text-b")], nextCursor: null } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Enlarge screenshot" }));
+    expect(screen.getByRole("dialog", { name: "Image detail viewer" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Previous image" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next image" })).not.toBeInTheDocument();
+    expect(document.querySelector("[data-viewer-position]")).toBeNull();
+  });
+
+  test("steps through merged frames before moving captures, resetting zoom and following the route", async () => {
+    setupMocks();
+    const merged: Capture = {
+      ...makeCapture("cap-merged"),
+      frameCount: 3,
+      frames: [
+        { id: "viewer-frame-1", isPrimary: false, sourceCaptureId: "cap-merged", imageUrl: "https://cdn.example/frame-1.webp", mimeType: "image/webp", width: 100, height: 50, subtitleStartMs: null, subtitleEndMs: null, contextText: null, sourceUrl: null },
+        { id: "viewer-frame-2", isPrimary: true, sourceCaptureId: "cap-merged", imageUrl: "https://cdn.example/frame-2.webp", mimeType: "image/webp", width: 100, height: 50, subtitleStartMs: null, subtitleEndMs: null, contextText: null, sourceUrl: null },
+        { id: "viewer-frame-3", isPrimary: false, sourceCaptureId: "cap-merged", imageUrl: "https://cdn.example/frame-3.webp", mimeType: "image/webp", width: 100, height: 50, subtitleStartMs: null, subtitleEndMs: null, contextText: null, sourceUrl: null },
+      ],
+    };
+    mockedInboxList.mockResolvedValue({ captures: [merged, inbox3], nextCursor: null } as never);
+    mockedGet.mockImplementation(async (id: string) => ({
+      capture: id === merged.id ? merged : id === inbox3.id ? inbox3 : inbox2,
+    }) as never);
+    const user = userEvent.setup();
+    const { router } = renderCaptureWithRouting(`/captures/${merged.id}?from=inbox&status=inbox`);
+
+    await user.click(await screen.findByRole("button", { name: "Enlarge frame 2" }));
+    expect(await screen.findByRole("dialog", { name: "Image detail viewer" })).toBeInTheDocument();
+    expect(screen.getByAltText("Frame 2 enlarged")).toHaveAttribute("src", "https://cdn.example/frame-2.webp");
+    expect(document.querySelector("[data-viewer-position]")).toHaveTextContent("1 / 2 · Frame 2 / 3");
+
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(screen.getByText("150%")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Next image" }));
+    await waitFor(() => expect(screen.getByAltText("Frame 3 enlarged")).toHaveAttribute("src", "https://cdn.example/frame-3.webp"));
+    expect(screen.getByText("100%")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/captures/${merged.id}`);
+    expect(document.querySelector("[data-viewer-position]")).toHaveTextContent("1 / 2 · Frame 3 / 3");
+
+    await user.click(screen.getByRole("button", { name: "Next image" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/captures/${inbox3.id}`));
+    await waitFor(() => expect(screen.getByAltText("Screenshot enlarged")).toHaveAttribute("src", "https://cdn.example/cap-inbox-3-display.webp"));
+    expect(screen.getByRole("dialog", { name: "Image detail viewer" })).toBeInTheDocument();
+    expect(document.querySelector("[data-viewer-position]")).toHaveTextContent("2 / 2");
+
+    await user.click(screen.getByRole("button", { name: "Previous image" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/captures/${merged.id}`));
+    await waitFor(() => expect(screen.getByAltText("Frame 3 enlarged")).toHaveAttribute("src", "https://cdn.example/frame-3.webp"));
+    expect(document.querySelector("[data-viewer-position]")).toHaveTextContent("1 / 2 · Frame 3 / 3");
+  });
+
+  test("maps image-less merged frames correctly on the stage and in the viewer", async () => {
+    setupMocks();
+    const merged: Capture = {
+      ...makeCapture("cap-merged-mixed"),
+      frameCount: 3,
+      frames: [
+        { id: "viewer-cue-only", isPrimary: false, sourceCaptureId: "cap-merged-mixed", imageUrl: null, mimeType: null, width: null, height: null, subtitleStartMs: 0, subtitleEndMs: 900, contextText: "Cue only", sourceUrl: null },
+        { id: "viewer-still-a", isPrimary: true, sourceCaptureId: "cap-merged-mixed", imageUrl: "https://cdn.example/still-a.webp", mimeType: "image/webp", width: 100, height: 50, subtitleStartMs: null, subtitleEndMs: null, contextText: null, sourceUrl: null },
+        { id: "viewer-still-b", isPrimary: false, sourceCaptureId: "cap-merged-mixed", imageUrl: "https://cdn.example/still-b.webp", mimeType: "image/webp", width: 100, height: 50, subtitleStartMs: null, subtitleEndMs: null, contextText: null, sourceUrl: null },
+      ],
+    };
+    mockedGet.mockResolvedValue({ capture: merged } as never);
+    const user = userEvent.setup();
+    renderCapture(`/captures/${merged.id}`);
+
+    expect(await screen.findByAltText("Frame 1 of 2 being curated")).toHaveAttribute("src", "https://cdn.example/still-a.webp");
+    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Show frame 2" }));
+    expect(screen.getByAltText("Frame 2 of 2 being curated")).toHaveAttribute("src", "https://cdn.example/still-b.webp");
+    await user.click(screen.getByRole("button", { name: "Enlarge frame 2" }));
+    expect(screen.getByAltText("Frame 2 enlarged")).toHaveAttribute("src", "https://cdn.example/still-b.webp");
+    expect(document.querySelector("[data-viewer-position]")).toHaveTextContent("Frame 2 / 2");
+
+    await user.click(screen.getByRole("button", { name: "Previous image" }));
+    expect(screen.getByAltText("Frame 1 enlarged")).toHaveAttribute("src", "https://cdn.example/still-a.webp");
+    expect(document.querySelector("[data-viewer-position]")).toHaveTextContent("Frame 1 / 2");
+
+    await user.click(screen.getByRole("button", { name: "Close image viewer" }));
+    expect(screen.getByAltText("Frame 1 of 2 being curated")).toHaveAttribute("src", "https://cdn.example/still-a.webp");
+  });
+
+  test("skips captures without a viewable image in both directions", async () => {
+    setupMocks();
+    const text: Capture = {
+      ...makeCapture("cap-text-row"),
+      kind: "text",
+      textContent: "A line worth keeping.",
+      imageUrl: null,
+      mimeType: null,
+      byteSize: null,
+      width: null,
+      height: null,
+    };
+    const moment: Capture = {
+      ...makeCapture("cap-moment-row"),
+      kind: "moment",
+      textContent: null,
+      imageUrl: null,
+      mimeType: null,
+      byteSize: null,
+      width: null,
+      height: null,
+    };
+    const emptyImage: Capture = { ...inbox4, id: "cap-empty-row", imageUrl: null };
+    mockedInboxList.mockResolvedValue({ captures: [inbox1, text, moment, emptyImage, inbox3], nextCursor: null } as never);
+    mockedGet.mockImplementation(async (id: string) => ({
+      capture: id === inbox1.id ? inbox1 : id === inbox3.id ? inbox3 : inbox2,
+    }) as never);
+    const user = userEvent.setup();
+    const { router } = renderCaptureWithRouting("/captures/cap-inbox-1?from=inbox&status=inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Enlarge screenshot" }));
+    expect(document.querySelector("[data-viewer-position]")).toHaveTextContent("1 / 5");
+
+    await user.click(screen.getByRole("button", { name: "Next image" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/captures/cap-inbox-3"));
+    await waitFor(() => expect(screen.getByAltText("Screenshot enlarged")).toHaveAttribute("src", "https://cdn.example/cap-inbox-3-display.webp"));
+    expect(document.querySelector("[data-viewer-position]")).toHaveTextContent("5 / 5");
+
+    await user.click(screen.getByRole("button", { name: "Previous image" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/captures/cap-inbox-1"));
+    await waitFor(() => expect(screen.getByAltText("Screenshot enlarged")).toHaveAttribute("src", "https://cdn.example/cap-inbox-1-display.webp"));
+    expect(document.querySelector("[data-viewer-position]")).toHaveTextContent("1 / 5");
+  });
+
+  test("moves with viewer arrow keys and touch swipes, but not while zoomed", async () => {
+    const mockNavigate = setupMocks();
+    mockedInboxList.mockResolvedValue({ captures: [inbox1, inbox2, inbox3], nextCursor: null } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Enlarge screenshot" }));
+    const area = screen.getByRole("group", { name: /image zoom area/i });
+
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-1?from=inbox&status=inbox"));
+
+    mockNavigate.mockClear();
+    fireEvent.touchStart(area, { touches: [{ clientX: 300, clientY: 80 }] });
+    fireEvent.touchEnd(area, { changedTouches: [{ clientX: 120, clientY: 84 }] });
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=inbox&status=inbox"));
+
+    mockNavigate.mockClear();
+    fireEvent.touchStart(area, { touches: [{ clientX: 200, clientY: 80 }] });
+    fireEvent.touchEnd(area, { changedTouches: [{ clientX: 210, clientY: 200 }] });
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  test("loads the next list page before viewer navigation crosses the boundary", async () => {
+    const mockNavigate = setupMocks();
+    let resolveNextPage!: (value: unknown) => void;
+    const nextPage = new Promise(resolve => { resolveNextPage = resolve; });
+    mockedInboxList.mockImplementation((input: { cursor?: string }) => {
+      if (input.cursor === "cursor-2") return nextPage as never;
+      return Promise.resolve({ captures: [inbox1, inbox2, inbox3, inbox4], nextCursor: "cursor-2" }) as never;
+    });
+    mockedGet.mockImplementation(async (id: string) => ({
+      capture: [inbox1, inbox2, inbox3, inbox4, inbox5].find(item => item.id === id) ?? inbox2,
+    }) as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-4?from=inbox&status=inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Enlarge screenshot" }));
+    await waitFor(() => expect(mockedInboxList).toHaveBeenCalledWith(expect.objectContaining({ cursor: "cursor-2" })));
+
+    await user.click(screen.getByRole("button", { name: "Next image" }));
+    expect(screen.getByRole("dialog", { name: "Image detail viewer" })).toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    await act(async () => { resolveNextPage({ captures: [inbox5], nextCursor: null }); });
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-5?from=inbox&status=inbox"));
+  });
+
+  test("closes the viewer before showing unsaved-changes confirmation when navigating away", async () => {
+    setupMocks();
+    mockedInboxList.mockResolvedValue({ captures: [inbox1, inbox2, inbox3], nextCursor: null } as never);
+    const user = userEvent.setup();
+    const { router } = renderCaptureWithRouting("/captures/cap-inbox-2?from=inbox&status=inbox");
+
+    const details = await openCaptureDetails(user);
+    const translation = await within(details).findByPlaceholderText("Your translation, in your own words");
+    await user.type(translation, "Rahasia.");
+    await closeCaptureDetails(user);
+    expect(await screen.findByText("Draft has unsaved changes")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Enlarge screenshot" }));
+    await user.click(screen.getByRole("button", { name: "Next image" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Image detail viewer" })).not.toBeInTheDocument());
+    const confirm = await screen.findByRole("alertdialog");
+    expect(within(confirm).getByText("Leave with unsaved changes?")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/captures/cap-inbox-2");
+
+    await user.click(within(confirm).getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(router.state.location.pathname).toBe("/captures/cap-inbox-2");
+
+    await user.click(screen.getByRole("button", { name: "Enlarge screenshot" }));
+    await user.click(screen.getByRole("button", { name: "Next image" }));
+    const confirmAgain = await screen.findByRole("alertdialog");
+    await user.click(within(confirmAgain).getByRole("button", { name: "Discard and leave" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/captures/cap-inbox-3"));
+    expect(screen.queryByRole("dialog", { name: "Image detail viewer" })).not.toBeInTheDocument();
   });
 
   test("copies an AI analysis prompt with source and context", async () => {
@@ -1928,6 +2181,154 @@ describe("capture page stage visibility", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Show capture" })).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument();
     expect(screen.getByText("Draft has unsaved changes")).toBeInTheDocument();
+  });
+
+  test("drags the compact actions tab to the nearest edge without triggering its tap", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const trigger = await screen.findByRole("button", { name: "Capture actions" });
+    const aside = screen.getByRole("complementary", { name: "Capture actions" });
+    expect(trigger.style.touchAction).toBe("none");
+    expect(aside).toHaveAttribute("data-capture-rail-side", "right");
+    expect(parseFloat(aside.style.left)).toBe(936);
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, clientX: 950, clientY: 400 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 400, clientY: 300 });
+    expect(aside.style.left).not.toBe("936px");
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 400, clientY: 300 });
+
+    await waitFor(() => expect(aside).toHaveAttribute("data-capture-rail-side", "left"));
+    expect(parseFloat(aside.style.left)).toBe(8);
+    expect(parseFloat(aside.style.top)).toBeGreaterThan(8);
+    const stored = JSON.parse(window.localStorage.getItem(CAPTURE_ACTION_RAIL_STORAGE_KEY) ?? "null");
+    expect(stored).toEqual({ side: "left", y: expect.any(Number) });
+    expect(stored.y).toBeGreaterThan(0);
+    expect(stored.y).toBeLessThan(1);
+
+    // The pointerup tail fires a click; it must not toggle the actions panel.
+    fireEvent.click(trigger, { detail: 1 });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Mark curated" })).not.toBeInTheDocument();
+
+    // A normal tap still works after the drag.
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Mark curated" })).toBeInTheDocument();
+  });
+
+  test("opens the compact actions panel upward near the bottom and downward near the top", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const trigger = await screen.findByRole("button", { name: "Capture actions" });
+    const aside = screen.getByRole("complementary", { name: "Capture actions" });
+
+    // Drag to the bottom of the viewport.
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, clientX: 950, clientY: 400 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 950, clientY: 900 });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 950, clientY: 900 });
+    await waitFor(() => expect(parseFloat(aside.style.top)).toBe(672));
+    fireEvent.click(trigger, { detail: 1 });
+
+    await user.click(trigger);
+    let panel = document.querySelector("[data-capture-rail-panel]");
+    expect(panel).toHaveAttribute("data-open-direction", "up");
+    expect(panel).toHaveClass("overflow-y-auto");
+    expect((panel as HTMLElement).style.maxHeight).toBe("658px");
+    expect((panel as HTMLElement).style.bottom).toBe("calc(100% + 6px)");
+    await user.click(trigger);
+
+    // Drag to the top; starting the drag folds the open panel.
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 2, clientX: 950, clientY: 672 });
+    fireEvent.pointerMove(window, { pointerId: 2, clientX: 950, clientY: 0 });
+    fireEvent.pointerUp(window, { pointerId: 2, clientX: 950, clientY: 0 });
+    await waitFor(() => expect(parseFloat(aside.style.top)).toBe(8));
+    fireEvent.click(trigger, { detail: 1 });
+
+    await user.click(trigger);
+    panel = document.querySelector("[data-capture-rail-panel]");
+    expect(panel).toHaveAttribute("data-open-direction", "down");
+    expect((panel as HTMLElement).style.maxHeight).toBe("658px");
+    expect((panel as HTMLElement).style.top).toBe("calc(100% + 6px)");
+  });
+
+  test("restores the saved compact dock and clamps it after the viewport shrinks", async () => {
+    stubViewport(true);
+    setupMocks();
+    window.localStorage.setItem(CAPTURE_ACTION_RAIL_STORAGE_KEY, JSON.stringify({ side: "right", y: 1 }));
+    renderCapture("/captures/cap-inbox-2");
+
+    const aside = await screen.findByRole("complementary", { name: "Capture actions" });
+    expect(aside).toHaveAttribute("data-capture-rail-side", "right");
+    expect(parseFloat(aside.style.left)).toBe(936);
+    expect(parseFloat(aside.style.top)).toBe(672);
+
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 320 });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 480 });
+    act(() => { window.dispatchEvent(new Event("resize")); });
+
+    await waitFor(() => expect(parseFloat(aside.style.top)).toBe(384));
+    expect(parseFloat(aside.style.left)).toBe(232);
+    expect(aside.style.maxHeight).toBe("464px");
+  });
+
+  test("drags the desktop rail, persists the dock, and restores it on remount", async () => {
+    stubViewport(false);
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2");
+
+    const handle = await screen.findByRole("button", { name: "Move capture actions" });
+    const aside = screen.getByRole("complementary", { name: "Capture actions" });
+    expect(handle.style.touchAction).toBe("none");
+    expect(aside).toHaveAttribute("data-capture-rail-side", "right");
+    expect(parseFloat(aside.style.left)).toBe(932);
+
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 900, clientY: 120 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 420, clientY: 280 });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 420, clientY: 280 });
+
+    await waitFor(() => expect(aside).toHaveAttribute("data-capture-rail-side", "left"));
+    expect(parseFloat(aside.style.left)).toBe(8);
+    expect(parseFloat(aside.style.top)).toBe(334);
+    const stored = JSON.parse(window.localStorage.getItem(CAPTURE_ACTION_RAIL_STORAGE_KEY) ?? "null");
+    expect(stored.side).toBe("left");
+    expect(stored.y).toBeCloseTo(326 / 332, 4);
+
+    cleanup();
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2");
+    const restored = await screen.findByRole("complementary", { name: "Capture actions" });
+    expect(restored).toHaveAttribute("data-capture-rail-side", "left");
+    expect(parseFloat(restored.style.left)).toBe(8);
+    expect(parseFloat(restored.style.top)).toBeCloseTo(334, 0);
+  });
+
+  test("repositions the rail from its handle with arrow, Home, and End keys", async () => {
+    stubViewport(false);
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2");
+
+    const handle = await screen.findByRole("button", { name: "Move capture actions" });
+    const aside = screen.getByRole("complementary", { name: "Capture actions" });
+    handle.focus();
+
+    fireEvent.keyDown(handle, { key: "ArrowLeft" });
+    expect(aside).toHaveAttribute("data-capture-rail-side", "left");
+    expect(parseFloat(aside.style.left)).toBe(8);
+
+    fireEvent.keyDown(handle, { key: "ArrowDown" });
+    expect(parseFloat(aside.style.top)).toBeCloseTo(207.2, 1);
+
+    fireEvent.keyDown(handle, { key: "Home" });
+    expect(parseFloat(aside.style.top)).toBe(8);
+    fireEvent.keyDown(handle, { key: "End" });
+    expect(parseFloat(aside.style.top)).toBe(340);
+
+    const stored = JSON.parse(window.localStorage.getItem(CAPTURE_ACTION_RAIL_STORAGE_KEY) ?? "null");
+    expect(stored).toEqual({ side: "left", y: 1 });
   });
 
   test("keeps the whole stage visible on desktop", async () => {
