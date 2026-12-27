@@ -152,13 +152,51 @@ export const setCaptureSessionSchema = z.strictObject({
 
 export const bulkDeleteCapturesSchema = z.strictObject({ captureIds: z.array(z.uuid()).min(1).max(200) });
 
+const pdfTextSpanSchema = z.strictObject({
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  width: z.number().positive().max(1),
+  height: z.number().positive().max(1),
+  text: z.string().max(2_000),
+}).superRefine((span, context) => {
+  if (span.x + span.width > 1 + 1e-6) {
+    context.addIssue({ code: "custom", path: ["x"], message: "The span must fit inside the page." });
+  }
+  if (span.y + span.height > 1 + 1e-6) {
+    context.addIssue({ code: "custom", path: ["y"], message: "The span must fit inside the page." });
+  }
+});
+
 export const captureUploadMetadataSchema = z.strictObject({
   uploadBatchId: z.uuid().optional(),
   batchPosition: z.string().regex(/^(0|[1-9]\d*)$/, "Batch position must be a non-negative integer.").transform(Number).pipe(z.number().int().max(199)).optional(),
+  pdfPageNumber: z.string().regex(/^(0|[1-9]\d*)$/, "PDF page number must be a positive integer.").transform(Number).pipe(z.number().int().min(1).max(1_000_000)).optional(),
+  pdfPageCount: z.string().regex(/^(0|[1-9]\d*)$/, "PDF page count must be a positive integer.").transform(Number).pipe(z.number().int().min(1).max(1_000_000)).optional(),
+  pdfDocumentName: z.string().trim().min(1).max(500).optional(),
+  pdfPageText: z.string().max(100_000).optional(),
+  pdfTextSpans: z.string().max(2_000_000).transform((value, context) => {
+    try {
+      return JSON.parse(value) as unknown;
+    } catch {
+      context.addIssue({ code: "custom", message: "PDF text spans must be valid JSON." });
+      return [];
+    }
+  }).pipe(z.array(pdfTextSpanSchema).max(10_000)).optional(),
 }).refine(
   input => (input.uploadBatchId === undefined) === (input.batchPosition === undefined),
   { message: "Upload batch id and position must be provided together." },
-);
+).superRefine((input, context) => {
+  const pdfValues = [input.pdfPageNumber, input.pdfPageCount, input.pdfDocumentName, input.pdfPageText, input.pdfTextSpans];
+  const present = pdfValues.filter(value => value !== undefined).length;
+  if (present === 0) return;
+  if (present < pdfValues.length) {
+    context.addIssue({ code: "custom", message: "PDF page metadata must be sent together." });
+    return;
+  }
+  if (input.pdfPageNumber !== undefined && input.pdfPageCount !== undefined && input.pdfPageNumber > input.pdfPageCount) {
+    context.addIssue({ code: "custom", path: ["pdfPageNumber"], message: "PDF page number must not exceed the page count." });
+  }
+});
 
 const ocrRegionSchema = z.strictObject({
   x: z.number().min(0).max(1),

@@ -111,6 +111,41 @@ describe("OCR text gates", () => {
 });
 
 describe("OcrBackfill", () => {
+  test("skips PDF pages, which already carry their text layer", async () => {
+    const id = crypto.randomUUID();
+    await repository.create({
+      id,
+      kind: "image",
+      textContent: null,
+      objectKey: `display-${id}.webp`,
+      originalFilename: "page-2.jpg",
+      mimeType: "image/webp",
+      byteSize: imageBytes.byteLength,
+      width: 1280,
+      height: 574,
+      contentHash: `hash-${id}`,
+      pdfPageNumber: 2,
+      pdfPageCount: 5,
+      pdfDocumentName: "Annual Report",
+      pdfPageText: "Hello World",
+      pdfTextSpans: [{ x: 0.1, y: 0.1, width: 0.2, height: 0.05, text: "Hello" }],
+    });
+    const ocr = stubOcr({ subtitle: confidentReading });
+    const report = await backfill(ocr).run({ limit: 10, apply: true, lang: "eng" });
+
+    expect(report.analyzed).toBe(0);
+    expect(ocr.calls).toHaveLength(0);
+    const recorded = await repository.recordOcrResult(id, {
+      status: "suggested",
+      text: "Hello World",
+      confidence: 90,
+      weakWords: 0,
+      attemptedAt: new Date(),
+      applyToContext: true,
+    });
+    expect(recorded).toBeNull();
+  });
+
   test("applies a confident subtitle reading to an empty Context", async () => {
     const id = await seedCapture();
     const ocr = stubOcr({ subtitle: confidentReading });

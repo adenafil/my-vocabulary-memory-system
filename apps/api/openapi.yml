@@ -308,6 +308,26 @@ paths:
                   type: string
                   pattern: "^(0|[1-9][0-9]*)$"
                   description: Zero-based position in the upload batch, 0-199.
+                pdfPageNumber:
+                  type: string
+                  pattern: "^[1-9][0-9]*$"
+                  description: PDF imports only. 1-based page rendered into this image; must be sent with the other pdf* fields.
+                pdfPageCount:
+                  type: string
+                  pattern: "^[1-9][0-9]*$"
+                  description: PDF imports only. Total pages in the source document.
+                pdfDocumentName:
+                  type: string
+                  maxLength: 500
+                  description: PDF imports only. PDF title, or the filename when the PDF has none.
+                pdfPageText:
+                  type: string
+                  maxLength: 100000
+                  description: PDF imports only. The page's extracted text layer, possibly empty for scanned pages.
+                pdfTextSpans:
+                  type: string
+                  maxLength: 2000000
+                  description: PDF imports only. JSON-encoded array of {x, y, width, height, text} runs in normalized page coordinates (0-1).
       responses:
         "201":
           description: Capture created.
@@ -2900,6 +2920,46 @@ components:
           type: [integer, "null"]
         height:
           type: [integer, "null"]
+        pdfPageNumber:
+          type: [integer, "null"]
+          description: 1-based PDF page this image was rendered from; null for non-PDF captures.
+        pdfPageCount:
+          type: [integer, "null"]
+          description: Total pages in the source PDF; null for non-PDF captures.
+        pdfDocumentName:
+          type: [string, "null"]
+          description: PDF title, or filename when the PDF has none; null for non-PDF captures.
+        pdfPageText:
+          type: [string, "null"]
+          description: Extracted text layer of this PDF page; null for non-PDF captures.
+        pdfTextSpans:
+          type: [array, "null"]
+          items:
+            $ref: "#/components/schemas/PdfTextSpan"
+          description: Selectable text runs with normalized page boxes; null for non-PDF captures.
+
+    PdfTextSpan:
+      type: object
+      required: [x, y, width, height, text]
+      properties:
+        x:
+          type: number
+          minimum: 0
+          maximum: 1
+        y:
+          type: number
+          minimum: 0
+          maximum: 1
+        width:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1
+        height:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1
+        text:
+          type: string
 
     CaptureFrame:
       type: object

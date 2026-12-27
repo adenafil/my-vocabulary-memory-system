@@ -26,6 +26,15 @@ import {
 } from "./enums";
 import { captureSessions, captureUploadBatches } from "./capture-sessions";
 
+/** One selectable text run on a rendered PDF page, in page fractions (0–1). */
+export type PdfTextSpan = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  text: string;
+};
+
 export const captures = pgTable(
   "captures",
   {
@@ -51,6 +60,16 @@ export const captures = pgTable(
     byteSize: bigint("byte_size", { mode: "number" }),
     width: integer("width"),
     height: integer("height"),
+    /** PDF imports only: 1-based page rendered into this image capture. */
+    pdfPageNumber: integer("pdf_page_number"),
+    /** PDF imports only: total pages in the source document. */
+    pdfPageCount: integer("pdf_page_count"),
+    /** PDF imports only: PDF title, or the filename when the PDF has none. */
+    pdfDocumentName: text("pdf_document_name"),
+    /** PDF imports only: the page's own text layer, joined line by line. */
+    pdfPageText: text("pdf_page_text"),
+    /** PDF imports only: selectable text runs with normalized page boxes. */
+    pdfTextSpans: jsonb("pdf_text_spans").$type<PdfTextSpan[]>(),
     mediaVersion: integer("media_version").notNull().default(1),
     contentHash: text("content_hash"),
     contextText: text("context_text"),
@@ -81,6 +100,12 @@ export const captures = pgTable(
     check(
       "captures_subtitle_range_check",
       sql`(${table.subtitleStartMs} IS NULL AND ${table.subtitleEndMs} IS NULL) OR (${table.subtitleStartMs} >= 0 AND ${table.subtitleEndMs} >= ${table.subtitleStartMs})`,
+    ),
+    // PDF page metadata is all-or-nothing and only ever rides on the rendered
+    // page image; ordinary captures carry none of it.
+    check(
+      "captures_pdf_page_check",
+      sql`(${table.pdfPageNumber} IS NULL AND ${table.pdfPageCount} IS NULL AND ${table.pdfDocumentName} IS NULL AND ${table.pdfPageText} IS NULL AND ${table.pdfTextSpans} IS NULL) OR (${table.kind} = 'image' AND ${table.pdfPageNumber} >= 1 AND ${table.pdfPageCount} >= ${table.pdfPageNumber} AND btrim(${table.pdfDocumentName}) <> '' AND jsonb_typeof(${table.pdfTextSpans}) = 'array')`,
     ),
     uniqueIndex("captures_object_key_unique").on(table.objectKey),
     uniqueIndex("captures_content_hash_unique").on(table.contentHash),
@@ -170,6 +195,11 @@ export type CaptureMergeSnapshot = {
   byteSize: number | null;
   width: number | null;
   height: number | null;
+  pdfPageNumber: number | null;
+  pdfPageCount: number | null;
+  pdfDocumentName: string | null;
+  pdfPageText: string | null;
+  pdfTextSpans: PdfTextSpan[] | null;
   mediaVersion: number;
   contentHash: string | null;
   contextText: string | null;

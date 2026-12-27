@@ -1,5 +1,13 @@
 import { api } from "@/lib/api-client";
-import type { Capture, CaptureKind, CaptureStatus, ExploreCapture } from "@/types/api";
+import type { Capture, CaptureKind, CaptureStatus, ExploreCapture, PdfTextSpan } from "@/types/api";
+
+export type PdfPageUploadMetadata = {
+  pageNumber: number;
+  pageCount: number;
+  documentName: string;
+  pageText: string;
+  textSpans: PdfTextSpan[];
+};
 
 export type CaptureSort = "default" | "oldest" | "newest" | "random";
 
@@ -148,10 +156,17 @@ export function updateCapture(id: string, input: Record<string, string | number 
   return api<{ capture: Capture }>(`/api/v1/captures/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 }
 
-export function uploadCapture(file: File, batch?: { id: string; position: number }) {
+export function uploadCapture(file: File, batch?: { id: string; position: number }, pdf?: PdfPageUploadMetadata) {
   const body = new FormData();
   body.set("image", file);
   if (batch) { body.set("uploadBatchId", batch.id); body.set("batchPosition", String(batch.position)); }
+  if (pdf) {
+    body.set("pdfPageNumber", String(pdf.pageNumber));
+    body.set("pdfPageCount", String(pdf.pageCount));
+    body.set("pdfDocumentName", pdf.documentName);
+    body.set("pdfPageText", pdf.pageText);
+    body.set("pdfTextSpans", JSON.stringify(pdf.textSpans));
+  }
   return api<{ capture: Capture; duplicate: boolean }>("/api/v1/captures", { method: "POST", body });
 }
 

@@ -326,7 +326,7 @@ export class FakeCaptureRepository implements CaptureRepository {
   }
   async listMediaBatch(input: { maxMediaVersion: number; limit: number; afterId?: string }): Promise<MediaBatchRow[]> {
     return [...this.captures.values()]
-      .filter(capture => capture.kind === "image")
+      .filter(capture => capture.kind === "image" && capture.pdfPageNumber == null)
       .filter(capture => capture.mediaVersion <= input.maxMediaVersion)
       .filter(capture => !input.afterId || capture.id > input.afterId!)
       .sort((first, second) => first.id.localeCompare(second.id))
@@ -364,7 +364,7 @@ export class FakeCaptureRepository implements CaptureRepository {
     if (input.retryFailed) statuses.push("failed");
     if (input.retrySuggested) statuses.push("suggested");
     return [...this.captures.values()]
-      .filter((capture) => capture.kind === "image" && capture.objectKey !== null)
+      .filter((capture) => capture.kind === "image" && capture.objectKey !== null && capture.pdfPageNumber == null)
       .filter((capture) => statuses.includes(capture.ocrStatus as "pending" | "failed" | "suggested"))
       .filter((capture) => !capture.contextText?.trim())
       .filter((capture) => !input.captureId || capture.id === input.captureId)
@@ -386,7 +386,7 @@ export class FakeCaptureRepository implements CaptureRepository {
     const allowedStatuses = input.allowSuggested
       ? ["pending", "failed", "suggested"]
       : ["pending", "failed"];
-    if (!current || current.kind !== "image" || !allowedStatuses.includes(current.ocrStatus)) return null;
+    if (!current || current.kind !== "image" || current.pdfPageNumber != null || !allowedStatuses.includes(current.ocrStatus)) return null;
     const contextEmpty = !current.contextText?.trim();
     const contextApplied = input.applyToContext && input.text !== null && contextEmpty;
     const nextStatus = contextApplied
@@ -749,7 +749,12 @@ function withEmptyCuration(capture: CaptureRecord, input: NewCapture): CaptureWi
     frameError: null,
     contextText: null,
     contextSource: null,
-    ocrStatus: capture.kind === "text" ? "not_applicable" : "pending",
+    ocrStatus: capture.kind === "text" ? "not_applicable" : capture.pdfPageNumber != null ? "skipped" : "pending",
+    pdfPageNumber: capture.pdfPageNumber ?? input.pdfPageNumber ?? null,
+    pdfPageCount: capture.pdfPageCount ?? input.pdfPageCount ?? null,
+    pdfDocumentName: capture.pdfDocumentName ?? input.pdfDocumentName ?? null,
+    pdfPageText: capture.pdfPageText ?? input.pdfPageText ?? null,
+    pdfTextSpans: capture.pdfTextSpans ?? input.pdfTextSpans ?? null,
     ocrText: null,
     ocrConfidence: null,
     ocrWeakWords: null,

@@ -83,7 +83,7 @@ export class MediaOptimizer {
   private async loadRow(captureId: string): Promise<MediaBatchRow | null> {
     const found = await this.deps.repository.findById(captureId);
     if (!found || found.kind !== "image" || !found.objectKey || found.byteSize === null) return null;
-    return { id: found.id, objectKey: found.objectKey, byteSize: found.byteSize, mediaVersion: found.mediaVersion };
+    return { id: found.id, objectKey: found.objectKey, byteSize: found.byteSize, mediaVersion: found.mediaVersion, pdfPageNumber: found.pdfPageNumber ?? null };
   }
 
   private async optimizeRow(row: MediaBatchRow, context: { targetVersion: number; dryRun: boolean; report: MediaOptimizeReport; onProgress?: MediaOptimizeOptions["onProgress"] }): Promise<void> {
@@ -105,6 +105,14 @@ export class MediaOptimizer {
 
     const row = knownRow ?? await this.loadRow(captureId);
     if (!row) return fail("Capture was not found.");
+    // Rendered PDF pages intentionally exceed the screenshot display bound;
+    // rebuilding them through the default variant would shrink the page.
+    if (row.pdfPageNumber != null) {
+      report.analyzed += 1;
+      report.skipped += 1;
+      onProgress?.({ captureId, status: "skipped", message: "PDF page media keeps its higher render resolution." });
+      return;
+    }
     if (row.mediaVersion >= context.targetVersion) {
       report.analyzed += 1;
       report.skipped += 1;

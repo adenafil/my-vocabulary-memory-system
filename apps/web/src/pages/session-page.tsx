@@ -25,6 +25,7 @@ import { useCaptureSelection } from "@/features/captures/use-capture-selection";
 import { useCaptureSelectionDismiss } from "@/features/captures/use-capture-selection-dismiss";
 import { useCaptureSelectionChrome } from "@/components/shell/capture-selection-mode";
 import { UploadQueue } from "@/features/captures/upload-queue";
+import { PdfImportDialog } from "@/features/captures/pdf-import-dialog";
 import { YouTubeMomentThumbnail } from "@/features/captures/moment-thumbnail";
 import { AlsoRead } from "@/features/broadsheet/also-read";
 import { ArticleRail, ArticleRailSection } from "@/features/broadsheet/article-rail";
@@ -330,6 +331,7 @@ export function SessionPage() {
         <Button asChild><Link to={`/review?session=${value.id}`}><Eye strokeWidth={2.25} /> Review Session</Link></Button>
         <Button asChild variant="secondary"><Link to={`/sessions/${value.id}/terms`}><BookOpenText strokeWidth={2.25} /> Terms</Link></Button>
         <UploadQueue captureSessionId={sessionId} variant="secondary" />
+        <PdfImportDialog captureSessionId={sessionId} />
         <VideoImportDialog captureSessionId={sessionId} />
         <TextCaptureDialog captureSessionId={sessionId} />
       </div>

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { deleteCaptures, requestCaptureFrames, setCaptureSession, uniqueCaptures } from "./capture-api";
+import { deleteCaptures, requestCaptureFrames, setCaptureSession, uniqueCaptures, uploadCapture } from "./capture-api";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -67,6 +67,53 @@ describe("setCaptureSession", () => {
     expect(batches.map((batch) => batch.length)).toEqual([200, 1]);
     expect(batches.flat()).toEqual(ids);
     expect(result).toEqual({ updatedCount: 201 });
+  });
+});
+
+describe("uploadCapture", () => {
+  test("sends PDF page metadata as multipart fields alongside the batch", async () => {
+    let body: unknown;
+    vi.stubGlobal("fetch", vi.fn(async (_path: string, init?: RequestInit) => {
+      body = init?.body;
+      return new Response(JSON.stringify({ capture: { id: "cap-1" }, duplicate: false }), {
+        status: 201,
+        headers: { "content-type": "application/json" },
+      });
+    }));
+    const spans = [{ x: 0.1, y: 0.1, width: 0.2, height: 0.05, text: "Hello" }];
+
+    await uploadCapture(
+      new File(["png"], "page-2.png", { type: "image/png" }),
+      { id: "batch-1", position: 0 },
+      { pageNumber: 2, pageCount: 5, documentName: "Annual Report", pageText: "Hello", textSpans: spans },
+    );
+
+    expect(body).toBeInstanceOf(FormData);
+    const form = body as FormData;
+    expect(form.get("pdfPageNumber")).toBe("2");
+    expect(form.get("pdfPageCount")).toBe("5");
+    expect(form.get("pdfDocumentName")).toBe("Annual Report");
+    expect(form.get("pdfPageText")).toBe("Hello");
+    expect(JSON.parse(String(form.get("pdfTextSpans")))).toEqual(spans);
+    expect(form.get("uploadBatchId")).toBe("batch-1");
+    expect(form.get("batchPosition")).toBe("0");
+  });
+
+  test("omits PDF fields for ordinary screenshot uploads", async () => {
+    let body: unknown;
+    vi.stubGlobal("fetch", vi.fn(async (_path: string, init?: RequestInit) => {
+      body = init?.body;
+      return new Response(JSON.stringify({ capture: { id: "cap-1" }, duplicate: false }), {
+        status: 201,
+        headers: { "content-type": "application/json" },
+      });
+    }));
+
+    await uploadCapture(new File(["png"], "shot.png", { type: "image/png" }), { id: "batch-1", position: 0 });
+
+    const form = body as FormData;
+    expect(form.get("pdfPageNumber")).toBeNull();
+    expect(form.get("pdfTextSpans")).toBeNull();
   });
 });
 

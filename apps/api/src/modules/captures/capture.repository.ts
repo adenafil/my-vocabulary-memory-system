@@ -18,7 +18,10 @@ import {
   ocrStatusValues,
   type CaptureMergeSnapshot,
   type CaptureMergeSnapshotData,
+  type PdfTextSpan,
 } from "../../db/schema";
+
+export type { PdfTextSpan };
 import { escapeLikePattern } from "../../lib/sql";
 import { imagePolicy } from "../../infrastructure/image/image-policy";
 import { DEFAULT_SUBTITLE_CONTEXT_LIMIT, MAX_SUBTITLE_CONTEXT_LIMIT } from "./capture-merge";
@@ -68,6 +71,12 @@ export type NewCapture = {
   byteSize: number | null;
   width: number | null;
   height: number | null;
+  /** PDF page metadata; set together on rendered PDF pages, absent otherwise. */
+  pdfPageNumber?: number | null;
+  pdfPageCount?: number | null;
+  pdfDocumentName?: string | null;
+  pdfPageText?: string | null;
+  pdfTextSpans?: PdfTextSpan[] | null;
   mediaVersion?: number | null;
   contentHash: string | null;
   captureSessionId?: string | null;
@@ -139,6 +148,12 @@ export type CaptureWithCuration = Omit<CaptureRecord, "contentHash"> & {
   uploadBatchId: string | null;
   batchCreatedAt: Date | null;
   batchPosition: number | null;
+  /** PDF page metadata; all null except on rendered PDF page images. */
+  pdfPageNumber?: number | null;
+  pdfPageCount?: number | null;
+  pdfDocumentName?: string | null;
+  pdfPageText?: string | null;
+  pdfTextSpans?: PdfTextSpan[] | null;
   sourceOverrides: {
     sourceType: string | null;
     sourceTitle: string | null;
@@ -225,6 +240,8 @@ export type MediaBatchRow = {
   objectKey: string;
   byteSize: number;
   mediaVersion: number;
+  /** Set on rendered PDF pages, whose media keeps its higher resolution. */
+  pdfPageNumber?: number | null;
 };
 
 export type ReplaceMediaInput = {
@@ -386,6 +403,11 @@ const captureSelection = {
   byteSize: captures.byteSize,
   width: captures.width,
   height: captures.height,
+  pdfPageNumber: captures.pdfPageNumber,
+  pdfPageCount: captures.pdfPageCount,
+  pdfDocumentName: captures.pdfDocumentName,
+  pdfPageText: captures.pdfPageText,
+  pdfTextSpans: captures.pdfTextSpans,
   mediaVersion: captures.mediaVersion,
   contentHash: captures.contentHash,
   contextText: captures.contextText,
@@ -454,7 +476,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
     const { mediaVersion, kind, textContent, ...rest } = input;
     const [capture] = await this.db
       .insert(captures)
-      .values({ ...rest, kind: kind ?? "image", textContent: textContent ?? null, mediaVersion: mediaVersion ?? 1, ocrStatus: kind === "image" || kind === undefined ? "pending" : "not_applicable" })
+      .values({ ...rest, kind: kind ?? "image", textContent: textContent ?? null, mediaVersion: mediaVersion ?? 1, ocrStatus: kind === "image" || kind === undefined ? (rest.pdfPageNumber != null ? "skipped" : "pending") : "not_applicable" })
       .returning({
         id: captures.id,
         kind: captures.kind,
@@ -466,6 +488,11 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         byteSize: captures.byteSize,
         width: captures.width,
         height: captures.height,
+        pdfPageNumber: captures.pdfPageNumber,
+        pdfPageCount: captures.pdfPageCount,
+        pdfDocumentName: captures.pdfDocumentName,
+        pdfPageText: captures.pdfPageText,
+        pdfTextSpans: captures.pdfTextSpans,
         mediaVersion: captures.mediaVersion,
         contentHash: captures.contentHash,
         uploadedAt: captures.uploadedAt,
@@ -551,7 +578,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
     const { mediaVersion, kind, textContent, ...rest } = input;
     const [capture] = await this.db
       .insert(captures)
-      .values({ ...rest, kind: kind ?? "image", textContent: textContent ?? null, mediaVersion: mediaVersion ?? 1, ocrStatus: kind === "image" || kind === undefined ? "pending" : "not_applicable" })
+      .values({ ...rest, kind: kind ?? "image", textContent: textContent ?? null, mediaVersion: mediaVersion ?? 1, ocrStatus: kind === "image" || kind === undefined ? (rest.pdfPageNumber != null ? "skipped" : "pending") : "not_applicable" })
       .onConflictDoNothing({ target: captures.contentHash })
       .returning({
         id: captures.id,
@@ -564,6 +591,11 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         byteSize: captures.byteSize,
         width: captures.width,
         height: captures.height,
+        pdfPageNumber: captures.pdfPageNumber,
+        pdfPageCount: captures.pdfPageCount,
+        pdfDocumentName: captures.pdfDocumentName,
+        pdfPageText: captures.pdfPageText,
+        pdfTextSpans: captures.pdfTextSpans,
         mediaVersion: captures.mediaVersion,
         contentHash: captures.contentHash,
         uploadedAt: captures.uploadedAt,
@@ -1157,6 +1189,11 @@ export class DrizzleCaptureRepository implements CaptureRepository {
             byteSize: original.byteSize,
             width: original.width,
             height: original.height,
+            pdfPageNumber: null,
+            pdfPageCount: null,
+            pdfDocumentName: null,
+            pdfPageText: null,
+            pdfTextSpans: null,
             mediaVersion: original.mediaVersion,
             contentHash: original.contentHash,
             contextText: original.contextText,
@@ -1258,10 +1295,14 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         objectKey: captures.objectKey,
         byteSize: captures.byteSize,
         mediaVersion: captures.mediaVersion,
+        pdfPageNumber: captures.pdfPageNumber,
       })
       .from(captures)
       .where(and(
         eq(captures.kind, "image"),
+        // PDF pages keep their higher render resolution; reprocessing them
+        // through the screenshot bound would shrink them.
+        isNull(captures.pdfPageNumber),
         sql`${captures.mediaVersion} <= ${input.maxMediaVersion}`,
         input.afterId ? sql`${captures.id} > ${input.afterId}` : undefined,
       ))
@@ -1269,7 +1310,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       .limit(input.limit);
     return rows.flatMap((row) => row.objectKey === null || row.byteSize === null
       ? []
-      : [{ id: row.id, objectKey: row.objectKey, byteSize: row.byteSize, mediaVersion: row.mediaVersion }]);
+      : [{ id: row.id, objectKey: row.objectKey, byteSize: row.byteSize, mediaVersion: row.mediaVersion, pdfPageNumber: row.pdfPageNumber }]);
   }
 
   async replaceMedia(id: string, input: ReplaceMediaInput): Promise<ReplacedMedia | null> {
@@ -1338,6 +1379,9 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       .from(captures)
       .where(and(
         eq(captures.kind, "image"),
+        // PDF pages already carry their text layer; automatic OCR would only
+        // compete with it. The manual crop reader stays available.
+        isNull(captures.pdfPageNumber),
         inArray(captures.ocrStatus, statuses),
         isNotNull(captures.objectKey),
         sql`(${captures.contextText} is null or btrim(${captures.contextText}) = '')`,
@@ -1381,6 +1425,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       .where(and(
         eq(captures.id, id),
         eq(captures.kind, "image"),
+        isNull(captures.pdfPageNumber),
         inArray(captures.ocrStatus, allowedStatuses),
       ))
       .returning({
@@ -1627,6 +1672,11 @@ function toCaptureMergeSnapshot(
     byteSize: capture.byteSize,
     width: capture.width,
     height: capture.height,
+    pdfPageNumber: capture.pdfPageNumber,
+    pdfPageCount: capture.pdfPageCount,
+    pdfDocumentName: capture.pdfDocumentName,
+    pdfPageText: capture.pdfPageText,
+    pdfTextSpans: capture.pdfTextSpans,
     mediaVersion: capture.mediaVersion,
     contentHash: capture.contentHash,
     contextText: capture.contextText,
@@ -1672,6 +1722,11 @@ function fromCaptureMergeSnapshot(
     byteSize: snapshot.byteSize,
     width: snapshot.width,
     height: snapshot.height,
+    pdfPageNumber: snapshot.pdfPageNumber ?? null,
+    pdfPageCount: snapshot.pdfPageCount ?? null,
+    pdfDocumentName: snapshot.pdfDocumentName ?? null,
+    pdfPageText: snapshot.pdfPageText ?? null,
+    pdfTextSpans: snapshot.pdfTextSpans ?? null,
     mediaVersion: snapshot.mediaVersion,
     contentHash: snapshot.contentHash,
     contextText: snapshot.contextText,

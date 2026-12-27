@@ -15,11 +15,22 @@ import type {
   CaptureStatus,
   CaptureWithCuration,
   DuplicateCapture,
+  PdfTextSpan,
   UpdateCapture,
 } from "./capture.repository";
+
+export type { PdfTextSpan };
 import type { EncounterRepository } from "../encounters/encounter.repository";
 import type { CaptureSessionRepository } from "../capture-sessions/capture-session.repository";
 import { isYouTubeUrl } from "../video-imports/youtube-url";
+
+export type PdfPageMetadata = {
+  pageNumber: number;
+  pageCount: number;
+  documentName: string;
+  pageText: string;
+  textSpans: PdfTextSpan[];
+};
 
 export type CaptureUpload = {
   bytes: Uint8Array;
@@ -27,6 +38,8 @@ export type CaptureUpload = {
   originalFilename: string | null;
   uploadBatchId?: string | null;
   batchPosition?: number | null;
+  /** Set when the image is one rendered page of a PDF import. */
+  pdf?: PdfPageMetadata | null;
 };
 
 export type CaptureUploadResult = DuplicateCapture & { duplicate: boolean };
@@ -86,7 +99,11 @@ export class CaptureService {
       throw new AppError("INVALID_IMAGE_SIGNATURE", "The file content does not match its image type.", 400);
     }
 
-    const processed = await this.imageProcessor.process(input.bytes);
+    const pdf = input.pdf ? normalizePdfMetadata(input.pdf) : null;
+    const processed = await this.imageProcessor.process(
+      input.bytes,
+      pdf ? { maximumDimension: imagePolicy.pdfDisplay.maximumDimension } : undefined,
+    );
     const duplicate = await this.repository.findByContentHash(processed.contentHash);
     if (duplicate) return { ...duplicate, duplicate: true };
     let membership = { captureSessionId: null as string | null, uploadBatchId: null as string | null, batchPosition: null as number | null };
@@ -120,6 +137,11 @@ export class CaptureService {
         height: processed.display.height,
         mediaVersion: imagePolicy.mediaVersion,
         contentHash: processed.contentHash,
+        pdfPageNumber: pdf?.pageNumber ?? null,
+        pdfPageCount: pdf?.pageCount ?? null,
+        pdfDocumentName: pdf?.documentName ?? null,
+        pdfPageText: pdf?.pageText ?? null,
+        pdfTextSpans: pdf?.textSpans ?? null,
         ...membership,
       });
       if (!created) {
@@ -732,6 +754,12 @@ export type PublicImageCapture = PublicCaptureBase & {
   byteSize: number | null;
   width: number | null;
   height: number | null;
+  /** PDF page metadata; all null unless this image is a rendered PDF page. */
+  pdfPageNumber: number | null;
+  pdfPageCount: number | null;
+  pdfDocumentName: string | null;
+  pdfPageText: string | null;
+  pdfTextSpans: PdfTextSpan[] | null;
 };
 
 export type PublicTextCapture = PublicCaptureBase & {
@@ -755,6 +783,47 @@ export type PublicMomentCapture = PublicCaptureBase & {
 };
 
 export type PublicCapture = PublicImageCapture | PublicTextCapture | PublicMomentCapture;
+
+const PDF_DOCUMENT_NAME_MAX_LENGTH = 500;
+const PDF_PAGE_TEXT_MAX_LENGTH = 100_000;
+const PDF_TEXT_SPAN_MAX_COUNT = 10_000;
+const PDF_SPAN_TOLERANCE = 1e-6;
+
+function normalizePdfMetadata(pdf: PdfPageMetadata): PdfPageMetadata {
+  const issues: Array<{ path: string; message: string }> = [];
+  if (!Number.isInteger(pdf.pageNumber) || pdf.pageNumber < 1) {
+    issues.push({ path: "pdfPageNumber", message: "PDF page number must be a positive integer." });
+  }
+  if (!Number.isInteger(pdf.pageCount) || pdf.pageCount < pdf.pageNumber) {
+    issues.push({ path: "pdfPageCount", message: "PDF page count must be at least the page number." });
+  }
+  const documentName = pdf.documentName.trim();
+  if (!documentName || documentName.length > PDF_DOCUMENT_NAME_MAX_LENGTH) {
+    issues.push({ path: "pdfDocumentName", message: "PDF document name is required." });
+  }
+  // Multipart encoding rewrites bare newlines to CRLF; store LF consistently.
+  const pageText = pdf.pageText.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  if (pageText.length > PDF_PAGE_TEXT_MAX_LENGTH) {
+    issues.push({ path: "pdfPageText", message: "PDF page text is too long." });
+  }
+  if (!Array.isArray(pdf.textSpans) || pdf.textSpans.length > PDF_TEXT_SPAN_MAX_COUNT) {
+    issues.push({ path: "pdfTextSpans", message: "PDF text spans are invalid." });
+  } else {
+    pdf.textSpans.forEach((span, index) => {
+      const valid = Number.isFinite(span.x) && Number.isFinite(span.y)
+        && Number.isFinite(span.width) && Number.isFinite(span.height)
+        && span.x >= 0 && span.y >= 0 && span.width > 0 && span.height > 0
+        && span.x + span.width <= 1 + PDF_SPAN_TOLERANCE
+        && span.y + span.height <= 1 + PDF_SPAN_TOLERANCE
+        && typeof span.text === "string" && span.text.length <= 2_000;
+      if (!valid) issues.push({ path: `pdfTextSpans.${index}`, message: "PDF text span is outside the page." });
+    });
+  }
+  if (issues.length > 0) {
+    throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, issues);
+  }
+  return { ...pdf, documentName, pageText };
+}
 
 function extensionForImageContentType(contentType: string): string {
   switch (contentType.toLowerCase().split(";")[0]?.trim()) {
@@ -836,5 +905,10 @@ function toPublicCapture(capture: CaptureWithCuration): PublicCapture {
     byteSize: capture.byteSize,
     width: capture.width,
     height: capture.height,
+    pdfPageNumber: capture.pdfPageNumber ?? null,
+    pdfPageCount: capture.pdfPageCount ?? null,
+    pdfDocumentName: capture.pdfDocumentName ?? null,
+    pdfPageText: capture.pdfPageText ?? null,
+    pdfTextSpans: capture.pdfTextSpans ?? null,
   };
 }
