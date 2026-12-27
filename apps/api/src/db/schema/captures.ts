@@ -196,6 +196,37 @@ export const captureMedia = pgTable(
   ],
 );
 
+/**
+ * Ordered paragraphs inside one Capture ("Thread"). Paragraphs are anchors
+ * for encounters; deleting one clears `encounters.thread_item_id` so linked
+ * terms fall back to capture-level context.
+ */
+export const captureThreadItems = pgTable(
+  "capture_thread_items",
+  {
+    id: uuid("id").primaryKey(),
+    captureId: uuid("capture_id")
+      .notNull()
+      .references(() => captures.id, { onDelete: "cascade" }),
+    /** 1-based order shown as p1, p2, … on the capture page. */
+    position: integer("position").notNull(),
+    text: text("text").notNull(),
+    /** Optional character range inside the capture's saved source text. */
+    startOffset: integer("start_offset"),
+    endOffset: integer("end_offset"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("capture_thread_items_capture_position_unique").on(table.captureId, table.position),
+    check("capture_thread_items_position_check", sql`${table.position} >= 1`),
+    check(
+      "capture_thread_items_offsets_check",
+      sql`(${table.startOffset} IS NULL AND ${table.endOffset} IS NULL) OR (${table.startOffset} >= 0 AND ${table.endOffset} >= ${table.startOffset})`,
+    ),
+  ],
+);
+
 export type CaptureMergeSnapshot = {
   id: string;
   captureSessionId: string | null;

@@ -502,6 +502,29 @@ describe("review page", () => {
     expect(screen.queryByRole("button", { name: "Open image viewer" })).not.toBeInTheDocument();
   });
 
+  test("shows and reads the anchored paragraph instead of the full text capture", async () => {
+    const threadCandidate = {
+      ...textCandidate,
+      candidate: {
+        ...textCandidate.candidate,
+        encounter: {
+          ...textCandidate.candidate.encounter,
+          threadItem: { id: "p2", position: 2, text: "Anchored paragraph with hat-trick." },
+          threadItemId: "p2",
+        },
+      },
+    };
+    mockedNext.mockResolvedValue(threadCandidate as never);
+    const speak = stubSpeech();
+    const user = userEvent.setup();
+    renderReview();
+
+    expect(await screen.findByText("Anchored paragraph with hat-trick.")).toBeInTheDocument();
+    expect(screen.queryByText(/Brobbey hat-trick proves fruitless/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Read aloud" }));
+    expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "Anchored paragraph with hat-trick.", lang: "en-US", rate: 1 });
+  });
+
   test("reveals meaning and encounter note together as the answer", async () => {
     mockedNext.mockResolvedValue({
       candidate: {

@@ -1,8 +1,9 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { captures, encounters, termReviews, terms } from "../../db/schema";
+import { captures, captureThreadItems, encounters, termReviews, terms } from "../../db/schema";
 import type { NewTermReview, TermReviewRecord } from "../../db/schema";
 import type { recognitionValues } from "../../db/schema";
+import type { ThreadItemSummary } from "../encounters/encounter.repository";
 
 type Recognition = (typeof recognitionValues)[number];
 
@@ -24,6 +25,7 @@ export type ReviewableTermSummary = {
 export type NextReviewCandidate = {
   encounter: typeof encounters.$inferSelect;
   term: Pick<typeof terms.$inferSelect, "id" | "canonicalForm" | "partOfSpeech" | "generalNote">;
+  threadItem: ThreadItemSummary | null;
   capture: Pick<
     typeof captures.$inferSelect,
     | "id" | "status" | "kind" | "textContent" | "objectKey" | "contextText" | "translation"
@@ -128,10 +130,16 @@ export class DrizzleReviewRepository implements ReviewRepository {
           subtitleEndMs: captures.subtitleEndMs,
           uploadedAt: captures.uploadedAt,
         },
+        threadItem: {
+          id: captureThreadItems.id,
+          position: captureThreadItems.position,
+          text: captureThreadItems.text,
+        },
       })
       .from(encounters)
       .innerJoin(terms, eq(encounters.termId, terms.id))
       .innerJoin(captures, eq(encounters.captureId, captures.id))
+      .leftJoin(captureThreadItems, eq(encounters.threadItemId, captureThreadItems.id))
       .where(and(
         eq(encounters.termId, termId),
         eq(encounters.recognition, recognition),
@@ -143,7 +151,14 @@ export class DrizzleReviewRepository implements ReviewRepository {
           : [sql`random()`] as const),
       )
       .limit(1);
-    return row ?? null;
+    if (!row) return null;
+    const { threadItem } = row;
+    return {
+      ...row,
+      threadItem: threadItem?.id && threadItem.position !== null && threadItem.text !== null
+        ? { id: threadItem.id, position: threadItem.position, text: threadItem.text }
+        : null,
+    };
   }
 
   async progressCounts(input: { dayStart: Date; dayEnd: Date; cutoff: Date }): Promise<ReviewProgressCounts> {

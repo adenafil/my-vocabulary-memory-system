@@ -20,6 +20,30 @@ Session, so they stay grouped in the Inbox and Session views. A split accepts up
 to 50,000 characters in total, 200 cards, and 10,000 characters per card; each
 card is an ordinary text Capture after it is saved.
 
+## Thread
+
+A Thread is an ordered list of paragraphs inside one Capture, shown as `p1`,
+`p2`, …, `pN`. It is not a group of child Captures: the paragraphs live in
+`capture_thread_items` and belong to the capture. Threads are offered for PDF
+page Captures and long text Captures. Before saving, the owner reviews and edits
+the automatic split; PDF pages split from text-span line geometry (or page text
+when geometry is absent), and text Captures split on blank lines with
+hard-wrapped lines collapsed and very long blocks grouped by sentence. A Thread
+holds at most 200 paragraphs of up to 10,000 characters each.
+
+An Encounter can be anchored to one paragraph through a nullable
+`encounters.thread_item_id`. Anchored encounters are grouped beneath their
+paragraph on the capture detail page; unanchored encounters remain page-level.
+The capture's Context, translation, and personal note stay capture-level.
+Deleting a paragraph clears its encounters' `thread_item_id` (foreign key
+`onDelete: "set null"` after confirmation), so those encounters remain on the
+Capture as page-level terms. When an Encounter resolves its context, anchored
+paragraph text comes first, then frame context, then capture Context; the same
+precedence applies in capture detail, term timelines, Review, Quick Review,
+notifications, Session terms, search, and usage prompts. A paragraph's **Copy AI
+prompt** uses only that paragraph's text, mirrors the text-capture prompt, and
+suggests vocabulary from that paragraph; the whole-page prompt is unchanged.
+
 ## Frame
 
 A Frame is an image Capture created from one subtitle cue in a video import.
@@ -200,9 +224,11 @@ Encounter doesn't delete the Term.
 
 ## Encounter
 
-An Encounter records one Term found in one Capture. Every Encounter carries a
-recognition: when the rating is skipped, the Encounter is stored as `unknown`.
-Deleting the Capture cascade-deletes its Encounters.
+An Encounter records one Term found in one Capture, optionally anchored to one
+Thread paragraph. Every Encounter carries a recognition: when the rating is
+skipped, the Encounter is stored as `unknown`. Deleting the Capture
+cascade-deletes its Encounters; deleting an anchored paragraph only clears the
+anchor, keeping the Encounter as a page-level term.
 
 ## Review
 

@@ -169,6 +169,7 @@ export class ReviewService {
           recognition: candidate.encounter.recognition,
           note: candidate.encounter.note,
           createdAt: candidate.encounter.createdAt,
+          threadItem: candidate.threadItem,
           frameId,
           capture: {
             id: candidate.capture.id,

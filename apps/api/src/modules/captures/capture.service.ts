@@ -9,6 +9,7 @@ import { presignPublicFrames, type PublicCaptureFrame } from "./capture-frames";
 import { appendSourceNotes, DEFAULT_SUBTITLE_CONTEXT_LIMIT, mergeFrameContexts } from "./capture-merge";
 import { deleteMediaObjects } from "./media-deletion";
 import { normalizeCaptureSearch } from "./capture-search";
+import { MAX_THREAD_ITEMS, MAX_THREAD_ITEM_CHARS } from "./capture-thread";
 import type {
   CaptureRepository,
   CaptureSort,
@@ -16,6 +17,7 @@ import type {
   CaptureWithCuration,
   DuplicateCapture,
   PdfTextSpan,
+  SaveThreadItemInput,
   UpdateCapture,
 } from "./capture.repository";
 
@@ -405,13 +407,89 @@ export class CaptureService {
   async getById(id: string) {
     const capture = await this.repository.findById(id);
     if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
-    const encounters = this.encounters ? await this.encounters.listByCapture(id) : [];
+    const [encounters, threadItems] = await Promise.all([
+      this.encounters ? this.encounters.listByCapture(id) : Promise.resolve([]),
+      this.repository.listThreadItems(id),
+    ]);
     const publicCapture = await this.withImageUrl(capture);
     return {
       ...publicCapture,
       encounters,
+      threadItems,
       frames: await this.getFrames(capture, publicCapture.imageUrl),
     };
+  }
+
+  /**
+   * Replaces the ordered paragraphs of one capture's Thread. Existing ids are
+   * kept, omitted paragraphs are deleted (their encounters fall back to
+   * capture-level context), and new paragraphs are inserted in order.
+   */
+  async saveThread(captureId: string, input: SaveThreadItemInput[]) {
+    const capture = await this.repository.findById(captureId);
+    if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+    if (input.length > MAX_THREAD_ITEMS) {
+      throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [
+        { path: "items", message: `A Thread can hold at most ${MAX_THREAD_ITEMS} paragraphs.` },
+      ]);
+    }
+    const existing = await this.repository.listThreadItems(captureId);
+    const existingIds = new Set(existing.map((item) => item.id));
+    const seenIds = new Set<string>();
+    const normalized: SaveThreadItemInput[] = input.map((item, index) => {
+      const text = item.text.trim();
+      if (!text) {
+        throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [
+          { path: `items.${index}.text`, message: "Paragraph text is required." },
+        ]);
+      }
+      if (text.length > MAX_THREAD_ITEM_CHARS) {
+        throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [
+          { path: `items.${index}.text`, message: `A paragraph can hold at most ${MAX_THREAD_ITEM_CHARS.toLocaleString("en-US")} characters.` },
+        ]);
+      }
+      if (item.id) {
+        if (seenIds.has(item.id)) {
+          throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [
+            { path: `items.${index}.id`, message: "Each paragraph id must be unique." },
+          ]);
+        }
+        seenIds.add(item.id);
+        if (!existingIds.has(item.id)) {
+          throw new AppError("THREAD_ITEM_NOT_FOUND", "Paragraph was not found on this capture.", 404);
+        }
+      }
+      const startOffset = item.startOffset ?? null;
+      const endOffset = item.endOffset ?? null;
+      if ((startOffset === null) !== (endOffset === null)) {
+        throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [
+          { path: `items.${index}.startOffset`, message: "Send start and end offsets together." },
+        ]);
+      }
+      if (startOffset !== null && endOffset !== null && (startOffset < 0 || endOffset < startOffset)) {
+        throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [
+          { path: `items.${index}.startOffset`, message: "Paragraph offsets must be non-negative and ordered." },
+        ]);
+      }
+      return {
+        ...(item.id ? { id: item.id } : {}),
+        text,
+        startOffset,
+        endOffset,
+      };
+    });
+    const saved = await this.repository.saveThreadItems(captureId, normalized);
+    if (!saved) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+    if (capture.status === "inbox") await this.repository.update(captureId, { status: "in_progress" });
+    return { capture: await this.getById(captureId) };
+  }
+
+  async deleteThreadItem(captureId: string, itemId: string) {
+    const capture = await this.repository.findById(captureId);
+    if (!capture) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+    const deleted = await this.repository.deleteThreadItem(captureId, itemId);
+    if (!deleted) throw new AppError("THREAD_ITEM_NOT_FOUND", "Paragraph was not found on this capture.", 404);
+    return { capture: await this.getById(captureId) };
   }
 
   private async getFrames(capture: CaptureWithCuration, primaryImageUrl: string | null): Promise<PublicCaptureFrame[]> {

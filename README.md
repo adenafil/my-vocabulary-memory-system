@@ -230,6 +230,21 @@ positions, so retrying the same save returns the existing cards instead of
 duplicating them; the endpoint responds `201` when it creates cards and `200`
 when every card already exists.
 
+A **Thread** breaks one PDF page capture or long text capture into ordered
+paragraphs inside the same capture. `GET /api/v1/captures/:captureId` includes
+`threadItems`; `PUT /api/v1/captures/:captureId/thread` replaces the ordered
+paragraphs (keeping supplied ids for existing rows and deleting removed ones),
+and `DELETE /api/v1/captures/:captureId/thread/:itemId` deletes one paragraph.
+Each paragraph accepts up to 10,000 characters and a capture holds at most 200
+paragraphs. `POST /api/v1/captures/:captureId/encounters` accepts an optional
+`threadItemId` validated against that capture so the encounter is anchored to one
+paragraph; deleting a paragraph clears that anchor (`onDelete: "set null"`) and
+keeps the encounter as a page-level term using the capture's saved context.
+Anchored paragraph text is resolved ahead of frame and capture context across
+capture detail, term timelines, Review, Quick Review, notifications, Session
+terms, search, and usage prompts. The paragraph-scoped AI prompt uses only that
+paragraph's text.
+
 `POST /api/v1/captures/:captureId/ocr` reads text from an image capture's crop.
 The JSON body is `{ "region": { "x", "y", "width", "height" } }` with
 normalized coordinates, plus an optional `lang` of `eng`, `ind`, or `eng+ind`.
@@ -901,7 +916,16 @@ permanent deletion,
 draft curation, explicit status changes, term search and creation, encounter
 creation or removal, chronological
 term timelines, cross-encounter search, deliberate reviews kept separate from
-natural history, and personal statistics. Review shows each term once per review
+natural history, and personal statistics. On a PDF page capture or a long text
+capture, **Build thread** splits the page into editable ordered paragraphs
+(`p1`, `p2`, …); each paragraph has **Add term** and **Copy AI prompt**, terms
+added from it are grouped beneath it, and unanchored terms stay page-level.
+Paragraph deletion confirms when linked terms exist and keeps those encounters
+as page-level terms; paragraph-scoped prompts use only that paragraph's text and
+vocabulary suggestions, while the whole-page prompt is unchanged. Anchored
+encounters use their paragraph text as context in term detail, Review, Quick
+Review, notifications, Session terms, search, and usage prompts. Review shows
+each term once per review
 round and keeps a saved review out of the random pool for its configured review
 spacing (seven days by default); the empty state explains when a recent-review
 override is available. A Session can be reviewed from its detail page with only

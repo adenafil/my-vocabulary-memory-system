@@ -211,7 +211,8 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
   const frames = item?.encounter.capture.frames ?? [];
   const frameId = item?.encounter.frameId ?? null;
   const encounterFrame = frames.find((frame) => frame.id === frameId) ?? frames.find((frame) => frame.isPrimary) ?? null;
-  const contextText = encounterFrame?.contextText ?? item?.encounter.capture.contextText ?? null;
+  const contextText = item?.encounter.threadItem?.text ?? encounterFrame?.contextText ?? item?.encounter.capture.contextText ?? null;
+  const passageText = item?.encounter.threadItem?.text ?? item?.encounter.capture.textContent ?? "";
   const translation = item?.encounter.capture.translation?.trim() ?? "";
   const imageAlt = markdownToPlainText(contextText ?? "") || "Saved screenshot";
 
@@ -332,10 +333,10 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
                 <RecognitionBadge value={item.encounter.recognition} />
               </div>
               {item.encounter.capture.kind === "text"
-                ? <ReadAloudPassage text={item.encounter.capture.textContent ?? ""}>
+                ? <ReadAloudPassage text={passageText}>
                   <div className="border-b-2 border-ink bg-sticker-ivory text-sticker-ink">
                     <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-0"><Sticker tone="cyan">Text capture</Sticker><ReadAloudButton /></div>
-                    <div className="max-h-[70vh] overflow-y-auto p-5 pt-3"><blockquote className="whitespace-pre-wrap text-base leading-relaxed md:text-lg"><SpokenText text={item.encounter.capture.textContent ?? ""} /></blockquote></div>
+                    <div className="max-h-[70vh] overflow-y-auto p-5 pt-3"><blockquote className="whitespace-pre-wrap text-base leading-relaxed md:text-lg"><SpokenText text={passageText} /></blockquote></div>
                   </div>
                 </ReadAloudPassage>
                 : item.encounter.capture.kind === "moment"
@@ -356,7 +357,7 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
                   </div>}
               <div className="space-y-4 p-5">
                 {item.encounter.surfaceForm && <div className="flex min-w-0 flex-wrap items-center gap-2"><p className="min-w-0 break-words text-lg font-black">“{item.encounter.surfaceForm}”</p><PronounceButton text={item.encounter.surfaceForm} /></div>}
-                {contextText && <div className="flex min-w-0 items-start gap-2"><ContextSentence text={contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /></div>}
+                {contextText && !(item.encounter.capture.kind === "text" && contextText === passageText) && <div className="flex min-w-0 items-start gap-2"><ContextSentence text={contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /></div>}
                 {revealed
                   ? <div className="space-y-3 rounded-xl border-2 border-ink bg-sticker-ivory p-4 text-sticker-ink"><div><Sticker tone="purple">Meaning in this context</Sticker><MarkdownText value={item.encounter.meaningInContext} fallback="No contextual meaning was recorded." className="mt-3 text-sm leading-relaxed" /></div>{translation && <div className="border-t-2 border-sticker-ink/20 pt-3"><p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-current/70">Translation</p><MarkdownText value={translation} className="mt-1 text-sm leading-relaxed text-current/80" /></div>}{item.encounter.note?.trim() && <div className="border-t-2 border-sticker-ink/20 pt-3"><p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-current/70">Encounter note</p><MarkdownText value={item.encounter.note} className="mt-1 text-sm leading-relaxed text-current/80" /></div>}<p className="font-mono text-[0.6875rem] uppercase tracking-wider text-current/60">First encountered {formatDate(item.encounter.createdAt, { dateStyle: "medium" })}</p></div>
                   : <Button variant="secondary" className="w-full sm:w-auto" onClick={() => setRevealed(true)}><Eye /> Reveal answer</Button>}

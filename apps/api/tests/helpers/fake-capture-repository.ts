@@ -4,6 +4,7 @@ import type {
   CaptureRecord,
   CaptureRepository,
   CaptureStatus,
+  CaptureThreadItemRecord,
   CaptureWithCuration,
   ClaimedFrameRequest,
   CompleteFrameInput,
@@ -23,6 +24,7 @@ import type {
   RecordOcrResultInput,
   ReplacedMedia,
   ReplaceMediaInput,
+  SaveThreadItemInput,
   SubtitleContext,
   UpdateCapture,
   VideoCueFrame,
@@ -35,6 +37,8 @@ export class FakeCaptureRepository implements CaptureRepository {
   readonly subtitleContexts = new Map<string, SubtitleContext>();
   readonly videoCues = new Map<string, VideoCueFrame>();
   readonly frames = new Map<string, CaptureFrameRecord[]>();
+  readonly threadItems = new Map<string, CaptureThreadItemRecord[]>();
+  private readonly threadItemDeleteHooks: Array<(itemId: string) => void> = [];
   readonly mergeSnapshots = new Map<string, { target: CaptureWithCuration; sources: CaptureWithCuration[] }>();
   readonly deletionJobs: string[] = [];
   readonly batches = new Map<string, Date>();
@@ -152,6 +156,77 @@ export class FakeCaptureRepository implements CaptureRepository {
   async findById(id: string): Promise<CaptureWithCuration | null> {
     const capture = this.captures.get(id);
     return capture ? this.withVideoCue(capture) : null;
+  }
+
+  /** Mimics the FK's `on delete set null` for fake encounter tables. */
+  onThreadItemDeleted(hook: (itemId: string) => void): void {
+    this.threadItemDeleteHooks.push(hook);
+  }
+
+  private notifyThreadItemDeleted(itemId: string): void {
+    for (const hook of this.threadItemDeleteHooks) hook(itemId);
+  }
+
+  async listThreadItems(captureId: string): Promise<CaptureThreadItemRecord[]> {
+    return [...(this.threadItems.get(captureId) ?? [])]
+      .sort((left, right) => left.position - right.position || left.id.localeCompare(right.id));
+  }
+
+  async findThreadItem(captureId: string, itemId: string): Promise<CaptureThreadItemRecord | null> {
+    return (this.threadItems.get(captureId) ?? []).find((item) => item.id === itemId) ?? null;
+  }
+
+  async saveThreadItems(captureId: string, items: SaveThreadItemInput[]): Promise<CaptureThreadItemRecord[] | null> {
+    if (!this.captures.has(captureId)) return null;
+    const existing = this.threadItems.get(captureId) ?? [];
+    const existingById = new Map(existing.map((item) => [item.id, item]));
+    const retained = new Set(items.flatMap((item) => item.id && existingById.has(item.id) ? [item.id] : []));
+    for (const item of existing) {
+      if (!retained.has(item.id)) this.notifyThreadItemDeleted(item.id);
+    }
+    const now = new Date();
+    const saved = items.map((item, index): CaptureThreadItemRecord => {
+      const current = item.id ? existingById.get(item.id) : undefined;
+      if (current) {
+        return {
+          ...current,
+          position: index + 1,
+          text: item.text,
+          startOffset: item.startOffset ?? null,
+          endOffset: item.endOffset ?? null,
+          updatedAt: now,
+        };
+      }
+      return {
+        id: crypto.randomUUID(),
+        captureId,
+        position: index + 1,
+        text: item.text,
+        startOffset: item.startOffset ?? null,
+        endOffset: item.endOffset ?? null,
+        createdAt: now,
+        updatedAt: now,
+      };
+    });
+    this.threadItems.set(captureId, saved);
+    const capture = this.captures.get(captureId);
+    if (capture) this.captures.set(captureId, { ...capture, updatedAt: now });
+    return saved;
+  }
+
+  async deleteThreadItem(captureId: string, itemId: string): Promise<boolean> {
+    const existing = this.threadItems.get(captureId) ?? [];
+    if (!existing.some((item) => item.id === itemId)) return false;
+    this.notifyThreadItemDeleted(itemId);
+    const now = new Date();
+    const remaining = existing
+      .filter((item) => item.id !== itemId)
+      .sort((left, right) => left.position - right.position || left.id.localeCompare(right.id))
+      .map((item, index) => ({ ...item, position: index + 1, updatedAt: now }));
+    this.threadItems.set(captureId, remaining);
+    const capture = this.captures.get(captureId);
+    if (capture) this.captures.set(captureId, { ...capture, updatedAt: now });
+    return true;
   }
 
   /** Mirrors the video-cue subqueries in DrizzleCaptureRepository's selection. */
@@ -431,6 +506,7 @@ export class FakeCaptureRepository implements CaptureRepository {
       }
       this.frames.delete(id);
       this.mergeSnapshots.delete(id);
+      this.threadItems.delete(id);
       this.captures.delete(id);
     }
     return jobs;

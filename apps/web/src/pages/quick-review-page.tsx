@@ -105,7 +105,8 @@ export function QuickReviewPage() {
   const frames = termQuery.data?.framesByCapture?.[capture.id] ?? [];
   const frameId = encounter.frameId ?? null;
   const encounterFrame = frames.find((frame) => frame.id === frameId) ?? frames.find((frame) => frame.isPrimary) ?? null;
-  const contextText = encounterFrame?.contextText ?? capture.contextText;
+  const contextText = encounter.threadItem?.text ?? encounterFrame?.contextText ?? capture.contextText;
+  const passageText = encounter.threadItem?.text ?? capture.textContent ?? "";
   const imageAlt = markdownToPlainText(contextText ?? "") || "Saved screenshot";
 
   return <main data-page="quick-review" className="mx-auto w-full max-w-[640px] px-4 py-8 md:px-8">
@@ -129,10 +130,10 @@ export function QuickReviewPage() {
       </div>
 
       {capture.kind === "text"
-        ? <ReadAloudPassage text={capture.textContent ?? ""}>
+        ? <ReadAloudPassage text={passageText}>
           <div className="border-b-2 border-ink bg-sticker-ivory text-sticker-ink">
             <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-0"><Sticker tone="cyan">Text capture</Sticker><ReadAloudButton /></div>
-            <blockquote className="max-h-64 overflow-y-auto whitespace-pre-wrap p-5 pt-3 text-sm leading-relaxed md:text-base"><SpokenText text={capture.textContent ?? ""} /></blockquote>
+            <blockquote className="max-h-64 overflow-y-auto whitespace-pre-wrap p-5 pt-3 text-sm leading-relaxed md:text-base"><SpokenText text={passageText} /></blockquote>
           </div>
         </ReadAloudPassage>
         : capture.kind === "moment"
@@ -155,7 +156,7 @@ export function QuickReviewPage() {
 
       <div className="space-y-4 p-5">
         {encounter.surfaceForm && <div className="flex min-w-0 flex-wrap items-center gap-2"><p className="text-lg font-black">“{encounter.surfaceForm}”</p><PronounceButton text={encounter.surfaceForm} label={`Play pronunciation of the form shown “${encounter.surfaceForm}”`} /></div>}
-        {contextText && <div className="flex min-w-0 items-start gap-2"><ContextSentence text={contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /></div>}
+        {contextText && !(capture.kind === "text" && contextText === passageText) && <div className="flex min-w-0 items-start gap-2"><ContextSentence text={contextText} className="min-w-0 border-l-2 border-ink pl-3 text-sm italic text-muted-foreground" /></div>}
 
         {!revealed
           ? <Button variant="secondary" className="w-full" onClick={() => setRevealed(true)}><Eye strokeWidth={2.25} /> Reveal meaning</Button>

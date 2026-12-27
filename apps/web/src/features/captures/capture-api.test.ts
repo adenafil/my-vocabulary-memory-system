@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { deleteCaptures, requestCaptureFrames, setCaptureSession, uniqueCaptures, uploadCapture } from "./capture-api";
+import { deleteCaptureThreadItem, deleteCaptures, requestCaptureFrames, saveCaptureThread, setCaptureSession, uniqueCaptures, uploadCapture } from "./capture-api";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -67,6 +67,49 @@ describe("setCaptureSession", () => {
     expect(batches.map((batch) => batch.length)).toEqual([200, 1]);
     expect(batches.flat()).toEqual(ids);
     expect(result).toEqual({ updatedCount: 201 });
+  });
+});
+
+describe("capture thread API", () => {
+  test("saves ordered paragraphs with optional offsets and ids", async () => {
+    const calls: Array<{ path: string; method: string | undefined; body: unknown }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+      calls.push({ path, method: init?.method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      return new Response(JSON.stringify({ capture: { id: "cap-1" } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }));
+
+    const result = await saveCaptureThread("cap-1", [
+      { id: "item-1", text: "First paragraph.", startOffset: 0, endOffset: 16 },
+      { text: "Second paragraph." },
+    ]);
+
+    expect(result).toEqual({ capture: { id: "cap-1" } });
+    expect(calls).toContainEqual({
+      path: "/api/v1/captures/cap-1/thread",
+      method: "PUT",
+      body: { items: [
+        { id: "item-1", text: "First paragraph.", startOffset: 0, endOffset: 16 },
+        { text: "Second paragraph." },
+      ] },
+    });
+  });
+
+  test("deletes one paragraph by id", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ capture: { id: "cap-1" } }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await deleteCaptureThreadItem("cap-1", "item-2");
+
+    expect(result).toEqual({ capture: { id: "cap-1" } });
+    const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(path).toBe("/api/v1/captures/cap-1/thread/item-2");
+    expect(init.method).toBe("DELETE");
   });
 });
 

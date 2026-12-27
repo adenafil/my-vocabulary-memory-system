@@ -101,6 +101,26 @@ describe("session terms page", () => {
     expect(screen.getByText("meaning").tagName).toBe("STRONG");
   });
 
+  test("previews the anchored paragraph instead of the full text capture", async () => {
+    setupMocks();
+    mockedTerms.mockResolvedValue({
+      entries: [makeEntry({
+        threadItem: { id: "p2", position: 2, text: "Anchored paragraph for this row." },
+        capture: {
+          ...makeEntry().capture,
+          kind: "text",
+          textContent: "Full page text that should not be previewed.",
+        },
+      })],
+      counts: { termCount: 1, encounterCount: 1, captureCount: 1 },
+      nextCursor: null,
+    } as never);
+    renderPage("/sessions/session-1/terms");
+
+    expect(await screen.findByText("Anchored paragraph for this row.")).toBeInTheDocument();
+    expect(screen.queryByText(/Full page text that should not be previewed/)).not.toBeInTheDocument();
+  });
+
   test("offers Hear it only for a playable YouTube moment", async () => {
     setupMocks();
     const moment = makeEntry({

@@ -13,9 +13,11 @@ import { HelpLabel } from "@/components/ui/field-help";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
 import { deleteCapture, getCapture, listCaptures, listSessionCaptures, requestCaptureFrame, setCaptureSession, splitCaptureFrames, uniqueCaptures, updateCapture, type SubtitleContextCue } from "@/features/captures/capture-api";
-import { buildAiAnalysisPrompt, copyTextToClipboard, imageTextOnlySourceText } from "@/features/captures/ai-prompt";
+import { buildAiAnalysisPrompt, buildThreadParagraphAiPrompt, copyTextToClipboard, imageTextOnlySourceText } from "@/features/captures/ai-prompt";
 import { CaptureActionRail, CaptureRailButton } from "@/features/captures/capture-action-rail";
 import { CaptureDetailsSheet, CaptureDetailsViewSheet, hasCaptureDetails } from "@/features/captures/capture-details-sheet";
+import { ThreadEditorSheet } from "@/features/captures/capture-thread-editor";
+import { CaptureThreadSection } from "@/features/captures/capture-thread-section";
 import { captureDetailsSchema, type CaptureDetailsValues } from "@/features/captures/capture-details-schema";
 import { CaptureStage } from "@/features/captures/capture-stage";
 import { CAPTURE_DETAIL_STALE_TIME, captureDetailQueryKey, captureImageObjectPath, preferCaptureImageUrl, preloadCaptureImage, prefetchCaptureDetail, useListImageSeenAt } from "@/features/captures/capture-prefetch";
@@ -27,6 +29,7 @@ import { OcrCropDialog, type OcrApplyMode, type OcrDialogMode } from "@/features
 import { canCopyScreenshotToClipboard, copyScreenshotToClipboard, prepareScreenshotImage } from "@/features/captures/screenshot-clipboard";
 import { downloadImageFile, fetchCaptureImageFile, fileShareSupport, shareImageFile } from "@/features/captures/share-image";
 import { shareTextContent } from "@/features/captures/share-text";
+import { autoSplitCaptureThread, canUseThread, draftsFromThreadItems, type ThreadDraftItem } from "@/features/captures/thread-split";
 import { captureSourceText } from "@/features/captures/vocabulary-focus";
 import { VocabularyFocusDialog } from "@/features/captures/vocabulary-focus-dialog";
 import { canEditMomentTiming, resolveYouTubeMoment } from "@/features/captures/youtube-moment";
@@ -37,7 +40,7 @@ import { TermDialog } from "@/features/terms/term-dialog";
 import { usePageTitle } from "@/lib/use-page-title";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { emptyToNull, formatDate, formatSubtitleRange, formatSubtitleTimecode, fromDateTimeLocalValue, parseSubtitleTimecode, toDateTimeLocalValue } from "@/lib/utils";
-import type { Capture, CaptureStatus } from "@/types/api";
+import type { Capture, CaptureStatus, CaptureThreadItem } from "@/types/api";
 
 const navStatuses: CaptureStatus[] = ["inbox", "in_progress", "curated", "archived"];
 const sessionNavStatuses = ["all", "inbox", "in_progress", "curated", "archived"] as const;
@@ -85,7 +88,12 @@ export function CapturePage() {
   // that capture's primary frame.
   useEffect(() => { setActiveFrameId(frameParam); }, [captureId, frameParam]);
   const [vocabFocusOpen, setVocabFocusOpen] = useState(false);
-  useEffect(() => { setVocabFocusOpen(false); }, [captureId]);
+  const [threadEditorOpen, setThreadEditorOpen] = useState(false);
+  const [threadEditorItems, setThreadEditorItems] = useState<ThreadDraftItem[]>([]);
+  const threadEditorReturnFocus = useRef<HTMLElement | null>(null);
+  const [threadPromptItem, setThreadPromptItem] = useState<CaptureThreadItem | null>(null);
+  const threadPromptReturnFocus = useRef<HTMLElement | null>(null);
+  useEffect(() => { setVocabFocusOpen(false); setThreadEditorOpen(false); setThreadPromptItem(null); }, [captureId]);
   const [viewerOpen, setViewerOpen] = useState(false);
   const viewerTrigger = useRef<HTMLElement | null>(null);
   const pendingViewerFramePreference = useRef<{ captureId: string; edge: "first" | "last" } | null>(null);
@@ -564,6 +572,33 @@ export function CapturePage() {
     queryClient.removeQueries({ queryKey: ["capture", deletedId] });
   }, [deleteNavigation, form, navigate, queryClient]);
   const sessionMutation = useMutation({ mutationFn: (captureSessionId: string | null) => setCaptureSession([captureId], captureSessionId, captureSessionId ? "adopt_destination" : "preserve_current"), onSuccess: async () => { const wasInbox = capture?.status === "inbox"; await Promise.all([queryClient.invalidateQueries({ queryKey: ["capture", captureId] }), queryClient.invalidateQueries({ queryKey: ["captures"] }), queryClient.invalidateQueries({ queryKey: ["capture-counts"] }), queryClient.invalidateQueries({ queryKey: ["sessions"] })]); toast.success(wasInbox ? "Session membership updated. Moved to in progress." : "Session membership updated."); } });
+  const buildThread = (trigger: HTMLElement) => {
+    if (!capture) return;
+    threadEditorReturnFocus.current = trigger;
+    setThreadEditorItems(autoSplitCaptureThread(capture));
+    setThreadEditorOpen(true);
+  };
+  const editThread = (trigger: HTMLElement) => {
+    if (!capture) return;
+    threadEditorReturnFocus.current = trigger;
+    setThreadEditorItems(draftsFromThreadItems(capture.threadItems ?? []));
+    setThreadEditorOpen(true);
+  };
+  const openParagraphPrompt = (item: CaptureThreadItem, trigger: HTMLElement) => {
+    threadPromptReturnFocus.current = trigger;
+    setThreadPromptItem(item);
+  };
+  const copyParagraphPrompt = async (item: CaptureThreadItem | null, vocabularyItems: string[] = []) => {
+    if (!capture || !item) return false;
+    try {
+      await copyTextToClipboard(buildThreadParagraphAiPrompt(capture, item.text, vocabularyItems));
+      toast.success(`Paragraph p${item.position} prompt copied. Paste it in your AI chat.`, { id: CAPTURE_COPY_TOAST_ID });
+      return true;
+    } catch {
+      toast.error("Could not copy the prompt.", { id: CAPTURE_COPY_TOAST_ID });
+      return false;
+    }
+  };
   const copyAiPrompt = async (vocabularyItems: string[] = [], includeImage = true, screenshotCopied = false) => {
     if (!capture) return false;
     try {
@@ -751,6 +786,8 @@ export function CapturePage() {
 
   const hasDetails = hasCaptureDetails(capture);
   const encountersLoading = capture.encounters === undefined && !captureQuery.isError;
+  const threadItems = capture.threadItems ?? [];
+  const threadApplicable = canUseThread(capture, threadItems.length);
   const textOnlySource = capture.kind === "image" ? imageTextOnlySourceText(capture) : null;
   // Session changes apply immediately rather than on Save, so the control lives
   // in the details sheet but outside the form fields.
@@ -820,7 +857,16 @@ export function CapturePage() {
           <h2 id="terms-title" className="mt-4 text-3xl font-black tracking-[-0.035em]">Language worth keeping.</h2>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">Link this moment to a canonical term while preserving the exact form and meaning you encountered.</p>
         </div>
-        <div className="mt-7">{encountersLoading ? <div role="status" aria-label="Loading linked terms" className="grid gap-3 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8"><Skeleton className="mx-auto h-4 w-52" /><Skeleton className="mx-auto h-3 w-36" /></div> : <EncounterList captureId={captureId} encounters={capture.encounters ?? []} />}</div>
+        <div className="mt-7">{encountersLoading ? <div role="status" aria-label="Loading linked terms" className="grid gap-3 rounded-2xl border-2 border-dashed border-ink bg-muted/40 p-8"><Skeleton className="mx-auto h-4 w-52" /><Skeleton className="mx-auto h-3 w-36" /></div> : threadApplicable
+          ? <CaptureThreadSection
+            capture={capture}
+            encounters={capture.encounters ?? []}
+            activeFrameId={frames.length > 1 ? activeFrame?.id ?? null : null}
+            onBuildThread={buildThread}
+            onEditThread={editThread}
+            onCopyParagraphPrompt={openParagraphPrompt}
+          />
+          : <EncounterList captureId={captureId} encounters={capture.encounters ?? []} />}</div>
       </section>
 
       {showSaveBar && <div className="fixed left-3 right-3 bottom-[calc(16px_+_env(safe-area-inset-bottom))] z-30 flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-card px-3 py-2 shadow-hard-lg lg:bottom-5 lg:left-[calc(51.5%+2.25rem)] lg:right-[2.25rem] xl:left-[calc(51.5%+3.5rem)] xl:right-[3.5rem]"><span role="status" className="min-w-0 truncate font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">{detailsSavePending ? "Saving…" : detailsSaveError !== null ? "Save failed — try again" : "Draft has unsaved changes"}</span><Button size="sm" className="shrink-0" disabled={mutation.isPending} onClick={handleSave}><Save /> Save details</Button></div>}
@@ -860,6 +906,21 @@ export function CapturePage() {
       {...(capture.kind === "image" ? { imagePrompt: { textAvailable: textOnlySource !== null }, onCopyScreenshot: copyScreenshot } : {})}
       onCopy={(items, options) => copyAiPrompt(items, options.includeImage, options.screenshotCopied ?? false)}
       returnFocus={copyPromptTrigger}
+    />
+    <ThreadEditorSheet
+      capture={capture}
+      open={threadEditorOpen}
+      onOpenChange={setThreadEditorOpen}
+      initialItems={threadEditorItems}
+      returnFocus={threadEditorReturnFocus}
+    />
+    <VocabularyFocusDialog
+      key={threadPromptItem?.id ?? "thread-paragraph"}
+      open={threadPromptItem !== null}
+      onOpenChange={open => { if (!open) setThreadPromptItem(null); }}
+      sourceText={threadPromptItem?.text ?? null}
+      onCopy={items => copyParagraphPrompt(threadPromptItem, items)}
+      returnFocus={threadPromptReturnFocus}
     />
     <CaptureDetailsViewSheet
       capture={capture}

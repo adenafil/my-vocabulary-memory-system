@@ -2,6 +2,7 @@ import { z } from "zod";
 import { captureStatusValues } from "../../db/schema";
 import { DEFAULT_SUBTITLE_CONTEXT_LIMIT, MAX_MERGE_SOURCE_CAPTURES, MAX_SUBTITLE_CONTEXT_LIMIT } from "./capture-merge";
 import { CAPTURE_SEARCH_MAX_LENGTH } from "./capture-search";
+import { MAX_THREAD_ITEMS, MAX_THREAD_ITEM_CHARS } from "./capture-thread";
 import { ocrLanguages } from "./ocr.service";
 
 export const captureListQuerySchema = z.strictObject({
@@ -25,6 +26,51 @@ export const requestCaptureFramesSchema = z.strictObject({
 export const captureFrameParamsSchema = z.strictObject({
   captureId: z.uuid(),
   frameId: z.uuid(),
+});
+
+export const captureThreadItemParamsSchema = z.strictObject({
+  captureId: z.uuid(),
+  itemId: z.uuid(),
+});
+
+const threadItemSchema = z.strictObject({
+  id: z.uuid().optional(),
+  text: z.string().trim().min(1, "Paragraph text is required.").max(MAX_THREAD_ITEM_CHARS),
+  startOffset: z.number().int().min(0).nullable().optional(),
+  endOffset: z.number().int().min(0).nullable().optional(),
+}).superRefine((item, context) => {
+  const hasStart = item.startOffset !== undefined && item.startOffset !== null;
+  const hasEnd = item.endOffset !== undefined && item.endOffset !== null;
+  if (hasStart !== hasEnd) {
+    context.addIssue({
+      code: "custom",
+      path: ["startOffset"],
+      message: "Send start and end offsets together.",
+    });
+  } else if (hasStart && hasEnd && item.endOffset! < item.startOffset!) {
+    context.addIssue({
+      code: "custom",
+      path: ["endOffset"],
+      message: "The paragraph end must not precede its start.",
+    });
+  }
+});
+
+export const saveCaptureThreadSchema = z.strictObject({
+  items: z.array(threadItemSchema).max(MAX_THREAD_ITEMS),
+}).superRefine((input, context) => {
+  const ids = new Set<string>();
+  input.items.forEach((item, index) => {
+    if (!item.id) return;
+    if (ids.has(item.id)) {
+      context.addIssue({
+        code: "custom",
+        path: ["items", index, "id"],
+        message: "Each paragraph id must be unique.",
+      });
+    }
+    ids.add(item.id);
+  });
 });
 
 export const mergeCaptureFramesSchema = z.strictObject({

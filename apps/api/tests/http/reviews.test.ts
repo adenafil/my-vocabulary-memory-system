@@ -46,7 +46,10 @@ class FakeReviewRepository implements ReviewRepository {
       : matches[0]!;
     const term = this.terms.terms.get(encounter.termId)!;
     const capture = this.captures.captures.get(encounter.captureId)!;
-    return { encounter, term: { id: term.id, canonicalForm: term.canonicalForm, partOfSpeech: term.partOfSpeech, generalNote: term.generalNote }, capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, objectKey: capture.objectKey, contextText: capture.contextText, translation: capture.translation, sourceType: capture.sourceType, sourceTitle: capture.sourceTitle, sourceDetail: capture.sourceDetail, sourceUrl: capture.sourceUrl, subtitleStartMs: capture.subtitleStartMs ?? null, subtitleEndMs: capture.subtitleEndMs ?? null, uploadedAt: capture.uploadedAt } };
+    const threadItem = encounter.threadItemId
+      ? (this.captures.threadItems.get(encounter.captureId) ?? []).find(item => item.id === encounter.threadItemId) ?? null
+      : null;
+    return { encounter, term: { id: term.id, canonicalForm: term.canonicalForm, partOfSpeech: term.partOfSpeech, generalNote: term.generalNote }, threadItem: threadItem ? { id: threadItem.id, position: threadItem.position, text: threadItem.text } : null, capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, objectKey: capture.objectKey, contextText: capture.contextText, translation: capture.translation, sourceType: capture.sourceType, sourceTitle: capture.sourceTitle, sourceDetail: capture.sourceDetail, sourceUrl: capture.sourceUrl, subtitleStartMs: capture.subtitleStartMs ?? null, subtitleEndMs: capture.subtitleEndMs ?? null, uploadedAt: capture.uploadedAt } };
   }
   async progressCounts(input: { dayStart: Date; dayEnd: Date; cutoff: Date }): Promise<{ today: number; eligible: number; neverReviewed: number }> {
     const reviewable = new Set([...this.encounters.encounters.values()].map(encounter => encounter.termId));

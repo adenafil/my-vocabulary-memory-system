@@ -8,8 +8,14 @@ export class FakeEncounterRepository implements EncounterRepository {
   reviewStore?: TermReviewRecord[];
   private sequence = 0;
   private order = new Map<string, number>();
-  constructor(private terms: FakeTermRepository, private captures: FakeCaptureRepository) {}
-  async create(input: NewEncounter) { const record = { ...input, surfaceForm: input.surfaceForm ?? null, meaningInContext: input.meaningInContext ?? null, recognition: input.recognition ?? null, note: input.note ?? null, createdAt: new Date(), updatedAt: new Date() } as EncounterRecord; this.encounters.set(record.id, record); this.order.set(record.id, this.sequence++); return record; }
+  constructor(private terms: FakeTermRepository, private captures: FakeCaptureRepository) {
+    captures.onThreadItemDeleted((itemId) => {
+      for (const [id, encounter] of this.encounters) {
+        if (encounter.threadItemId === itemId) this.encounters.set(id, { ...encounter, threadItemId: null });
+      }
+    });
+  }
+  async create(input: NewEncounter) { const record = { ...input, threadItemId: input.threadItemId ?? null, surfaceForm: input.surfaceForm ?? null, meaningInContext: input.meaningInContext ?? null, recognition: input.recognition ?? null, note: input.note ?? null, createdAt: new Date(), updatedAt: new Date() } as EncounterRecord; this.encounters.set(record.id, record); this.order.set(record.id, this.sequence++); return record; }
   async findById(id: string) { return this.encounters.get(id) ?? null; }
   async update(id: string, input: UpdateEncounter) { const current = this.encounters.get(id); if (!current) return null; const updated = { ...current, ...input, updatedAt: new Date() }; this.encounters.set(id, updated); return updated; }
   async reassign(id: string, input: UpdateEncounter & { termId: string }) {
@@ -30,7 +36,10 @@ export class FakeEncounterRepository implements EncounterRepository {
   async listByTerm(termId: string, order: EncounterSortOrder = "asc"): Promise<EncounterWithCapture[]> {
     const rows = [...this.encounters.values()].filter(e => e.termId === termId).map(e => {
       const capture = this.captures.captures.get(e.captureId)!;
-      return { ...e, capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, objectKey: capture.objectKey, contextText: capture.contextText, translation: capture.translation, personalNote: capture.personalNote, sourceType: capture.sourceType, sourceTitle: capture.sourceTitle, sourceDetail: capture.sourceDetail, sourceUrl: capture.sourceUrl, subtitleStartMs: capture.subtitleStartMs ?? null, subtitleEndMs: capture.subtitleEndMs ?? null, encounteredAt: capture.encounteredAt, uploadedAt: capture.uploadedAt, curatedAt: capture.curatedAt } };
+      const threadItem = e.threadItemId
+        ? (this.captures.threadItems.get(e.captureId) ?? []).find(item => item.id === e.threadItemId) ?? null
+        : null;
+      return { ...e, threadItem: threadItem ? { id: threadItem.id, position: threadItem.position, text: threadItem.text } : null, capture: { id: capture.id, status: capture.status, kind: capture.kind, textContent: capture.textContent, objectKey: capture.objectKey, contextText: capture.contextText, translation: capture.translation, personalNote: capture.personalNote, sourceType: capture.sourceType, sourceTitle: capture.sourceTitle, sourceDetail: capture.sourceDetail, sourceUrl: capture.sourceUrl, subtitleStartMs: capture.subtitleStartMs ?? null, subtitleEndMs: capture.subtitleEndMs ?? null, encounteredAt: capture.encounteredAt, uploadedAt: capture.uploadedAt, curatedAt: capture.curatedAt } };
     });
     rows.sort((a, b) => order === "desc" ? b.createdAt.getTime() - a.createdAt.getTime() || (this.order.get(b.id) ?? 0) - (this.order.get(a.id) ?? 0) : a.createdAt.getTime() - b.createdAt.getTime() || (this.order.get(a.id) ?? 0) - (this.order.get(b.id) ?? 0));
     return rows;

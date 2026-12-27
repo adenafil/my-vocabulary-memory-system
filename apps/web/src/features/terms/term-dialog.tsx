@@ -30,9 +30,11 @@ export const partOfSpeechOptions = ["noun", "pronoun", "verb", "adjective", "adv
 type Values = z.infer<typeof schema>;
 const minimumSearchLength = 2;
 
-export function TermDialog({ captureId, frameId, trigger, open: controlledOpen, onOpenChange }: {
+export function TermDialog({ captureId, frameId, threadItemId, trigger, open: controlledOpen, onOpenChange }: {
   captureId: string;
   frameId?: string | null;
+  /** Anchors the new encounter to one Thread paragraph. */
+  threadItemId?: string | null;
   /** Optional custom trigger, e.g. the capture action rail tile. Pass null when controlled. */
   trigger?: ReactNode;
   open?: boolean;
@@ -62,7 +64,7 @@ export function TermDialog({ captureId, frameId, trigger, open: controlledOpen, 
       const term = selectedTerm && selectedTerm.partOfSpeech === values.partOfSpeech
         ? selectedTerm
         : (await createTerm({ canonicalForm: values.canonicalForm, partOfSpeech: emptyToNull(values.partOfSpeech) })).term;
-      return createEncounter(captureId, { termId: term.id, captureMediaId: frameId ?? null, surfaceForm: emptyToNull(values.surfaceForm), meaningInContext: emptyToNull(values.meaningInContext), recognition: values.recognition as Recognition, note: emptyToNull(values.note) });
+      return createEncounter(captureId, { termId: term.id, captureMediaId: frameId ?? null, threadItemId: threadItemId ?? null, surfaceForm: emptyToNull(values.surfaceForm), meaningInContext: emptyToNull(values.meaningInContext), recognition: values.recognition as Recognition, note: emptyToNull(values.note) });
     },
     onSuccess: async () => {
       const cached = queryClient.getQueryData<{ capture: { status: string } }>(["capture", captureId]);
@@ -72,7 +74,8 @@ export function TermDialog({ captureId, frameId, trigger, open: controlledOpen, 
       await queryClient.invalidateQueries({ queryKey: ["capture-counts"] });
       await queryClient.invalidateQueries({ queryKey: ["sessions"] });
       await queryClient.invalidateQueries({ queryKey: ["stats-activity"] });
-      toast.success(wasInbox ? "Term linked to this moment. Moved to in progress." : "Term linked to this moment.");
+      const target = threadItemId ? "this paragraph" : "this moment";
+      toast.success(wasInbox ? `Term linked to ${target}. Moved to in progress.` : `Term linked to ${target}.`);
       setOpen(false); setSelectedTerm(null); setSearchOpen(false); form.reset();
     },
   });
@@ -129,7 +132,7 @@ export function TermDialog({ captureId, frameId, trigger, open: controlledOpen, 
   return <Sheet open={open} onOpenChange={handleOpenChange}>
     {trigger === null ? null : <SheetTrigger asChild>{trigger ?? <Button><Plus strokeWidth={2.25} /> Add term</Button>}</SheetTrigger>}
     <SheetContent className="sm:w-[min(720px,calc(100%-2rem))]" onFocus={closeSearchOnFocusOutside}>
-      <SheetHeader><SheetTitle>Link a term</SheetTitle><SheetDescription>Choose an existing canonical term, or create one before recording how it appeared here.</SheetDescription></SheetHeader>
+      <SheetHeader><SheetTitle>Link a term</SheetTitle><SheetDescription>{threadItemId ? "Choose an existing canonical term, or create one before recording how it appeared in this paragraph." : "Choose an existing canonical term, or create one before recording how it appeared here."}</SheetDescription></SheetHeader>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={form.handleSubmit(values => mutation.mutate(values), errors => focusFirstError(form, errors))}>
         <SheetBody className="grid grid-cols-1 content-start gap-5 sm:grid-cols-2 [&>*]:min-w-0">
         <div ref={canonicalFieldRef} className="space-y-2 sm:col-span-2"><HelpLabel htmlFor="canonicalForm" label="canonical term" help="The base form you want to remember — for example shell out for shelled out. Search your archive first, or create a new term.">Canonical term</HelpLabel>

@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { captures, encounters, termReviews, terms } from "../../db/schema";
+import { captures, captureThreadItems, encounters, termReviews, terms } from "../../db/schema";
 
 export type EncounterRecord = typeof encounters.$inferSelect;
 export type NewEncounter = typeof encounters.$inferInsert;
@@ -11,6 +11,12 @@ export type EncounterWithTerm = EncounterRecord & {
   term: Pick<typeof terms.$inferSelect, "id" | "canonicalForm" | "normalizedForm" | "partOfSpeech" | "generalNote">;
 };
 
+export type ThreadItemSummary = {
+  id: string;
+  position: number;
+  text: string;
+};
+
 export type EncounterWithCapture = EncounterRecord & {
   capture: Pick<
     typeof captures.$inferSelect,
@@ -19,6 +25,7 @@ export type EncounterWithCapture = EncounterRecord & {
     | "subtitleStartMs" | "subtitleEndMs"
     | "encounteredAt" | "uploadedAt" | "curatedAt"
   >;
+  threadItem: ThreadItemSummary | null;
 };
 
 export interface EncounterRepository {
@@ -88,26 +95,45 @@ export class DrizzleEncounterRepository implements EncounterRepository {
     const orderBy = order === "desc"
       ? [desc(encounters.createdAt), desc(encounters.id)]
       : [asc(encounters.createdAt), asc(encounters.id)];
-    const rows = await this.db.select({ encounter: encounters, capture: {
-      id: captures.id,
-      status: captures.status,
-      kind: captures.kind,
-      textContent: captures.textContent,
-      objectKey: captures.objectKey,
-      contextText: captures.contextText,
-      translation: captures.translation,
-      personalNote: captures.personalNote,
-      sourceType: captures.sourceType,
-      sourceTitle: captures.sourceTitle,
-      sourceDetail: captures.sourceDetail,
-      sourceUrl: captures.sourceUrl,
-      subtitleStartMs: captures.subtitleStartMs,
-      subtitleEndMs: captures.subtitleEndMs,
-      encounteredAt: captures.encounteredAt,
-      uploadedAt: captures.uploadedAt,
-      curatedAt: captures.curatedAt,
-    } }).from(encounters).innerJoin(captures, eq(encounters.captureId, captures.id)).where(eq(encounters.termId, termId)).orderBy(...orderBy);
-    return rows.map(({ encounter, capture }) => ({ ...encounter, capture }));
+    const rows = await this.db.select({
+      encounter: encounters,
+      capture: {
+        id: captures.id,
+        status: captures.status,
+        kind: captures.kind,
+        textContent: captures.textContent,
+        objectKey: captures.objectKey,
+        contextText: captures.contextText,
+        translation: captures.translation,
+        personalNote: captures.personalNote,
+        sourceType: captures.sourceType,
+        sourceTitle: captures.sourceTitle,
+        sourceDetail: captures.sourceDetail,
+        sourceUrl: captures.sourceUrl,
+        subtitleStartMs: captures.subtitleStartMs,
+        subtitleEndMs: captures.subtitleEndMs,
+        encounteredAt: captures.encounteredAt,
+        uploadedAt: captures.uploadedAt,
+        curatedAt: captures.curatedAt,
+      },
+      threadItem: {
+        id: captureThreadItems.id,
+        position: captureThreadItems.position,
+        text: captureThreadItems.text,
+      },
+    })
+      .from(encounters)
+      .innerJoin(captures, eq(encounters.captureId, captures.id))
+      .leftJoin(captureThreadItems, eq(encounters.threadItemId, captureThreadItems.id))
+      .where(eq(encounters.termId, termId))
+      .orderBy(...orderBy);
+    return rows.map(({ encounter, capture, threadItem }) => ({
+      ...encounter,
+      capture,
+      threadItem: threadItem?.id && threadItem.position !== null && threadItem.text !== null
+        ? { id: threadItem.id, position: threadItem.position, text: threadItem.text }
+        : null,
+    }));
   }
 
   async listOtherMeanings(termId: string, excludeEncounterId: string, limit: number): Promise<Array<{ meaningInContext: string | null }>> {

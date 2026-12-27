@@ -72,6 +72,14 @@ through a Pages Function proxy.
   the stored OCR suggestion when Context is empty). The text-only variant never
   asks the AI to look at an image, and the picker skips section 2 vocabulary
   selection when the user lets the AI choose.
+- Thread splits one PDF page capture or long text capture into editable ordered
+  paragraphs (`p1`, `p2`, …) inside the capture. Terms can be anchored to a
+  paragraph, grouped under it on the capture page, and use its text as context
+  in capture detail, term timelines, Review, Quick Review, notifications,
+  Session terms, search, and usage prompts. Deleting a paragraph with linked
+  terms confirms first and keeps those encounters as page-level terms with
+  capture-level fallback context. Per-paragraph **Copy AI prompt** uses only
+  that paragraph's text and vocabulary suggestions.
 - **Copy usage prompt** builds a CEFR-graded request for one Encounter's sense.
   An optional meaning breakdown adds Indonesian glosses for meaningful phrases
   and, when chosen, for content words only; phrasal verbs and idioms stay whole.

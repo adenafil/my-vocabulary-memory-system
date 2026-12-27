@@ -1,6 +1,6 @@
 import { desc, sql } from "drizzle-orm";
 import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
-import { captureMedia, captures } from "./captures";
+import { captureMedia, captures, captureThreadItems } from "./captures";
 import { recognitionEnum } from "./enums";
 import { terms } from "./terms";
 
@@ -16,6 +16,11 @@ export const encounters = pgTable(
      * one of its source frames. Split uses it to put the encounter back.
      */
     captureMediaId: uuid("capture_media_id").references(() => captureMedia.id, { onDelete: "set null" }),
+    /**
+     * Paragraph inside the capture's Thread the term was linked from. Null
+     * means a page-level term or a paragraph that was later deleted.
+     */
+    threadItemId: uuid("thread_item_id").references(() => captureThreadItems.id, { onDelete: "set null" }),
     termId: uuid("term_id")
       .notNull()
       .references(() => terms.id, { onDelete: "restrict" }),
@@ -29,6 +34,7 @@ export const encounters = pgTable(
   (table) => [
     index("encounters_capture_id_idx").on(table.captureId),
     index("encounters_capture_media_id_idx").on(table.captureMediaId),
+    index("encounters_thread_item_id_idx").on(table.threadItemId),
     index("encounters_term_id_idx").on(table.termId),
     index("encounters_term_created_at_idx").on(table.termId, table.createdAt),
     index("encounters_term_rated_created_at_idx")

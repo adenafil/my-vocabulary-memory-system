@@ -5,6 +5,7 @@ import {
   captureMedia,
   captureMergeSnapshots,
   captureSessions,
+  captureThreadItems,
   captureUploadBatches,
   encounters,
   mediaDeletionJobs,
@@ -181,6 +182,25 @@ export type CaptureWithCuration = Omit<CaptureRecord, "contentHash"> & {
   playableInEmbed?: boolean | null;
 };
 
+/** One ordered paragraph inside a capture's Thread. */
+export type CaptureThreadItemRecord = {
+  id: string;
+  captureId: string;
+  position: number;
+  text: string;
+  startOffset: number | null;
+  endOffset: number | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type SaveThreadItemInput = {
+  id?: string | undefined;
+  text: string;
+  startOffset?: number | null | undefined;
+  endOffset?: number | null | undefined;
+};
+
 export type CaptureFrameRecord = {
   id: string;
   /** True for the frame whose image and Capture row are the merged target. */
@@ -347,6 +367,11 @@ export interface CaptureRepository {
   list(input: ListCapturesInput): Promise<CaptureWithCuration[]>;
   countByStatus(input?: { captureSessionId?: string | null; query?: string }): Promise<Record<CaptureStatus, number>>;
   findById(id: string): Promise<CaptureWithCuration | null>;
+  listThreadItems(captureId: string): Promise<CaptureThreadItemRecord[]>;
+  findThreadItem(captureId: string, itemId: string): Promise<CaptureThreadItemRecord | null>;
+  /** Syncs a thread: keeps supplied ids, inserts new rows, deletes missing ones. */
+  saveThreadItems(captureId: string, items: SaveThreadItemInput[]): Promise<CaptureThreadItemRecord[] | null>;
+  deleteThreadItem(captureId: string, itemId: string): Promise<boolean>;
   findSubtitleContext(captureId: string, limit?: number): Promise<SubtitleContext | null>;
   findVideoCue(captureId: string): Promise<VideoCueFrame | null>;
   listFrames(captureId: string): Promise<CaptureFrameRecord[]>;
@@ -809,6 +834,114 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       .where(eq(captures.id, id))
       .limit(1);
     return record ? toCaptureWithOverrides(record) : null;
+  }
+
+  async listThreadItems(captureId: string): Promise<CaptureThreadItemRecord[]> {
+    return this.db
+      .select()
+      .from(captureThreadItems)
+      .where(eq(captureThreadItems.captureId, captureId))
+      .orderBy(asc(captureThreadItems.position), asc(captureThreadItems.id));
+  }
+
+  async findThreadItem(captureId: string, itemId: string): Promise<CaptureThreadItemRecord | null> {
+    const [record] = await this.db
+      .select()
+      .from(captureThreadItems)
+      .where(and(eq(captureThreadItems.captureId, captureId), eq(captureThreadItems.id, itemId)))
+      .limit(1);
+    return record ?? null;
+  }
+
+  async saveThreadItems(captureId: string, items: SaveThreadItemInput[]): Promise<CaptureThreadItemRecord[] | null> {
+    return this.db.transaction(async (tx) => {
+      const [capture] = await tx
+        .select({ id: captures.id })
+        .from(captures)
+        .where(eq(captures.id, captureId))
+        .for("update")
+        .limit(1);
+      if (!capture) return null;
+      const existing = await tx
+        .select({ id: captureThreadItems.id })
+        .from(captureThreadItems)
+        .where(eq(captureThreadItems.captureId, captureId));
+      const existingIds = new Set(existing.map((item) => item.id));
+      const retainedIds = items.flatMap((item) => (item.id && existingIds.has(item.id) ? [item.id] : []));
+      const retainedSet = new Set(retainedIds);
+      const removedIds = existing.map((item) => item.id).filter((id) => !retainedSet.has(id));
+      if (removedIds.length > 0) {
+        await tx.delete(captureThreadItems).where(inArray(captureThreadItems.id, removedIds));
+      }
+      // Park surviving rows outside the final 1..N range so swapping or
+      // reordering paragraphs never trips the (capture_id, position) unique key.
+      for (const [index, id] of retainedIds.entries()) {
+        await tx
+          .update(captureThreadItems)
+          .set({ position: 1_000_000 + index })
+          .where(eq(captureThreadItems.id, id));
+      }
+      const now = new Date();
+      for (const [index, item] of items.entries()) {
+        const position = index + 1;
+        const offsets = {
+          startOffset: item.startOffset ?? null,
+          endOffset: item.endOffset ?? null,
+        };
+        if (item.id && existingIds.has(item.id)) {
+          await tx
+            .update(captureThreadItems)
+            .set({ position, text: item.text, ...offsets, updatedAt: now })
+            .where(eq(captureThreadItems.id, item.id));
+        } else {
+          await tx.insert(captureThreadItems).values({
+            id: crypto.randomUUID(),
+            captureId,
+            position,
+            text: item.text,
+            ...offsets,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+      }
+      await tx.update(captures).set({ updatedAt: now }).where(eq(captures.id, captureId));
+      return tx
+        .select()
+        .from(captureThreadItems)
+        .where(eq(captureThreadItems.captureId, captureId))
+        .orderBy(asc(captureThreadItems.position), asc(captureThreadItems.id));
+    });
+  }
+
+  async deleteThreadItem(captureId: string, itemId: string): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const deleted = await tx
+        .delete(captureThreadItems)
+        .where(and(eq(captureThreadItems.captureId, captureId), eq(captureThreadItems.id, itemId)))
+        .returning({ id: captureThreadItems.id });
+      if (deleted.length === 0) return false;
+      const remaining = await tx
+        .select({ id: captureThreadItems.id })
+        .from(captureThreadItems)
+        .where(eq(captureThreadItems.captureId, captureId))
+        .orderBy(asc(captureThreadItems.position), asc(captureThreadItems.id));
+      for (const [index, row] of remaining.entries()) {
+        await tx
+          .update(captureThreadItems)
+          .set({ position: 1_000_000 + index })
+          .where(eq(captureThreadItems.id, row.id));
+      }
+      const now = new Date();
+      for (const [index, row] of remaining.entries()) {
+        await tx
+          .update(captureThreadItems)
+          .set({ position: index + 1, updatedAt: now })
+          .where(eq(captureThreadItems.id, row.id));
+      }
+      await tx.update(captures).set({ updatedAt: now }).where(eq(captures.id, captureId));
+      return true;
+    });
   }
 
   async findSubtitleContext(captureId: string, limit = DEFAULT_SUBTITLE_CONTEXT_LIMIT): Promise<SubtitleContext | null> {

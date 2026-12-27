@@ -210,6 +210,29 @@ describe("quick review page", () => {
     expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "I ran into an old friend.", lang: "en-US", rate: 1 });
   });
 
+  test("shows and reads the anchored paragraph instead of the full text capture", async () => {
+    const threadDetail: TermDetail = {
+      ...textDetail,
+      encounters: [{
+        ...textDetail.encounters[0]!,
+        threadItem: { id: "p2", position: 2, text: "Anchored paragraph about a friend." },
+        capture: {
+          ...textDetail.encounters[0]!.capture,
+          textContent: "Full page text that should not be shown.",
+        },
+      }],
+    };
+    mockedDetail.mockResolvedValue(threadDetail);
+    const speak = stubSpeech();
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText("Anchored paragraph about a friend.")).toBeInTheDocument();
+    expect(screen.queryByText(/Full page text that should not be shown/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Read aloud" }));
+    expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "Anchored paragraph about a friend.", lang: "en-US", rate: 1 });
+  });
+
   test("highlights the spoken word in a text capture", async () => {
     mockedDetail.mockResolvedValue(textDetail);
     const speak = stubSpeech();

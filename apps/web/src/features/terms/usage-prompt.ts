@@ -2,7 +2,9 @@ import { markdownToPlainText } from "@/lib/markdown";
 import type { Term, TimelineEncounter } from "@/types/api";
 
 type PromptTerm = Pick<Term, "canonicalForm" | "partOfSpeech"> & { generalNote?: string | null };
-type PromptEncounter = Pick<TimelineEncounter, "id" | "surfaceForm" | "meaningInContext" | "note">;
+type PromptEncounter = Pick<TimelineEncounter, "id" | "surfaceForm" | "meaningInContext" | "note"> & {
+  threadItem?: { text: string } | null;
+};
 type PromptCapture = Pick<
   TimelineEncounter["capture"],
   "kind" | "textContent" | "contextText" | "sourceType" | "sourceTitle" | "sourceDetail"
@@ -50,7 +52,9 @@ function sourceLine(capture: PromptCapture): string {
   return parts.length > 0 ? parts.join(" · ") : "Not recorded.";
 }
 
-function contextLine(capture: PromptCapture): string | null {
+function contextLine(capture: PromptCapture, encounter: PromptEncounter): string | null {
+  const paragraph = plain(encounter.threadItem?.text);
+  if (paragraph) return paragraph;
   return plain(capture.contextText) ?? (capture.kind === "text" ? plain(capture.textContent) : null);
 }
 
@@ -136,7 +140,7 @@ export function buildUsagePrompt({
   const meaning = plain(encounter.meaningInContext);
   const generalNote = plain(term.generalNote);
   const note = plain(encounter.note);
-  const context = contextLine(capture);
+  const context = contextLine(capture, encounter);
   const other = otherSenses(meaning, otherEncounters);
   const source = sourceLine(capture);
 

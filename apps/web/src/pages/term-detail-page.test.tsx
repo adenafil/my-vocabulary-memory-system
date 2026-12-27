@@ -162,6 +162,49 @@ describe("term detail page", () => {
     expect(screen.getAllByText("Text capture").length).toBeGreaterThan(0);
   });
 
+  test("shows the anchored paragraph instead of the full text capture", async () => {
+    vi.mocked(getTermDetail).mockResolvedValueOnce({
+      term: { id: "term-1", canonicalForm: "shell out", normalizedForm: "shell out", partOfSpeech: "phrasal verb", generalNote: null },
+      encounterCount: 1,
+      firstSeen: "2026-09-21T12:00:00.000Z",
+      lastSeen: "2026-09-21T12:00:00.000Z",
+      recognitionSequence: ["family" as never],
+      encounters: [{
+        id: "encounter-thread",
+        surfaceForm: "shelled out",
+        meaningInContext: "membayar",
+        recognition: "familiar",
+        note: null,
+        createdAt: "2026-09-21T12:00:00.000Z",
+        updatedAt: "2026-09-21T12:00:00.000Z",
+        threadItem: { id: "p2", position: 2, text: "Anchored paragraph for this encounter." },
+        threadItemId: "p2",
+        capture: {
+          id: "capture-thread",
+          status: "curated",
+          kind: "text",
+          textContent: "Full page text that should not be shown.",
+          contextText: "Page-level context.",
+          translation: null,
+          personalNote: null,
+          sourceType: "article",
+          sourceTitle: "Football news",
+          sourceDetail: null,
+          sourceUrl: null,
+          encounteredAt: null,
+          uploadedAt: "2026-09-21T12:00:00.000Z",
+          curatedAt: null,
+          imageUrl: null,
+        },
+      }],
+    } as never);
+    renderPage();
+
+    expect(await screen.findByText("Anchored paragraph for this encounter.")).toBeInTheDocument();
+    expect(screen.queryByText(/Full page text that should not be shown/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Page-level context.")).not.toBeInTheDocument();
+  });
+
   test("preserves Moments return context when changing encounter order", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const router = createMemoryRouter([{ path: "/terms/:termId", Component: TermDetailPage }], { initialEntries: ["/terms/term-1?from=moments&sort=random&seed=stable-feed&captureId=capture-1"] });

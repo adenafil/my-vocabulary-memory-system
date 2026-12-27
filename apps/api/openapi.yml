@@ -754,6 +754,69 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /api/v1/captures/{captureId}/thread:
+    put:
+      tags: [Captures]
+      operationId: capturesSaveThread
+      summary: Save a capture's Thread
+      description: |
+        Replaces the ordered paragraphs inside one capture. Supplied ids keep
+        their rows (and linked encounters); omitted paragraphs are deleted so
+        their encounters fall back to capture-level context. Saving a Thread on
+        an `inbox` capture moves it to `in_progress`.
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveThreadRequest"
+      responses:
+        "200":
+          description: Capture with the saved Thread.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptureThreadResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/captures/{captureId}/thread/{itemId}:
+    delete:
+      tags: [Captures]
+      operationId: capturesDeleteThreadItem
+      summary: Delete one Thread paragraph
+      description: |
+        Deletes a paragraph and renumbers the remaining ones. Encounters
+        anchored to the deleted paragraph stay on the capture as page-level
+        terms via `onDelete: set null`.
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Capture with its remaining Thread paragraphs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptureThreadResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/captures/{captureId}/subtitle-context:
     get:
       tags: [Captures]
@@ -2991,20 +3054,101 @@ components:
         height:
           type: [integer, "null"]
 
+    ThreadItemSummary:
+      type: object
+      required: [id, position, text]
+      properties:
+        id:
+          type: string
+          format: uuid
+        position:
+          type: integer
+          minimum: 1
+        text:
+          type: string
+
+    CaptureThreadItem:
+      type: object
+      required: [id, captureId, position, text, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        captureId:
+          type: string
+          format: uuid
+        position:
+          type: integer
+          minimum: 1
+        text:
+          type: string
+        startOffset:
+          type: [integer, "null"]
+          minimum: 0
+        endOffset:
+          type: [integer, "null"]
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
     CaptureDetail:
       allOf:
         - $ref: "#/components/schemas/Capture"
         - type: object
-          required: [encounters, frames]
+          required: [encounters, threadItems, frames]
           properties:
             encounters:
               type: array
               items:
                 $ref: "#/components/schemas/Encounter"
+            threadItems:
+              type: array
+              items:
+                $ref: "#/components/schemas/CaptureThreadItem"
             frames:
               type: array
               items:
                 $ref: "#/components/schemas/CaptureFrame"
+
+    SaveThreadItem:
+      type: object
+      required: [text]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Existing paragraph id to keep; omit to insert a new paragraph.
+        text:
+          type: string
+          minLength: 1
+          maxLength: 10000
+        startOffset:
+          type: [integer, "null"]
+          minimum: 0
+        endOffset:
+          type: [integer, "null"]
+          minimum: 0
+
+    SaveThreadRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/SaveThreadItem"
+
+    CaptureThreadResponse:
+      type: object
+      required: [capture]
+      properties:
+        capture:
+          $ref: "#/components/schemas/CaptureDetail"
 
     ExploreCapture:
       allOf:
@@ -3526,7 +3670,7 @@ components:
 
     SessionTermEntry:
       type: object
-      required: [id, recognition, createdAt, term, capture]
+      required: [id, recognition, createdAt, term, capture, threadItem]
       properties:
         id:
           type: string
@@ -3542,6 +3686,10 @@ components:
         createdAt:
           type: string
           format: date-time
+        threadItem:
+          oneOf:
+            - $ref: "#/components/schemas/ThreadItemSummary"
+            - type: "null"
         term:
           $ref: "#/components/schemas/SessionTermTerm"
         capture:
@@ -3615,6 +3763,10 @@ components:
         captureMediaId:
           type: [string, "null"]
           format: uuid
+        threadItemId:
+          type: [string, "null"]
+          format: uuid
+          description: Thread paragraph the term was linked from; null for a page-level term.
         termId:
           type: string
           format: uuid
@@ -3644,6 +3796,10 @@ components:
           type: [string, "null"]
           format: uuid
           description: Frame the term was linked from inside a merged Capture.
+        threadItemId:
+          type: [string, "null"]
+          format: uuid
+          description: Thread paragraph the term was linked from; must belong to the Capture.
         surfaceForm:
           type: [string, "null"]
           maxLength: 200
@@ -4054,6 +4210,11 @@ components:
           type: [string, "null"]
           format: uuid
           description: The frame the encounter came from, resolved to the primary frame when unknown; null when the capture has no frames.
+        threadItem:
+          oneOf:
+            - $ref: "#/components/schemas/ThreadItemSummary"
+            - type: "null"
+          description: Thread paragraph this encounter is anchored to, if any.
         capture:
           $ref: "#/components/schemas/TimelineCapture"
 
@@ -4221,6 +4382,11 @@ components:
               type: [string, "null"]
               format: uuid
               description: The frame the encounter came from, resolved to the primary frame when unknown; null when the capture has no frames.
+            threadItem:
+              oneOf:
+                - $ref: "#/components/schemas/ThreadItemSummary"
+                - type: "null"
+              description: Thread paragraph this encounter is anchored to, if any.
             capture:
               type: object
               required: [id, status, kind, uploadedAt]
@@ -4322,7 +4488,7 @@ components:
 
     SearchHit:
       type: object
-      required: [id, recognition, createdAt, term, capture]
+      required: [id, recognition, createdAt, term, capture, threadItem]
       properties:
         id:
           type: string
@@ -4338,6 +4504,10 @@ components:
         createdAt:
           type: string
           format: date-time
+        threadItem:
+          oneOf:
+            - $ref: "#/components/schemas/ThreadItemSummary"
+            - type: "null"
         term:
           type: object
           required: [id, canonicalForm, normalizedForm, partOfSpeech]
