@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Save, NotebookPen, CirclePlus, Captions } from "lucide-react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -19,6 +19,7 @@ import { CaptureDetailsSheet, CaptureDetailsViewSheet, hasCaptureDetails } from 
 import { captureDetailsSchema, type CaptureDetailsValues } from "@/features/captures/capture-details-schema";
 import { CaptureStage } from "@/features/captures/capture-stage";
 import { CAPTURE_DETAIL_STALE_TIME, captureDetailQueryKey, captureImageObjectPath, preferCaptureImageUrl, preloadCaptureImage, prefetchCaptureDetail, useListImageSeenAt } from "@/features/captures/capture-prefetch";
+import { activeViewerSlotIndex, findAdjacentImageCapture, resolveViewerImageSlots } from "@/features/captures/capture-viewer-navigation";
 import { mergeOcrContext, stitchCueContext, type StitchDirection } from "@/features/captures/context-text";
 import { CAPTURE_SEARCH_MAX_LENGTH, CAPTURE_SEARCH_MIN_LENGTH } from "@/features/captures/use-capture-search";
 import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
@@ -87,6 +88,9 @@ export function CapturePage() {
   useEffect(() => { setVocabFocusOpen(false); }, [captureId]);
   const [viewerOpen, setViewerOpen] = useState(false);
   const viewerTrigger = useRef<HTMLElement | null>(null);
+  const pendingViewerFramePreference = useRef<{ captureId: string; edge: "first" | "last" } | null>(null);
+  const [viewerPendingNextFrom, setViewerPendingNextFrom] = useState<string | null>(null);
+  const [pendingViewerNavigation, setPendingViewerNavigation] = useState<string | null>(null);
   const copyPromptTrigger = useRef<HTMLButtonElement | null>(null);
   const detailsTrigger = useRef<HTMLButtonElement | null>(null);
   const showDetailsTrigger = useRef<HTMLButtonElement | null>(null);
@@ -245,6 +249,42 @@ export function CapturePage() {
   }, [activeFrameId, frames]);
   const activeFrame = frames[activeFrameIndex] ?? null;
   const activeFrameImageUrl = activeFrame ? activeFrame.imageUrl : (capture?.kind === "image" ? capture.imageUrl : null);
+  const viewerSlots = useMemo(() => resolveViewerImageSlots(capture), [capture]);
+  const viewerSlotIndex = useMemo(() => activeViewerSlotIndex(viewerSlots, frames, activeFrameId), [viewerSlots, frames, activeFrameId]);
+  const viewerImageUrl = viewerSlotIndex >= 0 ? viewerSlots[viewerSlotIndex]?.imageUrl ?? null : null;
+  const viewerPreviousCapture = navEnabled && navIndex >= 0 ? findAdjacentImageCapture(navItems, navIndex, -1) : null;
+  const viewerNextCapture = navEnabled && navIndex >= 0 ? findAdjacentImageCapture(navItems, navIndex, 1) : null;
+  const viewerHasPrevious = viewerSlotIndex > 0 || viewerPreviousCapture !== null;
+  const viewerHasNext = (viewerSlotIndex >= 0 && viewerSlotIndex < viewerSlots.length - 1)
+    || viewerNextCapture !== null
+    || (navEnabled && navIndex >= 0 && navList.hasNextPage);
+  const viewerHasNavigation = viewerSlotIndex >= 0 && (viewerHasPrevious || viewerHasNext);
+  const viewerPositionLabel = useMemo(() => {
+    if (!viewerHasNavigation) return undefined;
+    const parts: string[] = [];
+    if (navEnabled && navIndex >= 0 && (navItems.length > 1 || navList.hasNextPage)) {
+      parts.push(`${navIndex + 1} / ${navItems.length}${navList.hasNextPage ? "+" : ""}`);
+    }
+    if (viewerSlots.length > 1) parts.push(`Frame ${viewerSlotIndex + 1} / ${viewerSlots.length}`);
+    return parts.join(" · ") || undefined;
+  }, [navEnabled, navIndex, navItems.length, navList.hasNextPage, viewerHasNavigation, viewerSlotIndex, viewerSlots.length]);
+  // When the viewer moves to a neighbouring capture, prefer its first or last
+  // frame so browsing feels like one continuous image sequence. Wait for the
+  // target detail so list rows without frames do not count as single images.
+  useEffect(() => {
+    const pending = pendingViewerFramePreference.current;
+    if (!pending || !viewerOpen || captureQuery.isPlaceholderData || pending.captureId !== captureId || captureDetail?.id !== captureId) return;
+    const detailSlots = resolveViewerImageSlots(captureDetail);
+    pendingViewerFramePreference.current = null;
+    const target = pending.edge === "first" ? detailSlots[0] : detailSlots[detailSlots.length - 1];
+    if (target?.frameId) setActiveFrameId(target.frameId);
+  }, [captureDetail, captureId, captureQuery.isPlaceholderData, viewerOpen]);
+  useEffect(() => {
+    if (!viewerOpen) {
+      pendingViewerFramePreference.current = null;
+      setViewerPendingNextFrom(null);
+    }
+  }, [viewerOpen]);
   const moment = useMemo(() => {
     if (!capture) return null;
     // A merged capture is one continuous moment: play from the first frame's
@@ -310,6 +350,66 @@ export function CapturePage() {
   }, [captureQuery.isPending, captureQuery.isPlaceholderData, navEnabled, navIndex, navItems.length, navList]);
   useEffect(() => { const onBeforeUnload = (event: BeforeUnloadEvent) => { if (form.formState.isDirty) event.preventDefault(); }; window.addEventListener("beforeunload", onBeforeUnload); return () => window.removeEventListener("beforeunload", onBeforeUnload); }, [form.formState.isDirty]);
   const blocker = useBlocker(form.formState.isDirty && deleteNavigation === null);
+
+  const formIsDirty = form.formState.isDirty;
+  const navigateViewerToCapture = useCallback((target: Capture, edge: "first" | "last") => {
+    const to = `/captures/${target.id}${contextSearch}`;
+    pendingViewerFramePreference.current = { captureId: target.id, edge };
+    void preloadCaptureImage(target.imageUrl);
+    void prefetchCaptureDetail(queryClient, target.id);
+    if (formIsDirty) {
+      // The native viewer sits in the top layer above every alert, so close it
+      // before asking the router to leave and let the dirty-form blocker show.
+      setViewerOpen(false);
+      setPendingViewerNavigation(to);
+      return;
+    }
+    void navigate(to);
+  }, [contextSearch, formIsDirty, navigate, queryClient]);
+  useEffect(() => {
+    if (!pendingViewerNavigation || viewerOpen) return;
+    const to = pendingViewerNavigation;
+    setPendingViewerNavigation(null);
+    void navigate(to);
+  }, [pendingViewerNavigation, viewerOpen, navigate]);
+  const handleViewerStep = (step: 1 | -1) => {
+    setViewerPendingNextFrom(null);
+    if (viewerSlotIndex >= 0) {
+      const nextSlotIndex = viewerSlotIndex + step;
+      if (nextSlotIndex >= 0 && nextSlotIndex < viewerSlots.length) {
+        const targetSlot = viewerSlots[nextSlotIndex];
+        if (targetSlot?.frameId) setActiveFrameId(targetSlot.frameId);
+        return;
+      }
+    }
+    if (!navEnabled || navIndex < 0) return;
+    const target = findAdjacentImageCapture(navItems, navIndex, step);
+    if (target) {
+      navigateViewerToCapture(target, step === 1 ? "first" : "last");
+      return;
+    }
+    if (step === 1 && navList.hasNextPage) setViewerPendingNextFrom(captureId);
+  };
+  // Crossing the end of the loaded list keeps fetching pages until an image
+  // bearing capture appears or the list runs out, instead of dropping the step.
+  useEffect(() => {
+    if (!viewerPendingNextFrom) return;
+    if (!viewerOpen || viewerPendingNextFrom !== captureId) {
+      setViewerPendingNextFrom(null);
+      return;
+    }
+    const target = findAdjacentImageCapture(navItems, navIndex, 1);
+    if (target) {
+      setViewerPendingNextFrom(null);
+      navigateViewerToCapture(target, "first");
+      return;
+    }
+    if (navList.hasNextPage) {
+      if (!navList.isFetchingNextPage) void navList.fetchNextPage().catch(() => setViewerPendingNextFrom(null));
+      return;
+    }
+    if (!navList.isFetchingNextPage) setViewerPendingNextFrom(null);
+  }, [viewerPendingNextFrom, viewerOpen, captureId, navItems, navIndex, navList, navigateViewerToCapture]);
 
   const mutation = useMutation({
     mutationFn: ({ values, status, captureId: targetId }: { values: CaptureDetailsValues; status?: CaptureStatus; captureId: string }) => {
@@ -726,7 +826,20 @@ export function CapturePage() {
       {showSaveBar && <div className="fixed left-3 right-3 bottom-[calc(16px_+_env(safe-area-inset-bottom))] z-30 flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-card px-3 py-2 shadow-hard-lg lg:bottom-5 lg:left-[calc(51.5%+2.25rem)] lg:right-[2.25rem] xl:left-[calc(51.5%+3.5rem)] xl:right-[3.5rem]"><span role="status" className="min-w-0 truncate font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">{detailsSavePending ? "Saving…" : detailsSaveError !== null ? "Save failed — try again" : "Draft has unsaved changes"}</span><Button size="sm" className="shrink-0" disabled={mutation.isPending} onClick={handleSave}><Save /> Save details</Button></div>}
     </section>
     <AlertDialog open={blocker.state === "blocked"}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Leave with unsaved changes?</AlertDialogTitle><AlertDialogDescription>Your edits to this capture have not been saved. Leaving now will discard them.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel onClick={() => blocker.reset?.()}>Keep editing</AlertDialogCancel><AlertDialogAction onClick={() => blocker.proceed?.()}>Discard and leave</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
-    {viewerOpen && capture.kind === "image" && activeFrameImageUrl && <ImageZoomViewer src={activeFrameImageUrl} alt={frames.length > 1 ? `Frame ${activeFrameIndex + 1} enlarged` : "Screenshot enlarged"} returnFocus={viewerTrigger.current} onClose={() => setViewerOpen(false)} />}
+    {viewerOpen && capture.kind === "image" && viewerImageUrl && <ImageZoomViewer
+      src={viewerImageUrl}
+      alt={viewerSlots.length > 1 ? `Frame ${viewerSlotIndex + 1} enlarged` : "Screenshot enlarged"}
+      returnFocus={viewerTrigger.current}
+      onClose={() => { setViewerOpen(false); }}
+      {...(viewerHasNavigation ? {
+        onPrevious: () => handleViewerStep(-1),
+        onNext: () => handleViewerStep(1),
+        previousDisabled: !viewerHasPrevious,
+        nextDisabled: !viewerHasNext || viewerPendingNextFrom !== null,
+        positionLabel: viewerPositionLabel,
+        loadingNext: viewerPendingNextFrom !== null,
+      } : {})}
+    />}
     {capture.kind === "image" && capture.imageUrl && (
       <OcrCropDialog
         open={ocrOpen}

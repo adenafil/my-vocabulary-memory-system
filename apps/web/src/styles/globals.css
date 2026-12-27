@@ -959,7 +959,10 @@ body { margin: 0; min-width: 320px; min-height: 100dvh; background: var(--backgr
 /* Keep the focused skip link fixed: the shared not-sr-only utility resets
    position to static, which would insert it into the page flow. */
 .skip-link:focus { position: fixed; }
-button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+/* Drag surfaces such as the capture rail handle and mobile tab opt out with
+   `touch-none`; excluding them keeps this unlayered rule from disabling that
+   utility and letting mobile browsers claim the gesture for scrolling. */
+button:not(.touch-none), a, input, textarea, select { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 /* iOS Safari zooms into any focused text entry with a computed font size under
    16px. Touch devices get a 1rem floor while pointer-precise desktops keep the
    compact 14px controls. `1em` preserves an intentionally larger parent size.

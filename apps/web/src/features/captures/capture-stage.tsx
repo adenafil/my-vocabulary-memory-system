@@ -65,8 +65,18 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
   // A merged moment can hold image-less source cues after its still exists.
   // Only frames with an image become slides; the rest stay in Curation details.
   const imageFrames = capture.kind === "image" ? frames.filter((frame) => frame.imageUrl !== null) : [];
-  const safeFrameIndex = imageFrames.length > 0 ? Math.min(Math.max(activeFrameIndex, 0), imageFrames.length - 1) : 0;
+  // `activeFrameIndex` addresses the full frame list, which can include
+  // image-less source moments; map by id before indexing the image slides.
+  const selectedFrame = frames[activeFrameIndex] ?? null;
+  const selectedImageIndex = selectedFrame ? imageFrames.findIndex((frame) => frame.id === selectedFrame.id) : -1;
+  const safeFrameIndex = selectedImageIndex >= 0 ? selectedImageIndex : 0;
   const activeFrame = imageFrames[safeFrameIndex] ?? null;
+  const selectImageFrame = (imageIndex: number) => {
+    const target = imageFrames[imageIndex];
+    if (!target) return;
+    const fullIndex = frames.findIndex((frame) => frame.id === target.id);
+    if (fullIndex >= 0) onFrameChange(fullIndex);
+  };
   const hasMultipleFrames = imageFrames.length > 1;
   const activeImageUrl = activeFrame ? activeFrame.imageUrl : (capture.kind === "image" ? capture.imageUrl : null);
   const activeWidth = activeFrame ? activeFrame.width : (capture.kind === "image" ? capture.width : null);
@@ -174,11 +184,11 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
     if (Math.abs(dx) < 56 || Math.abs(dx) <= Math.abs(dy) * 1.25) return;
     let handled = true;
     if (dx < 0) {
-      if (hasMultipleFrames && safeFrameIndex < imageFrames.length - 1) onFrameChange(safeFrameIndex + 1);
+      if (hasMultipleFrames && safeFrameIndex < imageFrames.length - 1) selectImageFrame(safeFrameIndex + 1);
       else if (navEnabled) onNext();
       else handled = false;
     } else if (hasMultipleFrames && safeFrameIndex > 0) {
-      onFrameChange(safeFrameIndex - 1);
+      selectImageFrame(safeFrameIndex - 1);
     } else if (navEnabled) {
       onPrevious();
     } else {
@@ -202,7 +212,7 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
     const nextIndex = safeFrameIndex + step;
     if (nextIndex >= 0 && nextIndex < imageFrames.length) {
       event.preventDefault();
-      onFrameChange(nextIndex);
+      selectImageFrame(nextIndex);
       return;
     }
     if (!navEnabled) return;
@@ -309,12 +319,12 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
                         </p>
                       )}
                       <div data-testid="capture-frame-carousel" role="group" aria-label="Frames in this capture" className="flex w-full min-w-0 items-center justify-center gap-2">
-                        <Button type="button" variant="ghost" size="iconSm" className="shrink-0 border-white/30 text-white hover:bg-white/10" disabled={safeFrameIndex === 0} onClick={() => onFrameChange(safeFrameIndex - 1)} aria-label="Previous frame"><ArrowLeft strokeWidth={2.25} /></Button>
+                        <Button type="button" variant="ghost" size="iconSm" className="shrink-0 border-white/30 text-white hover:bg-white/10" disabled={safeFrameIndex === 0} onClick={() => selectImageFrame(safeFrameIndex - 1)} aria-label="Previous frame"><ArrowLeft strokeWidth={2.25} /></Button>
                         <div className="flex min-w-0 flex-1 items-center justify-start gap-1.5 overflow-x-auto px-0.5 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:justify-center">
                           {imageFrames.map((frame, index) => <button
                             key={frame.id}
                             type="button"
-                            onClick={() => onFrameChange(index)}
+                            onClick={() => selectImageFrame(index)}
                             aria-label={`Show frame ${index + 1}${frame.subtitleStartMs !== null && frame.subtitleEndMs !== null ? `, ${formatSubtitleRange(frame.subtitleStartMs, frame.subtitleEndMs)}` : ""}`}
                             aria-pressed={index === safeFrameIndex}
                             className={`h-10 w-16 shrink-0 overflow-hidden rounded-md border-2 transition-[border-color,opacity,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${index === safeFrameIndex ? "border-sticker-ivory opacity-100 shadow-[2px_2px_0_rgba(255,255,255,0.28)]" : "border-white/25 opacity-60 hover:opacity-90"}`}
@@ -324,7 +334,7 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
                               : <span className="grid h-full place-items-center bg-white/10"><ImageOff size={14} /></span>}
                           </button>)}
                         </div>
-                        <Button type="button" variant="ghost" size="iconSm" className="shrink-0 border-white/30 text-white hover:bg-white/10" disabled={safeFrameIndex === imageFrames.length - 1} onClick={() => onFrameChange(safeFrameIndex + 1)} aria-label="Next frame"><ArrowRight strokeWidth={2.25} /></Button>
+                        <Button type="button" variant="ghost" size="iconSm" className="shrink-0 border-white/30 text-white hover:bg-white/10" disabled={safeFrameIndex === imageFrames.length - 1} onClick={() => selectImageFrame(safeFrameIndex + 1)} aria-label="Next frame"><ArrowRight strokeWidth={2.25} /></Button>
                         <span className="min-w-10 shrink-0 text-center font-mono text-[0.6875rem] tracking-[0.08em] text-white/65" aria-live="polite">{safeFrameIndex + 1} / {imageFrames.length}</span>
                       </div>
                     </div>}

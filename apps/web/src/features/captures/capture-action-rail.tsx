@@ -1,14 +1,68 @@
 import * as SelectPrimitive from "@radix-ui/react-select";
-import { Eye, Flag, Image, Pencil, BadgeCheck, SlidersHorizontal, Trash } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Eye, Flag, GripHorizontal, Image, Pencil, BadgeCheck, SlidersHorizontal, Trash } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem } from "@/components/ui/select";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { captureStatusLabel, captureStatusTone, TONE_INK, TONE_SOFT } from "@/lib/tones";
 import { cn, formatSubtitleRange } from "@/lib/utils";
 import type { Capture, CaptureStatus } from "@/types/api";
+import {
+  CAPTURE_ACTION_RAIL_CLICK_SUPPRESSION_MS,
+  CAPTURE_ACTION_RAIL_DRAG_THRESHOLD,
+  CAPTURE_ACTION_RAIL_KEYBOARD_STEP,
+  CAPTURE_ACTION_RAIL_MARGIN,
+  clampRailCoordinate,
+  clampRailFraction,
+  railDockX,
+  railFractionFromTop,
+  railTopFromFraction,
+  readCaptureActionRailDock,
+  snapCaptureActionRailSide,
+  writeCaptureActionRailDock,
+  type CaptureActionRailDock,
+} from "./capture-action-rail-dock";
 
 const RAIL_TILE_CLASS = "flex min-h-[3.75rem] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-2xl border-2 px-1 py-1.5 text-center font-mono text-[0.5625rem] font-bold uppercase leading-[1.12] tracking-[0.08em] transition-[transform,box-shadow,background-color,color] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-45 md:text-[0.625rem] [&_svg]:size-5 [&_svg]:shrink-0";
+
+const COMPACT_RAIL_WIDTH = 80;
+const COMPACT_RAIL_HEIGHT = 88;
+const DESKTOP_RAIL_WIDTH = 84;
+const DESKTOP_RAIL_MAX_HEIGHT = 420;
+const RAIL_PANEL_GAP = 6;
+const RAIL_PANEL_FLIP_SPACE = 220;
+// Inline as well as the utility class so layered CSS or a global button
+// reset can never let a mobile browser turn the drag into a page scroll.
+const RAIL_DRAG_TOUCH_STYLE: CSSProperties = { touchAction: "none" };
+
+type ViewportSize = { width: number; height: number };
+type RailSize = { width: number; height: number };
+type RailGesture = {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  startLeft: number;
+  startTop: number;
+  width: number;
+  height: number;
+  moved: boolean;
+};
+
+function readViewportSize(): ViewportSize {
+  if (typeof window === "undefined") return { width: 1024, height: 768 };
+  return {
+    width: window.innerWidth || document.documentElement?.clientWidth || 1024,
+    height: window.innerHeight || document.documentElement?.clientHeight || 768,
+  };
+}
+
+function fallbackRailSize(isCompact: boolean, viewportHeight: number): RailSize {
+  if (isCompact) return { width: COMPACT_RAIL_WIDTH, height: COMPACT_RAIL_HEIGHT };
+  return {
+    width: DESKTOP_RAIL_WIDTH,
+    height: Math.min(DESKTOP_RAIL_MAX_HEIGHT, Math.max(120, viewportHeight - CAPTURE_ACTION_RAIL_MARGIN * 2)),
+  };
+}
 
 /** Shared tile used by the rail and by dialogs that need a custom trigger. */
 export function CaptureRailButton({ icon, label, danger = false, className, ref, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -57,11 +111,13 @@ type CaptureActionRailProps = {
 };
 
 /**
- * The capture page's action dock. It floats over the right edge of the page
- * and never takes a column or gutter of its own: the detail column stays the
- * full width it would have if this rail did not exist. Below `lg` it starts as
- * one compact Actions tab and unfolds in place, so phones get the same rail
- * instead of a sheet.
+ * The capture page's action dock. It floats over an edge of the page and never
+ * takes a column or gutter of its own: the detail column stays the full width
+ * it would have if this rail did not exist. Below `lg` it starts as one compact
+ * Actions tab and unfolds in place, so phones get the same rail instead of a
+ * sheet. Dragging the rail (from its handle or the compact tab) follows the
+ * pointer and then snaps to the nearest left/right edge at the same vertical
+ * fraction; the dock choice is remembered per device.
  */
 export function CaptureActionRail({
   capture,
@@ -85,8 +141,210 @@ export function CaptureActionRail({
   const isCompact = useMediaQuery("(max-width: 1023.98px)");
   const [actionsOpen, setActionsOpen] = useState(false);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
+  const railRef = useRef<HTMLElement>(null);
+  const [dock, setDock] = useState<CaptureActionRailDock>(() => readCaptureActionRailDock());
+  const dockRef = useRef(dock);
+  dockRef.current = dock;
+  const [viewport, setViewport] = useState<ViewportSize>(readViewportSize);
+  const viewportRef = useRef(viewport);
+  viewportRef.current = viewport;
+  const [railSize, setRailSize] = useState<RailSize>(() => fallbackRailSize(isCompact, viewport.height));
+  const railSizeRef = useRef(railSize);
+  railSizeRef.current = railSize;
+  const [dragPosition, setDragPosition] = useState<{ left: number; top: number } | null>(null);
+  const dragPositionRef = useRef<{ left: number; top: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const gestureRef = useRef<RailGesture | null>(null);
+  const suppressClickRef = useRef(false);
+  const suppressClickTimer = useRef<number | null>(null);
+  const isCompactRef = useRef(isCompact);
+  isCompactRef.current = isCompact;
+
   // Moving to another capture must not leave the rail unfolded over it.
   useEffect(() => { setActionsOpen(false); }, [capture.id]);
+
+  // Clamp the remembered dock position whenever the viewport shrinks or rotates.
+  useEffect(() => {
+    const updateViewport = () => {
+      const next = readViewportSize();
+      setViewport(current => current.width === next.width && current.height === next.height ? current : next);
+    };
+    window.addEventListener("resize", updateViewport);
+    window.addEventListener("orientationchange", updateViewport);
+    const visualViewport = window.visualViewport;
+    visualViewport?.addEventListener?.("resize", updateViewport);
+    return () => {
+      window.removeEventListener("resize", updateViewport);
+      window.removeEventListener("orientationchange", updateViewport);
+      visualViewport?.removeEventListener?.("resize", updateViewport);
+    };
+  }, []);
+
+  // Measured anchor size keeps the rail inside the viewport and gives the
+  // compact panel the room actually available above or below the tab.
+  useLayoutEffect(() => {
+    const node = railRef.current;
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    const fallback = fallbackRailSize(isCompactRef.current, viewportRef.current.height);
+    const next: RailSize = {
+      width: rect.width > 0 ? rect.width : fallback.width,
+      height: rect.height > 0 ? rect.height : fallback.height,
+    };
+    setRailSize(current => current.width === next.width && current.height === next.height ? current : next);
+  }, [isCompact, viewport.width, viewport.height, capture.id, capture.status, errorMessage]);
+
+  useEffect(() => {
+    const node = railRef.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const rect = node.getBoundingClientRect();
+      const fallback = fallbackRailSize(isCompactRef.current, viewportRef.current.height);
+      const next: RailSize = {
+        width: rect.width > 0 ? rect.width : fallback.width,
+        height: rect.height > 0 ? rect.height : fallback.height,
+      };
+      setRailSize(current => current.width === next.width && current.height === next.height ? current : next);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [isCompact]);
+
+  useEffect(() => () => {
+    if (suppressClickTimer.current !== null) window.clearTimeout(suppressClickTimer.current);
+  }, []);
+
+  useEffect(() => {
+    const updateDrag = (event: PointerEvent) => {
+      const gesture = gestureRef.current;
+      if (!gesture || event.pointerId !== gesture.pointerId) return;
+      const dx = event.clientX - gesture.startX;
+      const dy = event.clientY - gesture.startY;
+      if (!gesture.moved) {
+        if (Math.hypot(dx, dy) <= CAPTURE_ACTION_RAIL_DRAG_THRESHOLD) return;
+        gesture.moved = true;
+        try { railRef.current?.setPointerCapture(event.pointerId); } catch { /* Pointer capture is best-effort. */ }
+        setDragging(true);
+        if (isCompactRef.current) setActionsOpen(false);
+      }
+      if (event.cancelable) event.preventDefault();
+      const currentViewport = viewportRef.current;
+      const next = {
+        left: clampRailCoordinate(gesture.startLeft + dx, gesture.width, currentViewport.width),
+        top: clampRailCoordinate(gesture.startTop + dy, gesture.height, currentViewport.height),
+      };
+      dragPositionRef.current = next;
+      setDragPosition(next);
+    };
+    const finishDrag = (event: PointerEvent, canceled: boolean) => {
+      const gesture = gestureRef.current;
+      if (!gesture || event.pointerId !== gesture.pointerId) return;
+      gestureRef.current = null;
+      try { railRef.current?.releasePointerCapture?.(event.pointerId); } catch { /* Already released. */ }
+      if (!gesture.moved) return;
+      setDragging(false);
+      const lastPosition = dragPositionRef.current;
+      dragPositionRef.current = null;
+      setDragPosition(null);
+      if (canceled) return;
+      const currentViewport = viewportRef.current;
+      const left = lastPosition?.left ?? clampRailCoordinate(gesture.startLeft + (event.clientX - gesture.startX), gesture.width, currentViewport.width);
+      const top = lastPosition?.top ?? clampRailCoordinate(gesture.startTop + (event.clientY - gesture.startY), gesture.height, currentViewport.height);
+      const nextDock: CaptureActionRailDock = {
+        side: snapCaptureActionRailSide(left, gesture.width, currentViewport.width),
+        y: railFractionFromTop(top, currentViewport.height, gesture.height),
+      };
+      setDock(nextDock);
+      writeCaptureActionRailDock(nextDock);
+      suppressClickRef.current = true;
+      if (suppressClickTimer.current !== null) window.clearTimeout(suppressClickTimer.current);
+      suppressClickTimer.current = window.setTimeout(() => {
+        suppressClickTimer.current = null;
+        suppressClickRef.current = false;
+      }, CAPTURE_ACTION_RAIL_CLICK_SUPPRESSION_MS);
+    };
+    const onPointerMove = (event: PointerEvent) => updateDrag(event);
+    const onPointerUp = (event: PointerEvent) => finishDrag(event, false);
+    const onPointerCancel = (event: PointerEvent) => finishDrag(event, true);
+    window.addEventListener("pointermove", onPointerMove, { passive: false });
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerCancel);
+    };
+  }, []);
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || gestureRef.current) return;
+    const target = event.target;
+    if (target instanceof Element) {
+      // Tiles inside the unfolded panel scroll and activate; they are not a drag surface.
+      if (target.closest("[data-capture-rail-panel]")) return;
+      // Radix Select opens on press; leave that tile to the menu.
+      if (target.closest('[role="combobox"], [aria-haspopup="listbox"]')) return;
+    }
+    const node = railRef.current;
+    if (!node) return;
+    suppressClickRef.current = false;
+    if (suppressClickTimer.current !== null) {
+      window.clearTimeout(suppressClickTimer.current);
+      suppressClickTimer.current = null;
+    }
+    const rect = node.getBoundingClientRect();
+    const size = railSizeRef.current;
+    const currentViewport = viewportRef.current;
+    const currentLeft = dragPositionRef.current?.left ?? railDockX(dockRef.current.side, size.width, currentViewport.width);
+    const currentTop = dragPositionRef.current?.top ?? railTopFromFraction(dockRef.current.y, currentViewport.height, size.height);
+    const width = rect.width > 0 ? rect.width : size.width;
+    const height = rect.height > 0 ? rect.height : size.height;
+    gestureRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startLeft: rect.width > 0 ? rect.left : currentLeft,
+      startTop: rect.height > 0 ? rect.top : currentTop,
+      width,
+      height,
+      moved: false,
+    };
+  };
+
+  const handleClickCapture = (event: ReactMouseEvent<HTMLElement>) => {
+    if (!suppressClickRef.current) return;
+    suppressClickRef.current = false;
+    if (suppressClickTimer.current !== null) {
+      window.clearTimeout(suppressClickTimer.current);
+      suppressClickTimer.current = null;
+    }
+    // Keyboard activation reports no click count and is never the tail of a
+    // pointer drag, so it must still operate the control.
+    if (event.detail === 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const moveDock = (next: CaptureActionRailDock) => {
+    const normalized = { side: next.side, y: clampRailFraction(next.y) };
+    setDock(normalized);
+    writeCaptureActionRailDock(normalized);
+  };
+
+  const handleHandleKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    let next: CaptureActionRailDock | null = null;
+    if (event.key === "ArrowUp") next = { ...dock, y: clampRailFraction(dock.y - CAPTURE_ACTION_RAIL_KEYBOARD_STEP) };
+    else if (event.key === "ArrowDown") next = { ...dock, y: clampRailFraction(dock.y + CAPTURE_ACTION_RAIL_KEYBOARD_STEP) };
+    else if (event.key === "ArrowLeft") next = { ...dock, side: "left" };
+    else if (event.key === "ArrowRight") next = { ...dock, side: "right" };
+    else if (event.key === "Home") next = { ...dock, y: 0 };
+    else if (event.key === "End") next = { ...dock, y: 1 };
+    if (!next) return;
+    event.preventDefault();
+    if (next.side === dock.side && next.y === dock.y) return;
+    moveDock(next);
+  };
+
   // The unfolded rail behaves like a popover: Escape folds it and returns
   // focus to its tab, but an open select or dialog above it keeps the key.
   useEffect(() => {
@@ -100,6 +358,7 @@ export function CaptureActionRail({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isCompact, actionsOpen]);
+
   const statusTone = captureStatusTone(capture.status);
   const frameStatus = capture.kind === "moment" ? capture.frameStatus : null;
   const frameBusy = framePending || frameStatus === "queued" || frameStatus === "processing";
@@ -118,7 +377,7 @@ export function CaptureActionRail({
         <Flag fill={capture.status === "curated" ? "currentColor" : "none"} aria-hidden />
         <span className="max-w-full break-words">{captureStatusLabel[capture.status]}</span>
       </SelectPrimitive.Trigger>
-      <SelectContent side="left" align="center" className="w-44">
+      <SelectContent side={dock.side === "left" ? "right" : "left"} align="center" className="w-44">
         <SelectItem value="inbox">Inbox</SelectItem>
         <SelectItem value="in_progress">In progress</SelectItem>
         <SelectItem value="curated">Curated</SelectItem>
@@ -214,9 +473,42 @@ export function CaptureActionRail({
     </AlertDialog>
   </>;
 
-  const errorAlert = errorMessage !== null && <p role="alert" className="mt-1.5 rounded-xl border-2 border-destructive bg-card px-2 py-1.5 text-[0.625rem] font-semibold leading-snug text-destructive shadow-hard-sm">{errorMessage}</p>;
+  const errorAlert = errorMessage !== null && <p role="alert" className="mt-1.5 shrink-0 rounded-xl border-2 border-destructive bg-card px-2 py-1.5 text-[0.625rem] font-semibold leading-snug text-destructive shadow-hard-sm">{errorMessage}</p>;
+
+  const computedLeft = dragPosition
+    ? clampRailCoordinate(dragPosition.left, railSize.width, viewport.width)
+    : railDockX(dock.side, railSize.width, viewport.width);
+  const computedTop = dragPosition
+    ? clampRailCoordinate(dragPosition.top, railSize.height, viewport.height)
+    : railTopFromFraction(dock.y, viewport.height, railSize.height);
+  const railStyle: CSSProperties = {
+    left: computedLeft,
+    top: computedTop,
+    maxHeight: Math.max(0, viewport.height - CAPTURE_ACTION_RAIL_MARGIN * 2),
+  };
+  const railMotionClass = dragging
+    ? "transition-none"
+    : "motion-safe:transition-[left,top] motion-safe:duration-200 motion-safe:ease-out";
+  const dragHandle = (extraClass?: string) => <button
+    type="button"
+    aria-label="Move capture actions"
+    title="Drag to move. Arrow keys reposition."
+    style={RAIL_DRAG_TOUCH_STYLE}
+    onKeyDown={handleHandleKeyDown}
+    className={cn(
+      "flex min-h-6 w-full touch-none items-center justify-center text-muted-foreground/75 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:ring-inset",
+      dragging ? "cursor-grabbing" : "cursor-grab",
+      extraClass,
+    )}
+  >
+    <GripHorizontal size={14} strokeWidth={2.25} aria-hidden />
+  </button>;
 
   if (isCompact) {
+    const spaceAbove = Math.max(0, computedTop - CAPTURE_ACTION_RAIL_MARGIN - RAIL_PANEL_GAP);
+    const spaceBelow = Math.max(0, viewport.height - (computedTop + railSize.height) - CAPTURE_ACTION_RAIL_MARGIN - RAIL_PANEL_GAP);
+    const opensUpward = spaceBelow < RAIL_PANEL_FLIP_SPACE && spaceBelow < spaceAbove;
+    const panelMaxHeight = Math.max(0, opensUpward ? spaceAbove : spaceBelow);
     return <>
       {actionsOpen && <div
         aria-hidden
@@ -224,36 +516,76 @@ export function CaptureActionRail({
         className="fixed inset-0 z-[35]"
         onClick={() => setActionsOpen(false)}
       />}
-      <aside aria-label="Capture actions" data-capture-actions className="fixed right-2 top-1/2 z-[36] w-[5rem] -translate-y-1/2">
-      <div className="overflow-hidden rounded-[22px] border-2 border-ink bg-card shadow-hard-lg">
-        <button
-          ref={actionsTriggerRef}
-          type="button"
-          aria-label="Capture actions"
-          aria-expanded={actionsOpen}
-          aria-controls={actionsOpen ? "capture-action-tiles" : undefined}
-          title={errorMessage ?? (actionsOpen ? "Hide capture actions" : "Show capture actions")}
-          onClick={() => setActionsOpen(open => !open)}
-          className={cn(
-            "relative flex min-h-[3.75rem] w-full flex-col items-center justify-center gap-1 px-1 py-2 font-mono text-[0.5625rem] font-bold uppercase leading-[1.12] tracking-[0.08em] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 md:text-[0.625rem] [&_svg]:size-5",
-            actionsOpen
-              ? "border-b-2 border-ink/10 bg-primary text-sticker-ink"
-              : "text-muted-foreground hover:bg-secondary hover:text-foreground",
-          )}
-        >
-          <SlidersHorizontal strokeWidth={2.25} aria-hidden />
-          <span>Actions</span>
-          {errorMessage !== null && <span aria-hidden className="absolute right-1.5 top-1.5 size-2 rounded-full bg-destructive" />}
-        </button>
-        {actionsOpen && <div id="capture-action-tiles" data-capture-actions className="grid max-h-[calc(100dvh-13rem)] gap-1 overflow-y-auto overscroll-contain p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{tiles}</div>}
-      </div>
-      {actionsOpen && errorAlert}
-    </aside>
+      <aside
+        ref={railRef}
+        aria-label="Capture actions"
+        data-capture-actions
+        data-capture-rail-side={dock.side}
+        data-dragging={dragging ? "true" : undefined}
+        className={cn("fixed z-[36] w-[5rem] select-none", railMotionClass)}
+        style={railStyle}
+        onPointerDown={handlePointerDown}
+        onClickCapture={handleClickCapture}
+      >
+        <div className="relative">
+          <div className="overflow-hidden rounded-[22px] border-2 border-ink bg-card shadow-hard-lg">
+            {dragHandle("border-b border-ink/10")}
+            <button
+              ref={actionsTriggerRef}
+              type="button"
+              aria-label="Capture actions"
+              aria-expanded={actionsOpen}
+              aria-controls={actionsOpen ? "capture-action-tiles" : undefined}
+              title={errorMessage ?? (actionsOpen ? "Hide capture actions" : "Show capture actions")}
+              style={RAIL_DRAG_TOUCH_STYLE}
+              onClick={() => setActionsOpen(open => !open)}
+              className={cn(
+                "relative flex min-h-[3.75rem] w-full touch-none flex-col items-center justify-center gap-1 px-1 py-2 font-mono text-[0.5625rem] font-bold uppercase leading-[1.12] tracking-[0.08em] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 md:text-[0.625rem] [&_svg]:size-5",
+                actionsOpen
+                  ? "border-b-2 border-ink/10 bg-primary text-sticker-ink"
+                  : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+              )}
+            >
+              <SlidersHorizontal strokeWidth={2.25} aria-hidden />
+              <span>Actions</span>
+              {errorMessage !== null && <span aria-hidden className="absolute right-1.5 top-1.5 size-2 rounded-full bg-destructive" />}
+            </button>
+          </div>
+          {actionsOpen && <div
+            id="capture-action-tiles"
+            data-capture-rail-panel=""
+            data-open-direction={opensUpward ? "up" : "down"}
+            style={{
+              maxHeight: panelMaxHeight,
+              ...(opensUpward
+                ? { bottom: `calc(100% + ${RAIL_PANEL_GAP}px)` }
+                : { top: `calc(100% + ${RAIL_PANEL_GAP}px)` }),
+            }}
+            className="absolute inset-x-0 grid gap-1 overflow-y-auto overscroll-contain rounded-[22px] border-2 border-ink bg-card p-1.5 shadow-hard-lg [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {tiles}
+            {errorAlert}
+          </div>}
+        </div>
+      </aside>
     </>;
   }
 
-  return <aside aria-label="Capture actions" data-capture-actions className="fixed right-2 top-1/2 z-20 w-[5.25rem] -translate-y-1/2 md:right-4 xl:right-6">
-    <div className="grid max-h-[calc(100dvh-9rem)] gap-1 overflow-y-auto overscroll-contain rounded-[22px] border-2 border-ink bg-card p-1.5 shadow-hard-lg [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{tiles}</div>
+  return <aside
+    ref={railRef}
+    aria-label="Capture actions"
+    data-capture-actions
+    data-capture-rail-side={dock.side}
+    data-dragging={dragging ? "true" : undefined}
+    className={cn("fixed z-20 flex w-[5.25rem] select-none flex-col", railMotionClass)}
+    style={railStyle}
+    onPointerDown={handlePointerDown}
+    onClickCapture={handleClickCapture}
+  >
+    <div className="flex min-h-0 flex-col overflow-hidden rounded-[22px] border-2 border-ink bg-card shadow-hard-lg">
+      {dragHandle()}
+      <div data-capture-rail-panel="" className="grid min-h-0 gap-1 overflow-y-auto overscroll-contain p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{tiles}</div>
+    </div>
     {errorAlert}
   </aside>;
 }
