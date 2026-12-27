@@ -789,6 +789,10 @@ const PDF_PAGE_TEXT_MAX_LENGTH = 100_000;
 const PDF_TEXT_SPAN_MAX_COUNT = 10_000;
 const PDF_SPAN_TOLERANCE = 1e-6;
 
+// PostgreSQL text/jsonb cannot store NUL bytes, which decoded PDF text runs
+// occasionally contain; drop them instead of failing the whole page upload.
+const stripNulCharacters = (value: string): string => value.replace(/\u0000/g, "");
+
 function normalizePdfMetadata(pdf: PdfPageMetadata): PdfPageMetadata {
   const issues: Array<{ path: string; message: string }> = [];
   if (!Number.isInteger(pdf.pageNumber) || pdf.pageNumber < 1) {
@@ -797,19 +801,22 @@ function normalizePdfMetadata(pdf: PdfPageMetadata): PdfPageMetadata {
   if (!Number.isInteger(pdf.pageCount) || pdf.pageCount < pdf.pageNumber) {
     issues.push({ path: "pdfPageCount", message: "PDF page count must be at least the page number." });
   }
-  const documentName = pdf.documentName.trim();
+  const documentName = stripNulCharacters(pdf.documentName).trim();
   if (!documentName || documentName.length > PDF_DOCUMENT_NAME_MAX_LENGTH) {
     issues.push({ path: "pdfDocumentName", message: "PDF document name is required." });
   }
   // Multipart encoding rewrites bare newlines to CRLF; store LF consistently.
-  const pageText = pdf.pageText.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const pageText = stripNulCharacters(pdf.pageText).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   if (pageText.length > PDF_PAGE_TEXT_MAX_LENGTH) {
     issues.push({ path: "pdfPageText", message: "PDF page text is too long." });
   }
-  if (!Array.isArray(pdf.textSpans) || pdf.textSpans.length > PDF_TEXT_SPAN_MAX_COUNT) {
+  const textSpans = Array.isArray(pdf.textSpans)
+    ? pdf.textSpans.map(span => (span && typeof span.text === "string" ? { ...span, text: stripNulCharacters(span.text) } : span))
+    : pdf.textSpans;
+  if (!Array.isArray(textSpans) || textSpans.length > PDF_TEXT_SPAN_MAX_COUNT) {
     issues.push({ path: "pdfTextSpans", message: "PDF text spans are invalid." });
   } else {
-    pdf.textSpans.forEach((span, index) => {
+    textSpans.forEach((span, index) => {
       const valid = Number.isFinite(span.x) && Number.isFinite(span.y)
         && Number.isFinite(span.width) && Number.isFinite(span.height)
         && span.x >= 0 && span.y >= 0 && span.width > 0 && span.height > 0
@@ -822,7 +829,7 @@ function normalizePdfMetadata(pdf: PdfPageMetadata): PdfPageMetadata {
   if (issues.length > 0) {
     throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, issues);
   }
-  return { ...pdf, documentName, pageText };
+  return { ...pdf, documentName, pageText, textSpans };
 }
 
 function extensionForImageContentType(contentType: string): string {

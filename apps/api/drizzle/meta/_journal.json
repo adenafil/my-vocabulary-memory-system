@@ -288,6 +288,13 @@
       "when": 1798354226254,
       "tag": "0040_abnormal_loners",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798356579840,
+      "tag": "0041_fix_jsonb_snapshot_data",
+      "breakpoints": true
     }
   ]
 }
