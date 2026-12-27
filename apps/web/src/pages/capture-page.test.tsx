@@ -2804,6 +2804,23 @@ describe("capture page read aloud", () => {
     expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "Saved passage.", lang: "en-US", rate: 1 });
   });
 
+  test("highlights the spoken word in a text capture", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({ capture: textCapture } as never);
+    const speak = stubSpeech();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-text-1");
+
+    await user.click(await screen.findByRole("button", { name: "Read aloud" }));
+    const utterance = speak.mock.calls[0]?.[0] as { onstart?: () => void; onboundary?: (event: { name: string; charIndex: number }) => void };
+    act(() => {
+      utterance.onstart?.();
+      utterance.onboundary?.({ name: "word", charIndex: 6 });
+    });
+
+    expect(document.querySelector("[data-read-aloud-highlight]")).toHaveTextContent("passage.");
+  });
+
   test("does not offer read aloud for image captures", async () => {
     setupMocks();
     stubSpeech();

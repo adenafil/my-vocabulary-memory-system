@@ -1,6 +1,6 @@
 import { transferableAbortController } from "node:util";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -208,6 +208,22 @@ describe("quick review page", () => {
 
     expect(speak).toHaveBeenCalledTimes(1);
     expect(speak.mock.calls[0]?.[0]).toMatchObject({ text: "I ran into an old friend.", lang: "en-US", rate: 1 });
+  });
+
+  test("highlights the spoken word in a text capture", async () => {
+    mockedDetail.mockResolvedValue(textDetail);
+    const speak = stubSpeech();
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Read aloud" }));
+    const utterance = speak.mock.calls[0]?.[0] as { onstart?: () => void; onboundary?: (event: { name: string; charIndex: number }) => void };
+    act(() => {
+      utterance.onstart?.();
+      utterance.onboundary?.({ name: "word", charIndex: 14 });
+    });
+
+    expect(document.querySelector("[data-read-aloud-highlight]")).toHaveTextContent("old");
   });
 
   test("does not offer read aloud for an image capture", async () => {
