@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useRef, useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { VocabularyFocusDialog } from "./vocabulary-focus-dialog";
 
@@ -258,5 +259,53 @@ describe("Vocabulary focus dialog", () => {
     expect(screen.getByRole("heading", { name: "Choose words for section 2" })).toBeInTheDocument();
     expect(screen.getByText("towel")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^next \(1\)$/i })).toBeInTheDocument();
+  });
+
+  test("opens as a full-screen sheet on mobile", () => {
+    renderDialog();
+    expect(screen.getByRole("dialog")).toHaveClass("h-dvh", "w-full");
+  });
+
+  test("collapses a long source text behind Show more, in the sheet body", async () => {
+    const user = userEvent.setup();
+    const longSource = "The quick brown fox jumps over the lazy dog. ".repeat(12).trim();
+    renderDialog({ sourceText: longSource });
+
+    await waitFor(() => expect(screen.getByText(longSource)).toHaveClass("overflow-hidden"));
+    const source = screen.getByText(longSource);
+    expect(source).not.toHaveClass("overflow-y-auto");
+    expect(screen.queryByRole("button", { name: "Show less" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Show more" }));
+    expect(source).not.toHaveClass("overflow-hidden");
+    await user.click(screen.getByRole("button", { name: "Show less" }));
+    expect(screen.getByText(longSource)).toHaveClass("overflow-hidden");
+  });
+
+  test("does not offer Show more for a short source text", () => {
+    renderDialog();
+    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+  });
+
+  test("returns focus to the trigger when the sheet closes", async () => {
+    const user = userEvent.setup();
+    function Harness() {
+      const [open, setOpen] = useState(true);
+      const triggerRef = useRef<HTMLButtonElement>(null);
+      return <>
+        <button ref={triggerRef} type="button">Open vocabulary picker</button>
+        <VocabularyFocusDialog
+          open={open}
+          sourceText="Towel and robe upstairs. Go."
+          onOpenChange={setOpen}
+          onCopy={async () => true}
+          returnFocus={triggerRef}
+        />
+      </>;
+    }
+    render(<Harness />);
+
+    await user.click(screen.getByRole("button", { name: "Close vocabulary picker" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Open vocabulary picker" })).toHaveFocus());
   });
 });

@@ -534,6 +534,25 @@ describe("capture page session navigation", () => {
     });
   });
 
+  test("returns focus to the prompt button after closing the vocabulary picker", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: {
+        ...inbox2,
+        contextText: "Towel and robe upstairs. Go.",
+      },
+    } as never);
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+    const user = userEvent.setup();
+
+    const copyButton = await screen.findByRole("button", { name: /^copy ai prompt$/i });
+    await user.click(copyButton);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveClass("h-dvh");
+    await user.click(within(dialog).getByRole("button", { name: "Close vocabulary picker" }));
+    await waitFor(() => expect(copyButton).toHaveFocus());
+  });
+
   test("copies a resized screenshot to the clipboard before the prompt", async () => {
     setupMocks();
     mockedGet.mockResolvedValue({

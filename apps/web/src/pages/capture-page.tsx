@@ -87,6 +87,7 @@ export function CapturePage() {
   useEffect(() => { setVocabFocusOpen(false); }, [captureId]);
   const [viewerOpen, setViewerOpen] = useState(false);
   const viewerTrigger = useRef<HTMLElement | null>(null);
+  const copyPromptTrigger = useRef<HTMLButtonElement | null>(null);
   const detailsTrigger = useRef<HTMLButtonElement | null>(null);
   const showDetailsTrigger = useRef<HTMLButtonElement | null>(null);
   const openViewer = (trigger: HTMLElement) => { viewerTrigger.current = trigger; setViewerOpen(true); };
@@ -679,6 +680,7 @@ export function CapturePage() {
       onNext={() => go(1)}
       onFrameChange={(index) => setActiveFrameId(frames[index]?.id ?? null)}
       onCopyPrompt={() => setVocabFocusOpen(true)}
+      copyPromptRef={copyPromptTrigger}
       onOpenOcr={openOcrPrompt}
       onShareImage={() => void shareImage()}
       onShareText={() => void shareText()}
@@ -744,6 +746,7 @@ export function CapturePage() {
       sourceText={captureSourceText(capture) ?? textOnlySource}
       {...(capture.kind === "image" ? { imagePrompt: { textAvailable: textOnlySource !== null }, onCopyScreenshot: copyScreenshot } : {})}
       onCopy={(items, options) => copyAiPrompt(items, options.includeImage, options.screenshotCopied ?? false)}
+      returnFocus={copyPromptTrigger}
     />
     <CaptureDetailsViewSheet
       capture={capture}
