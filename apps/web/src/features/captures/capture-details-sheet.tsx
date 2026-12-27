@@ -1,4 +1,4 @@
-import { Split, Save, Images, WandSparkles, Play, Captions } from "lucide-react";
+import { Split, Save, Images, WandSparkles, Play, Captions, FileText, Copy, Check } from "lucide-react";
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { Link } from "react-router";
@@ -30,7 +30,7 @@ import { YouTubeMomentPlayer } from "./youtube-moment-player";
 type SummaryRow = { label: string; content: ReactNode };
 
 export function hasCaptureDetails(capture: Capture) {
-  return Boolean(capture.contextText || capture.translation || capture.personalNote || capture.sourceType || capture.sourceTitle || capture.sourceDetail || capture.sourceUrl);
+  return Boolean(capture.contextText || capture.translation || capture.personalNote || capture.sourceType || capture.sourceTitle || capture.sourceDetail || capture.sourceUrl || (capture.kind === "image" && (capture.pdfPageText || capture.pdfPageNumber != null)));
 }
 
 export function CaptureDetailsSummary({ capture, expanded = false, showCurationMeta = false }: { capture: Capture; expanded?: boolean; showCurationMeta?: boolean }) {
@@ -62,6 +62,10 @@ export function CaptureDetailsSummary({ capture, expanded = false, showCurationM
     } : null,
     capture.translation ? { label: "Translation", content: <MarkdownText value={capture.translation} className={cn(!expanded && "line-clamp-2")} /> } : null,
     source ? { label: "Source", content: source } : null,
+    capture.kind === "image" && capture.pdfPageNumber != null ? {
+      label: "PDF",
+      content: `${capture.pdfDocumentName || "PDF document"} · Page ${capture.pdfPageNumber}${capture.pdfPageCount != null ? ` of ${capture.pdfPageCount}` : ""}`,
+    } : null,
     capture.sourceUrl ? { label: "Link", content: <a href={capture.sourceUrl} target="_blank" rel="noreferrer" className="break-all font-semibold underline decoration-2 underline-offset-2 hover:text-foreground">{capture.sourceUrl}</a> } : null,
     capture.personalNote ? { label: "Note", content: <MarkdownText value={capture.personalNote} className={cn(!expanded && "line-clamp-2")} /> } : null,
   ];
@@ -135,6 +139,11 @@ export function CaptureDetailsSheet(props: {
   const framesAreMoments = frames.some((frame) => frame.imageUrl === null);
   const frameNoun = framesAreMoments ? "moments" : "frames";
   const frameTitle = framesAreMoments ? "Moments in this capture" : "Frames in this moment";
+  const [pdfTextCopied, setPdfTextCopied] = useState(false);
+  const copyPdfPageText = () => {
+    if (capture.kind !== "image" || !capture.pdfPageText || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(capture.pdfPageText).then(() => setPdfTextCopied(true)).catch(() => {});
+  };
   return <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetContent closeLabel="Close details" onCloseAutoFocus={event => { event.preventDefault(); returnFocus?.current?.focus(); }}>
       <SheetHeader>
@@ -207,6 +216,24 @@ export function CaptureDetailsSheet(props: {
               />
             )}
           </div>
+
+          {capture.kind === "image" && capture.pdfPageNumber != null && <section className="space-y-3 rounded-xl border-2 border-ink bg-sticker-cyan/10 p-3" aria-labelledby="pdf-page-text-title">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p id="pdf-page-text-title" className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground"><FileText strokeWidth={2.25} /> Page text</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {capture.pdfDocumentName || "PDF document"} · Page {capture.pdfPageNumber}{capture.pdfPageCount != null ? ` of ${capture.pdfPageCount}` : ""}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">This is the PDF’s own text layer. Select words directly on the page image, or copy a passage into Context above.</p>
+              </div>
+              {capture.pdfPageText && <Button type="button" variant="secondary" size="sm" onClick={() => { copyPdfPageText(); }}>
+                {pdfTextCopied ? <><Check strokeWidth={2.25} /> Copied</> : <><Copy strokeWidth={2.25} /> Copy page text</>}
+              </Button>}
+            </div>
+            {capture.pdfPageText?.trim()
+              ? <div className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-ink/20 bg-card p-3 text-sm leading-relaxed">{capture.pdfPageText}</div>
+              : <p className="rounded-lg border border-ink/20 bg-card p-3 text-sm text-muted-foreground">No embedded text on this page. Use “Extract from screenshot” above to read it with OCR.</p>}
+          </section>}
 
           {frames.length > 1 && <section className="space-y-3 rounded-xl border-2 border-ink bg-sticker-cyan/10 p-3" aria-labelledby="merged-frames-title">
             <div className="flex flex-wrap items-start justify-between gap-3">

@@ -15,8 +15,10 @@
 // installs, v8 when the Garden skin was retired, v9 when Album became the
 // default skin, v10 when Editorial retired and Broadsheet took its place,
 // and v11 when Studio and Midnight retired and Claude took their place.
+// v12 ships PDF import, whose dialog and pdf.js worker chunk must not be
+// served stale from the v11 shell.
 // Activation above deletes every cache whose key is not this version's.
-const SHELL_CACHE = "wordkeep-shell-v11";
+const SHELL_CACHE = "wordkeep-shell-v12";
 // Keep this list in sync with SKINS in src/features/theme/skins.ts and the
 // manifest set written by scripts/generate-icons.py.
 const SKIN_MANIFESTS = [

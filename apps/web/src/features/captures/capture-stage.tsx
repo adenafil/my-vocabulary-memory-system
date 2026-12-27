@@ -216,6 +216,15 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
     event.preventDefault();
     event.stopPropagation();
   };
+  // Dragging across the PDF text layer selects words; that drag should not
+  // also open the zoom viewer when the mouse comes back up.
+  const handlePdfTextClick = (event: ReactMouseEvent<HTMLSpanElement>) => {
+    if (!window.getSelection()?.toString()) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const pdfTextSpans = capture.kind === "image" && activeFrameIsPrimary ? capture.pdfTextSpans ?? [] : [];
+  const pdfPageAspect = activeWidth && activeHeight ? activeHeight / activeWidth : 1;
 
   return <section onFocus={event => { lastStageFocus.current = event.target; }} className="capture-stage sticky top-[var(--header-offset)] z-10 flex max-h-[clamp(240px,60dvh,560px)] min-w-0 flex-col bg-stage text-white before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-stage before:content-[''] lg:sticky lg:z-auto lg:h-[calc(100dvh_-_var(--header-offset))] lg:max-h-none lg:min-h-[55dvh] lg:p-8 xl:p-12">
     {detailsHidden
@@ -275,8 +284,22 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
                 {activeImageUrl
                   ? <>
                     <button type="button" className="flex max-h-full min-h-0 w-full min-w-0 cursor-zoom-in flex-col items-center justify-center" aria-label={hasMultipleFrames ? `Enlarge frame ${safeFrameIndex + 1}` : "Enlarge screenshot"} onClick={event => onOpenViewer(event.currentTarget)}>
-                      <span className="capture-stage-shot" style={{ aspectRatio: activeWidth && activeHeight ? `${activeWidth} / ${activeHeight}` : undefined }}>
-                        <img src={activeImageUrl} alt={hasMultipleFrames ? `Frame ${safeFrameIndex + 1} of ${imageFrames.length} being curated` : "Screenshot being curated"} width={activeWidth ?? 1600} height={activeHeight ?? 1000} decoding="async" fetchPriority="high" className="min-h-0 max-h-full max-w-full border-2 border-white/30 object-contain shadow-[6px_6px_0_rgba(255,255,255,0.08)] lg:shadow-[10px_10px_0_rgba(255,255,255,0.08)]" />
+                      <span className="capture-stage-shot relative" style={{ aspectRatio: activeWidth && activeHeight ? `${activeWidth} / ${activeHeight}` : undefined, containerType: "inline-size" }}>
+                        <img src={activeImageUrl} alt={hasMultipleFrames ? `Frame ${safeFrameIndex + 1} of ${imageFrames.length} being curated` : "Screenshot being curated"} width={activeWidth ?? 1600} height={activeHeight ?? 1000} decoding="async" fetchPriority="high" className="h-full min-h-0 w-full border-2 border-white/30 object-contain shadow-[6px_6px_0_rgba(255,255,255,0.08)] lg:shadow-[10px_10px_0_rgba(255,255,255,0.08)]" />
+                        {pdfTextSpans.length > 0 && <span data-testid="pdf-text-overlay" aria-label="Selectable PDF page text" onClick={handlePdfTextClick} className="absolute inset-0 overflow-hidden">
+                          {pdfTextSpans.map((span, index) => <span
+                            key={index}
+                            className="absolute overflow-hidden whitespace-pre text-transparent selection:bg-sticker-yellow/50"
+                            style={{
+                              left: `${span.x * 100}%`,
+                              top: `${span.y * 100}%`,
+                              width: `${span.width * 100}%`,
+                              height: `${span.height * 100}%`,
+                              fontSize: `${span.height * 100 * pdfPageAspect}cqw`,
+                              lineHeight: 1,
+                            }}
+                          >{span.text}</span>)}
+                        </span>}
                       </span>
                     </button>
                     {hasMultipleFrames && <div className="flex w-full min-w-0 max-w-2xl flex-col items-center gap-2">

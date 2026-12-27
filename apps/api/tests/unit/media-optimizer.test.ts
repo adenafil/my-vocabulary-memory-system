@@ -68,6 +68,39 @@ test("skips captures already at the target version", async () => {
   expect(singleReport).toMatchObject({ analyzed: 1, migrated: 0, skipped: 1, failed: 0 });
 });
 
+test("keeps PDF page media at its higher render resolution", async () => {
+  const repository = new FakeCaptureRepository();
+  const storage = new FakeObjectStorage();
+  const processor = new FakeImageProcessor();
+  await repository.create({
+    id: "capture-pdf",
+    kind: "image",
+    textContent: null,
+    objectKey: "captures/2026/09/capture-pdf/display.webp",
+    originalFilename: "page-2.jpg",
+    mimeType: "image/webp",
+    byteSize: 2_000,
+    width: 2000,
+    height: 1500,
+    contentHash: "hash-pdf",
+    pdfPageNumber: 2,
+    pdfPageCount: 5,
+    pdfDocumentName: "Annual Report",
+    pdfPageText: "Hello",
+    pdfTextSpans: [],
+  });
+  await storage.put("captures/2026/09/capture-pdf/display.webp", new TextEncoder().encode("pdf-page-bytes"), { contentType: "image/webp" });
+
+  const optimizer = new MediaOptimizer({ repository, storage, processor });
+  const batchReport = await optimizer.run({ dryRun: false });
+  expect(batchReport).toMatchObject({ analyzed: 0, migrated: 0, skipped: 0, failed: 0 });
+
+  const singleReport = await optimizer.run({ dryRun: false, captureId: "capture-pdf" });
+  expect(singleReport).toMatchObject({ analyzed: 1, migrated: 0, skipped: 1, failed: 0 });
+  expect(singleReport.failures).toEqual([]);
+  expect((await repository.findById("capture-pdf"))?.width).toBe(2000);
+});
+
 test("records a failure without touching the database when the source is missing", async () => {
   const { repository, storage, processor } = await seed();
   await storage.delete(DISPLAY_KEY);

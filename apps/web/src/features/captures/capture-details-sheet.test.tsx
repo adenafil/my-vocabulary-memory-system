@@ -134,6 +134,45 @@ describe("capture details summary looping", () => {
     expect(screen.queryByRole("button", { name: /loop .* aloud/i })).not.toBeInTheDocument();
   });
 
+  test("shows the PDF page metadata and page text panel", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const pdfCapture: ImageCapture = {
+      ...imageCapture,
+      pdfPageNumber: 2,
+      pdfPageCount: 5,
+      pdfDocumentName: "Annual Report",
+      pdfPageText: "Hello page text",
+      pdfTextSpans: [{ x: 0.1, y: 0.1, width: 0.2, height: 0.05, text: "Hello" }],
+    };
+    render(<SheetHarness capture={pdfCapture} />);
+
+    expect(screen.getByText("Page text")).toBeInTheDocument();
+    expect(screen.getByText(/Annual Report · Page 2 of 5/)).toBeInTheDocument();
+    expect(screen.getByText("Hello page text")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /copy page text/i }));
+    expect(writeText).toHaveBeenCalledWith("Hello page text");
+  });
+
+  test("summarizes a PDF capture by document and page", () => {
+    render(<CaptureDetailsSummary capture={{
+      ...imageCapture,
+      contextText: null,
+      translation: null,
+      personalNote: null,
+      sourceType: null,
+      sourceTitle: null,
+      pdfPageNumber: 3,
+      pdfPageCount: 9,
+      pdfDocumentName: "Annual Report",
+      pdfPageText: "Text",
+      pdfTextSpans: [],
+    }} />);
+
+    expect(screen.getByText(/Annual Report · Page 3 of 9/)).toBeInTheDocument();
+  });
+
   test("highlights the spoken word in markdown context and expands the clip while looping", async () => {
     class MockUtterance {
       lang = "";

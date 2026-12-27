@@ -13,7 +13,8 @@ const authRepository = new FakeAuthRepository();
 const authService = new AuthService(authRepository, testConfig.SESSION_TTL_SECONDS);
 const captureRepository = new FakeCaptureRepository();
 const storage = new FakeObjectStorage();
-const captureService = new CaptureService(captureRepository, storage, new FakeImageProcessor(), 60);
+const imageProcessor = new FakeImageProcessor();
+const captureService = new CaptureService(captureRepository, storage, imageProcessor, 60);
 const app = createApp({
   config: testConfig,
   authService,
@@ -47,6 +48,7 @@ beforeEach(() => {
   captureRepository.captures.clear();
   captureRepository.deletionJobs.length = 0;
   captureRepository.failOnCreate = false;
+  imageProcessor.lastMaximumDimension = null;
   storage.reset();
 });
 
@@ -62,6 +64,26 @@ async function uploadRequest(file: File, includeSession = true): Promise<Respons
 
 async function uploadForm(form: FormData): Promise<Response> {
   return app.request("/api/v1/captures", { method: "POST", headers: { cookie }, body: form });
+}
+
+const pdfSpans = [
+  { x: 0.1, y: 0.1, width: 0.2, height: 0.05, text: "Hello" },
+  { x: 0.1, y: 0.17, width: 0.3, height: 0.05, text: "World" },
+];
+
+function pdfUploadForm(overrides: Record<string, string> = {}): FormData {
+  const form = new FormData();
+  form.set("image", new File([jpegSignature], "page-2.jpg", { type: "image/jpeg" }));
+  form.set("pdfPageNumber", "2");
+  form.set("pdfPageCount", "5");
+  form.set("pdfDocumentName", "Annual Report");
+  form.set("pdfPageText", "Hello\nWorld");
+  form.set("pdfTextSpans", JSON.stringify(pdfSpans));
+  for (const [key, value] of Object.entries(overrides)) {
+    if (value === "") form.delete(key);
+    else form.set(key, value);
+  }
+  return form;
 }
 
 const jpegSignature = new Uint8Array([0xff, 0xd8, 0xff, 0xdb]);
@@ -172,5 +194,94 @@ describe("POST /api/v1/captures", () => {
     const response = await uploadRequest(new File([jpegSignature], "capture.jpg", { type: "image/jpeg" }));
     expect(response.status).toBe(500);
     expect(storage.objects.size).toBe(0);
+  });
+
+  test("stores PDF page metadata, renders at the PDF bound, and skips automatic OCR", async () => {
+    const response = await uploadForm(pdfUploadForm());
+    expect(response.status).toBe(201);
+    const body = await response.json() as { capture: { id: string } };
+    expect(imageProcessor.lastMaximumDimension).toBe(2_000);
+
+    const stored = captureRepository.captures.get(body.capture.id);
+    expect(stored).toMatchObject({
+      kind: "image",
+      pdfPageNumber: 2,
+      pdfPageCount: 5,
+      pdfDocumentName: "Annual Report",
+      pdfPageText: "Hello\nWorld",
+      pdfTextSpans: pdfSpans,
+      ocrStatus: "skipped",
+    });
+
+    const detail = await app.request(`/api/v1/captures/${body.capture.id}`, { headers: { cookie } });
+    expect(detail.status).toBe(200);
+    const detailBody = await detail.json() as { capture: Record<string, unknown> };
+    expect(detailBody.capture).toMatchObject({
+      pdfPageNumber: 2,
+      pdfPageCount: 5,
+      pdfDocumentName: "Annual Report",
+      pdfPageText: "Hello\nWorld",
+      pdfTextSpans: pdfSpans,
+    });
+  });
+
+  test("accepts a scanned PDF page with empty text and no spans", async () => {
+    const form = pdfUploadForm();
+    form.set("pdfPageText", "");
+    form.set("pdfTextSpans", "[]");
+    const response = await uploadForm(form);
+    expect(response.status).toBe(201);
+    const body = await response.json() as { capture: { id: string } };
+    expect(captureRepository.captures.get(body.capture.id)).toMatchObject({ pdfPageText: "", pdfTextSpans: [] });
+  });
+
+  test("leaves PDF fields null and the screenshot bound in place for ordinary uploads", async () => {
+    const response = await uploadRequest(new File([jpegSignature], "capture.jpg", { type: "image/jpeg" }));
+    expect(response.status).toBe(201);
+    const body = await response.json() as { capture: { id: string } };
+    expect(imageProcessor.lastMaximumDimension).toBeNull();
+    expect(captureRepository.captures.get(body.capture.id)).toMatchObject({
+      pdfPageNumber: null,
+      pdfPageCount: null,
+      pdfDocumentName: null,
+      pdfPageText: null,
+      pdfTextSpans: null,
+      ocrStatus: "pending",
+    });
+    const detail = await app.request(`/api/v1/captures/${body.capture.id}`, { headers: { cookie } });
+    const detailBody = await detail.json() as { capture: Record<string, unknown> };
+    expect(detailBody.capture).toMatchObject({
+      pdfPageNumber: null,
+      pdfPageCount: null,
+      pdfDocumentName: null,
+      pdfPageText: null,
+      pdfTextSpans: null,
+    });
+  });
+
+  test("rejects partial PDF metadata", async () => {
+    const response = await uploadForm(pdfUploadForm({ pdfTextSpans: "" }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+    expect(captureRepository.captures.size).toBe(0);
+  });
+
+  test("rejects a PDF page number beyond the page count", async () => {
+    const response = await uploadForm(pdfUploadForm({ pdfPageNumber: "6" }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+  });
+
+  test("rejects malformed and out-of-page PDF text spans", async () => {
+    const malformed = await uploadForm(pdfUploadForm({ pdfTextSpans: "not json" }));
+    expect(malformed.status).toBe(400);
+    expect(await malformed.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+
+    const outside = await uploadForm(pdfUploadForm({
+      pdfTextSpans: JSON.stringify([{ x: 0.9, y: 0.1, width: 0.2, height: 0.05, text: "Hello" }]),
+    }));
+    expect(outside.status).toBe(400);
+    expect(await outside.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+    expect(captureRepository.captures.size).toBe(0);
   });
 });

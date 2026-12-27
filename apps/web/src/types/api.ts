@@ -511,6 +511,15 @@ type CaptureBase = {
   };
 };
 
+/** One selectable text run on a rendered PDF page, in page fractions (0–1). */
+export type PdfTextSpan = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  text: string;
+};
+
 export type ImageCapture = CaptureBase & {
   kind: "image";
   textContent: null;
@@ -519,6 +528,12 @@ export type ImageCapture = CaptureBase & {
   width: number | null;
   height: number | null;
   imageUrl: string | null;
+  /** PDF page metadata; null or absent unless this image is a rendered PDF page. */
+  pdfPageNumber?: number | null;
+  pdfPageCount?: number | null;
+  pdfDocumentName?: string | null;
+  pdfPageText?: string | null;
+  pdfTextSpans?: PdfTextSpan[] | null;
 };
 
 export type TextCapture = CaptureBase & {
