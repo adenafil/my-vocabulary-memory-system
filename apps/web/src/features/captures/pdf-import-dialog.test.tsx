@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createSession, createUploadBatch } from "@/features/sessions/session-api";
+import { getDocument } from "pdfjs-dist";
 import { uploadCapture } from "./capture-api";
 import { PdfImportDialog } from "./pdf-import-dialog";
 
@@ -90,6 +91,16 @@ describe("PdfImportDialog", () => {
 
     expect(document.querySelector<HTMLInputElement>("#pdf-session-name")).toHaveValue("Annual Report");
     expect(screen.getByText(/all 2 pages/i)).toBeInTheDocument();
+    // Scanned pages need the wasm decoders and companion assets; the dialog
+    // must hand pdf.js the versioned same-origin URLs for all of them.
+    expect(vi.mocked(getDocument)).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.any(Uint8Array),
+      wasmUrl: expect.stringMatching(/^\/pdfjs-assets\/.+\/wasm\/$/),
+      cMapUrl: expect.stringMatching(/^\/pdfjs-assets\/.+\/cmaps\/$/),
+      cMapPacked: true,
+      standardFontDataUrl: expect.stringMatching(/^\/pdfjs-assets\/.+\/standard_fonts\/$/),
+      iccUrl: expect.stringMatching(/^\/pdfjs-assets\/.+\/iccs\/$/),
+    }));
 
     await user.type(screen.getByLabelText(/^pages$/i), "2");
     expect(screen.getByText("1 of 2 pages selected")).toBeInTheDocument();

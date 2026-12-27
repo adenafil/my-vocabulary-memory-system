@@ -17,8 +17,10 @@
 // and v11 when Studio and Midnight retired and Claude took their place.
 // v12 ships PDF import, whose dialog and pdf.js worker chunk must not be
 // served stale from the v11 shell.
+// v13 ships the PDF import fixes: page uploads and the versioned pdf.js
+// decoder assets (wasm/CMaps/fonts) must not be served from the v12 shell.
 // Activation above deletes every cache whose key is not this version's.
-const SHELL_CACHE = "wordkeep-shell-v12";
+const SHELL_CACHE = "wordkeep-shell-v13";
 // Keep this list in sync with SKINS in src/features/theme/skins.ts and the
 // manifest set written by scripts/generate-icons.py.
 const SKIN_MANIFESTS = [

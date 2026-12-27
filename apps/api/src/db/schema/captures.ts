@@ -2,9 +2,9 @@ import {
   bigint,
   boolean,
   check,
+  customType,
   index,
   integer,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -25,6 +25,27 @@ import {
   ocrStatusValues,
 } from "./enums";
 import { captureSessions, captureUploadBatches } from "./capture-sessions";
+
+/**
+ * Bun SQL already encodes JS objects and arrays for `jsonb` parameters.
+ * Drizzle's built-in `jsonb` type stringifies them first, which PostgreSQL
+ * then stores as a JSON string instead of the object/array itself — that
+ * breaks `jsonb_typeof(...) = 'array'` checks and legacy merge snapshots.
+ * Passing values through untouched stores the real structure; reads still
+ * parse older stringified rows back into objects.
+ */
+const jsonbValue = customType<{ data: unknown; driverData: unknown }>({
+  dataType: () => "jsonb",
+  toDriver: (value) => value,
+  fromDriver: (value) => {
+    if (typeof value !== "string") return value;
+    try {
+      return JSON.parse(value) as unknown;
+    } catch {
+      return value;
+    }
+  },
+});
 
 /** One selectable text run on a rendered PDF page, in page fractions (0–1). */
 export type PdfTextSpan = {
@@ -69,7 +90,7 @@ export const captures = pgTable(
     /** PDF imports only: the page's own text layer, joined line by line. */
     pdfPageText: text("pdf_page_text"),
     /** PDF imports only: selectable text runs with normalized page boxes. */
-    pdfTextSpans: jsonb("pdf_text_spans").$type<PdfTextSpan[]>(),
+    pdfTextSpans: jsonbValue("pdf_text_spans").$type<PdfTextSpan[]>(),
     mediaVersion: integer("media_version").notNull().default(1),
     contentHash: text("content_hash"),
     contextText: text("context_text"),
@@ -235,7 +256,7 @@ export const captureMergeSnapshots = pgTable(
     captureId: uuid("capture_id")
       .notNull()
       .references(() => captures.id, { onDelete: "cascade" }),
-    data: jsonb("data").$type<CaptureMergeSnapshotData>().notNull(),
+    data: jsonbValue("data").$type<CaptureMergeSnapshotData>().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

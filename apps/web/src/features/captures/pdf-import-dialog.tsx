@@ -13,6 +13,7 @@ import { SessionCombobox } from "@/features/sessions/session-combobox";
 import { createSession, createUploadBatch } from "@/features/sessions/session-api";
 import { uploadCapture, type PdfPageUploadMetadata } from "./capture-api";
 import { PDF_PAGE_MAX_DIMENSION, PDF_UPLOAD_BATCH_SIZE, parsePdfPageSelection, pdfDocumentName, pdfTextFromItems, type PdfTextItemLike } from "./pdf-import";
+import { PDFJS_ASSET_BASE_URL } from "virtual:wordkeep-pdfjs-assets";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
 
 type SessionMode = "new" | "existing" | "none";
@@ -189,7 +190,18 @@ export function PdfImportDialog({ captureSessionId = null }: { captureSessionId?
       try {
         const pdfjs = await loadPdfJs();
         const data = new Uint8Array(await next.arrayBuffer());
-        const task = pdfjs.getDocument({ data });
+        const task = pdfjs.getDocument({
+          data,
+          // Scanned PDFs decode JBIG2/JPEG2000 images through these wasm
+          // modules and load CMaps/fonts/ICC profiles from the same base;
+          // without the URLs the worker fails with "JBig2 failed to
+          // initialize" and renders blank pages.
+          wasmUrl: `${PDFJS_ASSET_BASE_URL}wasm/`,
+          cMapUrl: `${PDFJS_ASSET_BASE_URL}cmaps/`,
+          cMapPacked: true,
+          standardFontDataUrl: `${PDFJS_ASSET_BASE_URL}standard_fonts/`,
+          iccUrl: `${PDFJS_ASSET_BASE_URL}iccs/`,
+        });
         const doc = await task.promise;
         if (token !== loadTokenRef.current) {
           void task.destroy().catch(() => {});

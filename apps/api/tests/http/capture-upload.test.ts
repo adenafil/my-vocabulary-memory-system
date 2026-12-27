@@ -235,6 +235,22 @@ describe("POST /api/v1/captures", () => {
     expect(captureRepository.captures.get(body.capture.id)).toMatchObject({ pdfPageText: "", pdfTextSpans: [] });
   });
 
+  test("strips NUL characters that PostgreSQL cannot store from PDF text", async () => {
+    const form = pdfUploadForm({
+      pdfDocumentName: "Annual\u0000 Report",
+      pdfPageText: "Hello\u0000\nWorld",
+    });
+    form.set("pdfTextSpans", JSON.stringify([{ ...pdfSpans[0], text: "Hel\u0000lo" }]));
+    const response = await uploadForm(form);
+    expect(response.status).toBe(201);
+    const body = await response.json() as { capture: { id: string } };
+    expect(captureRepository.captures.get(body.capture.id)).toMatchObject({
+      pdfDocumentName: "Annual Report",
+      pdfPageText: "Hello\nWorld",
+      pdfTextSpans: [{ ...pdfSpans[0], text: "Hello" }],
+    });
+  });
+
   test("leaves PDF fields null and the screenshot bound in place for ordinary uploads", async () => {
     const response = await uploadRequest(new File([jpegSignature], "capture.jpg", { type: "image/jpeg" }));
     expect(response.status).toBe(201);
