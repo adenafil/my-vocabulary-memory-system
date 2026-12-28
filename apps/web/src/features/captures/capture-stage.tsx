@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ChevronDown, Check, Copy, ImageOff, Scan, Share2, Captions } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, Check, Copy, ImageOff, LogOut, Scan, Share2, Captions } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type Ref, type TouchEvent as ReactTouchEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
@@ -28,7 +28,9 @@ type CaptureStageProps = {
   navIndex: number;
   navItemCount: number;
   navHasNextPage: boolean;
+  showExit: boolean;
   onBack: () => void;
+  onExit: () => void;
   onPrevious: () => void;
   onNext: () => void;
   onFrameChange: (index: number) => void;
@@ -83,7 +85,7 @@ function resolveInitialMediaMode(capture: Capture, moment: YouTubeMoment | null)
  * control hands focus back to the stage, so a keyboard user is never dropped
  * onto the document.
  */
-export function CaptureStage({ capture, frames, activeFrameIndex, moment, momentPaused, isMobile, promptCopied, sharePhase, textSharePending, navEnabled, navIndex, navItemCount, navHasNextPage, onBack, onPrevious, onNext, onFrameChange, onCopyPrompt, copyPromptRef, onOpenOcr, onShareImage, onShareText, onOpenViewer }: CaptureStageProps) {
+export function CaptureStage({ capture, frames, activeFrameIndex, moment, momentPaused, isMobile, promptCopied, sharePhase, textSharePending, navEnabled, navIndex, navItemCount, navHasNextPage, showExit, onBack, onExit, onPrevious, onNext, onFrameChange, onCopyPrompt, copyPromptRef, onOpenOcr, onShareImage, onShareText, onOpenViewer }: CaptureStageProps) {
   // A merged moment can hold image-less source cues after its still exists.
   // Only frames with an image become slides; the rest stay in Curation details.
   const imageFrames = capture.kind === "image" ? frames.filter((frame) => frame.imageUrl !== null) : [];
@@ -285,13 +287,19 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
 
   return <section onFocus={event => { lastStageFocus.current = event.target; }} className="capture-stage sticky top-[var(--header-offset)] z-10 flex max-h-[clamp(240px,60dvh,560px)] min-w-0 flex-col bg-stage text-white before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-stage before:content-[''] lg:sticky lg:z-auto lg:h-[calc(100dvh_-_var(--header-offset))] lg:max-h-none lg:min-h-[55dvh] lg:p-8 xl:p-12">
     {detailsHidden
-      ? <div className="flex items-center justify-between gap-3 px-4 py-3 lg:px-0">
-        <Button ref={backButton} type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onBack}><ArrowLeft strokeWidth={2.25} /> Back</Button>
-        <Button ref={showButton} type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={() => setDetails(true)} aria-expanded="false">Show capture <ChevronDown strokeWidth={2.25} /></Button>
+      ? <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 lg:px-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Button ref={backButton} type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onBack}><ArrowLeft strokeWidth={2.25} /> Back</Button>
+          {showExit && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onExit}><LogOut strokeWidth={2.25} /> Exit</Button>}
+        </div>
+        <Button ref={showButton} type="button" variant="ghost" size="sm" className="ml-auto shrink-0 border-white/35 text-white hover:bg-white/10" onClick={() => setDetails(true)} aria-expanded="false">Show capture <ChevronDown strokeWidth={2.25} /></Button>
       </div>
       : <>
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 lg:px-0 lg:pt-0">
-          <Button ref={backButton} type="button" variant="ghost" className="w-fit border-white/35 text-white hover:bg-white/10" onClick={onBack}><ArrowLeft strokeWidth={2.25} /> Back</Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button ref={backButton} type="button" variant="ghost" className="w-fit border-white/35 text-white hover:bg-white/10" onClick={onBack}><ArrowLeft strokeWidth={2.25} /> Back</Button>
+            {showExit && <Button type="button" variant="ghost" className="w-fit border-white/35 text-white hover:bg-white/10" onClick={onExit}><LogOut strokeWidth={2.25} /> Exit</Button>}
+          </div>
           <div className="ml-auto flex items-center gap-2">
             {navEnabled && navIndex >= 0 && <div className="flex items-center gap-2">
               <Button variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" disabled={navIndex <= 0} onClick={onPrevious} aria-label="Previous capture"><ArrowLeft strokeWidth={2.25} /></Button>

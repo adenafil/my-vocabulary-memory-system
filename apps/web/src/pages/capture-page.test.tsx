@@ -230,7 +230,7 @@ describe("capture page session navigation", () => {
       expect(mockedSessionList).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "session-1", status: "inbox", cursor: "cursor-2" }));
     });
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox");
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox", { state: { captureQueueStep: true } });
     });
   });
 
@@ -242,7 +242,7 @@ describe("capture page session navigation", () => {
     fireEvent.keyDown(window, { key: "ArrowLeft" });
 
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-1?from=session&sessionId=session-1&status=inbox");
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-1?from=session&sessionId=session-1&status=inbox", { state: { captureQueueStep: true } });
     });
   });
 
@@ -269,7 +269,7 @@ describe("capture page session navigation", () => {
 
     await user.click(screen.getByLabelText("Next capture"));
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox&sort=oldest");
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox&sort=oldest", { state: { captureQueueStep: true } });
     });
 
     await user.click(screen.getByRole("button", { name: "Back" }));
@@ -288,7 +288,7 @@ describe("capture page session navigation", () => {
 
     await user.click(screen.getByLabelText("Next capture"));
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox&q=Fancy%20School");
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox&q=Fancy%20School", { state: { captureQueueStep: true } });
     });
 
     await user.click(screen.getByRole("button", { name: "Back" }));
@@ -308,7 +308,7 @@ describe("capture page session navigation", () => {
 
     await user.click(screen.getByLabelText("Next capture"));
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=inbox&status=inbox&q=chatty");
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=inbox&status=inbox&q=chatty", { state: { captureQueueStep: true } });
     });
 
     await user.click(screen.getByRole("button", { name: "Back" }));
@@ -352,7 +352,7 @@ describe("capture page session navigation", () => {
 
     await user.click(screen.getByLabelText("Next capture"));
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=inbox&status=inbox");
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=inbox&status=inbox", { state: { captureQueueStep: true } });
     });
   });
 
@@ -383,7 +383,7 @@ describe("capture page session navigation", () => {
 
     fireEvent.keyDown(window, { key: "ArrowRight" });
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox");
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox", { state: { captureQueueStep: true } });
     });
     expect(mockNavigate).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("dialog", { name: "Image detail viewer" })).toBeInTheDocument();
@@ -392,7 +392,7 @@ describe("capture page session navigation", () => {
     await user.click(screen.getByRole("button", { name: "Close image viewer" }));
     fireEvent.keyDown(window, { key: "ArrowRight" });
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox");
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox", { state: { captureQueueStep: true } });
     });
   });
 
@@ -413,7 +413,7 @@ describe("capture page session navigation", () => {
 
     fireEvent.keyDown(window, { key: "ArrowRight" });
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox");
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox", { state: { captureQueueStep: true } });
     });
   });
 
@@ -698,12 +698,12 @@ describe("capture page session navigation", () => {
     const area = screen.getByRole("group", { name: /image zoom area/i });
 
     fireEvent.keyDown(window, { key: "ArrowLeft" });
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-1?from=inbox&status=inbox"));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-1?from=inbox&status=inbox", { state: { captureQueueStep: true } }));
 
     mockNavigate.mockClear();
     fireEvent.touchStart(area, { touches: [{ clientX: 300, clientY: 80 }] });
     fireEvent.touchEnd(area, { changedTouches: [{ clientX: 120, clientY: 84 }] });
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=inbox&status=inbox"));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=inbox&status=inbox", { state: { captureQueueStep: true } }));
 
     mockNavigate.mockClear();
     fireEvent.touchStart(area, { touches: [{ clientX: 200, clientY: 80 }] });
@@ -737,7 +737,7 @@ describe("capture page session navigation", () => {
     expect(mockNavigate).not.toHaveBeenCalled();
 
     await act(async () => { resolveNextPage({ captures: [inbox5], nextCursor: null }); });
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-5?from=inbox&status=inbox"));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-5?from=inbox&status=inbox", { state: { captureQueueStep: true } }));
   });
 
   test("closes the viewer before showing unsaved-changes confirmation when navigating away", async () => {
@@ -1427,7 +1427,7 @@ describe("capture page delete navigation", () => {
 
     await user.click(screen.getByLabelText("Previous capture"));
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-1?from=inbox&status=inbox");
+      expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-1?from=inbox&status=inbox", { state: { captureQueueStep: true } });
     });
   });
 });
@@ -2036,7 +2036,7 @@ describe("capture page navigation after merging frames", () => {
     expect(await screen.findByText("1 / 2")).toBeInTheDocument();
     await user.click(screen.getByLabelText("Next capture"));
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith(`/captures/${inbox4.id}?from=inbox&status=inbox`);
+      expect(mockNavigate).toHaveBeenCalledWith(`/captures/${inbox4.id}?from=inbox&status=inbox`, { state: { captureQueueStep: true } });
     });
   });
 
@@ -2061,7 +2061,7 @@ describe("capture page navigation after merging frames", () => {
     expect(await screen.findByText("1 / 2")).toBeInTheDocument();
     await user.click(screen.getByLabelText("Next capture"));
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith(`/captures/${inbox4.id}?from=inbox&status=inbox`);
+      expect(mockNavigate).toHaveBeenCalledWith(`/captures/${inbox4.id}?from=inbox&status=inbox`, { state: { captureQueueStep: true } });
     });
   });
 });
@@ -3468,12 +3468,12 @@ describe("capture page prefetch navigation", () => {
     fireEvent.touchStart(area, { touches: [{ clientX: 220, clientY: 80 }] });
     fireEvent.touchEnd(area, { changedTouches: [{ clientX: 120, clientY: 84 }] });
 
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox"));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox", { state: { captureQueueStep: true } }));
 
     fireEvent.touchStart(area, { touches: [{ clientX: 120, clientY: 80 }] });
     fireEvent.touchEnd(area, { changedTouches: [{ clientX: 220, clientY: 84 }] });
 
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-1?from=session&sessionId=session-1&status=inbox"));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-1?from=session&sessionId=session-1&status=inbox", { state: { captureQueueStep: true } }));
   });
 
   test("ignores a mostly vertical drag", async () => {
@@ -3494,7 +3494,7 @@ describe("capture page prefetch navigation", () => {
 
     fireEvent.touchStart(area, { touches: [{ clientX: 220, clientY: 80 }] });
     fireEvent.touchEnd(area, { changedTouches: [{ clientX: 120, clientY: 84 }] });
-    expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox");
+    expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox", { state: { captureQueueStep: true } });
 
     fireEvent.click(screen.getByRole("button", { name: "Enlarge screenshot" }));
     expect(screen.queryByRole("dialog", { name: "Image detail viewer" })).not.toBeInTheDocument();
