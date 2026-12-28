@@ -3,7 +3,7 @@ import { Save, NotebookPen, CirclePlus, Captions } from "lucide-react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
-import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useBlocker, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -73,6 +73,8 @@ export function CapturePage() {
   activeCaptureId.current = captureId;
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
+  const fromQueueStep = (location.state as { captureQueueStep?: boolean } | null)?.captureQueueStep === true;
   const [params] = useSearchParams();
   const isMobileStage = useMediaQuery("(max-width: 1023.98px)");
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -172,7 +174,7 @@ export function CapturePage() {
     return [navItems[navIndex - 1], navItems[navIndex + 1]].filter((item): item is Capture => Boolean(item));
   }, [navEnabled, navIndex, navItems]);
   const [pendingStep, setPendingStep] = useState<1 | -1 | null>(null);
-  const [deleteNavigation, setDeleteNavigation] = useState<{ to: string; deletedId: string } | null>(null);
+  const [deleteNavigation, setDeleteNavigation] = useState<{ to: string; deletedId: string; carryQueueStep: boolean } | null>(null);
   const fromMoments = from === "moments" || from === "explore";
   const contextSearch = fromMoments ? `?from=moments&sort=${params.get("sort") ?? "random"}${params.get("seed") ? `&seed=${encodeURIComponent(params.get("seed")!)}` : ""}&captureId=${params.get("captureId") ?? captureId}` : navFromSession ? `?from=session&sessionId=${navSessionId}${navSessionStatus !== "all" ? `&status=${navSessionStatus}` : ""}${navSortSuffix}${navQuerySuffix}` : `?from=inbox&status=${navStatus}${navSortSuffix}${navQuerySuffix}`;
   const momentsParams = new URLSearchParams({ sort: params.get("sort") ?? "random", ...(params.get("seed") ? { seed: params.get("seed")! } : {}) });
@@ -182,16 +184,20 @@ export function CapturePage() {
     else if (typeof window !== "undefined" && typeof window.history.state?.idx === "number" && window.history.state.idx > 0) navigate(-1);
     else void navigate(backTo);
   };
+  const exitToOrigin = () => {
+    void navigate(backTo);
+  };
+  const showExit = navEnabled && fromQueueStep;
   const go = (step: 1 | -1) => {
     if (navIndex < 0) return;
     const target = navItems[navIndex + step];
-    if (target) { setPendingStep(null); void navigate(`/captures/${target.id}${contextSearch}`); }
+    if (target) { setPendingStep(null); void navigate(`/captures/${target.id}${contextSearch}`, { state: { captureQueueStep: true } }); }
     else if (step === 1 && navList.hasNextPage && !navList.isFetchingNextPage) { setPendingStep(1); void navList.fetchNextPage(); }
   };
   useEffect(() => {
     if (pendingStep === 1 && navIndex >= 0 && navItems[navIndex + 1]) {
       setPendingStep(null);
-      void navigate(`/captures/${navItems[navIndex + 1]!.id}${contextSearch}`);
+      void navigate(`/captures/${navItems[navIndex + 1]!.id}${contextSearch}`, { state: { captureQueueStep: true } });
     }
   }, [pendingStep, navIndex, navItems, navigate, contextSearch]);
   useEffect(() => {
@@ -373,13 +379,13 @@ export function CapturePage() {
       setPendingViewerNavigation(to);
       return;
     }
-    void navigate(to);
+    void navigate(to, { state: { captureQueueStep: true } });
   }, [contextSearch, formIsDirty, navigate, queryClient]);
   useEffect(() => {
     if (!pendingViewerNavigation || viewerOpen) return;
     const to = pendingViewerNavigation;
     setPendingViewerNavigation(null);
-    void navigate(to);
+    void navigate(to, { state: { captureQueueStep: true } });
   }, [pendingViewerNavigation, viewerOpen, navigate]);
   const handleViewerStep = (step: 1 | -1) => {
     setViewerPendingNextFrom(null);
@@ -545,11 +551,11 @@ export function CapturePage() {
       refreshAfterDelete();
       if (nextId) {
         toast.success("Capture deleted. Next capture.");
-        setDeleteNavigation({ to: `/captures/${nextId}${contextSearch}`, deletedId });
+        setDeleteNavigation({ to: `/captures/${nextId}${contextSearch}`, deletedId, carryQueueStep: fromQueueStep });
         return;
       }
       toast.success(inQueue && !nextPageFailed ? "Capture deleted. That was the last one in this queue." : "Capture and linked encounters deleted.");
-      setDeleteNavigation({ to: target?.fallback ?? deleteFallback, deletedId });
+      setDeleteNavigation({ to: target?.fallback ?? deleteFallback, deletedId, carryQueueStep: false });
     },
   });
   const handleDelete = () => {
@@ -564,9 +570,9 @@ export function CapturePage() {
   };
   useEffect(() => {
     if (!deleteNavigation) return;
-    const { to, deletedId } = deleteNavigation;
+    const { to, deletedId, carryQueueStep } = deleteNavigation;
     form.reset();
-    void navigate(to, { replace: true });
+    void navigate(to, carryQueueStep ? { replace: true, state: { captureQueueStep: true } } : { replace: true });
     setDeleteNavigation(null);
     setPinnedNav(current => current.items.some(item => item.id === deletedId) ? { ...current, items: current.items.filter(item => item.id !== deletedId) } : current);
     queryClient.setQueriesData<CaptureListData>({ queryKey: ["captures"] }, data => withoutCaptureIds(data, new Set([deletedId])));
@@ -813,7 +819,9 @@ export function CapturePage() {
       navIndex={navIndex}
       navItemCount={navItems.length}
       navHasNextPage={navList.hasNextPage}
+      showExit={showExit}
       onBack={goBack}
+      onExit={exitToOrigin}
       onPrevious={() => go(-1)}
       onNext={() => go(1)}
       onFrameChange={(index) => setActiveFrameId(frames[index]?.id ?? null)}
