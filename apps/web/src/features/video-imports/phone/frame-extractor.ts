@@ -89,7 +89,7 @@ export async function probeLocalVideo(video: LocalVideo): Promise<void> {
   }
 
   throw new Error(
-    "This phone's browser cannot decode this file. Try the Termux importer or convert it to MP4 (H.264/AAC).",
+    "This device's browser cannot decode this file. Try the Termux importer or convert it to MP4 (H.264/AAC).",
     { cause: lastError },
   );
 }

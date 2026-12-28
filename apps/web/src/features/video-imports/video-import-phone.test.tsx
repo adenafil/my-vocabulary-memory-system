@@ -171,10 +171,10 @@ describe("video import phone source", () => {
     renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
 
     await user.click(screen.getByRole("button", { name: /^import$/i }));
-    await user.click(screen.getByRole("radio", { name: /from this phone/i }));
+    await user.click(screen.getByRole("radio", { name: /from this device/i }));
 
     await user.upload(screen.getByLabelText("Film"), new File(["film"], "film.mkv", { type: "video/x-matroska" }));
-    expect(await screen.findByText(/this phone can decode the film/i)).toBeInTheDocument();
+    expect(await screen.findByText(/this device can decode the film/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: /srt file/i }));
     const srt = "1\n00:00:01,000 --> 00:00:02,000\nHello\n";

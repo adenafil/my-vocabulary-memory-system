@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createSession, createUploadBatch } from "@/features/sessions/session-api";
 import { getDocument } from "pdfjs-dist";
 import { uploadCapture } from "./capture-api";
-import { PdfImportDialog } from "./pdf-import-dialog";
+import { PdfImportPanel } from "./pdf-import-panel";
 
 vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => ({ default: "pdf.worker.min.mjs" }));
 
@@ -47,12 +48,13 @@ vi.mock("./capture-api", () => ({
   uploadCapture: vi.fn(),
 }));
 
-function renderDialog() {
-  return render(
+function renderPanel({ captureSessionId = null, onClose = vi.fn(), sourcePicker }: { captureSessionId?: string | null; onClose?: () => void; sourcePicker?: ReactNode } = {}) {
+  render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <PdfImportDialog />
+      <PdfImportPanel captureSessionId={captureSessionId} onClose={onClose} sourcePicker={sourcePicker} />
     </QueryClientProvider>,
   );
+  return { onClose };
 }
 
 async function choosePdf(user: ReturnType<typeof userEvent.setup>) {
@@ -82,11 +84,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("PdfImportDialog", () => {
+describe("PdfImportPanel", () => {
   test("creates a document-named Session and uploads the selected page with its text layer", async () => {
     const user = userEvent.setup();
-    renderDialog();
-    await user.click(screen.getByRole("button", { name: /import pdf/i }));
+    const { onClose } = renderPanel();
     await choosePdf(user);
 
     expect(document.querySelector<HTMLInputElement>("#pdf-session-name")).toHaveValue("Annual Report");
@@ -126,12 +127,12 @@ describe("PdfImportDialog", () => {
     });
     expect(pdf?.textSpans).toHaveLength(1);
     expect(pdf?.textSpans[0]).toMatchObject({ text: "Second page" });
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
   test("blocks out-of-range page selections", async () => {
     const user = userEvent.setup();
-    renderDialog();
-    await user.click(screen.getByRole("button", { name: /import pdf/i }));
+    renderPanel();
     await choosePdf(user);
 
     await user.type(screen.getByLabelText(/^pages$/i), "9");
@@ -139,5 +140,31 @@ describe("PdfImportDialog", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/between 1 and 2/);
     expect(screen.getByRole("button", { name: /import pdf/i })).toBeDisabled();
     expect(vi.mocked(uploadCapture)).not.toHaveBeenCalled();
+  });
+
+  test("saves pages to the viewed Session and hides the source picker while importing", async () => {
+    const user = userEvent.setup();
+    let finishFirstPage: (value: never) => void = () => {};
+    vi.mocked(uploadCapture).mockImplementationOnce(() => new Promise(resolve => {
+      finishFirstPage = resolve as (value: never) => void;
+    }) as never);
+    const { onClose } = renderPanel({
+      captureSessionId: "session-1",
+      sourcePicker: <p>Source picker</p>,
+    });
+    await choosePdf(user);
+
+    expect(screen.getByText(/pages will be saved to the session you are viewing/i)).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /new session/i })).not.toBeInTheDocument();
+    expect(screen.getByText("Source picker")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /import 2 pages/i }));
+
+    expect(screen.queryByText("Source picker")).not.toBeInTheDocument();
+    await waitFor(() => expect(vi.mocked(uploadCapture)).toHaveBeenCalledTimes(1));
+    finishFirstPage({ capture: { id: "cap-1" }, duplicate: false } as never);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(createUploadBatch)).toHaveBeenCalledWith(2, "session-1");
+    expect(vi.mocked(createSession)).not.toHaveBeenCalled();
   });
 });

@@ -144,7 +144,7 @@ async function openDialog() {
 async function chooseFilm(user: ReturnType<typeof userEvent.setup>) {
   const file = new File(["film"], "film.mkv", { type: "video/x-matroska" });
   await user.upload(screen.getByLabelText("Film"), file);
-  await screen.findByText(/this phone can decode the film/i);
+  await screen.findByText(/this device can decode the film/i);
   return file;
 }
 
@@ -193,7 +193,7 @@ describe("phone import panel", () => {
 
     expect(screen.getByText("Stays on this device")).toBeInTheDocument();
     expect(screen.getByText("1280 × 720")).toBeInTheDocument();
-    expect(screen.getByText(/read directly from this phone/i)).toBeInTheDocument();
+    expect(screen.getByText(/read directly from this device/i)).toBeInTheDocument();
     expect(screen.queryByText(/31 MB once/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: /SRT file/i }));

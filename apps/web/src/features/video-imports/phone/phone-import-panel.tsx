@@ -194,7 +194,7 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
     return () => {
       cancelled = true;
     };
-    // The panel is mounted only while "From this phone" is the chosen source.
+    // The panel is mounted only while "From this device" is the chosen source.
   }, []);
 
   useEffect(() => {
@@ -716,7 +716,7 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
           </section>}
 
           <div className="space-y-2">
-            <HelpLabel htmlFor="phone-film-file" label="film" help="Pick the film from this phone's storage. It is read locally and never uploaded. Android may show your files app; choose the same file you used before when resuming.">
+            <HelpLabel htmlFor="phone-film-file" label="film" help="Pick the film from this device's storage. It is read locally and never uploaded. Android may show your files app; choose the same file you used before when resuming.">
               Film
             </HelpLabel>
             <Input
@@ -739,7 +739,7 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
               <input type="radio" name="phone-subtitle-source" value="embedded" checked={subtitleMode === "embedded"} onChange={() => { setSubtitleMode("embedded"); setRunError(null); }} className="mt-1 size-4 accent-current" />
               <span>
                 <span className="font-bold">Embedded track</span>
-                <span className="mt-0.5 block text-xs text-muted-foreground">Read the subtitle already inside the MKV or MP4 on this phone.</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">Read the subtitle already inside the MKV or MP4 on this device.</span>
               </span>
             </label>
             <label className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 text-sm ${subtitleMode === "upload" ? "border-ink bg-sticker-cyan/25" : "border-ink/20 bg-muted/30"}`}>
@@ -755,7 +755,7 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
             {matroskaFilm && !subtitleEngineDownloading
               ? <div className="rounded-xl border-2 border-ink/20 bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
                 <Download strokeWidth={2.25} className="mr-1 inline" />
-                Text subtitles inside this MKV or WebM are read directly from this phone. Video and audio are skipped, so it usually takes seconds. An external SRT skips even that.
+                Text subtitles inside this MKV or WebM are read directly from this device. Video and audio are skipped, so it usually takes seconds. An external SRT skips even that.
               </div>
               : <div className="rounded-xl border-2 border-ink/20 bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
                 <Download strokeWidth={2.25} className="mr-1 inline" />
@@ -807,7 +807,7 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
           </>}
 
           {subtitleMode === "upload" && <div className="space-y-2">
-            <HelpLabel htmlFor="phone-srt-file" label="srt file" help="A UTF-8 SubRip file, up to 10 MB. Its timestamps are matched against the film on this phone. The server parses it again as the final check.">
+            <HelpLabel htmlFor="phone-srt-file" label="srt file" help="A UTF-8 SubRip file, up to 10 MB. Its timestamps are matched against the film on this device. The server parses it again as the final check.">
               SRT file
             </HelpLabel>
             <Input
@@ -973,8 +973,8 @@ function FileCard({ film, meta, status, error, tooLarge, onRetry }: {
     </div>
     <p className="mt-2 break-words text-xs text-muted-foreground">{film.name}</p>
     {status === "opening" && <p className="mt-2 font-mono text-xs uppercase tracking-wider text-muted-foreground">Reading the file…</p>}
-    {status === "checking" && <p className="mt-2 font-mono text-xs uppercase tracking-wider text-muted-foreground">Checking that this phone can decode it…</p>}
-    {status === "ready" && <p className="mt-2 flex items-center gap-1 text-xs font-semibold text-muted-foreground"><CircleCheck strokeWidth={2.25} /> This phone can decode the film.</p>}
+    {status === "checking" && <p className="mt-2 font-mono text-xs uppercase tracking-wider text-muted-foreground">Checking that this device can decode it…</p>}
+    {status === "ready" && <p className="mt-2 flex items-center gap-1 text-xs font-semibold text-muted-foreground"><CircleCheck strokeWidth={2.25} /> This device can decode the film.</p>}
     {status === "error" && error && <Alert className="mt-3">
       {error}
       {!tooLarge && <Button type="button" variant="secondary" size="sm" className="mt-3" onClick={onRetry}>Check again</Button>}
@@ -1062,7 +1062,7 @@ function engineProgressDetail(progress: SubtitleEngineProgress): string {
     case "probing":
       return "Inspecting the film for subtitle tracks…";
     case "extracting":
-      return "Reading subtitle cues from the film on this phone.";
+      return "Reading subtitle cues from the film on this device.";
   }
 }
 
@@ -1078,7 +1078,7 @@ function phaseCopy(progress: PhoneImportProgress): string {
     case "starting":
       return "Starting on the server…";
     case "processing":
-      return `Sending frames from this phone · ${progress.processed} of ${progress.total || "?"}`;
+      return `Sending frames from this device · ${progress.processed} of ${progress.total || "?"}`;
     case "retrying":
       return "Queuing the failed cues again…";
     case "completing":
