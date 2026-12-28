@@ -1,5 +1,5 @@
 import * as SelectPrimitive from "@radix-ui/react-select";
-import { Eye, Flag, GripHorizontal, Image, Pencil, BadgeCheck, SlidersHorizontal, Trash } from "lucide-react";
+import { Eye, Flag, GripHorizontal, Image, Pencil, BadgeCheck, SlidersHorizontal, Trash, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem } from "@/components/ui/select";
@@ -18,8 +18,10 @@ import {
   railFractionFromTop,
   railTopFromFraction,
   readCaptureActionRailDock,
+  readCaptureActionRailOpen,
   snapCaptureActionRailSide,
   writeCaptureActionRailDock,
+  writeCaptureActionRailOpen,
   type CaptureActionRailDock,
 } from "./capture-action-rail-dock";
 
@@ -31,6 +33,7 @@ const DESKTOP_RAIL_WIDTH = 84;
 const DESKTOP_RAIL_MAX_HEIGHT = 420;
 const RAIL_PANEL_GAP = 6;
 const RAIL_PANEL_FLIP_SPACE = 220;
+const RAIL_OVERLAY_SELECTOR = '[role="dialog"], [role="alertdialog"], dialog[open], [role="listbox"], [role="menu"]';
 // Inline as well as the utility class so layered CSS or a global button
 // reset can never let a mobile browser turn the drag into a page scroll.
 const RAIL_DRAG_TOUCH_STYLE: CSSProperties = { touchAction: "none" };
@@ -56,8 +59,8 @@ function readViewportSize(): ViewportSize {
   };
 }
 
-function fallbackRailSize(isCompact: boolean, viewportHeight: number): RailSize {
-  if (isCompact) return { width: COMPACT_RAIL_WIDTH, height: COMPACT_RAIL_HEIGHT };
+function fallbackRailSize(isCompact: boolean, viewportHeight: number, desktopOpen = true): RailSize {
+  if (isCompact || !desktopOpen) return { width: isCompact ? COMPACT_RAIL_WIDTH : DESKTOP_RAIL_WIDTH, height: COMPACT_RAIL_HEIGHT };
   return {
     width: DESKTOP_RAIL_WIDTH,
     height: Math.min(DESKTOP_RAIL_MAX_HEIGHT, Math.max(120, viewportHeight - CAPTURE_ACTION_RAIL_MARGIN * 2)),
@@ -113,11 +116,11 @@ type CaptureActionRailProps = {
 /**
  * The capture page's action dock. It floats over an edge of the page and never
  * takes a column or gutter of its own: the detail column stays the full width
- * it would have if this rail did not exist. Below `lg` it starts as one compact
- * Actions tab and unfolds in place, so phones get the same rail instead of a
- * sheet. Dragging the rail (from its handle or the compact tab) follows the
- * pointer and then snaps to the nearest left/right edge at the same vertical
- * fraction; the dock choice is remembered per device.
+ * it would have if this rail did not exist. At every width it can fold to one
+ * Actions tab and unfold in place. Phones start folded; desktop starts expanded
+ * and remembers that choice per device. Dragging the rail (from its handle or
+ * the compact tab) follows the pointer and then snaps to the nearest left/right
+ * edge at the same vertical fraction; the dock choice is remembered per device.
  */
 export function CaptureActionRail({
   capture,
@@ -139,8 +142,16 @@ export function CaptureActionRail({
   deletePending = false,
 }: CaptureActionRailProps) {
   const isCompact = useMediaQuery("(max-width: 1023.98px)");
-  const [actionsOpen, setActionsOpen] = useState(false);
+  const [desktopOpen, setDesktopOpen] = useState(readCaptureActionRailOpen);
+  const desktopOpenRef = useRef(desktopOpen);
+  desktopOpenRef.current = desktopOpen;
+  const [compactOpen, setCompactOpen] = useState(false);
+  const actionsOpen = isCompact ? compactOpen : desktopOpen;
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
+  const collapseTriggerRef = useRef<HTMLButtonElement>(null);
+  const pendingDesktopFocusRef = useRef<"tab" | "collapse" | null>(null);
+  const pendingDesktopTransitionRef = useRef<boolean | null>(null);
+  const transitionFromHeightRef = useRef(COMPACT_RAIL_HEIGHT);
   const railRef = useRef<HTMLElement>(null);
   const [dock, setDock] = useState<CaptureActionRailDock>(() => readCaptureActionRailDock());
   const dockRef = useRef(dock);
@@ -148,7 +159,7 @@ export function CaptureActionRail({
   const [viewport, setViewport] = useState<ViewportSize>(readViewportSize);
   const viewportRef = useRef(viewport);
   viewportRef.current = viewport;
-  const [railSize, setRailSize] = useState<RailSize>(() => fallbackRailSize(isCompact, viewport.height));
+  const [railSize, setRailSize] = useState<RailSize>(() => fallbackRailSize(isCompact, viewport.height, desktopOpen));
   const railSizeRef = useRef(railSize);
   railSizeRef.current = railSize;
   const [dragPosition, setDragPosition] = useState<{ left: number; top: number } | null>(null);
@@ -160,8 +171,9 @@ export function CaptureActionRail({
   const isCompactRef = useRef(isCompact);
   isCompactRef.current = isCompact;
 
-  // Moving to another capture must not leave the rail unfolded over it.
-  useEffect(() => { setActionsOpen(false); }, [capture.id]);
+  // Moving to another capture (or shrinking into the compact rail) folds the
+  // mobile panel. The desktop preference is left alone.
+  useEffect(() => { setCompactOpen(false); }, [capture.id, isCompact]);
 
   // Clamp the remembered dock position whenever the viewport shrinks or rotates.
   useEffect(() => {
@@ -181,25 +193,45 @@ export function CaptureActionRail({
   }, []);
 
   // Measured anchor size keeps the rail inside the viewport and gives the
-  // compact panel the room actually available above or below the tab.
+  // compact panel the room actually available above or below the tab. When the
+  // desktop rail toggles, convert the stored dock fraction so its visual centre
+  // stays put instead of jumping between the folded and expanded heights.
   useLayoutEffect(() => {
     const node = railRef.current;
     if (!node) return;
     const rect = node.getBoundingClientRect();
-    const fallback = fallbackRailSize(isCompactRef.current, viewportRef.current.height);
+    const fallback = fallbackRailSize(isCompactRef.current, viewportRef.current.height, desktopOpenRef.current);
     const next: RailSize = {
       width: rect.width > 0 ? rect.width : fallback.width,
       height: rect.height > 0 ? rect.height : fallback.height,
     };
+    const pendingOpen = pendingDesktopTransitionRef.current;
+    if (pendingOpen !== null) {
+      if (!isCompact && pendingOpen === desktopOpen) {
+        pendingDesktopTransitionRef.current = null;
+        const fromHeight = transitionFromHeightRef.current;
+        if (fromHeight > 0 && next.height > 0 && fromHeight !== next.height) {
+          const currentDock = dockRef.current;
+          const viewportHeight = viewportRef.current.height;
+          const center = railTopFromFraction(currentDock.y, viewportHeight, fromHeight) + fromHeight / 2;
+          const nextTop = clampRailCoordinate(center - next.height / 2, next.height, viewportHeight);
+          const adjusted = { side: currentDock.side, y: railFractionFromTop(nextTop, viewportHeight, next.height) };
+          setDock(adjusted);
+          writeCaptureActionRailDock(adjusted);
+        }
+      } else if (isCompact) {
+        pendingDesktopTransitionRef.current = null;
+      }
+    }
     setRailSize(current => current.width === next.width && current.height === next.height ? current : next);
-  }, [isCompact, viewport.width, viewport.height, capture.id, capture.status, errorMessage]);
+  }, [isCompact, desktopOpen, viewport.width, viewport.height, capture.id, capture.status, errorMessage]);
 
   useEffect(() => {
     const node = railRef.current;
     if (!node || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
       const rect = node.getBoundingClientRect();
-      const fallback = fallbackRailSize(isCompactRef.current, viewportRef.current.height);
+      const fallback = fallbackRailSize(isCompactRef.current, viewportRef.current.height, desktopOpenRef.current);
       const next: RailSize = {
         width: rect.width > 0 ? rect.width : fallback.width,
         height: rect.height > 0 ? rect.height : fallback.height,
@@ -208,7 +240,7 @@ export function CaptureActionRail({
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [isCompact]);
+  }, [isCompact, desktopOpen]);
 
   useEffect(() => () => {
     if (suppressClickTimer.current !== null) window.clearTimeout(suppressClickTimer.current);
@@ -225,7 +257,7 @@ export function CaptureActionRail({
         gesture.moved = true;
         try { railRef.current?.setPointerCapture(event.pointerId); } catch { /* Pointer capture is best-effort. */ }
         setDragging(true);
-        if (isCompactRef.current) setActionsOpen(false);
+        if (isCompactRef.current) setCompactOpen(false);
       }
       if (event.cancelable) event.preventDefault();
       const currentViewport = viewportRef.current;
@@ -286,6 +318,8 @@ export function CaptureActionRail({
     // lives under document.body. Only gestures starting inside the rail drag it.
     if (!(target instanceof Node) || !node.contains(target)) return;
     if (target instanceof Element) {
+      // The explicit collapse control only folds the desktop rail.
+      if (target.closest("[data-capture-rail-collapse]")) return;
       // Tiles inside the unfolded panel scroll and activate; they are not a drag surface.
       if (target.closest("[data-capture-rail-panel]")) return;
       // Radix Select opens on press; leave that tile to the menu.
@@ -349,19 +383,68 @@ export function CaptureActionRail({
     moveDock(next);
   };
 
-  // The unfolded rail behaves like a popover: Escape folds it and returns
-  // focus to its tab, but an open select or dialog above it keeps the key.
+  const expandDesktop = () => {
+    transitionFromHeightRef.current = railSizeRef.current.height;
+    pendingDesktopTransitionRef.current = true;
+    pendingDesktopFocusRef.current = "collapse";
+    setDesktopOpen(true);
+    writeCaptureActionRailOpen(true);
+  };
+
+  const collapseDesktop = (returnFocus: boolean) => {
+    if (isCompactRef.current) return;
+    transitionFromHeightRef.current = railSizeRef.current.height;
+    pendingDesktopTransitionRef.current = false;
+    pendingDesktopFocusRef.current = returnFocus ? "tab" : null;
+    setDesktopOpen(false);
+    writeCaptureActionRailOpen(false);
+  };
+
+  const toggleCompact = () => setCompactOpen(open => !open);
+
+  // Keep keyboard focus on a real control as the desktop rail swaps between
+  // its collapsed Actions tab and its expanded collapse button.
   useEffect(() => {
-    if (!isCompact || !actionsOpen) return;
+    if (isCompact) return;
+    const pending = pendingDesktopFocusRef.current;
+    if (pending === null) return;
+    pendingDesktopFocusRef.current = null;
+    (pending === "tab" ? actionsTriggerRef.current : collapseTriggerRef.current)?.focus();
+  }, [isCompact, desktopOpen]);
+
+  // The unfolded rail behaves like a popover: Escape folds it, but an open
+  // select or dialog above it keeps the key. Mobile returns focus to the tab;
+  // desktop only takes focus back when the rail itself had it.
+  useEffect(() => {
+    if (!actionsOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open], [role="listbox"], [role="menu"]') !== null) return;
-      setActionsOpen(false);
-      actionsTriggerRef.current?.focus();
+      if (document.querySelector(RAIL_OVERLAY_SELECTOR) !== null) return;
+      if (isCompactRef.current) {
+        setCompactOpen(false);
+        actionsTriggerRef.current?.focus();
+      } else {
+        collapseDesktop(railRef.current?.contains(document.activeElement) ?? false);
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isCompact, actionsOpen]);
+  }, [actionsOpen, isCompact]);
+
+  // On desktop an outside press folds the rail without a backdrop, so the
+  // press still reaches the page. Portaled dialogs, selects, and menus keep
+  // the rail open while they own the interaction.
+  useEffect(() => {
+    if (isCompact || !desktopOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node) || railRef.current?.contains(target)) return;
+      if (document.querySelector(RAIL_OVERLAY_SELECTOR) !== null) return;
+      collapseDesktop(false);
+    };
+    document.addEventListener("pointerdown", handlePointerDown, true);
+    return () => document.removeEventListener("pointerdown", handlePointerDown, true);
+  }, [isCompact, desktopOpen]);
 
   const statusTone = captureStatusTone(capture.status);
   const frameStatus = capture.kind === "moment" ? capture.frameStatus : null;
@@ -508,6 +591,30 @@ export function CaptureActionRail({
     <GripHorizontal size={14} strokeWidth={2.25} aria-hidden />
   </button>;
 
+  const actionsTab = <>
+    {dragHandle("border-b border-ink/10")}
+    <button
+      ref={actionsTriggerRef}
+      type="button"
+      aria-label="Capture actions"
+      aria-expanded={actionsOpen}
+      aria-controls={actionsOpen ? "capture-action-tiles" : undefined}
+      title={errorMessage ?? (actionsOpen ? "Hide capture actions" : "Show capture actions")}
+      style={RAIL_DRAG_TOUCH_STYLE}
+      onClick={() => { if (isCompact) toggleCompact(); else expandDesktop(); }}
+      className={cn(
+        "relative flex min-h-[3.75rem] w-full touch-none flex-col items-center justify-center gap-1 px-1 py-2 font-mono text-[0.5625rem] font-bold uppercase leading-[1.12] tracking-[0.08em] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 md:text-[0.625rem] [&_svg]:size-5",
+        actionsOpen
+          ? "border-b-2 border-ink/10 bg-primary text-sticker-ink"
+          : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+      )}
+    >
+      <SlidersHorizontal strokeWidth={2.25} aria-hidden />
+      <span>Actions</span>
+      {errorMessage !== null && <span aria-hidden className="absolute right-1.5 top-1.5 size-2 rounded-full bg-destructive" />}
+    </button>
+  </>;
+
   if (isCompact) {
     const spaceAbove = Math.max(0, computedTop - CAPTURE_ACTION_RAIL_MARGIN - RAIL_PANEL_GAP);
     const spaceBelow = Math.max(0, viewport.height - (computedTop + railSize.height) - CAPTURE_ACTION_RAIL_MARGIN - RAIL_PANEL_GAP);
@@ -518,7 +625,7 @@ export function CaptureActionRail({
         aria-hidden
         data-capture-actions-backdrop
         className="fixed inset-0 z-[35]"
-        onClick={() => setActionsOpen(false)}
+        onClick={() => setCompactOpen(false)}
       />}
       <aside
         ref={railRef}
@@ -533,27 +640,7 @@ export function CaptureActionRail({
       >
         <div className="relative">
           <div className="overflow-hidden rounded-[22px] border-2 border-ink bg-card shadow-hard-lg">
-            {dragHandle("border-b border-ink/10")}
-            <button
-              ref={actionsTriggerRef}
-              type="button"
-              aria-label="Capture actions"
-              aria-expanded={actionsOpen}
-              aria-controls={actionsOpen ? "capture-action-tiles" : undefined}
-              title={errorMessage ?? (actionsOpen ? "Hide capture actions" : "Show capture actions")}
-              style={RAIL_DRAG_TOUCH_STYLE}
-              onClick={() => setActionsOpen(open => !open)}
-              className={cn(
-                "relative flex min-h-[3.75rem] w-full touch-none flex-col items-center justify-center gap-1 px-1 py-2 font-mono text-[0.5625rem] font-bold uppercase leading-[1.12] tracking-[0.08em] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50 md:text-[0.625rem] [&_svg]:size-5",
-                actionsOpen
-                  ? "border-b-2 border-ink/10 bg-primary text-sticker-ink"
-                  : "text-muted-foreground hover:bg-secondary hover:text-foreground",
-              )}
-            >
-              <SlidersHorizontal strokeWidth={2.25} aria-hidden />
-              <span>Actions</span>
-              {errorMessage !== null && <span aria-hidden className="absolute right-1.5 top-1.5 size-2 rounded-full bg-destructive" />}
-            </button>
+            {actionsTab}
           </div>
           {actionsOpen && <div
             id="capture-action-tiles"
@@ -575,6 +662,24 @@ export function CaptureActionRail({
     </>;
   }
 
+  if (!desktopOpen) {
+    return <aside
+      ref={railRef}
+      aria-label="Capture actions"
+      data-capture-actions
+      data-capture-rail-side={dock.side}
+      data-dragging={dragging ? "true" : undefined}
+      className={cn("fixed z-20 w-[5.25rem] select-none", railMotionClass)}
+      style={railStyle}
+      onPointerDown={handlePointerDown}
+      onClickCapture={handleClickCapture}
+    >
+      <div className="overflow-hidden rounded-[22px] border-2 border-ink bg-card shadow-hard-lg">
+        {actionsTab}
+      </div>
+    </aside>;
+  }
+
   return <aside
     ref={railRef}
     aria-label="Capture actions"
@@ -587,8 +692,23 @@ export function CaptureActionRail({
     onClickCapture={handleClickCapture}
   >
     <div className="flex min-h-0 flex-col overflow-hidden rounded-[22px] border-2 border-ink bg-card shadow-hard-lg">
-      {dragHandle()}
-      <div data-capture-rail-panel="" className="grid min-h-0 gap-1 overflow-y-auto overscroll-contain p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{tiles}</div>
+      <div className="flex items-center border-b border-ink/10 pr-1">
+        {dragHandle("w-auto flex-1")}
+        <button
+          ref={collapseTriggerRef}
+          type="button"
+          data-capture-rail-collapse=""
+          aria-label="Collapse capture actions"
+          aria-expanded="true"
+          aria-controls="capture-action-tiles"
+          title="Hide capture actions"
+          onClick={() => collapseDesktop(true)}
+          className="flex size-6 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
+        >
+          <X size={14} strokeWidth={2.25} aria-hidden />
+        </button>
+      </div>
+      <div id="capture-action-tiles" data-capture-rail-panel="" className="grid min-h-0 gap-1 overflow-y-auto overscroll-contain p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{tiles}</div>
     </div>
     {errorAlert}
   </aside>;

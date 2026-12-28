@@ -1,5 +1,7 @@
 /** Where the floating capture action rail remembers its docked position. */
 export const CAPTURE_ACTION_RAIL_STORAGE_KEY = "wordkeep-capture-actions-dock.v1";
+/** Whether the desktop capture action rail is expanded or folded to its tab. */
+export const CAPTURE_ACTION_RAIL_OPEN_STORAGE_KEY = "wordkeep-capture-actions-open.v1";
 
 export const CAPTURE_ACTION_RAIL_MARGIN = 8;
 export const CAPTURE_ACTION_RAIL_KEYBOARD_STEP = 0.1;
@@ -54,6 +56,29 @@ export function writeCaptureActionRailDock(dock: CaptureActionRailDock): void {
     }));
   } catch {
     // The dock still applies for this page view when storage refuses the write.
+  }
+}
+
+export function parseCaptureActionRailOpen(raw: string | null | undefined): boolean {
+  return raw !== "closed" && raw !== "false";
+}
+
+export function readCaptureActionRailOpen(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    return parseCaptureActionRailOpen(window.localStorage.getItem(CAPTURE_ACTION_RAIL_OPEN_STORAGE_KEY));
+  } catch {
+    // Blocked storage keeps the desktop rail expanded.
+    return true;
+  }
+}
+
+export function writeCaptureActionRailOpen(open: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(CAPTURE_ACTION_RAIL_OPEN_STORAGE_KEY, open ? "open" : "closed");
+  } catch {
+    // The rail still toggles for this page view when storage refuses the write.
   }
 }
 
