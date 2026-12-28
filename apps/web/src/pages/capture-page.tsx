@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Save, NotebookPen, CirclePlus, Captions } from "lucide-react";
+import { Save, NotebookPen, Captions } from "lucide-react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -14,7 +14,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
 import { deleteCapture, getCapture, listCaptures, listSessionCaptures, requestCaptureFrame, setCaptureSession, splitCaptureFrames, uniqueCaptures, updateCapture, type SubtitleContextCue } from "@/features/captures/capture-api";
 import { buildAiAnalysisPrompt, buildThreadParagraphAiPrompt, copyTextToClipboard, imageTextOnlySourceText } from "@/features/captures/ai-prompt";
-import { CaptureActionRail, CaptureRailButton } from "@/features/captures/capture-action-rail";
+import { CaptureActionRail, CaptureDeleteDialog } from "@/features/captures/capture-action-rail";
+import { useCaptureDetailShortcuts } from "@/features/captures/capture-detail-shortcuts";
 import { CaptureDetailsSheet, CaptureDetailsViewSheet, hasCaptureDetails } from "@/features/captures/capture-details-sheet";
 import { ThreadEditorSheet } from "@/features/captures/capture-thread-editor";
 import { CaptureThreadSection } from "@/features/captures/capture-thread-section";
@@ -90,12 +91,22 @@ export function CapturePage() {
   // that capture's primary frame.
   useEffect(() => { setActiveFrameId(frameParam); }, [captureId, frameParam]);
   const [vocabFocusOpen, setVocabFocusOpen] = useState(false);
+  const [addTermOpen, setAddTermOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const deleteReturnFocus = useRef<HTMLElement | null>(null);
   const [threadEditorOpen, setThreadEditorOpen] = useState(false);
   const [threadEditorItems, setThreadEditorItems] = useState<ThreadDraftItem[]>([]);
   const threadEditorReturnFocus = useRef<HTMLElement | null>(null);
   const [threadPromptItem, setThreadPromptItem] = useState<CaptureThreadItem | null>(null);
   const threadPromptReturnFocus = useRef<HTMLElement | null>(null);
-  useEffect(() => { setVocabFocusOpen(false); setThreadEditorOpen(false); setThreadPromptItem(null); }, [captureId]);
+  useEffect(() => {
+    setVocabFocusOpen(false);
+    setAddTermOpen(false);
+    setDeleteDialogOpen(false);
+    deleteReturnFocus.current = null;
+    setThreadEditorOpen(false);
+    setThreadPromptItem(null);
+  }, [captureId]);
   const [viewerOpen, setViewerOpen] = useState(false);
   const viewerTrigger = useRef<HTMLElement | null>(null);
   const pendingViewerFramePreference = useRef<{ captureId: string; edge: "first" | "last" } | null>(null);
@@ -568,6 +579,11 @@ export function CapturePage() {
     };
     deleteMutation.mutate(captureId);
   };
+  const openDeleteDialog = (trigger?: HTMLElement | null) => {
+    const active = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    deleteReturnFocus.current = active && active !== document.body ? active : null;
+    setDeleteDialogOpen(true);
+  };
   useEffect(() => {
     if (!deleteNavigation) return;
     const { to, deletedId, carryQueueStep } = deleteNavigation;
@@ -579,6 +595,24 @@ export function CapturePage() {
     queryClient.removeQueries({ queryKey: ["capture", deletedId] });
   }, [deleteNavigation, form, navigate, queryClient]);
   const sessionMutation = useMutation({ mutationFn: (captureSessionId: string | null) => setCaptureSession([captureId], captureSessionId, captureSessionId ? "adopt_destination" : "preserve_current"), onSuccess: async () => { const wasInbox = capture?.status === "inbox"; await Promise.all([queryClient.invalidateQueries({ queryKey: ["capture", captureId] }), queryClient.invalidateQueries({ queryKey: ["captures"] }), queryClient.invalidateQueries({ queryKey: ["capture-counts"] }), queryClient.invalidateQueries({ queryKey: ["sessions"] })]); toast.success(wasInbox ? "Session membership updated. Moved to in progress." : "Session membership updated."); } });
+  useCaptureDetailShortcuts({
+    enabled: captureDetail?.id === captureId
+      && !captureQuery.isPending
+      && !captureQuery.isPlaceholderData
+      && !captureQuery.isError
+      && deleteNavigation === null
+      && !mutation.isPending
+      && !statusMutation.isPending
+      && !splitMutation.isPending
+      && !frameMutation.isPending
+      && !deleteMutation.isPending
+      && !sessionMutation.isPending,
+    canCurate: captureDetail?.status !== "curated",
+    onCurate: handleMarkCurated,
+    onEditDetails: openDetails,
+    onAddTerm: () => setAddTermOpen(true),
+    onDelete: () => openDeleteDialog(),
+  });
   const buildThread = (trigger: HTMLElement) => {
     if (!capture) return;
     threadEditorReturnFocus.current = trigger;
@@ -835,7 +869,7 @@ export function CapturePage() {
 
     <CaptureActionRail
       capture={capture}
-      addTermAction={<TermDialog captureId={captureId} frameId={frames.length > 1 ? activeFrame?.id ?? null : null} trigger={<CaptureRailButton icon={<CirclePlus strokeWidth={2.25} aria-hidden />} label="Add term" />} />}
+      onAddTerm={() => setAddTermOpen(true)}
       onStatusChange={status => statusMutation.mutate(status)}
       statusPending={statusMutation.isPending}
       onMarkCurated={handleMarkCurated}
@@ -849,8 +883,16 @@ export function CapturePage() {
       onRequestFrame={() => frameMutation.mutate()}
       framePending={frameMutation.isPending}
       frameError={capture.kind === "moment" ? capture.frameError ?? null : null}
+      onRequestDelete={openDeleteDialog}
+      deletePending={deleteMutation.isPending}
+    />
+    <CaptureDeleteDialog
+      capture={capture}
+      open={deleteDialogOpen}
+      onOpenChange={setDeleteDialogOpen}
       onDelete={handleDelete}
       deletePending={deleteMutation.isPending}
+      returnFocus={deleteReturnFocus}
     />
 
     <section className={`min-w-0 px-5 pt-5 md:px-9 md:pt-9 xl:px-14 xl:pt-14 ${showSaveBar ? "pb-24 md:pb-36" : "pb-[calc(1.25rem_+_env(safe-area-inset-bottom))] md:pb-24 lg:pb-9 xl:pb-14"}`}>
@@ -923,6 +965,14 @@ export function CapturePage() {
       onOpenChange={setThreadEditorOpen}
       initialItems={threadEditorItems}
       returnFocus={threadEditorReturnFocus}
+    />
+    <TermDialog
+      key={`add-term-${captureId}`}
+      captureId={captureId}
+      frameId={frames.length > 1 ? activeFrame?.id ?? null : null}
+      trigger={null}
+      open={addTermOpen}
+      onOpenChange={setAddTermOpen}
     />
     <VocabularyFocusDialog
       key={threadPromptItem?.id ?? "thread-paragraph"}

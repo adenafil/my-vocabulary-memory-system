@@ -942,8 +942,11 @@ custom multi-year range (captures, curation, new terms, encounters, and
 reviews), where every encounter carries a recognition and a skipped rating is
 stored as unknown. Press `/` anywhere
 outside a text field to focus term search, `?` for the shortcut list, and `Esc`
-to close it; shortcuts never fire while typing and there are no
-capture-navigation keys in this release.
+to close it; shortcuts never fire while typing. On capture detail, the left and
+right arrow keys move through the queue, while `Ctrl/Cmd + C`, `E`, `A`, and `D`
+mark the capture curated, open Edit details, open Add term, and ask to delete
+it. Capture shortcuts stay quiet while a sheet, dialog, or menu is open, and
+`Ctrl/Cmd + C` leaves a selected passage to normal Copy.
 
 On the **Inbox** and **Session** pages, press and hold a capture to start a
 selection, then tap other captures to add them. The floating action bar deletes
