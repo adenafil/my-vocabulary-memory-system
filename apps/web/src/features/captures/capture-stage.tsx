@@ -301,11 +301,13 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
             {isMobile && <Button ref={hideButton} type="button" variant="ghost" size="iconSm" className="border-white/35 text-white hover:bg-white/10" onClick={() => setDetails(false)} aria-expanded="true" aria-label="Hide capture"><ChevronDown strokeWidth={2.25} className="rotate-180" /></Button>}
           </div>
         </div>
+        {/* Safe centering keeps tall pages scrollable from the top: center when
+            the media fits, start-align when it overflows the scroll area. */}
         <div
           data-testid="capture-swipe-area"
           role="region"
           aria-label="Capture media"
-          className="grid min-h-0 flex-auto touch-pan-y place-items-center overflow-x-hidden overflow-y-auto px-4 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:px-0 lg:py-6"
+          className="grid min-h-0 flex-auto touch-pan-y place-items-center-safe overflow-x-hidden overflow-y-auto px-4 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:px-0 lg:py-6"
           onTouchStart={handleSwipeStart}
           onTouchEnd={handleSwipeEnd}
           onTouchCancel={() => { swipeStart.current = null; suppressMediaClick.current = false; }}
