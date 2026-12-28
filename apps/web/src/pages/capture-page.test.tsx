@@ -2183,6 +2183,52 @@ describe("capture page stage visibility", () => {
     expect(screen.getByText("Draft has unsaved changes")).toBeInTheDocument();
   });
 
+  test("keeps the Add term sheet open when a scroll gesture starts inside it", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const trigger = await screen.findByRole("button", { name: "Capture actions" });
+    const aside = screen.getByRole("complementary", { name: "Capture actions" });
+    await user.click(trigger);
+    await user.click(await screen.findByRole("button", { name: "Add term" }));
+    const dialog = await screen.findByRole("dialog", { name: "Link a term" });
+    expect(aside).not.toContainElement(dialog);
+
+    // The sheet is portaled under body, but its pointer events still bubble
+    // through the React tree to the rail's aside.
+    fireEvent.pointerDown(dialog, { button: 0, pointerId: 7, clientX: 120, clientY: 360 });
+    fireEvent.pointerMove(window, { pointerId: 7, clientX: 120, clientY: 320 });
+    fireEvent.pointerUp(window, { pointerId: 7, clientX: 120, clientY: 320 });
+
+    expect(aside).not.toHaveAttribute("data-dragging");
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("dialog", { name: "Link a term" })).toBeInTheDocument();
+  });
+
+  test("does not drag the desktop rail from inside the Add term sheet", async () => {
+    stubViewport(false);
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const aside = await screen.findByRole("complementary", { name: "Capture actions" });
+    const initialLeft = aside.style.left;
+    const initialTop = aside.style.top;
+    await user.click(screen.getByRole("button", { name: "Add term" }));
+    const dialog = await screen.findByRole("dialog", { name: "Link a term" });
+
+    fireEvent.pointerDown(dialog, { button: 0, pointerId: 9, clientX: 600, clientY: 300 });
+    fireEvent.pointerMove(window, { pointerId: 9, clientX: 600, clientY: 250 });
+    fireEvent.pointerUp(window, { pointerId: 9, clientX: 600, clientY: 250 });
+
+    expect(aside).not.toHaveAttribute("data-dragging");
+    expect(aside.style.left).toBe(initialLeft);
+    expect(aside.style.top).toBe(initialTop);
+    expect(window.localStorage.getItem(CAPTURE_ACTION_RAIL_STORAGE_KEY)).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Link a term" })).toBeInTheDocument();
+  });
+
   test("drags the compact actions tab to the nearest edge without triggering its tap", async () => {
     setupMocks();
     const user = userEvent.setup();
