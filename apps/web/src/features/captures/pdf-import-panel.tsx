@@ -1,12 +1,12 @@
-import { FileText, LoaderCircle, Play, TriangleExclamationPoint, Upload } from "lucide-react";
+import { LoaderCircle, Play, TriangleExclamationPoint, Upload } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { HelpLabel } from "@/components/ui/field-help";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { SheetBody, SheetFooter } from "@/components/ui/sheet";
 import { IconSticker } from "@/components/ui/sticker";
 import { isNetworkError } from "@/features/pwa/use-online-status";
 import { SessionCombobox } from "@/features/sessions/session-combobox";
@@ -97,8 +97,18 @@ function formatFileSize(bytes: number): string {
   return `${bytes} B`;
 }
 
-export function PdfImportDialog({ captureSessionId = null }: { captureSessionId?: string | null }) {
-  const [open, setOpen] = useState(false);
+export type PdfImportPanelHandle = {
+  isActive: () => boolean;
+};
+
+type PdfImportPanelProps = {
+  captureSessionId?: string | null | undefined;
+  onClose: () => void;
+  sourcePicker?: ReactNode;
+  ref?: Ref<PdfImportPanelHandle>;
+};
+
+export function PdfImportPanel({ captureSessionId = null, onClose, sourcePicker, ref }: PdfImportPanelProps) {
   const [file, setFile] = useState<File | null>(null);
   const [pdfInfo, setPdfInfo] = useState<{ totalPages: number; documentName: string } | null>(null);
   const [pagesInput, setPagesInput] = useState("");
@@ -120,6 +130,15 @@ export function PdfImportDialog({ captureSessionId = null }: { captureSessionId?
   const cancelRef = useRef(false);
   const queryClient = useQueryClient();
 
+  useImperativeHandle(ref, () => ({ isActive: () => importingRef.current }));
+
+  useEffect(() => () => {
+    loadTokenRef.current += 1;
+    const loaded = docRef.current;
+    docRef.current = null;
+    if (loaded) void loaded.task.destroy().catch(() => {});
+  }, []);
+
   const selection = useMemo(
     () => parsePdfPageSelection(pagesInput, pdfInfo?.totalPages ?? 0),
     [pagesInput, pdfInfo?.totalPages],
@@ -135,32 +154,6 @@ export function PdfImportDialog({ captureSessionId = null }: { captureSessionId?
     const loaded = docRef.current;
     docRef.current = null;
     if (loaded) void loaded.task.destroy().catch(() => {});
-  };
-
-  const reset = () => {
-    if (importingRef.current) return;
-    loadTokenRef.current += 1;
-    createdSessionRef.current = null;
-    destroyDocument();
-    setFile(null);
-    setPdfInfo(null);
-    setPagesInput("");
-    setSessionMode("new");
-    setSessionName("");
-    setExistingSessionId(null);
-    setLoadingPdf(false);
-    setLoadError(null);
-    setCounts(emptyCounts);
-    setProgress(null);
-    setImportError(null);
-    setDragging(false);
-    cancelRef.current = false;
-  };
-
-  const onOpenChange = (next: boolean) => {
-    if (!next && importingRef.current) return;
-    setOpen(next);
-    if (!next) reset();
   };
 
   const networkMessage = (error: unknown, fallback: string) => (
@@ -324,9 +317,8 @@ export function PdfImportDialog({ captureSessionId = null }: { captureSessionId?
       toast.success(duplicates > 0 && saved === 0
         ? `These ${pages.length} pages were already saved.`
         : `Imported ${saved} PDF page${saved === 1 ? "" : "s"}${duplicates > 0 ? ` (${duplicates} duplicate${duplicates === 1 ? "" : "s"} skipped)` : ""}.`);
-      setOpen(false);
       importingRef.current = false;
-      reset();
+      onClose();
     } catch (error) {
       setImportError(networkMessage(error, "This PDF could not be imported."));
       setProgress(null);
@@ -340,97 +332,91 @@ export function PdfImportDialog({ captureSessionId = null }: { captureSessionId?
     ? Math.min(100, Math.round((processedCount / Math.max(selection.pages.length, processedCount || 1)) * 100))
     : 0;
 
-  return <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetTrigger asChild><Button variant="secondary" className="w-full sm:w-auto"><FileText strokeWidth={2.25} /> Import PDF</Button></SheetTrigger>
-    <SheetContent className="sm:w-[min(720px,calc(100%-2rem))]">
-      <SheetHeader>
-        <SheetTitle>Import a PDF</SheetTitle>
-        <SheetDescription>Each selected page becomes one image capture with its page number and selectable text. The PDF itself is never stored. Pages without a text layer can still use “Extract from screenshot” afterwards.</SheetDescription>
-      </SheetHeader>
-      <SheetBody className="grid content-start gap-5">
-        <button
-          type="button"
-          disabled={importing || loadingPdf}
-          className={`grid min-h-32 w-full place-items-center rounded-2xl border-2 border-dashed p-6 text-center transition-colors disabled:cursor-wait disabled:opacity-55 ${dragging ? "border-ink bg-sticker-yellow/30" : "border-ink bg-muted/50 hover:bg-secondary"}`}
-          onClick={() => inputRef.current?.click()}
-          onDragOver={event => { event.preventDefault(); if (!importing) setDragging(true); }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={event => { event.preventDefault(); setDragging(false); chooseFile(event.dataTransfer.files?.[0] ?? null); }}
-        >
-          <span className="block">
-            <IconSticker tone="yellow" size="lg" className="mx-auto"><Upload size={26} strokeWidth={2.25} /></IconSticker>
-            <strong className="mt-3 block">{file ? file.name : "Drop a PDF or browse"}</strong>
-            <small className="mt-1 block text-muted-foreground">{file ? formatFileSize(file.size) : "Read here in your browser; only page images are uploaded"}</small>
-          </span>
-        </button>
-        <input ref={inputRef} type="file" accept="application/pdf,.pdf" hidden disabled={importing || loadingPdf} onChange={event => { chooseFile(event.target.files?.[0] ?? null); event.target.value = ""; }} />
+  return <>
+    <SheetBody className="grid content-start gap-5">
+      {!importing && sourcePicker}
+      <button
+        type="button"
+        disabled={importing || loadingPdf}
+        className={`grid min-h-32 w-full place-items-center rounded-2xl border-2 border-dashed p-6 text-center transition-colors disabled:cursor-wait disabled:opacity-55 ${dragging ? "border-ink bg-sticker-yellow/30" : "border-ink bg-muted/50 hover:bg-secondary"}`}
+        onClick={() => inputRef.current?.click()}
+        onDragOver={event => { event.preventDefault(); if (!importing) setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={event => { event.preventDefault(); setDragging(false); chooseFile(event.dataTransfer.files?.[0] ?? null); }}
+      >
+        <span className="block">
+          <IconSticker tone="yellow" size="lg" className="mx-auto"><Upload size={26} strokeWidth={2.25} /></IconSticker>
+          <strong className="mt-3 block">{file ? file.name : "Drop a PDF or browse"}</strong>
+          <small className="mt-1 block text-muted-foreground">{file ? formatFileSize(file.size) : "Read here in your browser; only page images are uploaded"}</small>
+        </span>
+      </button>
+      <input ref={inputRef} type="file" accept="application/pdf,.pdf" hidden disabled={importing || loadingPdf} onChange={event => { chooseFile(event.target.files?.[0] ?? null); event.target.value = ""; }} />
 
-        {loadingPdf && <p role="status" className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-muted-foreground"><LoaderCircle className="animate-spin" size={16} /> Reading PDF…</p>}
-        {loadError && <Alert><TriangleExclamationPoint strokeWidth={2.25} className="mr-2 inline" />{loadError}</Alert>}
+      {loadingPdf && <p role="status" className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-muted-foreground"><LoaderCircle className="animate-spin" size={16} /> Reading PDF…</p>}
+      {loadError && <Alert><TriangleExclamationPoint strokeWidth={2.25} className="mr-2 inline" />{loadError}</Alert>}
 
-        {pdfInfo && <>
-          <div className="rounded-xl border-2 border-ink/20 bg-muted/40 p-3 text-sm">
-            <p className="font-bold">{pdfInfo.documentName}</p>
-            <p className="mt-0.5 text-muted-foreground">{pdfInfo.totalPages} page{pdfInfo.totalPages === 1 ? "" : "s"} · {file ? formatFileSize(file.size) : ""}</p>
-          </div>
-
-          <div className="space-y-2">
-            <HelpLabel htmlFor="pdf-pages" label="pages" help="Leave blank to import every page. Otherwise enter page numbers and ranges, such as 1, 3-5, 9.">Pages</HelpLabel>
-            <Input id="pdf-pages" inputMode="text" value={pagesInput} disabled={importing} onChange={event => setPagesInput(event.target.value)} placeholder={`All ${pdfInfo.totalPages} pages`} aria-describedby="pdf-pages-help" />
-            {selection.error
-              ? <p id="pdf-pages-help" role="alert" className="text-sm font-semibold text-destructive">{selection.error}</p>
-              : <p id="pdf-pages-help" aria-live="polite" className="text-sm text-muted-foreground">{pagesInput.trim() ? `${selection.pages.length} of ${pdfInfo.totalPages} pages selected` : `All ${pdfInfo.totalPages} pages`}</p>}
-          </div>
-
-          {captureSessionId ? (
-            <p className="rounded-xl border-2 border-ink bg-sticker-cyan/20 p-3 text-sm text-muted-foreground">Pages will be saved to the Session you are viewing.</p>
-          ) : <fieldset className="space-y-2" disabled={importing}>
-            <legend className="mb-1 text-sm font-bold">Session</legend>
-            <div className="grid gap-2">
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
-                <input type="radio" name="pdf-session-mode" value="new" checked={sessionMode === "new"} onChange={() => setSessionMode("new")} className="mt-1 size-4 accent-current" />
-                <span><span className="font-bold">New Session</span><span className="mt-0.5 block text-xs text-muted-foreground">One Session for this document, named after it.</span></span>
-              </label>
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
-                <input type="radio" name="pdf-session-mode" value="existing" checked={sessionMode === "existing"} onChange={() => setSessionMode("existing")} className="mt-1 size-4 accent-current" />
-                <span><span className="font-bold">Existing Session</span><span className="mt-0.5 block text-xs text-muted-foreground">Add the pages to a Session you already have.</span></span>
-              </label>
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
-                <input type="radio" name="pdf-session-mode" value="none" checked={sessionMode === "none"} onChange={() => setSessionMode("none")} className="mt-1 size-4 accent-current" />
-                <span><span className="font-bold">No Session</span><span className="mt-0.5 block text-xs text-muted-foreground">Send the pages to the ungrouped Inbox.</span></span>
-              </label>
-            </div>
-            {sessionMode === "new" && <div className="space-y-2">
-              <HelpLabel htmlFor="pdf-session-name" label="session name" help="The new Session is named after the PDF title, or the filename when the PDF has no title.">Session name</HelpLabel>
-              <Input id="pdf-session-name" value={sessionName} maxLength={500} onChange={event => setSessionName(event.target.value)} placeholder={pdfInfo.documentName} />
-            </div>}
-            {sessionMode === "existing" && <div className="space-y-2">
-              <HelpLabel htmlFor="pdf-session" label="session" help="Choose where these pages belong.">Session</HelpLabel>
-              <SessionCombobox id="pdf-session" label="Session" value={existingSessionId} onChange={setExistingSessionId} disabled={importing} />
-            </div>}
-          </fieldset>}
-        </>}
-
-        {(importing || processedCount > 0 || progress || importError) && <div className="space-y-2">
-          {importError && <Alert><TriangleExclamationPoint strokeWidth={2.25} className="mr-2 inline" />{importError}</Alert>}
-          <div className="h-3 overflow-hidden rounded-full border-2 border-ink bg-muted" role="progressbar" aria-valuenow={progressPercent} aria-valuemin={0} aria-valuemax={100} aria-label="PDF import progress">
-            <div className="h-full bg-sticker-lime transition-[width]" style={{ width: `${progressPercent}%` }} />
-          </div>
-          <p aria-live="polite" className="font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">
-            {progress ?? "Ready"} · {counts.saved} saved{counts.duplicates > 0 ? ` · ${counts.duplicates} duplicate` : ""}{counts.failed > 0 ? ` · ${counts.failed} failed` : ""}
-          </p>
-        </div>}
-      </SheetBody>
-      <SheetFooter>
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          {importing
-            ? <Button type="button" variant="destructive" onClick={() => { cancelRef.current = true; setProgress("Stopping after the current page…"); }}>Stop import</Button>
-            : <SheetClose asChild><Button type="button" variant="secondary">Cancel</Button></SheetClose>}
-          <Button type="button" disabled={!canImport} onClick={() => void startImport()}>
-            {importing ? "Importing…" : <><Play strokeWidth={2.25} /> {selection.pages.length > 0 && pdfInfo ? `Import ${selection.pages.length} page${selection.pages.length === 1 ? "" : "s"}` : "Import PDF"}</>}
-          </Button>
+      {pdfInfo && <>
+        <div className="rounded-xl border-2 border-ink/20 bg-muted/40 p-3 text-sm">
+          <p className="font-bold">{pdfInfo.documentName}</p>
+          <p className="mt-0.5 text-muted-foreground">{pdfInfo.totalPages} page{pdfInfo.totalPages === 1 ? "" : "s"} · {file ? formatFileSize(file.size) : ""}</p>
         </div>
-      </SheetFooter>
-    </SheetContent>
-  </Sheet>;
+
+        <div className="space-y-2">
+          <HelpLabel htmlFor="pdf-pages" label="pages" help="Leave blank to import every page. Otherwise enter page numbers and ranges, such as 1, 3-5, 9.">Pages</HelpLabel>
+          <Input id="pdf-pages" inputMode="text" value={pagesInput} disabled={importing} onChange={event => setPagesInput(event.target.value)} placeholder={`All ${pdfInfo.totalPages} pages`} aria-describedby="pdf-pages-help" />
+          {selection.error
+            ? <p id="pdf-pages-help" role="alert" className="text-sm font-semibold text-destructive">{selection.error}</p>
+            : <p id="pdf-pages-help" aria-live="polite" className="text-sm text-muted-foreground">{pagesInput.trim() ? `${selection.pages.length} of ${pdfInfo.totalPages} pages selected` : `All ${pdfInfo.totalPages} pages`}</p>}
+        </div>
+
+        {captureSessionId ? (
+          <p className="rounded-xl border-2 border-ink bg-sticker-cyan/20 p-3 text-sm text-muted-foreground">Pages will be saved to the Session you are viewing.</p>
+        ) : <fieldset className="space-y-2" disabled={importing}>
+          <legend className="mb-1 text-sm font-bold">Session</legend>
+          <div className="grid gap-2">
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
+              <input type="radio" name="pdf-session-mode" value="new" checked={sessionMode === "new"} onChange={() => setSessionMode("new")} className="mt-1 size-4 accent-current" />
+              <span><span className="font-bold">New Session</span><span className="mt-0.5 block text-xs text-muted-foreground">One Session for this document, named after it.</span></span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
+              <input type="radio" name="pdf-session-mode" value="existing" checked={sessionMode === "existing"} onChange={() => setSessionMode("existing")} className="mt-1 size-4 accent-current" />
+              <span><span className="font-bold">Existing Session</span><span className="mt-0.5 block text-xs text-muted-foreground">Add the pages to a Session you already have.</span></span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
+              <input type="radio" name="pdf-session-mode" value="none" checked={sessionMode === "none"} onChange={() => setSessionMode("none")} className="mt-1 size-4 accent-current" />
+              <span><span className="font-bold">No Session</span><span className="mt-0.5 block text-xs text-muted-foreground">Send the pages to the ungrouped Inbox.</span></span>
+            </label>
+          </div>
+          {sessionMode === "new" && <div className="space-y-2">
+            <HelpLabel htmlFor="pdf-session-name" label="session name" help="The new Session is named after the PDF title, or the filename when the PDF has no title.">Session name</HelpLabel>
+            <Input id="pdf-session-name" value={sessionName} maxLength={500} onChange={event => setSessionName(event.target.value)} placeholder={pdfInfo.documentName} />
+          </div>}
+          {sessionMode === "existing" && <div className="space-y-2">
+            <HelpLabel htmlFor="pdf-session" label="session" help="Choose where these pages belong.">Session</HelpLabel>
+            <SessionCombobox id="pdf-session" label="Session" value={existingSessionId} onChange={setExistingSessionId} disabled={importing} />
+          </div>}
+        </fieldset>}
+      </>}
+
+      {(importing || processedCount > 0 || progress || importError) && <div className="space-y-2">
+        {importError && <Alert><TriangleExclamationPoint strokeWidth={2.25} className="mr-2 inline" />{importError}</Alert>}
+        <div className="h-3 overflow-hidden rounded-full border-2 border-ink bg-muted" role="progressbar" aria-valuenow={progressPercent} aria-valuemin={0} aria-valuemax={100} aria-label="PDF import progress">
+          <div className="h-full bg-sticker-lime transition-[width]" style={{ width: `${progressPercent}%` }} />
+        </div>
+        <p aria-live="polite" className="font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">
+          {progress ?? "Ready"} · {counts.saved} saved{counts.duplicates > 0 ? ` · ${counts.duplicates} duplicate` : ""}{counts.failed > 0 ? ` · ${counts.failed} failed` : ""}
+        </p>
+      </div>}
+    </SheetBody>
+    <SheetFooter>
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {importing
+          ? <Button type="button" variant="destructive" onClick={() => { cancelRef.current = true; setProgress("Stopping after the current page…"); }}>Stop import</Button>
+          : <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>}
+        <Button type="button" disabled={!canImport} onClick={() => void startImport()}>
+          {importing ? "Importing…" : <><Play strokeWidth={2.25} /> {selection.pages.length > 0 && pdfInfo ? `Import ${selection.pages.length} page${selection.pages.length === 1 ? "" : "s"}` : "Import PDF"}</>}
+        </Button>
+      </div>
+    </SheetFooter>
+  </>;
 }

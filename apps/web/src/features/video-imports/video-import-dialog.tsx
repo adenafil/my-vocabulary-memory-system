@@ -1,4 +1,4 @@
-import { Smartphone, Film, Captions, CircleExclamationPoint, SquarePlay } from "lucide-react";
+import { Smartphone, Film, Captions, CircleExclamationPoint, FileText, SquarePlay } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -11,6 +11,7 @@ import { HelpLabel } from "@/components/ui/field-help";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { PdfImportPanel, type PdfImportPanelHandle } from "@/features/captures/pdf-import-panel";
 import { SessionCombobox } from "@/features/sessions/session-combobox";
 import { SrtImportPanel } from "@/features/subtitle-imports/srt-import-panel";
 import type { VideoProbe, YouTubeCaptionTrack, YouTubeInspection } from "@/types/api";
@@ -23,7 +24,7 @@ import { isForcedLike, trackLabel, trackPreferenceScore } from "./subtitle-prefe
 const MAX_WIDTH = 1_920;
 const MAX_HEIGHT = 1_080;
 
-type SourceMode = "file" | "youtube" | "phone" | "srt";
+type SourceMode = "file" | "youtube" | "phone" | "srt" | "pdf";
 
 export function VideoImportDialog({ captureSessionId }: { captureSessionId?: string }) {
   const [open, setOpen] = useState(false);
@@ -44,6 +45,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
   const [captureFrames, setCaptureFrames] = useState(true);
   const [confirmPhoneClose, setConfirmPhoneClose] = useState(false);
   const phonePanelRef = useRef<PhoneImportPanelHandle>(null);
+  const pdfPanelRef = useRef<PdfImportPanelHandle>(null);
   const queryClient = useQueryClient();
 
   const files = useQuery({
@@ -167,6 +169,9 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
       setConfirmPhoneClose(true);
       return;
     }
+    // A PDF import is uploading page by page; leaving now would keep sending
+    // pages after the UI is gone, so the sheet stays open until it finishes.
+    if (!next && mode === "pdf" && pdfPanelRef.current?.isActive()) return;
     setOpen(next);
     if (!next) reset();
   };
@@ -230,11 +235,15 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
       </label>
       <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
         <input type="radio" name="import-source" value="phone" checked={mode === "phone"} onChange={() => { setMode("phone"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
-        <span><span className="flex items-center gap-1.5 font-bold"><Smartphone strokeWidth={2.25} /> From this phone</span><span className="mt-0.5 block text-xs text-muted-foreground">Read here; only the frames are uploaded.</span></span>
+        <span><span className="flex items-center gap-1.5 font-bold"><Smartphone strokeWidth={2.25} /> From this device</span><span className="mt-0.5 block text-xs text-muted-foreground">Read here; only the frames are uploaded.</span></span>
       </label>
       <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
         <input type="radio" name="import-source" value="srt" checked={mode === "srt"} onChange={() => { setMode("srt"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
         <span><span className="flex items-center gap-1.5 font-bold"><Captions strokeWidth={2.25} /> SRT only</span><span className="mt-0.5 block text-xs text-muted-foreground">A subtitle file without a film. Text captures only.</span></span>
+      </label>
+      <label className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-ink/20 bg-muted/30 p-3 text-sm">
+        <input type="radio" name="import-source" value="pdf" checked={mode === "pdf"} onChange={() => { setMode("pdf"); mutation.reset(); }} className="mt-1 size-4 accent-current" />
+        <span><span className="flex items-center gap-1.5 font-bold"><FileText strokeWidth={2.25} /> PDF</span><span className="mt-0.5 block text-xs text-muted-foreground">Pages become image captures with selectable text.</span></span>
       </label>
     </div>
   </fieldset>;
@@ -244,13 +253,15 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
     <SheetTrigger asChild><Button variant="secondary" className="w-full sm:w-auto"><Film strokeWidth={2.25} /> Import</Button></SheetTrigger>
     <SheetContent className="sm:w-[min(720px,calc(100%-2rem))]">
       <SheetHeader>
-        <SheetTitle>{mode === "phone" ? "Import from phone" : mode === "srt" ? "Import subtitles" : "Import a video"}</SheetTitle>
+        <SheetTitle>{mode === "phone" ? "Import from device" : mode === "srt" ? "Import subtitles" : mode === "pdf" ? "Import a PDF" : "Import a video"}</SheetTitle>
         <SheetDescription>
           {mode === "phone"
             ? "The film stays on this device. Only subtitle cues and WebP frames are uploaded."
             : mode === "srt"
               ? "Upload an SRT file. One subtitle cue becomes one text Capture, inserted in cue order by the background worker at about 30 cues per minute."
-              : "Each subtitle cue becomes one capture in your Inbox. YouTube imports can keep timestamps only and generate stills later."}
+              : mode === "pdf"
+                ? "Each selected page becomes one image capture with its page number and selectable text. The PDF itself is never stored. Pages without a text layer can still use “Extract from screenshot” afterwards."
+                : "Each subtitle cue becomes one capture in your Inbox. YouTube imports can keep timestamps only and generate stills later."}
         </SheetDescription>
       </SheetHeader>
       {mode === "phone" ? (
@@ -262,6 +273,13 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
         />
       ) : mode === "srt" ? (
         <SrtImportPanel
+          captureSessionId={captureSessionId}
+          onClose={closeSheet}
+          sourcePicker={sourcePicker}
+        />
+      ) : mode === "pdf" ? (
+        <PdfImportPanel
+          ref={pdfPanelRef}
           captureSessionId={captureSessionId}
           onClose={closeSheet}
           sourcePicker={sourcePicker}
@@ -526,7 +544,7 @@ export function VideoImportDialog({ captureSessionId }: { captureSessionId?: str
         <AlertDialogHeader>
           <AlertDialogTitle>Stop this import?</AlertDialogTitle>
           <AlertDialogDescription>
-            Leaving this dialog stops sending frames from this phone. Frames that already reached the server stay where they were saved unless you tick the removal box first.
+            Leaving this dialog stops sending frames from this device. Frames that already reached the server stay where they were saved unless you tick the removal box first.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

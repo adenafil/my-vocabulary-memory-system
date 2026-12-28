@@ -451,9 +451,9 @@ describe("video import dialog", () => {
     renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
 
     await user.click(screen.getByRole("button", { name: /^import$/i }));
-    await user.click(screen.getByRole("radio", { name: /from this phone/i }));
+    await user.click(screen.getByRole("radio", { name: /from this device/i }));
 
-    expect(await screen.findByRole("heading", { name: /import from phone/i })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /import from device/i })).toBeInTheDocument();
     expect(screen.getByLabelText("Film")).toBeInTheDocument();
     expect(screen.getByText(/31 MB once/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /queue import/i })).not.toBeInTheDocument();
@@ -470,6 +470,19 @@ describe("video import dialog", () => {
     expect(await screen.findByRole("heading", { name: /import subtitles/i })).toBeInTheDocument();
     expect(screen.getByLabelText("File")).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: /video file/i })).not.toBeInTheDocument();
+  });
+
+  test("opens the PDF importer inside the same import sheet", async () => {
+    const user = userEvent.setup();
+    mockedListFiles.mockResolvedValue({ files: [] });
+    renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
+
+    await user.click(screen.getByRole("button", { name: /^import$/i }));
+    await user.click(screen.getByRole("radio", { name: /^pdf/i }));
+
+    expect(await screen.findByRole("heading", { name: /import a pdf/i })).toBeInTheDocument();
+    expect(screen.getByText(/drop a pdf or browse/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /queue import/i })).not.toBeInTheDocument();
   });
 });
 

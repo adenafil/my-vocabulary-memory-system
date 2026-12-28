@@ -559,9 +559,9 @@ The server still burns the subtitle overlay and creates the same image
 Captures as a server-side import.
 
 1. Open the Inbox or a Session on the phone, choose **Import**, then pick
-   **From this phone**. The installed PWA and a normal Chrome tab both work.
+   **From this device**. The installed PWA and a normal Chrome tab both work.
 2. Pick the film. The dialog reads its duration and resolution locally, then
-   seeks through it once to confirm that this phone's browser can decode it.
+   seeks through it once to confirm that this device's browser can decode it.
    Files above 1920 × 1080 are refused; use the Termux client for those.
 3. Choose the subtitle source:
    - **Embedded track** reads the text subtitle already inside the film. For
