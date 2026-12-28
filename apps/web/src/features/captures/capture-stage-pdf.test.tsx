@@ -126,6 +126,18 @@ describe("CaptureStage PDF reading view", () => {
   });
 });
 
+describe("CaptureStage media scroll area", () => {
+  test("safe-centers media so tall PDF pages can scroll from the top", async () => {
+    renderStage(pdfCapture);
+    await userEvent.click(screen.getByRole("radio", { name: "Page" }));
+
+    const area = screen.getByRole("region", { name: "Capture media" });
+    expect(area).toHaveClass("place-items-center-safe");
+    expect(area).not.toHaveClass("place-items-center");
+    expect(screen.getByRole("img", { name: /screenshot being curated/i })).toBeInTheDocument();
+  });
+});
+
 describe("CaptureStage PDF text overlay", () => {
   test("renders selectable spans positioned over the page image", async () => {
     const onOpenViewer = vi.fn();
