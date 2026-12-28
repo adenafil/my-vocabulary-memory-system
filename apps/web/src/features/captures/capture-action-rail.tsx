@@ -1,5 +1,5 @@
 import * as SelectPrimitive from "@radix-ui/react-select";
-import { Eye, Flag, GripHorizontal, Image, Pencil, BadgeCheck, SlidersHorizontal, Trash, X } from "lucide-react";
+import { Eye, Flag, GripHorizontal, Image, Pencil, BadgeCheck, CirclePlus, SlidersHorizontal, Trash, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem } from "@/components/ui/select";
@@ -91,10 +91,39 @@ export function CaptureRailButton({ icon, label, danger = false, className, ref,
   </button>;
 }
 
+/** Shared delete confirmation so the rail tile and Ctrl/Cmd+D open the same alert. */
+export function CaptureDeleteDialog({ capture, open, onOpenChange, onDelete, deletePending = false, returnFocus }: {
+  capture: Capture;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDelete: () => void;
+  deletePending?: boolean;
+  returnFocus?: React.RefObject<HTMLElement | null>;
+}) {
+  return <AlertDialog open={open} onOpenChange={onOpenChange}>
+    <AlertDialogContent onCloseAutoFocus={event => {
+      const target = returnFocus?.current;
+      if (!target?.isConnected) return;
+      event.preventDefault();
+      target.focus();
+    }}>
+      <AlertDialogHeader>
+        <AlertDialogTitle>Delete this capture permanently?</AlertDialogTitle>
+        <AlertDialogDescription>
+          This removes the {capture.kind === "text" ? "text" : capture.kind === "moment" ? "timestamped moment" : "image"}, notes, source overrides, and {capture.encounters?.length ?? 0} linked encounters. Canonical terms remain available.
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel disabled={deletePending}>Cancel</AlertDialogCancel>
+        <AlertDialogAction disabled={deletePending} onClick={onDelete}>Delete permanently</AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>;
+}
+
 type CaptureActionRailProps = {
   capture: Capture;
-  /** The TermDialog element, which owns its sheet trigger. */
-  addTermAction: ReactNode;
+  onAddTerm: () => void;
   onStatusChange: (status: CaptureStatus) => void;
   statusPending?: boolean;
   onMarkCurated: () => void;
@@ -109,7 +138,7 @@ type CaptureActionRailProps = {
   framePending?: boolean;
   /** The last still-frame failure, shown in the retry confirmation. */
   frameError?: string | null;
-  onDelete: () => void;
+  onRequestDelete: (trigger: HTMLButtonElement) => void;
   deletePending?: boolean;
 };
 
@@ -124,7 +153,7 @@ type CaptureActionRailProps = {
  */
 export function CaptureActionRail({
   capture,
-  addTermAction,
+  onAddTerm,
   onStatusChange,
   statusPending = false,
   onMarkCurated,
@@ -138,7 +167,7 @@ export function CaptureActionRail({
   onRequestFrame,
   framePending = false,
   frameError = null,
-  onDelete,
+  onRequestDelete,
   deletePending = false,
 }: CaptureActionRailProps) {
   const isCompact = useMediaQuery("(max-width: 1023.98px)");
@@ -501,7 +530,14 @@ export function CaptureActionRail({
       onClick={onShowDetails}
     />
 
-    {addTermAction}
+    <CaptureRailButton
+      icon={<CirclePlus strokeWidth={2.25} aria-hidden />}
+      label="Add term"
+      aria-label="Add term"
+      title="Add term"
+      aria-haspopup="dialog"
+      onClick={onAddTerm}
+    />
 
     {capture.kind === "moment" && (frameBusy
       ? <CaptureRailButton
@@ -534,30 +570,15 @@ export function CaptureActionRail({
 
     <div className="my-0.5 border-t-2 border-ink/10" role="presentation" />
 
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <CaptureRailButton
-          icon={<Trash strokeWidth={2.25} aria-hidden />}
-          label="Delete"
-          aria-label="Delete capture"
-          title="Delete capture"
-          danger
-          disabled={deletePending}
-        />
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete this capture permanently?</AlertDialogTitle>
-          <AlertDialogDescription>
-            This removes the {capture.kind === "text" ? "text" : capture.kind === "moment" ? "timestamped moment" : "image"}, notes, source overrides, and {capture.encounters?.length ?? 0} linked encounters. Canonical terms remain available.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={deletePending}>Cancel</AlertDialogCancel>
-          <AlertDialogAction disabled={deletePending} onClick={onDelete}>Delete permanently</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <CaptureRailButton
+      icon={<Trash strokeWidth={2.25} aria-hidden />}
+      label="Delete"
+      aria-label="Delete capture"
+      title="Delete capture"
+      danger
+      disabled={deletePending}
+      onClick={event => onRequestDelete(event.currentTarget)}
+    />
   </>;
 
   const errorAlert = errorMessage !== null && <p role="alert" className="mt-1.5 shrink-0 rounded-xl border-2 border-destructive bg-card px-2 py-1.5 text-[0.625rem] font-semibold leading-snug text-destructive shadow-hard-sm">{errorMessage}</p>;

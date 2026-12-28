@@ -3572,3 +3572,149 @@ describe("capture page detail loading", () => {
     await waitFor(() => expect(screen.getByAltText("Screenshot being curated")).toHaveAttribute("src", detailUrl));
   });
 });
+
+describe("capture detail keyboard shortcuts", () => {
+  test("Ctrl/Cmd+E opens Curation details and prevents the browser default", async () => {
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByRole("heading", { name: "What happened here?" });
+    const notPrevented = fireEvent.keyDown(document.body, { key: "e", ctrlKey: true });
+
+    expect(notPrevented).toBe(false);
+    expect(await screen.findByRole("dialog", { name: "Curation details" })).toBeInTheDocument();
+  });
+
+  test("Ctrl/Cmd+C marks the capture curated with unsaved form values", async () => {
+    setupMocks();
+    mockedUpdate.mockResolvedValue({ capture: { ...inbox2, status: "curated" as const } } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await openCaptureDetails(user);
+    fireEvent.change(screen.getByPlaceholderText("The sentence or surrounding dialogue"), { target: { value: "Unsaved shortcut context" } });
+    await closeCaptureDetails(user);
+    const notPrevented = fireEvent.keyDown(document.body, { key: "c", ctrlKey: true });
+
+    expect(notPrevented).toBe(false);
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith(
+      "cap-inbox-2",
+      expect.objectContaining({ status: "curated", contextText: "Unsaved shortcut context" }),
+    ));
+    await waitFor(() => expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Capture marked as curated."));
+  });
+
+  test("Ctrl/Cmd+C opens Curation details with the validation error when Mark curated is invalid", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await openCaptureDetails(user);
+    fireEvent.change(screen.getByPlaceholderText("https://…"), { target: { value: "not-a-url" } });
+    await closeCaptureDetails(user);
+    fireEvent.keyDown(document.body, { key: "c", ctrlKey: true });
+
+    expect(await screen.findByRole("dialog", { name: "Curation details" })).toBeInTheDocument();
+    expect(await screen.findByText("Enter a valid URL.")).toBeInTheDocument();
+    expect(mockedUpdate).not.toHaveBeenCalled();
+  });
+
+  test("leaves Ctrl+C alone when curated or when a passage is selected", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({ capture: { ...inbox2, status: "curated" as const } } as never);
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByRole("heading", { name: "What happened here?" });
+    expect(fireEvent.keyDown(document.body, { key: "c", ctrlKey: true })).toBe(true);
+    expect(mockedUpdate).not.toHaveBeenCalled();
+
+    cleanup();
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2");
+    const heading = await screen.findByRole("heading", { name: "What happened here?" });
+    const selection = window.getSelection()!;
+    const range = document.createRange();
+    range.selectNodeContents(heading);
+    selection.removeAllRanges();
+    selection.addRange(range);
+
+    expect(fireEvent.keyDown(document.body, { key: "c", ctrlKey: true })).toBe(true);
+    expect(mockedUpdate).not.toHaveBeenCalled();
+    selection.removeAllRanges();
+  });
+
+  test("Ctrl/Cmd+A opens Link a term even with the action rail folded and stays quiet inside the sheet", async () => {
+    window.localStorage.setItem(CAPTURE_ACTION_RAIL_OPEN_STORAGE_KEY, "closed");
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByRole("heading", { name: "What happened here?" });
+    expect(screen.queryByRole("button", { name: "Add term" })).not.toBeInTheDocument();
+    const notPrevented = fireEvent.keyDown(document.body, { key: "a", ctrlKey: true });
+
+    expect(notPrevented).toBe(false);
+    const sheet = await screen.findByRole("dialog", { name: "Link a term" });
+    expect(within(sheet).getByLabelText("Canonical term")).toBeInTheDocument();
+    expect(fireEvent.keyDown(document.body, { key: "e", ctrlKey: true })).toBe(true);
+    expect(screen.queryByRole("dialog", { name: "Curation details" })).not.toBeInTheDocument();
+  });
+
+  test("Ctrl/Cmd+D opens delete confirmation from a folded rail and only deletes after confirmation", async () => {
+    window.localStorage.setItem(CAPTURE_ACTION_RAIL_OPEN_STORAGE_KEY, "closed");
+    const mockNavigate = setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByRole("heading", { name: "What happened here?" });
+    expect(screen.queryByRole("button", { name: "Delete capture" })).not.toBeInTheDocument();
+    const notPrevented = fireEvent.keyDown(document.body, { key: "d", ctrlKey: true });
+
+    expect(notPrevented).toBe(false);
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete this capture permanently?" });
+    expect(mockedDelete).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith("cap-inbox-2"));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/sessions/session-1", { replace: true }));
+  });
+
+  test("waits for capture detail to load before firing on a list placeholder", async () => {
+    setupMocks();
+    mockedInboxList.mockResolvedValue({ captures: [inbox1, inbox2], nextCursor: null } as never);
+    let resolveCapture!: (value: unknown) => void;
+    mockedGet.mockReturnValueOnce(new Promise(resolve => { resolveCapture = resolve as (value: unknown) => void; }) as never);
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+
+    await screen.findByLabelText("Next capture");
+    expect(fireEvent.keyDown(document.body, { key: "e", ctrlKey: true })).toBe(true);
+    expect(screen.queryByRole("dialog", { name: "Curation details" })).not.toBeInTheDocument();
+
+    await act(async () => { resolveCapture({ capture: inbox2 }); });
+    await waitFor(() => expect(fireEvent.keyDown(document.body, { key: "e", ctrlKey: true })).toBe(false));
+    expect(await screen.findByRole("dialog", { name: "Curation details" })).toBeInTheDocument();
+  });
+
+  test("stays quiet while typing in a field or while a capture mutation is pending", async () => {
+    setupMocks();
+    let resolveSave!: (value: unknown) => void;
+    mockedUpdate.mockReturnValueOnce(new Promise(resolve => { resolveSave = resolve as (value: unknown) => void; }) as never);
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByRole("heading", { name: "What happened here?" });
+    const input = document.createElement("input");
+    document.body.append(input);
+    input.focus();
+    expect(fireEvent.keyDown(input, { key: "e", ctrlKey: true })).toBe(true);
+    expect(screen.queryByRole("dialog", { name: "Curation details" })).not.toBeInTheDocument();
+    input.remove();
+
+    fireEvent.keyDown(document.body, { key: "c", ctrlKey: true });
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalledTimes(1));
+    expect(fireEvent.keyDown(document.body, { key: "c", ctrlKey: true })).toBe(true);
+    expect(fireEvent.keyDown(document.body, { key: "d", ctrlKey: true })).toBe(true);
+    expect(mockedUpdate).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alertdialog", { name: "Delete this capture permanently?" })).not.toBeInTheDocument();
+
+    resolveSave({ capture: { ...inbox2, status: "curated" as const } });
+  });
+});

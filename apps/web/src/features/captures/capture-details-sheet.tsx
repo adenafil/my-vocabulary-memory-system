@@ -95,7 +95,12 @@ export function CaptureDetailsViewSheet({ capture, open, onOpenChange, returnFoc
   returnFocus?: React.RefObject<HTMLElement | null>;
 }) {
   return <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetContent closeLabel="Close details" onCloseAutoFocus={event => { event.preventDefault(); returnFocus?.current?.focus(); }}>
+    <SheetContent closeLabel="Close details" onCloseAutoFocus={event => {
+      const target = returnFocus?.current;
+      if (!target?.isConnected) return;
+      event.preventDefault();
+      target.focus();
+    }}>
       <SheetHeader>
         <SheetTitle>Capture details</SheetTitle>
         <SheetDescription>Saved status, Session, context, source, and notes for this capture, in read-only form.</SheetDescription>
@@ -145,7 +150,12 @@ export function CaptureDetailsSheet(props: {
     void navigator.clipboard.writeText(capture.pdfPageText).then(() => setPdfTextCopied(true)).catch(() => {});
   };
   return <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetContent closeLabel="Close details" onCloseAutoFocus={event => { event.preventDefault(); returnFocus?.current?.focus(); }}>
+    <SheetContent closeLabel="Close details" onCloseAutoFocus={event => {
+      const target = returnFocus?.current;
+      if (!target?.isConnected) return;
+      event.preventDefault();
+      target.focus();
+    }}>
       <SheetHeader>
         <SheetTitle>Curation details</SheetTitle>
         <SheetDescription>Optional context, source, and notes for this capture. Only this capture is changed.</SheetDescription>

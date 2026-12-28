@@ -257,7 +257,7 @@ function AppShellFrame({ isMomentRoute, immersive }: { isMomentRoute: boolean; i
       <span>{typeof window === "undefined" ? pathname : window.location.href}</span>
     </div>}
     {!immersive && !hideBottomNav && (!isClaude || isMomentRoute) && <nav aria-label="Workspace" data-hidden={chromeHidden} data-selection-hidden={captureSelection.active ? "true" : "false"} inert={captureSelection.active ? true : undefined} aria-hidden={captureSelection.active || undefined} className={`${isMomentRoute ? "relative shrink-0 px-3 pt-2 pb-[calc(12px_+_env(safe-area-inset-bottom))]" : "app-bottom-bar fixed inset-x-3 bottom-[calc(12px_+_env(safe-area-inset-bottom))] z-30"} md:hidden`}>{bottomNav}</nav>}
-    <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} archiveSearch={hasArchiveSearch} />
+    <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} archiveSearch={hasArchiveSearch} captureDetail={pathname.startsWith("/captures/")} />
     {hasArchiveSearch && searchOpen && <Suspense fallback={null}><ArchiveSearchDialog open onOpenChange={setSearchOpen} /></Suspense>}
   </div>;
 }

@@ -18,7 +18,6 @@ vi.mock("@/features/captures/youtube-moment-player", () => ({
 vi.mock("@/features/pwa/install-button", () => ({ InstallButton: () => null }));
 vi.mock("@/features/pwa/install-banner", () => ({ InstallBanner: () => null }));
 vi.mock("@/features/pwa/offline-banner", () => ({ OfflineBanner: () => <p role="status">You are offline</p> }));
-vi.mock("@/features/shortcuts/shortcut-help-dialog", () => ({ ShortcutHelpDialog: () => null }));
 vi.mock("@/features/search/archive-search-dialog", () => ({ ArchiveSearchDialog: ({ open }: { open: boolean }) => open ? <div role="dialog" aria-label="Search the archive"><input aria-label="Search the archive" /></div> : null }));
 vi.mock("@/features/auth/auth", () => ({
   logout: vi.fn(async () => undefined),
@@ -223,6 +222,19 @@ test("gives the capture detail the whole viewport without shell chrome", () => {
   const root = document.querySelector('[data-immersive="true"]');
   expect(root).not.toBeNull();
   expect(root).toHaveClass("pt-[env(safe-area-inset-top)]");
+});
+
+test("lists capture detail shortcuts in keyboard help on capture detail", () => {
+  renderRoute("/captures/cap-1");
+
+  fireEvent.keyDown(window, { key: "?" });
+
+  const dialog = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
+  expect(within(dialog).getByText("Mark this capture curated")).toBeInTheDocument();
+  expect(within(dialog).getByText("Edit curation details")).toBeInTheDocument();
+  expect(within(dialog).getByText("Add a term to this capture")).toBeInTheDocument();
+  expect(within(dialog).getByText("Delete this capture (asks first)")).toBeInTheDocument();
+  expect(within(dialog).queryByText("Search the archive")).not.toBeInTheDocument();
 });
 
 test("orders primary navigation without a standalone Settings button", () => {
