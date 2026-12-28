@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   CAPTURE_MEDIA_VIEW_STORAGE_KEY,
+  CAPTURE_PDF_VIEW_STORAGE_KEY,
   readCaptureMediaViewPreference,
+  readCapturePdfViewPreference,
   writeCaptureMediaViewPreference,
+  writeCapturePdfViewPreference,
 } from "./capture-media-view";
 
 beforeEach(() => {
@@ -39,4 +42,21 @@ test("keeps working when storage is blocked", () => {
 
   expect(readCaptureMediaViewPreference()).toBe("image");
   expect(() => writeCaptureMediaViewPreference("video")).not.toThrow();
+  expect(readCapturePdfViewPreference()).toBe("text");
+  expect(() => writeCapturePdfViewPreference("page")).not.toThrow();
+});
+
+test("opens PDF pages on text until the owner chooses Page", () => {
+  expect(readCapturePdfViewPreference()).toBe("text");
+
+  writeCapturePdfViewPreference("page");
+
+  expect(window.localStorage.getItem(CAPTURE_PDF_VIEW_STORAGE_KEY)).toBe("page");
+  expect(readCapturePdfViewPreference()).toBe("page");
+});
+
+test("falls back to text for an unknown stored PDF view", () => {
+  window.localStorage.setItem(CAPTURE_PDF_VIEW_STORAGE_KEY, "scan");
+
+  expect(readCapturePdfViewPreference()).toBe("text");
 });

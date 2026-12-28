@@ -29,7 +29,7 @@ import { OcrCropDialog, type OcrApplyMode, type OcrDialogMode } from "@/features
 import { canCopyScreenshotToClipboard, copyScreenshotToClipboard, prepareScreenshotImage } from "@/features/captures/screenshot-clipboard";
 import { downloadImageFile, fetchCaptureImageFile, fileShareSupport, shareImageFile } from "@/features/captures/share-image";
 import { shareTextContent } from "@/features/captures/share-text";
-import { autoSplitCaptureThread, canUseThread, draftsFromThreadItems, type ThreadDraftItem } from "@/features/captures/thread-split";
+import { autoSplitCaptureThread, canUseThread, draftsFromThreadItems, isPdfPageCapture, type ThreadDraftItem } from "@/features/captures/thread-split";
 import { captureSourceText } from "@/features/captures/vocabulary-focus";
 import { VocabularyFocusDialog } from "@/features/captures/vocabulary-focus-dialog";
 import { canEditMomentTiming, resolveYouTubeMoment } from "@/features/captures/youtube-moment";
@@ -267,6 +267,7 @@ export function CapturePage() {
     || viewerNextCapture !== null
     || (navEnabled && navIndex >= 0 && navList.hasNextPage);
   const viewerHasNavigation = viewerSlotIndex >= 0 && (viewerHasPrevious || viewerHasNext);
+  const viewerDefaultFit = capture?.kind === "image" && isPdfPageCapture(capture) && (capture.width ?? 0) < (capture.height ?? 0) ? "width" as const : "page" as const;
   const viewerPositionLabel = useMemo(() => {
     if (!viewerHasNavigation) return undefined;
     const parts: string[] = [];
@@ -876,6 +877,7 @@ export function CapturePage() {
       src={viewerImageUrl}
       alt={viewerSlots.length > 1 ? `Frame ${viewerSlotIndex + 1} enlarged` : "Screenshot enlarged"}
       returnFocus={viewerTrigger.current}
+      defaultFit={viewerDefaultFit}
       onClose={() => { setViewerOpen(false); }}
       {...(viewerHasNavigation ? {
         onPrevious: () => handleViewerStep(-1),

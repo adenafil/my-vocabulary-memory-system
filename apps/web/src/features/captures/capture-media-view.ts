@@ -25,3 +25,30 @@ export function writeCaptureMediaViewPreference(view: CaptureMediaView): void {
     // The switch still works for this page view when storage is blocked.
   }
 }
+
+/** How a PDF page capture opens: clean page text first, or the scan. */
+export const CAPTURE_PDF_VIEW_STORAGE_KEY = "wordkeep-capture-pdf-view";
+
+export type CapturePdfView = "text" | "page";
+
+export const DEFAULT_CAPTURE_PDF_VIEW: CapturePdfView = "text";
+
+export function readCapturePdfViewPreference(): CapturePdfView {
+  if (typeof window === "undefined") return DEFAULT_CAPTURE_PDF_VIEW;
+  try {
+    return window.localStorage.getItem(CAPTURE_PDF_VIEW_STORAGE_KEY) === "page"
+      ? "page"
+      : DEFAULT_CAPTURE_PDF_VIEW;
+  } catch {
+    return DEFAULT_CAPTURE_PDF_VIEW;
+  }
+}
+
+export function writeCapturePdfViewPreference(view: CapturePdfView): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(CAPTURE_PDF_VIEW_STORAGE_KEY, view);
+  } catch {
+    // The switch still works for this page view when storage is blocked.
+  }
+}
