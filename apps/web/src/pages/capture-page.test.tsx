@@ -1679,7 +1679,31 @@ describe("capture page merged frames", () => {
       ],
     };
     mockedGet.mockResolvedValue({ capture } as never);
+    return capture;
   }
+
+  test("slides through frames before moving to the next capture with the finger", async () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+    const mockNavigate = setupMocks();
+    const merged = mockMergedCapture();
+    mockedInboxList.mockResolvedValue({ captures: [merged, inbox3], nextCursor: null } as never);
+    mockedGet.mockImplementation(async (id: string) => ({ capture: id === merged.id ? merged : inbox3 }) as never);
+    renderCapture(`/captures/${merged.id}?from=inbox&status=inbox`);
+    const area = await screen.findByTestId("capture-swipe-area");
+    expect(screen.getByText("2 / 3")).toBeInTheDocument();
+
+    fireEvent.touchStart(area, { touches: [{ clientX: 220, clientY: 80 }] });
+    fireEvent.touchMove(area, { touches: [{ clientX: 120, clientY: 82 }] });
+    fireEvent.touchEnd(area, { changedTouches: [{ clientX: 120, clientY: 84 }] });
+    await waitFor(() => expect(screen.getByText("3 / 3")).toBeInTheDocument());
+    expect(screen.getByAltText("Frame 3 of 3 being curated")).toHaveAttribute("src", "https://cdn.example/frame-3.webp");
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    fireEvent.touchStart(area, { touches: [{ clientX: 220, clientY: 80 }] });
+    fireEvent.touchMove(area, { touches: [{ clientX: 120, clientY: 82 }] });
+    fireEvent.touchEnd(area, { changedTouches: [{ clientX: 120, clientY: 84 }] });
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(`/captures/${inbox3.id}?from=inbox&status=inbox`, { state: { captureQueueStep: true } }));
+  });
 
   test("opens on the primary frame and moves through the carousel with arrow keys", async () => {
     setupMocks();
@@ -3461,16 +3485,21 @@ describe("capture page prefetch navigation", () => {
   });
 
   test("swipes horizontally to move between captures", async () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
     const mockNavigate = setupMocks();
     renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
     const area = await screen.findByTestId("capture-swipe-area");
+    const screenshot = screen.getByRole("button", { name: "Enlarge screenshot" });
 
     fireEvent.touchStart(area, { touches: [{ clientX: 220, clientY: 80 }] });
+    fireEvent.touchMove(area, { touches: [{ clientX: 120, clientY: 82 }] });
+    expect(screenshot.style.transform).toBe("translate3d(-100px, 0px, 0px)");
     fireEvent.touchEnd(area, { changedTouches: [{ clientX: 120, clientY: 84 }] });
 
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox", { state: { captureQueueStep: true } }));
 
     fireEvent.touchStart(area, { touches: [{ clientX: 120, clientY: 80 }] });
+    fireEvent.touchMove(area, { touches: [{ clientX: 220, clientY: 82 }] });
     fireEvent.touchEnd(area, { changedTouches: [{ clientX: 220, clientY: 84 }] });
 
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-1?from=session&sessionId=session-1&status=inbox", { state: { captureQueueStep: true } }));
@@ -3480,24 +3509,29 @@ describe("capture page prefetch navigation", () => {
     const mockNavigate = setupMocks();
     renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
     const area = await screen.findByTestId("capture-swipe-area");
+    const screenshot = screen.getByRole("button", { name: "Enlarge screenshot" });
 
     fireEvent.touchStart(area, { touches: [{ clientX: 200, clientY: 80 }] });
-    fireEvent.touchEnd(area, { changedTouches: [{ clientX: 170, clientY: 200 }] });
+    fireEvent.touchMove(area, { touches: [{ clientX: 190, clientY: 160 }] });
+    fireEvent.touchMove(area, { touches: [{ clientX: 120, clientY: 200 }] });
+    fireEvent.touchEnd(area, { changedTouches: [{ clientX: 120, clientY: 200 }] });
 
+    expect(screenshot.style.transform).toBe("");
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   test("does not open the image viewer when the swipe ends over the screenshot", async () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
     const mockNavigate = setupMocks();
     renderCapture("/captures/cap-inbox-2?from=session&sessionId=session-1&status=inbox");
     const area = await screen.findByTestId("capture-swipe-area");
 
     fireEvent.touchStart(area, { touches: [{ clientX: 220, clientY: 80 }] });
+    fireEvent.touchMove(area, { touches: [{ clientX: 120, clientY: 82 }] });
     fireEvent.touchEnd(area, { changedTouches: [{ clientX: 120, clientY: 84 }] });
-    expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox", { state: { captureQueueStep: true } });
-
     fireEvent.click(screen.getByRole("button", { name: "Enlarge screenshot" }));
     expect(screen.queryByRole("dialog", { name: "Image detail viewer" })).not.toBeInTheDocument();
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/captures/cap-inbox-3?from=session&sessionId=session-1&status=inbox", { state: { captureQueueStep: true } }));
   });
 });
 

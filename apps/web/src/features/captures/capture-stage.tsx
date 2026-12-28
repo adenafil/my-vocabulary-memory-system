@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, ChevronDown, Check, Copy, ImageOff, LogOut, Scan, Share2, Captions } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type Ref, type TouchEvent as ReactTouchEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { ReadAloudPassage, SpokenText } from "@/features/speech/read-aloud-passage";
@@ -7,6 +7,7 @@ import { formatSubtitleRange } from "@/lib/utils";
 import type { Capture, CaptureFrame } from "@/types/api";
 import { readCaptureMediaViewPreference, readCapturePdfViewPreference, writeCaptureMediaViewPreference, writeCapturePdfViewPreference, type CapturePdfView } from "./capture-media-view";
 import { isPdfPageCapture, splitPdfSpansIntoParagraphs, splitTextIntoThreadParagraphs } from "./thread-split";
+import { useCaptureSwipe, type CaptureSwipeDirection } from "./use-capture-swipe";
 import { youtubeThumbnailUrl, type YouTubeMoment } from "./youtube-moment";
 import { YouTubeMomentPlayer } from "./youtube-moment-player";
 
@@ -208,46 +209,35 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
   };
 
   /**
-   * A light horizontal swipe on the media viewport is a shortcut for the
-   * previous/next buttons. The axis lock keeps vertical reading and the image
-   * zoom button untouched, and a short suppression window stops the swipe from
-   * also firing the image's click-to-enlarge action.
+   * A horizontal drag slides the active image with the finger, then moves to
+   * the next/previous frame or capture once the distance or flick threshold is
+   * met. A short drag springs back; vertical reading, the frame thumbnail
+   * scroller, and tap-to-enlarge stay with the browser and the buttons.
    */
-  const swipeStart = useRef<{ x: number; y: number } | null>(null);
-  const suppressMediaClick = useRef(false);
-  const suppressClickTimer = useRef<number | null>(null);
-  useEffect(() => () => { if (suppressClickTimer.current !== null) window.clearTimeout(suppressClickTimer.current); }, []);
-  const handleSwipeStart = (event: ReactTouchEvent<HTMLDivElement>) => {
-    suppressMediaClick.current = false;
-    if ((!navEnabled && !hasMultipleFrames) || event.touches.length !== 1) { swipeStart.current = null; return; }
-    const touch = event.touches[0]!;
-    swipeStart.current = { x: touch.clientX, y: touch.clientY };
-  };
-  const handleSwipeEnd = (event: ReactTouchEvent<HTMLDivElement>) => {
-    const start = swipeStart.current;
-    swipeStart.current = null;
-    if (!start || (!navEnabled && !hasMultipleFrames) || event.changedTouches.length !== 1) return;
-    const touch = event.changedTouches[0]!;
-    const dx = touch.clientX - start.x;
-    const dy = touch.clientY - start.y;
-    if (Math.abs(dx) < 56 || Math.abs(dx) <= Math.abs(dy) * 1.25) return;
-    let handled = true;
-    if (dx < 0) {
-      if (hasMultipleFrames && safeFrameIndex < imageFrames.length - 1) selectImageFrame(safeFrameIndex + 1);
-      else if (navEnabled) onNext();
-      else handled = false;
-    } else if (hasMultipleFrames && safeFrameIndex > 0) {
-      selectImageFrame(safeFrameIndex - 1);
-    } else if (navEnabled) {
-      onPrevious();
-    } else {
-      handled = false;
+  const canNextFrame = hasMultipleFrames && safeFrameIndex < imageFrames.length - 1;
+  const canPreviousFrame = hasMultipleFrames && safeFrameIndex > 0;
+  const canNextCapture = navEnabled && navIndex >= 0 && (navIndex < navItemCount - 1 || navHasNextPage);
+  const canPreviousCapture = navEnabled && navIndex > 0;
+  const canSwipeTo = (direction: CaptureSwipeDirection) => direction === 1
+    ? canNextFrame || canNextCapture
+    : canPreviousFrame || canPreviousCapture;
+  const navigateSwipe = (direction: CaptureSwipeDirection) => {
+    if (direction === 1) {
+      if (canNextFrame) selectImageFrame(safeFrameIndex + 1);
+      else if (canNextCapture) onNext();
+      return;
     }
-    if (!handled) return;
-    suppressMediaClick.current = true;
-    if (suppressClickTimer.current !== null) window.clearTimeout(suppressClickTimer.current);
-    suppressClickTimer.current = window.setTimeout(() => { suppressMediaClick.current = false; }, 400);
+    if (canPreviousFrame) selectImageFrame(safeFrameIndex - 1);
+    else if (canPreviousCapture) onPrevious();
   };
+  const swipeSlidesMedia = effectiveMediaMode === "primary" && capture.kind === "image" && Boolean(activeImageUrl) && !showPdfText;
+  const swipeResetKey = `${capture.id}:${activeFrame?.id ?? "primary"}:${effectiveMediaMode}:${showPdfText ? "text" : "page"}`;
+  const { setSurfaceNode, setContentNode } = useCaptureSwipe({
+    canNavigate: canSwipeTo,
+    onNavigate: navigateSwipe,
+    slidesContent: swipeSlidesMedia,
+    resetKey: swipeResetKey,
+  });
   /**
    * Arrow keys move inside the carousel while the media region has focus. At
    * either edge they continue to the neighbouring Capture, matching the swipe
@@ -267,13 +257,6 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
     if (!navEnabled) return;
     event.preventDefault();
     if (step === 1) onNext(); else onPrevious();
-  };
-  const handleMediaClickCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (!suppressMediaClick.current) return;
-    suppressMediaClick.current = false;
-    if (suppressClickTimer.current !== null) window.clearTimeout(suppressClickTimer.current);
-    event.preventDefault();
-    event.stopPropagation();
   };
   // Dragging across the PDF text layer selects words; that drag should not
   // also open the zoom viewer when the mouse comes back up.
@@ -312,14 +295,11 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
         {/* Safe centering keeps tall pages scrollable from the top: center when
             the media fits, start-align when it overflows the scroll area. */}
         <div
+          ref={setSurfaceNode}
           data-testid="capture-swipe-area"
           role="region"
           aria-label="Capture media"
           className="grid min-h-0 flex-auto touch-pan-y place-items-center-safe overflow-x-hidden overflow-y-auto px-4 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:px-0 lg:py-6"
-          onTouchStart={handleSwipeStart}
-          onTouchEnd={handleSwipeEnd}
-          onTouchCancel={() => { swipeStart.current = null; suppressMediaClick.current = false; }}
-          onClickCapture={handleMediaClickCapture}
           onKeyDown={handleMediaKeyDown}
         >
           {effectiveMediaMode === "video" && moment
@@ -367,7 +347,7 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
                 : <div className="grid min-h-0 w-full min-w-0 place-items-center gap-3">
                   {activeImageUrl
                     ? <>
-                      <button type="button" className="flex max-h-full min-h-0 w-full min-w-0 cursor-zoom-in flex-col items-center justify-center" aria-label={hasMultipleFrames ? `Enlarge frame ${safeFrameIndex + 1}` : "Enlarge screenshot"} onClick={event => onOpenViewer(event.currentTarget)}>
+                      <button ref={setContentNode} type="button" className="flex max-h-full min-h-0 w-full min-w-0 cursor-zoom-in flex-col items-center justify-center" aria-label={hasMultipleFrames ? `Enlarge frame ${safeFrameIndex + 1}` : "Enlarge screenshot"} onClick={event => onOpenViewer(event.currentTarget)}>
                         <span className="capture-stage-shot relative" style={{ aspectRatio: activeWidth && activeHeight ? `${activeWidth} / ${activeHeight}` : undefined, containerType: "inline-size" }}>
                           <img src={activeImageUrl} alt={hasMultipleFrames ? `Frame ${safeFrameIndex + 1} of ${imageFrames.length} being curated` : "Screenshot being curated"} width={activeWidth ?? 1600} height={activeHeight ?? 1000} decoding="async" fetchPriority="high" className="h-full min-h-0 w-full border-2 border-white/30 object-contain shadow-[6px_6px_0_rgba(255,255,255,0.08)] lg:shadow-[10px_10px_0_rgba(255,255,255,0.08)]" />
                           {pdfTextSpans.length > 0 && <span data-testid="pdf-text-overlay" aria-label="Selectable PDF page text" onClick={handlePdfTextClick} className="absolute inset-0 overflow-hidden">
