@@ -212,8 +212,8 @@ describe("explore page", () => {
     const zoomArea = screen.getByRole("group", { name: /image zoom area/i });
     zoomArea.focus();
     fireEvent.keyDown(zoomArea, { key: "Tab" });
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Zoom out" }));
-    fireEvent.keyDown(screen.getByRole("button", { name: "Zoom out" }), { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Fit page" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Fit page" }), { key: "Tab", shiftKey: true });
     expect(document.activeElement).toBe(zoomArea);
     fireEvent.click(screen.getByRole("button", { name: "Close image viewer" }));
     expect(screen.queryByRole("dialog", { name: "Image detail viewer" })).not.toBeInTheDocument();

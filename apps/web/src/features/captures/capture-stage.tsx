@@ -5,7 +5,8 @@ import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { ReadAloudPassage, SpokenText } from "@/features/speech/read-aloud-passage";
 import { formatSubtitleRange } from "@/lib/utils";
 import type { Capture, CaptureFrame } from "@/types/api";
-import { readCaptureMediaViewPreference, writeCaptureMediaViewPreference } from "./capture-media-view";
+import { readCaptureMediaViewPreference, readCapturePdfViewPreference, writeCaptureMediaViewPreference, writeCapturePdfViewPreference, type CapturePdfView } from "./capture-media-view";
+import { isPdfPageCapture, splitPdfSpansIntoParagraphs, splitTextIntoThreadParagraphs } from "./thread-split";
 import { youtubeThumbnailUrl, type YouTubeMoment } from "./youtube-moment";
 import { YouTubeMomentPlayer } from "./youtube-moment-player";
 
@@ -42,6 +43,27 @@ type CaptureStageProps = {
 
 function hasPrimaryMedia(capture: Capture): boolean {
   return capture.kind === "text" ? Boolean(capture.textContent?.trim()) : Boolean(capture.imageUrl);
+}
+
+/**
+ * Readable PDF paragraphs mirror the Thread: saved Thread items win, otherwise
+ * split the page text with the same helper the Thread builder uses. This stays
+ * read-only so the reading view never diverges from what a built Thread saves.
+ */
+function pdfReadingParagraphs(capture: Capture): string[] {
+  if (capture.kind !== "image" || !isPdfPageCapture(capture)) return [];
+  const thread = [...(capture.threadItems ?? [])]
+    .sort((left, right) => left.position - right.position)
+    .map((item) => item.text.trim())
+    .filter(Boolean);
+  if (thread.length > 0) return thread;
+  if (capture.pdfTextSpans && capture.pdfTextSpans.length > 0) {
+    const fromSpans = splitPdfSpansIntoParagraphs(capture.pdfTextSpans).map((item) => item.text.trim()).filter(Boolean);
+    if (fromSpans.length > 0) return fromSpans;
+  }
+  const pageText = capture.pdfPageText?.trim();
+  if (!pageText) return [];
+  return splitTextIntoThreadParagraphs(pageText).map((item) => item.text.trim()).filter(Boolean);
 }
 
 function resolveInitialMediaMode(capture: Capture, moment: YouTubeMoment | null): MediaMode {
@@ -120,6 +142,31 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
           : "primary";
     chooseMediaMode(next);
     event.currentTarget.querySelector<HTMLButtonElement>(`[data-media-mode="${next}"]`)?.focus();
+  };
+
+  const pdfParagraphs = useMemo(() => pdfReadingParagraphs(capture), [capture]);
+  const canReadPdfText = pdfParagraphs.length > 0;
+  const [pdfViewChoice, setPdfViewChoice] = useState<{ captureId: string; view: CapturePdfView } | null>(null);
+  const preferredPdfView: CapturePdfView = pdfViewChoice?.captureId === capture.id ? pdfViewChoice.view : readCapturePdfViewPreference();
+  const effectivePdfView: CapturePdfView = canReadPdfText ? preferredPdfView : "page";
+  const showPdfText = effectivePdfView === "text";
+  const showPdfViewSwitch = canReadPdfText && effectiveMediaMode === "primary";
+  const choosePdfView = (view: CapturePdfView) => {
+    setPdfViewChoice({ captureId: capture.id, view });
+    writeCapturePdfViewPreference(view);
+  };
+  const handlePdfViewKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "ArrowUp" && event.key !== "ArrowDown" && event.key !== "Home" && event.key !== "End") return;
+    event.preventDefault();
+    const next: CapturePdfView = event.key === "Home"
+      ? "text"
+      : event.key === "End"
+        ? "page"
+        : effectivePdfView === "text"
+          ? "page"
+          : "text";
+    choosePdfView(next);
+    event.currentTarget.querySelector<HTMLButtonElement>(`[data-pdf-view="${next}"]`)?.focus();
   };
 
   const [detailsOpen, setDetailsOpen] = useState(true);
@@ -290,60 +337,107 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
                   </div>
                 </ReadAloudPassage>
               </figure>
-              : <div className="grid min-h-0 w-full min-w-0 place-items-center gap-3">
-                {activeImageUrl
-                  ? <>
-                    <button type="button" className="flex max-h-full min-h-0 w-full min-w-0 cursor-zoom-in flex-col items-center justify-center" aria-label={hasMultipleFrames ? `Enlarge frame ${safeFrameIndex + 1}` : "Enlarge screenshot"} onClick={event => onOpenViewer(event.currentTarget)}>
-                      <span className="capture-stage-shot relative" style={{ aspectRatio: activeWidth && activeHeight ? `${activeWidth} / ${activeHeight}` : undefined, containerType: "inline-size" }}>
-                        <img src={activeImageUrl} alt={hasMultipleFrames ? `Frame ${safeFrameIndex + 1} of ${imageFrames.length} being curated` : "Screenshot being curated"} width={activeWidth ?? 1600} height={activeHeight ?? 1000} decoding="async" fetchPriority="high" className="h-full min-h-0 w-full border-2 border-white/30 object-contain shadow-[6px_6px_0_rgba(255,255,255,0.08)] lg:shadow-[10px_10px_0_rgba(255,255,255,0.08)]" />
-                        {pdfTextSpans.length > 0 && <span data-testid="pdf-text-overlay" aria-label="Selectable PDF page text" onClick={handlePdfTextClick} className="absolute inset-0 overflow-hidden">
-                          {pdfTextSpans.map((span, index) => <span
-                            key={index}
-                            className="absolute overflow-hidden whitespace-pre text-transparent selection:bg-sticker-yellow/50"
-                            style={{
-                              left: `${span.x * 100}%`,
-                              top: `${span.y * 100}%`,
-                              width: `${span.width * 100}%`,
-                              height: `${span.height * 100}%`,
-                              fontSize: `${span.height * 100 * pdfPageAspect}cqw`,
-                              lineHeight: 1,
-                            }}
-                          >{span.text}</span>)}
-                        </span>}
-                      </span>
-                    </button>
-                    {hasMultipleFrames && <div className="flex w-full min-w-0 max-w-2xl flex-col items-center gap-2">
-                      {capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && (
-                        <p className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-2 py-1 text-center font-mono text-[0.6875rem] tracking-[0.08em] text-white/75">
-                          <Captions strokeWidth={2.25} /> {imageFrames.length} frames · {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}
-                        </p>
-                      )}
-                      <div data-testid="capture-frame-carousel" role="group" aria-label="Frames in this capture" className="flex w-full min-w-0 items-center justify-center gap-2">
-                        <Button type="button" variant="ghost" size="iconSm" className="shrink-0 border-white/30 text-white hover:bg-white/10" disabled={safeFrameIndex === 0} onClick={() => selectImageFrame(safeFrameIndex - 1)} aria-label="Previous frame"><ArrowLeft strokeWidth={2.25} /></Button>
-                        <div className="flex min-w-0 flex-1 items-center justify-start gap-1.5 overflow-x-auto px-0.5 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:justify-center">
-                          {imageFrames.map((frame, index) => <button
-                            key={frame.id}
-                            type="button"
-                            onClick={() => selectImageFrame(index)}
-                            aria-label={`Show frame ${index + 1}${frame.subtitleStartMs !== null && frame.subtitleEndMs !== null ? `, ${formatSubtitleRange(frame.subtitleStartMs, frame.subtitleEndMs)}` : ""}`}
-                            aria-pressed={index === safeFrameIndex}
-                            className={`h-10 w-16 shrink-0 overflow-hidden rounded-md border-2 transition-[border-color,opacity,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${index === safeFrameIndex ? "border-sticker-ivory opacity-100 shadow-[2px_2px_0_rgba(255,255,255,0.28)]" : "border-white/25 opacity-60 hover:opacity-90"}`}
-                          >
-                            {frame.imageUrl
-                              ? <img src={frame.imageUrl} alt="" width={frame.width ?? 1600} height={frame.height ?? 1000} loading="lazy" className="h-full w-full object-cover" />
-                              : <span className="grid h-full place-items-center bg-white/10"><ImageOff size={14} /></span>}
-                          </button>)}
+              : showPdfText
+                ? <figure data-testid="pdf-text-reader" aria-label="PDF page text" className="flex max-h-full w-full flex-col overflow-hidden rounded-2xl border-2 border-sticker-ink bg-sticker-ivory p-6 text-sticker-ink shadow-hard-lg md:p-8">
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-2 border-sticker-ink/15 pb-3">
+                    <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-current/60">Page text</p>
+                    {(capture.kind === "image" && (capture.pdfDocumentName || capture.pdfPageNumber)) && <p className="min-w-0 truncate font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-current/60">
+                      {[capture.pdfDocumentName, capture.pdfPageNumber != null ? `p. ${capture.pdfPageNumber}${capture.pdfPageCount != null ? ` / ${capture.pdfPageCount}` : ""}` : null].filter(Boolean).join(" · ")}
+                    </p>}
+                  </div>
+                  <div className="mt-4 min-h-0 overflow-y-auto pr-1">
+                    <div className="space-y-5">
+                      {pdfParagraphs.map((paragraph, index) => <section key={index} data-pdf-paragraph={index + 1} aria-label={`Paragraph p${index + 1}`}>
+                        <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-current/50">p{index + 1}</p>
+                        <p className="mt-1 whitespace-pre-wrap break-words font-serif text-lg leading-relaxed md:text-xl">{paragraph}</p>
+                      </section>)}
+                    </div>
+                  </div>
+                </figure>
+                : <div className="grid min-h-0 w-full min-w-0 place-items-center gap-3">
+                  {activeImageUrl
+                    ? <>
+                      <button type="button" className="flex max-h-full min-h-0 w-full min-w-0 cursor-zoom-in flex-col items-center justify-center" aria-label={hasMultipleFrames ? `Enlarge frame ${safeFrameIndex + 1}` : "Enlarge screenshot"} onClick={event => onOpenViewer(event.currentTarget)}>
+                        <span className="capture-stage-shot relative" style={{ aspectRatio: activeWidth && activeHeight ? `${activeWidth} / ${activeHeight}` : undefined, containerType: "inline-size" }}>
+                          <img src={activeImageUrl} alt={hasMultipleFrames ? `Frame ${safeFrameIndex + 1} of ${imageFrames.length} being curated` : "Screenshot being curated"} width={activeWidth ?? 1600} height={activeHeight ?? 1000} decoding="async" fetchPriority="high" className="h-full min-h-0 w-full border-2 border-white/30 object-contain shadow-[6px_6px_0_rgba(255,255,255,0.08)] lg:shadow-[10px_10px_0_rgba(255,255,255,0.08)]" />
+                          {pdfTextSpans.length > 0 && <span data-testid="pdf-text-overlay" aria-label="Selectable PDF page text" onClick={handlePdfTextClick} className="absolute inset-0 overflow-hidden">
+                            {pdfTextSpans.map((span, index) => <span
+                              key={index}
+                              className="absolute overflow-hidden whitespace-pre text-transparent selection:bg-sticker-yellow/50"
+                              style={{
+                                left: `${span.x * 100}%`,
+                                top: `${span.y * 100}%`,
+                                width: `${span.width * 100}%`,
+                                height: `${span.height * 100}%`,
+                                fontSize: `${span.height * 100 * pdfPageAspect}cqw`,
+                                lineHeight: 1,
+                              }}
+                            >{span.text}</span>)}
+                          </span>}
+                        </span>
+                      </button>
+                      {hasMultipleFrames && <div className="flex w-full min-w-0 max-w-2xl flex-col items-center gap-2">
+                        {capture.subtitleStartMs !== null && capture.subtitleEndMs !== null && (
+                          <p className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-2 py-1 text-center font-mono text-[0.6875rem] tracking-[0.08em] text-white/75">
+                            <Captions strokeWidth={2.25} /> {imageFrames.length} frames · {formatSubtitleRange(capture.subtitleStartMs, capture.subtitleEndMs)}
+                          </p>
+                        )}
+                        <div data-testid="capture-frame-carousel" role="group" aria-label="Frames in this capture" className="flex w-full min-w-0 items-center justify-center gap-2">
+                          <Button type="button" variant="ghost" size="iconSm" className="shrink-0 border-white/30 text-white hover:bg-white/10" disabled={safeFrameIndex === 0} onClick={() => selectImageFrame(safeFrameIndex - 1)} aria-label="Previous frame"><ArrowLeft strokeWidth={2.25} /></Button>
+                          <div className="flex min-w-0 flex-1 items-center justify-start gap-1.5 overflow-x-auto px-0.5 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:justify-center">
+                            {imageFrames.map((frame, index) => <button
+                              key={frame.id}
+                              type="button"
+                              onClick={() => selectImageFrame(index)}
+                              aria-label={`Show frame ${index + 1}${frame.subtitleStartMs !== null && frame.subtitleEndMs !== null ? `, ${formatSubtitleRange(frame.subtitleStartMs, frame.subtitleEndMs)}` : ""}`}
+                              aria-pressed={index === safeFrameIndex}
+                              className={`h-10 w-16 shrink-0 overflow-hidden rounded-md border-2 transition-[border-color,opacity,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${index === safeFrameIndex ? "border-sticker-ivory opacity-100 shadow-[2px_2px_0_rgba(255,255,255,0.28)]" : "border-white/25 opacity-60 hover:opacity-90"}`}
+                            >
+                              {frame.imageUrl
+                                ? <img src={frame.imageUrl} alt="" width={frame.width ?? 1600} height={frame.height ?? 1000} loading="lazy" className="h-full w-full object-cover" />
+                                : <span className="grid h-full place-items-center bg-white/10"><ImageOff size={14} /></span>}
+                            </button>)}
+                          </div>
+                          <Button type="button" variant="ghost" size="iconSm" className="shrink-0 border-white/30 text-white hover:bg-white/10" disabled={safeFrameIndex === imageFrames.length - 1} onClick={() => selectImageFrame(safeFrameIndex + 1)} aria-label="Next frame"><ArrowRight strokeWidth={2.25} /></Button>
+                          <span className="min-w-10 shrink-0 text-center font-mono text-[0.6875rem] tracking-[0.08em] text-white/65" aria-live="polite">{safeFrameIndex + 1} / {imageFrames.length}</span>
                         </div>
-                        <Button type="button" variant="ghost" size="iconSm" className="shrink-0 border-white/30 text-white hover:bg-white/10" disabled={safeFrameIndex === imageFrames.length - 1} onClick={() => selectImageFrame(safeFrameIndex + 1)} aria-label="Next frame"><ArrowRight strokeWidth={2.25} /></Button>
-                        <span className="min-w-10 shrink-0 text-center font-mono text-[0.6875rem] tracking-[0.08em] text-white/65" aria-live="polite">{safeFrameIndex + 1} / {imageFrames.length}</span>
-                      </div>
-                    </div>}
-                  </>
-                  : <ImageOff size={52} className="text-white/55" />}
-              </div>}
+                      </div>}
+                    </>
+                    : <ImageOff size={52} className="text-white/55" />}
+                </div>}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 lg:px-0">
           <div className="flex flex-wrap items-center gap-2">
+            {showPdfViewSwitch && <div
+              role="radiogroup"
+              aria-label="PDF view"
+              aria-orientation="horizontal"
+              className="relative inline-grid shrink-0 grid-cols-2 rounded-full border border-white/25 bg-white/10 p-0.5"
+              onKeyDown={handlePdfViewKeyDown}
+            >
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-full bg-sticker-ivory shadow-[1px_2px_0_rgba(0,0,0,0.28)] transition-transform duration-200 motion-reduce:transition-none ${effectivePdfView === "page" ? "translate-x-full" : "translate-x-0"}`}
+              />
+              <button
+                type="button"
+                role="radio"
+                aria-checked={effectivePdfView === "text"}
+                tabIndex={effectivePdfView === "text" ? 0 : -1}
+                data-pdf-view="text"
+                onClick={() => choosePdfView("text")}
+                className={`relative z-10 min-h-9 rounded-full px-3.5 text-[0.6875rem] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${effectivePdfView === "text" ? "text-sticker-ink" : "text-white/70 hover:text-white"}`}
+              >Text</button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={effectivePdfView === "page"}
+                tabIndex={effectivePdfView === "page" ? 0 : -1}
+                data-pdf-view="page"
+                onClick={() => choosePdfView("page")}
+                className={`relative z-10 min-h-9 rounded-full px-3.5 text-[0.6875rem] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${effectivePdfView === "page" ? "text-sticker-ink" : "text-white/70 hover:text-white"}`}
+              >Page</button>
+            </div>}
             {canSwitchMedia && <div
               role="radiogroup"
               aria-label="Media view"
@@ -383,7 +477,7 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
             {promptCopied ? "AI prompt copied." : sharePhase === "preparing" ? "Preparing image to share." : sharePhase === "ready" ? "Image ready to share." : textSharePending ? "Preparing text to share." : ""}
           </p>
           {!isMobile && (moment || (capture.kind === "image" && capture.imageUrl) || (capture.kind === "text" && capture.textContent))
-            ? <p className="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-white/60">{effectiveMediaMode === "video" ? "Loop the cue while you shadow the speaker, or open YouTube for the full player" : capture.kind === "text" ? "Share the text to your AI chat — the prompt is included" : "Share the image for visual analysis, or use the OCR prompt without it"}</p>
+            ? <p className="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-white/60">{effectiveMediaMode === "video" ? "Loop the cue while you shadow the speaker, or open YouTube for the full player" : showPdfText ? "Read the page text, or switch to Page to check the scan" : capture.kind === "text" ? "Share the text to your AI chat — the prompt is included" : "Share the image for visual analysis, or use the OCR prompt without it"}</p>
             : null}
         </div>
       </>}

@@ -492,6 +492,35 @@ describe("capture page session navigation", () => {
     expect(screen.getByRole("dialog", { name: "Image detail viewer" })).toBeInTheDocument();
   });
 
+  test("opens portrait PDF pages in the text reader and fit-width viewer", async () => {
+    const mockNavigate = setupMocks();
+    const pdfPage = {
+      ...makeCapture("cap-pdf-page"),
+      width: 1200,
+      height: 1600,
+      pdfPageNumber: 1,
+      pdfPageCount: 4,
+      pdfDocumentName: "Book",
+      pdfPageText: "A page worth reading slowly.",
+      pdfTextSpans: [],
+      encounters: [],
+    } as Capture;
+    mockedGet.mockResolvedValue({ capture: pdfPage } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-pdf-page");
+
+    expect(await screen.findByTestId("pdf-text-reader")).toHaveTextContent("A page worth reading slowly.");
+    expect(screen.getByRole("radio", { name: "Text" })).toHaveAttribute("aria-checked", "true");
+
+    await user.click(screen.getByRole("radio", { name: "Page" }));
+    await user.click(screen.getByRole("button", { name: "Enlarge screenshot" }));
+
+    expect(screen.getByRole("button", { name: "Fit width" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Fit page" }));
+    expect(screen.getByRole("button", { name: "Fit page" })).toHaveAttribute("aria-pressed", "true");
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
   test("closes the viewer when the backdrop is clicked", async () => {
     setupMocks();
     const user = userEvent.setup();
