@@ -278,15 +278,19 @@ export function CaptureActionRail({
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0 || gestureRef.current) return;
+    const node = railRef.current;
+    if (!node) return;
     const target = event.target;
+    // Portaled dialogs, selects, and popovers keep their React tree under this
+    // rail, so their pointer events still bubble here even though their DOM
+    // lives under document.body. Only gestures starting inside the rail drag it.
+    if (!(target instanceof Node) || !node.contains(target)) return;
     if (target instanceof Element) {
       // Tiles inside the unfolded panel scroll and activate; they are not a drag surface.
       if (target.closest("[data-capture-rail-panel]")) return;
       // Radix Select opens on press; leave that tile to the menu.
       if (target.closest('[role="combobox"], [aria-haspopup="listbox"]')) return;
     }
-    const node = railRef.current;
-    if (!node) return;
     suppressClickRef.current = false;
     if (suppressClickTimer.current !== null) {
       window.clearTimeout(suppressClickTimer.current);
