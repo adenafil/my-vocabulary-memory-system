@@ -218,6 +218,7 @@ describe("capture page thread", () => {
     const pageLevel = screen.getByRole("region", { name: "Page-level terms" });
     expect(within(firstSection).getByRole("link", { name: "wander" })).toBeInTheDocument();
     expect(within(pageLevel).getByRole("link", { name: "ledger" })).toBeInTheDocument();
+    expect(within(pageLevel).queryByRole("button", { name: "Add term" })).not.toBeInTheDocument();
     expect(within(secondSection).queryByRole("link", { name: "wander" })).not.toBeInTheDocument();
 
     await user.click(within(firstSection).getByRole("button", { name: "Add term" }));
@@ -231,6 +232,23 @@ describe("capture page thread", () => {
     })));
     expect(await within(firstSection).findByRole("link", { name: "sprawl" })).toBeInTheDocument();
     expect(within(pageLevel).queryByRole("link", { name: "sprawl" })).not.toBeInTheDocument();
+  });
+
+  test("hides the page-level terms card until an encounter is not anchored", async () => {
+    currentCapture = makeTextCapture({
+      status: "in_progress",
+      threadItems: [
+        threadItem({ id: "item-p1", position: 1, text: PARAGRAPH_ONE }),
+        threadItem({ id: "item-p2", position: 2, text: PARAGRAPH_TWO, startOffset: null, endOffset: null }),
+      ],
+      encounters: [makeEncounter({ id: "enc-anchored", threadItemId: "item-p1", term: { id: "term-wander", canonicalForm: "wander", normalizedForm: "wander", partOfSpeech: "verb" } })],
+    });
+    renderPage();
+
+    const firstSection = await screen.findByRole("region", { name: "Paragraph p1" });
+    expect(within(firstSection).getByRole("link", { name: "wander" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Page-level terms" })).not.toBeInTheDocument();
+    expect(screen.queryByText("No page-level terms yet.")).not.toBeInTheDocument();
   });
 
   test("copies an AI prompt scoped to one paragraph", async () => {

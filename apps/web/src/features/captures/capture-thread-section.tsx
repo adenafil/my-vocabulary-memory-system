@@ -134,26 +134,17 @@ export function CaptureThreadSection({
         </section>;
       })}
 
-      <section data-thread-page-level aria-label="Page-level terms" className="overflow-hidden rounded-2xl border-2 border-dashed border-ink bg-muted/30">
-        <header className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
-            <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Page-level terms</p>
-            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Terms not anchored to a paragraph, including terms whose paragraph was deleted. Their context falls back to this capture’s saved context and frame.</p>
-          </div>
-          <TermDialog
-            captureId={capture.id}
-            frameId={activeFrameId}
-            trigger={<Button type="button" size="sm" variant="secondary"><Plus /> Add term</Button>}
-          />
+      {pageLevelEncounters.length > 0 && <section data-thread-page-level aria-label="Page-level terms" className="overflow-hidden rounded-2xl border-2 border-dashed border-ink bg-muted/30">
+        <header className="p-4">
+          <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Page-level terms</p>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Terms not anchored to a paragraph, including terms whose paragraph was deleted. Their context falls back to this capture’s saved context and frame.</p>
         </header>
         <div className="p-4 pt-0">
-          {pageLevelEncounters.length > 0
-            ? <div className="grid gap-4">
-              {pageLevelEncounters.map(encounter => <EncounterCard key={encounter.id} captureId={capture.id} encounter={encounter} />)}
-            </div>
-            : <p className="text-sm text-muted-foreground">No page-level terms yet.</p>}
+          <div className="grid gap-4">
+            {pageLevelEncounters.map(encounter => <EncounterCard key={encounter.id} captureId={capture.id} encounter={encounter} />)}
+          </div>
         </div>
-      </section>
+      </section>}
     </div>
 
     <AlertDialog open={pendingDelete !== null} onOpenChange={open => { if (!open && !deleteMutation.isPending) setPendingDelete(null); }}>

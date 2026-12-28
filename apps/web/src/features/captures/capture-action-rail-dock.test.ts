@@ -1,16 +1,20 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
+  CAPTURE_ACTION_RAIL_OPEN_STORAGE_KEY,
   CAPTURE_ACTION_RAIL_STORAGE_KEY,
   DEFAULT_CAPTURE_ACTION_RAIL_DOCK,
   clampRailCoordinate,
   clampRailFraction,
   parseCaptureActionRailDock,
+  parseCaptureActionRailOpen,
   railDockX,
   railFractionFromTop,
   railTopFromFraction,
   readCaptureActionRailDock,
+  readCaptureActionRailOpen,
   snapCaptureActionRailSide,
   writeCaptureActionRailDock,
+  writeCaptureActionRailOpen,
 } from "./capture-action-rail-dock";
 
 beforeEach(() => {
@@ -59,6 +63,38 @@ describe("capture action rail dock storage", () => {
 
     expect(readCaptureActionRailDock()).toEqual(DEFAULT_CAPTURE_ACTION_RAIL_DOCK);
     expect(() => writeCaptureActionRailDock({ side: "left", y: 0.1 })).not.toThrow();
+  });
+});
+
+describe("capture action rail open storage", () => {
+  test("defaults the desktop rail to expanded and round-trips a collapse", () => {
+    expect(readCaptureActionRailOpen()).toBe(true);
+
+    writeCaptureActionRailOpen(false);
+    expect(window.localStorage.getItem(CAPTURE_ACTION_RAIL_OPEN_STORAGE_KEY)).toBe("closed");
+    expect(readCaptureActionRailOpen()).toBe(false);
+
+    writeCaptureActionRailOpen(true);
+    expect(readCaptureActionRailOpen()).toBe(true);
+  });
+
+  test("keeps unknown values expanded", () => {
+    expect(parseCaptureActionRailOpen(null)).toBe(true);
+    expect(parseCaptureActionRailOpen("open")).toBe(true);
+    expect(parseCaptureActionRailOpen("false")).toBe(false);
+    expect(parseCaptureActionRailOpen("closed")).toBe(false);
+  });
+
+  test("keeps working when storage is blocked", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("Storage is blocked", "SecurityError");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Storage is blocked", "SecurityError");
+    });
+
+    expect(readCaptureActionRailOpen()).toBe(true);
+    expect(() => writeCaptureActionRailOpen(false)).not.toThrow();
   });
 });
 

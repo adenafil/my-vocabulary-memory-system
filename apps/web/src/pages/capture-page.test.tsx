@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ChromeVisibilityProvider } from "@/components/shell/chrome-visibility";
 import { deleteCapture, extractCaptureText, getCapture, getSubtitleContext, listCaptures, listSessionCaptures, mergeCaptureFrames, setCaptureSession, updateCapture } from "@/features/captures/capture-api";
-import { CAPTURE_ACTION_RAIL_STORAGE_KEY } from "@/features/captures/capture-action-rail-dock";
+import { CAPTURE_ACTION_RAIL_OPEN_STORAGE_KEY, CAPTURE_ACTION_RAIL_STORAGE_KEY } from "@/features/captures/capture-action-rail-dock";
 import { CAPTURE_MEDIA_VIEW_STORAGE_KEY } from "@/features/captures/capture-media-view";
 import { getSession, listSessions } from "@/features/sessions/session-api";
 import { getLoopingSpeech, startLoopingSpeech, stopLoopingSpeech } from "@/features/speech/looping-speech-session";
@@ -2132,6 +2132,119 @@ describe("capture page stage visibility", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("button", { name: "Mark curated" })).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
+  });
+
+  test("folds and unfolds the desktop actions, preserves the vertical centre, and remembers the choice", async () => {
+    stubViewport(false);
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const expandedAside = await screen.findByRole("complementary", { name: "Capture actions" });
+    expect(parseFloat(expandedAside.style.top)).toBe(174);
+    const collapse = screen.getByRole("button", { name: "Collapse capture actions" });
+    expect(collapse).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Mark curated" })).toBeInTheDocument();
+    expect(document.querySelector("[data-capture-actions-backdrop]")).not.toBeInTheDocument();
+
+    await user.click(collapse);
+
+    const trigger = screen.getByRole("button", { name: "Capture actions" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Mark curated" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Collapse capture actions" })).not.toBeInTheDocument();
+    expect(document.querySelector("[data-capture-actions-backdrop]")).not.toBeInTheDocument();
+    expect(parseFloat(screen.getByRole("complementary", { name: "Capture actions" }).style.top)).toBe(340);
+    expect(window.localStorage.getItem(CAPTURE_ACTION_RAIL_OPEN_STORAGE_KEY)).toBe("closed");
+
+    cleanup();
+    setupMocks();
+    renderCapture("/captures/cap-inbox-2");
+    const restoredTrigger = await screen.findByRole("button", { name: "Capture actions" });
+    expect(restoredTrigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Mark curated" })).not.toBeInTheDocument();
+
+    await user.click(restoredTrigger);
+    const reopenedCollapse = await screen.findByRole("button", { name: "Collapse capture actions" });
+    expect(reopenedCollapse).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Mark curated" })).toBeInTheDocument();
+    expect(parseFloat(screen.getByRole("complementary", { name: "Capture actions" }).style.top)).toBe(174);
+    expect(window.localStorage.getItem(CAPTURE_ACTION_RAIL_OPEN_STORAGE_KEY)).toBe("open");
+  });
+
+  test("keeps the desktop rail centred on the same point while folding and unfolding", async () => {
+    stubViewport(false);
+    setupMocks();
+    const user = userEvent.setup();
+    window.localStorage.setItem(CAPTURE_ACTION_RAIL_OPEN_STORAGE_KEY, "closed");
+    window.localStorage.setItem(CAPTURE_ACTION_RAIL_STORAGE_KEY, JSON.stringify({ side: "left", y: 0.25 }));
+    renderCapture("/captures/cap-inbox-2");
+
+    let aside = await screen.findByRole("complementary", { name: "Capture actions" });
+    expect(parseFloat(aside.style.left)).toBe(8);
+    expect(parseFloat(aside.style.top)).toBe(174);
+
+    await user.click(screen.getByRole("button", { name: "Capture actions" }));
+    await screen.findByRole("button", { name: "Collapse capture actions" });
+    aside = screen.getByRole("complementary", { name: "Capture actions" });
+    expect(parseFloat(aside.style.top)).toBe(8);
+    expect(JSON.parse(window.localStorage.getItem(CAPTURE_ACTION_RAIL_STORAGE_KEY) ?? "null")).toEqual({ side: "left", y: 0 });
+
+    await user.click(screen.getByRole("button", { name: "Collapse capture actions" }));
+    aside = screen.getByRole("complementary", { name: "Capture actions" });
+    expect(parseFloat(aside.style.top)).toBe(174);
+    const stored = JSON.parse(window.localStorage.getItem(CAPTURE_ACTION_RAIL_STORAGE_KEY) ?? "null");
+    expect(stored.side).toBe("left");
+    expect(stored.y).toBeCloseTo(0.25, 4);
+  });
+
+  test("folds the desktop actions on an outside press without swallowing the click", async () => {
+    stubViewport(false);
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await screen.findByRole("button", { name: "Collapse capture actions" });
+    await user.click(screen.getByRole("button", { name: "Enlarge screenshot" }));
+
+    expect(screen.getByRole("button", { name: "Close image viewer" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close image viewer" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Close image viewer" })).not.toBeInTheDocument());
+
+    expect(screen.queryByRole("button", { name: "Collapse capture actions" })).not.toBeInTheDocument();
+    const trigger = screen.getByRole("button", { name: "Capture actions" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).not.toHaveFocus();
+    expect(window.localStorage.getItem(CAPTURE_ACTION_RAIL_OPEN_STORAGE_KEY)).toBe("closed");
+  });
+
+  test("keeps the desktop rail open while a dialog owns the press, then folds it from the keyboard", async () => {
+    stubViewport(false);
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await user.click(await screen.findByRole("button", { name: "Add term" }));
+    const dialog = await screen.findByRole("dialog", { name: "Link a term" });
+
+    fireEvent.pointerDown(dialog, { button: 0, pointerId: 11, clientX: 600, clientY: 300 });
+    fireEvent.pointerDown(document.body, { button: 0, pointerId: 12, clientX: 20, clientY: 20 });
+    // The modal marks outside content aria-hidden; the rail is still mounted.
+    expect(document.querySelector("[data-capture-rail-collapse]")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Link a term" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Link a term" })).not.toBeInTheDocument());
+
+    const collapse = screen.getByRole("button", { name: "Collapse capture actions" });
+    collapse.focus();
+    await user.keyboard("{Escape}");
+
+    const trigger = screen.getByRole("button", { name: "Capture actions" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveFocus();
+    expect(window.localStorage.getItem(CAPTURE_ACTION_RAIL_OPEN_STORAGE_KEY)).toBe("closed");
   });
 
   test("folds the unfolded actions when tapping outside the rail", async () => {
