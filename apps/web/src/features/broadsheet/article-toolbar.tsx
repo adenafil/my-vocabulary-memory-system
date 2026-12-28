@@ -1,4 +1,4 @@
-import { Bookmark, RotateCcwClock, Ellipsis, Headphones, Pause, Play, Printer, Share2 } from "lucide-react";
+import { Bookmark, RotateCcwClock, Ellipsis, Headphones, LoaderCircle, Pause, Play, Printer, Share2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, type To } from "react-router";
@@ -58,8 +58,9 @@ function ArticleToolbarContent({ title, listenText, pinned, pinPending, onToggle
   const [moreOpen, setMoreOpen] = useState(false);
   const toolbarRef = useRef<HTMLElement>(null);
   const { scale, setScale } = useReadingScale();
-  const { supported, status, play, pause, resume } = reader;
+  const { supported, status, starting, play, pause, resume } = reader;
   const listenMinutes = estimateReadingMinutes(listenText, DEFAULT_SPEECH_WORDS_PER_MINUTE);
+  const pending = status === "playing" && starting;
 
   useEffect(() => {
     const byline = document.getElementById("article-byline");
@@ -119,9 +120,17 @@ function ArticleToolbarContent({ title, listenText, pinned, pinPending, onToggle
         <Share2 aria-hidden />
         <span>Share</span>
       </button>
-      {supported && <button type="button" data-listen onClick={listen} aria-label={status === "playing" ? "Pause reading" : status === "paused" ? "Resume reading" : "Listen to this article"}>
-        {status === "playing" ? <Pause fill="currentColor" aria-hidden /> : status === "paused" ? <Play fill="currentColor" aria-hidden /> : <Headphones aria-hidden />}
-        <span>{status === "playing" ? "Pause" : status === "paused" ? "Resume" : listenMinutes > 0 ? `${listenMinutes} min` : "Listen"}</span>
+      {supported && <button
+        type="button"
+        data-listen
+        onClick={listen}
+        aria-label={pending ? "Starting read aloud" : status === "playing" ? "Pause reading" : status === "paused" ? "Resume reading" : "Listen to this article"}
+        aria-busy={pending || undefined}
+        disabled={pending}
+        data-starting={pending ? "true" : undefined}
+      >
+        {pending ? <LoaderCircle className="animate-spin" aria-hidden /> : status === "playing" ? <Pause fill="currentColor" aria-hidden /> : status === "paused" ? <Play fill="currentColor" aria-hidden /> : <Headphones aria-hidden />}
+        <span>{pending ? "Starting…" : status === "playing" ? "Pause" : status === "paused" ? "Resume" : listenMinutes > 0 ? `${listenMinutes} min` : "Listen"}</span>
       </button>}
       <button type="button" onClick={() => setMoreOpen(true)}>
         <Ellipsis aria-hidden />

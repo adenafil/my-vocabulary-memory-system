@@ -21,7 +21,7 @@ export function ContextSentence({
   buttonClassName?: string | undefined;
 }) {
   const plainText = useMemo(() => markdownToPlainText(text), [text]);
-  const { supported, status, spokenRange, play, stop } = useReadAloud(plainText);
+  const { supported, status, starting, spokenRange, play, stop } = useReadAloud(plainText);
   const active = status !== "idle";
   const canPlay = supported && plainText.trim().length > 0;
   return <>
@@ -36,9 +36,12 @@ export function ContextSentence({
       size="iconSm"
       className={buttonClassName}
       aria-label="Play context sentence"
-      title={active ? "Stop context sentence" : "Play context sentence"}
+      title={starting ? "Starting context sentence" : active ? "Stop context sentence" : "Play context sentence"}
       aria-pressed={active}
-      data-speaking={status === "playing" ? "true" : undefined}
+      aria-busy={starting || undefined}
+      disabled={starting}
+      data-starting={starting ? "true" : undefined}
+      data-speaking={status === "playing" && !starting ? "true" : undefined}
       onClick={event => {
         event.preventDefault();
         event.stopPropagation();

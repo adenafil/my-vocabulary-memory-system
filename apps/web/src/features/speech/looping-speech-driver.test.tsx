@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { LoopContextButton } from "./loop-context-button";
 import { LoopingSpeechDriver } from "./looping-speech-driver";
 import { getLoopingSpeech, getLoopingSpeechPlayback, stopLoopingSpeech } from "./looping-speech-session";
-import { claimReadAloud, releaseReadAloud } from "./read-aloud-session";
+import { claimReadAloud, getActiveReaderId, releaseReadAloud } from "./read-aloud-session";
 import { SPEECH_VOICE_STORAGE_KEY } from "./speech";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
@@ -43,6 +43,7 @@ function renderLoop(captureId = "cap-1", text = "The rain stopped over the city.
 afterEach(() => {
   cleanup();
   stopLoopingSpeech();
+  releaseReadAloud("looping-context");
   releaseReadAloud("another-reader");
   vi.useRealTimers();
   vi.clearAllMocks();
@@ -88,7 +89,7 @@ describe("looping speech driver", () => {
   });
 
   test("starts the newer capture when another card is chosen", () => {
-    const { speak, utterances } = installSpeechMock();
+    const { speak, cancel, utterances } = installSpeechMock();
     render(<>
       <LoopingSpeechDriver />
       <LoopContextButton captureId="cap-1" text="The first passage." />
@@ -98,10 +99,24 @@ describe("looping speech driver", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Loop context aloud" })[0]!);
     fireEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
 
+    expect(cancel).toHaveBeenCalledTimes(1);
     expect(speak).toHaveBeenCalledTimes(2);
     expect(utterances[1]!.text).toBe("The second passage.");
     expect(screen.getAllByRole("button", { name: "Loop context aloud" })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Stop looping context" })).toBeInTheDocument();
+  });
+
+  test("replaces another reader's speech on the first tap and owns the queue", () => {
+    const { speak, cancel, synth } = installSpeechMock();
+    synth.speaking = true;
+    claimReadAloud("another-reader");
+    renderLoop();
+
+    fireEvent.click(screen.getByRole("button", { name: "Loop context aloud" }));
+
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(getActiveReaderId()).toBe("looping-context");
   });
 
   test("uses the pronunciation voice saved in Settings", () => {

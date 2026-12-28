@@ -60,9 +60,14 @@ describe("context sentence speech", () => {
     expect(speak).toHaveBeenCalledTimes(1);
     expect(utterances[0]!.text).toBe("shelled out for pay-per-view");
     expect(utterances[0]!.lang).toBe("en-US");
-    expect(screen.getByRole("button", { name: "Play context sentence" })).toHaveAttribute("aria-pressed", "true");
+    const button = screen.getByRole("button", { name: "Play context sentence" });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("data-starting", "true");
 
     act(() => utterances[0]!.onstart?.());
+    expect(button).not.toBeDisabled();
+    expect(button).not.toHaveAttribute("data-starting");
     expect(highlights.get(READ_ALOUD_HIGHLIGHT_NAME)?.ranges.map(range => range.toString())).toEqual(["shelled"]);
 
     act(() => utterances[0]!.onboundary?.({ name: "word", charIndex: 13 }));

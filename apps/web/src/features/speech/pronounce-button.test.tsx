@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { toast } from "sonner";
@@ -9,6 +9,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: v
 
 const googleUSEnglish: SpeechSynthesisVoice = { name: "Google US English", lang: "en-US", voiceURI: "Google US English", localService: false, default: true };
 const britishEnglish: SpeechSynthesisVoice = { name: "Daniel", lang: "en-GB", voiceURI: "Daniel", localService: true, default: false };
+const localUSEnglish: SpeechSynthesisVoice = { ...googleUSEnglish, name: "Local US English", voiceURI: "Local US English", localService: true };
 
 class MockUtterance {
   text: string;
@@ -30,10 +31,12 @@ function installSpeechMock(voices: SpeechSynthesisVoice[] = [googleUSEnglish]) {
     utterances.push(utterance);
   });
   const cancel = vi.fn();
-  const synth = { speak, cancel, speaking: false, pending: false, getVoices: () => voices, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  const pause = vi.fn();
+  const resume = vi.fn();
+  const synth = { speak, cancel, pause, resume, speaking: false, pending: false, paused: false, getVoices: () => voices, addEventListener: vi.fn(), removeEventListener: vi.fn() };
   vi.stubGlobal("SpeechSynthesisUtterance", MockUtterance);
   vi.stubGlobal("speechSynthesis", synth);
-  return { speak, cancel, utterances, synth };
+  return { speak, cancel, pause, resume, utterances, synth };
 }
 
 afterEach(() => {
@@ -42,11 +45,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   window.localStorage.clear();
 });
-
-/** Waits past the hook's 50ms restart flush so any superseded timer would have fired. */
-function pastRestartFlush() {
-  return new Promise(resolve => setTimeout(resolve, 120));
-}
 
 describe("pronounce button", () => {
   test("speaks an idle term in US English without cancelling anything", async () => {
@@ -62,7 +60,7 @@ describe("pronounce button", () => {
     expect(utterances[0]!.voice).toBe(googleUSEnglish);
   });
 
-  test("cancels the active term and lets the cancel flush before replaying", async () => {
+  test("replaces the active term synchronously inside the tap", () => {
     const { speak, cancel, utterances, synth } = installSpeechMock([googleUSEnglish]);
     synth.speaking = true;
     render(<PronounceButton text="Cut out" />);
@@ -70,29 +68,24 @@ describe("pronounce button", () => {
     fireEvent.click(screen.getByRole("button", { name: /play pronunciation/i }));
 
     expect(cancel).toHaveBeenCalledTimes(1);
-    // The replay does not fire in the same tick as the cancel.
-    expect(speak).not.toHaveBeenCalled();
-
-    await pastRestartFlush();
     expect(speak).toHaveBeenCalledTimes(1);
     expect(cancel.mock.invocationCallOrder[0]!).toBeLessThan(speak.mock.invocationCallOrder[0]!);
     expect(utterances[0]!.text).toBe("Cut out");
   });
 
-  test("keeps rapid re-clicks from queueing overlapping audio", async () => {
-    const { speak, cancel, synth } = installSpeechMock();
-    synth.speaking = true;
+  test("ignores repeated taps while the first utterance is starting", () => {
+    const { speak, cancel } = installSpeechMock();
     render(<PronounceButton text="Cut out" />);
     const button = screen.getByRole("button", { name: /play pronunciation/i });
 
     fireEvent.click(button);
-    synth.speaking = false; // most engines drop the flag as soon as cancel() lands
     fireEvent.click(button);
-    expect(cancel).toHaveBeenCalledTimes(1);
-    expect(speak).not.toHaveBeenCalled();
+    fireEvent.click(button);
 
-    await pastRestartFlush();
+    expect(cancel).not.toHaveBeenCalled();
     expect(speak).toHaveBeenCalledTimes(1);
+    expect(button).toHaveAttribute("data-starting", "true");
+    expect(button).toHaveAttribute("aria-busy", "true");
   });
 
   test("stops playback when the button unmounts", async () => {
@@ -108,18 +101,78 @@ describe("pronounce button", () => {
     expect(cancel).toHaveBeenCalledTimes(1);
   });
 
-  test("drops a pending replay when the button unmounts", async () => {
-    const { speak, cancel, synth } = installSpeechMock();
-    synth.speaking = true;
-    const { unmount } = render(<PronounceButton text="Cut out" />);
+  test("unmounting another pronunciation button never cancels active speech", () => {
+    const { cancel, utterances } = installSpeechMock();
+    const first = render(<PronounceButton text="First term" />);
+    const second = render(<PronounceButton text="Second term" />);
+
+    fireEvent.click(within(first.container).getByRole("button", { name: /play pronunciation/i }));
+    act(() => utterances[0]!.onstart?.());
+    second.unmount();
+
+    expect(cancel).not.toHaveBeenCalled();
+
+    first.unmount();
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  test("resumes a paused speech engine before speaking", () => {
+    const { speak, resume, synth } = installSpeechMock();
+    synth.paused = true;
+    render(<PronounceButton text="Cut out" />);
 
     fireEvent.click(screen.getByRole("button", { name: /play pronunciation/i }));
-    expect(cancel).toHaveBeenCalledTimes(1);
 
-    unmount();
-    await pastRestartFlush();
+    expect(resume).toHaveBeenCalled();
+    expect(resume.mock.invocationCallOrder[0]!).toBeLessThan(speak.mock.invocationCallOrder[0]!);
+  });
 
-    expect(speak).not.toHaveBeenCalled();
+  test("retries once when the first utterance never starts", () => {
+    vi.useFakeTimers();
+    try {
+      const { speak, cancel, utterances } = installSpeechMock([localUSEnglish]);
+      render(<PronounceButton text="Cut out" />);
+      const button = screen.getByRole("button", { name: /play pronunciation/i });
+
+      fireEvent.click(button);
+      expect(speak).toHaveBeenCalledTimes(1);
+
+      act(() => vi.advanceTimersByTime(1_499));
+      expect(speak).toHaveBeenCalledTimes(1);
+      act(() => vi.advanceTimersByTime(1));
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(speak).toHaveBeenCalledTimes(2);
+
+      // An event from the dropped first attempt must not clear pending state.
+      act(() => utterances[0]!.onstart?.());
+      expect(button).toHaveAttribute("data-starting", "true");
+
+      act(() => utterances[1]!.onstart?.());
+      expect(button).not.toHaveAttribute("data-starting");
+      expect(button).toHaveAttribute("data-speaking", "true");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("reports a failure when neither attempt starts", () => {
+    vi.useFakeTimers();
+    try {
+      const { speak, cancel } = installSpeechMock([localUSEnglish]);
+      render(<PronounceButton text="Cut out" />);
+      const button = screen.getByRole("button", { name: /play pronunciation/i });
+
+      fireEvent.click(button);
+      act(() => vi.advanceTimersByTime(3_000));
+
+      expect(speak).toHaveBeenCalledTimes(2);
+      expect(cancel).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Couldn't play pronunciation on this device.");
+      expect(button).not.toHaveAttribute("data-starting");
+      expect(button).not.toHaveAttribute("aria-busy");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("keeps its click away from a clickable parent", async () => {

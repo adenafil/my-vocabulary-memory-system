@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { getStoredVoiceURI, isSpeechSupported, listEnglishVoices, setStoredVoiceURI } from "./speech";
+import { useSpeechVoices } from "./speech-voices";
 import { useSpeechSynthesis } from "./use-speech-synthesis";
 
 /** Played when a voice is picked so the choice can be heard immediately. */
@@ -16,21 +17,14 @@ export const VOICE_SAMPLE_TEXT = "This is how your terms will sound.";
 export function VoiceSettings({ scroll = false }: { scroll?: boolean }) {
   const supported = isSpeechSupported();
   const { speak } = useSpeechSynthesis();
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() => supported ? window.speechSynthesis.getVoices() : []);
+  const voices = useSpeechVoices();
   const [voicesReady, setVoicesReady] = useState(voices.length > 0);
   const [selectedURI, setSelectedURI] = useState<string | null>(getStoredVoiceURI);
 
+  // The shared catalogue refreshes behind voiceschanged; this only records
+  // that the first read has happened so the empty-state copy can appear.
   useEffect(() => {
-    if (!supported) return;
-    const synth = window.speechSynthesis;
-    // getVoices() is often empty at first paint and fills in behind voiceschanged.
-    const refreshVoices = () => {
-      setVoices(synth.getVoices());
-      setVoicesReady(true);
-    };
-    refreshVoices();
-    synth.addEventListener("voiceschanged", refreshVoices);
-    return () => synth.removeEventListener("voiceschanged", refreshVoices);
+    if (supported) setVoicesReady(true);
   }, [supported]);
 
   if (!supported) {

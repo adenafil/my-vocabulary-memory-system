@@ -178,6 +178,9 @@ describe("Broadsheet story toolbar", () => {
 
     expect(speak).toHaveBeenCalledTimes(1);
     expect(utterances[0]!.text).toBe("Some words to read.");
+    expect(screen.getByRole("button", { name: "Starting read aloud" })).toBeDisabled();
+
+    act(() => utterances[0]!.onstart?.());
     expect(screen.getByRole("button", { name: "Pause reading" })).toBeInTheDocument();
   });
 });
