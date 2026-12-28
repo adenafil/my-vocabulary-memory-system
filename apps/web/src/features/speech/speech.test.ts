@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { getStoredReadAloudRate, getStoredVoiceURI, listEnglishVoices, pickEnglishVoice, READ_ALOUD_RATE_STORAGE_KEY, setStoredReadAloudRate, setStoredVoiceURI, SPEECH_VOICE_STORAGE_KEY } from "./speech";
+import { cancelSpeech, getStoredReadAloudRate, getStoredVoiceURI, listEnglishVoices, pickEnglishVoice, READ_ALOUD_RATE_STORAGE_KEY, resumeSpeechIfPaused, setStoredReadAloudRate, setStoredVoiceURI, SPEECH_VOICE_STORAGE_KEY } from "./speech";
 
 function voice(overrides: Partial<SpeechSynthesisVoice> & Pick<SpeechSynthesisVoice, "name" | "lang">): SpeechSynthesisVoice {
   return { default: false, localService: false, voiceURI: overrides.name, ...overrides };
@@ -121,5 +121,39 @@ describe("stored read-aloud speed", () => {
   test("ignores an unsupported stored speed", () => {
     window.localStorage.setItem(READ_ALOUD_RATE_STORAGE_KEY, "3");
     expect(getStoredReadAloudRate()).toBe(1);
+  });
+});
+
+describe("speech engine recovery", () => {
+  test("cancel clears a paused engine so the next speak is heard", () => {
+    const cancel = vi.fn();
+    const resume = vi.fn();
+    const synth = { cancel, resume, paused: true } as unknown as SpeechSynthesis;
+
+    cancelSpeech(synth);
+
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(resume).toHaveBeenCalledTimes(1);
+    expect(cancel.mock.invocationCallOrder[0]!).toBeLessThan(resume.mock.invocationCallOrder[0]!);
+  });
+
+  test("cancel leaves an unpaused engine alone", () => {
+    const cancel = vi.fn();
+    const resume = vi.fn();
+    const synth = { cancel, resume, paused: false } as unknown as SpeechSynthesis;
+
+    cancelSpeech(synth);
+
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(resume).not.toHaveBeenCalled();
+  });
+
+  test("tolerates engines without pause state or resume support", () => {
+    const cancel = vi.fn();
+    const synth = { cancel } as unknown as SpeechSynthesis;
+
+    expect(() => resumeSpeechIfPaused(synth)).not.toThrow();
+    expect(() => cancelSpeech(synth)).not.toThrow();
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 });

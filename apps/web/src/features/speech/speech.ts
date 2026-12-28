@@ -24,6 +24,19 @@ export function isSpeechSupported(): boolean {
   return typeof window !== "undefined" && Boolean(window.speechSynthesis);
 }
 
+/** Clears the paused flag after a cancel; cancel() alone leaves the engine paused. */
+export function resumeSpeechIfPaused(synth: SpeechSynthesis): void {
+  if (synth.paused) synth.resume?.();
+}
+
+/** Stops the current queue and leaves the engine ready for the next utterance. */
+export function cancelSpeech(synth: SpeechSynthesis): void {
+  synth.cancel?.();
+  // Spec: cancel() does not clear the paused state. Resuming after the queue is
+  // empty clears it so the next play isn't silently swallowed.
+  resumeSpeechIfPaused(synth);
+}
+
 /** Reads the voice saved by the pronunciation picker; null means automatic selection. */
 export function getStoredVoiceURI(): string | null {
   try {

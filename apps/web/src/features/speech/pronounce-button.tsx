@@ -13,7 +13,7 @@ import { useSpeechSynthesis } from "./use-speech-synthesis";
  * form shown — so the two buttons keep distinct accessible names.
  */
 export function PronounceButton({ text, label, className }: { text: string; label?: string; className?: string }) {
-  const { supported, speaking, speak } = useSpeechSynthesis();
+  const { supported, speaking, starting, speak } = useSpeechSynthesis();
   if (!supported) return null;
   return <Button
     type="button"
@@ -21,14 +21,16 @@ export function PronounceButton({ text, label, className }: { text: string; labe
     size="iconSm"
     className={className}
     aria-label={label ?? `Play pronunciation of “${text}”`}
+    aria-busy={starting || undefined}
     title="Play pronunciation"
     data-speaking={speaking ? "true" : undefined}
+    data-starting={starting ? "true" : undefined}
     onClick={event => {
       event.preventDefault();
       event.stopPropagation();
       speak(text);
     }}
   >
-    {speaking ? <Volume1 strokeWidth={2.5} className="speaker-pulse" /> : <Volume2 strokeWidth={2.25} />}
+    {starting || speaking ? <Volume1 strokeWidth={2.5} className="speaker-pulse" /> : <Volume2 strokeWidth={2.25} />}
   </Button>;
 }

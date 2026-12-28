@@ -1,4 +1,4 @@
-import { Check, Pause, Play, Volume2, Square } from "lucide-react";
+import { Check, Pause, Play, Volume1, Volume2, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -11,12 +11,13 @@ function formatRate(rate: ReadAloudRate): string {
 }
 
 function ReadAloudControls({ reader, className }: { reader: ReadAloudController; className?: string | undefined }) {
-  const { supported, hasText, status, rate, play, pause, resume, stop, changeRate } = reader;
+  const { supported, hasText, status, starting, rate, play, pause, resume, stop, changeRate } = reader;
   if (!supported || !hasText) return null;
   const controlClassName = "border-transparent text-sticker-ink hover:border-sticker-ink/20 hover:bg-sticker-ink/10";
   return <div className={cn("flex flex-wrap items-center gap-2", className)}>
     {status === "idle" && <Button type="button" variant="ivory" size="sm" onClick={play}><Volume2 strokeWidth={2.25} /> Read aloud</Button>}
-    {status === "playing" && <Button type="button" variant="ivory" size="sm" onClick={pause}><Pause fill="currentColor" /> Pause</Button>}
+    {status === "playing" && starting && <Button type="button" variant="ivory" size="sm" disabled aria-busy="true" data-starting="true"><Volume1 strokeWidth={2.5} className="speaker-pulse" /> Starting…</Button>}
+    {status === "playing" && !starting && <Button type="button" variant="ivory" size="sm" onClick={pause}><Pause fill="currentColor" /> Pause</Button>}
     {status === "paused" && <Button type="button" variant="ivory" size="sm" onClick={resume}><Play fill="currentColor" /> Resume</Button>}
     {status !== "idle" && <Button type="button" variant="ghost" size="sm" className={controlClassName} onClick={stop}><Square fill="currentColor" /> Stop</Button>}
     <Popover>

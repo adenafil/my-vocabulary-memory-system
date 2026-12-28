@@ -21,8 +21,16 @@ export type LoopingSpeechPlayback = {
   range: SpeechRange | null;
 };
 
+type LoopingSpeechDriver = {
+  /** Called synchronously from the starting tap so mobile engines keep the gesture. */
+  start(speech: LoopingSpeech): void;
+  /** Stops local playback and timers; ownership is checked by the driver. */
+  stop(): void;
+};
+
 let active: LoopingSpeech | null = null;
 let playback: LoopingSpeechPlayback | null = null;
+let driver: LoopingSpeechDriver | null = null;
 const listeners = new Set<Listener>();
 const playbackListeners = new Set<Listener>();
 
@@ -58,6 +66,14 @@ export function getLoopingSpeechPlaybackFor(id: string): LoopingSpeechPlayback |
   return playback?.id === id ? playback : null;
 }
 
+/** Connects the mounted looping playback driver to the shared session store. */
+export function registerLoopingSpeechDriver(next: LoopingSpeechDriver): () => void {
+  driver = next;
+  return () => {
+    if (driver === next) driver = null;
+  };
+}
+
 /** Starts or replaces the looping reader. */
 export function startLoopingSpeech(next: LoopingSpeech): void {
   if (active?.id === next.id && active.text === next.text) return;
@@ -65,6 +81,7 @@ export function startLoopingSpeech(next: LoopingSpeech): void {
   playback = { id: next.id, status: "idle", range: null };
   notify();
   notifyPlayback();
+  driver?.start(next);
 }
 
 /**
@@ -77,6 +94,7 @@ export function stopLoopingSpeech(id?: string): void {
   active = null;
   clearPlayback();
   notify();
+  driver?.stop();
 }
 
 /**
@@ -86,9 +104,7 @@ export function stopLoopingSpeech(id?: string): void {
  */
 export function stopLoopingSpeechForIds(ids: readonly string[]): void {
   if (!active || !ids.includes(active.id)) return;
-  active = null;
-  clearPlayback();
-  notify();
+  stopLoopingSpeech(active.id);
 }
 
 /** Starts the reader, or stops it when that Capture already owns the reader. */

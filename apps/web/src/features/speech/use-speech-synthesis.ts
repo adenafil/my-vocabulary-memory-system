@@ -1,15 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { getStoredVoiceURI, isSpeechSupported, pickEnglishVoice } from "./speech";
+import { claimReadAloud, getActiveReaderId, releaseReadAloud, subscribeToReadAloud } from "./read-aloud-session";
+import { cancelSpeech, getStoredVoiceURI, isSpeechSupported, pickEnglishVoice } from "./speech";
+import { isSilentSpeechError, startSpeechRun, type SpeechRun } from "./speech-playback";
+import { useSpeechVoices } from "./speech-voices";
 
-/** Error codes the browser reports for our own cancel() calls — not real failures. */
-const SILENT_ERROR_CODES = new Set(["canceled", "cancelled", "interrupted"]);
-
-/**
- * Some engines silently drop a speak() issued in the same tick as cancel(),
- * so an interrupting click waits a beat for the cancel to flush first.
- */
-const RESTART_DELAY_MS = 50;
+const FAILURE_MESSAGE = "Couldn't play pronunciation on this device.";
 
 /**
  * Reads text aloud in English through the Web Speech API.
@@ -20,63 +16,95 @@ const RESTART_DELAY_MS = 50;
  */
 export function useSpeechSynthesis() {
   const supported = isSpeechSupported();
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() =>
-    supported ? window.speechSynthesis.getVoices() : [],
+  const ownerId = `pronounce:${useId()}`;
+  const voices = useSpeechVoices();
+  const ownsQueue = useSyncExternalStore(
+    subscribeToReadAloud,
+    () => getActiveReaderId() === ownerId,
+    () => false,
   );
   const [speaking, setSpeaking] = useState(false);
-  const restartTimerRef = useRef<number | null>(null);
+  const [starting, setStarting] = useState(false);
+  const startingRef = useRef(false);
+  const runRef = useRef<SpeechRun | null>(null);
 
+  // Another control claimed the single speech queue. Drop our visual state
+  // without touching its audio; some engines cancel silently.
   useEffect(() => {
-    if (!supported) return;
-    const synth = window.speechSynthesis;
-    // getVoices() is often empty at first paint and fills in behind voiceschanged.
-    const refreshVoices = () => setVoices(synth.getVoices());
-    refreshVoices();
-    synth.addEventListener("voiceschanged", refreshVoices);
-    return () => synth.removeEventListener("voiceschanged", refreshVoices);
-  }, [supported]);
+    if (ownsQueue) return;
+    startingRef.current = false;
+    runRef.current?.dispose();
+    runRef.current = null;
+    setStarting(false);
+    setSpeaking(false);
+  }, [ownsQueue]);
 
   useEffect(() => {
     return () => {
-      if (restartTimerRef.current !== null) window.clearTimeout(restartTimerRef.current);
-      // Navigating away mid-word shouldn't leave audio playing with no visible
-      // control to stop it.
-      if (supported) window.speechSynthesis.cancel();
+      startingRef.current = false;
+      runRef.current?.dispose();
+      runRef.current = null;
+      if (getActiveReaderId() !== ownerId) return;
+      if (supported) cancelSpeech(window.speechSynthesis);
+      releaseReadAloud(ownerId);
     };
-  }, [supported]);
+  }, [ownerId, supported]);
 
   const speak = useCallback((text: string) => {
     const content = text.trim();
     if (!supported || !content) return;
+    // A second tap while this control's first utterance is still starting must
+    // not cancel it and begin the wait all over again.
+    if (startingRef.current && getActiveReaderId() === ownerId) return;
     const synth = window.speechSynthesis;
-    // A newer click supersedes a restart that is still waiting for its cancel to flush.
-    const flushPending = restartTimerRef.current !== null;
-    if (flushPending) window.clearTimeout(restartTimerRef.current!);
-    // An idle engine needs no cancel, which also keeps first play on the direct
-    // path; an active one is cancelled so re-clicks never queue overlapping audio.
-    const wasActive = synth.speaking || synth.pending;
-    if (wasActive) synth.cancel();
-    const start = () => {
-      restartTimerRef.current = null;
-      const utterance = new SpeechSynthesisUtterance(content);
-      utterance.lang = "en-US";
-      utterance.rate = 1;
-      utterance.pitch = 1;
-      const voice = pickEnglishVoice(voices.length > 0 ? voices : synth.getVoices(), getStoredVoiceURI());
-      if (voice) utterance.voice = voice;
-      utterance.onstart = () => setSpeaking(true);
-      utterance.onend = () => setSpeaking(false);
-      utterance.onerror = event => {
-        setSpeaking(false);
-        if (SILENT_ERROR_CODES.has(event.error)) return;
-        toast.error("Couldn't play pronunciation on this device.");
-      };
-      synth.speak(utterance);
-    };
-    // A click during a pending flush waits its turn rather than speaking into it.
-    if (wasActive || flushPending) restartTimerRef.current = window.setTimeout(start, RESTART_DELAY_MS);
-    else start();
-  }, [supported, voices]);
+    const previousOwner = getActiveReaderId();
+    const replace = runRef.current !== null || (previousOwner !== null && previousOwner !== ownerId);
+    runRef.current?.dispose();
+    runRef.current = null;
+    claimReadAloud(ownerId);
+    startingRef.current = true;
+    setStarting(true);
+    setSpeaking(false);
 
-  return { supported, speaking, speak };
+    const finish = () => {
+      startingRef.current = false;
+      runRef.current?.dispose();
+      runRef.current = null;
+      setStarting(false);
+      setSpeaking(false);
+      if (getActiveReaderId() === ownerId) releaseReadAloud(ownerId);
+    };
+
+    runRef.current = startSpeechRun({
+      synth,
+      replace,
+      enqueue: attempt => {
+        const utterance = new SpeechSynthesisUtterance(content);
+        utterance.lang = "en-US";
+        utterance.rate = 1;
+        utterance.pitch = 1;
+        const voice = pickEnglishVoice(voices.length > 0 ? voices : synth.getVoices(), getStoredVoiceURI());
+        if (voice) utterance.voice = voice;
+        attempt.play(utterance, {
+          onStart: () => {
+            startingRef.current = false;
+            setStarting(false);
+            setSpeaking(true);
+          },
+          onEnd: finish,
+          onError: event => {
+            const silent = isSilentSpeechError(event.error);
+            finish();
+            if (!silent) toast.error(FAILURE_MESSAGE);
+          },
+        });
+      },
+      onStartTimeout: () => {
+        finish();
+        toast.error(FAILURE_MESSAGE);
+      },
+    });
+  }, [ownerId, supported, voices]);
+
+  return { supported, speaking, starting, speak };
 }

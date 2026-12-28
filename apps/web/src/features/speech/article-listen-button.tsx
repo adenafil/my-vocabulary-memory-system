@@ -1,20 +1,24 @@
-import { Headphones, Pause, Play, Square } from "lucide-react";
+import { Headphones, LoaderCircle, Pause, Play, Square } from "lucide-react";
 import { DEFAULT_SPEECH_WORDS_PER_MINUTE, estimateReadingMinutes } from "@/lib/reading-time";
 import { useReadAloudPassage } from "./read-aloud-passage";
 import { useReadAloud, type ReadAloudController } from "./use-read-aloud";
 
 function ArticleListenContent({ text, className, reader }: { text: string; className?: string | undefined; reader: ReadAloudController }) {
-  const { supported, status, play, pause, resume, stop } = reader;
+  const { supported, status, starting, play, pause, resume, stop } = reader;
   if (!supported || !text.trim()) return null;
   const minutes = estimateReadingMinutes(text, DEFAULT_SPEECH_WORDS_PER_MINUTE);
-  const label = status === "playing" ? "Pause" : status === "paused" ? "Resume" : "Listen to this article";
+  const pending = status === "playing" && starting;
+  const label = pending ? "Starting…" : status === "playing" ? "Pause" : status === "paused" ? "Resume" : "Listen to this article";
   return <div className={className ? `article-listen ${className}` : "article-listen"}>
     <button
       type="button"
       onClick={status === "playing" ? pause : status === "paused" ? resume : play}
-      aria-label={status === "playing" ? "Pause reading" : status === "paused" ? "Resume reading" : "Listen to this article"}
+      aria-label={pending ? "Starting read aloud" : status === "playing" ? "Pause reading" : status === "paused" ? "Resume reading" : "Listen to this article"}
+      aria-busy={pending || undefined}
+      disabled={pending}
+      data-starting={pending ? "true" : undefined}
     >
-      {status === "playing" ? <Pause fill="currentColor" aria-hidden /> : status === "paused" ? <Play fill="currentColor" aria-hidden /> : <Headphones aria-hidden />}
+      {pending ? <LoaderCircle className="animate-spin" aria-hidden /> : status === "playing" ? <Pause fill="currentColor" aria-hidden /> : status === "paused" ? <Play fill="currentColor" aria-hidden /> : <Headphones aria-hidden />}
       {label}
     </button>
     {minutes > 0 && <span className="article-listen-duration"><span aria-hidden>· </span>{minutes} min</span>}

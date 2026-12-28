@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: v
 
 const googleUSEnglish: SpeechSynthesisVoice = { name: "Google US English", lang: "en-US", voiceURI: "Google US English", localService: false, default: true };
 const britishEnglish: SpeechSynthesisVoice = { name: "Daniel", lang: "en-GB", voiceURI: "Daniel", localService: true, default: false };
+const localUSEnglish: SpeechSynthesisVoice = { ...googleUSEnglish, name: "Local US English", voiceURI: "Local US English", localService: true };
 
 class MockUtterance {
   lang = "";
@@ -37,7 +38,7 @@ function installSpeechMock(voices: SpeechSynthesisVoice[] = [googleUSEnglish]) {
   const cancel = vi.fn();
   const pause = vi.fn();
   const resume = vi.fn();
-  const synth = { speak, cancel, pause, resume, speaking: false, pending: false, getVoices: () => voices, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  const synth = { speak, cancel, pause, resume, speaking: false, pending: false, paused: false, getVoices: () => voices, addEventListener: vi.fn(), removeEventListener: vi.fn() };
   vi.stubGlobal("SpeechSynthesisUtterance", MockUtterance);
   vi.stubGlobal("speechSynthesis", synth);
   vi.stubGlobal("ResizeObserver", MockResizeObserver);
@@ -46,6 +47,7 @@ function installSpeechMock(voices: SpeechSynthesisVoice[] = [googleUSEnglish]) {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   window.localStorage.clear();
@@ -89,11 +91,27 @@ describe("read aloud button", () => {
     expect(utterances.map(utterance => utterance.text).join("")).toBe(text);
   });
 
-  test("pauses, resumes, and stops playback", async () => {
-    const { cancel, pause, resume } = installSpeechMock();
+  test("shows pending feedback until the first utterance starts", async () => {
+    const { utterances } = installSpeechMock();
     render(<ReadAloudButton text="The rain stopped." />);
 
     await userEvent.click(screen.getByRole("button", { name: "Read aloud" }));
+
+    const starting = screen.getByRole("button", { name: "Starting…" });
+    expect(starting).toBeDisabled();
+    expect(starting).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+
+    act(() => utterances[0]!.onstart?.());
+    expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+  });
+
+  test("pauses, resumes, and stops playback", async () => {
+    const { cancel, pause, resume, utterances } = installSpeechMock();
+    render(<ReadAloudButton text="The rain stopped." />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Read aloud" }));
+    act(() => utterances[0]!.onstart?.());
     await userEvent.click(screen.getByRole("button", { name: "Pause" }));
     expect(pause).toHaveBeenCalledTimes(1);
 
@@ -103,6 +121,28 @@ describe("read aloud button", () => {
     await userEvent.click(screen.getByRole("button", { name: "Stop" }));
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Read aloud" })).toBeInTheDocument();
+  });
+
+  test("clears a paused engine on stop so the next tap still plays", async () => {
+    const { cancel, resume, speak, utterances, synth } = installSpeechMock();
+    resume.mockImplementation(() => {
+      synth.paused = false;
+    });
+    render(<ReadAloudButton text="The rain stopped." />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Read aloud" }));
+    act(() => utterances[0]!.onstart?.());
+    await userEvent.click(screen.getByRole("button", { name: "Pause" }));
+    synth.paused = true;
+
+    await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(resume).toHaveBeenCalled();
+    expect(synth.paused).toBe(false);
+
+    await userEvent.click(screen.getByRole("button", { name: "Read aloud" }));
+    expect(speak).toHaveBeenCalledTimes(2);
   });
 
   test("remembers the chosen reading speed", async () => {
@@ -133,7 +173,7 @@ describe("read aloud button", () => {
     expect(utterances[0]!.rate).toBe(1.5);
   });
 
-  test("restarts the current sentence when the speed changes mid-read", async () => {
+  test("restarts the current sentence synchronously when the speed changes mid-read", async () => {
     const { cancel, speak, utterances, synth } = installSpeechMock();
     const user = userEvent.setup();
     render(<ReadAloudButton text="First sentence. Second sentence." />);
@@ -146,9 +186,6 @@ describe("read aloud button", () => {
     await user.click(screen.getByRole("button", { name: "1.5×" }));
 
     expect(cancel).toHaveBeenCalledTimes(1);
-    expect(speak).toHaveBeenCalledTimes(1);
-
-    await act(() => new Promise(resolve => setTimeout(resolve, 120)));
     expect(speak).toHaveBeenCalledTimes(2);
     expect(utterances[1]!.rate).toBe(1.5);
   });
@@ -196,5 +233,50 @@ describe("read aloud button", () => {
     unmount();
 
     expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  test("unmounting an unrelated reader never cancels active speech", async () => {
+    const { cancel, utterances } = installSpeechMock();
+    const first = render(<ReadAloudButton text="The first passage." />);
+    const second = render(<ReadAloudButton text="The second passage." />);
+
+    await userEvent.click(within(first.container).getByRole("button", { name: "Read aloud" }));
+    act(() => utterances[0]!.onstart?.());
+    second.unmount();
+
+    expect(cancel).not.toHaveBeenCalled();
+
+    first.unmount();
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  test("resumes a paused speech engine before starting", () => {
+    const { resume, speak, synth } = installSpeechMock();
+    synth.paused = true;
+    render(<ReadAloudButton text="The rain stopped." />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Read aloud" }));
+
+    expect(resume).toHaveBeenCalled();
+    expect(resume.mock.invocationCallOrder[0]!).toBeLessThan(speak.mock.invocationCallOrder[0]!);
+  });
+
+  test("retries once when the first utterance never starts", () => {
+    vi.useFakeTimers();
+    const { speak, cancel, utterances } = installSpeechMock([localUSEnglish]);
+    render(<ReadAloudButton text="The rain stopped." />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Read aloud" }));
+    expect(speak).toHaveBeenCalledTimes(1);
+
+    act(() => vi.advanceTimersByTime(1_500));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(speak).toHaveBeenCalledTimes(2);
+
+    act(() => utterances[0]!.onstart?.());
+    expect(screen.getByRole("button", { name: "Starting…" })).toBeInTheDocument();
+
+    act(() => utterances[1]!.onstart?.());
+    expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
   });
 });
