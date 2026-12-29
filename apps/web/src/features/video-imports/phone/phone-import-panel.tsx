@@ -16,6 +16,13 @@ import { formatSubtitleTime } from "@/lib/utils";
 import type { VideoImport, VideoSubtitleTrack } from "@/types/api";
 import { isForcedLike, isSparseSubtitle, pickSubtitleTrack, trackLabel } from "../subtitle-preference";
 import { disposeSubtitleEngine, extractEmbeddedSrt, listEmbeddedTracks, type SubtitleEngineProgress } from "./embedded-subtitles";
+import {
+  buildSubtitleZip,
+  extractAllSubtitles,
+  subtitleZipName,
+  type ExtractAllSubtitlesProgress,
+  type ExtractAllSubtitlesResult,
+} from "./extract-all-subtitles";
 import { captureLocalFrame, closeLocalVideo, openLocalVideo, probeLocalVideo, type LocalVideo } from "./frame-extractor";
 import { cancelRemoteImport, getRemoteImport } from "./phone-import-api";
 import { defaultDeviceName, newClientRequestIdFor, runPhoneImport, type PhoneImportProgress } from "./phone-import-runner";
@@ -89,6 +96,11 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
   const [tracksProgress, setTracksProgress] = useState<SubtitleEngineProgress | null>(null);
   const [embeddedProgress, setEmbeddedProgress] = useState<SubtitleEngineProgress | null>(null);
 
+  const [extractAllStatus, setExtractAllStatus] = useState<"idle" | "extracting" | "ready" | "error">("idle");
+  const [extractAllProgress, setExtractAllProgress] = useState<ExtractAllSubtitlesProgress | null>(null);
+  const [extractAllResult, setExtractAllResult] = useState<ExtractAllSubtitlesResult | null>(null);
+  const [extractAllError, setExtractAllError] = useState<string | null>(null);
+
   const [srtFile, setSrtFile] = useState<File | null>(null);
   const [srtSummary, setSrtSummary] = useState<SubtitleSummary | null>(null);
   const [srtStatus, setSrtStatus] = useState<SubtitleStatus>("idle");
@@ -121,6 +133,7 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
   const filmTokenRef = useRef(0);
   const tracksTokenRef = useRef(0);
   const embeddedTokenRef = useRef(0);
+  const extractAllTokenRef = useRef(0);
   const srtTokenRef = useRef(0);
   const awaitingResumeFileRef = useRef(false);
   const pendingCreateRef = useRef<string | null>(null);
@@ -270,6 +283,11 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
     setEmbeddedError(null);
     setTracksProgress(null);
     setEmbeddedProgress(null);
+    extractAllTokenRef.current += 1;
+    setExtractAllStatus("idle");
+    setExtractAllProgress(null);
+    setExtractAllResult(null);
+    setExtractAllError(null);
     setSrtFile(null);
     setSrtSummary(null);
     setSrtStatus("idle");
@@ -421,6 +439,41 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
     setEmbeddedStatus("idle");
     setEmbeddedError(null);
     if (film) void prepareEmbeddedTrack(film, index);
+  }
+
+  async function extractAllFilmSubtitles() {
+    if (!film || filmStatus !== "ready" || extractAllStatus === "extracting") return;
+    const currentFilm = film;
+    const token = ++extractAllTokenRef.current;
+    setExtractAllStatus("extracting");
+    setExtractAllProgress(null);
+    setExtractAllResult(null);
+    setExtractAllError(null);
+    try {
+      const result = await extractAllSubtitles(currentFilm, (next) => {
+        if (token === extractAllTokenRef.current) setExtractAllProgress(next);
+      });
+      if (token !== extractAllTokenRef.current) return;
+      if (result.files.length === 0) {
+        throw new Error(
+          result.skipped[0]
+            ? `No SRT files could be extracted. ${result.skipped[0].message}`
+            : "This file has no text subtitle tracks to extract.",
+        );
+      }
+      setExtractAllResult(result);
+      setExtractAllStatus("ready");
+      downloadBlob(
+        new Blob([buildSubtitleZip(result.files)], { type: "application/zip" }),
+        subtitleZipName(currentFilm.name),
+      );
+    } catch (error) {
+      if (token !== extractAllTokenRef.current) return;
+      setExtractAllStatus("error");
+      setExtractAllError(errorMessage(error));
+    } finally {
+      if (token === extractAllTokenRef.current) setExtractAllProgress(null);
+    }
   }
 
   async function chooseSrt(file: File | null) {
@@ -750,6 +803,85 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
             </label>
           </fieldset>
 
+          {film && filmStatus === "ready" && <div className="space-y-2 rounded-xl border-2 border-ink/20 bg-muted/40 p-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold">Extract all SRT tracks</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                  Save every text subtitle track as its own .srt in one ZIP. Fastest on a laptop; on a phone extract
+                  with Termux (<code className="font-mono">node termux-video-import.mjs srt "film.mkv"</code>), then
+                  choose SRT file below.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => void extractAllFilmSubtitles()}
+                disabled={extractAllStatus === "extracting"}
+              >
+                {extractAllStatus === "extracting"
+                  ? <LoaderCircle className="animate-spin" strokeWidth={2.25} aria-hidden="true" />
+                  : <Download strokeWidth={2.25} aria-hidden="true" />}
+                {extractAllStatus === "extracting" ? "Extracting SRTs…" : "Extract all SRTs"}
+              </Button>
+            </div>
+            {extractAllStatus === "extracting" && <EngineProgress
+              progress={extractAllProgress?.progress ?? null}
+              label={extractAllProgress?.phase === "extracting"
+                ? `Extracting SRT ${extractAllProgress.completed + 1} of ${extractAllProgress.total} · ${extractAllProgress.track.language ?? "unknown"}`
+                : "Reading the subtitle tracks…"}
+            />}
+            {extractAllStatus === "error" && extractAllError && <Alert>{extractAllError}</Alert>}
+            {extractAllStatus === "ready" && extractAllResult && <>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => downloadBlob(
+                    new Blob([buildSubtitleZip(extractAllResult.files)], { type: "application/zip" }),
+                    subtitleZipName(film.name),
+                  )}
+                >
+                  <Download strokeWidth={2.25} aria-hidden="true" /> Download ZIP
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                  {extractAllResult.files.length} SRT file{extractAllResult.files.length === 1 ? "" : "s"} · ZIP downloaded automatically
+                </span>
+              </div>
+              <ul className="space-y-1">
+                {extractAllResult.files.map((file) => <li key={file.filename} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink/15 bg-card px-2.5 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold">{file.filename}</p>
+                    <p className="text-[0.6875rem] text-muted-foreground">
+                      {trackLabel(file.track)} · {cueCountLabel(file.summary.cueCount)}
+                      {file.summary.firstStartMs !== null && file.summary.lastStartMs !== null
+                        ? ` · ${formatSubtitleTime(file.summary.firstStartMs)}–${formatSubtitleTime(file.summary.lastStartMs)}`
+                        : ""}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => downloadBlob(
+                      new Blob([file.text], { type: "application/x-subrip;charset=utf-8" }),
+                      file.filename,
+                    )}
+                  >
+                    Download
+                  </Button>
+                </li>)}
+              </ul>
+              {extractAllResult.skipped.length > 0 && <ul className="space-y-1 text-[0.6875rem] text-muted-foreground">
+                {extractAllResult.skipped.map((item) => <li key={item.track.index}>
+                  Skipped {trackLabel(item.track)}: {item.message}
+                </li>)}
+              </ul>}
+            </>}
+          </div>}
+
           {subtitleMode === "embedded" && <>
             {matroskaFilm && !subtitleEngineDownloading
               ? <div className="rounded-xl border-2 border-ink/20 bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
@@ -1066,6 +1198,18 @@ function engineProgressDetail(progress: SubtitleEngineProgress): string {
           ? ` ${cueCountLabel(progress.cueCount)} found so far.`
           : "");
   }
+}
+
+function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.style.display = "none";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
 function cueCountLabel(count: number): string {

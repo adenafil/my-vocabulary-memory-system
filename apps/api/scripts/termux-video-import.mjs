@@ -14,23 +14,24 @@
  *
  * Commands:
  *   tracks <video>   List subtitle tracks with cue counts
+ *   srt <video>      Extract every text subtitle track to its own .srt file
  *   import <video>   Create an import (or continue the saved one)
  *   resume [video]   Continue a saved import, retrying failed cues
  *   status [video]   Show progress
  *   cancel [video]   Cancel the import
  *
  * Use --import <id> with resume/status/cancel when the state file is gone.
- * `tracks` runs entirely on the phone and needs no API credentials.
+ * `tracks` and `srt` run entirely on the phone and need no API credentials.
  */
 
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-const COMMANDS = new Set(["tracks", "import", "resume", "status", "cancel"]);
+const COMMANDS = new Set(["tracks", "srt", "import", "resume", "status", "cancel"]);
 const MAX_SOURCE_BYTES = 64 * 1024 * 1024 * 1024;
 const MAX_SUBTITLE_BYTES = 10 * 1024 * 1024;
 const MAX_FRAME_BYTES = 8 * 1024 * 1024;
@@ -55,6 +56,7 @@ const HELP = `WordKeep Termux video importer
 
 Usage:
   node termux-video-import.mjs tracks <video> [--json]
+  node termux-video-import.mjs srt <video> [--out-dir <dir>] [--json]
   node termux-video-import.mjs import <video> [options]
   node termux-video-import.mjs resume [video] [options]
   node termux-video-import.mjs status [video] [options]
@@ -77,12 +79,15 @@ Options:
   --fresh              Start a new import even if one is saved
   --no-retry           With resume: leave failed cues alone
   --remove-frames      With cancel: also delete the frames already uploaded
-  --json               With tracks: print machine-readable JSON
+  --out-dir <dir>      With srt: write .srt files here (default: next to the video)
+  --json               With tracks/srt: print machine-readable JSON
   -h, --help           Show this help
 
-tracks needs no API credentials. It probes the film and reports the cue
-count, first cue, and last cue for every text subtitle track, then recommends
-the best full track.
+tracks and srt need no API credentials. tracks probes the film and reports the
+cue count, first cue, and last cue for every text subtitle track, then
+recommends the best full track. srt extracts every text subtitle track into its
+own .srt file, skips image-based tracks, and reports which SRT has the most
+cues so you can import the video with the SRT file option.
 
 Create-time options (--session, --srt, --track, --offset-ms, --hardsub,
 --no-burn, and --title) apply only when a new import is created. resume uses
@@ -117,6 +122,7 @@ async function main() {
       fresh: { type: "boolean" },
       "no-retry": { type: "boolean" },
       "remove-frames": { type: "boolean" },
+      "out-dir": { type: "string" },
       json: { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
@@ -139,6 +145,17 @@ async function main() {
       throw new Error("Usage: node termux-video-import.mjs tracks <video>");
     }
     await runTracks(resolve(videoArgument), { json: Boolean(values.json) });
+    return;
+  }
+
+  if (command === "srt") {
+    if (!videoArgument) {
+      throw new Error("Usage: node termux-video-import.mjs srt <video> [--out-dir <dir>]");
+    }
+    await runSrtExtraction(resolve(videoArgument), {
+      outDir: values["out-dir"] ? resolve(values["out-dir"]) : undefined,
+      json: Boolean(values.json),
+    });
     return;
   }
 
@@ -428,6 +445,130 @@ async function runTracks(videoPath, { json }) {
     console.log("No full text track was found; only forced or partial tracks are available.");
     console.log("Use --srt <file> with a full subtitle file, or pass --track <index> to use a forced track anyway.");
   }
+}
+
+async function runSrtExtraction(videoPath, { outDir, json }) {
+  const info = await stat(videoPath).catch(() => null);
+  if (!info?.isFile()) throw new Error(`Video not found: ${videoPath}`);
+
+  const probe = await probeVideo(videoPath);
+  const directory = outDir ?? dirname(videoPath);
+  await mkdir(directory, { recursive: true });
+  const base = safeFilePart(basename(videoPath).replace(/\.[^.]+$/, ""), "film");
+  const tracks = [];
+  let extracted = 0;
+
+  for (const track of probe.subtitleTracks) {
+    const entry = {
+      ...track,
+      forcedLike: isForcedLike(track),
+      status: "skipped",
+      filename: null,
+      path: null,
+      cueCount: null,
+      firstStartMs: null,
+      lastStartMs: null,
+      message: null,
+    };
+    if (!track.textBased) {
+      entry.message = "Image-based subtitle track; skipped.";
+      tracks.push(entry);
+      continue;
+    }
+    try {
+      const text = await extractSubtitleText(videoPath, track.index);
+      const summary = summarizeSubtitleText(text);
+      if (summary.cueCount === 0) throw new Error("No usable cues were found.");
+      const language = safeFilePart(track.language ?? "", "und").toLowerCase();
+      const filename = `${base}.track${track.index}.${language}.srt`;
+      const outputPath = join(directory, filename);
+      await writeFile(outputPath, text, "utf8");
+      entry.status = "extracted";
+      entry.filename = filename;
+      entry.path = outputPath;
+      entry.cueCount = summary.cueCount;
+      entry.firstStartMs = summary.firstStartMs;
+      entry.lastStartMs = summary.lastStartMs;
+      extracted += 1;
+    } catch (error) {
+      entry.status = "failed";
+      entry.message = error instanceof Error ? error.message : String(error);
+    }
+    tracks.push(entry);
+  }
+
+  const fullest = tracks
+    .filter((track) => track.status === "extracted")
+    .sort((left, right) => (right.cueCount ?? 0) - (left.cueCount ?? 0) || left.index - right.index)[0] ?? null;
+
+  if (json) {
+    console.log(JSON.stringify({
+      file: basename(videoPath),
+      outDir: directory,
+      extracted,
+      fullestTrackIndex: fullest?.index ?? null,
+      tracks,
+    }, null, 2));
+    return;
+  }
+
+  console.log(`Film: ${basename(videoPath)}`);
+  console.log(`Out:  ${directory}`);
+  console.log("");
+
+  if (probe.subtitleTracks.length === 0) {
+    console.log("No subtitle tracks were found.");
+    return;
+  }
+
+  console.log("Subtitle tracks:");
+  for (const track of tracks) {
+    const flags = [
+      track.textBased ? "text" : "image",
+      track.default ? "default" : null,
+      track.forced ? "forced" : null,
+      track.forcedLike && !track.forced ? "forced title" : null,
+    ].filter(Boolean).join(", ");
+    console.log(
+      `  [${track.index}] ${track.language ?? "unknown"} · ${track.codec}`
+      + (track.title ? ` · "${track.title}"` : "")
+      + ` · ${flags}`,
+    );
+
+    if (track.status === "extracted") {
+      const warning = track.forcedLike || isSparseSubtitle(track, probe.durationMs)
+        ? "  ⚠ sparse/partial"
+        : "";
+      console.log(
+        `      ${formatCueLabel(track.cueCount)} · ${formatTime(track.firstStartMs)} → ${formatTime(track.lastStartMs)}${warning}`
+        + ` → ${track.filename}`,
+      );
+    } else if (track.status === "failed") {
+      console.log(`      could not extract: ${track.message}`);
+    } else {
+      console.log(`      skipped: ${track.message ?? "not a text subtitle track"}`);
+    }
+  }
+
+  console.log("");
+  if (extracted === 0) {
+    console.log("No SRT files were written.");
+    return;
+  }
+  console.log(`Wrote ${extracted} SRT file${extracted === 1 ? "" : "s"} to ${directory}.`);
+  if (fullest) {
+    console.log(`Longest: track ${fullest.index} · ${formatCueLabel(fullest.cueCount)} → ${fullest.path}`);
+  }
+  console.log("Next: choose SRT file in WordKeep and pick the SRT you want.");
+}
+
+function safeFilePart(value, fallback) {
+  const cleaned = value
+    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_")
+    .replace(/\s+/g, " ")
+    .replace(/^[. ]+|[. ]+$/g, "")
+    .trim();
+  return cleaned || fallback;
 }
 
 async function runResume(videoPath, options, explicitId) {
@@ -942,6 +1083,11 @@ function describeSubtitle(record) {
 
 function formatCueCount(value) {
   return Number(value ?? 0).toLocaleString("en-US");
+}
+
+function formatCueLabel(value) {
+  const count = Number(value ?? 0);
+  return `${formatCueCount(count)} ${count === 1 ? "cue" : "cues"}`;
 }
 
 function formatTime(milliseconds) {

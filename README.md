@@ -605,6 +605,12 @@ Captures as a server-side import.
    - **SRT file** uploads an external SubRip file (up to 10 MB) and skips the
      embedded reader or engine entirely. Use this for hardsubbed films,
      PGS/VobSub tracks, or a better subtitle.
+   - After picking the film, **Extract all SRTs** reads every text subtitle
+     track and downloads a ZIP with one `.srt` per track. The dialog lists each
+     file with its cue count and first/last cue, skips image-based tracks, and
+     offers individual downloads. Extraction is fastest on a laptop; on a phone
+     use the Termux `srt` command below, then choose the full SRT under
+     **SRT file**. The MKV is never uploaded for this step.
 4. Optionally choose a Session, edit the source title, shift the sync offset,
    or mark the film as already hardsubbed. Then choose **Start import**.
 
@@ -698,6 +704,35 @@ the phone.
    track. `--track <index>` always wins, even for a forced track. Add `--json`
    for machine-readable output.
 
+   To extract every text subtitle track to its own `.srt` file without
+   importing yet, use `srt`. It needs no API key either:
+
+   ```sh
+   node termux-video-import.mjs srt "/storage/emulated/0/Movies/La.boum.1980.mkv"
+   ```
+
+   The files are written next to the film, or to `--out-dir <dir>`. The table
+   shows each track's cue count, first and last cue, and output filename;
+   image-based tracks and failed tracks are reported without stopping the rest.
+   For manual checking, the SRT with the most cues is listed as the longest:
+
+   ```text
+   Subtitle tracks:
+     [2] eng · subrip · "English (Forced)" · text, forced
+         12 cues · 00:12:04 → 01:28:51  ⚠ sparse/partial → La.boum.1980.track2.eng.srt
+     [3] eng · subrip · "English" · text, default
+         1,204 cues · 00:00:42 → 01:38:07 → La.boum.1980.track3.eng.srt
+     [4] jpn · hdmv_pgs_subtitle · image
+         skipped: Image-based subtitle track; skipped.
+
+   Wrote 2 SRT files to /storage/emulated/0/Movies.
+   Longest: track 3 · 1,204 cues → /storage/emulated/0/Movies/La.boum.1980.track3.eng.srt
+   Next: choose SRT file in WordKeep and pick the SRT you want.
+   ```
+
+   Then import the film in the web dialog with **SRT file** and pick the `.srt`
+   you want. Add `--json` for machine-readable output.
+
 5. Start an import. The simplest form sends the frames to the Inbox:
 
    ```sh
@@ -769,7 +804,8 @@ the phone.
 | `--state-dir <dir>` | Where to store resume state. Defaults to `~/.wordkeep/video-imports`. |
 | `--import <id>` | Use an import id when the state file is missing. |
 | `--remove-frames` | With `cancel`, also delete the frames that were already uploaded. |
-| `--json` | With `tracks`, print machine-readable JSON. |
+| `--out-dir <dir>` | With `srt`, write the `.srt` files here. Defaults to the folder containing the film. |
+| `--json` | With `tracks` or `srt`, print machine-readable JSON. |
 | `--api-base <url>` | API origin. Overrides `WORDKEEP_API_BASE`. |
 | `--api-key <token>` | API key. Overrides `WORDKEEP_API_KEY`. |
 
