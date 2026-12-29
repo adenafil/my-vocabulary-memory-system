@@ -27,8 +27,25 @@ ports 80 and 443.
 | `/var/lib/wordkeep/deno-cache` | Persistent Deno cache used by yt-dlp challenges |
 | `/var/lib/wordkeep/yt-dlp-cache` | Persistent yt-dlp cache for player metadata |
 
-Install Bun 1.4.5 at `/usr/local/bin/bun`. Do not point systemd at a Bun binary
+Install Bun 1.5.0 at `/usr/local/bin/bun`. Do not point systemd at a Bun binary
 inside `/home`, because the unit uses `ProtectHome=true`.
+
+To upgrade Bun on an existing host, install the target release outside `/home`,
+replace the binary, and restart the API so the running process uses it:
+
+```sh
+curl -fsSL https://bun.sh/install | bash -s "bun-v1.5.0"
+sudo install -o root -g root -m 755 "$HOME/.bun/bin/bun" /usr/local/bin/bun
+sudo ln -sfn /usr/local/bin/bun /usr/local/bin/bunx
+rm -rf "$HOME/.bun"
+/usr/local/bin/bun --version
+sudo systemctl restart wordkeep-api.service
+curl --fail http://127.0.0.1:3100/health/ready
+```
+
+The service unit and cron jobs call `/usr/local/bin/bun` directly, so updating
+that binary covers the API and all background workers; the short-lived cron
+jobs pick up the new release on their next run.
 
 Install the OCR engine used by the manual subtitle reader and the scheduled
 Context backfill. The engine and the packaged language data are required for
