@@ -82,6 +82,7 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
   const [tracksStatus, setTracksStatus] = useState<TracksStatus>("idle");
   const [tracksError, setTracksError] = useState<string | null>(null);
   const [trackIndex, setTrackIndex] = useState<number | null>(null);
+  const [trackCueCounts, setTrackCueCounts] = useState<Record<number, number>>({});
   const [embeddedSubtitle, setEmbeddedSubtitle] = useState<PreparedSubtitle | null>(null);
   const [embeddedStatus, setEmbeddedStatus] = useState<SubtitleStatus>("idle");
   const [embeddedError, setEmbeddedError] = useState<string | null>(null);
@@ -126,13 +127,9 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
   const cancelRunRef = useRef<() => Promise<void>>(async () => {});
 
   const selectedTrack = tracks.find((track) => track.index === trackIndex) ?? null;
-  const selectedTrackCueCount = embeddedSubtitle?.trackIndex === trackIndex
-    ? embeddedSubtitle.summary.cueCount
-    : null;
+  const selectedTrackCueCount = trackIndex !== null ? trackCueCounts[trackIndex] ?? null : null;
   const selectedTrackText = selectedTrack
-    ? `${trackLabel(selectedTrack)}${selectedTrackCueCount !== null
-      ? ` · ${selectedTrackCueCount} cue${selectedTrackCueCount === 1 ? "" : "s"}`
-      : ""}`
+    ? trackOptionLabel(selectedTrack, selectedTrackCueCount ?? undefined)
     : null;
   const subtitleBusy = tracksStatus === "loading" || embeddedStatus === "reading";
   const subtitleEngineDownloading = tracksProgress?.phase === "downloading"
@@ -267,6 +264,7 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
     setTracksStatus("idle");
     setTracksError(null);
     setTrackIndex(null);
+    setTrackCueCounts({});
     setEmbeddedSubtitle(null);
     setEmbeddedStatus("idle");
     setEmbeddedError(null);
@@ -405,6 +403,7 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
       }
 
       setEmbeddedSubtitle({ blob, filename: result.filename, summary, trackIndex: index });
+      setTrackCueCounts((current) => ({ ...current, [index]: summary.cueCount }));
       setEmbeddedStatus("ready");
     } catch (error) {
       if (token !== embeddedTokenRef.current) return;
@@ -787,7 +786,7 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
                     </SelectTrigger>
                     <SelectContent>
                       {tracks.map((track) => <SelectItem key={track.index} value={String(track.index)} disabled={!track.textBased}>
-                        {trackLabel(track)}
+                        {trackOptionLabel(track, trackCueCounts[track.index])}
                       </SelectItem>)}
                     </SelectContent>
                   </Select>
@@ -985,13 +984,13 @@ function FileCard({ film, meta, status, error, tooLarge, onRetry }: {
 function SubtitleSummaryCard({ summary, sparse }: { summary: SubtitleSummary; sparse: boolean }) {
   return <div className="space-y-2">
     <div className="flex flex-wrap items-center gap-2">
-      <Badge variant="outline">{summary.cueCount} cue{summary.cueCount === 1 ? "" : "s"}</Badge>
+      <Badge variant="outline">{cueCountLabel(summary.cueCount)}</Badge>
       {summary.firstStartMs !== null && <Badge variant="outline">{formatSubtitleTime(summary.firstStartMs)}</Badge>}
       {summary.lastStartMs !== null && <Badge variant="outline">{formatSubtitleTime(summary.lastStartMs)}</Badge>}
     </div>
     {sparse && <Alert>
       <CircleExclamationPoint strokeWidth={2.25} className="mr-2 inline" />
-      This subtitle looks partial: only {summary.cueCount} cue{summary.cueCount === 1 ? "" : "s"} were found. Check that it is the full track, not a forced or signs-only subtitle.
+      This subtitle looks partial: only {cueCountLabel(summary.cueCount)} were found. Check that it is the full track, not a forced or signs-only subtitle.
     </Alert>}
   </div>;
 }
@@ -1062,8 +1061,20 @@ function engineProgressDetail(progress: SubtitleEngineProgress): string {
     case "probing":
       return "Inspecting the film for subtitle tracks…";
     case "extracting":
-      return "Reading subtitle cues from the film on this device.";
+      return "Reading subtitle cues from the film on this device."
+        + (progress.cueCount !== null && progress.cueCount > 0
+          ? ` ${cueCountLabel(progress.cueCount)} found so far.`
+          : "");
   }
+}
+
+function cueCountLabel(count: number): string {
+  return `${count} cue${count === 1 ? "" : "s"}`;
+}
+
+function trackOptionLabel(track: VideoSubtitleTrack, cueCount: number | undefined): string {
+  const label = trackLabel(track);
+  return cueCount === undefined ? label : `${label} · ${cueCountLabel(cueCount)}`;
 }
 
 function isResumable(record: VideoImport): boolean {

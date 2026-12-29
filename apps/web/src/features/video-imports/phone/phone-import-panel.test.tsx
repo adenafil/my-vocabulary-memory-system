@@ -236,7 +236,7 @@ describe("phone import panel", () => {
       _index: number,
       onProgress?: (progress: unknown) => void,
     ) => {
-      onProgress?.({ phase: "extracting", ratio: 0.5 });
+      onProgress?.({ phase: "extracting", ratio: 0.5, cueCount: 42 });
       return new Promise((resolve) => {
         resolveExtract = resolve;
       });
@@ -248,6 +248,7 @@ describe("phone import panel", () => {
 
     expect(await screen.findByText(/reading the selected subtitle track/i)).toBeInTheDocument();
     expect(screen.getByText(/reading subtitle cues from the film/i)).toBeInTheDocument();
+    expect(screen.getByText(/42 cues found so far/i)).toBeInTheDocument();
     expect(await screen.findByRole("progressbar", { name: /subtitle reading progress/i }))
       .toHaveAttribute("aria-valuenow", "50");
     expect(screen.getByRole("button", { name: /reading subtitles/i })).toBeDisabled();
@@ -256,6 +257,37 @@ describe("phone import panel", () => {
 
     expect(await screen.findByText("1 cue")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /start import/i })).toBeEnabled();
+  });
+
+  test("keeps cue counts for tracks that were already read", async () => {
+    const secondTrack: VideoSubtitleTrack = {
+      index: 3,
+      codec: "subrip",
+      language: "ara",
+      title: null,
+      textBased: true,
+      forced: false,
+      default: false,
+    };
+    listEmbeddedTracksMock.mockResolvedValue([track, secondTrack]);
+    extractEmbeddedSrtMock.mockImplementation(async (_file: File, index: number) => ({
+      text: index === 2
+        ? "1\n00:00:01,000 --> 00:00:02,000\nHello\n"
+        : "1\n00:00:01,000 --> 00:00:02,000\nMerhaba\n\n2\n00:00:03,000 --> 00:00:04,000\nWorld\n",
+      filename: "film.srt",
+    }));
+
+    const user = await openDialog();
+    await chooseFilm(user);
+    await user.click(screen.getByRole("button", { name: /read embedded tracks/i }));
+    expect(await screen.findByText(/#2 · eng · subrip · English · default · 1 cue/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: /#3 · ara · subrip/ }));
+    expect(await screen.findByText("#3 · ara · subrip · 2 cues")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("combobox"));
+    expect(await screen.findByRole("option", { name: /#2 · eng · subrip · English · default · 1 cue/ })).toBeInTheDocument();
   });
 
   test("offers to continue a saved import", async () => {
