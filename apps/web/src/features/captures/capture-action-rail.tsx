@@ -1,5 +1,5 @@
 import * as SelectPrimitive from "@radix-ui/react-select";
-import { Eye, Flag, GripHorizontal, Image, Pencil, BadgeCheck, CirclePlus, SlidersHorizontal, Trash, X } from "lucide-react";
+import { Eye, Flag, GripHorizontal, Image, Pencil, BadgeCheck, CirclePlus, ClipboardPaste, SlidersHorizontal, Trash, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem } from "@/components/ui/select";
@@ -124,6 +124,7 @@ export function CaptureDeleteDialog({ capture, open, onOpenChange, onDelete, del
 type CaptureActionRailProps = {
   capture: Capture;
   onAddTerm: () => void;
+  onPasteAiResult: () => void;
   onStatusChange: (status: CaptureStatus) => void;
   statusPending?: boolean;
   onMarkCurated: () => void;
@@ -154,6 +155,7 @@ type CaptureActionRailProps = {
 export function CaptureActionRail({
   capture,
   onAddTerm,
+  onPasteAiResult,
   onStatusChange,
   statusPending = false,
   onMarkCurated,
@@ -537,6 +539,15 @@ export function CaptureActionRail({
       title="Add term"
       aria-haspopup="dialog"
       onClick={onAddTerm}
+    />
+
+    <CaptureRailButton
+      icon={<ClipboardPaste strokeWidth={2.25} aria-hidden />}
+      label="Paste AI"
+      aria-label="Paste AI result"
+      title="Paste AI result"
+      aria-haspopup="dialog"
+      onClick={onPasteAiResult}
     />
 
     {capture.kind === "moment" && (frameBusy

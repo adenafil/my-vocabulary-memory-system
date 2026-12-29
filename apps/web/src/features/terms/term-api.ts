@@ -68,6 +68,34 @@ export function createEncounter(captureId: string, input: { termId: string; capt
   return api<{ encounter: Encounter }>(`/api/v1/captures/${captureId}/encounters`, { method: "POST", body: JSON.stringify(input) });
 }
 
+export type ImportEncountersItem = {
+  termId?: string | null;
+  canonicalForm: string;
+  partOfSpeech?: string | null;
+  surfaceForm?: string | null;
+  meaningInContext?: string | null;
+  recognition?: Recognition | null;
+  note?: string | null;
+};
+
+export type ImportEncountersResult = {
+  createdTerms: number;
+  reusedTerms: number;
+  createdEncounters: number;
+  skipped: number;
+  items: Array<{
+    canonicalForm: string;
+    termId: string;
+    termStatus: "created" | "reused";
+    encounterId: string | null;
+    encounterStatus: "created" | "skipped";
+  }>;
+};
+
+export function importEncounters(captureId: string, input: { captureMediaId?: string | null; threadItemId?: string | null; items: ImportEncountersItem[] }) {
+  return api<ImportEncountersResult>(`/api/v1/captures/${captureId}/encounters/import`, { method: "POST", body: JSON.stringify(input) });
+}
+
 export function deleteEncounter(id: string) {
   return api<void>(`/api/v1/encounters/${id}`, { method: "DELETE" });
 }

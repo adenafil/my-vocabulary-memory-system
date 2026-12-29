@@ -953,6 +953,34 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/captures/{captureId}/encounters/import:
+    post:
+      tags: [Encounters]
+      operationId: capturesImportEncounters
+      summary: Import encounters from pasted AI vocabulary results
+      description: Resolves each item to an existing term by canonical form and part of speech (or a chosen termId), creates missing terms, and links encounters at the capture, frame, or Thread paragraph. Duplicate encounters at the same anchor are skipped.
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportEncountersRequest"
+      responses:
+        "201":
+          description: Encounters imported.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportEncountersResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/capture-sessions:
     get:
       tags: [Capture sessions]
@@ -3821,6 +3849,92 @@ components:
         note:
           type: [string, "null"]
           maxLength: 10000
+
+    ImportEncounterItemRequest:
+      type: object
+      required: [canonicalForm]
+      properties:
+        termId:
+          type: [string, "null"]
+          format: uuid
+          description: Existing term chosen in the preview; omitted or null resolves by canonical form and part of speech.
+        canonicalForm:
+          type: string
+          minLength: 1
+          maxLength: 200
+        partOfSpeech:
+          type: [string, "null"]
+          maxLength: 100
+        surfaceForm:
+          type: [string, "null"]
+          maxLength: 200
+        meaningInContext:
+          type: [string, "null"]
+          maxLength: 10000
+        recognition:
+          oneOf:
+            - $ref: "#/components/schemas/Recognition"
+            - type: "null"
+        note:
+          type: [string, "null"]
+          maxLength: 10000
+
+    ImportEncountersRequest:
+      type: object
+      required: [items]
+      properties:
+        captureMediaId:
+          type: [string, "null"]
+          format: uuid
+        threadItemId:
+          type: [string, "null"]
+          format: uuid
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/ImportEncounterItemRequest"
+
+    ImportEncounterItemResult:
+      type: object
+      required: [canonicalForm, termId, termStatus, encounterId, encounterStatus]
+      properties:
+        canonicalForm:
+          type: string
+        termId:
+          type: string
+          format: uuid
+        termStatus:
+          type: string
+          enum: [created, reused]
+        encounterId:
+          type: [string, "null"]
+          format: uuid
+        encounterStatus:
+          type: string
+          enum: [created, skipped]
+
+    ImportEncountersResult:
+      type: object
+      required: [createdTerms, reusedTerms, createdEncounters, skipped, items]
+      properties:
+        createdTerms:
+          type: integer
+          minimum: 0
+        reusedTerms:
+          type: integer
+          minimum: 0
+        createdEncounters:
+          type: integer
+          minimum: 0
+        skipped:
+          type: integer
+          minimum: 0
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportEncounterItemResult"
 
     UpdateEncounterRequest:
       type: object

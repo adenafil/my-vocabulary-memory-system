@@ -4,7 +4,7 @@ import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
 import { captureIdSchema } from "../captures/capture.schemas";
-import { createEncounterSchema, encounterIdSchema, updateEncounterSchema } from "./encounter.schemas";
+import { createEncounterSchema, encounterIdSchema, importEncountersSchema, updateEncounterSchema } from "./encounter.schemas";
 import type { EncounterService } from "./encounter.service";
 
 export function createCaptureEncounterRoutes(service: EncounterService) {
@@ -13,6 +13,11 @@ export function createCaptureEncounterRoutes(service: EncounterService) {
     zValidator("param", captureIdSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }),
     zValidator("json", createEncounterSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }),
     async (context) => context.json({ encounter: await service.create(context.req.valid("param").captureId, context.req.valid("json")) }, 201),
+  );
+  routes.post("/:captureId/encounters/import", requireSession,
+    zValidator("param", captureIdSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }),
+    zValidator("json", importEncountersSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }),
+    async (context) => context.json(await service.importBatch(context.req.valid("param").captureId, context.req.valid("json")), 201),
   );
   return routes;
 }

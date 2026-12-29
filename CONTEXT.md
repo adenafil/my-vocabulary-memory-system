@@ -46,7 +46,9 @@ paragraph text comes first, then frame context, then capture Context; the same
 precedence applies in capture detail, term timelines, Review, Quick Review,
 notifications, Session terms, search, and usage prompts. A paragraph's **Copy AI
 prompt** uses only that paragraph's text, mirrors the text-capture prompt, and
-suggests vocabulary from that paragraph; the whole-page prompt is unchanged.
+suggests vocabulary from that paragraph; the whole-page prompt is unchanged. A
+paragraph also offers **Paste AI result** to import its vocabulary items
+directly; see **AI result import**.
 
 ## Frame
 
@@ -233,6 +235,34 @@ Thread paragraph. Every Encounter carries a recognition: when the rating is
 skipped, the Encounter is stored as `unknown`. Deleting the Capture
 cascade-deletes its Encounters; deleting an anchored paragraph only clears the
 anchor, keeping the Encounter as a page-level term.
+
+## AI result import
+
+**Paste AI result** on the capture action rail or on a Thread paragraph turns a
+copied AI answer into Encounters for that Capture (or that paragraph) after the
+owner previews and confirms them. It reads only the `###` item blocks in
+section 2 of the answer, ignoring transport code fences and every other
+section. `Canonical form` (falling back to the `###` heading) becomes the
+canonical Term, `Exact form shown` becomes the form shown, and `Part of
+speech` is normalized to the stored base options. An unrecognized label or a
+bare `idiom` is left unspecified with a warning. Every other item field,
+including `Makna Kamus`, `Status Kamus`, `Contoh Penggunaan`, `Sinonim`,
+`Antonim`, per-word breakdown, overall meaning, and unknown fields, is kept as
+Markdown in the Encounter's meaning in context. Item-level `Catatan`,
+`Catatan Konteks`, `Note`, or `Context note` becomes the Encounter note without
+the label and is excluded from the meaning; section 4's context notes are never
+copied. Imported Encounters start with recognition `unknown`.
+
+The preview can edit fields and exclude items, and marks each as new, existing,
+or duplicate. An item matches an existing Term by normalized canonical form and
+normalized part of speech and reuses it; the owner can instead choose another
+same-form candidate or create a new Term. An Encounter already linked to the
+same Term at the same anchor (the same `capture_media_id` and
+`thread_item_id` combination) is skipped, including duplicates within the
+batch. The server imports the batch in one transaction, creating missing Terms
+and skipping duplicates; moving an inbox Capture to in progress follows the
+normal Encounter rule. The app never calls an AI service: the owner pastes the
+answer explicitly.
 
 ## Review
 

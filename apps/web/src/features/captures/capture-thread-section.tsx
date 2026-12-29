@@ -1,4 +1,4 @@
-import { Copy, Languages, ListTree, Pencil, Plus, Trash } from "lucide-react";
+import { ClipboardPaste, Copy, Languages, ListTree, Pencil, Plus, Trash } from "lucide-react";
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent, type SyntheticEvent } from "react";
 import { toast } from "sonner";
@@ -19,6 +19,7 @@ import { Sticker } from "@/components/ui/sticker";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { ReadAloudPassage, SpokenText } from "@/features/speech/read-aloud-passage";
 import { EncounterCard, EncounterList } from "@/features/terms/encounter-list";
+import { AiResultImportDialog } from "@/features/terms/ai-result-import-dialog";
 import { TermDialog } from "@/features/terms/term-dialog";
 import type { Capture, CaptureThreadItem, Encounter } from "@/types/api";
 import { deleteCaptureThreadItem, saveCaptureThread } from "./capture-api";
@@ -133,6 +134,13 @@ function ThreadParagraphCard({
               frameId={activeFrameId}
               threadItemId={item.id}
               trigger={<Button type="button" size="sm" variant="secondary"><Plus /> Add term</Button>}
+            />
+            <AiResultImportDialog
+              captureId={capture.id}
+              frameId={activeFrameId}
+              threadItemId={item.id}
+              encounters={linkedEncounters}
+              trigger={<Button type="button" size="sm" variant="secondary"><ClipboardPaste /> Paste AI result</Button>}
             />
             <Button type="button" size="sm" variant="secondary" onClick={handleCopyPrompt} aria-label={`Copy AI prompt for paragraph ${item.position}`}><Copy /> Copy AI prompt</Button>
             <Button

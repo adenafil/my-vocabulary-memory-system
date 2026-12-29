@@ -19,6 +19,22 @@ export const createEncounterSchema = z.strictObject({
   ...encounterFields,
 });
 
+export const importEncounterItemSchema = z.strictObject({
+  /** An existing term chosen in the preview; null or omitted resolves by canonical form and part of speech. */
+  termId: z.uuid().nullable().optional(),
+  canonicalForm: z.string().trim().min(1).max(200),
+  partOfSpeech: z.string().trim().max(100).nullable().optional(),
+  ...encounterFields,
+});
+
+export const importEncountersSchema = z.strictObject({
+  captureMediaId: z.uuid().nullable().optional(),
+  threadItemId: z.uuid().nullable().optional(),
+  items: z.array(importEncounterItemSchema).min(1).max(50),
+});
+
+export type ImportEncountersInput = z.infer<typeof importEncountersSchema>;
+
 export const updateEncounterSchema = z.strictObject({
   termId: z.uuid().optional(),
   ...encounterFields,
