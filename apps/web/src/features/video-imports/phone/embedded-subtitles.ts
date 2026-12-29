@@ -31,7 +31,7 @@ const TEXT_SUBTITLE_CODECS = new Set([
 export type SubtitleEngineProgress =
   | { phase: "downloading"; loadedBytes: number; totalBytes: number | null }
   | { phase: "probing" }
-  | { phase: "extracting"; ratio: number | null };
+  | { phase: "extracting"; ratio: number | null; cueCount: number | null };
 
 export type EmbeddedSubtitleErrorCode =
   | "ENGINE_LOAD_FAILED"
@@ -139,13 +139,17 @@ export async function extractEmbeddedSrt(
 
   return withMountedFile(file, onProgress, async (ffmpeg, inputPath) => {
     const outputPath = `${OUTPUT_DIR}/track-${trackIndex}-${crypto.randomUUID()}.srt`;
-    onProgress?.({ phase: "extracting", ratio: null });
+    onProgress?.({ phase: "extracting", ratio: null, cueCount: null });
 
     // The progress event is only a best-effort hint. Some ffmpeg.wasm builds
     // do not emit it for subtitle extraction, so the panel keeps a live timer.
     const reportProgress = ({ progress }: { progress: number }) => {
       if (!Number.isFinite(progress)) return;
-      onProgress?.({ phase: "extracting", ratio: Math.min(1, Math.max(0, progress)) });
+      onProgress?.({
+        phase: "extracting",
+        ratio: Math.min(1, Math.max(0, progress)),
+        cueCount: null,
+      });
     };
     ffmpeg.on("progress", reportProgress);
 

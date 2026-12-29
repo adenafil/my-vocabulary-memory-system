@@ -149,13 +149,22 @@ describe("mkv-subtitles", () => {
       ],
     });
 
-    const result = await extractMkvSubtitleFromReader(new CountingReader(bytes), 0);
+    const progress: Array<{ ratio: number | null; cueCount: number }> = [];
+    const result = await extractMkvSubtitleFromReader(
+      new CountingReader(bytes),
+      0,
+      (next) => {
+        if (next.phase === "extracting") progress.push({ ratio: next.ratio, cueCount: next.cueCount });
+      },
+    );
 
     expect(result?.kind).toBe("srt");
     if (result?.kind !== "srt") return;
     expect(result.text).toContain("One");
     expect(result.text).toContain("Two");
     expect(result.text.match(/-->/g)).toHaveLength(2);
+    expect(progress[0]?.cueCount).toBe(0);
+    expect(progress.at(-1)?.cueCount).toBe(2);
   });
 
   test("splits EBML-laced subtitle frames", async () => {

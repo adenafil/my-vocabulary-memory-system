@@ -72,7 +72,7 @@ const DIRECT_CODECS = new Map<string, string>([
 
 export type DirectSubtitleProgress =
   | { phase: "probing" }
-  | { phase: "extracting"; ratio: number | null };
+  | { phase: "extracting"; ratio: number | null; cueCount: number };
 
 export type MkvSubtitleExtraction =
   | { kind: "srt"; text: string; filename: string }
@@ -619,7 +619,7 @@ async function scanClusters(
   let cursor = structure.firstClusterOffset;
   if (cursor === null) return;
 
-  onProgress?.({ phase: "extracting", ratio: 0 });
+  onProgress?.({ phase: "extracting", ratio: 0, cueCount: cues.length });
   let lastReportAt = 0;
   const segmentSpan = Math.max(1, structure.segmentEnd - structure.segmentDataStart);
 
@@ -647,13 +647,14 @@ async function scanClusters(
         onProgress?.({
           phase: "extracting",
           ratio: Math.min(1, Math.max(0, (cursor - structure.segmentDataStart) / segmentSpan)),
+          cueCount: cues.length,
         });
         lastReportAt = now;
       }
     }
   }
 
-  onProgress?.({ phase: "extracting", ratio: 1 });
+  onProgress?.({ phase: "extracting", ratio: 1, cueCount: cues.length });
 }
 
 /**

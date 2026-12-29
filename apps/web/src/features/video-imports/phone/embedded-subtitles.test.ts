@@ -18,6 +18,7 @@ import {
   EmbeddedSubtitleError,
   extractEmbeddedSrt,
   listEmbeddedTracks,
+  type SubtitleEngineProgress,
 } from "./embedded-subtitles";
 
 function matroskaFile(options: { subtitle?: boolean; cues?: boolean } = {}): File {
@@ -69,12 +70,14 @@ describe("embedded subtitles on Matroska", () => {
     const file = matroskaFile();
     await listEmbeddedTracks(file);
 
-    const result = await extractEmbeddedSrt(file, 2);
+    const progress: SubtitleEngineProgress[] = [];
+    const result = await extractEmbeddedSrt(file, 2, (next) => progress.push(next));
 
     expect(result.filename).toBe("film.srt");
     expect(result.text).toContain("00:00:01,000 --> 00:00:03,000");
     expect(result.text).toContain("Hello");
     expect(ffmpegConstructor).not.toHaveBeenCalled();
+    expect(progress.filter((event) => event.phase === "extracting").at(-1)?.cueCount).toBe(1);
   });
 
   test("rejects image subtitles without downloading the engine", async () => {
