@@ -808,9 +808,9 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold">Extract all SRT tracks</p>
                 <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                  Save every text subtitle track as its own .srt in one ZIP. Fastest on a laptop; on a phone extract
-                  with Termux (<code className="font-mono">node termux-video-import.mjs srt "film.mkv"</code>), then
-                  choose SRT file below.
+                  Save every text subtitle track as its own .srt in one ZIP. The browser streams the MKV once
+                  locally; Termux (<code className="font-mono">node termux-video-import.mjs srt "film.mkv"</code>)
+                  is a native alternative for extracting ahead of time.
                 </p>
               </div>
               <Button

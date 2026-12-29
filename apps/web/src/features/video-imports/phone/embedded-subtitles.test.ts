@@ -17,7 +17,9 @@ vi.mock("@ffmpeg/ffmpeg/worker?worker&url", () => ({ default: "mock-worker-url" 
 import {
   EmbeddedSubtitleError,
   extractEmbeddedSrt,
+  extractEmbeddedSrts,
   listEmbeddedTracks,
+  type EmbeddedSrtBatchProgress,
   type SubtitleEngineProgress,
 } from "./embedded-subtitles";
 
@@ -78,6 +80,48 @@ describe("embedded subtitles on Matroska", () => {
     expect(result.text).toContain("Hello");
     expect(ffmpegConstructor).not.toHaveBeenCalled();
     expect(progress.filter((event) => event.phase === "extracting").at(-1)?.cueCount).toBe(1);
+  });
+
+  test("extracts several text tracks in one batch with shared progress", async () => {
+    const bytes = buildMkv({
+      tracks: [
+        {
+          number: 3,
+          type: 17,
+          codecId: "S_TEXT/UTF8",
+          language: "eng",
+          name: "English",
+        },
+        {
+          number: 4,
+          type: 17,
+          codecId: "S_TEXT/UTF8",
+          language: "ara",
+          name: "Arabic",
+        },
+        { number: 5, type: 17, codecId: "S_HDMV/PGS", language: "jpn" },
+      ],
+      blocks: [
+        { trackNumber: 3, timeMs: 1_000, payload: "Hello", durationMs: 2_000 },
+        { trackNumber: 4, timeMs: 2_000, payload: "Marhaba", durationMs: 2_000 },
+        { trackNumber: 5, timeMs: 2_000, payload: new Uint8Array(4_096) },
+      ],
+    });
+    const file = new File([new Uint8Array(bytes)], "film.mkv", { type: "video/x-matroska" });
+    const progress: EmbeddedSrtBatchProgress[] = [];
+
+    const outcomes = await extractEmbeddedSrts(file, [0, 1, 2], (next) => progress.push(next));
+
+    const english = outcomes.get(0);
+    const arabic = outcomes.get(1);
+    expect(english).toMatchObject({ kind: "srt", filename: "film.srt" });
+    expect(arabic).toMatchObject({ kind: "srt", filename: "film.srt" });
+    expect(outcomes.get(2)).toEqual({ kind: "image" });
+    if (english?.kind === "srt") expect(english.text).toContain("Hello");
+    if (arabic?.kind === "srt") expect(arabic.text).toContain("Marhaba");
+    expect(progress.at(-1)?.cueCounts.get(0)).toBe(1);
+    expect(progress.at(-1)?.cueCounts.get(1)).toBe(1);
+    expect(ffmpegConstructor).not.toHaveBeenCalled();
   });
 
   test("rejects image subtitles without downloading the engine", async () => {

@@ -1,7 +1,7 @@
 import type { VideoSubtitleTrack } from "@/types/api";
 import type { SubtitleSummary } from "../subtitle-preference";
 import {
-  extractEmbeddedSrt,
+  extractEmbeddedSrts,
   listEmbeddedTracks,
   type SubtitleEngineProgress,
 } from "./embedded-subtitles";
@@ -52,32 +52,65 @@ export async function extractAllSubtitles(
     .map((track) => ({ track, message: "Image-based subtitle track; skipped." }));
   const files: ExtractedSubtitleFile[] = [];
 
-  for (const [position, track] of textTracks.entries()) {
-    const report = (progress: SubtitleEngineProgress) => {
-      onProgress?.({
-        phase: "extracting",
-        track,
-        completed: position,
-        total: textTracks.length,
-        progress,
-      });
-    };
-    report({ phase: "probing" });
-    try {
-      const result = await extractEmbeddedSrt(file, track.index, report);
-      const summary = summarizeSrt(result.text);
-      if (summary.cueCount === 0) throw new Error("No usable cues were found.");
+  if (textTracks.length > 0) {
+    const firstTrack = textTracks[0]!;
+    onProgress?.({
+      phase: "extracting",
+      track: firstTrack,
+      completed: 0,
+      total: textTracks.length,
+      progress: { phase: "probing" },
+    });
+    const outcomes = await extractEmbeddedSrts(
+      file,
+      textTracks.map((track) => track.index),
+      (progress) => {
+        onProgress?.({
+          phase: "extracting",
+          track: firstTrack,
+          completed: 0,
+          total: textTracks.length,
+          progress: {
+            phase: "extracting",
+            ratio: progress.ratio,
+            cueCount: progress.cueCounts.get(firstTrack.index) ?? 0,
+          },
+        });
+      },
+    );
+
+    for (const [position, track] of textTracks.entries()) {
+      const report = (cueCount: number) => {
+        onProgress?.({
+          phase: "extracting",
+          track,
+          completed: position,
+          total: textTracks.length,
+          progress: { phase: "extracting", ratio: 1, cueCount },
+        });
+      };
+      const outcome = outcomes.get(track.index);
+      if (!outcome || outcome.kind !== "srt") {
+        const message = outcome?.kind === "failed"
+          ? outcome.message
+          : "No usable cues were found.";
+        skipped.push({ track, message });
+        report(0);
+        continue;
+      }
+      const summary = summarizeSrt(outcome.text);
+      if (summary.cueCount === 0) {
+        skipped.push({ track, message: "No usable cues were found." });
+        report(0);
+        continue;
+      }
       files.push({
         track,
         filename: subtitleFileName(file.name, track),
-        text: result.text,
+        text: outcome.text,
         summary,
       });
-    } catch (error) {
-      skipped.push({
-        track,
-        message: error instanceof Error ? error.message : String(error),
-      });
+      report(summary.cueCount);
     }
   }
 
