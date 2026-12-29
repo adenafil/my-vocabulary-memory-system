@@ -596,21 +596,22 @@ Captures as a server-side import.
    Files above 1920 × 1080 are refused; use the Termux client for those.
 3. Choose the subtitle source:
    - **Embedded track** reads the text subtitle already inside the film. For
-     MKV and WebM, the browser walks the Matroska container directly and skips
-     the video and audio payloads, so a full track usually takes seconds. MP4,
-     MOV, unusual codecs, and unsupported compression fall back to a pinned
-     ffmpeg.wasm engine of about 31 MB; the browser caches it after the first
-     download. English or the default full track is preferred, and forced or
-     image-based tracks are called out.
+     MKV and WebM, the browser streams the Matroska clusters once in sequential
+     chunks and collects the subtitle frames in memory, so a full track usually
+     takes seconds. MP4, MOV, unusual codecs, and unsupported compression fall
+     back to a pinned ffmpeg.wasm engine of about 31 MB; the browser caches it
+     after the first download. English or the default full track is preferred,
+     and forced or image-based tracks are called out.
    - **SRT file** uploads an external SubRip file (up to 10 MB) and skips the
      embedded reader or engine entirely. Use this for hardsubbed films,
      PGS/VobSub tracks, or a better subtitle.
    - After picking the film, **Extract all SRTs** reads every text subtitle
-     track and downloads a ZIP with one `.srt` per track. The dialog lists each
-     file with its cue count and first/last cue, skips image-based tracks, and
-     offers individual downloads. Extraction is fastest on a laptop; on a phone
-     use the Termux `srt` command below, then choose the full SRT under
-     **SRT file**. The MKV is never uploaded for this step.
+     track in one pass and downloads a ZIP with one `.srt` per track. The
+     dialog lists each file with its cue count and first/last cue, skips
+     image-based tracks, and offers individual downloads. Extraction runs
+     locally in the browser; the Termux `srt` command below is a native
+     alternative if you want to extract on the phone ahead of time and choose
+     the full SRT under **SRT file**. The MKV is never uploaded for this step.
 4. Optionally choose a Session, edit the source title, shift the sync offset,
    or mark the film as already hardsubbed. Then choose **Start import**.
 

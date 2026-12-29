@@ -1,5 +1,6 @@
 import type { VideoSubtitleTrack } from "@/types/api";
 import { BlobReader, type RandomAccessReader } from "./random-access-reader";
+import { blobChunkSource, SequentialReader } from "./sequential-reader";
 
 /**
  * Reads text subtitle tracks straight out of a Matroska container.
@@ -8,16 +9,17 @@ import { BlobReader, type RandomAccessReader } from "./random-access-reader";
  * can write a subtitle track. That is why a large film can take an hour on a
  * phone even though the subtitle itself is only a few hundred kilobytes.
  *
- * This parser walks the EBML structure instead. It reads the track table, then
- * visits each cluster and reads only the block headers and subtitle frames.
- * Video and audio payloads are skipped with a Blob slice, so the film never
- * passes through WASM. The film is still local: every read is a Blob.slice()
- * on the File the user chose.
+ * The track table is read directly, then the clusters are streamed once from
+ * start to finish in browser-sized chunks. Every requested subtitle track is
+ * collected during that single pass, so video and audio blocks are consumed
+ * sequentially instead of triggering a separate Blob read per header. The film
+ * is still local: nothing leaves the device and ffmpeg.wasm stays the fallback.
  */
 
 const DEFAULT_TIMESTAMP_SCALE_NS = 1_000_000;
 const MAX_SUBTITLE_BLOCK_BYTES = 10 * 1024 * 1024;
 const MAX_BLOCK_HEADER_BYTES = 11;
+const MAX_ELEMENT_HEADER_BYTES = 12;
 const utf8Decoder = new TextDecoder("utf-8", { fatal: false });
 
 const ID = {
@@ -55,7 +57,22 @@ const ID = {
   BLOCK_GROUP: 0xa0,
   BLOCK: 0xa1,
   BLOCK_DURATION: 0x9b,
+  CUES: 0x1c53bb6b,
+  TAGS: 0x1254c367,
+  ATTACHMENTS: 0x1941a469,
+  CHAPTERS: 0x1043a770,
 } as const;
+
+const TOP_LEVEL_TERMINATORS = new Set<number>([
+  ID.CLUSTER,
+  ID.CUES,
+  ID.TAGS,
+  ID.ATTACHMENTS,
+  ID.CHAPTERS,
+  ID.SEEK_HEAD,
+  ID.INFO,
+  ID.TRACKS,
+]);
 
 const TRACK_TYPE_VIDEO = 0x01;
 const TRACK_TYPE_AUDIO = 0x02;
@@ -74,15 +91,20 @@ export type DirectSubtitleProgress =
   | { phase: "probing" }
   | { phase: "extracting"; ratio: number | null; cueCount: number };
 
+export type DirectSubtitleBatchProgress =
+  | { phase: "probing" }
+  | { phase: "extracting"; ratio: number | null; cueCounts: ReadonlyMap<number, number> };
+
 export type MkvSubtitleExtraction =
   | { kind: "srt"; text: string; filename: string }
   | { kind: "image" }
   | { kind: "unsupported" };
 
-export type ReaderMkvSubtitleExtraction =
+export type MkvSubtitleTrackExtraction =
   | { kind: "srt"; text: string }
   | { kind: "image" }
-  | { kind: "unsupported" };
+  | { kind: "unsupported" }
+  | { kind: "failed"; message: string };
 
 type FrameCompression = "none" | "zlib" | "headerstrip" | "unsupported";
 
@@ -130,8 +152,6 @@ type HeaderFields = {
 
 type ElementHeader = HeaderFields & {
   dataOffset: number;
-  /** Bytes immediately after the header, used to peek at block metadata. */
-  dataPrefix: Uint8Array;
 };
 
 type BlockHead = {
@@ -155,8 +175,8 @@ class MkvUnsupportedError extends Error {
   }
 }
 
-const structureCache = new WeakMap<File, Promise<MkvStructure | null>>();
-const extractionCache = new WeakMap<File, Map<number, Promise<ReaderMkvSubtitleExtraction | null>>>();
+const structureCache = new WeakMap<Blob, Promise<MkvStructure | null>>();
+const extractionCache = new WeakMap<Blob, Map<number, Promise<MkvSubtitleTrackExtraction>>>();
 
 export async function listMkvSubtitleTracks(
   file: File,
@@ -173,14 +193,26 @@ export async function extractMkvSubtitleSrt(
   trackIndex: number,
   onProgress?: (progress: DirectSubtitleProgress) => void,
 ): Promise<MkvSubtitleExtraction | null> {
-  onProgress?.({ phase: "probing" });
-  const structure = await readFileStructure(file);
-  if (!structure) return null;
-
-  const result = await safeDirect(() => (
-    extractFileSubtitle(file, structure, trackIndex, onProgress)
-  ));
-  if (!result || result.kind !== "srt") return result;
+  const results = await extractMkvSubtitleTracksSrt(file, [trackIndex], (progress) => {
+    if (progress.phase === "probing") {
+      onProgress?.(progress);
+      return;
+    }
+    onProgress?.({
+      phase: "extracting",
+      ratio: progress.ratio,
+      cueCount: progress.cueCounts.get(trackIndex) ?? 0,
+    });
+  });
+  const result = results.get(trackIndex);
+  if (!result) return null;
+  if (result.kind === "failed") {
+    if (import.meta.env.DEV) {
+      console.warn("[mkv-subtitles] Direct read failed; falling back to ffmpeg.wasm.", result.message);
+    }
+    return null;
+  }
+  if (result.kind !== "srt") return result;
   return {
     kind: "srt",
     text: result.text,
@@ -188,35 +220,100 @@ export async function extractMkvSubtitleSrt(
   };
 }
 
-async function extractFileSubtitle(
-  file: File,
-  structure: MkvStructure,
-  trackIndex: number,
-  onProgress?: (progress: DirectSubtitleProgress) => void,
-): Promise<ReaderMkvSubtitleExtraction | null> {
+/**
+ * Extracts every requested subtitle track during one sequential pass over the
+ * film. Tracks that are cached from an earlier request are returned without
+ * opening the file again; any new tracks share a single stream scan.
+ */
+export async function extractMkvSubtitleTracksSrt(
+  file: Blob,
+  trackIndices: readonly number[],
+  onProgress?: (progress: DirectSubtitleBatchProgress) => void,
+): Promise<Map<number, MkvSubtitleTrackExtraction>> {
+  const requested = [...new Set(trackIndices)];
+  onProgress?.({ phase: "probing" });
+  const structure = await readFileStructure(file);
+  if (!structure) {
+    const unavailable: MkvSubtitleTrackExtraction = {
+      kind: "failed",
+      message: "This file is not a readable Matroska container.",
+    };
+    return new Map(requested.map((index) => [index, unavailable]));
+  }
+
   let trackCache = extractionCache.get(file);
   if (!trackCache) {
     trackCache = new Map();
     extractionCache.set(file, trackCache);
   }
 
-  const cached = trackCache.get(trackIndex);
-  if (cached) return cached;
-
-  const promise = safeDirect(() => (
-    extractMkvSubtitleFromStructure(new BlobReader(file), structure, trackIndex, onProgress)
-  ));
-  trackCache.set(trackIndex, promise);
-  void promise.then(
-    (result) => {
-      if (!result || result.kind === "unsupported") trackCache.delete(trackIndex);
-    },
-    () => trackCache.delete(trackIndex),
+  const tracksByIndex = new Map(
+    structure.tracks
+      .filter((track) => track.type === "subtitle")
+      .map((track) => [track.index, track]),
   );
-  return promise;
+  const results = new Map<number, MkvSubtitleTrackExtraction>();
+  const pending: Array<Promise<void>> = [];
+  const missingTracks: MkvTrack[] = [];
+
+  for (const index of requested) {
+    const cached = trackCache.get(index);
+    if (cached) {
+      pending.push(cached.then((result) => {
+        results.set(index, result);
+      }));
+      continue;
+    }
+
+    const track = tracksByIndex.get(index);
+    if (!track) {
+      const result: MkvSubtitleTrackExtraction = {
+        kind: "failed",
+        message: "Subtitle track not found.",
+      };
+      trackCache.set(index, Promise.resolve(result));
+      results.set(index, result);
+      continue;
+    }
+    if (!track.textBased) {
+      const result: MkvSubtitleTrackExtraction = { kind: "image" };
+      trackCache.set(index, Promise.resolve(result));
+      results.set(index, result);
+      continue;
+    }
+    if (!track.extractable) {
+      const result: MkvSubtitleTrackExtraction = { kind: "unsupported" };
+      trackCache.set(index, Promise.resolve(result));
+      results.set(index, result);
+      continue;
+    }
+    missingTracks.push(track);
+  }
+
+  if (missingTracks.length > 0) {
+    const scan = scanTracksFromStream(file, structure, missingTracks, onProgress);
+    for (const track of missingTracks) {
+      const resultPromise = scan.then((outcomes) => (
+        outcomes.get(track.index) ?? {
+          kind: "failed" as const,
+          message: "Subtitle track could not be extracted.",
+        }
+      ));
+      trackCache.set(track.index, resultPromise);
+      pending.push(resultPromise.then((result) => {
+        results.set(track.index, result);
+      }));
+    }
+  }
+
+  await Promise.all(pending);
+  return new Map(requested.map((index) => [
+    index,
+    results.get(index) ?? { kind: "failed", message: "Subtitle track could not be extracted." },
+  ]));
 }
 
-function readFileStructure(file: File): Promise<MkvStructure | null> {
+function readFileStructure(file: Blob): Promise<MkvStructure | null> {
   const cached = structureCache.get(file);
   if (cached) return cached;
 
@@ -244,43 +341,6 @@ function publicSubtitleTracks(structure: MkvStructure): VideoSubtitleTrack[] {
   return structure.tracks
     .filter((track) => track.type === "subtitle")
     .map(toPublicTrack);
-}
-
-export async function extractMkvSubtitleFromReader(
-  reader: RandomAccessReader,
-  trackIndex: number,
-  onProgress?: (progress: DirectSubtitleProgress) => void,
-): Promise<ReaderMkvSubtitleExtraction | null> {
-  const structure = await readStructure(reader, onProgress);
-  if (!structure) return null;
-  return extractMkvSubtitleFromStructure(reader, structure, trackIndex, onProgress);
-}
-
-async function extractMkvSubtitleFromStructure(
-  reader: RandomAccessReader,
-  structure: MkvStructure,
-  trackIndex: number,
-  onProgress?: (progress: DirectSubtitleProgress) => void,
-): Promise<ReaderMkvSubtitleExtraction | null> {
-  const track = structure.tracks.find(
-    (candidate) => candidate.type === "subtitle" && candidate.index === trackIndex,
-  );
-  if (!track) return null;
-  if (!track.textBased) return { kind: "image" };
-  if (!track.extractable) return { kind: "unsupported" };
-
-  const cues: Cue[] = [];
-  try {
-    await scanClusters(reader, structure, track, cues, onProgress);
-  } catch (error) {
-    if (error instanceof MkvUnsupportedError) return { kind: "unsupported" };
-    throw error;
-  }
-
-  return {
-    kind: "srt",
-    text: buildSrt(cues, structure.info),
-  };
 }
 
 async function safeDirect<T>(action: () => Promise<T | null>): Promise<T | null> {
@@ -342,6 +402,22 @@ async function readStructure(
   cursor = segmentDataStart;
   while (cursor < segmentEnd) {
     const header = await readElementHeader(reader, cursor, segmentEnd);
+
+    if (header.id === ID.CLUSTER) {
+      if (firstClusterOffset === null) firstClusterOffset = cursor;
+      if (tracks) break;
+
+      const trackPosition = seekEntries.get(ID.TRACKS);
+      if (trackPosition !== undefined) {
+        const seekOffset = segmentDataStart + trackPosition;
+        const seekHeader = await readElementHeader(reader, seekOffset, segmentEnd);
+        if (seekHeader.id === ID.TRACKS) tracks = await parseTracks(reader, seekHeader);
+        if (tracks) break;
+      }
+      if (header.size === null) return null;
+      cursor = header.dataOffset + header.size;
+      continue;
+    }
     if (header.size === null) return null;
     const dataEnd = header.dataOffset + header.size;
 
@@ -351,22 +427,9 @@ async function readStructure(
       tracks = await parseTracks(reader, header);
     } else if (header.id === ID.SEEK_HEAD) {
       await parseSeekHead(reader, header, seekEntries);
-    } else if (header.id === ID.CLUSTER && firstClusterOffset === null) {
-      firstClusterOffset = cursor;
     }
 
     if (tracks && firstClusterOffset !== null) break;
-
-    if (header.id === ID.CLUSTER && !tracks) {
-      const trackPosition = seekEntries.get(ID.TRACKS);
-      if (trackPosition !== undefined) {
-        const seekOffset = segmentDataStart + trackPosition;
-        const seekHeader = await readElementHeader(reader, seekOffset, segmentEnd);
-        if (seekHeader.id === ID.TRACKS) tracks = await parseTracks(reader, seekHeader);
-        if (tracks) break;
-      }
-    }
-
     cursor = dataEnd;
   }
 
@@ -609,169 +672,246 @@ async function parseCompression(
   return "unsupported";
 }
 
-async function scanClusters(
-  reader: RandomAccessReader,
+type TrackScanState = {
+  active: Map<number, MkvTrack>;
+  cues: Map<number, Cue[]>;
+  outcomes: Map<number, MkvSubtitleTrackExtraction>;
+};
+
+type StreamHeader = HeaderFields & { dataOffset: number };
+
+type TargetBlock = {
+  head: BlockHead;
+  payload: Uint8Array;
+  track: MkvTrack;
+};
+
+async function scanTracksFromStream(
+  file: Blob,
   structure: MkvStructure,
-  track: MkvTrack,
-  cues: Cue[],
-  onProgress?: (progress: DirectSubtitleProgress) => void,
-): Promise<void> {
-  let cursor = structure.firstClusterOffset;
-  if (cursor === null) return;
-
-  onProgress?.({ phase: "extracting", ratio: 0, cueCount: cues.length });
-  let lastReportAt = 0;
+  tracks: MkvTrack[],
+  onProgress?: (progress: DirectSubtitleBatchProgress) => void,
+): Promise<Map<number, MkvSubtitleTrackExtraction>> {
+  const state: TrackScanState = {
+    active: new Map(tracks.map((track) => [track.number, track])),
+    cues: new Map(tracks.map((track) => [track.number, []])),
+    outcomes: new Map(),
+  };
   const segmentSpan = Math.max(1, structure.segmentEnd - structure.segmentDataStart);
+  const ratioAt = (position: number) => (
+    Math.min(1, Math.max(0, (position - structure.segmentDataStart) / segmentSpan))
+  );
+  const cueCounts = () => new Map(tracks.map((track) => [
+    track.index,
+    state.cues.get(track.number)?.length ?? 0,
+  ]));
+  const emit = (ratio: number) => {
+    onProgress?.({ phase: "extracting", ratio, cueCounts: cueCounts() });
+  };
 
-  while (cursor < structure.segmentEnd) {
-    const header = await readElementHeader(reader, cursor, structure.segmentEnd);
-    if (header.size === null) throw new MkvUnsupportedError("Unknown-size top-level element.");
-    const elementEnd = header.dataOffset + header.size;
+  let lastReportAt = Date.now();
+  emit(0);
 
-    if (header.id === ID.CLUSTER) {
-      await scanCluster(
-        reader,
-        header.dataOffset,
-        elementEnd,
-        structure.info.timestampScaleNs,
-        track,
-        cues,
-      );
-    }
-
-    cursor = elementEnd;
-
-    if (header.id === ID.CLUSTER) {
-      const now = Date.now();
-      if (now - lastReportAt > 150 || cursor >= structure.segmentEnd) {
-        onProgress?.({
-          phase: "extracting",
-          ratio: Math.min(1, Math.max(0, (cursor - structure.segmentDataStart) / segmentSpan)),
-          cueCount: cues.length,
-        });
+  if (structure.firstClusterOffset !== null) {
+    const reader = new SequentialReader(
+      blobChunkSource(file),
+      structure.firstClusterOffset,
+      structure.segmentEnd,
+    );
+    try {
+      await scanClustersStream(reader, structure, state, () => {
+        const now = Date.now();
+        if (now - lastReportAt < 150) return;
         lastReportAt = now;
+        emit(ratioAt(reader.position));
+      });
+      emit(1);
+    } catch (error) {
+      const failure = extractionFailure(error);
+      for (const track of tracks) {
+        if (!state.outcomes.has(track.index)) state.outcomes.set(track.index, failure);
       }
+      if (import.meta.env.DEV) {
+        console.warn("[mkv-subtitles] Stream extraction failed.", error);
+      }
+    } finally {
+      await reader.close().catch(() => undefined);
     }
+  } else {
+    emit(1);
   }
 
-  onProgress?.({ phase: "extracting", ratio: 1, cueCount: cues.length });
+  const results = new Map<number, MkvSubtitleTrackExtraction>();
+  for (const track of tracks) {
+    const outcome = state.outcomes.get(track.index);
+    results.set(track.index, outcome ?? {
+      kind: "srt",
+      text: buildSrt(state.cues.get(track.number) ?? [], structure.info),
+    });
+  }
+  return results;
 }
 
-/**
- * Walks one cluster by reading element headers only. Video and audio payloads
- * are skipped with a seek; only the selected subtitle track's frames are read
- * into memory. Reading the whole cluster would make this as slow as ffmpeg.
- */
-async function scanCluster(
-  reader: RandomAccessReader,
-  dataStart: number,
-  clusterEnd: number,
+async function scanClustersStream(
+  reader: SequentialReader,
+  structure: MkvStructure,
+  state: TrackScanState,
+  onCluster: () => void,
+): Promise<void> {
+  while (reader.position < structure.segmentEnd) {
+    const header = await consumeStreamHeader(reader, structure.segmentEnd);
+    if (header.id === ID.CLUSTER) {
+      if (header.size === null) {
+        await scanClusterStream(
+          reader,
+          structure.segmentEnd,
+          true,
+          structure.info.timestampScaleNs,
+          state,
+        );
+      } else {
+        await scanClusterStream(
+          reader,
+          header.dataOffset + header.size,
+          false,
+          structure.info.timestampScaleNs,
+          state,
+        );
+      }
+      onCluster();
+      continue;
+    }
+    await skipStreamElement(reader, header);
+  }
+}
+
+async function scanClusterStream(
+  reader: SequentialReader,
+  limit: number,
+  unknownSize: boolean,
   timestampScaleNs: number,
-  track: MkvTrack,
-  cues: Cue[],
+  state: TrackScanState,
 ): Promise<void> {
   let clusterTimecode: number | null = null;
-  let cursor = dataStart;
 
-  while (cursor < clusterEnd) {
-    const child = await readElementHeader(reader, cursor, clusterEnd);
-    if (child.size === null) throw new MkvUnsupportedError("Unknown-size cluster child.");
-    const childEnd = child.dataOffset + child.size;
-    if (childEnd > clusterEnd) throw new MkvParseError("Cluster child extends past the cluster.");
+  while (reader.position < limit) {
+    const header = await readStreamHeader(reader, limit);
+    if (unknownSize && TOP_LEVEL_TERMINATORS.has(header.id)) return;
+    reader.advance(header.headerSize);
 
-    if (child.id === ID.CLUSTER_TIMESTAMP) {
-      clusterTimecode = readUint(await readExact(reader, child.dataOffset, child.size));
-    } else if (child.id === ID.SIMPLE_BLOCK) {
+    if (header.id === ID.CLUSTER_TIMESTAMP) {
+      if (header.size === null) throw new MkvUnsupportedError("Unknown-size cluster timestamp.");
+      clusterTimecode = readUint(await readStreamExact(reader, header.size));
+    } else if (header.id === ID.SIMPLE_BLOCK) {
       if (clusterTimecode === null) throw new MkvParseError("Cluster block has no timestamp.");
-      const head = readBlockHead(child.dataPrefix, child.dataOffset, childEnd);
-      if (head.trackNumber === track.number) {
-        assertSubtitleBlockSize(child.dataOffset, childEnd);
-        const payloadStart = child.dataOffset + head.headerLength;
-        const payload = await readExact(reader, payloadStart, childEnd - payloadStart);
-        await appendSubtitleFrames(
-          cues,
-          track,
-          payload,
-          head.flags,
+      const block = await readTargetBlock(reader, header, state);
+      if (block) {
+        await appendDecodedBlock(
+          state,
+          block.track,
+          block.payload,
+          block.head.flags,
           clusterTimecode,
-          head.blockTime,
+          block.head.blockTime,
           timestampScaleNs,
           null,
         );
       }
-    } else if (child.id === ID.BLOCK_GROUP) {
+    } else if (header.id === ID.BLOCK_GROUP) {
       if (clusterTimecode === null) throw new MkvParseError("Cluster block has no timestamp.");
-      await scanBlockGroup(
+      if (header.size === null) throw new MkvUnsupportedError("Unknown-size block group.");
+      await scanBlockGroupStream(
         reader,
-        child.dataOffset,
-        childEnd,
+        header.dataOffset + header.size,
         clusterTimecode,
         timestampScaleNs,
-        track,
-        cues,
+        state,
       );
+    } else {
+      await skipStreamElement(reader, header);
     }
-
-    cursor = childEnd;
   }
 }
 
-async function scanBlockGroup(
-  reader: RandomAccessReader,
-  dataStart: number,
+async function scanBlockGroupStream(
+  reader: SequentialReader,
   end: number,
   clusterTimecode: number,
   timestampScaleNs: number,
-  track: MkvTrack,
-  cues: Cue[],
+  state: TrackScanState,
 ): Promise<void> {
-  let cursor = dataStart;
-  let block: { head: BlockHead; payload: Uint8Array } | null = null;
+  let pending: TargetBlock | null = null;
   let durationTicks: number | null = null;
 
-  while (cursor < end) {
-    const child = await readElementHeader(reader, cursor, end);
-    if (child.size === null) throw new MkvUnsupportedError("Unknown-size block-group child.");
-    const childEnd = child.dataOffset + child.size;
-    if (childEnd > end) throw new MkvParseError("Block group child extends past the group.");
-
+  while (reader.position < end) {
+    const child = await consumeStreamHeader(reader, end);
     if (child.id === ID.BLOCK) {
-      const head = readBlockHead(child.dataPrefix, child.dataOffset, childEnd);
-      if (head.trackNumber === track.number) {
-        assertSubtitleBlockSize(child.dataOffset, childEnd);
-        const payloadStart = child.dataOffset + head.headerLength;
-        block = {
-          head,
-          payload: await readExact(reader, payloadStart, childEnd - payloadStart),
-        };
-      }
+      const block = await readTargetBlock(reader, child, state);
+      if (block) pending = block;
     } else if (child.id === ID.BLOCK_DURATION) {
-      durationTicks = readUint(await readExact(reader, child.dataOffset, child.size));
+      if (child.size === null) throw new MkvUnsupportedError("Unknown-size block duration.");
+      durationTicks = readUint(await readStreamExact(reader, child.size));
+    } else {
+      await skipStreamElement(reader, child);
     }
-
-    cursor = childEnd;
   }
 
-  if (!block) return;
-
+  if (!pending) return;
+  const track = pending.track;
+  if (!state.active.has(track.number)) return;
   const durationMs = durationTicks !== null && durationTicks > 0
     ? (durationTicks * timestampScaleNs * track.timecodeScaleFactor) / 1_000_000
     : null;
 
-  await appendSubtitleFrames(
-    cues,
+  await appendDecodedBlock(
+    state,
     track,
-    block.payload,
-    block.head.flags,
+    pending.payload,
+    pending.head.flags,
     clusterTimecode,
-    block.head.blockTime,
+    pending.head.blockTime,
     timestampScaleNs,
     durationMs,
   );
 }
 
-async function appendSubtitleFrames(
-  cues: Cue[],
+async function readTargetBlock(
+  reader: SequentialReader,
+  header: StreamHeader,
+  state: TrackScanState,
+): Promise<TargetBlock | null> {
+  if (header.size === null) throw new MkvUnsupportedError("Unknown-size block.");
+  const size = header.size;
+  if (size < 4) {
+    await reader.skip(size);
+    return null;
+  }
+
+  const prefixLength = Math.min(MAX_BLOCK_HEADER_BYTES, size);
+  const prefix = await readStreamExact(reader, prefixLength);
+  const head = parseBlockHead(prefix, 0, prefixLength);
+  const remaining = size - prefixLength;
+  const track = state.active.get(head.trackNumber);
+  if (!track) {
+    await reader.skip(remaining);
+    return null;
+  }
+  if (size > MAX_SUBTITLE_BLOCK_BYTES) {
+    await reader.skip(remaining);
+    failTrack(state, head.trackNumber, new MkvUnsupportedError("Subtitle block is too large."));
+    return null;
+  }
+
+  const rest = remaining > 0 ? await readStreamExact(reader, remaining) : new Uint8Array(0);
+  return {
+    head,
+    track,
+    payload: joinBlockPayload(prefix.subarray(head.headerLength), rest),
+  };
+}
+
+async function appendDecodedBlock(
+  state: TrackScanState,
   track: MkvTrack,
   payload: Uint8Array,
   flags: number,
@@ -780,33 +920,81 @@ async function appendSubtitleFrames(
   timestampScaleNs: number,
   durationMs: number | null,
 ): Promise<void> {
-  const frames = splitBlockFrames(payload, flags);
-  const startMs = blockStartMs(clusterTimecode, blockTime, timestampScaleNs, track);
-  // ffmpeg falls back to SimpleBlock/TrackEntry DefaultDuration when a
-  // BlockGroup has no explicit BlockDuration.
-  const cueDurationMs = durationMs !== null && durationMs > 0
-    ? durationMs
-    : track.defaultDurationMs;
-  for (const frame of frames) {
-    const text = await decodeSubtitleFrame(track, frame);
-    if (text) cues.push({ startMs, durationMs: cueDurationMs, text });
+  if (!state.active.has(track.number)) return;
+
+  try {
+    const frames = splitBlockFrames(payload, flags);
+    const startMs = blockStartMs(clusterTimecode, blockTime, timestampScaleNs, track);
+    // ffmpeg falls back to SimpleBlock/TrackEntry DefaultDuration when a
+    // BlockGroup has no explicit BlockDuration.
+    const cueDurationMs = durationMs !== null && durationMs > 0
+      ? durationMs
+      : track.defaultDurationMs;
+    const cues: Cue[] = [];
+    for (const frame of frames) {
+      const text = await decodeSubtitleFrame(track, frame);
+      if (text) cues.push({ startMs, durationMs: cueDurationMs, text });
+    }
+    if (!state.active.has(track.number)) return;
+    state.cues.get(track.number)?.push(...cues);
+  } catch (error) {
+    failTrack(state, track.number, error);
   }
 }
 
-function readBlockHead(
-  prefix: Uint8Array,
-  dataStart: number,
-  end: number,
-): BlockHead {
-  const length = Math.min(MAX_BLOCK_HEADER_BYTES, end - dataStart, prefix.length);
-  if (length < 4) throw new MkvParseError("Block header is truncated.");
-  return parseBlockHead(prefix, 0, length);
+function failTrack(state: TrackScanState, trackNumber: number, error: unknown): void {
+  const track = state.active.get(trackNumber);
+  if (!track) return;
+  state.active.delete(trackNumber);
+  state.cues.delete(trackNumber);
+  state.outcomes.set(track.index, extractionFailure(error));
 }
 
-function assertSubtitleBlockSize(dataStart: number, end: number): void {
-  if (end - dataStart > MAX_SUBTITLE_BLOCK_BYTES) {
-    throw new MkvUnsupportedError("Subtitle block is too large.");
+function extractionFailure(error: unknown): MkvSubtitleTrackExtraction {
+  if (error instanceof MkvUnsupportedError) return { kind: "unsupported" };
+  return {
+    kind: "failed",
+    message: error instanceof Error ? error.message : String(error),
+  };
+}
+
+function joinBlockPayload(prefix: Uint8Array, rest: Uint8Array): Uint8Array {
+  if (rest.byteLength === 0) return prefix;
+  if (prefix.byteLength === 0) return rest;
+  const payload = new Uint8Array(prefix.byteLength + rest.byteLength);
+  payload.set(prefix, 0);
+  payload.set(rest, prefix.byteLength);
+  return payload;
+}
+
+async function readStreamHeader(reader: SequentialReader, limit: number): Promise<StreamHeader> {
+  const remaining = limit - reader.position;
+  if (remaining <= 0) throw new MkvParseError("Unexpected end of container.");
+  const bytes = await reader.peek(Math.min(MAX_ELEMENT_HEADER_BYTES, remaining));
+  const header = parseHeader(bytes, 0, bytes.byteLength);
+  const dataOffset = reader.position + header.headerSize;
+  if (header.size !== null && dataOffset + header.size > limit) {
+    throw new MkvParseError("Element extends past its parent.");
   }
+  return { ...header, dataOffset };
+}
+
+async function consumeStreamHeader(reader: SequentialReader, limit: number): Promise<StreamHeader> {
+  const header = await readStreamHeader(reader, limit);
+  reader.advance(header.headerSize);
+  return header;
+}
+
+async function skipStreamElement(reader: SequentialReader, header: StreamHeader): Promise<void> {
+  if (header.size === null) throw new MkvUnsupportedError("Unknown-size element.");
+  await reader.skip(header.dataOffset + header.size - reader.position);
+}
+
+async function readStreamExact(reader: SequentialReader, length: number): Promise<Uint8Array> {
+  if (length <= 0) return new Uint8Array(0);
+  const bytes = await reader.read(length);
+  if (bytes.byteLength !== length) throw new MkvParseError("Unexpected end of file.");
+  return bytes;
 }
 
 function parseBlockHead(bytes: Uint8Array, offset: number, end: number): BlockHead {
@@ -916,7 +1104,13 @@ async function inflate(bytes: Uint8Array): Promise<Uint8Array> {
   }
   const copied = new Uint8Array(bytes.byteLength);
   copied.set(bytes);
-  const stream = new Blob([copied]).stream().pipeThrough(new DecompressionStream("deflate"));
+  const input = new ReadableStream<BufferSource>({
+    start(controller) {
+      controller.enqueue(copied);
+      controller.close();
+    },
+  });
+  const stream = input.pipeThrough(new DecompressionStream("deflate"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
@@ -1085,10 +1279,7 @@ async function readElementHeader(
   offset: number,
   limit: number,
 ): Promise<ElementHeader> {
-  // Read enough for the largest header plus a block header. That lets cluster
-  // scanning inspect a block's track number without a second disk read for
-  // every video and audio frame.
-  const available = Math.min(12 + MAX_BLOCK_HEADER_BYTES, limit - offset);
+  const available = Math.min(MAX_ELEMENT_HEADER_BYTES, limit - offset);
   if (available <= 0) throw new MkvParseError("Unexpected end of the file.");
   const bytes = await readExact(reader, offset, available);
   const header = parseHeader(bytes, 0, bytes.length);
@@ -1096,16 +1287,7 @@ async function readElementHeader(
   if (header.size !== null && dataOffset + header.size > limit) {
     throw new MkvParseError("Element extends past its parent.");
   }
-  const prefixLength = Math.min(
-    MAX_BLOCK_HEADER_BYTES,
-    bytes.length - header.headerSize,
-    header.size ?? MAX_BLOCK_HEADER_BYTES,
-  );
-  return {
-    ...header,
-    dataOffset,
-    dataPrefix: bytes.subarray(header.headerSize, header.headerSize + prefixLength),
-  };
+  return { ...header, dataOffset };
 }
 
 function parseHeader(bytes: Uint8Array, offset: number, limit: number): HeaderFields {

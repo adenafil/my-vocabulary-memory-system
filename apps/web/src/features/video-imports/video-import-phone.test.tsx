@@ -15,6 +15,7 @@ const {
   cancelRemoteImportMock,
   listEmbeddedTracksMock,
   extractEmbeddedSrtMock,
+  extractEmbeddedSrtsMock,
 } = vi.hoisted(() => ({
   runPhoneImportMock: vi.fn(),
   openLocalVideoMock: vi.fn(),
@@ -23,6 +24,7 @@ const {
   cancelRemoteImportMock: vi.fn(),
   listEmbeddedTracksMock: vi.fn(),
   extractEmbeddedSrtMock: vi.fn(),
+  extractEmbeddedSrtsMock: vi.fn(),
 }));
 
 vi.mock("./video-import-api", () => ({
@@ -46,6 +48,7 @@ vi.mock("./phone/phone-import-runner", () => ({
 vi.mock("./phone/embedded-subtitles", () => ({
   listEmbeddedTracks: listEmbeddedTracksMock,
   extractEmbeddedSrt: extractEmbeddedSrtMock,
+  extractEmbeddedSrts: extractEmbeddedSrtsMock,
   disposeSubtitleEngine: vi.fn(async () => undefined),
 }));
 
@@ -153,6 +156,7 @@ beforeEach(() => {
   cancelRemoteImportMock.mockResolvedValue({ import: processingImport });
   listEmbeddedTracksMock.mockResolvedValue([]);
   extractEmbeddedSrtMock.mockRejectedValue(new Error("not used in this test"));
+  extractEmbeddedSrtsMock.mockResolvedValue(new Map());
   runPhoneImportMock.mockImplementation((options: { onProgress?: (progress: unknown) => void }) => {
     options.onProgress?.({
       phase: "processing",
@@ -220,12 +224,18 @@ describe("video import phone source", () => {
       { index: 3, codec: "subrip", language: "ind", title: null, textBased: true, forced: false, default: false },
       { index: 4, codec: "hdmv_pgs_subtitle", language: "jpn", title: "Signs", textBased: false, forced: false, default: false },
     ]);
-    extractEmbeddedSrtMock.mockImplementation(async (_file: File, trackIndex: number) => ({
-      text: trackIndex === 2
-        ? "1\n00:00:01,000 --> 00:00:02,000\nHello\n\n2\n00:00:03,000 --> 00:00:04,000\nWorld\n"
-        : "1\n00:00:05,000 --> 00:00:06,000\nHalo\n",
-      filename: `track${trackIndex}.srt`,
-    }));
+    extractEmbeddedSrtsMock.mockImplementation(async (_file: File, trackIndices: number[]) => (
+      new Map(trackIndices.map((trackIndex) => [
+        trackIndex,
+        {
+          kind: "srt" as const,
+          text: trackIndex === 2
+            ? "1\n00:00:01,000 --> 00:00:02,000\nHello\n\n2\n00:00:03,000 --> 00:00:04,000\nWorld\n"
+            : "1\n00:00:05,000 --> 00:00:06,000\nHalo\n",
+          filename: `track${trackIndex}.srt`,
+        },
+      ]))
+    ));
 
     try {
       renderWithClient(<VideoImportDialog captureSessionId="session-1" />);

@@ -1,7 +1,7 @@
 import { FFmpeg, FFFSType } from "@ffmpeg/ffmpeg";
 import classWorkerURL from "@ffmpeg/ffmpeg/worker?worker&url";
 import type { VideoSubtitleTrack } from "@/types/api";
-import { extractMkvSubtitleSrt, listMkvSubtitleTracks } from "./mkv-subtitles";
+import { extractMkvSubtitleSrt, extractMkvSubtitleTracksSrt, listMkvSubtitleTracks } from "./mkv-subtitles";
 import { summarizeSrt } from "./srt-summary";
 
 /**
@@ -38,6 +38,16 @@ export type EmbeddedSubtitleErrorCode =
   | "SUBTITLE_READ_FAILED"
   | "SUBTITLE_NOT_TEXT"
   | "SUBTITLE_EMPTY";
+
+export type EmbeddedSrtBatchProgress = {
+  ratio: number | null;
+  cueCounts: ReadonlyMap<number, number>;
+};
+
+export type EmbeddedSubtitleOutcome =
+  | { kind: "srt"; text: string; filename: string }
+  | { kind: "image" }
+  | { kind: "failed"; message: string };
 
 export class EmbeddedSubtitleError extends Error {
   constructor(
@@ -113,6 +123,62 @@ export async function listEmbeddedTracks(
       await ffmpeg.deleteFile(probePath).catch(() => undefined);
     }
   });
+}
+
+/**
+ * Extracts several text tracks from one Matroska pass. Tracks the direct
+ * reader cannot handle still fall back to ffmpeg.wasm individually, so one
+ * unsupported track never blocks the rest.
+ */
+export async function extractEmbeddedSrts(
+  file: File,
+  trackIndices: readonly number[],
+  onProgress?: (progress: EmbeddedSrtBatchProgress) => void,
+): Promise<Map<number, EmbeddedSubtitleOutcome>> {
+  const direct = await extractMkvSubtitleTracksSrt(file, trackIndices, (progress) => {
+    if (progress.phase === "extracting") {
+      onProgress?.({ ratio: progress.ratio, cueCounts: progress.cueCounts });
+    }
+  });
+  const outcomes = new Map<number, EmbeddedSubtitleOutcome>();
+
+  for (const [trackIndex, result] of direct) {
+    if (result.kind === "srt") {
+      if (summarizeSrt(result.text).cueCount === 0) {
+        outcomes.set(trackIndex, {
+          kind: "failed",
+          message: "This subtitle track did not produce any usable cues. Choose another track or an external SRT.",
+        });
+      } else {
+        outcomes.set(trackIndex, {
+          kind: "srt",
+          text: result.text,
+          filename: `${file.name.replace(/\.[^.]+$/, "")}.srt`,
+        });
+      }
+      continue;
+    }
+    if (result.kind === "image") {
+      outcomes.set(trackIndex, { kind: "image" });
+      continue;
+    }
+
+    try {
+      const fallback = await extractEmbeddedSrt(file, trackIndex);
+      outcomes.set(trackIndex, {
+        kind: "srt",
+        text: fallback.text,
+        filename: fallback.filename,
+      });
+    } catch (error) {
+      outcomes.set(trackIndex, {
+        kind: "failed",
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  return outcomes;
 }
 
 export async function extractEmbeddedSrt(

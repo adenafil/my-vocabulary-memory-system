@@ -9,12 +9,21 @@ import type { VideoImport, VideoSubtitleTrack } from "@/types/api";
 import { PhoneImportPanel } from "./phone-import-panel";
 import { savePhoneImportState } from "./phone-import-state";
 
-const { runPhoneImportMock, openLocalVideoMock, probeLocalVideoMock, listEmbeddedTracksMock, extractEmbeddedSrtMock, getRemoteImportMock } = vi.hoisted(() => ({
+const {
+  runPhoneImportMock,
+  openLocalVideoMock,
+  probeLocalVideoMock,
+  listEmbeddedTracksMock,
+  extractEmbeddedSrtMock,
+  extractEmbeddedSrtsMock,
+  getRemoteImportMock,
+} = vi.hoisted(() => ({
   runPhoneImportMock: vi.fn(),
   openLocalVideoMock: vi.fn(),
   probeLocalVideoMock: vi.fn(),
   listEmbeddedTracksMock: vi.fn(),
   extractEmbeddedSrtMock: vi.fn(),
+  extractEmbeddedSrtsMock: vi.fn(),
   getRemoteImportMock: vi.fn(),
 }));
 
@@ -27,6 +36,7 @@ vi.mock("./phone-import-runner", () => ({
 vi.mock("./embedded-subtitles", () => ({
   listEmbeddedTracks: listEmbeddedTracksMock,
   extractEmbeddedSrt: extractEmbeddedSrtMock,
+  extractEmbeddedSrts: extractEmbeddedSrtsMock,
   disposeSubtitleEngine: vi.fn(async () => undefined),
 }));
 

@@ -34,7 +34,11 @@ export type MkvFixtureOptions = {
   blocks: FixtureBlock[];
   durationMs?: number | null;
   timestampScaleNs?: number;
+  /** Write clusters with the EBML unknown size, as streaming writers often do. */
+  unknownClusterSize?: boolean;
 };
+
+const UNKNOWN_SIZE_BYTES = new Uint8Array([0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
 
 export function textBytes(value: string): Uint8Array {
   return encoder.encode(value);
@@ -52,14 +56,18 @@ export function buildMkv(options: MkvFixtureOptions): Uint8Array {
 
   const info = element(0x1549a966, concat(infoChildren));
   const tracks = element(0x1654ae6b, concat(options.tracks.map(trackEntry)));
-  const clusters = buildClusters(options.blocks, timestampScaleNs);
+  const clusters = buildClusters(options.blocks, timestampScaleNs, options.unknownClusterSize ?? false);
   const segment = element(0x18538067, concat([info, tracks, ...clusters]));
   const header = element(0x1a45dfa3, element(0x4282, textBytes("matroska")));
 
   return concat([header, segment]);
 }
 
-function buildClusters(blocks: FixtureBlock[], timestampScaleNs: number): Uint8Array[] {
+function buildClusters(
+  blocks: FixtureBlock[],
+  timestampScaleNs: number,
+  unknownSize: boolean,
+): Uint8Array[] {
   const groups = new Map<number, FixtureBlock[]>();
   for (const block of blocks) {
     const clusterMs = Math.floor(block.timeMs / 5_000) * 5_000;
@@ -76,7 +84,11 @@ function buildClusters(blocks: FixtureBlock[], timestampScaleNs: number): Uint8A
       for (const block of groupBlocks) {
         children.push(blockElement(block, clusterMs, timestampScaleNs));
       }
-      return element(0x1f43b675, concat(children));
+      const payload = concat(children);
+      if (unknownSize) {
+        return concat([minimalBytes(0x1f43b675), UNKNOWN_SIZE_BYTES, payload]);
+      }
+      return element(0x1f43b675, payload);
     });
 }
 
