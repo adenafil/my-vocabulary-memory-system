@@ -939,7 +939,8 @@ capture, **Build thread** splits the page into editable ordered paragraphs
 **Read aloud** control (speaks the paragraph with the current word highlighted
 in yellow), and **Add translation** (manual inline Markdown translation shown
 below the paragraph, editable or removable, independent of the capture-level
-translation), terms
+translation; a long translation collapses to a preview with **Show full
+translation** and expands with **Show less** at the top), terms
 added from it are grouped beneath it, and unanchored terms stay page-level.
 Paragraph deletion confirms when linked terms exist and keeps those encounters
 as page-level terms; paragraph-scoped prompts use only that paragraph's text and

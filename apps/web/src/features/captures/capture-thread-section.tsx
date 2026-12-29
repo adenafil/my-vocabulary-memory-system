@@ -13,7 +13,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { MarkdownText } from "@/components/ui/markdown-text";
+import { ExpandableMarkdown } from "@/components/ui/expandable-markdown";
 import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
 import { Sticker } from "@/components/ui/sticker";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
@@ -176,8 +176,12 @@ function ThreadParagraphCard({
             </div>
           </form>
           : item.translation !== null && <div className="mb-4 rounded-xl border-2 border-ink bg-sticker-sky/20 p-3">
-            <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Translation</p>
-            <MarkdownText value={item.translation} className="mt-1 text-sm leading-relaxed" />
+            <ExpandableMarkdown
+              value={item.translation}
+              label={<p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Translation</p>}
+              className="text-sm leading-relaxed"
+              expandLabel="Show full translation"
+            />
           </div>}
         {linkedEncounters.length > 0
           ? <div className="grid gap-4">
