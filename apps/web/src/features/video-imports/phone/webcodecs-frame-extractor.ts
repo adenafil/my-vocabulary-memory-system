@@ -1,4 +1,5 @@
 import {
+  DEFAULT_FRAME_CAPTURE_TIMEOUT_MS,
   fitWithin,
   FrameRasterizer,
   MAX_FRAME_EDGE,
@@ -7,9 +8,10 @@ import {
   type PlannedFrameCapture,
 } from "./frame-utils";
 import {
-  readMkvVideoIndex,
+  readMkvVideoHeader,
+  readMkvVideoSamples,
   webCodecsConfigForVideoTrack,
-  type MkvVideoIndex,
+  type MkvVideoHeader,
   type MkvVideoSample,
 } from "./mkv-video";
 
@@ -44,6 +46,7 @@ type RasterizerLike = {
 
 export type WebCodecsFrameSourceOptions = {
   plannedCaptures?: readonly PlannedFrameCapture[];
+  captureTimeoutMs?: number;
 };
 
 export type WebCodecsFrameSource = {
@@ -106,6 +109,17 @@ export function isFrameUnavailableError(error: unknown): boolean {
   return error instanceof Error && error.name === "FrameUnavailableError";
 }
 
+export class FrameCaptureTimeoutError extends Error {
+  constructor(message = "The video decoder timed out while decoding a frame.") {
+    super(message);
+    this.name = "FrameCaptureTimeoutError";
+  }
+}
+
+export function isFrameCaptureTimeoutError(error: unknown): boolean {
+  return error instanceof Error && error.name === "FrameCaptureTimeoutError";
+}
+
 /**
  * Creates a WebCodecs-backed frame source for Matroska files. Returns null
  * when the browser lacks WebCodecs, the container/codec is unsupported, or the
@@ -124,34 +138,65 @@ export async function createWebCodecsMkvFrameSource(
   if (!DecoderClass || !ChunkClass) return null;
   const DecoderImpl: DecoderConstructor = DecoderClass;
   const ChunkImpl: ChunkConstructor = ChunkClass;
+  const captureTimeoutMs = options.captureTimeoutMs !== undefined && options.captureTimeoutMs > 0
+    ? options.captureTimeoutMs
+    : DEFAULT_FRAME_CAPTURE_TIMEOUT_MS;
 
-  let index: MkvVideoIndex;
+  // Check the codec before scanning the full cluster index: unsupported
+  // codecs should fall back to <video> without reading the whole film. The
+  // whole setup has one deadline so a slow scan cannot hold the import at 0%.
+  let prepared: {
+    header: MkvVideoHeader;
+    decoderConfig: VideoDecoderConfig;
+    samples: MkvVideoSample[];
+  } | null = null;
   try {
-    index = await readMkvVideoIndex(file);
+    prepared = await withTimeout((async () => {
+      let header: MkvVideoHeader;
+      try {
+        header = await readMkvVideoHeader(file);
+      } catch {
+        return null;
+      }
+
+      const config = webCodecsConfigForVideoTrack(header.track, video.width, video.height);
+      if (!config) return null;
+
+      const decoderConfig: VideoDecoderConfig = {
+        codec: config.codec,
+        codedWidth: config.codedWidth,
+        codedHeight: config.codedHeight,
+        ...(config.description ? { description: config.description } : {}),
+      };
+
+      if (typeof DecoderImpl.isConfigSupported === "function") {
+        try {
+          const support = await DecoderImpl.isConfigSupported(decoderConfig);
+          if (!support.supported) return null;
+        } catch {
+          return null;
+        }
+      }
+
+      let samples: MkvVideoSample[];
+      try {
+        samples = await readMkvVideoSamples(file, header);
+      } catch {
+        return null;
+      }
+
+      return { header, decoderConfig, samples };
+    })(), captureTimeoutMs);
   } catch {
     return null;
   }
+  if (!prepared) return null;
+  const { header, decoderConfig, samples } = prepared;
 
-  const config = webCodecsConfigForVideoTrack(index.track, video.width, video.height);
-  if (!config) return null;
+  const timeline = buildTimeline(samples);
+  if (!timeline) return null;
 
-  const decoderConfig: VideoDecoderConfig = {
-    codec: config.codec,
-    codedWidth: config.codedWidth,
-    codedHeight: config.codedHeight,
-    ...(config.description ? { description: config.description } : {}),
-  };
-
-  if (typeof DecoderImpl.isConfigSupported === "function") {
-    try {
-      const support = await DecoderImpl.isConfigSupported(decoderConfig);
-      if (!support.supported) return null;
-    } catch {
-      return null;
-    }
-  }
-
-  const target = fitWithin(index.track.width ?? video.width, index.track.height ?? video.height, MAX_FRAME_EDGE);
+  const target = fitWithin(header.track.width ?? video.width, header.track.height ?? video.height, MAX_FRAME_EDGE);
   let rasterizer: RasterizerLike;
   try {
     rasterizer = runtime.createRasterizer?.(target.width, target.height)
@@ -159,9 +204,6 @@ export async function createWebCodecsMkvFrameSource(
   } catch {
     return null;
   }
-
-  const timeline = buildTimeline(index.samples);
-  if (!timeline) return null;
 
   let currentContext: DecodeContext | null = null;
   let decoder: DecoderLike;
@@ -187,7 +229,7 @@ export async function createWebCodecsMkvFrameSource(
   const plannedByKey = new Map<string, PlannedRequest>();
   const groups = new Map<number, DecodeGroup>();
   const plannedRequests = (options.plannedCaptures ?? [])
-    .map((capture) => planRequest(index.samples, timeline, capture.sampleTimeMs, capture.endMs))
+    .map((capture) => planRequest(samples, timeline, capture.sampleTimeMs, capture.endMs))
     .filter((request): request is PlannedRequest => request !== null);
 
   for (const request of plannedRequests) {
@@ -201,6 +243,20 @@ export async function createWebCodecsMkvFrameSource(
   let activeGroup: ActiveGroup | null = null;
   let captureTail: Promise<unknown> = Promise.resolve();
   let closed = false;
+
+  function closeSource(): void {
+    if (closed) return;
+    closed = true;
+    if (currentContext) {
+      closeContextFrames(currentContext);
+      currentContext = null;
+    }
+    try {
+      if (decoder.state !== "closed") decoder.close();
+    } catch {
+      // The decoder may already be torn down by the browser.
+    }
+  }
 
   async function decodeForRequest(request: PlannedRequest): Promise<Blob> {
     if (closed) throw new Error("The frame decoder is closed.");
@@ -219,13 +275,14 @@ export async function createWebCodecsMkvFrameSource(
       decoder,
       ChunkImpl,
       decoderConfig,
-      index.samples,
+      samples,
       request.gopStartIndex,
       requests,
       rasterizer,
       (context) => {
         currentContext = context;
       },
+      () => closed,
     );
     activeGroup = {
       gopStartIndex: request.gopStartIndex,
@@ -237,32 +294,24 @@ export async function createWebCodecsMkvFrameSource(
     return blob;
   }
 
+  function captureWithTimeout(request: PlannedRequest): Promise<Blob> {
+    return withTimeout(decodeForRequest(request), captureTimeoutMs, closeSource);
+  }
+
   const source: WebCodecsFrameSource = {
     capture(timeMs: number, endMs: number): Promise<Blob> {
       const run = captureTail.then(async () => {
         if (closed) throw new Error("The frame decoder is closed.");
         const planned = plannedByKey.get(captureKey(timeMs, endMs));
-        if (planned) return decodeForRequest(planned);
-        const request = planRequest(index.samples, timeline, timeMs, endMs);
+        if (planned) return captureWithTimeout(planned);
+        const request = planRequest(samples, timeline, timeMs, endMs);
         if (!request) throw new FrameUnavailableError("No video frame covers this cue.");
-        return decodeForRequest(request);
+        return captureWithTimeout(request);
       });
       captureTail = run.then(() => undefined, () => undefined);
       return run;
     },
-    close() {
-      if (closed) return;
-      closed = true;
-      if (currentContext) {
-        closeContextFrames(currentContext);
-        currentContext = null;
-      }
-      try {
-        if (decoder.state !== "closed") decoder.close();
-      } catch {
-        // The decoder may already be torn down by the browser.
-      }
-    },
+    close: closeSource,
   };
   return source;
 }
@@ -360,6 +409,7 @@ async function decodeGroup(
   requests: readonly PlannedRequest[],
   rasterizer: RasterizerLike,
   setContext: (context: DecodeContext | null) => void,
+  isClosed: () => boolean,
 ): Promise<DecodeOutcome> {
   const neededTimestamps = new Set<number>();
   let feedEnd = gopStartIndex;
@@ -392,6 +442,7 @@ async function decodeGroup(
     let windowBytes: Uint8Array | null = null;
 
     for (let index = gopStartIndex; index <= feedEnd; index += 1) {
+      if (isClosed()) throw new FrameCaptureTimeoutError();
       const sample = samples[index]!;
       if (
         !windowBytes
@@ -407,6 +458,7 @@ async function decodeGroup(
           ),
         );
         const bytes = await file.slice(windowStart, windowEnd).arrayBuffer();
+        if (isClosed()) throw new FrameCaptureTimeoutError();
         windowBytes = new Uint8Array(bytes);
       }
 
@@ -427,7 +479,9 @@ async function decodeGroup(
       if (context.error) throw context.error;
     }
 
+    if (isClosed()) throw new FrameCaptureTimeoutError();
     await decoder.flush();
+    if (isClosed()) throw new FrameCaptureTimeoutError();
     if (context.error) throw context.error;
   } catch (error) {
     closeContextFrames(context);
@@ -492,6 +546,25 @@ async function waitForDecoderDequeue(decoder: DecoderLike, context: DecodeContex
     } else {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
+  }
+}
+
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  onTimeout?: () => void,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      onTimeout?.();
+      reject(new FrameCaptureTimeoutError());
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
 }
 

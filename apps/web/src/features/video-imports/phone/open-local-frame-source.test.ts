@@ -38,6 +38,8 @@ vi.mock("./webcodecs-frame-extractor", () => ({
   createWebCodecsMkvFrameSource: (...args: unknown[]) => webCodecsState.create(...args),
   isFrameUnavailableError: (error: unknown) =>
     error instanceof Error && error.name === "FrameUnavailableError",
+  isFrameCaptureTimeoutError: (error: unknown) =>
+    error instanceof Error && error.name === "FrameCaptureTimeoutError",
 }));
 
 type MarkedBlob = Blob & { origin?: string };
@@ -153,6 +155,26 @@ describe("openLocalFrameSource", () => {
     expect((third as MarkedBlob).origin).toBe("video");
     expect(capture).toHaveBeenCalledTimes(2);
     expect(rasterizerState.draws).toHaveLength(3);
+  });
+
+  test("disables WebCodecs immediately after a capture timeout and uses <video> for the rest of the run", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const timeout = Object.assign(new Error("Decoder timed out"), { name: "FrameCaptureTimeoutError" });
+    const capture = vi.fn().mockRejectedValue(timeout);
+    const close = vi.fn();
+    webCodecsState.create.mockResolvedValue({ capture, close });
+
+    const source = await openLocalFrameSource(film, fakeVideo());
+    const first = await source.capture(1_000, 2_000);
+    expect((first as MarkedBlob).origin).toBe("video");
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+
+    const second = await source.capture(2_000, 3_000);
+    expect((second as MarkedBlob).origin).toBe("video");
+    expect(capture).toHaveBeenCalledTimes(1);
+    source.close();
+    expect(close).toHaveBeenCalledTimes(1);
   });
 
   test("keeps WebCodecs active when a cue frame is merely unavailable", async () => {

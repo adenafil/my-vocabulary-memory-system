@@ -37,6 +37,7 @@ export type PhoneImportPlan = {
 export type PhoneImportPhase =
   | "creating"
   | "starting"
+  | "preparing"
   | "processing"
   | "retrying"
   | "completing"
@@ -147,6 +148,7 @@ export async function runPhoneImport(options: RunPhoneImportOptions): Promise<Vi
 
   let processed = current.processedCues;
   let failed = current.failedCues;
+  report(options, "preparing", current, processed, current.totalCues, failed);
   // Move forward through the fixed cue positions. Re-listing from -1 after a
   // failed status report would otherwise keep returning the same stuck cue and
   // could hide later pending cues behind a full page of retries.

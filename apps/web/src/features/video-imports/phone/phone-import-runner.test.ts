@@ -165,8 +165,50 @@ describe("runPhoneImport", () => {
     expect(api.completeRemoteImport).toHaveBeenCalledTimes(1);
     expect(phases[0]).toBe("creating");
     expect(phases).toContain("starting");
+    expect(phases).toContain("preparing");
+    expect(phases.indexOf("preparing")).toBeLessThan(phases.indexOf("processing"));
     expect(phases).toContain("completing");
     expect(phases.at(-1)).toBe("completed");
+  });
+
+  test("reports local preparation before the first capture settles", async () => {
+    const captureGate = deferred<Blob>();
+    const only = cue("cue-1", 1);
+    const api = createApi({
+      createRemoteImport: vi.fn().mockResolvedValue({ import: makeImport({ totalCues: 1 }) }),
+      startRemoteImport: vi.fn().mockResolvedValue({
+        import: makeImport({ status: "processing", totalCues: 1 }),
+      }),
+      listRemoteCues: vi.fn()
+        .mockResolvedValueOnce({ cues: [only], nextPosition: null })
+        .mockResolvedValue({ cues: [], nextPosition: null }),
+      uploadRemoteFrame: vi.fn().mockResolvedValue(frameResult(1, 0, 1)),
+      getRemoteImport: vi.fn().mockResolvedValue({
+        import: makeImport({ status: "processing", totalCues: 1, processedCues: 1 }),
+      }),
+      completeRemoteImport: vi.fn().mockResolvedValue({
+        import: makeImport({ status: "completed", totalCues: 1, processedCues: 1 }),
+      }),
+    });
+    const progress: PhoneImportProgress[] = [];
+    const captureFrame = vi.fn(() => captureGate.promise);
+
+    const run = runPhoneImport({
+      plan,
+      api,
+      captureFrame,
+      paceMs: 0,
+      onProgress: (next) => progress.push(next),
+    });
+
+    await vi.waitFor(() => expect(captureFrame).toHaveBeenCalledTimes(1));
+    expect(progress.some((event) => event.phase === "preparing")).toBe(true);
+    expect(progress.some((event) => event.phase === "processing")).toBe(false);
+    expect(api.uploadRemoteFrame).not.toHaveBeenCalled();
+
+    captureGate.resolve(new Blob(["webp"], { type: "image/webp" }));
+    await expect(run).resolves.toMatchObject({ status: "completed" });
+    expect(progress.some((event) => event.phase === "processing")).toBe(true);
   });
 
   test("reports a failed cue and keeps going", async () => {

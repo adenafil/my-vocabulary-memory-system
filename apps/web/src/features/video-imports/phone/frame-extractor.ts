@@ -7,6 +7,7 @@ import {
 } from "./frame-utils";
 import {
   createWebCodecsMkvFrameSource,
+  isFrameCaptureTimeoutError,
   isFrameUnavailableError,
 } from "./webcodecs-frame-extractor";
 
@@ -152,23 +153,35 @@ export async function openLocalFrameSource(
   });
 
   const maxWebCodecsFailures = 2;
+  let activeWebCodecs = webCodecs;
   let consecutiveWebCodecsFailures = 0;
   let captureTail: Promise<unknown> = Promise.resolve();
+
+  function disableWebCodecs(): void {
+    const source = activeWebCodecs;
+    activeWebCodecs = null;
+    source?.close();
+  }
 
   return {
     capture(timeMs: number, endMs: number): Promise<Blob> {
       // <video> seeks share one media element, and the WebCodecs decoder is
       // sequential too. Queue captures while uploads run in parallel.
       const run = captureTail.then(async () => {
-        if (webCodecs && consecutiveWebCodecsFailures < maxWebCodecsFailures) {
+        if (activeWebCodecs && consecutiveWebCodecsFailures < maxWebCodecsFailures) {
           try {
-            const blob = await webCodecs.capture(timeMs, endMs);
+            const blob = await activeWebCodecs.capture(timeMs, endMs);
             consecutiveWebCodecsFailures = 0;
             return blob;
           } catch (error) {
-            if (!isFrameUnavailableError(error)) {
+            if (isFrameCaptureTimeoutError(error)) {
+              // A hung decoder will not recover; never spend 15s per cue on
+              // it. Drop WebCodecs for the rest of the run and seek <video>.
+              consecutiveWebCodecsFailures = maxWebCodecsFailures;
+              disableWebCodecs();
+            } else if (!isFrameUnavailableError(error)) {
               consecutiveWebCodecsFailures += 1;
-              if (consecutiveWebCodecsFailures >= maxWebCodecsFailures) webCodecs.close();
+              if (consecutiveWebCodecsFailures >= maxWebCodecsFailures) disableWebCodecs();
             }
             if (import.meta.env.DEV) {
               console.warn(
@@ -184,7 +197,7 @@ export async function openLocalFrameSource(
       return run;
     },
     close() {
-      webCodecs?.close();
+      disableWebCodecs();
     },
   };
 }

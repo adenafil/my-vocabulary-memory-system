@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { buildMkv, type FixtureBlock } from "@/test/mkv-fixture";
 import {
   createWebCodecsMkvFrameSource,
+  isFrameCaptureTimeoutError,
   isFrameUnavailableError,
   type WebCodecsRuntime,
 } from "./webcodecs-frame-extractor";
@@ -31,6 +32,8 @@ function createFakeRuntime(options: {
   supported?: boolean;
   failAt?: number;
   blank?: Iterable<number>;
+  hangFlush?: boolean;
+  hangSupport?: boolean;
 } = {}) {
   const state = {
     chunks: [] as RecordedChunk[],
@@ -55,9 +58,10 @@ function createFakeRuntime(options: {
       this.init = init;
     }
 
-    static isConfigSupported = vi.fn(async () => {
+    static isConfigSupported = vi.fn(() => {
       state.supportChecks += 1;
-      return { supported: options.supported ?? true };
+      if (options.hangSupport) return new Promise<VideoDecoderSupport>(() => undefined);
+      return Promise.resolve({ supported: options.supported ?? true });
     });
 
     configure(config: VideoDecoderConfig): void {
@@ -91,7 +95,10 @@ function createFakeRuntime(options: {
       this.init.output(frame as unknown as VideoFrame);
     }
 
-    async flush(): Promise<void> {}
+    flush(): Promise<void> {
+      if (options.hangFlush) return new Promise<void>(() => undefined);
+      return Promise.resolve();
+    }
 
     reset(): void {
       state.resets += 1;
@@ -307,6 +314,37 @@ describe("createWebCodecsMkvFrameSource", () => {
 
     await expect(source!.capture(1_000, 2_000)).rejects.toThrow("Decode failed");
     expect(state.frames.every((frame) => frame.closed)).toBe(true);
+  });
+
+  test("times out a stalled decoder, closes it, and rejects with a capture timeout", async () => {
+    const file = videoFile([
+      { trackNumber: 1, timeMs: 0, payload: "key", keyframe: true },
+      { trackNumber: 1, timeMs: 1_000, payload: "delta", referenceBlock: true },
+    ]);
+    const { runtime, state } = createFakeRuntime({ hangFlush: true });
+
+    const source = await createWebCodecsMkvFrameSource(file, { width: 1_920, height: 1_080 }, {
+      captureTimeoutMs: 20,
+    }, runtime);
+
+    await expect(source!.capture(1_000, 2_000)).rejects.toSatisfy(isFrameCaptureTimeoutError);
+    expect(state.closes).toBe(1);
+    expect(state.frames.every((frame) => frame.closed)).toBe(true);
+    await expect(source!.capture(1_000, 2_000)).rejects.toThrow(/closed/i);
+    expect(state.closes).toBe(1);
+  });
+
+  test("returns null when codec support or setup exceeds the timeout", async () => {
+    const file = videoFile([
+      { trackNumber: 1, timeMs: 0, payload: "key", keyframe: true },
+    ]);
+    const hanging = createFakeRuntime({ hangSupport: true });
+
+    await expect(createWebCodecsMkvFrameSource(file, { width: 1_920, height: 1_080 }, {
+      captureTimeoutMs: 20,
+    }, hanging.runtime)).resolves.toBeNull();
+    expect(hanging.state.supportChecks).toBe(1);
+    expect(hanging.state.chunks).toHaveLength(0);
   });
 
   test("returns null when WebCodecs or the configuration is unsupported", async () => {
