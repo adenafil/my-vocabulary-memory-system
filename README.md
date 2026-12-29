@@ -278,10 +278,22 @@ Image captures also offer **Copy AI prompt + OCR**, which puts the same editable
 extraction into the copied AI prompt and
 fills or appends it to Context and saves it there; that prompt is explicitly
 text-only and never asks for the screenshot. The regular **Copy AI prompt**
-action first opens a small picker:
-choose suggested words from the saved source or type phrases for section 2, and
-the prompt is limited to that list; skip the picker to let the AI choose. For
-image captures, the picker then asks whether the copied prompt should assume an
+action first opens a vocabulary picker: its Words or phrases field is an inline
+combobox that opens source suggestions on focus or tap. With an empty query it
+lists the top words from the saved source; typing searches the complete source
+and returns matching words plus contiguous source phrases, with prefix matches
+first and then frequency and source order. Arrow Up/Down move through the
+bounded list, Enter adds the active suggestion or the typed draft when none is
+active, and Escape closes the suggestions before the sheet. Clicking a
+suggestion adds a chip without leaving the field, selected items stay out of
+the list, and the 20-item cap plus comma entry, paste, Backspace, and free text
+with a no-match hint all work as before. The prompt is limited to the selected
+list; skip the picker to let the AI choose. Selections are kept in page state
+per capture and per Thread paragraph for the current page session, so closing
+with the close button, Escape, or a successful copy and reopening the same
+picker restores the chips, skipping does not clear them, and returning through
+the queue restores them too; they do not survive a reload. For image captures,
+the picker then asks whether the copied prompt should assume an
 attached screenshot or work from saved Context text only. Choosing **With
 attached screenshot** in a browser that can write images to the clipboard first
 copies a resized PNG (long edge capped at 1280 px) and keeps the dialog open on

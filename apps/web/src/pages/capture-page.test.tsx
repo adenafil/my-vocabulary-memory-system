@@ -898,7 +898,7 @@ describe("capture page session navigation", () => {
 
     await user.click(await screen.findByRole("button", { name: /^copy ai prompt$/i }));
     const dialog = await screen.findByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: "Add towel" }));
+    await user.click(within(dialog).getByRole("option", { name: "towel" }));
     await user.type(within(dialog).getByLabelText("Words or phrases"), "set aside{Enter}");
     await user.click(within(dialog).getByRole("button", { name: /^next \(2\)$/i }));
     await user.click(within(dialog).getByRole("button", { name: /^with attached screenshot/i }));
@@ -925,7 +925,7 @@ describe("capture page session navigation", () => {
 
     await user.click(await screen.findByRole("button", { name: /^copy ai prompt$/i }));
     const dialog = await screen.findByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: "Add towel" }));
+    await user.click(within(dialog).getByRole("option", { name: "towel" }));
     await user.click(within(dialog).getByRole("button", { name: /skip/i }));
     expect(within(dialog).getByText("Use the screenshot?")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: /^with attached screenshot/i }));
@@ -1002,6 +1002,126 @@ describe("capture page session navigation", () => {
     expect(copied).toContain("OCR suggestion (unverified; treat it as a tentative transcription):");
     expect(copied).toContain("Isn't that swell?");
     expect(copied).not.toContain("attached screenshot");
+  });
+
+  test("keeps chosen words across closing, skipping, copying, and reopening the picker", async () => {
+    setupMocks();
+    mockedGet.mockResolvedValue({
+      capture: { ...inbox2, contextText: "Towel and robe upstairs. Go." },
+    } as never);
+    const writeText = stubClipboard();
+    renderCapture("/captures/cap-inbox-2?from=inbox&status=inbox");
+    const user = userEvent.setup();
+
+    const openPicker = async () => {
+      await user.click(await screen.findByRole("button", { name: /^(copy ai prompt|copied)$/i }));
+      return screen.findByRole("dialog");
+    };
+
+    let dialog = await openPicker();
+    await user.click(within(dialog).getByRole("option", { name: "towel" }));
+    expect(within(dialog).getByRole("button", { name: "Remove towel" })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Close vocabulary picker" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    dialog = await openPicker();
+    expect(within(dialog).getByRole("button", { name: "Remove towel" })).toBeInTheDocument();
+    await user.click(within(dialog).getByLabelText("Words or phrases"));
+    expect(within(dialog).queryByRole("option", { name: "towel" })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("option", { name: "robe" }));
+    await user.keyboard("{Escape}");
+    expect(within(dialog).queryByRole("listbox")).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    dialog = await openPicker();
+    expect(within(dialog).getByRole("button", { name: "Remove towel" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Remove robe" })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: /skip/i }));
+    await user.click(within(dialog).getByRole("button", { name: /^with attached screenshot/i }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    dialog = await openPicker();
+    expect(within(dialog).getByRole("button", { name: "Remove towel" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Remove robe" })).toBeInTheDocument();
+    await user.click(within(dialog).getByLabelText("Words or phrases"));
+    expect(within(dialog).queryByRole("option", { name: "towel" })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: /^next \(2\)$/i }));
+    await user.click(within(dialog).getByRole("button", { name: /^with attached screenshot/i }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    dialog = await openPicker();
+    expect(within(dialog).getByRole("button", { name: "Remove towel" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Remove robe" })).toBeInTheDocument();
+  });
+
+  test("restores a capture selection when returning through the queue, but not after a reload", async () => {
+    setupMocks();
+    const queue: Capture[] = [
+      { ...inbox1, contextText: "Garden lantern first." },
+      { ...inbox2, contextText: "Garden lantern second." },
+      { ...inbox3, contextText: "Garden lantern third." },
+    ];
+    mockedInboxList.mockResolvedValue({ captures: queue, nextCursor: null } as never);
+    mockedGet.mockImplementation(async (id: string) => ({
+      capture: queue.find(item => item.id === id) ?? inbox2,
+    }) as never);
+    const user = userEvent.setup();
+    const { router } = renderCaptureWithRouting("/captures/cap-inbox-1?from=inbox&status=inbox");
+
+    await user.click(await screen.findByRole("button", { name: /^copy ai prompt$/i }));
+    let dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("option", { name: "garden" }));
+    await user.click(within(dialog).getByRole("button", { name: "Close vocabulary picker" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByLabelText("Next capture"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/captures/cap-inbox-2"));
+    await user.click(await screen.findByRole("button", { name: /^copy ai prompt$/i }));
+    dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("Garden lantern second.");
+    expect(within(dialog).queryByRole("button", { name: "Remove garden" })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("option", { name: "second" }));
+    await user.click(within(dialog).getByRole("button", { name: "Close vocabulary picker" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByLabelText("Previous capture"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/captures/cap-inbox-1"));
+    await user.click(await screen.findByRole("button", { name: /^copy ai prompt$/i }));
+    dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("Garden lantern first.");
+    expect(within(dialog).getByRole("button", { name: "Remove garden" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Remove second" })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Close vocabulary picker" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    cleanup();
+    renderCaptureWithRouting("/captures/cap-inbox-1?from=inbox&status=inbox");
+    await user.click(await screen.findByRole("button", { name: /^copy ai prompt$/i }));
+    dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("Garden lantern first.");
+    expect(within(dialog).queryByRole("button", { name: "Remove garden" })).not.toBeInTheDocument();
+  });
+
+  test.each([
+    ["image", { ...inbox2, id: "cap-kind-image", contextText: "Towel and robe upstairs." }, "Towel and robe upstairs.", "towel"],
+    ["PDF", { ...inbox2, id: "cap-kind-pdf", contextText: null, pdfPageText: "A page worth reading slowly." }, "A page worth reading slowly.", "reading"],
+    ["text", { ...inbox2, id: "cap-kind-text", kind: "text", textContent: "Towel and robe upstairs.", contextText: null, mimeType: null, byteSize: null, width: null, height: null, imageUrl: null }, "Towel and robe upstairs.", "towel"],
+    ["moment", { ...inbox2, id: "cap-kind-moment", kind: "moment", textContent: null, contextText: "Towel and robe upstairs.", mimeType: null, byteSize: null, width: null, height: null, imageUrl: null, subtitleStartMs: 0, subtitleEndMs: 1_000 }, "Towel and robe upstairs.", "towel"],
+  ] as Array<[string, Capture, string, string]>)("offers source suggestions for %s captures through the shared picker", async (_kind, capture, sourceText, suggestion) => {
+    setupMocks();
+    mockedGet.mockResolvedValue({ capture } as never);
+    renderCapture(`/captures/${capture.id}?from=inbox&status=inbox`);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: /^copy ai prompt$/i }));
+    const dialog = await screen.findByRole("dialog", { name: "Choose words for section 2" });
+    expect(within(dialog).getByText(sourceText)).toBeInTheDocument();
+    expect(within(dialog).getByRole("option", { name: suggestion })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("option", { name: suggestion }));
+    expect(within(dialog).getByRole("button", { name: `Remove ${suggestion}` })).toBeInTheDocument();
   });
 
   async function copyOcrPromptFromDialog(user: ReturnType<typeof userEvent.setup>) {
