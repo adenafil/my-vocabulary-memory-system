@@ -1,5 +1,5 @@
 import { ChevronDown, Plus, Sparkles, X } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useMemo, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,7 +7,7 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHea
 import { isImeComposing, isImeConfirmingEnter } from "@/lib/ime";
 import { cn } from "@/lib/utils";
 import { useFinePointer } from "@/lib/use-fine-pointer";
-import { MAX_VOCABULARY_ITEMS, mergeVocabularyItems, parseVocabularyItems, suggestVocabularyItems } from "./vocabulary-focus";
+import { MAX_VOCABULARY_ITEMS, mergeVocabularyItems, parseVocabularyItems, suggestVocabularyMatches } from "./vocabulary-focus";
 
 /** jsdom reports zero heights, so long test content still gets a toggle. */
 const COLLAPSED_SOURCE_TEXT_LENGTH = 320;
@@ -30,6 +30,12 @@ type VocabularyFocusDialogProps = {
   onCopy: (items: string[], options: { includeImage: boolean; screenshotCopied?: boolean }) => Promise<boolean>;
   /** Control that opened the sheet; focus returns here when it closes. */
   returnFocus?: RefObject<HTMLElement | null>;
+  /**
+   * Selections can be kept by the page so closing and reopening the picker
+   * restores them. When omitted, the dialog keeps its own selection state.
+   */
+  selectedItems?: string[];
+  onSelectedItemsChange?: (items: string[]) => void;
 };
 
 /**
@@ -38,9 +44,10 @@ type VocabularyFocusDialogProps = {
  * Image captures then choose whether the prompt should assume an attached
  * screenshot or work from the saved text only.
  */
-export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScreenshot, onOpenChange, onCopy, returnFocus }: VocabularyFocusDialogProps) {
+export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScreenshot, onOpenChange, onCopy, returnFocus, selectedItems, onSelectedItemsChange }: VocabularyFocusDialogProps) {
   const finePointer = useFinePointer();
-  const [items, setItems] = useState<string[]>([]);
+  const [uncontrolledItems, setUncontrolledItems] = useState<string[]>([]);
+  const items = selectedItems ?? uncontrolledItems;
   const [draft, setDraft] = useState("");
   const [step, setStep] = useState<"words" | "image-context" | "screenshot">("words");
   const [chosenItems, setChosenItems] = useState<string[]>([]);
@@ -48,14 +55,24 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
   const [error, setError] = useState<string | null>(null);
   const [sourceExpanded, setSourceExpanded] = useState(false);
   const [sourceCanExpand, setSourceCanExpand] = useState(false);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const inputRef = useRef<HTMLInputElement>(null);
   const sourceTextId = useId();
+  const inputId = useId();
+  const listboxId = useId();
+  const helperId = useId();
   // The sheet portal mounts after the first commit, so track the node in
   // state to re-measure once the text element actually exists.
   const [sourceNode, setSourceNode] = useState<HTMLParagraphElement | null>(null);
   const sourceTextValue = sourceText?.trim() ?? "";
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setSuggestionsOpen(false);
+      setActiveIndex(-1);
+      return;
+    }
     setStep("words");
     setCopying(null);
     setError(null);
@@ -79,30 +96,82 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
     return () => observer.disconnect();
   }, [sourceExpanded, sourceNode, sourceTextValue]);
 
-  const suggestions = useMemo(() => {
-    const selected = new Set(items.map(item => item.toLowerCase()));
-    return suggestVocabularyItems(sourceText).filter(word => !selected.has(word));
-  }, [items, sourceText]);
+  const suggestions = useMemo(
+    () => suggestVocabularyMatches(sourceText, draft, { exclude: items }),
+    [draft, items, sourceText],
+  );
+
+  useEffect(() => {
+    if (activeIndex >= suggestions.length) setActiveIndex(-1);
+  }, [activeIndex, suggestions.length]);
+
+  useEffect(() => {
+    if (items.length < MAX_VOCABULARY_ITEMS) return;
+    setSuggestionsOpen(false);
+    setActiveIndex(-1);
+  }, [items.length]);
+
+  const changeItems = (update: (current: string[]) => string[]) => {
+    const next = update(items);
+    if (selectedItems === undefined) setUncontrolledItems(next);
+    onSelectedItemsChange?.(next);
+  };
 
   const addItems = (value: string) => {
     const parsed = parseVocabularyItems(value);
     if (parsed.length === 0) return;
-    setItems(current => mergeVocabularyItems(current, parsed));
+    changeItems(current => mergeVocabularyItems(current, parsed));
     setDraft("");
+    setActiveIndex(-1);
     setError(null);
   };
 
+  const addSuggestion = (item: string) => {
+    addItems(item);
+    if (items.length + 1 < MAX_VOCABULARY_ITEMS) inputRef.current?.focus();
+  };
+
   const removeItem = (item: string) => {
-    setItems(current => current.filter(value => value !== item));
+    changeItems(current => current.filter(value => value !== item));
+    setActiveIndex(-1);
     setError(null);
   };
 
   const handleDraftKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (isImeComposing(event)) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (suggestions.length === 0) return;
+      event.preventDefault();
+      const direction = event.key === "ArrowDown" ? 1 : -1;
+      if (!suggestionsOpen) {
+        setSuggestionsOpen(true);
+        setActiveIndex(direction === 1 ? 0 : suggestions.length - 1);
+        return;
+      }
+      setActiveIndex(current => {
+        if (current < 0 || current >= suggestions.length) return direction === 1 ? 0 : suggestions.length - 1;
+        const next = current + direction;
+        if (next < 0) return suggestions.length - 1;
+        if (next >= suggestions.length) return 0;
+        return next;
+      });
+      return;
+    }
+    if (event.key === "Escape") {
+      if (suggestionsOpen) {
+        event.preventDefault();
+        event.stopPropagation();
+        setSuggestionsOpen(false);
+        setActiveIndex(-1);
+      }
+      return;
+    }
     if (event.key === "Enter") {
       if (isImeConfirmingEnter(event)) return;
       event.preventDefault();
-      addItems(draft);
+      const activeSuggestion = suggestionsOpen && activeIndex >= 0 ? suggestions[activeIndex] : undefined;
+      if (activeSuggestion) addSuggestion(activeSuggestion);
+      else addItems(draft);
       return;
     }
     if (event.key === ",") {
@@ -112,7 +181,8 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
     }
     if (event.key === "Backspace" && draft.length === 0 && items.length > 0) {
       event.preventDefault();
-      setItems(current => current.slice(0, -1));
+      changeItems(current => current.slice(0, -1));
+      setActiveIndex(-1);
     }
   };
 
@@ -211,10 +281,37 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
   const askingImage = step === "image-context" && imagePrompt !== undefined;
   const askingScreenshot = step === "screenshot";
   const textAvailable = imagePrompt?.textAvailable === true;
+  const inputDisabled = copying !== null || items.length >= MAX_VOCABULARY_ITEMS;
+  const suggestionsVisible = suggestionsOpen && !inputDisabled && !askingImage && !askingScreenshot;
+  const activeSuggestionIndex = activeIndex >= 0 && activeIndex < suggestions.length ? activeIndex : -1;
+  const activeOptionId = suggestionsVisible && activeSuggestionIndex >= 0 ? `${listboxId}-option-${activeSuggestionIndex}` : undefined;
+  const trimmedDraft = draft.trim();
 
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
-      <SheetContent closeLabel="Close vocabulary picker" onCloseAutoFocus={event => { event.preventDefault(); returnFocus?.current?.focus(); }}>
+      <SheetContent
+        closeLabel="Close vocabulary picker"
+        onOpenAutoFocus={event => {
+          const input = inputRef.current;
+          if (!finePointer || !input || input.disabled) return;
+          // Chips before the field are focusable, so keep desktop auto-focus
+          // on the combobox and open its suggestions right away.
+          event.preventDefault();
+          input.focus();
+        }}
+        onEscapeKeyDown={event => {
+          if (event.isComposing || event.keyCode === 229) {
+            event.preventDefault();
+            return;
+          }
+          if (step === "words" && suggestionsOpen) {
+            event.preventDefault();
+            setSuggestionsOpen(false);
+            setActiveIndex(-1);
+          }
+        }}
+        onCloseAutoFocus={event => { event.preventDefault(); returnFocus?.current?.focus(); }}
+      >
         <SheetHeader>
           <SheetTitle>{askingScreenshot ? "Screenshot copied" : askingImage ? "Use the screenshot?" : "Choose words for section 2"}</SheetTitle>
           <SheetDescription>
@@ -344,7 +441,7 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
 
               <div className="space-y-3">
                 <div className="flex items-baseline justify-between gap-3">
-                  <Label htmlFor="vocabulary-focus-input">Words or phrases</Label>
+                  <Label htmlFor={inputId}>Words or phrases</Label>
                   <span className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">{items.length}/{MAX_VOCABULARY_ITEMS}</span>
                 </div>
                 {items.length > 0 && (
@@ -367,52 +464,77 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
                     ))}
                   </div>
                 )}
-                <div className="flex gap-2">
-                  <Input
-                    id="vocabulary-focus-input"
-                    value={draft}
-                    onChange={event => setDraft(event.target.value)}
-                    onKeyDown={handleDraftKeyDown}
-                    onPaste={handlePaste}
-                    placeholder="Type a word or phrase, then press Enter"
-                    autoFocus={finePointer}
-                    disabled={copying !== null || items.length >= MAX_VOCABULARY_ITEMS}
-                  />
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <Input
+                      ref={inputRef}
+                      id={inputId}
+                      role="combobox"
+                      aria-expanded={suggestionsVisible}
+                      aria-controls={suggestionsVisible && suggestions.length > 0 ? listboxId : undefined}
+                      aria-autocomplete="list"
+                      aria-activedescendant={activeOptionId}
+                      aria-describedby={helperId}
+                      value={draft}
+                      onChange={event => { setDraft(event.target.value); setActiveIndex(-1); setSuggestionsOpen(true); }}
+                      onFocus={() => setSuggestionsOpen(true)}
+                      onClick={() => setSuggestionsOpen(true)}
+                      onKeyDown={handleDraftKeyDown}
+                      onPaste={handlePaste}
+                      placeholder="Type a word or phrase, then press Enter"
+                      autoFocus={finePointer}
+                      disabled={inputDisabled}
+                    />
+                    {suggestionsVisible && (
+                      suggestions.length > 0 ? (
+                        <div className="mt-2 rounded-xl border-2 border-ink bg-card p-1.5 shadow-hard-sm">
+                          <p id={`${listboxId}-label`} className="flex items-center gap-1.5 px-2 py-1 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+                            <Sparkles strokeWidth={2.25} className="size-3" /> Suggestions from this capture
+                          </p>
+                          <ul id={listboxId} role="listbox" aria-labelledby={`${listboxId}-label`} className="space-y-0.5">
+                            {suggestions.map((suggestion, index) => (
+                              <li
+                                key={suggestion}
+                                id={`${listboxId}-option-${index}`}
+                                role="option"
+                                aria-selected={index === activeSuggestionIndex}
+                                onMouseDown={event => event.preventDefault()}
+                                onClick={() => addSuggestion(suggestion)}
+                                className={cn(
+                                  "flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold transition-colors",
+                                  index === activeSuggestionIndex ? "bg-sticker-yellow text-sticker-ink" : "hover:bg-muted/60",
+                                )}
+                              >
+                                <Plus strokeWidth={2.25} className="size-3 shrink-0" /> {suggestion}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : (
+                        <p role="status" className="mt-2 rounded-xl border-2 border-dashed border-ink/40 bg-muted/40 p-3 text-sm leading-relaxed text-muted-foreground">
+                          {trimmedDraft.length > 0
+                            ? <>No matches in this capture. Press Enter to add <span className="font-semibold text-foreground">“{trimmedDraft}”</span>.</>
+                            : sourceTextValue
+                              ? "No source words left to suggest. Type a word or phrase to add your own."
+                              : "No source words to suggest. Type a word or phrase to add your own."}
+                        </p>
+                      )
+                    )}
+                  </div>
                   <Button
                     type="button"
                     variant="secondary"
+                    className="shrink-0"
                     onClick={() => addItems(draft)}
                     disabled={copying !== null || !draft.trim() || items.length >= MAX_VOCABULARY_ITEMS}
                   >
                     Add
                   </Button>
                 </div>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  Up to {MAX_VOCABULARY_ITEMS} items. Phrases like &quot;set aside&quot; work too. Leave this empty or skip to let the AI choose.
+                <p id={helperId} className="text-xs leading-relaxed text-muted-foreground">
+                  Up to {MAX_VOCABULARY_ITEMS} items. Focus for source words and phrases; ↑/↓ moves, Enter adds, Escape closes suggestions. Leave empty or skip to let the AI choose.
                 </p>
               </div>
-
-              {suggestions.length > 0 && (
-                <div>
-                  <p className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-                    <Sparkles strokeWidth={2.25} className="size-3" /> Words from this capture
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {suggestions.map(word => (
-                      <button
-                        key={word}
-                        type="button"
-                        onClick={() => addItems(word)}
-                        aria-label={`Add ${word}`}
-                        disabled={copying !== null || items.length >= MAX_VOCABULARY_ITEMS}
-                        className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-card px-3 py-1 text-sm font-semibold shadow-hard-sm transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-hard active:translate-y-0 active:shadow-none disabled:pointer-events-none disabled:opacity-45"
-                      >
-                        <Plus strokeWidth={2.25} className="size-3" /> {word}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
 
               {error !== null && <p role="alert" className="text-sm font-semibold text-destructive">{error}</p>}
             </SheetBody>

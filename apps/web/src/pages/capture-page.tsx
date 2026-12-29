@@ -53,6 +53,7 @@ type CaptureListPage = { captures: Capture[]; nextCursor: string | null };
 type CaptureListData = InfiniteData<CaptureListPage>;
 
 const EMPTY_CAPTURE_ID_SET: ReadonlySet<string> = new Set();
+const EMPTY_VOCABULARY_SELECTION: string[] = [];
 
 /** Merged source captures are deleted server-side, so drop their stale list rows. */
 function withoutCaptureIds(data: CaptureListData | undefined, removedIds: ReadonlySet<string>): CaptureListData | undefined {
@@ -91,6 +92,20 @@ export function CapturePage() {
   // that capture's primary frame.
   useEffect(() => { setActiveFrameId(frameParam); }, [captureId, frameParam]);
   const [vocabFocusOpen, setVocabFocusOpen] = useState(false);
+  // Selections live for this page session, keyed by capture or thread
+  // paragraph, so closing and reopening the picker restores the chips.
+  const [vocabularySelections, setVocabularySelections] = useState<Record<string, string[]>>({});
+  const setVocabularySelection = (key: string, nextItems: string[]) => {
+    setVocabularySelections(current => {
+      if (nextItems.length === 0) {
+        if (!(key in current)) return current;
+        const next = { ...current };
+        delete next[key];
+        return next;
+      }
+      return { ...current, [key]: nextItems };
+    });
+  };
   const [addTermOpen, setAddTermOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const deleteReturnFocus = useRef<HTMLElement | null>(null);
@@ -960,6 +975,8 @@ export function CapturePage() {
       open={vocabFocusOpen}
       onOpenChange={setVocabFocusOpen}
       sourceText={captureSourceText(capture) ?? textOnlySource}
+      selectedItems={vocabularySelections[`capture:${capture.id}`] ?? EMPTY_VOCABULARY_SELECTION}
+      onSelectedItemsChange={items => setVocabularySelection(`capture:${capture.id}`, items)}
       {...(capture.kind === "image" ? { imagePrompt: { textAvailable: textOnlySource !== null }, onCopyScreenshot: copyScreenshot } : {})}
       onCopy={(items, options) => copyAiPrompt(items, options.includeImage, options.screenshotCopied ?? false)}
       returnFocus={copyPromptTrigger}
@@ -984,6 +1001,12 @@ export function CapturePage() {
       open={threadPromptItem !== null}
       onOpenChange={open => { if (!open) setThreadPromptItem(null); }}
       sourceText={threadPromptItem?.text ?? null}
+      selectedItems={threadPromptItem
+        ? vocabularySelections[`thread:${capture.id}:${threadPromptItem.id}`] ?? EMPTY_VOCABULARY_SELECTION
+        : EMPTY_VOCABULARY_SELECTION}
+      onSelectedItemsChange={items => {
+        if (threadPromptItem) setVocabularySelection(`thread:${capture.id}:${threadPromptItem.id}`, items);
+      }}
       onCopy={items => copyParagraphPrompt(threadPromptItem, items)}
       returnFocus={threadPromptReturnFocus}
     />

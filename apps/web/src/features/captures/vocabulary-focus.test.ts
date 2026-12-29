@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { MAX_VOCABULARY_ITEMS, MAX_VOCABULARY_ITEM_LENGTH, captureSourceText, mergeVocabularyItems, parseVocabularyItems, suggestVocabularyItems } from "./vocabulary-focus";
+import { MAX_VOCABULARY_ITEMS, MAX_VOCABULARY_ITEM_LENGTH, MAX_VOCABULARY_SUGGESTIONS, captureSourceText, mergeVocabularyItems, parseVocabularyItems, suggestVocabularyItems, suggestVocabularyMatches } from "./vocabulary-focus";
 
 describe("parseVocabularyItems", () => {
   test("splits lines, commas, and semicolons, then trims list markers", () => {
@@ -61,6 +61,62 @@ describe("suggestVocabularyItems", () => {
   });
 });
 
+describe("suggestVocabularyMatches", () => {
+  test("shows the top source words for an empty query", () => {
+    expect(suggestVocabularyMatches("Towel and robe upstairs. Towel, robe. Go.", "")).toEqual(["towel", "robe", "upstairs"]);
+    expect(suggestVocabularyMatches("Towel and robe upstairs.", "   ")).toEqual(["towel", "robe", "upstairs"]);
+  });
+
+  test("searches the complete source text beyond the default top words", () => {
+    const frequent = Array.from({ length: 12 }, (_, index) => `common${String.fromCharCode(97 + index)}`).join(" ");
+    const source = `${frequent}. She decided to zephyr quietly.`;
+
+    expect(suggestVocabularyMatches(source, "")).not.toContain("zephyr");
+    expect(suggestVocabularyMatches(source, "zeph")[0]).toBe("zephyr");
+    expect(suggestVocabularyMatches(source, "zeph")).toContain("zephyr quietly");
+    expect(suggestVocabularyMatches(source, "deci")[0]).toBe("decided");
+  });
+
+  test("matches contiguous source phrases without crossing punctuation", () => {
+    const source = "She kept up and set aside the loaf of bread. Robe. Upstairs.";
+    const phraseMatches = suggestVocabularyMatches(source, "loaf");
+
+    expect(phraseMatches).toEqual(expect.arrayContaining(["loaf", "loaf of bread"]));
+    expect(phraseMatches.indexOf("loaf")).toBeLessThan(phraseMatches.indexOf("loaf of bread"));
+    expect(suggestVocabularyMatches(source, "kept")).toEqual(expect.arrayContaining(["kept", "kept up"]));
+    expect(suggestVocabularyMatches(source, "aside")).toEqual(expect.arrayContaining(["aside", "set aside"]));
+    expect(suggestVocabularyMatches("Robe. Upstairs.", "robe")).toEqual(["robe"]);
+  });
+
+  test("ranks prefix matches before other source matches, then by frequency and source order", () => {
+    const source = "Heart. Start. Art. Heart. Heart.";
+    expect(suggestVocabularyMatches(source, "ar", { limit: 10 })).toEqual(expect.arrayContaining(["art", "heart", "start"]));
+    const ranked = suggestVocabularyMatches(source, "ar", { limit: 10 });
+    expect(ranked.indexOf("art")).toBeLessThan(ranked.indexOf("heart"));
+    expect(ranked.indexOf("heart")).toBeLessThan(ranked.indexOf("start"));
+
+    const sameFrequency = "Robe. Towel and robe.";
+    const matches = suggestVocabularyMatches(sameFrequency, "robe", { limit: 10 });
+    expect(matches.indexOf("robe")).toBeLessThan(matches.indexOf("towel and robe"));
+  });
+
+  test("excludes selected items case-insensitively and bounds the list", () => {
+    const source = "Towel and robe upstairs. Towel, robe. Go.";
+    expect(suggestVocabularyMatches(source, "", { exclude: ["Towel", "ROBE"] })).toEqual(["upstairs"]);
+    expect(suggestVocabularyMatches(source, "robe", { exclude: ["ROBE"] })).not.toContain("robe");
+    expect(suggestVocabularyMatches(source, "towel and robe", { exclude: ["towel and robe", "towel and robe upstairs"] })).toEqual([]);
+
+    const many = Array.from({ length: 20 }, (_, index) => `word${String.fromCharCode(97 + index)}`).join(" ");
+    expect(suggestVocabularyMatches(many, "")).toHaveLength(MAX_VOCABULARY_SUGGESTIONS);
+    expect(suggestVocabularyMatches(many, "", { limit: 3 })).toHaveLength(3);
+  });
+
+  test("returns no matches for a query that does not occur in the source", () => {
+    expect(suggestVocabularyMatches("Towel and robe upstairs.", "zzz")).toEqual([]);
+    expect(suggestVocabularyMatches(null, "towel")).toEqual([]);
+  });
+});
+
 describe("captureSourceText", () => {
   test("uses the saved passage for text captures", () => {
     expect(captureSourceText({ kind: "text", textContent: "Saved passage.", contextText: "Context note." })).toBe("Saved passage.");
@@ -69,6 +125,21 @@ describe("captureSourceText", () => {
   test("uses Context for image and moment captures", () => {
     expect(captureSourceText({ kind: "image", textContent: null, contextText: "Towel and robe upstairs." })).toBe("Towel and robe upstairs.");
     expect(captureSourceText({ kind: "moment", textContent: null, contextText: "Isn't that swell?" })).toBe("Isn't that swell?");
+  });
+
+  test("uses the saved page text for PDF captures without Context", () => {
+    expect(captureSourceText({
+      kind: "image",
+      textContent: null,
+      contextText: "   ",
+      pdfPageText: "A page worth reading slowly.",
+    })).toBe("A page worth reading slowly.");
+    expect(captureSourceText({
+      kind: "image",
+      textContent: null,
+      contextText: "Saved context wins.",
+      pdfPageText: "Page text.",
+    })).toBe("Saved context wins.");
   });
 
   test("returns null for blank text", () => {

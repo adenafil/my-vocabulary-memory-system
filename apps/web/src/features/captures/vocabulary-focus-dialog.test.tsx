@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { MAX_VOCABULARY_ITEMS } from "./vocabulary-focus";
 import { VocabularyFocusDialog } from "./vocabulary-focus-dialog";
 
 type CopyOptions = { includeImage: boolean };
@@ -38,8 +39,8 @@ describe("Vocabulary focus dialog", () => {
     renderDialog({ onCopy, onOpenChange });
 
     expect(screen.getByText("Towel and robe upstairs. Go.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Add towel" }));
-    expect(screen.queryByRole("button", { name: "Add towel" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: "towel" }));
+    expect(screen.queryByRole("option", { name: "towel" })).not.toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Words or phrases"), "set aside{Enter}");
     expect(screen.getByText("set aside")).toBeInTheDocument();
@@ -50,12 +51,68 @@ describe("Vocabulary focus dialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  test("lets an IME finish composing before treating Enter or a comma as a delimiter", async () => {
+  test("keeps comma entry and Backspace chip removal working with suggestions open", async () => {
     const user = userEvent.setup();
-    const onCopy = vi.fn().mockResolvedValue(true);
-    renderDialog({ onCopy });
+    renderDialog();
 
     const input = screen.getByLabelText("Words or phrases");
+    await user.click(input);
+    await user.type(input, "keep");
+    await user.keyboard(",");
+    await user.type(input, "up");
+    await user.keyboard(",");
+    expect(screen.getByRole("button", { name: "Remove keep" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove up" })).toBeInTheDocument();
+
+    await user.keyboard("{Backspace}");
+    expect(screen.queryByRole("button", { name: "Remove up" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove keep" })).toBeInTheDocument();
+  });
+
+  test("uses controlled selections supplied by the page", async () => {
+    const user = userEvent.setup();
+    function Harness() {
+      const [items, setItems] = useState(["robe"]);
+      return (
+        <VocabularyFocusDialog
+          open
+          sourceText="Towel and robe upstairs. Go."
+          selectedItems={items}
+          onSelectedItemsChange={setItems}
+          onOpenChange={() => {}}
+          onCopy={async () => true}
+        />
+      );
+    }
+    render(<Harness />);
+
+    expect(screen.getByRole("button", { name: "Remove robe" })).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Words or phrases"));
+    expect(screen.queryByRole("option", { name: "robe" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("option", { name: "towel" }));
+    expect(screen.getByRole("button", { name: "Remove towel" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove robe" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Remove robe" }));
+    expect(screen.queryByRole("button", { name: "Remove robe" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove towel" })).toBeInTheDocument();
+  });
+
+  test("lets an IME finish composing before treating Enter, commas, arrows, or Escape as delimiters", async () => {
+    const user = userEvent.setup();
+    const onCopy = vi.fn().mockResolvedValue(true);
+    const onOpenChange = vi.fn();
+    renderDialog({ onCopy, onOpenChange });
+
+    const input = screen.getByLabelText("Words or phrases");
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "ArrowDown", isComposing: true });
+    expect(screen.getByRole("option", { name: "towel" })).toHaveAttribute("aria-selected", "false");
+    fireEvent.keyDown(input, { key: "Escape", isComposing: true });
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
     await user.type(input, "keep up");
     fireEvent.keyDown(input, { key: "Enter", isComposing: true });
     fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
@@ -84,7 +141,7 @@ describe("Vocabulary focus dialog", () => {
     const onCopy = vi.fn().mockResolvedValue(true);
     renderDialog({ onCopy });
 
-    await user.click(screen.getByRole("button", { name: "Add towel" }));
+    await user.click(screen.getByRole("option", { name: "towel" }));
     await user.click(screen.getByRole("button", { name: /skip/i }));
 
     await waitFor(() => expect(onCopy).toHaveBeenCalledWith([], { includeImage: true }));
@@ -97,7 +154,7 @@ describe("Vocabulary focus dialog", () => {
     const onOpenChange = vi.fn();
     renderDialog({ onCopy, onOpenChange });
 
-    await user.click(screen.getByRole("button", { name: "Add towel" }));
+    await user.click(screen.getByRole("option", { name: "towel" }));
     await user.click(screen.getByRole("button", { name: /^copy prompt/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not copy the prompt. Try again.");
@@ -122,9 +179,9 @@ describe("Vocabulary focus dialog", () => {
     const onCopy = vi.fn().mockResolvedValue(true);
     renderDialog({ onCopy });
 
-    await user.click(screen.getByRole("button", { name: "Add robe" }));
+    await user.click(screen.getByRole("option", { name: "robe" }));
     await user.click(screen.getByRole("button", { name: "Remove robe" }));
-    expect(screen.getByRole("button", { name: "Add robe" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "robe" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /^copy prompt/i }));
     await waitFor(() => expect(onCopy).toHaveBeenCalledWith([], { includeImage: true }));
@@ -135,7 +192,7 @@ describe("Vocabulary focus dialog", () => {
     const onCopy = vi.fn().mockResolvedValue(true);
     renderDialog({ imagePrompt: { textAvailable: true }, onCopy });
 
-    await user.click(screen.getByRole("button", { name: "Add towel" }));
+    await user.click(screen.getByRole("option", { name: "towel" }));
     await user.click(screen.getByRole("button", { name: /^next \(1\)$/i }));
 
     expect(screen.getByRole("heading", { name: "Use the screenshot?" })).toBeInTheDocument();
@@ -150,7 +207,7 @@ describe("Vocabulary focus dialog", () => {
     const onCopy = vi.fn().mockResolvedValue(true);
     renderDialog({ imagePrompt: { textAvailable: true }, onCopy });
 
-    await user.click(screen.getByRole("button", { name: "Add towel" }));
+    await user.click(screen.getByRole("option", { name: "towel" }));
     await user.click(screen.getByRole("button", { name: /^next \(1\)$/i }));
     await user.click(screen.getByRole("button", { name: /^with attached screenshot/i }));
 
@@ -163,7 +220,7 @@ describe("Vocabulary focus dialog", () => {
     const onCopyScreenshot = vi.fn().mockResolvedValue(true);
     renderDialog({ imagePrompt: { textAvailable: true }, onCopy, onCopyScreenshot });
 
-    await user.click(screen.getByRole("button", { name: "Add towel" }));
+    await user.click(screen.getByRole("option", { name: "towel" }));
     await user.click(screen.getByRole("button", { name: /^next \(1\)$/i }));
     await user.click(screen.getByRole("button", { name: /^with attached screenshot/i }));
 
@@ -181,7 +238,7 @@ describe("Vocabulary focus dialog", () => {
     const onCopyScreenshot = vi.fn().mockResolvedValue(false);
     renderDialog({ imagePrompt: { textAvailable: true }, onCopy, onCopyScreenshot });
 
-    await user.click(screen.getByRole("button", { name: "Add towel" }));
+    await user.click(screen.getByRole("option", { name: "towel" }));
     await user.click(screen.getByRole("button", { name: /^next \(1\)$/i }));
     await user.click(screen.getByRole("button", { name: /^with attached screenshot/i }));
 
@@ -210,7 +267,7 @@ describe("Vocabulary focus dialog", () => {
     const onCopy = vi.fn().mockResolvedValue(true);
     renderDialog({ imagePrompt: { textAvailable: true }, onCopy });
 
-    await user.click(screen.getByRole("button", { name: "Add towel" }));
+    await user.click(screen.getByRole("option", { name: "towel" }));
     await user.click(screen.getByRole("button", { name: /^skip/i }));
 
     expect(screen.getByRole("heading", { name: "Use the screenshot?" })).toBeInTheDocument();
@@ -252,7 +309,7 @@ describe("Vocabulary focus dialog", () => {
     const onCopy = vi.fn().mockResolvedValue(true);
     renderDialog({ imagePrompt: { textAvailable: true }, onCopy });
 
-    await user.click(screen.getByRole("button", { name: "Add towel" }));
+    await user.click(screen.getByRole("option", { name: "towel" }));
     await user.click(screen.getByRole("button", { name: /^next \(1\)$/i }));
     await user.click(screen.getByRole("button", { name: /^back$/i }));
 
@@ -285,6 +342,135 @@ describe("Vocabulary focus dialog", () => {
   test("does not offer Show more for a short source text", () => {
     renderDialog();
     expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+  });
+
+  test("opens source suggestions on focus and searches the full source for words and phrases", async () => {
+    const user = userEvent.setup();
+    renderDialog({ sourceText: "Towel and robe upstairs. She set aside the loaf of bread for later." });
+
+    const input = screen.getByLabelText("Words or phrases");
+    expect(input).toHaveAttribute("role", "combobox");
+    await user.click(input);
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("listbox", { name: "Suggestions from this capture" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "towel" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "robe" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "upstairs" })).toBeInTheDocument();
+
+    await user.type(input, "loaf");
+    expect(screen.getByRole("option", { name: "loaf" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "loaf of bread" })).toBeInTheDocument();
+
+    await user.clear(input);
+    await user.type(input, "aside");
+    expect(screen.getByRole("option", { name: "set aside" })).toBeInTheDocument();
+  });
+
+  test("navigates suggestions with the arrow keys and adds the active suggestion or typed draft on Enter", async () => {
+    const user = userEvent.setup();
+    renderDialog({ sourceText: "Towel and robe upstairs. Towel." });
+
+    const input = screen.getByLabelText("Words or phrases");
+    await user.click(input);
+    expect(screen.getByRole("option", { name: "towel" })).toHaveAttribute("aria-selected", "false");
+
+    await user.keyboard("{ArrowDown}");
+    const towelOption = screen.getByRole("option", { name: "towel" });
+    expect(towelOption).toHaveAttribute("aria-selected", "true");
+    expect(input).toHaveAttribute("aria-activedescendant", towelOption.id);
+
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("option", { name: "robe" })).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{ArrowUp}");
+    expect(screen.getByRole("option", { name: "towel" })).toHaveAttribute("aria-selected", "true");
+
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "Remove towel" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "towel" })).not.toBeInTheDocument();
+    expect(input).toHaveValue("");
+    expect(input).toHaveFocus();
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+
+    await user.type(input, "set aside{Enter}");
+    expect(screen.getByRole("button", { name: "Remove set aside" })).toBeInTheDocument();
+  });
+
+  test("shows a no-match hint that still adds free text on Enter", async () => {
+    const user = userEvent.setup();
+    renderDialog({ sourceText: "Towel and robe upstairs." });
+
+    const input = screen.getByLabelText("Words or phrases");
+    await user.click(input);
+    await user.type(input, "zephyr");
+
+    const hint = screen.getByRole("status");
+    expect(hint).toHaveTextContent("No matches in this capture");
+    expect(hint).toHaveTextContent("zephyr");
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "Remove zephyr" })).toBeInTheDocument();
+  });
+
+  test("keeps focus in the combobox and the panel open when clicking suggestions", async () => {
+    const user = userEvent.setup();
+    renderDialog({ sourceText: "Towel and robe upstairs. Towel." });
+
+    const input = screen.getByLabelText("Words or phrases");
+    await user.click(input);
+    await user.click(screen.getByRole("option", { name: "towel" }));
+
+    expect(screen.getByRole("button", { name: "Remove towel" })).toBeInTheDocument();
+    expect(input).toHaveFocus();
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "towel" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("option", { name: "robe" }));
+    expect(screen.getByRole("button", { name: "Remove robe" })).toBeInTheDocument();
+    expect(input).toHaveFocus();
+  });
+
+  test("closes the suggestions on Escape before closing the sheet", async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    function Harness() {
+      const [open, setOpen] = useState(true);
+      return (
+        <VocabularyFocusDialog
+          open={open}
+          sourceText="Towel and robe upstairs."
+          onOpenChange={next => { onOpenChange(next); setOpen(next); }}
+          onCopy={async () => true}
+        />
+      );
+    }
+    render(<Harness />);
+
+    const input = screen.getByLabelText("Words or phrases");
+    await user.click(input);
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Choose words for section 2" })).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  test("keeps the 20-item cap and closes the suggestions when the list is full", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    const input = screen.getByLabelText("Words or phrases");
+    await user.click(input);
+    await user.paste(Array.from({ length: MAX_VOCABULARY_ITEMS - 1 }, (_, index) => `item ${index}`).join(","));
+    expect(screen.getByText(`19/${MAX_VOCABULARY_ITEMS}`)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("option", { name: "towel" }));
+    expect(screen.getByText(`${MAX_VOCABULARY_ITEMS}/${MAX_VOCABULARY_ITEMS}`)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove towel" })).toBeInTheDocument();
+    expect(input).toBeDisabled();
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
   test("returns focus to the trigger when the sheet closes", async () => {

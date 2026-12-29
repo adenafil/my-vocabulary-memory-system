@@ -281,6 +281,46 @@ describe("capture page thread", () => {
     expect(toast.success).toHaveBeenCalledWith("Paragraph p2 prompt copied. Paste it in your AI chat.", { id: "capture-copy" });
   });
 
+  test("keeps paragraph prompt selections per paragraph across closing, skipping, and reopening", async () => {
+    currentCapture = makeTextCapture({
+      status: "in_progress",
+      threadItems: [
+        threadItem({ id: "item-p1", position: 1, text: PARAGRAPH_ONE }),
+        threadItem({ id: "item-p2", position: 2, text: PARAGRAPH_TWO, startOffset: null, endOffset: null }),
+      ],
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Copy AI prompt for paragraph 1" }));
+    let dialog = await screen.findByRole("dialog", { name: "Choose words for section 2" });
+    await user.click(within(dialog).getByRole("option", { name: "shelling" }));
+    await user.click(within(dialog).getByRole("button", { name: "Close vocabulary picker" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choose words for section 2" })).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Copy AI prompt for paragraph 2" }));
+    dialog = await screen.findByRole("dialog", { name: "Choose words for section 2" });
+    expect(within(dialog).queryByRole("button", { name: "Remove shelling" })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("option", { name: "surprise" }));
+    await user.click(within(dialog).getByRole("button", { name: "Close vocabulary picker" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choose words for section 2" })).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Copy AI prompt for paragraph 1" }));
+    dialog = await screen.findByRole("dialog", { name: "Choose words for section 2" });
+    expect(within(dialog).getByRole("button", { name: "Remove shelling" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Remove surprise" })).not.toBeInTheDocument();
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await user.click(within(dialog).getByRole("button", { name: /skip/i }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choose words for section 2" })).not.toBeInTheDocument());
+    expect(writeText.mock.calls[0]?.[0]).not.toContain("Only break down these items selected by the user for section 2:");
+
+    await user.click(screen.getByRole("button", { name: "Copy AI prompt for paragraph 1" }));
+    dialog = await screen.findByRole("dialog", { name: "Choose words for section 2" });
+    expect(within(dialog).getByRole("button", { name: "Remove shelling" })).toBeInTheDocument();
+  });
+
   test("confirms deletion of a paragraph with linked terms and falls back to page-level", async () => {
     const anchored = makeEncounter({ id: "enc-anchored", threadItemId: "item-p1", term: { id: "term-wander", canonicalForm: "wander", normalizedForm: "wander", partOfSpeech: "verb" } });
     currentCapture = makeTextCapture({
