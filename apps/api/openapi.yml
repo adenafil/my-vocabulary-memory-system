@@ -3082,6 +3082,10 @@ components:
           minimum: 1
         text:
           type: string
+        translation:
+          type: [string, "null"]
+          maxLength: 10000
+          description: Manual translation of this paragraph; independent of the capture-level translation.
         startOffset:
           type: [integer, "null"]
           minimum: 0
@@ -3126,6 +3130,10 @@ components:
           type: string
           minLength: 1
           maxLength: 10000
+        translation:
+          type: [string, "null"]
+          maxLength: 10000
+          description: Omit to keep an existing paragraph's translation; null or an empty string clears it.
         startOffset:
           type: [integer, "null"]
           minimum: 0

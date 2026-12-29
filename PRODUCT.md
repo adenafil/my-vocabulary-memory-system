@@ -79,7 +79,11 @@ through a Pages Function proxy.
   Session terms, search, and usage prompts. Deleting a paragraph with linked
   terms confirms first and keeps those encounters as page-level terms with
   capture-level fallback context. Per-paragraph **Copy AI prompt** uses only
-  that paragraph's text and vocabulary suggestions.
+  that paragraph's text and vocabulary suggestions. Each paragraph also carries
+  its own manual **translation** (editable inline on the capture page,
+  independent of the capture-level translation) and a **Read aloud** control
+  that speaks the paragraph while highlighting the current word; paragraph
+  translations are searchable.
 - **Copy usage prompt** builds a CEFR-graded request for one Encounter's sense.
   An optional meaning breakdown adds Indonesian glosses for meaningful phrases
   and, when chosen, for content words only; phrasal verbs and idioms stay whole.

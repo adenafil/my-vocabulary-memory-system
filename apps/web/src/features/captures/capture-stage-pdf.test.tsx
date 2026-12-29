@@ -108,8 +108,8 @@ describe("CaptureStage PDF reading view", () => {
     renderStage({
       ...pdfCapture,
       threadItems: [
-        { id: "item-2", captureId: "cap-pdf", position: 2, text: "Second paragraph.", startOffset: null, endOffset: null, createdAt: "2026-09-19T12:00:00.000Z", updatedAt: "2026-09-19T12:00:00.000Z" },
-        { id: "item-1", captureId: "cap-pdf", position: 1, text: "First paragraph.", startOffset: null, endOffset: null, createdAt: "2026-09-19T12:00:00.000Z", updatedAt: "2026-09-19T12:00:00.000Z" },
+        { id: "item-2", captureId: "cap-pdf", position: 2, text: "Second paragraph.", translation: null, startOffset: null, endOffset: null, createdAt: "2026-09-19T12:00:00.000Z", updatedAt: "2026-09-19T12:00:00.000Z" },
+        { id: "item-1", captureId: "cap-pdf", position: 1, text: "First paragraph.", translation: null, startOffset: null, endOffset: null, createdAt: "2026-09-19T12:00:00.000Z", updatedAt: "2026-09-19T12:00:00.000Z" },
       ],
     });
 

@@ -33,6 +33,8 @@ export type ThreadItemSummary = {
 
 export type CaptureThreadItem = ThreadItemSummary & {
   captureId: string;
+  /** Manual translation of this paragraph; independent of the capture-level translation. */
+  translation: string | null;
   startOffset: number | null;
   endOffset: number | null;
   createdAt: string;

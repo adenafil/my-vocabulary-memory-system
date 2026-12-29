@@ -188,6 +188,7 @@ export type CaptureThreadItemRecord = {
   captureId: string;
   position: number;
   text: string;
+  translation: string | null;
   startOffset: number | null;
   endOffset: number | null;
   createdAt: Date;
@@ -197,6 +198,7 @@ export type CaptureThreadItemRecord = {
 export type SaveThreadItemInput = {
   id?: string | undefined;
   text: string;
+  translation?: string | null | undefined;
   startOffset?: number | null | undefined;
   endOffset?: number | null | undefined;
 };
@@ -891,7 +893,13 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         if (item.id && existingIds.has(item.id)) {
           await tx
             .update(captureThreadItems)
-            .set({ position, text: item.text, ...offsets, updatedAt: now })
+            .set({
+              position,
+              text: item.text,
+              ...(item.translation === undefined ? {} : { translation: item.translation }),
+              ...offsets,
+              updatedAt: now,
+            })
             .where(eq(captureThreadItems.id, item.id));
         } else {
           await tx.insert(captureThreadItems).values({
@@ -899,6 +907,7 @@ export class DrizzleCaptureRepository implements CaptureRepository {
             captureId,
             position,
             text: item.text,
+            translation: item.translation ?? null,
             ...offsets,
             createdAt: now,
             updatedAt: now,

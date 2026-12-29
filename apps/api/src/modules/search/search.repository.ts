@@ -70,6 +70,7 @@ export class DrizzleSearchRepository implements SearchRepository {
           ilike(captures.translation, rawPattern),
           ilike(captures.personalNote, rawPattern),
           ilike(captureThreadItems.text, rawPattern),
+          ilike(captureThreadItems.translation, rawPattern),
         ),
       )
       .orderBy(desc(encounters.createdAt), desc(encounters.id))

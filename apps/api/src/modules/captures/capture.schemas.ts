@@ -36,6 +36,7 @@ export const captureThreadItemParamsSchema = z.strictObject({
 const threadItemSchema = z.strictObject({
   id: z.uuid().optional(),
   text: z.string().trim().min(1, "Paragraph text is required.").max(MAX_THREAD_ITEM_CHARS),
+  translation: z.string().trim().max(10_000).nullable().optional(),
   startOffset: z.number().int().min(0).nullable().optional(),
   endOffset: z.number().int().min(0).nullable().optional(),
 }).superRefine((item, context) => {

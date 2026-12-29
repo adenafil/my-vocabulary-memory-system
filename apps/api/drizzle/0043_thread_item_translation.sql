@@ -1,0 +1,1 @@
+ALTER TABLE "capture_thread_items" ADD COLUMN "translation" text;

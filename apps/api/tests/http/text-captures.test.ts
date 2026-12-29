@@ -30,7 +30,7 @@ class FakeSearchRepository implements SearchRepository {
       const threadItem = encounter.threadItemId
         ? (this.captures.threadItems.get(encounter.captureId) ?? []).find(item => item.id === encounter.threadItemId) ?? null
         : null;
-      const haystacks = [term.canonicalForm, term.normalizedForm, encounter.surfaceForm, encounter.meaningInContext, encounter.note, capture.textContent, capture.contextText, capture.translation, capture.personalNote, threadItem?.text];
+      const haystacks = [term.canonicalForm, term.normalizedForm, encounter.surfaceForm, encounter.meaningInContext, encounter.note, capture.textContent, capture.contextText, capture.translation, capture.personalNote, threadItem?.text, threadItem?.translation];
       if (haystacks.some(field => field?.toLowerCase().includes(needle))) {
         hits.push({
           encounter,

@@ -22,6 +22,7 @@ function threadItem(overrides: Partial<CaptureThreadItem>): CaptureThreadItem {
     captureId: "capture-1",
     position: 1,
     text: "Paragraph one.",
+    translation: null,
     startOffset: null,
     endOffset: null,
     createdAt: "2026-10-01T00:00:00.000Z",

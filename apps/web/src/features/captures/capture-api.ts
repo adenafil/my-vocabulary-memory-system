@@ -159,6 +159,7 @@ export function updateCapture(id: string, input: Record<string, string | number 
 export type SaveCaptureThreadItemInput = {
   id?: string;
   text: string;
+  translation?: string | null;
   startOffset?: number | null;
   endOffset?: number | null;
 };

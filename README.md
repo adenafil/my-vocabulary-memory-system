@@ -236,7 +236,10 @@ paragraphs inside the same capture. `GET /api/v1/captures/:captureId` includes
 paragraphs (keeping supplied ids for existing rows and deleting removed ones),
 and `DELETE /api/v1/captures/:captureId/thread/:itemId` deletes one paragraph.
 Each paragraph accepts up to 10,000 characters and a capture holds at most 200
-paragraphs. `POST /api/v1/captures/:captureId/encounters` accepts an optional
+paragraphs. A paragraph also accepts an optional `translation` (manual
+Markdown, up to 10,000 characters): omitting it when updating keeps the saved
+translation, `null` or an empty string clears it, and a string replaces it.
+Paragraph translations are returned on `threadItems` and are searchable. `POST /api/v1/captures/:captureId/encounters` accepts an optional
 `threadItemId` validated against that capture so the encounter is anchored to one
 paragraph; deleting a paragraph clears that anchor (`onDelete: "set null"`) and
 keeps the encounter as a page-level term using the capture's saved context.
@@ -930,7 +933,11 @@ creation or removal, chronological
 term timelines, cross-encounter search, deliberate reviews kept separate from
 natural history, and personal statistics. On a PDF page capture or a long text
 capture, **Build thread** splits the page into editable ordered paragraphs
-(`p1`, `p2`, …); each paragraph has **Add term** and **Copy AI prompt**, terms
+(`p1`, `p2`, …); each paragraph has **Add term**, **Copy AI prompt**, a
+**Read aloud** control (speaks the paragraph with the current word highlighted
+in yellow), and **Add translation** (manual inline Markdown translation shown
+below the paragraph, editable or removable, independent of the capture-level
+translation), terms
 added from it are grouped beneath it, and unanchored terms stay page-level.
 Paragraph deletion confirms when linked terms exist and keeps those encounters
 as page-level terms; paragraph-scoped prompts use only that paragraph's text and
