@@ -206,11 +206,22 @@ export async function createWebCodecsMkvFrameSource(
   }
 
   let currentContext: DecodeContext | null = null;
-  let decoder: DecoderLike;
-  try {
-    decoder = new DecoderImpl({
+  let sourceGeneration = 0;
+  let decoder: DecoderLike | null = null;
+  let closed = false;
+  let activeGroup: ActiveGroup | null = null;
+  const blockedGops = new Set<number>();
+
+  function createDecoder(): DecoderLike {
+    const generation = sourceGeneration;
+    return new DecoderImpl({
       output: (frame: VideoFrame) => {
-        if (!currentContext || !currentContext.neededTimestamps.has(frame.timestamp)) {
+        if (
+          closed
+          || generation !== sourceGeneration
+          || !currentContext
+          || !currentContext.neededTimestamps.has(frame.timestamp)
+        ) {
           frame.close();
           return;
         }
@@ -219,11 +230,40 @@ export async function createWebCodecsMkvFrameSource(
         else currentContext.frames.set(frame.timestamp, [frame]);
       },
       error: (error: DOMException) => {
-        if (currentContext) currentContext.error = error;
+        if (generation === sourceGeneration && currentContext) currentContext.error = error;
       },
     });
+  }
+
+  try {
+    decoder = createDecoder();
   } catch {
     return null;
+  }
+
+  function disposeDecoder(): void {
+    if (!decoder && !currentContext && !activeGroup) return;
+    sourceGeneration += 1;
+    if (currentContext) {
+      closeContextFrames(currentContext);
+      currentContext = null;
+    }
+    activeGroup = null;
+    const previous = decoder;
+    decoder = null;
+    if (previous && previous.state !== "closed") {
+      try {
+        previous.close();
+      } catch {
+        // The decoder may already be torn down by the browser.
+      }
+    }
+  }
+
+  function closeSource(): void {
+    if (closed) return;
+    closed = true;
+    disposeDecoder();
   }
 
   const plannedByKey = new Map<string, PlannedRequest>();
@@ -240,26 +280,19 @@ export async function createWebCodecsMkvFrameSource(
     else groups.set(request.gopStartIndex, { gopStartIndex: request.gopStartIndex, requests: [request] });
   }
 
-  let activeGroup: ActiveGroup | null = null;
   let captureTail: Promise<unknown> = Promise.resolve();
-  let closed = false;
 
-  function closeSource(): void {
-    if (closed) return;
-    closed = true;
-    if (currentContext) {
-      closeContextFrames(currentContext);
-      currentContext = null;
-    }
-    try {
-      if (decoder.state !== "closed") decoder.close();
-    } catch {
-      // The decoder may already be torn down by the browser.
-    }
+  function getDecoder(): DecoderLike {
+    if (closed) throw new Error("The frame decoder is closed.");
+    if (!decoder) decoder = createDecoder();
+    return decoder;
   }
 
   async function decodeForRequest(request: PlannedRequest): Promise<Blob> {
     if (closed) throw new Error("The frame decoder is closed.");
+    if (blockedGops.has(request.gopStartIndex)) {
+      throw new FrameUnavailableError("This video GOP timed out; using the video element instead.");
+    }
     if (activeGroup?.gopStartIndex === request.gopStartIndex) {
       const cached = activeGroup.results.get(request.key);
       if (cached) return cached;
@@ -270,9 +303,11 @@ export async function createWebCodecsMkvFrameSource(
     const requests = group
       ? group.requests.includes(request) ? group.requests : [...group.requests, request]
       : [request];
+    const activeDecoder = getDecoder();
+    const generation = sourceGeneration;
     const outcome = await decodeGroup(
       file,
-      decoder,
+      activeDecoder,
       ChunkImpl,
       decoderConfig,
       samples,
@@ -280,10 +315,14 @@ export async function createWebCodecsMkvFrameSource(
       requests,
       rasterizer,
       (context) => {
-        currentContext = context;
+        if (generation === sourceGeneration) currentContext = context;
       },
-      () => closed,
+      (context) => {
+        if (currentContext === context) currentContext = null;
+      },
+      () => closed || generation !== sourceGeneration,
     );
+    if (closed || generation !== sourceGeneration) throw new FrameCaptureTimeoutError();
     activeGroup = {
       gopStartIndex: request.gopStartIndex,
       results: outcome.results,
@@ -294,8 +333,26 @@ export async function createWebCodecsMkvFrameSource(
     return blob;
   }
 
+  function blockGopAndDispose(request: PlannedRequest): void {
+    blockedGops.add(request.gopStartIndex);
+    disposeDecoder();
+  }
+
   function captureWithTimeout(request: PlannedRequest): Promise<Blob> {
-    return withTimeout(decodeForRequest(request), captureTimeoutMs, closeSource);
+    return withTimeout(
+      decodeForRequest(request),
+      captureTimeoutMs,
+      () => blockGopAndDispose(request),
+    ).catch((error: unknown) => {
+      if (isFrameCaptureTimeoutError(error)) {
+        // Discard only the stalled decoder and remember this GOP so it uses
+        // <video>; other GOPs get a fresh decoder instead of losing WebCodecs.
+        blockGopAndDispose(request);
+      } else if (!isFrameUnavailableError(error)) {
+        disposeDecoder();
+      }
+      throw error;
+    });
   }
 
   const source: WebCodecsFrameSource = {
@@ -303,9 +360,11 @@ export async function createWebCodecsMkvFrameSource(
       const run = captureTail.then(async () => {
         if (closed) throw new Error("The frame decoder is closed.");
         const planned = plannedByKey.get(captureKey(timeMs, endMs));
-        if (planned) return captureWithTimeout(planned);
-        const request = planRequest(samples, timeline, timeMs, endMs);
+        const request = planned ?? planRequest(samples, timeline, timeMs, endMs);
         if (!request) throw new FrameUnavailableError("No video frame covers this cue.");
+        if (blockedGops.has(request.gopStartIndex)) {
+          throw new FrameUnavailableError("This video GOP timed out; using the video element instead.");
+        }
         return captureWithTimeout(request);
       });
       captureTail = run.then(() => undefined, () => undefined);
@@ -408,7 +467,8 @@ async function decodeGroup(
   gopStartIndex: number,
   requests: readonly PlannedRequest[],
   rasterizer: RasterizerLike,
-  setContext: (context: DecodeContext | null) => void,
+  setContext: (context: DecodeContext) => void,
+  clearContext: (context: DecodeContext) => void,
   isClosed: () => boolean,
 ): Promise<DecodeOutcome> {
   const neededTimestamps = new Set<number>();
@@ -427,7 +487,7 @@ async function decodeGroup(
 
   const lastSample = samples[feedEnd];
   if (!lastSample) {
-    setContext(null);
+    clearContext(context);
     throw new FrameUnavailableError();
   }
 
@@ -485,7 +545,7 @@ async function decodeGroup(
     if (context.error) throw context.error;
   } catch (error) {
     closeContextFrames(context);
-    setContext(null);
+    clearContext(context);
     throw error;
   }
 
@@ -519,7 +579,7 @@ async function decodeGroup(
     }
   } finally {
     closeContextFrames(context);
-    setContext(null);
+    clearContext(context);
   }
   return { results, attempted };
 }

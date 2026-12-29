@@ -617,11 +617,14 @@ Captures as a server-side import.
    For MKV films whose video codec the browser can decode with WebCodecs
    (H.264, HEVC, VP8, VP9, or AV1), the dialog indexes the video samples once,
    decodes only the GOPs that contain subtitle cues, and captures each cue's
-   frame without seeking a `<video>` element. Captures overlap with up to
-   three frame uploads in flight, and frames are still sent as 1280 px WebP.
-   Browsers without WebCodecs, other containers, unsupported codecs, or a
-   decoder that fails twice transparently fall back to the `<video>` seek
-   path; the server still burns the subtitle overlay on every frame.
+   frame without seeking a `<video>` element. Up to three captures and
+   uploads run in parallel, and frames are still sent as 1280 px WebP. If one
+   GOP stalls, only that GOP uses the `<video>` path and the next GOP gets a
+   fresh decoder. Repeated WebCodecs failures fall back to a pool of up to
+   three hidden `<video>` elements, using fewer when the device cannot open
+   more decoders. Browsers without WebCodecs, other containers, and
+   unsupported codecs still use the `<video>` path; the server still burns the
+   subtitle overlay on every frame.
 
 Progress shows how many frames are settled. Keep the screen open while it
 runs; Chrome may throttle a background tab. If the tab closes, reopen the

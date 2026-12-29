@@ -33,6 +33,7 @@ function createFakeRuntime(options: {
   failAt?: number;
   blank?: Iterable<number>;
   hangFlush?: boolean;
+  hangFlushAtTimestamp?: number;
   hangSupport?: boolean;
 } = {}) {
   const state = {
@@ -40,6 +41,7 @@ function createFakeRuntime(options: {
     configs: [] as VideoDecoderConfig[],
     resets: 0,
     closes: 0,
+    decoders: 0,
     frames: [] as FakeFrame[],
     draws: [] as number[],
     encodes: 0,
@@ -53,9 +55,11 @@ function createFakeRuntime(options: {
     state: "unconfigured" | "configured" | "closed" = "unconfigured";
     decodeQueueSize = 0;
     private readonly init: VideoDecoderInit;
+    private readonly timestamps = new Set<number>();
 
     constructor(init: VideoDecoderInit) {
       this.init = init;
+      state.decoders += 1;
     }
 
     static isConfigSupported = vi.fn(() => {
@@ -75,6 +79,7 @@ function createFakeRuntime(options: {
         timestamp: number;
         data: Uint8Array;
       };
+      this.timestamps.add(typed.timestamp);
       state.chunks.push({
         type: typed.type,
         timestamp: typed.timestamp,
@@ -96,7 +101,15 @@ function createFakeRuntime(options: {
     }
 
     flush(): Promise<void> {
-      if (options.hangFlush) return new Promise<void>(() => undefined);
+      if (
+        options.hangFlush
+        || (
+          options.hangFlushAtTimestamp !== undefined
+          && this.timestamps.has(options.hangFlushAtTimestamp)
+        )
+      ) {
+        return new Promise<void>(() => undefined);
+      }
       return Promise.resolve();
     }
 
@@ -316,22 +329,44 @@ describe("createWebCodecsMkvFrameSource", () => {
     expect(state.frames.every((frame) => frame.closed)).toBe(true);
   });
 
-  test("times out a stalled decoder, closes it, and rejects with a capture timeout", async () => {
+  test("times out one stalled GOP, blocks that GOP, and decodes later GOPs on a fresh decoder", async () => {
     const file = videoFile([
       { trackNumber: 1, timeMs: 0, payload: "key", keyframe: true },
-      { trackNumber: 1, timeMs: 1_000, payload: "delta", referenceBlock: true },
+      { trackNumber: 1, timeMs: 1_000, payload: "stalled delta", referenceBlock: true },
+      { trackNumber: 1, timeMs: 5_000, payload: "next key", keyframe: true },
+      { trackNumber: 1, timeMs: 6_000, payload: "next delta", referenceBlock: true },
     ]);
-    const { runtime, state } = createFakeRuntime({ hangFlush: true });
+    const { runtime, state } = createFakeRuntime({ hangFlushAtTimestamp: 1_000_000 });
 
     const source = await createWebCodecsMkvFrameSource(file, { width: 1_920, height: 1_080 }, {
       captureTimeoutMs: 20,
     }, runtime);
 
     await expect(source!.capture(1_000, 2_000)).rejects.toSatisfy(isFrameCaptureTimeoutError);
+    expect(state.decoders).toBe(1);
     expect(state.closes).toBe(1);
     expect(state.frames.every((frame) => frame.closed)).toBe(true);
-    await expect(source!.capture(1_000, 2_000)).rejects.toThrow(/closed/i);
+    expect(state.chunks).toHaveLength(2);
+
+    // Another cue in the stalled GOP goes straight to <video> instead of
+    // paying another timeout or feeding the broken GOP again.
+    await expect(source!.capture(1_100, 2_000)).rejects.toSatisfy(isFrameUnavailableError);
+    expect(state.chunks).toHaveLength(2);
+    expect(state.decoders).toBe(1);
+
+    // A different GOP starts a fresh decoder and still uses WebCodecs.
+    const blob = await source!.capture(6_000, 7_000);
+    expect(marker(blob)).toBe(6_000_000);
+    expect(state.decoders).toBe(2);
+    expect(state.configs).toHaveLength(2);
+    expect(state.chunks).toHaveLength(4);
     expect(state.closes).toBe(1);
+    expect(state.frames.every((frame) => frame.closed)).toBe(true);
+
+    source!.close();
+    source!.close();
+    expect(state.closes).toBe(2);
+    await expect(source!.capture(6_000, 7_000)).rejects.toThrow(/closed/i);
   });
 
   test("returns null when codec support or setup exceeds the timeout", async () => {

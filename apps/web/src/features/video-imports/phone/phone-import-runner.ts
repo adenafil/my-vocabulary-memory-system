@@ -230,11 +230,11 @@ async function processCuePage(
   counters: { processed: number; failed: number },
 ): Promise<void> {
   const paceMs = options.paceMs ?? DEFAULT_PACE_MS;
-  // At most three cues are between capture and upload, so capture overlaps
-  // slow uploads without buffering a whole page of frames.
-  const slots = new PipelineSlots(UPLOAD_CONCURRENCY);
+  // Three workers capture and upload in parallel, so capture-bound video pools
+  // and slow uploads both overlap without buffering a whole page of frames.
+  const workerCount = Math.min(UPLOAD_CONCURRENCY, cues.length);
+  let nextCueIndex = 0;
   let pipelineError: unknown = null;
-  const uploadPromises: Promise<void>[] = [];
 
   const reportProgress = () => {
     report(
@@ -273,107 +273,52 @@ async function processCuePage(
     reportProgress();
   };
 
-  try {
-    for (const cue of cues) {
+  const processCue = async (cue: {
+    id: string;
+    sampleTimeMs: number;
+    endMs: number;
+  }) => {
+    attemptedCueIds.add(cue.id);
+    let frame: Blob;
+    try {
+      frame = await captureWithRetry(options.captureFrame, cue.sampleTimeMs, cue.endMs);
       throwIfAborted(options.signal);
-      if (pipelineError !== null) break;
-      attemptedCueIds.add(cue.id);
-      await slots.acquire(options.signal);
-      if (pipelineError !== null) {
-        slots.release();
-        break;
-      }
-      try {
-        throwIfAborted(options.signal);
-      } catch (error) {
-        slots.release();
-        throw error;
-      }
-
-      let frame: Blob;
-      try {
-        frame = await captureWithRetry(options.captureFrame, cue.sampleTimeMs, cue.endMs);
-        throwIfAborted(options.signal);
-      } catch (error) {
-        slots.release();
-        if (isAbortError(error)) throw error;
-        throwIfAborted(options.signal);
-        counters.failed += 1;
-        counters.processed += 1;
-        const failure = options.signal
-          ? api.failRemoteCue(current.id, cue.id, errorMessage(error), options.signal)
-          : api.failRemoteCue(current.id, cue.id, errorMessage(error));
-        await failure.catch(() => undefined);
-        throwIfAborted(options.signal);
-        reportProgress();
-        if (paceMs > 0) await sleep(paceMs, options.signal);
-        continue;
-      }
-
-      const uploadTask = uploadCue(cue, frame)
-        .catch((error: unknown) => {
-          if (pipelineError === null) pipelineError = error;
-        })
-        .finally(() => {
-          slots.release();
-        });
-      uploadPromises.push(uploadTask);
-      if (paceMs > 0) await sleep(paceMs, options.signal);
-    }
-  } catch (error) {
-    if (pipelineError === null) pipelineError = error;
-  } finally {
-    await Promise.allSettled(uploadPromises);
-  }
-
-  if (pipelineError !== null) throw pipelineError;
-  throwIfAborted(options.signal);
-}
-
-class PipelineSlots {
-  private available: number;
-  private readonly waiters: Array<{
-    resolve: () => void;
-    signal?: AbortSignal;
-    onAbort?: () => void;
-  }> = [];
-
-  constructor(capacity: number) {
-    this.available = capacity;
-  }
-
-  acquire(signal?: AbortSignal): Promise<void> {
-    if (signal?.aborted) return Promise.reject(abortError());
-    if (this.available > 0) {
-      this.available -= 1;
-      return Promise.resolve();
-    }
-    return new Promise<void>((resolve, reject) => {
-      const waiter: (typeof this.waiters)[number] = { resolve, ...(signal ? { signal } : {}) };
-      if (signal) {
-        const onAbort = () => {
-          const index = this.waiters.indexOf(waiter);
-          if (index >= 0) this.waiters.splice(index, 1);
-          reject(abortError());
-        };
-        waiter.onAbort = onAbort;
-        signal.addEventListener("abort", onAbort, { once: true });
-      }
-      this.waiters.push(waiter);
-    });
-  }
-
-  release(): void {
-    const waiter = this.waiters.shift();
-    if (!waiter) {
-      this.available += 1;
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      throwIfAborted(options.signal);
+      counters.failed += 1;
+      counters.processed += 1;
+      const failure = options.signal
+        ? api.failRemoteCue(current.id, cue.id, errorMessage(error), options.signal)
+        : api.failRemoteCue(current.id, cue.id, errorMessage(error));
+      await failure.catch(() => undefined);
+      throwIfAborted(options.signal);
+      reportProgress();
       return;
     }
-    if (waiter.signal && waiter.onAbort) {
-      waiter.signal.removeEventListener("abort", waiter.onAbort);
+    await uploadCue(cue, frame);
+  };
+
+  const runWorker = async () => {
+    for (;;) {
+      try {
+        throwIfAborted(options.signal);
+        if (pipelineError !== null) return;
+        const cue = cues[nextCueIndex];
+        if (!cue) return;
+        nextCueIndex += 1;
+        await processCue(cue);
+        if (paceMs > 0) await sleep(paceMs, options.signal);
+      } catch (error) {
+        if (pipelineError === null) pipelineError = error;
+        return;
+      }
     }
-    waiter.resolve();
-  }
+  };
+
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  if (pipelineError !== null) throw pipelineError;
+  throwIfAborted(options.signal);
 }
 
 export async function clientRequestIdFor(file: File, deviceName: string): Promise<string> {
