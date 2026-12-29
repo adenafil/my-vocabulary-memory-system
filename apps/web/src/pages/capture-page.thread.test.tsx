@@ -459,6 +459,43 @@ describe("capture page thread", () => {
     expect(within(second).getByText("Terjemahan paragraf kedua.")).toBeInTheDocument();
   });
 
+  test("collapses a long paragraph translation until the reader asks for it", async () => {
+    const longTranslation = `Kalimat pembuka terjemahan. ${Array.from({ length: 12 }, (_, index) => `Kalimat lanjutan nomor ${index + 1} yang menjelaskan isi paragraf dengan cukup panjang.`).join(" ")}`;
+    expect(longTranslation.length).toBeGreaterThan(320);
+    currentCapture = makeTextCapture({
+      status: "in_progress",
+      threadItems: [
+        threadItem({ id: "item-p1", position: 1, text: PARAGRAPH_ONE, translation: longTranslation }),
+        threadItem({ id: "item-p2", position: 2, text: PARAGRAPH_TWO, translation: "Terjemahan pendek.", startOffset: null, endOffset: null }),
+      ],
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    const first = await screen.findByRole("region", { name: "Paragraph p1" });
+    const second = screen.getByRole("region", { name: "Paragraph p2" });
+    expect(within(second).queryByRole("button", { name: "Show full translation" })).not.toBeInTheDocument();
+
+    const show = await within(first).findByRole("button", { name: "Show full translation" });
+    expect(show).toHaveAttribute("aria-expanded", "false");
+    const content = document.getElementById(show.getAttribute("aria-controls") ?? "");
+    expect(content).toHaveAttribute("inert");
+    expect(within(first).getByText(/Kalimat pembuka terjemahan/)).toBeInTheDocument();
+
+    await user.click(show);
+
+    const hide = within(first).getByRole("button", { name: "Show less" });
+    expect(hide).toHaveAttribute("aria-expanded", "true");
+    expect(content).not.toHaveAttribute("inert");
+    expect(within(first).queryByRole("button", { name: "Show full translation" })).not.toBeInTheDocument();
+    expect(within(first).getByRole("button", { name: "Edit translation for paragraph 1" })).toBeInTheDocument();
+
+    await user.click(hide);
+
+    expect(within(first).getByRole("button", { name: "Show full translation" })).toHaveAttribute("aria-expanded", "false");
+    expect(content).toHaveAttribute("inert");
+  });
+
   test("reads a paragraph aloud and highlights the spoken word", async () => {
     const { utterances } = installSpeechMock();
     currentCapture = makeTextCapture({

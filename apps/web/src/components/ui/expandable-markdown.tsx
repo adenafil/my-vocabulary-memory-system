@@ -12,6 +12,8 @@ type ExpandableMarkdownProps = {
   label?: ReactNode;
   className?: string;
   collapsedClassName?: string;
+  expandLabel?: ReactNode;
+  collapseLabel?: ReactNode;
   fallback?: ReactNode;
 };
 
@@ -21,7 +23,15 @@ type ExpandableMarkdownProps = {
  * is inert: links inside the hidden part cannot take focus before the reader
  * asks for the full text.
  */
-export function ExpandableMarkdown({ value, label, className, collapsedClassName = "max-h-24 sm:max-h-40", fallback }: ExpandableMarkdownProps) {
+export function ExpandableMarkdown({
+  value,
+  label,
+  className,
+  collapsedClassName = "max-h-24 sm:max-h-40",
+  expandLabel = "Show full meaning",
+  collapseLabel = "Show less",
+  fallback,
+}: ExpandableMarkdownProps) {
   const contentId = useId();
   const contentRef = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -65,7 +75,7 @@ export function ExpandableMarkdown({ value, label, className, collapsedClassName
     {(label || (expanded && showToggle)) && <div className="flex flex-wrap items-center justify-between gap-2">
       {label}
       {expanded && showToggle && <Button type="button" variant="ghost" size="sm" className="min-h-11 sm:min-h-9" aria-expanded={expanded} aria-controls={contentId} onClick={() => setExpanded(false)}>
-        Show less
+        {collapseLabel}
         <ChevronDown strokeWidth={2.25} className="rotate-180" />
       </Button>}
     </div>}
@@ -76,7 +86,7 @@ export function ExpandableMarkdown({ value, label, className, collapsedClassName
       {collapsed && showToggle && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card to-transparent sm:h-14" />}
     </div>
     {collapsed && showToggle && <Button type="button" variant="secondary" className="mt-2 w-full sm:w-auto" aria-expanded={expanded} aria-controls={contentId} onClick={() => setExpanded(true)}>
-      Show full meaning
+      {expandLabel}
       <ChevronDown strokeWidth={2.25} />
     </Button>}
   </div>;

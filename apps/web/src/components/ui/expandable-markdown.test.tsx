@@ -37,6 +37,16 @@ describe("ExpandableMarkdown", () => {
     expect(content).toHaveAttribute("inert");
   });
 
+  test("accepts custom expand and collapse labels", async () => {
+    const user = userEvent.setup();
+    render(<ExpandableMarkdown value={longMeaning} expandLabel="Show full translation" collapseLabel="Hide translation" />);
+
+    const show = await screen.findByRole("button", { name: "Show full translation" });
+    await user.click(show);
+
+    expect(screen.getByRole("button", { name: "Hide translation" })).toHaveAttribute("aria-expanded", "true");
+  });
+
   test("keeps the label and fallback for an empty meaning", () => {
     render(<ExpandableMarkdown value="   " label={<span>Meaning here</span>} fallback={<p>No contextual meaning added.</p>} />);
 
