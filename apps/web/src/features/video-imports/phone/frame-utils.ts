@@ -1,6 +1,10 @@
 export const MAX_FRAME_EDGE = 1_280;
 export const WEBP_QUALITY = 0.9;
-export const DEFAULT_FRAME_CAPTURE_TIMEOUT_MS = 15_000;
+/**
+ * A healthy GOP capture finishes well under this. Keep a stalled decoder from
+ * freezing the parallel capture workers for the old 15 second wait.
+ */
+export const DEFAULT_FRAME_CAPTURE_TIMEOUT_MS = 8_000;
 
 export type FrameCanvas = HTMLCanvasElement | OffscreenCanvas;
 export type Frame2DContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;

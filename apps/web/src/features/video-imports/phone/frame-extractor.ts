@@ -20,6 +20,9 @@ const FRAME_CALLBACK_TIMEOUT_MS = 1_500;
 const VIDEO_WORKER_METADATA_TIMEOUT_MS = 3_000;
 const DEFAULT_VIDEO_POOL_SIZE = 3;
 const MAX_VIDEO_POOL_SIZE = 4;
+const WEBCODECS_TIMEOUT_WINDOW_MS = 120_000;
+const MAX_WEBCODECS_TIMEOUTS_PER_WINDOW = 3;
+const MAX_WEBCODECS_RUNTIME_FAILURES = 2;
 
 export type LocalVideo = {
   element: HTMLVideoElement;
@@ -44,6 +47,8 @@ export type LocalFrameSourceOptions = {
   videoPoolSize?: number;
   /** Opens one extra hidden <video> sharing the local file. */
   openVideoWorker?: (primary: LocalVideo) => Promise<LocalVideo>;
+  /** Clock used by the WebCodecs timeout circuit breaker. */
+  now?: () => number;
 };
 
 export type LocalFrameSource = {
@@ -205,10 +210,10 @@ export async function openLocalFrameSource(
     options.openVideoWorker ?? openVideoWorker,
   );
 
-  const maxWebCodecsFailures = 2;
-  const maxWebCodecsTimeouts = 3;
+  const now = options.now ?? Date.now;
   let activeWebCodecs = webCodecs;
-  let consecutiveWebCodecsFailures = 0;
+  let consecutiveRuntimeFailures = 0;
+  const recentTimeoutsAt: number[] = [];
   let webCodecsTail: Promise<unknown> = Promise.resolve();
 
   function disableWebCodecs(): void {
@@ -223,18 +228,29 @@ export async function openLocalFrameSource(
       if (!source) return null;
       try {
         const blob = await source.capture(timeMs, endMs);
-        consecutiveWebCodecsFailures = 0;
+        consecutiveRuntimeFailures = 0;
         return blob;
       } catch (error) {
         if (isFrameCaptureTimeoutError(error)) {
           // The WebCodecs source marks only this GOP for <video> and replaces
-          // its decoder. Keep WebCodecs for other GOPs; stop using it only if
-          // the whole film keeps stalling.
-          consecutiveWebCodecsFailures += 1;
-          if (consecutiveWebCodecsFailures >= maxWebCodecsTimeouts) disableWebCodecs();
+          // its decoder. Keep WebCodecs for other GOPs, but stop using it when
+          // timeouts keep clustering even with healthy captures in between.
+          const at = now();
+          while (
+            recentTimeoutsAt.length > 0
+            && at - recentTimeoutsAt[0]! >= WEBCODECS_TIMEOUT_WINDOW_MS
+          ) {
+            recentTimeoutsAt.shift();
+          }
+          recentTimeoutsAt.push(at);
+          if (recentTimeoutsAt.length >= MAX_WEBCODECS_TIMEOUTS_PER_WINDOW) {
+            disableWebCodecs();
+          }
         } else if (!isFrameUnavailableError(error)) {
-          consecutiveWebCodecsFailures += 1;
-          if (consecutiveWebCodecsFailures >= maxWebCodecsFailures) disableWebCodecs();
+          consecutiveRuntimeFailures += 1;
+          if (consecutiveRuntimeFailures >= MAX_WEBCODECS_RUNTIME_FAILURES) {
+            disableWebCodecs();
+          }
         }
         if (import.meta.env.DEV) {
           console.warn(

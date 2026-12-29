@@ -270,24 +270,78 @@ describe("openLocalFrameSource", () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
-  test("disables WebCodecs after three consecutive timeouts", async () => {
+  test("disables WebCodecs after three timeouts within the window even when healthy captures succeed between them", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const timeout = Object.assign(new Error("Decoder timed out"), { name: "FrameCaptureTimeoutError" });
+    const webCodecsBlob = marked(new Blob(["webcodecs"], { type: "image/webp" }), "webcodecs");
+    const capture = vi.fn()
+      .mockRejectedValueOnce(timeout)
+      .mockResolvedValueOnce(webCodecsBlob)
+      .mockRejectedValueOnce(timeout)
+      .mockResolvedValueOnce(webCodecsBlob)
+      .mockRejectedValueOnce(timeout);
+    const close = vi.fn();
+    webCodecsState.create.mockResolvedValue({ capture, close });
+    let now = 0;
+
+    const source = await openLocalFrameSource(film, fakeVideo(), {
+      videoPoolSize: 1,
+      now: () => now,
+    });
+
+    const first = await source.capture(0, 1_000);
+    expect((first as MarkedBlob).origin).toBe("video");
+    now = 20_000;
+    const second = await source.capture(1_000, 2_000);
+    expect(second).toBe(webCodecsBlob);
+    now = 40_000;
+    const third = await source.capture(2_000, 3_000);
+    expect((third as MarkedBlob).origin).toBe("video");
+    now = 60_000;
+    const fourth = await source.capture(3_000, 4_000);
+    expect(fourth).toBe(webCodecsBlob);
+    expect(close).not.toHaveBeenCalled();
+
+    now = 80_000;
+    const fifth = await source.capture(4_000, 5_000);
+    expect((fifth as MarkedBlob).origin).toBe("video");
+    expect(capture).toHaveBeenCalledTimes(5);
+    expect(close).toHaveBeenCalledTimes(1);
+
+    const sixth = await source.capture(5_000, 6_000);
+    expect((sixth as MarkedBlob).origin).toBe("video");
+    expect(capture).toHaveBeenCalledTimes(5);
+    source.close();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  test("forgets WebCodecs timeouts older than the circuit breaker window", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const timeout = Object.assign(new Error("Decoder timed out"), { name: "FrameCaptureTimeoutError" });
     const capture = vi.fn().mockRejectedValue(timeout);
     const close = vi.fn();
     webCodecsState.create.mockResolvedValue({ capture, close });
+    let now = 0;
 
-    const source = await openLocalFrameSource(film, fakeVideo(), { videoPoolSize: 1 });
-    for (let index = 0; index < 3; index += 1) {
-      const frame = await source.capture(index * 1_000, (index + 1) * 1_000);
-      expect((frame as MarkedBlob).origin).toBe("video");
-    }
+    const source = await openLocalFrameSource(film, fakeVideo(), {
+      videoPoolSize: 1,
+      now: () => now,
+    });
+    await source.capture(0, 1_000);
+    now = 60_000;
+    await source.capture(1_000, 2_000);
+    expect(close).not.toHaveBeenCalled();
+
+    now = 180_000;
+    const third = await source.capture(2_000, 3_000);
+    expect((third as MarkedBlob).origin).toBe("video");
     expect(capture).toHaveBeenCalledTimes(3);
-    expect(close).toHaveBeenCalledTimes(1);
+    expect(close).not.toHaveBeenCalled();
 
     const fourth = await source.capture(3_000, 4_000);
     expect((fourth as MarkedBlob).origin).toBe("video");
-    expect(capture).toHaveBeenCalledTimes(3);
+    expect(capture).toHaveBeenCalledTimes(4);
+    expect(close).not.toHaveBeenCalled();
     source.close();
     expect(close).toHaveBeenCalledTimes(1);
   });

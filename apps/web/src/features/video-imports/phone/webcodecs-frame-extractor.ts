@@ -15,6 +15,7 @@ import {
   type MkvVideoSample,
 } from "./mkv-video";
 
+const DEFAULT_MKV_SETUP_TIMEOUT_MS = 15_000;
 const MAX_READ_WINDOW_BYTES = 8 * 1024 * 1024;
 const MAX_DECODE_QUEUE = 32;
 const DECODE_QUEUE_WAIT_MS = 100;
@@ -47,6 +48,7 @@ type RasterizerLike = {
 export type WebCodecsFrameSourceOptions = {
   plannedCaptures?: readonly PlannedFrameCapture[];
   captureTimeoutMs?: number;
+  setupTimeoutMs?: number;
 };
 
 export type WebCodecsFrameSource = {
@@ -141,6 +143,11 @@ export async function createWebCodecsMkvFrameSource(
   const captureTimeoutMs = options.captureTimeoutMs !== undefined && options.captureTimeoutMs > 0
     ? options.captureTimeoutMs
     : DEFAULT_FRAME_CAPTURE_TIMEOUT_MS;
+  // Indexing a large MKV from local storage can legitimately take longer than
+  // decoding one GOP, so setup keeps its own longer timeout.
+  const setupTimeoutMs = options.setupTimeoutMs !== undefined && options.setupTimeoutMs > 0
+    ? options.setupTimeoutMs
+    : DEFAULT_MKV_SETUP_TIMEOUT_MS;
 
   // Check the codec before scanning the full cluster index: unsupported
   // codecs should fall back to <video> without reading the whole film. The
@@ -186,7 +193,7 @@ export async function createWebCodecsMkvFrameSource(
       }
 
       return { header, decoderConfig, samples };
-    })(), captureTimeoutMs);
+    })(), setupTimeoutMs);
   } catch {
     return null;
   }

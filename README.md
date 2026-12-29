@@ -619,12 +619,14 @@ Captures as a server-side import.
    decodes only the GOPs that contain subtitle cues, and captures each cue's
    frame without seeking a `<video>` element. Up to three captures and
    uploads run in parallel, and frames are still sent as 1280 px WebP. If one
-   GOP stalls, only that GOP uses the `<video>` path and the next GOP gets a
-   fresh decoder. Repeated WebCodecs failures fall back to a pool of up to
-   three hidden `<video>` elements, using fewer when the device cannot open
-   more decoders. Browsers without WebCodecs, other containers, and
-   unsupported codecs still use the `<video>` path; the server still burns the
-   subtitle overlay on every frame.
+   GOP stalls, it times out after 8 seconds, only that GOP uses the `<video>`
+   path, and the next GOP gets a fresh decoder. Three timeouts within two
+   minutes (even with successful captures between them) or two runtime
+   failures fall back permanently to a pool of up to three hidden `<video>`
+   elements, using fewer when the device cannot open more decoders. Indexing
+   setup keeps its own longer 15-second deadline. Browsers without WebCodecs,
+   other containers, and unsupported codecs still use the `<video>` path; the
+   server still burns the subtitle overlay on every frame.
 
 Progress shows how many frames are settled. Keep the screen open while it
 runs; Chrome may throttle a background tab. If the tab closes, reopen the
