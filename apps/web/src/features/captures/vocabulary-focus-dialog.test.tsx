@@ -85,18 +85,38 @@ describe("Vocabulary focus dialog", () => {
       );
     }
     render(<Harness />);
+    const highlights = () => Array.from(document.querySelectorAll("[data-vocabulary-highlight]")).map(node => node.textContent);
 
+    expect(highlights()).toEqual(["robe"]);
     expect(screen.getByRole("button", { name: "Remove robe" })).toBeInTheDocument();
     await user.click(screen.getByLabelText("Words or phrases"));
     expect(screen.queryByRole("option", { name: "robe" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("option", { name: "towel" }));
+    expect(highlights()).toEqual(["Towel", "robe"]);
     expect(screen.getByRole("button", { name: "Remove towel" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove robe" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Remove robe" }));
+    expect(highlights()).toEqual(["Towel"]);
     expect(screen.queryByRole("button", { name: "Remove robe" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove towel" })).toBeInTheDocument();
+  });
+
+  test("highlights selected chips in the source text and clears them when removed", async () => {
+    const user = userEvent.setup();
+    renderDialog({ sourceText: "Towel and robe upstairs. Towel." });
+    const highlights = () => Array.from(document.querySelectorAll("[data-vocabulary-highlight]")).map(node => node.textContent);
+
+    await user.click(screen.getByRole("option", { name: "towel" }));
+    expect(highlights()).toEqual(["Towel", "Towel"]);
+
+    await user.type(screen.getByLabelText("Words or phrases"), "set aside{Enter}");
+    expect(highlights()).toEqual(["Towel", "Towel"]);
+
+    await user.click(screen.getByRole("button", { name: "Remove towel" }));
+    expect(highlights()).toEqual([]);
+    expect(screen.getByText("Towel and robe upstairs. Towel.")).toBeInTheDocument();
   });
 
   test("lets an IME finish composing before treating Enter, commas, arrows, or Escape as delimiters", async () => {

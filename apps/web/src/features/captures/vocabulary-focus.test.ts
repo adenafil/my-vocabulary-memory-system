@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { MAX_VOCABULARY_ITEMS, MAX_VOCABULARY_ITEM_LENGTH, MAX_VOCABULARY_SUGGESTIONS, captureSourceText, mergeVocabularyItems, parseVocabularyItems, suggestVocabularyItems, suggestVocabularyMatches } from "./vocabulary-focus";
+import { MAX_VOCABULARY_ITEMS, MAX_VOCABULARY_ITEM_LENGTH, MAX_VOCABULARY_SUGGESTIONS, captureSourceText, mergeVocabularyItems, parseVocabularyItems, splitVocabularyHighlights, suggestVocabularyItems, suggestVocabularyMatches } from "./vocabulary-focus";
 
 describe("parseVocabularyItems", () => {
   test("splits lines, commas, and semicolons, then trims list markers", () => {
@@ -114,6 +114,39 @@ describe("suggestVocabularyMatches", () => {
   test("returns no matches for a query that does not occur in the source", () => {
     expect(suggestVocabularyMatches("Towel and robe upstairs.", "zzz")).toEqual([]);
     expect(suggestVocabularyMatches(null, "towel")).toEqual([]);
+  });
+});
+
+describe("splitVocabularyHighlights", () => {
+  const highlighted = (source: string, items: string[]) => splitVocabularyHighlights(source, items)
+    .filter(segment => segment.item !== null)
+    .map(segment => segment.text);
+
+  test("highlights every whole-word occurrence case-insensitively and keeps the source text intact", () => {
+    const source = "Reassess the plan. The team will reassess daily.";
+    const segments = splitVocabularyHighlights(source, ["reassess"]);
+    expect(segments.map(segment => segment.text).join("")).toBe(source);
+    expect(highlighted(source, ["reassess"])).toEqual(["Reassess", "reassess"]);
+  });
+
+  test("does not highlight partial words", () => {
+    expect(highlighted("A vast overhaul, vastly different.", ["vast", "overhaul"])).toEqual(["vast", "overhaul"]);
+  });
+
+  test("matches phrases across whitespace and treats straight and curly apostrophes the same", () => {
+    expect(highlighted("They hit\nthe scene. Don’t stop; don't go.", ["hit the scene", "don't"])).toEqual(["hit\nthe scene", "Don’t", "don't"]);
+  });
+
+  test("resolves overlapping selections in favor of the earlier, longer match", () => {
+    expect(highlighted("They hit the scene.", ["hit the scene", "scene", "hit the"])).toEqual(["hit the scene"]);
+  });
+
+  test("leaves unmatched and blank selections alone", () => {
+    expect(splitVocabularyHighlights("Towel and robe upstairs.", ["zephyr", "  "])).toEqual([
+      { text: "Towel and robe upstairs.", item: null },
+    ]);
+    expect(splitVocabularyHighlights(null, ["towel"])).toEqual([]);
+    expect(splitVocabularyHighlights("", ["towel"])).toEqual([]);
   });
 });
 

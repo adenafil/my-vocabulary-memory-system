@@ -7,7 +7,7 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHea
 import { isImeComposing, isImeConfirmingEnter } from "@/lib/ime";
 import { cn } from "@/lib/utils";
 import { useFinePointer } from "@/lib/use-fine-pointer";
-import { MAX_VOCABULARY_ITEMS, mergeVocabularyItems, parseVocabularyItems, suggestVocabularyMatches } from "./vocabulary-focus";
+import { MAX_VOCABULARY_ITEMS, mergeVocabularyItems, parseVocabularyItems, splitVocabularyHighlights, suggestVocabularyMatches } from "./vocabulary-focus";
 
 /** jsdom reports zero heights, so long test content still gets a toggle. */
 const COLLAPSED_SOURCE_TEXT_LENGTH = 320;
@@ -99,6 +99,10 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
   const suggestions = useMemo(
     () => suggestVocabularyMatches(sourceText, draft, { exclude: items }),
     [draft, items, sourceText],
+  );
+  const sourceSegments = useMemo(
+    () => splitVocabularyHighlights(sourceText, items),
+    [items, sourceText],
   );
 
   useEffect(() => {
@@ -415,7 +419,15 @@ export function VocabularyFocusDialog({ open, sourceText, imagePrompt, onCopyScr
                           "whitespace-pre-wrap break-words text-sm leading-relaxed",
                           !sourceExpanded && sourceCanExpand && "max-h-[7.125rem] overflow-hidden",
                         )}
-                      >{sourceText}</p>
+                      >
+                        {sourceSegments.map((segment, index) => segment.item === null
+                          ? segment.text
+                          : <mark
+                            key={`${index}-${segment.item}`}
+                            data-vocabulary-highlight
+                            className="rounded-[0.15em] bg-sticker-yellow text-sticker-ink [box-decoration-break:clone]"
+                          >{segment.text}</mark>)}
+                      </p>
                     </div>
                     {sourceCanExpand && (
                       <Button
