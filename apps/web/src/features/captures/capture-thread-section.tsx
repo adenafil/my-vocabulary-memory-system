@@ -116,7 +116,7 @@ function ThreadParagraphCard({
         <div className="flex flex-col gap-3">
           <div className="min-w-0">
             <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">p{item.position}</p>
-            <p className="mt-1 max-w-[68ch] whitespace-pre-wrap break-words text-base font-semibold leading-relaxed"><SpokenText text={item.text} /></p>
+            <p className="mt-1 whitespace-pre-wrap break-words text-base font-semibold leading-relaxed"><SpokenText text={item.text} /></p>
           </div>
           <div role="group" aria-label={`Actions for paragraph ${item.position}`} className="flex flex-wrap items-center gap-1.5">
             <ReadAloudButton />

@@ -486,7 +486,7 @@ describe("capture page thread", () => {
     expect(first.querySelectorAll("[data-read-aloud-highlight]")).toHaveLength(1);
   });
 
-  test("stacks each paragraph above a wrapping action toolbar", async () => {
+  test("stacks each full-width paragraph above a wrapping action toolbar", async () => {
     installSpeechMock();
     currentCapture = makeTextCapture({
       status: "in_progress",
@@ -501,7 +501,8 @@ describe("capture page thread", () => {
     expect(toolbar).not.toHaveClass("shrink-0");
     expect(toolbar.parentElement).toHaveClass("flex-col");
     expect(toolbar.parentElement).not.toHaveClass("sm:flex-row");
-    expect(paragraph).toHaveClass("max-w-[68ch]");
+    expect(paragraph).not.toHaveClass("max-w-[68ch]");
+    expect(paragraph).toHaveClass("whitespace-pre-wrap", "break-words");
     expect(paragraph.parentElement?.nextElementSibling).toBe(toolbar);
     expect(toolbar).toContainElement(within(section).getByRole("button", { name: "Read aloud" }));
     expect(toolbar).toContainElement(within(section).getByRole("button", { name: "Edit translation for paragraph 1" }));
