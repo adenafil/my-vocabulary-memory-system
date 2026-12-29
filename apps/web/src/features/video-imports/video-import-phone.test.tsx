@@ -13,12 +13,16 @@ const {
   probeLocalVideoMock,
   getRemoteImportMock,
   cancelRemoteImportMock,
+  listEmbeddedTracksMock,
+  extractEmbeddedSrtMock,
 } = vi.hoisted(() => ({
   runPhoneImportMock: vi.fn(),
   openLocalVideoMock: vi.fn(),
   probeLocalVideoMock: vi.fn(),
   getRemoteImportMock: vi.fn(),
   cancelRemoteImportMock: vi.fn(),
+  listEmbeddedTracksMock: vi.fn(),
+  extractEmbeddedSrtMock: vi.fn(),
 }));
 
 vi.mock("./video-import-api", () => ({
@@ -40,8 +44,8 @@ vi.mock("./phone/phone-import-runner", () => ({
 }));
 
 vi.mock("./phone/embedded-subtitles", () => ({
-  listEmbeddedTracks: vi.fn(),
-  extractEmbeddedSrt: vi.fn(),
+  listEmbeddedTracks: listEmbeddedTracksMock,
+  extractEmbeddedSrt: extractEmbeddedSrtMock,
   disposeSubtitleEngine: vi.fn(async () => undefined),
 }));
 
@@ -147,6 +151,8 @@ beforeEach(() => {
   });
   probeLocalVideoMock.mockResolvedValue(undefined);
   cancelRemoteImportMock.mockResolvedValue({ import: processingImport });
+  listEmbeddedTracksMock.mockResolvedValue([]);
+  extractEmbeddedSrtMock.mockRejectedValue(new Error("not used in this test"));
   runPhoneImportMock.mockImplementation((options: { onProgress?: (progress: unknown) => void }) => {
     options.onProgress?.({
       phase: "processing",
@@ -195,5 +201,60 @@ describe("video import phone source", () => {
     await user.click(await screen.findByRole("button", { name: /^stop import$/i }));
 
     expect(cancelRemoteImportMock).toHaveBeenCalledWith("phone-import-1", false);
+  });
+
+  test("extracts every text track as SRT and downloads them as a ZIP", async () => {
+    const user = userEvent.setup();
+    const createdBlobs: Blob[] = [];
+    const createObjectURLMock = vi.fn((blob: Blob) => {
+      createdBlobs.push(blob);
+      return "blob:download";
+    });
+    const revokeObjectURLMock = vi.fn((_url: string) => undefined);
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, writable: true, value: createObjectURLMock });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, writable: true, value: revokeObjectURLMock });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+
+    listEmbeddedTracksMock.mockResolvedValue([
+      { index: 2, codec: "subrip", language: "eng", title: "English", textBased: true, forced: false, default: true },
+      { index: 3, codec: "subrip", language: "ind", title: null, textBased: true, forced: false, default: false },
+      { index: 4, codec: "hdmv_pgs_subtitle", language: "jpn", title: "Signs", textBased: false, forced: false, default: false },
+    ]);
+    extractEmbeddedSrtMock.mockImplementation(async (_file: File, trackIndex: number) => ({
+      text: trackIndex === 2
+        ? "1\n00:00:01,000 --> 00:00:02,000\nHello\n\n2\n00:00:03,000 --> 00:00:04,000\nWorld\n"
+        : "1\n00:00:05,000 --> 00:00:06,000\nHalo\n",
+      filename: `track${trackIndex}.srt`,
+    }));
+
+    try {
+      renderWithClient(<VideoImportDialog captureSessionId="session-1" />);
+
+      await user.click(screen.getByRole("button", { name: /^import$/i }));
+      await user.click(screen.getByRole("radio", { name: /from this device/i }));
+      await user.upload(screen.getByLabelText("Film"), new File(["film"], "film.mkv", { type: "video/x-matroska" }));
+      expect(await screen.findByText(/this device can decode the film/i)).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: /extract all srt/i }));
+
+      expect(await screen.findByText("film.track2.eng.srt")).toBeInTheDocument();
+      expect(screen.getByText("film.track3.ind.srt")).toBeInTheDocument();
+      expect(screen.getByText(/2 cues/)).toBeInTheDocument();
+      expect(screen.getByText(/1 cue/)).toBeInTheDocument();
+      expect(screen.getByText(/Skipped #4 · jpn · hdmv_pgs_subtitle/)).toBeInTheDocument();
+      expect(screen.getByText(/ZIP downloaded automatically/)).toBeInTheDocument();
+
+      const zipBlob = createdBlobs[0];
+      expect(zipBlob?.type).toBe("application/zip");
+      expect(clickSpy).toHaveBeenCalled();
+
+      const downloadButtons = screen.getAllByRole("button", { name: /^download$/i });
+      await user.click(downloadButtons[0]!);
+      const srtBlob = createdBlobs[1];
+      expect(srtBlob?.type).toContain("application/x-subrip");
+      expect(await srtBlob?.text()).toContain("Hello");
+    } finally {
+      clickSpy.mockRestore();
+    }
   });
 });
