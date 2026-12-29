@@ -6,6 +6,7 @@ import {
   isFrameUnavailableError,
   type WebCodecsRuntime,
 } from "./webcodecs-frame-extractor";
+import { DEFAULT_FRAME_CAPTURE_TIMEOUT_MS } from "./frame-utils";
 
 const AVC_PRIVATE = new Uint8Array([1, 0x64, 0x00, 0x1f, 0xff, 0xe1, 0x00, 0x04]);
 
@@ -376,10 +377,28 @@ describe("createWebCodecsMkvFrameSource", () => {
     const hanging = createFakeRuntime({ hangSupport: true });
 
     await expect(createWebCodecsMkvFrameSource(file, { width: 1_920, height: 1_080 }, {
-      captureTimeoutMs: 20,
+      setupTimeoutMs: 20,
     }, hanging.runtime)).resolves.toBeNull();
     expect(hanging.state.supportChecks).toBe(1);
     expect(hanging.state.chunks).toHaveLength(0);
+  });
+
+  test("keeps the setup timeout separate from the shorter capture timeout", async () => {
+    const file = videoFile([
+      { trackNumber: 1, timeMs: 0, payload: "key", keyframe: true },
+    ]);
+    const hanging = createFakeRuntime({ hangSupport: true });
+    const startedAt = Date.now();
+
+    await expect(createWebCodecsMkvFrameSource(file, { width: 1_920, height: 1_080 }, {
+      captureTimeoutMs: 20,
+      setupTimeoutMs: 80,
+    }, hanging.runtime)).resolves.toBeNull();
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(50);
+  });
+
+  test("defaults to an 8 second WebCodecs capture timeout", () => {
+    expect(DEFAULT_FRAME_CAPTURE_TIMEOUT_MS).toBe(8_000);
   });
 
   test("returns null when WebCodecs or the configuration is unsupported", async () => {
