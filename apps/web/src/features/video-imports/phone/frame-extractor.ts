@@ -17,6 +17,9 @@ export type { PlannedFrameCapture } from "./frame-utils";
 const METADATA_TIMEOUT_MS = 15_000;
 const SEEK_TIMEOUT_MS = 15_000;
 const FRAME_CALLBACK_TIMEOUT_MS = 1_500;
+const VIDEO_WORKER_METADATA_TIMEOUT_MS = 3_000;
+const DEFAULT_VIDEO_POOL_SIZE = 3;
+const MAX_VIDEO_POOL_SIZE = 4;
 
 export type LocalVideo = {
   element: HTMLVideoElement;
@@ -33,6 +36,14 @@ export type LocalFrameSourceOptions = {
    * cue frame inside it in a single pass.
    */
   plannedCaptures?: readonly PlannedFrameCapture[];
+  /**
+   * Maximum hidden <video> elements in the seek fallback pool. Defaults to 3.
+   * Each element decodes independently; extra elements are dropped if this
+   * device cannot open another decoder.
+   */
+  videoPoolSize?: number;
+  /** Opens one extra hidden <video> sharing the local file. */
+  openVideoWorker?: (primary: LocalVideo) => Promise<LocalVideo>;
 };
 
 export type LocalFrameSource = {
@@ -56,19 +67,7 @@ const probeCache = new WeakMap<LocalVideo, FrameRasterizer>();
 export async function openLocalVideo(file: File): Promise<LocalVideo> {
   if (!file.size) throw new Error("The video file is empty.");
   const objectUrl = URL.createObjectURL(file);
-  const element = document.createElement("video");
-  element.preload = "auto";
-  element.muted = true;
-  element.playsInline = true;
-  element.setAttribute("aria-hidden", "true");
-  element.style.position = "fixed";
-  element.style.left = "-9999px";
-  element.style.top = "0";
-  element.style.width = "2px";
-  element.style.height = "2px";
-  element.style.opacity = "0";
-  element.style.pointerEvents = "none";
-  element.src = objectUrl;
+  const element = createHiddenVideoElement(objectUrl);
   document.body.append(element);
 
   try {
@@ -84,9 +83,7 @@ export async function openLocalVideo(file: File): Promise<LocalVideo> {
   // The server draws the cue text on each uploaded frame. If the browser were
   // to render a container subtitle track into the captured frame as well, the
   // result would have the subtitle twice.
-  for (const textTrack of element.textTracks) {
-    textTrack.mode = "disabled";
-  }
+  disableTextTracks(element);
 
   const durationMs = Number.isFinite(element.duration) ? Math.round(element.duration * 1_000) : 0;
   if (durationMs <= 0) {
@@ -100,6 +97,48 @@ export async function openLocalVideo(file: File): Promise<LocalVideo> {
     durationMs,
     width: element.videoWidth,
     height: element.videoHeight,
+  };
+}
+
+function createHiddenVideoElement(objectUrl: string): HTMLVideoElement {
+  const element = document.createElement("video");
+  element.preload = "auto";
+  element.muted = true;
+  element.playsInline = true;
+  element.setAttribute("aria-hidden", "true");
+  element.style.position = "fixed";
+  element.style.left = "-9999px";
+  element.style.top = "0";
+  element.style.width = "2px";
+  element.style.height = "2px";
+  element.style.opacity = "0";
+  element.style.pointerEvents = "none";
+  element.src = objectUrl;
+  return element;
+}
+
+function disableTextTracks(element: HTMLVideoElement): void {
+  for (const textTrack of element.textTracks) {
+    textTrack.mode = "disabled";
+  }
+}
+
+async function openVideoWorker(primary: LocalVideo): Promise<LocalVideo> {
+  const element = createHiddenVideoElement(primary.objectUrl);
+  document.body.append(element);
+  try {
+    await waitForEvent(element, "loadedmetadata", VIDEO_WORKER_METADATA_TIMEOUT_MS);
+  } catch (error) {
+    disposeVideoElement(element);
+    throw error;
+  }
+  disableTextTracks(element);
+  return {
+    element,
+    objectUrl: primary.objectUrl,
+    durationMs: primary.durationMs,
+    width: element.videoWidth > 0 ? element.videoWidth : primary.width,
+    height: element.videoHeight > 0 ? element.videoHeight : primary.height,
   };
 }
 
@@ -152,10 +191,25 @@ export async function openLocalFrameSource(
     return null;
   });
 
+  const requestedPoolSize = options.videoPoolSize ?? DEFAULT_VIDEO_POOL_SIZE;
+  const poolSize = Math.max(
+    1,
+    Math.min(
+      MAX_VIDEO_POOL_SIZE,
+      Number.isFinite(requestedPoolSize) ? Math.floor(requestedPoolSize) : DEFAULT_VIDEO_POOL_SIZE,
+    ),
+  );
+  const videoPool = new VideoFramePool(
+    video,
+    poolSize,
+    options.openVideoWorker ?? openVideoWorker,
+  );
+
   const maxWebCodecsFailures = 2;
+  const maxWebCodecsTimeouts = 3;
   let activeWebCodecs = webCodecs;
   let consecutiveWebCodecsFailures = 0;
-  let captureTail: Promise<unknown> = Promise.resolve();
+  let webCodecsTail: Promise<unknown> = Promise.resolve();
 
   function disableWebCodecs(): void {
     const source = activeWebCodecs;
@@ -163,43 +217,177 @@ export async function openLocalFrameSource(
     source?.close();
   }
 
-  return {
-    capture(timeMs: number, endMs: number): Promise<Blob> {
-      // <video> seeks share one media element, and the WebCodecs decoder is
-      // sequential too. Queue captures while uploads run in parallel.
-      const run = captureTail.then(async () => {
-        if (activeWebCodecs && consecutiveWebCodecsFailures < maxWebCodecsFailures) {
-          try {
-            const blob = await activeWebCodecs.capture(timeMs, endMs);
-            consecutiveWebCodecsFailures = 0;
-            return blob;
-          } catch (error) {
-            if (isFrameCaptureTimeoutError(error)) {
-              // A hung decoder will not recover; never spend 15s per cue on
-              // it. Drop WebCodecs for the rest of the run and seek <video>.
-              consecutiveWebCodecsFailures = maxWebCodecsFailures;
-              disableWebCodecs();
-            } else if (!isFrameUnavailableError(error)) {
-              consecutiveWebCodecsFailures += 1;
-              if (consecutiveWebCodecsFailures >= maxWebCodecsFailures) disableWebCodecs();
-            }
-            if (import.meta.env.DEV) {
-              console.warn(
-                "[frame-extractor] WebCodecs frame failed; falling back to <video> seek.",
-                error,
-              );
-            }
-          }
+  function queueWebCodecsCapture(timeMs: number, endMs: number): Promise<Blob | null> {
+    const run = webCodecsTail.then(async () => {
+      const source = activeWebCodecs;
+      if (!source) return null;
+      try {
+        const blob = await source.capture(timeMs, endMs);
+        consecutiveWebCodecsFailures = 0;
+        return blob;
+      } catch (error) {
+        if (isFrameCaptureTimeoutError(error)) {
+          // The WebCodecs source marks only this GOP for <video> and replaces
+          // its decoder. Keep WebCodecs for other GOPs; stop using it only if
+          // the whole film keeps stalling.
+          consecutiveWebCodecsFailures += 1;
+          if (consecutiveWebCodecsFailures >= maxWebCodecsTimeouts) disableWebCodecs();
+        } else if (!isFrameUnavailableError(error)) {
+          consecutiveWebCodecsFailures += 1;
+          if (consecutiveWebCodecsFailures >= maxWebCodecsFailures) disableWebCodecs();
         }
-        return captureLocalFrame(video, timeMs, endMs);
-      });
-      captureTail = run.then(() => undefined, () => undefined);
-      return run;
+        if (import.meta.env.DEV) {
+          console.warn(
+            "[frame-extractor] WebCodecs frame failed; using <video> for this cue.",
+            error,
+          );
+        }
+        return null;
+      }
+    });
+    webCodecsTail = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  return {
+    async capture(timeMs: number, endMs: number): Promise<Blob> {
+      const webCodecsBlob = await queueWebCodecsCapture(timeMs, endMs);
+      if (webCodecsBlob) return webCodecsBlob;
+      return videoPool.capture(timeMs, endMs);
     },
     close() {
       disableWebCodecs();
+      videoPool.close();
     },
   };
+}
+
+type VideoPoolWorker = {
+  video: LocalVideo;
+  primary: boolean;
+  busy: boolean;
+  removed: boolean;
+};
+
+type VideoPoolWaiter = {
+  resolve: (worker: VideoPoolWorker) => void;
+  reject: (error: Error) => void;
+};
+
+class VideoFramePool {
+  private readonly workers: VideoPoolWorker[];
+  private readonly waiters: VideoPoolWaiter[] = [];
+  private readonly size: number;
+  private started = false;
+  private closed = false;
+
+  constructor(
+    primary: LocalVideo,
+    size: number,
+    private readonly openWorker: (primary: LocalVideo) => Promise<LocalVideo>,
+  ) {
+    this.size = size;
+    this.workers = [{ video: primary, primary: true, busy: false, removed: false }];
+  }
+
+  async capture(timeMs: number, endMs: number): Promise<Blob> {
+    this.ensureStarted();
+    for (;;) {
+      const worker = await this.acquire();
+      if (this.closed) {
+        this.release(worker);
+        throw new Error("The frame source is closed.");
+      }
+      try {
+        const blob = await captureLocalFrame(worker.video, timeMs, endMs);
+        this.release(worker);
+        return blob;
+      } catch (error) {
+        if (!worker.primary && !this.closed) {
+          // A device that cannot run several decoders may let the extra video
+          // open but fail to seek. Drop that worker and try another one.
+          this.discard(worker);
+          continue;
+        }
+        this.release(worker);
+        throw error;
+      }
+    }
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    const error = new Error("The frame source is closed.");
+    for (const waiter of this.waiters.splice(0)) waiter.reject(error);
+    for (const worker of this.workers) {
+      worker.removed = true;
+      if (!worker.primary) closeVideoWorker(worker.video);
+    }
+    this.workers.length = 0;
+  }
+
+  private ensureStarted(): void {
+    if (this.started) return;
+    this.started = true;
+    const primary = this.workers[0]!.video;
+    const extraCount = Math.max(0, this.size - 1);
+    for (let index = 0; index < extraCount; index += 1) {
+      void Promise.resolve()
+        .then(() => this.openWorker(primary))
+        .then(
+          (video) => {
+            if (this.closed) {
+              closeVideoWorker(video);
+              return;
+            }
+            this.workers.push({ video, primary: false, busy: false, removed: false });
+            this.dispatchWaiters();
+          },
+          () => {
+            // Degrade to the workers that did open.
+          },
+        );
+    }
+  }
+
+  private acquire(): Promise<VideoPoolWorker> {
+    if (this.closed) return Promise.reject(new Error("The frame source is closed."));
+    const free = this.workers.find((worker) => !worker.busy && !worker.removed);
+    if (free) {
+      free.busy = true;
+      return Promise.resolve(free);
+    }
+    return new Promise<VideoPoolWorker>((resolve, reject) => {
+      this.waiters.push({ resolve, reject });
+      this.dispatchWaiters();
+    });
+  }
+
+  private release(worker: VideoPoolWorker): void {
+    if (!worker.removed) worker.busy = false;
+    this.dispatchWaiters();
+  }
+
+  private discard(worker: VideoPoolWorker): void {
+    if (worker.removed) return;
+    worker.removed = true;
+    worker.busy = false;
+    const index = this.workers.indexOf(worker);
+    if (index >= 0) this.workers.splice(index, 1);
+    if (!worker.primary) closeVideoWorker(worker.video);
+    this.dispatchWaiters();
+  }
+
+  private dispatchWaiters(): void {
+    while (this.waiters.length > 0) {
+      const free = this.workers.find((worker) => !worker.busy && !worker.removed);
+      if (!free) return;
+      const waiter = this.waiters.shift()!;
+      free.busy = true;
+      waiter.resolve(free);
+    }
+  }
 }
 
 export async function captureLocalFrame(
@@ -225,16 +413,29 @@ export async function captureLocalFrame(
 }
 
 export function closeLocalVideo(video: LocalVideo): void {
-  rasterizerCache.delete(video);
-  probeCache.delete(video);
   try {
-    video.element.pause();
-    video.element.removeAttribute("src");
-    video.element.load();
-    video.element.remove();
+    disposeVideoElement(video.element);
   } finally {
+    rasterizerCache.delete(video);
+    probeCache.delete(video);
     URL.revokeObjectURL(video.objectUrl);
   }
+}
+
+function closeVideoWorker(video: LocalVideo): void {
+  try {
+    disposeVideoElement(video.element);
+  } finally {
+    rasterizerCache.delete(video);
+    probeCache.delete(video);
+  }
+}
+
+function disposeVideoElement(element: HTMLVideoElement): void {
+  element.pause();
+  element.removeAttribute("src");
+  element.load();
+  element.remove();
 }
 
 function videoRasterizer(video: LocalVideo): FrameRasterizer {

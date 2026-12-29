@@ -60,7 +60,12 @@ function deferred<T>() {
 }
 
 function fakeVideo(): LocalVideo {
-  const element = new EventTarget();
+  const element = Object.assign(new EventTarget(), {
+    pause: vi.fn(),
+    removeAttribute: vi.fn(),
+    load: vi.fn(),
+    remove: vi.fn(),
+  });
   let currentTime = 0;
   Object.defineProperty(element, "currentTime", {
     configurable: true,
@@ -83,6 +88,89 @@ function fakeVideo(): LocalVideo {
     durationMs: 120_000,
     width: 1_920,
     height: 1_080,
+  };
+}
+
+function gatedVideo() {
+  const element = Object.assign(new EventTarget(), {
+    pause: vi.fn(),
+    removeAttribute: vi.fn(),
+    load: vi.fn(),
+    remove: vi.fn(),
+  });
+  let currentTime = 0;
+  let startedSeeks = 0;
+  const waiters: Array<{ count: number; resolve: () => void }> = [];
+  const pendingReleases: Array<() => void> = [];
+  Object.defineProperty(element, "currentTime", {
+    configurable: true,
+    get: () => currentTime,
+    set: (value: number) => {
+      currentTime = value;
+      startedSeeks += 1;
+      pendingReleases.push(() => element.dispatchEvent(new Event("seeked")));
+      for (const waiter of [...waiters]) {
+        if (startedSeeks >= waiter.count) {
+          waiters.splice(waiters.indexOf(waiter), 1);
+          waiter.resolve();
+        }
+      }
+    },
+  });
+  Object.defineProperty(element, "requestVideoFrameCallback", {
+    configurable: true,
+    value: (callback: () => void) => {
+      queueMicrotask(() => callback());
+      return 1;
+    },
+  });
+  return {
+    video: {
+      element: element as unknown as HTMLVideoElement,
+      objectUrl: "blob:gated",
+      durationMs: 120_000,
+      width: 1_920,
+      height: 1_080,
+    } satisfies LocalVideo,
+    element,
+    waitForSeek(count: number): Promise<void> {
+      if (startedSeeks >= count) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        waiters.push({ count, resolve });
+      });
+    },
+    release(): void {
+      for (const dispatch of pendingReleases.splice(0)) dispatch();
+    },
+  };
+}
+
+function failingVideo() {
+  const element = Object.assign(new EventTarget(), {
+    pause: vi.fn(),
+    removeAttribute: vi.fn(),
+    load: vi.fn(),
+    remove: vi.fn(),
+  });
+  const attempted = deferred<void>();
+  Object.defineProperty(element, "currentTime", {
+    configurable: true,
+    get: () => 0,
+    set: () => {
+      attempted.resolve();
+      throw new Error("This device cannot seek a second video decoder.");
+    },
+  });
+  return {
+    video: {
+      element: element as unknown as HTMLVideoElement,
+      objectUrl: "blob:failing",
+      durationMs: 120_000,
+      width: 1_920,
+      height: 1_080,
+    } satisfies LocalVideo,
+    element,
+    attempted: attempted.promise,
   };
 }
 
@@ -142,7 +230,7 @@ describe("openLocalFrameSource", () => {
     const close = vi.fn();
     webCodecsState.create.mockResolvedValue({ capture, close });
 
-    const source = await openLocalFrameSource(film, fakeVideo());
+    const source = await openLocalFrameSource(film, fakeVideo(), { videoPoolSize: 1 });
     const first = await source.capture(0, 1_000);
     const second = await source.capture(0, 1_000);
 
@@ -157,22 +245,49 @@ describe("openLocalFrameSource", () => {
     expect(rasterizerState.draws).toHaveLength(3);
   });
 
-  test("disables WebCodecs immediately after a capture timeout and uses <video> for the rest of the run", async () => {
+  test("falls back to <video> for a timed-out GOP while keeping WebCodecs for other cues", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const timeout = Object.assign(new Error("Decoder timed out"), { name: "FrameCaptureTimeoutError" });
+    const webCodecsBlob = marked(new Blob(["webcodecs"], { type: "image/webp" }), "webcodecs");
+    const capture = vi.fn()
+      .mockRejectedValueOnce(timeout)
+      .mockResolvedValueOnce(webCodecsBlob);
+    const close = vi.fn();
+    webCodecsState.create.mockResolvedValue({ capture, close });
+
+    const source = await openLocalFrameSource(film, fakeVideo(), { videoPoolSize: 1 });
+    const first = await source.capture(1_000, 2_000);
+    expect((first as MarkedBlob).origin).toBe("video");
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(close).not.toHaveBeenCalled();
+
+    const second = await source.capture(2_000, 3_000);
+    expect(second).toBe(webCodecsBlob);
+    expect(capture).toHaveBeenCalledTimes(2);
+    expect(close).not.toHaveBeenCalled();
+
+    source.close();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  test("disables WebCodecs after three consecutive timeouts", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const timeout = Object.assign(new Error("Decoder timed out"), { name: "FrameCaptureTimeoutError" });
     const capture = vi.fn().mockRejectedValue(timeout);
     const close = vi.fn();
     webCodecsState.create.mockResolvedValue({ capture, close });
 
-    const source = await openLocalFrameSource(film, fakeVideo());
-    const first = await source.capture(1_000, 2_000);
-    expect((first as MarkedBlob).origin).toBe("video");
-    expect(capture).toHaveBeenCalledTimes(1);
+    const source = await openLocalFrameSource(film, fakeVideo(), { videoPoolSize: 1 });
+    for (let index = 0; index < 3; index += 1) {
+      const frame = await source.capture(index * 1_000, (index + 1) * 1_000);
+      expect((frame as MarkedBlob).origin).toBe("video");
+    }
+    expect(capture).toHaveBeenCalledTimes(3);
     expect(close).toHaveBeenCalledTimes(1);
 
-    const second = await source.capture(2_000, 3_000);
-    expect((second as MarkedBlob).origin).toBe("video");
-    expect(capture).toHaveBeenCalledTimes(1);
+    const fourth = await source.capture(3_000, 4_000);
+    expect((fourth as MarkedBlob).origin).toBe("video");
+    expect(capture).toHaveBeenCalledTimes(3);
     source.close();
     expect(close).toHaveBeenCalledTimes(1);
   });
@@ -188,7 +303,7 @@ describe("openLocalFrameSource", () => {
     const close = vi.fn();
     webCodecsState.create.mockResolvedValue({ capture, close });
 
-    const source = await openLocalFrameSource(film, fakeVideo());
+    const source = await openLocalFrameSource(film, fakeVideo(), { videoPoolSize: 1 });
     const first = await source.capture(0, 1_000);
     const second = await source.capture(0, 1_000);
     const third = await source.capture(0, 1_000);
@@ -204,11 +319,91 @@ describe("openLocalFrameSource", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     webCodecsState.create.mockRejectedValue(new Error("unsupported codec"));
 
-    const source = await openLocalFrameSource(film, fakeVideo());
+    const source = await openLocalFrameSource(film, fakeVideo(), { videoPoolSize: 1 });
     const blob = await source.capture(0, 1_000);
 
     expect(webCodecsState.create).toHaveBeenCalledTimes(1);
     expect((blob as MarkedBlob).origin).toBe("video");
+  });
+
+  test("captures concurrently across the video fallback pool", async () => {
+    webCodecsState.create.mockResolvedValue(null);
+    const primary = gatedVideo();
+    const second = gatedVideo();
+    const third = gatedVideo();
+    const openVideoWorker = vi.fn()
+      .mockResolvedValueOnce(second.video)
+      .mockResolvedValueOnce(third.video);
+
+    const source = await openLocalFrameSource(film, primary.video, {
+      videoPoolSize: 3,
+      openVideoWorker,
+    });
+    const captures = [
+      source.capture(1_000, 2_000),
+      source.capture(2_000, 3_000),
+      source.capture(3_000, 4_000),
+    ];
+
+    await Promise.all([primary.waitForSeek(1), second.waitForSeek(1), third.waitForSeek(1)]);
+    expect(openVideoWorker).toHaveBeenCalledTimes(2);
+    primary.release();
+    second.release();
+    third.release();
+
+    const blobs = await Promise.all(captures);
+    expect(blobs.map((blob) => (blob as MarkedBlob).origin)).toEqual(["video", "video", "video"]);
+    expect(rasterizerState.draws).toHaveLength(3);
+    expect(new Set(rasterizerState.draws).size).toBe(3);
+    source.close();
+    expect(second.element.remove).toHaveBeenCalledTimes(1);
+    expect(third.element.remove).toHaveBeenCalledTimes(1);
+  });
+
+  test("degrades to the primary video when extra workers cannot open", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    webCodecsState.create.mockResolvedValue(null);
+    const openVideoWorker = vi.fn().mockRejectedValue(new Error("second decoder unsupported"));
+
+    const source = await openLocalFrameSource(film, fakeVideo(), {
+      videoPoolSize: 3,
+      openVideoWorker,
+    });
+    const first = await source.capture(0, 1_000);
+    const second = await source.capture(1_000, 2_000);
+
+    expect((first as MarkedBlob).origin).toBe("video");
+    expect((second as MarkedBlob).origin).toBe("video");
+    expect(openVideoWorker).toHaveBeenCalledTimes(2);
+    expect(rasterizerState.draws).toHaveLength(2);
+    source.close();
+  });
+
+  test("drops a failing extra video worker and retries on the primary", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    webCodecsState.create.mockResolvedValue(null);
+    const primary = gatedVideo();
+    const failed = failingVideo();
+    const openVideoWorker = vi.fn().mockResolvedValue(failed.video);
+
+    const source = await openLocalFrameSource(film, primary.video, {
+      videoPoolSize: 2,
+      openVideoWorker,
+    });
+    const first = source.capture(1_000, 2_000);
+    await primary.waitForSeek(1);
+    const second = source.capture(2_000, 3_000);
+    await failed.attempted;
+    primary.release();
+    await primary.waitForSeek(2);
+    primary.release();
+
+    const blobs = await Promise.all([first, second]);
+    expect(blobs.map((blob) => (blob as MarkedBlob).origin)).toEqual(["video", "video"]);
+    expect(openVideoWorker).toHaveBeenCalledTimes(1);
+    expect(failed.element.remove).toHaveBeenCalledTimes(1);
+    expect(rasterizerState.draws).toHaveLength(2);
+    source.close();
   });
 });
 
