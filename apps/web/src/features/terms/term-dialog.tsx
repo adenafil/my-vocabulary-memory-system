@@ -131,7 +131,7 @@ export function TermDialog({ captureId, frameId, threadItemId, trigger, open: co
 
   return <Sheet open={open} onOpenChange={handleOpenChange}>
     {trigger === null ? null : <SheetTrigger asChild>{trigger ?? <Button><Plus strokeWidth={2.25} /> Add term</Button>}</SheetTrigger>}
-    <SheetContent className="sm:w-[min(720px,calc(100%-2rem))]" onFocus={closeSearchOnFocusOutside}>
+    <SheetContent data-capture-shortcut-layer="add-term" className="sm:w-[min(720px,calc(100%-2rem))]" onFocus={closeSearchOnFocusOutside}>
       <SheetHeader><SheetTitle>Link a term</SheetTitle><SheetDescription>{threadItemId ? "Choose an existing canonical term, or create one before recording how it appeared in this paragraph." : "Choose an existing canonical term, or create one before recording how it appeared here."}</SheetDescription></SheetHeader>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={form.handleSubmit(values => mutation.mutate(values), errors => focusFirstError(form, errors))}>
         <SheetBody className="grid grid-cols-1 content-start gap-5 sm:grid-cols-2 [&>*]:min-w-0">

@@ -945,8 +945,12 @@ outside a text field to focus term search, `?` for the shortcut list, and `Esc`
 to close it; shortcuts never fire while typing. On capture detail, the left and
 right arrow keys move through the queue, while `Ctrl/Cmd + C`, `E`, `A`, and `D`
 mark the capture curated, open Edit details, open Add term, and ask to delete
-it. Capture shortcuts stay quiet while a sheet, dialog, or menu is open, and
-`Ctrl/Cmd + C` leaves a selected passage to normal Copy.
+it. Pressing `Ctrl/Cmd + E`, `A`, or `D` again closes that sheet or dialog, and
+`Ctrl/Cmd + S` saves while Edit details is open. Those Edit details keys work
+inside its fields, including before validation errors are resolved; in Add
+term, `Ctrl/Cmd + A` stays native Select All when its field has text. Capture
+shortcuts stay quiet while an unrelated sheet, dialog, menu, or nested overlay
+is open, and `Ctrl/Cmd + C` leaves a selected passage to normal Copy.
 
 On the **Inbox** and **Session** pages, press and hold a capture to start a
 selection, then tap other captures to add them. The floating action bar deletes

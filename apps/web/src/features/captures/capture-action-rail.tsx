@@ -101,7 +101,7 @@ export function CaptureDeleteDialog({ capture, open, onOpenChange, onDelete, del
   returnFocus?: React.RefObject<HTMLElement | null>;
 }) {
   return <AlertDialog open={open} onOpenChange={onOpenChange}>
-    <AlertDialogContent onCloseAutoFocus={event => {
+    <AlertDialogContent data-capture-shortcut-layer="delete" onCloseAutoFocus={event => {
       const target = returnFocus?.current;
       if (!target?.isConnected) return;
       event.preventDefault();
