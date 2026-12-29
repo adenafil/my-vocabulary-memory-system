@@ -34,8 +34,12 @@ holds at most 200 paragraphs of up to 10,000 characters each.
 An Encounter can be anchored to one paragraph through a nullable
 `encounters.thread_item_id`. Anchored encounters are grouped beneath their
 paragraph on the capture detail page; unanchored encounters remain page-level.
-The capture's Context, translation, and personal note stay capture-level.
-Deleting a paragraph clears its encounters' `thread_item_id` (foreign key
+The capture's Context, translation, and personal note stay capture-level. Each
+paragraph may also carry its own manual translation in
+`capture_thread_items.translation` (Markdown, up to 10,000 characters),
+independent of the capture-level translation. On the capture detail page a
+paragraph's translation is added, edited, or removed inline, and the Read
+aloud control speaks the paragraph with the current word highlighted. Deleting a paragraph clears its encounters' `thread_item_id` (foreign key
 `onDelete: "set null"` after confirmation), so those encounters remain on the
 Capture as page-level terms. When an Encounter resolves its context, anchored
 paragraph text comes first, then frame context, then capture Context; the same

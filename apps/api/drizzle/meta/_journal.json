@@ -302,6 +302,13 @@
       "when": 1798370153877,
       "tag": "0042_short_jane_foster",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798513007373,
+      "tag": "0043_thread_item_translation",
+      "breakpoints": true
     }
   ]
 }

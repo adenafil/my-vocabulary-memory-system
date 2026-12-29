@@ -18,6 +18,7 @@ type ThreadItemJson = {
   captureId: string;
   position: number;
   text: string;
+  translation: string | null;
   startOffset: number | null;
   endOffset: number | null;
 };
@@ -166,6 +167,60 @@ describe("capture Thread API", () => {
     expect((await putThread(capture.id, [{ id: crypto.randomUUID(), text: "Unknown" }])).status).toBe(404);
     expect((await putThread(capture.id, Array.from({ length: 201 }, (_, index) => ({ text: `Paragraph ${index}` })))).status).toBe(400);
     expect((await putThread(crypto.randomUUID(), [])).status).toBe(404);
+  });
+
+  test("stores manual paragraph translations and preserves them when omitted or clears them explicitly", async () => {
+    const capture = await createTextCapture();
+    const saved = await putThread(capture.id, [
+      { text: "First paragraph.", translation: "  Paragraf pertama.  " },
+      { text: "Second paragraph." },
+    ]);
+    expect(saved.status).toBe(200);
+    const savedBody = await saved.json() as { capture: CaptureJson };
+    expect(savedBody.capture.threadItems.map((item) => ({
+      position: item.position,
+      translation: item.translation,
+    }))).toEqual([
+      { position: 1, translation: "Paragraf pertama." },
+      { position: 2, translation: null },
+    ]);
+    const [first, second] = savedBody.capture.threadItems;
+
+    const reloaded = await (await getCapture(capture.id)).json() as { capture: CaptureJson };
+    expect(reloaded.capture.threadItems[0]?.translation).toBe("Paragraf pertama.");
+
+    // Omitting translation from an update keeps the saved translation.
+    const omitted = await putThread(capture.id, [
+      { id: first!.id, text: "First paragraph, edited." },
+      { id: second!.id, text: "Second paragraph.", translation: "Paragraf kedua." },
+    ]);
+    expect(omitted.status).toBe(200);
+    const omittedBody = await omitted.json() as { capture: CaptureJson };
+    expect(omittedBody.capture.threadItems.map((item) => item.translation)).toEqual([
+      "Paragraf pertama.",
+      "Paragraf kedua.",
+    ]);
+
+    const changed = await putThread(capture.id, [
+      { id: first!.id, text: "First paragraph, edited.", translation: "Paragraf pertama baru." },
+      { id: second!.id, text: "Second paragraph." },
+    ]);
+    expect(changed.status).toBe(200);
+    const changedBody = await changed.json() as { capture: CaptureJson };
+    expect(changedBody.capture.threadItems.map((item) => item.translation)).toEqual([
+      "Paragraf pertama baru.",
+      "Paragraf kedua.",
+    ]);
+
+    const cleared = await putThread(capture.id, [
+      { id: first!.id, text: "First paragraph, edited.", translation: null },
+      { id: second!.id, text: "Second paragraph.", translation: "   " },
+    ]);
+    expect(cleared.status).toBe(200);
+    const clearedBody = await cleared.json() as { capture: CaptureJson };
+    expect(clearedBody.capture.threadItems.map((item) => item.translation)).toEqual([null, null]);
+
+    expect((await putThread(capture.id, [{ text: "Too long.", translation: "x".repeat(10_001) }])).status).toBe(400);
   });
 
   test("anchors encounters and falls back to capture context when a paragraph is deleted", async () => {

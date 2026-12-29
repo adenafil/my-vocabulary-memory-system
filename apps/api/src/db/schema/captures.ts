@@ -211,6 +211,8 @@ export const captureThreadItems = pgTable(
     /** 1-based order shown as p1, p2, … on the capture page. */
     position: integer("position").notNull(),
     text: text("text").notNull(),
+    /** Manual translation of this paragraph; independent of the capture-level translation. */
+    translation: text("translation"),
     /** Optional character range inside the capture's saved source text. */
     startOffset: integer("start_offset"),
     endOffset: integer("end_offset"),

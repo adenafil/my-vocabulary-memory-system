@@ -32,7 +32,7 @@ class FakeSearchRepository implements SearchRepository {
       const threadItem = encounter.threadItemId
         ? (this.captures.threadItems.get(encounter.captureId) ?? []).find(item => item.id === encounter.threadItemId) ?? null
         : null;
-      const haystacks = [term.canonicalForm, term.normalizedForm, encounter.surfaceForm, encounter.meaningInContext, encounter.note, capture.textContent, capture.contextText, capture.translation, capture.personalNote, threadItem?.text];
+      const haystacks = [term.canonicalForm, term.normalizedForm, encounter.surfaceForm, encounter.meaningInContext, encounter.note, capture.textContent, capture.contextText, capture.translation, capture.personalNote, threadItem?.text, threadItem?.translation];
       if (haystacks.some(field => field?.toLowerCase().includes(needle))) {
         hits.push({
           encounter,
@@ -429,6 +429,21 @@ describe("timeline, search, and stats API", () => {
     expect((await missing.json() as { encounters: unknown[] }).encounters).toHaveLength(0);
 
     expect((await app.request("/api/v1/search", { headers: { cookie } })).status).toBe(400);
+  });
+
+  test("finds encounters through a Thread paragraph translation", async () => {
+    const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: "hat-trick", normalizedForm: "hat-trick", partOfSpeech: "", generalNote: null });
+    const capture = await seedCapture("in_progress");
+    const [paragraph] = await captures.saveThreadItems(capture.id, [
+      { text: "He scored a hat-trick in the final.", translation: "Dia mencetak trigol di final." },
+    ]) as Array<{ id: string }>;
+    await encounters.create({ id: crypto.randomUUID(), captureId: capture.id, termId: term.id, threadItemId: paragraph!.id, surfaceForm: "hat-trick", meaningInContext: null, recognition: "unknown", note: null });
+
+    const response = await app.request("/api/v1/search?query=trigol", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as { encounters: Array<{ threadItem: { id: string; position: number; text: string } | null }> };
+    expect(body.encounters).toHaveLength(1);
+    expect(body.encounters[0]?.threadItem).toEqual({ id: paragraph!.id, position: 1, text: "He scored a hat-trick in the final." });
   });
 
   test("reports learned and forgotten terms", async () => {

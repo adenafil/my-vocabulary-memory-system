@@ -471,9 +471,18 @@ export class CaptureService {
           { path: `items.${index}.startOffset`, message: "Paragraph offsets must be non-negative and ordered." },
         ]);
       }
+      const translation = item.translation === undefined
+        ? existing.find((row) => row.id === item.id)?.translation ?? null
+        : (item.translation?.trim() || null);
+      if (translation !== null && translation.length > 10_000) {
+        throw new AppError("VALIDATION_ERROR", "Request contains invalid fields.", 400, [
+          { path: `items.${index}.translation`, message: "A paragraph translation can hold at most 10,000 characters." },
+        ]);
+      }
       return {
         ...(item.id ? { id: item.id } : {}),
         text,
+        translation,
         startOffset,
         endOffset,
       };

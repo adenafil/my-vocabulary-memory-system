@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { toast } from "sonner";
@@ -45,12 +45,53 @@ const mockedListSessionCaptures = vi.mocked(listSessionCaptures);
 const PARAGRAPH_ONE = "The first paragraph describes shelling out for a new laptop after the old one stopped charging during a busy week of work. It also mentions the annoyance of comparing prices late at night.";
 const PARAGRAPH_TWO = "The second paragraph explains how a surprise bill arrived and made the whole month feel a little tighter than expected, so every small purchase needed a second thought.";
 
+type BoundaryEvent = { name?: string; charIndex: number; charLength?: number };
+
+class MockUtterance {
+  lang = "";
+  rate = 1;
+  pitch = 0;
+  voice: SpeechSynthesisVoice | null = null;
+  onstart: (() => void) | null = null;
+  onboundary: ((event: BoundaryEvent) => void) | null = null;
+  onend: (() => void) | null = null;
+  onerror: ((event: { error: string }) => void) | null = null;
+  constructor(public text: string) {}
+}
+
+class MockResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+function installSpeechMock() {
+  const googleUSEnglish: SpeechSynthesisVoice = { name: "Google US English", lang: "en-US", voiceURI: "Google US English", localService: false, default: true };
+  const utterances: MockUtterance[] = [];
+  const synth = {
+    speak: vi.fn((utterance: MockUtterance) => { utterances.push(utterance); }),
+    cancel: vi.fn(),
+    pause: vi.fn(),
+    resume: vi.fn(),
+    speaking: false,
+    pending: false,
+    getVoices: () => [googleUSEnglish],
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  };
+  vi.stubGlobal("SpeechSynthesisUtterance", MockUtterance);
+  vi.stubGlobal("speechSynthesis", synth);
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  return { utterances };
+}
+
 function threadItem(overrides: Partial<CaptureThreadItem>): CaptureThreadItem {
   return {
     id: "item-p1",
     captureId: "cap-thread",
     position: 1,
     text: PARAGRAPH_ONE,
+    translation: null,
     startOffset: 0,
     endOffset: PARAGRAPH_ONE.length,
     createdAt: "2026-10-01T00:00:00.000Z",
@@ -354,6 +395,95 @@ describe("capture page thread", () => {
     expect(toast.success).toHaveBeenCalledWith("Paragraph 1 deleted. 1 linked term stays on this capture as page-level.");
     const pageLevel = screen.getByRole("region", { name: "Page-level terms" });
     expect(within(pageLevel).getByRole("link", { name: "wander" })).toBeInTheDocument();
+  });
+
+  test("adds, edits, and removes a paragraph translation without touching other paragraphs", async () => {
+    currentCapture = makeTextCapture({
+      status: "in_progress",
+      threadItems: [
+        threadItem({ id: "item-p1", position: 1, text: PARAGRAPH_ONE }),
+        threadItem({ id: "item-p2", position: 2, text: PARAGRAPH_TWO, translation: "Terjemahan paragraf kedua.", startOffset: null, endOffset: null }),
+      ],
+    });
+    mockedSaveThread.mockImplementation(async (_captureId, items) => {
+      currentCapture = {
+        ...currentCapture,
+        threadItems: (currentCapture.threadItems ?? []).map((item) => {
+          const saved = items.find(row => row.id === item.id);
+          return saved ? { ...item, translation: saved.translation ?? null } : item;
+        }),
+      };
+      return { capture: currentCapture };
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    const first = await screen.findByRole("region", { name: "Paragraph p1" });
+    const second = screen.getByRole("region", { name: "Paragraph p2" });
+    expect(within(first).queryByText("Translation")).not.toBeInTheDocument();
+    expect(within(second).getByText("Terjemahan paragraf kedua.")).toBeInTheDocument();
+
+    await user.click(within(first).getByRole("button", { name: "Add translation for paragraph 1" }));
+    await user.type(within(first).getByLabelText("Translation for p1"), "**Paragraf pertama** diterjemahkan.");
+    await user.click(within(first).getByRole("button", { name: "Save translation" }));
+
+    await waitFor(() => expect(mockedSaveThread).toHaveBeenCalledWith("cap-thread", [
+      { id: "item-p1", text: PARAGRAPH_ONE, translation: "**Paragraf pertama** diterjemahkan.", startOffset: 0, endOffset: PARAGRAPH_ONE.length },
+      { id: "item-p2", text: PARAGRAPH_TWO, translation: "Terjemahan paragraf kedua.", startOffset: null, endOffset: null },
+    ]));
+    await waitFor(() => expect(within(first).getByText("Translation")).toBeInTheDocument());
+    expect(within(first).getByText("Paragraf pertama").tagName).toBe("STRONG");
+    expect(within(first).getByRole("button", { name: "Edit translation for paragraph 1" })).toBeInTheDocument();
+    expect(within(second).getByText("Terjemahan paragraf kedua.")).toBeInTheDocument();
+    expect(toast.success).toHaveBeenCalledWith("Translation saved for p1.");
+
+    await user.click(within(first).getByRole("button", { name: "Edit translation for paragraph 1" }));
+    const editor = within(first).getByLabelText("Translation for p1");
+    expect(editor).toHaveValue("**Paragraf pertama** diterjemahkan.");
+    await user.clear(editor);
+    await user.type(editor, "Paragraf pertama yang baru.");
+    await user.click(within(first).getByRole("button", { name: "Save translation" }));
+    await waitFor(() => expect(mockedSaveThread).toHaveBeenLastCalledWith("cap-thread", [
+      { id: "item-p1", text: PARAGRAPH_ONE, translation: "Paragraf pertama yang baru.", startOffset: 0, endOffset: PARAGRAPH_ONE.length },
+      { id: "item-p2", text: PARAGRAPH_TWO, translation: "Terjemahan paragraf kedua.", startOffset: null, endOffset: null },
+    ]));
+
+    await user.click(within(first).getByRole("button", { name: "Edit translation for paragraph 1" }));
+    await user.click(within(first).getByRole("button", { name: "Remove translation" }));
+    await waitFor(() => expect(mockedSaveThread).toHaveBeenLastCalledWith("cap-thread", [
+      { id: "item-p1", text: PARAGRAPH_ONE, translation: null, startOffset: 0, endOffset: PARAGRAPH_ONE.length },
+      { id: "item-p2", text: PARAGRAPH_TWO, translation: "Terjemahan paragraf kedua.", startOffset: null, endOffset: null },
+    ]));
+    await waitFor(() => expect(within(first).getByRole("button", { name: "Add translation for paragraph 1" })).toBeInTheDocument());
+    expect(toast.success).toHaveBeenCalledWith("Translation removed from p1.");
+    expect(within(second).getByText("Terjemahan paragraf kedua.")).toBeInTheDocument();
+  });
+
+  test("reads a paragraph aloud and highlights the spoken word", async () => {
+    const { utterances } = installSpeechMock();
+    currentCapture = makeTextCapture({
+      status: "in_progress",
+      threadItems: [
+        threadItem({ id: "item-p1", position: 1, text: PARAGRAPH_ONE, translation: "Terjemahan paragraf pertama." }),
+        threadItem({ id: "item-p2", position: 2, text: PARAGRAPH_TWO, startOffset: null, endOffset: null }),
+      ],
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    const first = await screen.findByRole("region", { name: "Paragraph p1" });
+    const second = screen.getByRole("region", { name: "Paragraph p2" });
+    await user.click(within(first).getByRole("button", { name: "Read aloud" }));
+    expect(utterances[0]?.text).toContain("The first paragraph describes shelling out");
+
+    act(() => utterances[0]!.onstart?.());
+    expect(first.querySelector("[data-read-aloud-highlight]")?.textContent).toBe("The");
+    expect(second.querySelector("[data-read-aloud-highlight]")).toBeNull();
+
+    act(() => utterances[0]!.onboundary?.({ name: "word", charIndex: 4 }));
+    expect(first.querySelector("[data-read-aloud-highlight]")?.textContent).toBe("first");
+    expect(within(first).getByText("Terjemahan paragraf pertama.")).toBeInTheDocument();
+    expect(first.querySelectorAll("[data-read-aloud-highlight]")).toHaveLength(1);
   });
 
   test("confirms removing a linked paragraph in the editor before saving", async () => {

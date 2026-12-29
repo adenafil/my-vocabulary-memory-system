@@ -57,6 +57,7 @@ function searchCondition(query: string | undefined): SQL | undefined {
     ilike(encounters.meaningInContext, pattern),
     ilike(encounters.note, pattern),
     ilike(captureThreadItems.text, pattern),
+    ilike(captureThreadItems.translation, pattern),
   );
 }
 
