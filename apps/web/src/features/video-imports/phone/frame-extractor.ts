@@ -1,8 +1,21 @@
+import {
+  fitWithin,
+  FrameRasterizer,
+  MAX_FRAME_EDGE,
+  retryTimeMs,
+  type PlannedFrameCapture,
+} from "./frame-utils";
+import {
+  createWebCodecsMkvFrameSource,
+  isFrameUnavailableError,
+} from "./webcodecs-frame-extractor";
+
+export { fitWithin, isBlankFrame, retryTimeMs } from "./frame-utils";
+export type { PlannedFrameCapture } from "./frame-utils";
+
 const METADATA_TIMEOUT_MS = 15_000;
 const SEEK_TIMEOUT_MS = 15_000;
 const FRAME_CALLBACK_TIMEOUT_MS = 1_500;
-const MAX_FRAME_EDGE = 1_280;
-const WEBP_QUALITY = 0.9;
 
 export type LocalVideo = {
   element: HTMLVideoElement;
@@ -11,6 +24,29 @@ export type LocalVideo = {
   width: number;
   height: number;
 };
+
+export type LocalFrameSourceOptions = {
+  /**
+   * Expected cue sample times for this run, in ascending order. Planned cues
+   * let the WebCodecs path decode each needed video GOP once and capture every
+   * cue frame inside it in a single pass.
+   */
+  plannedCaptures?: readonly PlannedFrameCapture[];
+};
+
+export type LocalFrameSource = {
+  capture: (timeMs: number, endMs: number) => Promise<Blob>;
+  close: () => void;
+};
+
+type RasterizerCache = {
+  width: number;
+  height: number;
+  rasterizer: FrameRasterizer;
+};
+
+const rasterizerCache = new WeakMap<LocalVideo, RasterizerCache>();
+const probeCache = new WeakMap<LocalVideo, FrameRasterizer>();
 
 /**
  * Opens a local file in a hidden <video> element. The film is read from the
@@ -81,8 +117,9 @@ export async function probeLocalVideo(video: LocalVideo): Promise<void> {
   for (const sample of samples) {
     try {
       await seekTo(video, sample);
-      const blank = isBlankFrame(readProbePixels(video));
-      if (!blank) return;
+      const probe = probeRasterizer(video);
+      probe.draw(video.element);
+      if (!probe.isBlank()) return;
     } catch (error) {
       lastError = error;
     }
@@ -94,36 +131,89 @@ export async function probeLocalVideo(video: LocalVideo): Promise<void> {
   );
 }
 
+/**
+ * Opens the fastest capture source available for this film. Matroska files can
+ * decode with WebCodecs straight from the local bytes (no DOM seeks); other
+ * containers, codecs, or runtime failures transparently fall back to the
+ * existing <video> seek path.
+ */
+export async function openLocalFrameSource(
+  file: File,
+  video: LocalVideo,
+  options: LocalFrameSourceOptions = {},
+): Promise<LocalFrameSource> {
+  const webCodecs = await createWebCodecsMkvFrameSource(file, video, {
+    plannedCaptures: options.plannedCaptures ?? [],
+  }).catch((error: unknown) => {
+    if (import.meta.env.DEV) {
+      console.warn("[frame-extractor] WebCodecs source could not start; using <video> seeks.", error);
+    }
+    return null;
+  });
+
+  const maxWebCodecsFailures = 2;
+  let consecutiveWebCodecsFailures = 0;
+  let captureTail: Promise<unknown> = Promise.resolve();
+
+  return {
+    capture(timeMs: number, endMs: number): Promise<Blob> {
+      // <video> seeks share one media element, and the WebCodecs decoder is
+      // sequential too. Queue captures while uploads run in parallel.
+      const run = captureTail.then(async () => {
+        if (webCodecs && consecutiveWebCodecsFailures < maxWebCodecsFailures) {
+          try {
+            const blob = await webCodecs.capture(timeMs, endMs);
+            consecutiveWebCodecsFailures = 0;
+            return blob;
+          } catch (error) {
+            if (!isFrameUnavailableError(error)) {
+              consecutiveWebCodecsFailures += 1;
+              if (consecutiveWebCodecsFailures >= maxWebCodecsFailures) webCodecs.close();
+            }
+            if (import.meta.env.DEV) {
+              console.warn(
+                "[frame-extractor] WebCodecs frame failed; falling back to <video> seek.",
+                error,
+              );
+            }
+          }
+        }
+        return captureLocalFrame(video, timeMs, endMs);
+      });
+      captureTail = run.then(() => undefined, () => undefined);
+      return run;
+    },
+    close() {
+      webCodecs?.close();
+    },
+  };
+}
+
 export async function captureLocalFrame(
   video: LocalVideo,
   timeMs: number,
   endMs: number,
 ): Promise<Blob> {
-  const target = fitWithin(video.width, video.height, MAX_FRAME_EDGE);
-  const canvas = document.createElement("canvas");
-  canvas.width = target.width;
-  canvas.height = target.height;
-  const context = canvas.getContext("2d", { alpha: false });
-  if (!context) throw new Error("The browser could not create a canvas for the frame.");
+  const rasterizer = videoRasterizer(video);
 
   let drawTimeMs = timeMs;
   for (;;) {
     await seekTo(video, drawTimeMs);
-    context.drawImage(video.element, 0, 0, target.width, target.height);
+    rasterizer.draw(video.element);
 
     // A seek that lands on a black or undecoded frame gets the same second
     // chance the server worker gives it: sample 150 ms later inside the cue.
     const retryAt = retryTimeMs(drawTimeMs, endMs);
-    if (retryAt === null || !isBlankFrame(readCanvasPixels(canvas))) break;
+    if (retryAt === null || !rasterizer.isBlank()) break;
     drawTimeMs = retryAt;
   }
 
-  const blob = await canvasToBlob(canvas, "image/webp", WEBP_QUALITY);
-  if (!blob) throw new Error("The browser could not encode the frame as WebP.");
-  return blob;
+  return rasterizer.encode();
 }
 
 export function closeLocalVideo(video: LocalVideo): void {
+  rasterizerCache.delete(video);
+  probeCache.delete(video);
   try {
     video.element.pause();
     video.element.removeAttribute("src");
@@ -134,67 +224,23 @@ export function closeLocalVideo(video: LocalVideo): void {
   }
 }
 
-/** Same retry window the Termux importer uses when a seek lands badly. */
-export function retryTimeMs(sampleTimeMs: number, endMs: number): number | null {
-  const next = Math.min(endMs - 50, sampleTimeMs + 150);
-  return next > sampleTimeMs ? next : null;
-}
-
-export function fitWithin(
-  width: number,
-  height: number,
-  maxEdge: number,
-): { width: number; height: number } {
-  if (width <= 0 || height <= 0) return { width: 1, height: 1 };
-  const scale = Math.min(1, maxEdge / Math.max(width, height));
-  return {
-    width: Math.max(1, Math.round(width * scale)),
-    height: Math.max(1, Math.round(height * scale)),
-  };
-}
-
-/** A fully black or transparent probe frame means the decoder did not deliver. */
-export function isBlankFrame(data: Uint8ClampedArray): boolean {
-  let luminanceSum = 0;
-  let luminanceSquaredSum = 0;
-  let alphaSum = 0;
-  const pixels = Math.floor(data.length / 4);
-  if (pixels === 0) return true;
-
-  for (let index = 0; index < data.length; index += 4) {
-    const alpha = data[index + 3] ?? 0;
-    const luminance = 0.2126 * (data[index] ?? 0)
-      + 0.7152 * (data[index + 1] ?? 0)
-      + 0.0722 * (data[index + 2] ?? 0);
-    alphaSum += alpha;
-    luminanceSum += luminance;
-    luminanceSquaredSum += luminance * luminance;
+function videoRasterizer(video: LocalVideo): FrameRasterizer {
+  const target = fitWithin(video.width, video.height, MAX_FRAME_EDGE);
+  const cached = rasterizerCache.get(video);
+  if (cached && cached.width === target.width && cached.height === target.height) {
+    return cached.rasterizer;
   }
-
-  const average = luminanceSum / pixels;
-  const variance = Math.max(0, luminanceSquaredSum / pixels - average * average);
-  const averageAlpha = alphaSum / pixels;
-  return averageAlpha < 8 || (average < 6 && variance < 4);
+  const rasterizer = new FrameRasterizer(target.width, target.height);
+  rasterizerCache.set(video, { width: target.width, height: target.height, rasterizer });
+  return rasterizer;
 }
 
-function readProbePixels(video: LocalVideo): Uint8ClampedArray {
-  const canvas = document.createElement("canvas");
-  canvas.width = 32;
-  canvas.height = 32;
-  const context = canvas.getContext("2d", { alpha: true });
-  if (!context) return new Uint8ClampedArray();
-  context.drawImage(video.element, 0, 0, canvas.width, canvas.height);
-  return context.getImageData(0, 0, canvas.width, canvas.height).data;
-}
-
-function readCanvasPixels(canvas: HTMLCanvasElement): Uint8ClampedArray {
-  const probe = document.createElement("canvas");
-  probe.width = 32;
-  probe.height = 32;
-  const context = probe.getContext("2d", { alpha: false });
-  if (!context) return new Uint8ClampedArray();
-  context.drawImage(canvas, 0, 0, probe.width, probe.height);
-  return context.getImageData(0, 0, probe.width, probe.height).data;
+function probeRasterizer(video: LocalVideo): FrameRasterizer {
+  const cached = probeCache.get(video);
+  if (cached) return cached;
+  const rasterizer = new FrameRasterizer(32, 32);
+  probeCache.set(video, rasterizer);
+  return rasterizer;
 }
 
 async function seekTo(video: LocalVideo, timeMs: number): Promise<void> {
@@ -246,10 +292,6 @@ async function waitForPresentedFrame(element: HTMLVideoElement): Promise<void> {
   await new Promise<void>((resolve) => {
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
   });
-}
-
-function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob | null> {
-  return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
 }
 
 function waitForEvent(element: HTMLVideoElement, event: string, timeoutMs: number): Promise<void> {

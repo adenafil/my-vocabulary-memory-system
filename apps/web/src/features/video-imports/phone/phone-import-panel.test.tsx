@@ -13,18 +13,26 @@ const {
   runPhoneImportMock,
   openLocalVideoMock,
   probeLocalVideoMock,
+  openLocalFrameSourceMock,
+  captureFrameMock,
+  closeFrameSourceMock,
   listEmbeddedTracksMock,
   extractEmbeddedSrtMock,
   extractEmbeddedSrtsMock,
   getRemoteImportMock,
+  listRemoteCuesMock,
 } = vi.hoisted(() => ({
   runPhoneImportMock: vi.fn(),
   openLocalVideoMock: vi.fn(),
   probeLocalVideoMock: vi.fn(),
+  openLocalFrameSourceMock: vi.fn(),
+  captureFrameMock: vi.fn(),
+  closeFrameSourceMock: vi.fn(),
   listEmbeddedTracksMock: vi.fn(),
   extractEmbeddedSrtMock: vi.fn(),
   extractEmbeddedSrtsMock: vi.fn(),
   getRemoteImportMock: vi.fn(),
+  listRemoteCuesMock: vi.fn(),
 }));
 
 vi.mock("./phone-import-runner", () => ({
@@ -43,12 +51,13 @@ vi.mock("./embedded-subtitles", () => ({
 vi.mock("./frame-extractor", () => ({
   openLocalVideo: openLocalVideoMock,
   probeLocalVideo: probeLocalVideoMock,
-  captureLocalFrame: vi.fn(async () => new Blob(["webp"], { type: "image/webp" })),
+  openLocalFrameSource: openLocalFrameSourceMock,
   closeLocalVideo: vi.fn(),
 }));
 
 vi.mock("./phone-import-api", () => ({
   getRemoteImport: getRemoteImportMock,
+  listRemoteCues: listRemoteCuesMock,
   cancelRemoteImport: vi.fn(async () => ({ import: {} })),
 }));
 
@@ -168,12 +177,22 @@ beforeEach(() => {
     height: 720,
   });
   probeLocalVideoMock.mockResolvedValue(undefined);
+  captureFrameMock.mockReset();
+  captureFrameMock.mockResolvedValue(new Blob(["webp"], { type: "image/webp" }));
+  closeFrameSourceMock.mockReset();
+  openLocalFrameSourceMock.mockReset();
+  openLocalFrameSourceMock.mockResolvedValue({
+    capture: captureFrameMock,
+    close: closeFrameSourceMock,
+  });
   listEmbeddedTracksMock.mockResolvedValue([track]);
   extractEmbeddedSrtMock.mockResolvedValue({
     text: "1\n00:00:01,000 --> 00:00:02,000\nHello\n",
     filename: "film.srt",
   });
   getRemoteImportMock.mockRejectedValue(new Error("not found"));
+  listRemoteCuesMock.mockReset();
+  listRemoteCuesMock.mockResolvedValue({ cues: [], nextPosition: null });
   runPhoneImportMock.mockImplementation(async (options: {
     onProgress?: (progress: unknown) => void;
   }) => {
@@ -224,6 +243,52 @@ describe("phone import panel", () => {
     });
     expect(await screen.findByText(/import complete/i)).toBeInTheDocument();
     expect(toast.success).toHaveBeenCalled();
+  });
+
+  test("opens a decoded frame source from the SRT plan and closes it after the run", async () => {
+    const user = await openDialog();
+    await chooseFilm(user);
+    await user.click(screen.getByRole("radio", { name: /SRT file/i }));
+    await user.upload(screen.getByLabelText("SRT file"), new File([srt], "film.srt", { type: "application/x-subrip" }));
+    expect(await screen.findByText("2 cues")).toBeInTheDocument();
+
+    runPhoneImportMock.mockImplementationOnce(async (options: {
+      captureFrame: (timeMs: number, endMs: number) => Promise<Blob>;
+      onProgress?: (progress: unknown) => void;
+    }) => {
+      await options.captureFrame(1_400, 2_000);
+      await options.captureFrame(3_400, 4_000);
+      options.onProgress?.({
+        phase: "completed",
+        import: completedImport,
+        processed: 2,
+        total: 2,
+        failed: 0,
+        message: "",
+      });
+      return completedImport;
+    });
+
+    await user.click(screen.getByRole("button", { name: /start import/i }));
+
+    await waitFor(() => expect(openLocalFrameSourceMock).toHaveBeenCalledTimes(1));
+    const [file, video, sourceOptions] = openLocalFrameSourceMock.mock.calls[0] as [
+      File,
+      unknown,
+      { plannedCaptures: unknown },
+    ];
+    expect(file.name).toBe("film.mkv");
+    expect(video).toMatchObject({ durationMs: 120_000, width: 1_280, height: 720 });
+    expect(sourceOptions).toEqual({
+      plannedCaptures: [
+        { sampleTimeMs: 1_400, endMs: 2_000 },
+        { sampleTimeMs: 3_400, endMs: 4_000 },
+      ],
+    });
+    expect(captureFrameMock).toHaveBeenNthCalledWith(1, 1_400, 2_000);
+    expect(captureFrameMock).toHaveBeenNthCalledWith(2, 3_400, 4_000);
+    expect(await screen.findByText(/import complete/i)).toBeInTheDocument();
+    await waitFor(() => expect(closeFrameSourceMock).toHaveBeenCalledTimes(1));
   });
 
   test("reads an embedded track on the phone before starting", async () => {
@@ -298,6 +363,72 @@ describe("phone import panel", () => {
 
     await user.click(screen.getByRole("combobox"));
     expect(await screen.findByRole("option", { name: /#2 · eng · subrip · English · default · 1 cue/ })).toBeInTheDocument();
+  });
+
+  test("plans WebCodecs captures from server cues when resuming an import", async () => {
+    const file = new File(["film"], "film.mkv", { type: "video/x-matroska", lastModified: 1 });
+    savePhoneImportState({
+      importId: "import-1",
+      filename: "film.mkv",
+      size: file.size,
+      lastModified: file.lastModified,
+      sourceTitle: "Film",
+      savedAt: "2026-11-01T00:00:00.000Z",
+    });
+    getRemoteImportMock.mockResolvedValue({
+      import: { ...completedImport, status: "processing", processedCues: 1, totalCues: 2 },
+    });
+    listRemoteCuesMock.mockResolvedValue({
+      cues: [{
+        id: "cue-2",
+        position: 1,
+        startMs: 3_000,
+        endMs: 4_000,
+        sampleTimeMs: 3_400,
+        text: "World",
+        status: "pending",
+        errorMessage: null,
+      }],
+      nextPosition: null,
+    });
+    runPhoneImportMock.mockImplementationOnce(async (options: {
+      captureFrame: (timeMs: number, endMs: number) => Promise<Blob>;
+      onProgress?: (progress: unknown) => void;
+    }) => {
+      await options.captureFrame(3_400, 4_000);
+      options.onProgress?.({
+        phase: "completed",
+        import: completedImport,
+        processed: 2,
+        total: 2,
+        failed: 0,
+        message: "",
+      });
+      return completedImport;
+    });
+
+    const user = await openDialog();
+    expect(await screen.findByText(/continue import of/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /choose the same film/i }));
+    await user.upload(screen.getByLabelText("Film"), file);
+
+    await waitFor(() => expect(openLocalFrameSourceMock).toHaveBeenCalledTimes(1));
+    expect(listRemoteCuesMock).toHaveBeenCalledWith(
+      "import-1",
+      { status: "pending", afterPosition: -1, limit: 100 },
+      expect.anything(),
+    );
+    const [, , sourceOptions] = openLocalFrameSourceMock.mock.calls[0] as [
+      File,
+      unknown,
+      { plannedCaptures: unknown },
+    ];
+    expect(sourceOptions).toEqual({
+      plannedCaptures: [{ sampleTimeMs: 3_400, endMs: 4_000 }],
+    });
+    await waitFor(() => expect(runPhoneImportMock).toHaveBeenCalledWith(
+      expect.objectContaining({ existingImportId: "import-1" }),
+    ));
   });
 
   test("offers to continue a saved import", async () => {

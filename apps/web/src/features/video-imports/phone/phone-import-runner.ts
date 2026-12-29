@@ -5,7 +5,8 @@ import { retryTimeMs } from "./frame-extractor";
 
 const CLIENT_REQUEST_ID_LENGTH = 32;
 const PAGE_SIZE = 50;
-const DEFAULT_PACE_MS = 200;
+const DEFAULT_PACE_MS = 0;
+const UPLOAD_CONCURRENCY = 3;
 
 export type PhoneImportApi = {
   createRemoteImport: typeof remoteApi.createRemoteImport;
@@ -63,11 +64,10 @@ export type RunPhoneImportOptions = {
 
 /**
  * Drives the same remote protocol the Termux client uses. Frames are captured
- * locally and uploaded one by one; the film never leaves the phone.
+ * locally and uploaded through a small pipeline; the film never leaves the phone.
  */
 export async function runPhoneImport(options: RunPhoneImportOptions): Promise<VideoImport> {
   const api = options.api ?? remoteApi;
-  const paceMs = options.paceMs ?? DEFAULT_PACE_MS;
   const retryFailed = options.retryFailed ?? true;
   let current: VideoImport;
 
@@ -168,42 +168,17 @@ export async function runPhoneImport(options: RunPhoneImportOptions): Promise<Vi
     const cues = page.cues.filter((cue) => !attemptedCueIds.has(cue.id));
     if (cues.length === 0) break;
 
-    for (const cue of cues) {
-      throwIfAborted(options.signal);
-      attemptedCueIds.add(cue.id);
-      try {
-        const frame = await captureWithRetry(options.captureFrame, cue.sampleTimeMs, cue.endMs);
-        throwIfAborted(options.signal);
-        const uploaded = await withRetry(
-          () => options.signal
-            ? api.uploadRemoteFrame(current.id, cue.id, frame, options.signal)
-            : api.uploadRemoteFrame(current.id, cue.id, frame),
-          3,
-          options.signal,
-        );
-        processed = uploaded.import.processedCues;
-        failed = uploaded.import.failedCues;
-      } catch (error) {
-        throwIfAborted(options.signal);
-        if (isAbortError(error)) throw error;
-        failed += 1;
-        processed += 1;
-        const failure = options.signal
-          ? api.failRemoteCue(current.id, cue.id, errorMessage(error), options.signal)
-          : api.failRemoteCue(current.id, cue.id, errorMessage(error));
-        await failure.catch(() => undefined);
-      }
-
-      report(
-        options,
-        "processing",
-        current,
-        processed,
-        Math.max(current.totalCues, processed + failed),
-        failed,
-      );
-      if (paceMs > 0) await sleep(paceMs, options.signal);
-    }
+    const counters = { processed, failed };
+    await processCuePage(
+      options,
+      api,
+      current,
+      cues,
+      attemptedCueIds,
+      counters,
+    );
+    processed = counters.processed;
+    failed = counters.failed;
 
     const latest = options.signal
       ? await api.getRemoteImport(current.id, options.signal)
@@ -238,6 +213,165 @@ export async function runPhoneImport(options: RunPhoneImportOptions): Promise<Vi
   }
   report(options, "completed", current, current.processedCues, current.totalCues, current.failedCues);
   return current;
+}
+
+async function processCuePage(
+  options: RunPhoneImportOptions,
+  api: PhoneImportApi,
+  current: VideoImport,
+  cues: readonly {
+    id: string;
+    sampleTimeMs: number;
+    endMs: number;
+  }[],
+  attemptedCueIds: Set<string>,
+  counters: { processed: number; failed: number },
+): Promise<void> {
+  const paceMs = options.paceMs ?? DEFAULT_PACE_MS;
+  // At most three cues are between capture and upload, so capture overlaps
+  // slow uploads without buffering a whole page of frames.
+  const slots = new PipelineSlots(UPLOAD_CONCURRENCY);
+  let pipelineError: unknown = null;
+  const uploadPromises: Promise<void>[] = [];
+
+  const reportProgress = () => {
+    report(
+      options,
+      "processing",
+      current,
+      counters.processed,
+      Math.max(current.totalCues, counters.processed + counters.failed),
+      counters.failed,
+    );
+  };
+
+  const uploadCue = async (cue: { id: string }, frame: Blob) => {
+    try {
+      const uploaded = await withRetry(
+        () => options.signal
+          ? api.uploadRemoteFrame(current.id, cue.id, frame, options.signal)
+          : api.uploadRemoteFrame(current.id, cue.id, frame),
+        3,
+        options.signal,
+      );
+      counters.processed = Math.max(counters.processed, uploaded.import.processedCues);
+      counters.failed = Math.max(counters.failed, uploaded.import.failedCues);
+    } catch (error) {
+      throwIfAborted(options.signal);
+      if (isAbortError(error)) throw error;
+      counters.failed += 1;
+      counters.processed += 1;
+      const failure = options.signal
+        ? api.failRemoteCue(current.id, cue.id, errorMessage(error), options.signal)
+        : api.failRemoteCue(current.id, cue.id, errorMessage(error));
+      await failure.catch(() => undefined);
+      throwIfAborted(options.signal);
+    }
+    throwIfAborted(options.signal);
+    reportProgress();
+  };
+
+  try {
+    for (const cue of cues) {
+      throwIfAborted(options.signal);
+      if (pipelineError !== null) break;
+      attemptedCueIds.add(cue.id);
+      await slots.acquire(options.signal);
+      if (pipelineError !== null) {
+        slots.release();
+        break;
+      }
+      try {
+        throwIfAborted(options.signal);
+      } catch (error) {
+        slots.release();
+        throw error;
+      }
+
+      let frame: Blob;
+      try {
+        frame = await captureWithRetry(options.captureFrame, cue.sampleTimeMs, cue.endMs);
+        throwIfAborted(options.signal);
+      } catch (error) {
+        slots.release();
+        if (isAbortError(error)) throw error;
+        throwIfAborted(options.signal);
+        counters.failed += 1;
+        counters.processed += 1;
+        const failure = options.signal
+          ? api.failRemoteCue(current.id, cue.id, errorMessage(error), options.signal)
+          : api.failRemoteCue(current.id, cue.id, errorMessage(error));
+        await failure.catch(() => undefined);
+        throwIfAborted(options.signal);
+        reportProgress();
+        if (paceMs > 0) await sleep(paceMs, options.signal);
+        continue;
+      }
+
+      const uploadTask = uploadCue(cue, frame)
+        .catch((error: unknown) => {
+          if (pipelineError === null) pipelineError = error;
+        })
+        .finally(() => {
+          slots.release();
+        });
+      uploadPromises.push(uploadTask);
+      if (paceMs > 0) await sleep(paceMs, options.signal);
+    }
+  } catch (error) {
+    if (pipelineError === null) pipelineError = error;
+  } finally {
+    await Promise.allSettled(uploadPromises);
+  }
+
+  if (pipelineError !== null) throw pipelineError;
+  throwIfAborted(options.signal);
+}
+
+class PipelineSlots {
+  private available: number;
+  private readonly waiters: Array<{
+    resolve: () => void;
+    signal?: AbortSignal;
+    onAbort?: () => void;
+  }> = [];
+
+  constructor(capacity: number) {
+    this.available = capacity;
+  }
+
+  acquire(signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) return Promise.reject(abortError());
+    if (this.available > 0) {
+      this.available -= 1;
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve, reject) => {
+      const waiter: (typeof this.waiters)[number] = { resolve, ...(signal ? { signal } : {}) };
+      if (signal) {
+        const onAbort = () => {
+          const index = this.waiters.indexOf(waiter);
+          if (index >= 0) this.waiters.splice(index, 1);
+          reject(abortError());
+        };
+        waiter.onAbort = onAbort;
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
+      this.waiters.push(waiter);
+    });
+  }
+
+  release(): void {
+    const waiter = this.waiters.shift();
+    if (!waiter) {
+      this.available += 1;
+      return;
+    }
+    if (waiter.signal && waiter.onAbort) {
+      waiter.signal.removeEventListener("abort", waiter.onAbort);
+    }
+    waiter.resolve();
+  }
 }
 
 export async function clientRequestIdFor(file: File, deviceName: string): Promise<string> {
@@ -349,9 +483,11 @@ function errorMessage(error: unknown): string {
 }
 
 function throwIfAborted(signal?: AbortSignal): void {
-  if (signal?.aborted) {
-    throw new DOMException("The import was canceled.", "AbortError");
-  }
+  if (signal?.aborted) throw abortError();
+}
+
+function abortError(): DOMException {
+  return new DOMException("The import was canceled.", "AbortError");
 }
 
 function isAbortError(error: unknown): boolean {
@@ -361,7 +497,7 @@ function isAbortError(error: unknown): boolean {
 function sleep(milliseconds: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
-      reject(new DOMException("The import was canceled.", "AbortError"));
+      reject(abortError());
       return;
     }
     const timer = window.setTimeout(() => {
@@ -370,7 +506,7 @@ function sleep(milliseconds: number, signal?: AbortSignal): Promise<void> {
     }, milliseconds);
     const onAbort = () => {
       window.clearTimeout(timer);
-      reject(new DOMException("The import was canceled.", "AbortError"));
+      reject(abortError());
     };
     signal?.addEventListener("abort", onAbort, { once: true });
   });

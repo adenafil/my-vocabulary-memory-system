@@ -55,12 +55,16 @@ vi.mock("./phone/embedded-subtitles", () => ({
 vi.mock("./phone/frame-extractor", () => ({
   openLocalVideo: openLocalVideoMock,
   probeLocalVideo: probeLocalVideoMock,
-  captureLocalFrame: vi.fn(async () => new Blob(["webp"], { type: "image/webp" })),
+  openLocalFrameSource: vi.fn(async () => ({
+    capture: vi.fn(async () => new Blob(["webp"], { type: "image/webp" })),
+    close: vi.fn(),
+  })),
   closeLocalVideo: vi.fn(),
 }));
 
 vi.mock("./phone/phone-import-api", () => ({
   getRemoteImport: getRemoteImportMock,
+  listRemoteCues: vi.fn(async () => ({ cues: [], nextPosition: null })),
   cancelRemoteImport: cancelRemoteImportMock,
 }));
 

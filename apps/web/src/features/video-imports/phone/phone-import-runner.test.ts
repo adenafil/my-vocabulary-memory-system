@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
-import type { RemoteCue, VideoImport } from "@/types/api";
+import { ApiError } from "@/lib/api-client";
+import type { RemoteCue, RemoteFrameResult, VideoImport } from "@/types/api";
 import {
   clientRequestIdFor,
   defaultDeviceName,
@@ -47,6 +48,28 @@ function makeImport(overrides: Partial<VideoImport> = {}): VideoImport {
     runRequestedAt: null,
     sessionName: null,
     ...overrides,
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function frameResult(processedCues: number, failedCues = 0, totalCues = processedCues): RemoteFrameResult {
+  return {
+    status: "recorded",
+    import: makeImport({
+      status: "processing",
+      totalCues,
+      processedCues,
+      failedCues,
+    }),
   };
 }
 
@@ -311,6 +334,177 @@ describe("runPhoneImport", () => {
     expect(result).toBe(completed);
     expect(api.listRemoteCues).not.toHaveBeenCalled();
     expect(api.completeRemoteImport).not.toHaveBeenCalled();
+  });
+
+  test("pipelines capture with at most three uploads in flight", async () => {
+    const cues = [cue("cue-1", 1), cue("cue-2", 2), cue("cue-3", 3), cue("cue-4", 4)];
+    const pending = new Map<string, ReturnType<typeof deferred<RemoteFrameResult>>>();
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const api = createApi({
+      createRemoteImport: vi.fn().mockResolvedValue({ import: makeImport({ totalCues: 4 }) }),
+      startRemoteImport: vi.fn().mockResolvedValue({
+        import: makeImport({ status: "processing", totalCues: 4 }),
+      }),
+      listRemoteCues: vi.fn()
+        .mockResolvedValueOnce({ cues, nextPosition: null })
+        .mockResolvedValue({ cues: [], nextPosition: null }),
+      uploadRemoteFrame: vi.fn((_importId: string, cueId: string) => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        const gate = deferred<RemoteFrameResult>();
+        pending.set(cueId, gate);
+        return gate.promise.finally(() => {
+          inFlight -= 1;
+        });
+      }),
+      getRemoteImport: vi.fn().mockResolvedValue({
+        import: makeImport({ status: "processing", totalCues: 4, processedCues: 4 }),
+      }),
+      completeRemoteImport: vi.fn().mockResolvedValue({
+        import: makeImport({ status: "completed", totalCues: 4, processedCues: 4 }),
+      }),
+    });
+    const captureFrame = vi.fn(async () => new Blob(["webp"], { type: "image/webp" }));
+
+    const run = runPhoneImport({ plan, api, captureFrame, paceMs: 0 });
+
+    await vi.waitFor(() => expect(api.uploadRemoteFrame).toHaveBeenCalledTimes(3));
+    expect(captureFrame).toHaveBeenCalledTimes(3);
+    expect(pending.has("cue-4")).toBe(false);
+
+    pending.get("cue-1")!.resolve(frameResult(1, 0, 4));
+    await vi.waitFor(() => expect(api.uploadRemoteFrame).toHaveBeenCalledTimes(4));
+    expect(captureFrame).toHaveBeenCalledTimes(4);
+    expect(pending.has("cue-4")).toBe(true);
+
+    pending.get("cue-2")!.resolve(frameResult(2, 0, 4));
+    pending.get("cue-3")!.resolve(frameResult(3, 0, 4));
+    pending.get("cue-4")!.resolve(frameResult(4, 0, 4));
+
+    const result = await run;
+    expect(result.status).toBe("completed");
+    expect(maxInFlight).toBe(3);
+    expect(captureFrame).toHaveBeenNthCalledWith(4, cues[3]!.sampleTimeMs, cues[3]!.endMs);
+  });
+
+  test("reports one failed upload without stopping the other queued uploads", async () => {
+    const cues = [cue("cue-1", 1), cue("cue-2", 2)];
+    const api = createApi({
+      createRemoteImport: vi.fn().mockResolvedValue({ import: makeImport({ totalCues: 2 }) }),
+      startRemoteImport: vi.fn().mockResolvedValue({
+        import: makeImport({ status: "processing", totalCues: 2 }),
+      }),
+      listRemoteCues: vi.fn()
+        .mockResolvedValueOnce({ cues, nextPosition: null })
+        .mockResolvedValue({ cues: [], nextPosition: null }),
+      uploadRemoteFrame: vi.fn()
+        .mockRejectedValueOnce(new ApiError(400, "VIDEO_FRAME_TYPE_UNSUPPORTED", "Frames must be WebP."))
+        .mockResolvedValueOnce(frameResult(2, 1, 2)),
+      failRemoteCue: vi.fn().mockResolvedValue({ import: makeImport({ status: "processing", totalCues: 2 }) }),
+      getRemoteImport: vi.fn().mockResolvedValue({
+        import: makeImport({ status: "processing", totalCues: 2, processedCues: 2, failedCues: 1 }),
+      }),
+      completeRemoteImport: vi.fn().mockResolvedValue({
+        import: makeImport({ status: "completed", totalCues: 2, processedCues: 2, failedCues: 1 }),
+      }),
+    });
+    const captureFrame = vi.fn(async () => new Blob(["webp"], { type: "image/webp" }));
+    const progress: PhoneImportProgress[] = [];
+
+    const result = await runPhoneImport({
+      plan,
+      api,
+      captureFrame,
+      paceMs: 0,
+      onProgress: (next) => progress.push(next),
+    });
+
+    expect(api.uploadRemoteFrame).toHaveBeenCalledTimes(2);
+    expect(api.failRemoteCue).toHaveBeenCalledWith(
+      "import-1",
+      "cue-1",
+      expect.stringContaining("Frames must be WebP."),
+    );
+    expect(result.failedCues).toBe(1);
+    expect(progress.some((event) => event.phase === "processing" && event.failed === 1)).toBe(true);
+  });
+
+  test("aborts in-flight uploads and stops capturing new cues", async () => {
+    const controller = new AbortController();
+    const cues = [cue("cue-1", 1), cue("cue-2", 2), cue("cue-3", 3), cue("cue-4", 4)];
+    const api = createApi({
+      createRemoteImport: vi.fn().mockResolvedValue({ import: makeImport({ totalCues: 4 }) }),
+      startRemoteImport: vi.fn().mockResolvedValue({
+        import: makeImport({ status: "processing", totalCues: 4 }),
+      }),
+      listRemoteCues: vi.fn().mockResolvedValueOnce({ cues, nextPosition: null }),
+      uploadRemoteFrame: vi.fn((_importId: string, _cueId: string, _frame: Blob, signal?: AbortSignal) =>
+        new Promise<RemoteFrameResult>((_resolve, reject) => {
+          signal?.addEventListener(
+            "abort",
+            () => reject(new DOMException("Upload canceled.", "AbortError")),
+            { once: true },
+          );
+        })),
+      failRemoteCue: vi.fn(),
+      completeRemoteImport: vi.fn(),
+    });
+    const captureFrame = vi.fn(async () => new Blob(["webp"], { type: "image/webp" }));
+
+    const run = runPhoneImport({
+      plan,
+      api,
+      captureFrame,
+      paceMs: 0,
+      signal: controller.signal,
+    });
+
+    await vi.waitFor(() => expect(api.uploadRemoteFrame).toHaveBeenCalledTimes(3));
+    expect(captureFrame).toHaveBeenCalledTimes(3);
+
+    controller.abort();
+    await expect(run).rejects.toMatchObject({ name: "AbortError" });
+
+    expect(captureFrame).toHaveBeenCalledTimes(3);
+    expect(api.failRemoteCue).not.toHaveBeenCalled();
+    expect(api.completeRemoteImport).not.toHaveBeenCalled();
+  });
+
+  test("does not add a fixed pause between cues by default", async () => {
+    const cues = [cue("cue-1", 1), cue("cue-2", 2)];
+    const api = createApi({
+      createRemoteImport: vi.fn().mockResolvedValue({ import: makeImport({ totalCues: 2 }) }),
+      startRemoteImport: vi.fn().mockResolvedValue({
+        import: makeImport({ status: "processing", totalCues: 2 }),
+      }),
+      listRemoteCues: vi.fn()
+        .mockResolvedValueOnce({ cues, nextPosition: null })
+        .mockResolvedValue({ cues: [], nextPosition: null }),
+      uploadRemoteFrame: vi.fn()
+        .mockResolvedValueOnce(frameResult(1, 0, 2))
+        .mockResolvedValueOnce(frameResult(2, 0, 2)),
+      getRemoteImport: vi.fn().mockResolvedValue({
+        import: makeImport({ status: "processing", totalCues: 2, processedCues: 2 }),
+      }),
+      completeRemoteImport: vi.fn().mockResolvedValue({
+        import: makeImport({ status: "completed", totalCues: 2, processedCues: 2 }),
+      }),
+    });
+    const timeoutSpy = vi.spyOn(window, "setTimeout");
+
+    try {
+      const result = await runPhoneImport({
+        plan,
+        api,
+        captureFrame: async () => new Blob(["webp"], { type: "image/webp" }),
+      });
+      expect(result.status).toBe("completed");
+    } finally {
+      const timerCalls = timeoutSpy.mock.calls.length;
+      timeoutSpy.mockRestore();
+      expect(timerCalls).toBe(0);
+    }
   });
 });
 

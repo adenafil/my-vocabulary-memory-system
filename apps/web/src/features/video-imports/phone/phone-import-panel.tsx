@@ -23,8 +23,16 @@ import {
   type ExtractAllSubtitlesProgress,
   type ExtractAllSubtitlesResult,
 } from "./extract-all-subtitles";
-import { captureLocalFrame, closeLocalVideo, openLocalVideo, probeLocalVideo, type LocalVideo } from "./frame-extractor";
-import { cancelRemoteImport, getRemoteImport } from "./phone-import-api";
+import {
+  closeLocalVideo,
+  openLocalFrameSource,
+  openLocalVideo,
+  probeLocalVideo,
+  type LocalFrameSource,
+  type LocalVideo,
+  type PlannedFrameCapture,
+} from "./frame-extractor";
+import { cancelRemoteImport, getRemoteImport, listRemoteCues } from "./phone-import-api";
 import { defaultDeviceName, newClientRequestIdFor, runPhoneImport, type PhoneImportProgress } from "./phone-import-runner";
 import {
   clearPhoneImportRequest,
@@ -38,6 +46,7 @@ import {
   type PhoneImportState,
 } from "./phone-import-state";
 import { MAX_SRT_BYTES, summarizeSrt } from "./srt-summary";
+import { planSrtFrameCaptures } from "./srt-sample-times";
 import type { SubtitleSummary } from "../subtitle-preference";
 
 const MAX_VIDEO_WIDTH = 1_920;
@@ -556,6 +565,30 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
     abortRef.current = controller;
     void acquireWakeLock();
 
+    const runOffsetMs = parseOffset(offsetMs);
+    const frameSources: Promise<LocalFrameSource>[] = [];
+    const ensureFrameSource = () => {
+      let source = frameSources[0];
+      if (!source) {
+        source = (async () => {
+          let plannedCaptures: PlannedFrameCapture[] = [];
+          try {
+            if (subtitle) {
+              plannedCaptures = planSrtFrameCaptures(await subtitle.blob.text(), runOffsetMs);
+            } else if (existingImportId) {
+              plannedCaptures = await planPendingRemoteCaptures(existingImportId, controller.signal);
+            }
+          } catch (error) {
+            if (isAbortError(error)) throw error;
+            plannedCaptures = [];
+          }
+          return openLocalFrameSource(runFile, video, { plannedCaptures });
+        })();
+        frameSources[0] = source;
+      }
+      return source;
+    };
+
     try {
       const deviceName = defaultDeviceName();
       const clientRequestId = existingImportId
@@ -569,14 +602,14 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
           srtFilename: subtitle?.filename ?? `${runFile.name.replace(/\.[^.]+$/, "")}.srt`,
           sourceTitle: sourceTitle.trim() || null,
           captureSessionId: captureSessionId ?? sessionId ?? null,
-          offsetMs: parseOffset(offsetMs),
+          offsetMs: runOffsetMs,
           burnSubtitle: !alreadyHardsubbed,
           subtitleTrackIndex: subtitleMode === "embedded" ? trackIndex : null,
           subtitleLanguage: subtitleMode === "embedded" ? selectedTrack?.language ?? null : null,
           deviceName,
           ...(clientRequestId ? { clientRequestId } : {}),
         },
-        captureFrame: (timeMs, endMs) => captureLocalFrame(video, timeMs, endMs),
+        captureFrame: async (timeMs, endMs) => (await ensureFrameSource()).capture(timeMs, endMs),
         onProgress: (next) => {
           progressRef.current = next;
           setProgress(next);
@@ -629,6 +662,9 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
       activeRef.current = false;
       setActive(false);
       abortRef.current = null;
+      for (const source of frameSources) {
+        void source.then((frameSource) => frameSource.close()).catch(() => undefined);
+      }
       void releaseWakeLock();
     }
   }
@@ -1210,6 +1246,29 @@ function downloadBlob(blob: Blob, filename: string): void {
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
+async function planPendingRemoteCaptures(
+  importId: string,
+  signal: AbortSignal,
+): Promise<PlannedFrameCapture[]> {
+  const captures: PlannedFrameCapture[] = [];
+  let afterPosition = -1;
+  for (;;) {
+    const page = await listRemoteCues(
+      importId,
+      { status: "pending", afterPosition, limit: 100 },
+      signal,
+    );
+    for (const cue of page.cues) {
+      captures.push({ sampleTimeMs: cue.sampleTimeMs, endMs: cue.endMs });
+    }
+    const last = page.cues[page.cues.length - 1];
+    if (!last || page.nextPosition === null || last.position <= afterPosition) break;
+    afterPosition = last.position;
+    if (captures.length >= 10_000) break;
+  }
+  return captures;
 }
 
 function cueCountLabel(count: number): string {

@@ -15,6 +15,10 @@ export type FixtureTrack = {
   default?: boolean;
   forced?: boolean;
   compression?: "zlib";
+  codecPrivate?: Uint8Array;
+  width?: number;
+  height?: number;
+  timecodeScale?: number;
 };
 
 export type FixtureBlock = {
@@ -23,6 +27,10 @@ export type FixtureBlock = {
   payload: Uint8Array | string;
   /** When set, write a BlockGroup with this duration in milliseconds. */
   durationMs?: number;
+  /** Mark a SimpleBlock as a keyframe. */
+  keyframe?: boolean;
+  /** Write a BlockGroup with a ReferenceBlock, making it a delta frame. */
+  referenceBlock?: boolean;
   /** Lace the given frames into one block. */
   frames?: string[];
   /** Lacing scheme for `frames`; defaults to Xiph. */
@@ -101,15 +109,18 @@ function blockElement(block: FixtureBlock, clusterMs: number, timestampScaleNs: 
     : typeof block.payload === "string"
       ? textBytes(block.payload)
       : block.payload;
-  const flags = frames ? (lacing === "ebml" ? 0x06 : 0x02) : 0;
+  const flags = (frames ? (lacing === "ebml" ? 0x06 : 0x02) : 0)
+    | (block.keyframe ? 0x80 : 0);
   const blockBytes = blockPayload(block.trackNumber, relativeTicks, payload, flags);
 
-  if (block.durationMs !== undefined) {
-    const durationTicks = Math.round((block.durationMs * 1_000_000) / timestampScaleNs);
-    return element(0xa0, concat([
-      element(0xa1, blockBytes),
-      element(0x9b, uintBytes(durationTicks)),
-    ]));
+  if (block.durationMs !== undefined || block.referenceBlock) {
+    const children = [element(0xa1, blockBytes)];
+    if (block.durationMs !== undefined) {
+      const durationTicks = Math.round((block.durationMs * 1_000_000) / timestampScaleNs);
+      children.push(element(0x9b, uintBytes(durationTicks)));
+    }
+    if (block.referenceBlock) children.push(element(0xfb, uintBytes(1)));
+    return element(0xa0, concat(children));
   }
   return element(0xa3, blockBytes);
 }
@@ -174,6 +185,16 @@ function trackEntry(track: FixtureTrack): Uint8Array {
   if (track.forced !== undefined) children.push(element(0x55aa, uintBytes(track.forced ? 1 : 0)));
   if (track.compression === "zlib") {
     children.push(element(0x6d80, element(0x6240, element(0x5034, element(0x4254, uintBytes(0))))));
+  }
+  if (track.codecPrivate) children.push(element(0x63a2, track.codecPrivate));
+  if (track.timecodeScale !== undefined) {
+    children.push(element(0x23314f, float64Bytes(track.timecodeScale)));
+  }
+  if (track.width !== undefined || track.height !== undefined) {
+    const videoChildren: Uint8Array[] = [];
+    if (track.width !== undefined) videoChildren.push(element(0xb0, uintBytes(track.width)));
+    if (track.height !== undefined) videoChildren.push(element(0xba, uintBytes(track.height)));
+    children.push(element(0xe0, concat(videoChildren)));
   }
   return element(0xae, concat(children));
 }

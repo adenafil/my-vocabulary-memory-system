@@ -1,0 +1,212 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { captureLocalFrame, openLocalFrameSource, type LocalVideo } from "./frame-extractor";
+
+const rasterizerState = vi.hoisted(() => ({
+  constructors: [] as Array<{ width: number; height: number }>,
+  draws: [] as unknown[],
+  blankQueue: [] as boolean[],
+}));
+
+const webCodecsState = vi.hoisted(() => ({
+  create: vi.fn(),
+}));
+
+vi.mock("./frame-utils", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./frame-utils")>();
+  class FakeFrameRasterizer {
+    constructor(readonly width: number, readonly height: number) {
+      rasterizerState.constructors.push({ width, height });
+    }
+
+    draw(source: unknown) {
+      rasterizerState.draws.push(source);
+    }
+
+    isBlank() {
+      return rasterizerState.blankQueue.shift() ?? false;
+    }
+
+    async encode() {
+      const blob = new Blob(["video"], { type: "image/webp" });
+      return marked(blob, "video");
+    }
+  }
+  return { ...actual, FrameRasterizer: FakeFrameRasterizer };
+});
+
+vi.mock("./webcodecs-frame-extractor", () => ({
+  createWebCodecsMkvFrameSource: (...args: unknown[]) => webCodecsState.create(...args),
+  isFrameUnavailableError: (error: unknown) =>
+    error instanceof Error && error.name === "FrameUnavailableError",
+}));
+
+type MarkedBlob = Blob & { origin?: string };
+
+function marked(blob: Blob, origin: string): Blob {
+  Object.defineProperty(blob, "origin", { value: origin });
+  return blob;
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function fakeVideo(): LocalVideo {
+  const element = new EventTarget();
+  let currentTime = 0;
+  Object.defineProperty(element, "currentTime", {
+    configurable: true,
+    get: () => currentTime,
+    set: (value: number) => {
+      currentTime = value;
+      queueMicrotask(() => element.dispatchEvent(new Event("seeked")));
+    },
+  });
+  Object.defineProperty(element, "requestVideoFrameCallback", {
+    configurable: true,
+    value: (callback: () => void) => {
+      queueMicrotask(() => callback());
+      return 1;
+    },
+  });
+  return {
+    element: element as unknown as HTMLVideoElement,
+    objectUrl: "blob:film",
+    durationMs: 120_000,
+    width: 1_920,
+    height: 1_080,
+  };
+}
+
+const film = new File(["film"], "film.mkv", { type: "video/x-matroska" });
+
+beforeEach(() => {
+  rasterizerState.constructors.length = 0;
+  rasterizerState.draws.length = 0;
+  rasterizerState.blankQueue.length = 0;
+  webCodecsState.create.mockReset();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("openLocalFrameSource", () => {
+  test("serializes captures through the WebCodecs source", async () => {
+    const first = deferred<Blob>();
+    const second = deferred<Blob>();
+    const capture = vi.fn()
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementationOnce(() => second.promise);
+    const close = vi.fn();
+    webCodecsState.create.mockResolvedValue({ capture, close });
+
+    const video = fakeVideo();
+    const plannedCaptures = [{ sampleTimeMs: 1_000, endMs: 2_000 }];
+    const source = await openLocalFrameSource(film, video, { plannedCaptures });
+
+    expect(webCodecsState.create).toHaveBeenCalledWith(film, video, { plannedCaptures });
+
+    const blobOne = marked(new Blob(["one"], { type: "image/webp" }), "webcodecs");
+    const blobTwo = marked(new Blob(["two"], { type: "image/webp" }), "webcodecs");
+    const firstCapture = source.capture(1_000, 2_000);
+    const secondCapture = source.capture(2_000, 3_000);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(capture).toHaveBeenNthCalledWith(1, 1_000, 2_000);
+
+    first.resolve(blobOne);
+    await expect(firstCapture).resolves.toBe(blobOne);
+    await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(2));
+    expect(capture).toHaveBeenNthCalledWith(2, 2_000, 3_000);
+
+    second.resolve(blobTwo);
+    await expect(secondCapture).resolves.toBe(blobTwo);
+    source.close();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  test("falls back to the video element permanently after two runtime failures", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const capture = vi.fn().mockRejectedValue(new Error("decoder crashed"));
+    const close = vi.fn();
+    webCodecsState.create.mockResolvedValue({ capture, close });
+
+    const source = await openLocalFrameSource(film, fakeVideo());
+    const first = await source.capture(0, 1_000);
+    const second = await source.capture(0, 1_000);
+
+    expect((first as MarkedBlob).origin).toBe("video");
+    expect((second as MarkedBlob).origin).toBe("video");
+    expect(capture).toHaveBeenCalledTimes(2);
+    expect(close).toHaveBeenCalledTimes(1);
+
+    const third = await source.capture(1_000, 2_000);
+    expect((third as MarkedBlob).origin).toBe("video");
+    expect(capture).toHaveBeenCalledTimes(2);
+    expect(rasterizerState.draws).toHaveLength(3);
+  });
+
+  test("keeps WebCodecs active when a cue frame is merely unavailable", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const unavailable = Object.assign(new Error("No frame"), { name: "FrameUnavailableError" });
+    const webCodecsBlob = marked(new Blob(["webcodecs"], { type: "image/webp" }), "webcodecs");
+    const capture = vi.fn()
+      .mockRejectedValueOnce(unavailable)
+      .mockRejectedValueOnce(unavailable)
+      .mockResolvedValueOnce(webCodecsBlob);
+    const close = vi.fn();
+    webCodecsState.create.mockResolvedValue({ capture, close });
+
+    const source = await openLocalFrameSource(film, fakeVideo());
+    const first = await source.capture(0, 1_000);
+    const second = await source.capture(0, 1_000);
+    const third = await source.capture(0, 1_000);
+
+    expect((first as MarkedBlob).origin).toBe("video");
+    expect((second as MarkedBlob).origin).toBe("video");
+    expect(third).toBe(webCodecsBlob);
+    expect(capture).toHaveBeenCalledTimes(3);
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  test("falls back when the WebCodecs source cannot be created", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    webCodecsState.create.mockRejectedValue(new Error("unsupported codec"));
+
+    const source = await openLocalFrameSource(film, fakeVideo());
+    const blob = await source.capture(0, 1_000);
+
+    expect(webCodecsState.create).toHaveBeenCalledTimes(1);
+    expect((blob as MarkedBlob).origin).toBe("video");
+  });
+});
+
+describe("captureLocalFrame", () => {
+  test("retries a blank seek and reuses the cached canvas", async () => {
+    rasterizerState.blankQueue.push(true, false);
+    const video = fakeVideo();
+
+    const first = await captureLocalFrame(video, 1_000, 3_000);
+
+    expect(first).toBeInstanceOf(Blob);
+    expect(rasterizerState.constructors).toEqual([{ width: 1_280, height: 720 }]);
+    expect(rasterizerState.draws).toEqual([video.element, video.element]);
+    expect(video.element.currentTime).toBeCloseTo(1.15);
+
+    rasterizerState.blankQueue.push(false);
+    await captureLocalFrame(video, 2_000, 3_000);
+
+    expect(rasterizerState.constructors).toHaveLength(1);
+    expect(rasterizerState.draws).toHaveLength(3);
+    expect(video.element.currentTime).toBeCloseTo(2);
+  });
+});
