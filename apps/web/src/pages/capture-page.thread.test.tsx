@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { deleteCaptureThreadItem, getCapture, listCaptures, listSessionCaptures, saveCaptureThread } from "@/features/captures/capture-api";
-import { createEncounter, createTerm, searchTerms } from "@/features/terms/term-api";
+import { createEncounter, createTerm, importEncounters, searchTerms } from "@/features/terms/term-api";
 import type { Capture, CaptureThreadItem, Encounter, TextCapture } from "@/types/api";
 import { CapturePage } from "./capture-page";
 
@@ -27,6 +27,7 @@ vi.mock("@/features/terms/term-api", async (importOriginal) => {
     ...actual,
     createEncounter: vi.fn(),
     createTerm: vi.fn(),
+    importEncounters: vi.fn(),
     searchTerms: vi.fn(async () => ({ terms: [] })),
   };
 });
@@ -38,6 +39,7 @@ const mockedSaveThread = vi.mocked(saveCaptureThread);
 const mockedDeleteThreadItem = vi.mocked(deleteCaptureThreadItem);
 const mockedCreateEncounter = vi.mocked(createEncounter);
 const mockedCreateTerm = vi.mocked(createTerm);
+const mockedImportEncounters = vi.mocked(importEncounters);
 const mockedSearchTerms = vi.mocked(searchTerms);
 const mockedListCaptures = vi.mocked(listCaptures);
 const mockedListSessionCaptures = vi.mocked(listSessionCaptures);
@@ -273,6 +275,54 @@ describe("capture page thread", () => {
     })));
     expect(await within(firstSection).findByRole("link", { name: "sprawl" })).toBeInTheDocument();
     expect(within(pageLevel).queryByRole("link", { name: "sprawl" })).not.toBeInTheDocument();
+  });
+
+  test("imports pasted AI results into a paragraph from its action card", async () => {
+    currentCapture = makeTextCapture({
+      status: "in_progress",
+      threadItems: [
+        threadItem({ id: "item-p1", position: 1, text: PARAGRAPH_ONE }),
+        threadItem({ id: "item-p2", position: 2, text: PARAGRAPH_TWO, startOffset: null, endOffset: null }),
+      ],
+    });
+    mockedImportEncounters.mockImplementation(async (captureId, input) => {
+      const foldTerm = { id: "term-fold", canonicalForm: "fold", normalizedForm: "fold", partOfSpeech: "noun" };
+      const encounter = makeEncounter({
+        id: "enc-fold",
+        captureId,
+        threadItemId: input.threadItemId ?? null,
+        termId: foldTerm.id,
+        surfaceForm: "fold",
+        meaningInContext: "**Makna Kamus:** kelompok",
+        term: foldTerm,
+      });
+      currentCapture = { ...currentCapture, encounters: [...(currentCapture.encounters ?? []), encounter] };
+      return {
+        createdTerms: 1,
+        reusedTerms: 0,
+        createdEncounters: 1,
+        skipped: 0,
+        items: [{ canonicalForm: "fold", termId: foldTerm.id, termStatus: "created", encounterId: encounter.id, encounterStatus: "created" }],
+      };
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    const firstSection = await screen.findByRole("region", { name: "Paragraph p1" });
+    await user.click(within(firstSection).getByRole("button", { name: "Paste AI result" }));
+    const dialog = await screen.findByRole("dialog", { name: "Paste AI result" });
+    fireEvent.change(within(dialog).getByLabelText("AI answer"), {
+      target: {
+        value: "## 2. Bedah Kosakata dan Frasa Penting\n\n### fold\n\n- **Canonical form:** fold\n- **Exact form shown:** fold\n- **Part of speech:** noun\n- **Makna Kamus:** kelompok\n",
+      },
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Import 1 term" }));
+
+    await waitFor(() => expect(mockedImportEncounters).toHaveBeenCalledWith("cap-thread", {
+      threadItemId: "item-p1",
+      items: [expect.objectContaining({ canonicalForm: "fold", partOfSpeech: "noun", surfaceForm: "fold", recognition: "unknown" })],
+    }));
+    expect(await within(firstSection).findByRole("link", { name: "fold" })).toBeInTheDocument();
   });
 
   test("hides the page-level terms card until an encounter is not anchored", async () => {

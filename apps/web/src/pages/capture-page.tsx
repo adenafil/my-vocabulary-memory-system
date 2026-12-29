@@ -37,6 +37,7 @@ import { canEditMomentTiming, resolveYouTubeMoment } from "@/features/captures/y
 import { SessionCombobox } from "@/features/sessions/session-combobox";
 import { stopLoopingSpeech } from "@/features/speech/looping-speech-session";
 import { EncounterList } from "@/features/terms/encounter-list";
+import { AiResultImportDialog } from "@/features/terms/ai-result-import-dialog";
 import { TermDialog } from "@/features/terms/term-dialog";
 import { usePageTitle } from "@/lib/use-page-title";
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -107,6 +108,7 @@ export function CapturePage() {
     });
   };
   const [addTermOpen, setAddTermOpen] = useState(false);
+  const [aiImportOpen, setAiImportOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const deleteReturnFocus = useRef<HTMLElement | null>(null);
   const [threadEditorOpen, setThreadEditorOpen] = useState(false);
@@ -117,6 +119,7 @@ export function CapturePage() {
   useEffect(() => {
     setVocabFocusOpen(false);
     setAddTermOpen(false);
+    setAiImportOpen(false);
     setDeleteDialogOpen(false);
     deleteReturnFocus.current = null;
     setThreadEditorOpen(false);
@@ -890,6 +893,7 @@ export function CapturePage() {
     <CaptureActionRail
       capture={capture}
       onAddTerm={() => setAddTermOpen(true)}
+      onPasteAiResult={() => setAiImportOpen(true)}
       onStatusChange={status => statusMutation.mutate(status)}
       statusPending={statusMutation.isPending}
       onMarkCurated={handleMarkCurated}
@@ -995,6 +999,15 @@ export function CapturePage() {
       trigger={null}
       open={addTermOpen}
       onOpenChange={setAddTermOpen}
+    />
+    <AiResultImportDialog
+      key={`ai-import-${captureId}`}
+      captureId={captureId}
+      frameId={frames.length > 1 ? activeFrame?.id ?? null : null}
+      encounters={capture.encounters ?? []}
+      trigger={null}
+      open={aiImportOpen}
+      onOpenChange={setAiImportOpen}
     />
     <VocabularyFocusDialog
       key={threadPromptItem?.id ?? "thread-paragraph"}

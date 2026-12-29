@@ -16,7 +16,10 @@ import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFoot
 import { isImeComposing, isImeConfirmingEnter } from "@/lib/ime";
 import { emptyToNull } from "@/lib/utils";
 import type { Recognition, Term } from "@/types/api";
+import { partOfSpeechOptions } from "./part-of-speech";
 import { createEncounter, createTerm, searchTerms } from "./term-api";
+
+export { partOfSpeechOptions } from "./part-of-speech";
 
 const schema = z.object({
   canonicalForm: z.string().trim().min(1, "Enter a canonical term.").max(200),
@@ -26,7 +29,6 @@ const schema = z.object({
   recognition: z.enum(["unknown", "familiar", "uncertain", "known"]),
   note: z.string().max(10_000),
 });
-export const partOfSpeechOptions = ["noun", "pronoun", "verb", "adjective", "adverb", "preposition", "conjunction", "interjection", "determiner", "phrasal verb"] as const;
 type Values = z.infer<typeof schema>;
 const minimumSearchLength = 2;
 

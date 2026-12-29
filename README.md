@@ -248,6 +248,18 @@ capture detail, term timelines, Review, Quick Review, notifications, Session
 terms, search, and usage prompts. The paragraph-scoped AI prompt uses only that
 paragraph's text.
 
+`POST /api/v1/captures/:captureId/encounters/import` imports several terms from
+a pasted AI vocabulary result in one transaction and responds with created and
+reused term counts, created and skipped encounter counts, and per-item results.
+The body is `{ "captureMediaId"?, "threadItemId"?, "items": [...] }` with 1–50
+items; each item carries `canonicalForm` and optional `termId`, `partOfSpeech`,
+`surfaceForm`, `meaningInContext`, `recognition`, and `note`. Items without
+`termId` reuse an existing term matching normalized canonical form and part of
+speech or create a new one; an item with `termId` reuses that term. An encounter
+already linked to the same term at the same frame and Thread paragraph anchor
+is skipped, including duplicates within the batch. The capture, frame, paragraph,
+and chosen term ids are validated before the import runs.
+
 `POST /api/v1/captures/:captureId/ocr` reads text from an image capture's crop.
 The JSON body is `{ "region": { "x", "y", "width", "height" } }` with
 normalized coordinates, plus an optional `lang` of `eng`, `ind`, or `eng+ind`.
@@ -323,7 +335,9 @@ paired English and Indonesian `Antonim` for the same sense, writing
 also splits the answer into separate `markdown` code blocks — one for each of
 the four section headings and one per vocabulary item — so ChatGPT and Gemini
 give each block its own copy button; WordKeep strips those transport fences
-automatically when a block or the whole answer is pasted back. The API requires
+automatically when a block or the whole answer is pasted back, and **Paste AI
+result** on a capture or Thread paragraph previews section 2 before importing
+its items. The API requires
 the `tesseract` CLI with the matching language data, runs at most one OCR
 process at a time with `OMP_THREAD_LIMIT=1` (a request may chain up to four
 sequential Tesseract runs), and enforces a 15-second deadline; a busy server
@@ -931,12 +945,13 @@ visitors land on Broadsheet; Studio and Midnight visitors land on Claude). It su
 upload, single text or split-text capture, capture filtering and selection,
 permanent deletion,
 draft curation, explicit status changes, term search and creation, encounter
-creation or removal, chronological
+creation or removal, batch import of pasted AI vocabulary results, chronological
 term timelines, cross-encounter search, deliberate reviews kept separate from
 natural history, and personal statistics. On a PDF page capture or a long text
 capture, **Build thread** splits the page into editable ordered paragraphs
-(`p1`, `p2`, …); each paragraph has **Add term**, **Copy AI prompt**, a
-**Read aloud** control (speaks the paragraph with the current word highlighted
+(`p1`, `p2`, …); each paragraph has **Add term**, **Paste AI result**, **Copy
+AI prompt**, a **Read aloud** control (speaks the paragraph with the current
+word highlighted
 in yellow), and **Add translation** (manual inline Markdown translation shown
 below the paragraph, editable or removable, independent of the capture-level
 translation; a long translation collapses to a preview with **Show full
@@ -946,7 +961,19 @@ Paragraph deletion confirms when linked terms exist and keeps those encounters
 as page-level terms; paragraph-scoped prompts use only that paragraph's text and
 vocabulary suggestions, while the whole-page prompt is unchanged. Anchored
 encounters use their paragraph text as context in term detail, Review, Quick
-Review, notifications, Session terms, search, and usage prompts. Review shows
+Review, notifications, Session terms, search, and usage prompts. The capture
+action rail and each Thread paragraph also offer **Paste AI result**: paste a
+copied AI answer, preview and edit only the `###` items from section 2, and see
+each as new, existing, or duplicate before importing. `Canonical form`
+(falling back to the heading) becomes the term, `Exact form shown` the form
+shown, and `Part of speech` is normalized to the base options (an unrecognized
+or bare `idiom` label falls back to unspecified with a warning); every other
+item field stays in the meaning as Markdown except item-level `Catatan` /
+`Note` fields, which become the encounter note and are not copied from section
+4. Existing terms match by normalized canonical form and part of speech, and
+the preview can choose another same-form candidate or create a new term;
+duplicates at the same capture frame and Thread paragraph anchor are skipped,
+and imported encounters start as `unknown`. Review shows
 each term once per review
 round and keeps a saved review out of the random pool for its configured review
 spacing (seven days by default); the empty state explains when a recent-review

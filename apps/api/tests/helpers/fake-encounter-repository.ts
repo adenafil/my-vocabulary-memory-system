@@ -1,5 +1,5 @@
 import type { TermReviewRecord } from "../../src/db/schema";
-import type { EncounterRecord, EncounterRepository, EncounterSortOrder, EncounterWithCapture, EncounterWithTerm, NewEncounter, UpdateEncounter } from "../../src/modules/encounters/encounter.repository";
+import type { EncounterRecord, EncounterRepository, EncounterSortOrder, EncounterWithCapture, EncounterWithTerm, ImportEncountersInput, ImportEncountersResult, NewEncounter, UpdateEncounter } from "../../src/modules/encounters/encounter.repository";
 import type { FakeCaptureRepository } from "./fake-capture-repository";
 import type { FakeTermRepository } from "./fake-term-repository";
 
@@ -16,6 +16,44 @@ export class FakeEncounterRepository implements EncounterRepository {
     });
   }
   async create(input: NewEncounter) { const record = { ...input, threadItemId: input.threadItemId ?? null, surfaceForm: input.surfaceForm ?? null, meaningInContext: input.meaningInContext ?? null, recognition: input.recognition ?? null, note: input.note ?? null, createdAt: new Date(), updatedAt: new Date() } as EncounterRecord; this.encounters.set(record.id, record); this.order.set(record.id, this.sequence++); return record; }
+  async importBatch(input: ImportEncountersInput): Promise<ImportEncountersResult> {
+    const seen = new Set([...this.encounters.values()]
+      .filter(encounter => encounter.captureId === input.captureId)
+      .map(encounter => `${encounter.termId}|${encounter.captureMediaId ?? ""}|${encounter.threadItemId ?? ""}`));
+    const result: ImportEncountersResult = { createdTerms: 0, reusedTerms: 0, createdEncounters: 0, skipped: 0, items: [] };
+    for (const item of input.items) {
+      let termId = item.termId;
+      let termStatus: "created" | "reused" = "reused";
+      if (termId) {
+        if (!this.terms.terms.has(termId)) throw new Error("Term was not found during import.");
+      } else {
+        const existing = [...this.terms.terms.values()].find(term => term.normalizedForm === item.normalizedForm && term.partOfSpeech === item.partOfSpeech);
+        if (existing) {
+          termId = existing.id;
+        } else {
+          termId = crypto.randomUUID();
+          this.terms.terms.set(termId, { id: termId, canonicalForm: item.canonicalForm, normalizedForm: item.normalizedForm, partOfSpeech: item.partOfSpeech, generalNote: null, createdAt: new Date(), updatedAt: new Date() });
+          termStatus = "created";
+          result.createdTerms += 1;
+        }
+      }
+      if (termStatus === "reused") result.reusedTerms += 1;
+      const anchorKey = `${termId}|${input.captureMediaId ?? ""}|${input.threadItemId ?? ""}`;
+      if (seen.has(anchorKey)) {
+        result.skipped += 1;
+        result.items.push({ canonicalForm: item.canonicalForm, termId, termStatus, encounterId: null, encounterStatus: "skipped" });
+        continue;
+      }
+      const encounterId = crypto.randomUUID();
+      const record = { id: encounterId, captureId: input.captureId, captureMediaId: input.captureMediaId, threadItemId: input.threadItemId, termId, surfaceForm: item.surfaceForm, meaningInContext: item.meaningInContext, recognition: item.recognition, note: item.note, createdAt: new Date(), updatedAt: new Date() } as EncounterRecord;
+      this.encounters.set(encounterId, record);
+      this.order.set(encounterId, this.sequence++);
+      seen.add(anchorKey);
+      result.createdEncounters += 1;
+      result.items.push({ canonicalForm: item.canonicalForm, termId, termStatus, encounterId, encounterStatus: "created" });
+    }
+    return result;
+  }
   async findById(id: string) { return this.encounters.get(id) ?? null; }
   async update(id: string, input: UpdateEncounter) { const current = this.encounters.get(id); if (!current) return null; const updated = { ...current, ...input, updatedAt: new Date() }; this.encounters.set(id, updated); return updated; }
   async reassign(id: string, input: UpdateEncounter & { termId: string }) {

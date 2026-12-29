@@ -2299,6 +2299,7 @@ describe("capture page stage visibility", () => {
     expect(screen.getByRole("button", { name: "Mark curated" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show details" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add term" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Paste AI result" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete capture" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
@@ -2306,6 +2307,18 @@ describe("capture page stage visibility", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("button", { name: "Mark curated" })).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
+  });
+
+  test("opens the paste AI result sheet from the capture action rail", async () => {
+    stubViewport(false);
+    setupMocks();
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    await user.click(await screen.findByRole("button", { name: "Paste AI result" }));
+    const dialog = await screen.findByRole("dialog", { name: "Paste AI result" });
+    fireEvent.change(within(dialog).getByLabelText("AI answer"), { target: { value: "## 1. Terjemahan Bahasa Indonesia\n\nHalo." } });
+    expect(await within(dialog).findByText(/No vocabulary items were found in section 2/)).toBeInTheDocument();
   });
 
   test("folds and unfolds the desktop actions, preserves the vertical centre, and remembers the choice", async () => {
