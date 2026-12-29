@@ -1091,7 +1091,8 @@ describe("capture page session navigation", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/captures/cap-inbox-1"));
     await user.click(await screen.findByRole("button", { name: /^copy ai prompt$/i }));
     dialog = await screen.findByRole("dialog");
-    await within(dialog).findByText("Garden lantern first.");
+    await waitFor(() => expect(within(dialog).getByText((_, element) => element?.tagName === "P" && element.textContent === "Garden lantern first.")).toBeInTheDocument());
+    expect(within(dialog).getByText("Garden", { selector: "mark" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Remove garden" })).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Remove second" })).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Close vocabulary picker" }));

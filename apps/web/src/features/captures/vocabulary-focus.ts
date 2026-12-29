@@ -181,6 +181,83 @@ export function suggestVocabularyMatches(
     .map(candidate => candidate.item);
 }
 
+export type VocabularyHighlightSegment = {
+  text: string;
+  /** The selected item matched by this segment, or null for plain source text. */
+  item: string | null;
+};
+
+type VocabularyHighlightMatch = {
+  start: number;
+  end: number;
+  item: string;
+};
+
+const WORD_CHARACTER_PATTERN = /[\p{L}\p{N}]/u;
+
+function isWordCharacter(value: string | undefined): boolean {
+  return value !== undefined && value !== "" && WORD_CHARACTER_PATTERN.test(value);
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function findVocabularyItemMatches(text: string, item: string): VocabularyHighlightMatch[] {
+  const startsWithWord = isWordCharacter(item[0]);
+  const endsWithWord = isWordCharacter(item.at(-1));
+  const tokens = item.split(/\s+/).map(token => escapeRegExp(token).replace(/['’]/g, "['’]"));
+  const pattern = new RegExp(tokens.join("\\s+"), "giu");
+  const matches: VocabularyHighlightMatch[] = [];
+  for (const match of text.matchAll(pattern)) {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    if (startsWithWord && isWordCharacter(text[start - 1])) continue;
+    if (endsWithWord && isWordCharacter(text[end])) continue;
+    matches.push({ start, end, item });
+  }
+  return matches;
+}
+
+/**
+ * Marks every whole-word occurrence of the selected vocabulary items in the
+ * source text. Matching is case-insensitive, treats straight and curly
+ * apostrophes the same, lets phrases span whitespace, and resolves overlaps in
+ * favor of the earlier, longer selection.
+ */
+export function splitVocabularyHighlights(
+  text: string | null | undefined,
+  items: readonly string[],
+): VocabularyHighlightSegment[] {
+  if (!text) return [];
+  const matches: VocabularyHighlightMatch[] = [];
+  const seen = new Set<string>();
+  for (const value of items) {
+    const item = normalizeVocabularyItem(value);
+    const key = item.toLowerCase();
+    if (!item || seen.has(key)) continue;
+    seen.add(key);
+    matches.push(...findVocabularyItemMatches(text, item));
+  }
+  matches.sort((left, right) => left.start - right.start || right.end - left.end);
+  const resolved: VocabularyHighlightMatch[] = [];
+  for (const match of matches) {
+    const previous = resolved.at(-1);
+    if (previous && match.start < previous.end) continue;
+    resolved.push(match);
+  }
+  if (resolved.length === 0) return [{ text, item: null }];
+  const segments: VocabularyHighlightSegment[] = [];
+  let cursor = 0;
+  for (const match of resolved) {
+    if (match.start > cursor) segments.push({ text: text.slice(cursor, match.start), item: null });
+    segments.push({ text: text.slice(match.start, match.end), item: match.item });
+    cursor = match.end;
+  }
+  if (cursor < text.length) segments.push({ text: text.slice(cursor), item: null });
+  return segments;
+}
+
 type VocabularyCaptureSource = {
   kind: Capture["kind"];
   textContent: string | null;

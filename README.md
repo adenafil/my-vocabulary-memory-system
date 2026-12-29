@@ -289,8 +289,10 @@ first and then frequency and source order. Arrow Up/Down move through the
 bounded list, Enter adds the active suggestion or the typed draft when none is
 active, and Escape closes the suggestions before the sheet. Clicking a
 suggestion adds a chip without leaving the field, selected items stay out of
-the list, and the 20-item cap plus comma entry, paste, Backspace, and free text
-with a no-match hint all work as before. The prompt is limited to the selected
+the list and are highlighted in the Source text wherever they occur as a whole
+word or contiguous phrase (case-insensitive, including restored chips; removing
+a chip clears its highlight), and the 20-item cap plus comma entry, paste,
+Backspace, and free text with a no-match hint all work as before. The prompt is limited to the selected
 list; skip the picker to let the AI choose. Selections are kept in page state
 per capture and per Thread paragraph for the current page session, so closing
 with the close button, Escape, or a successful copy and reopening the same
