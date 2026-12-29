@@ -150,7 +150,7 @@ export function CaptureDetailsSheet(props: {
     void navigator.clipboard.writeText(capture.pdfPageText).then(() => setPdfTextCopied(true)).catch(() => {});
   };
   return <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetContent closeLabel="Close details" onCloseAutoFocus={event => {
+    <SheetContent data-capture-shortcut-layer="edit-details" closeLabel="Close details" onCloseAutoFocus={event => {
       const target = returnFocus?.current;
       if (!target?.isConnected) return;
       event.preventDefault();

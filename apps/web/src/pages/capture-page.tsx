@@ -595,23 +595,28 @@ export function CapturePage() {
     queryClient.removeQueries({ queryKey: ["capture", deletedId] });
   }, [deleteNavigation, form, navigate, queryClient]);
   const sessionMutation = useMutation({ mutationFn: (captureSessionId: string | null) => setCaptureSession([captureId], captureSessionId, captureSessionId ? "adopt_destination" : "preserve_current"), onSuccess: async () => { const wasInbox = capture?.status === "inbox"; await Promise.all([queryClient.invalidateQueries({ queryKey: ["capture", captureId] }), queryClient.invalidateQueries({ queryKey: ["captures"] }), queryClient.invalidateQueries({ queryKey: ["capture-counts"] }), queryClient.invalidateQueries({ queryKey: ["sessions"] })]); toast.success(wasInbox ? "Session membership updated. Moved to in progress." : "Session membership updated."); } });
+  const captureShortcutBusy = mutation.isPending
+    || statusMutation.isPending
+    || splitMutation.isPending
+    || frameMutation.isPending
+    || deleteMutation.isPending
+    || sessionMutation.isPending;
   useCaptureDetailShortcuts({
     enabled: captureDetail?.id === captureId
       && !captureQuery.isPending
       && !captureQuery.isPlaceholderData
       && !captureQuery.isError
-      && deleteNavigation === null
-      && !mutation.isPending
-      && !statusMutation.isPending
-      && !splitMutation.isPending
-      && !frameMutation.isPending
-      && !deleteMutation.isPending
-      && !sessionMutation.isPending,
+      && deleteNavigation === null,
+    busy: captureShortcutBusy,
     canCurate: captureDetail?.status !== "curated",
     onCurate: handleMarkCurated,
-    onEditDetails: openDetails,
-    onAddTerm: () => setAddTermOpen(true),
-    onDelete: () => openDeleteDialog(),
+    onOpenEditDetails: openDetails,
+    onCloseEditDetails: () => setDetailsOpen(false),
+    onSaveEditDetails: () => { if (!mutation.isPending) void handleSaveFromSheet(); },
+    onOpenAddTerm: () => setAddTermOpen(true),
+    onCloseAddTerm: () => setAddTermOpen(false),
+    onOpenDelete: () => openDeleteDialog(),
+    onCloseDelete: () => setDeleteDialogOpen(false),
   });
   const buildThread = (trigger: HTMLElement) => {
     if (!capture) return;

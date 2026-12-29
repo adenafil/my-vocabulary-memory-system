@@ -10,13 +10,16 @@ describe("shortcut help dialog", () => {
     const dialog = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
 
     expect(within(dialog).getByText("Mark this capture curated")).toBeInTheDocument();
-    expect(within(dialog).getByText("Edit curation details")).toBeInTheDocument();
-    expect(within(dialog).getByText("Add a term to this capture")).toBeInTheDocument();
-    expect(within(dialog).getByText("Delete this capture (asks first)")).toBeInTheDocument();
+    expect(within(dialog).getByText("Open or close Edit curation details")).toBeInTheDocument();
+    expect(within(dialog).getByText("Save changes while Edit details is open")).toBeInTheDocument();
+    expect(within(dialog).getByText("Open or close Add term")).toBeInTheDocument();
+    expect(within(dialog).getByText("Open or cancel delete confirmation")).toBeInTheDocument();
     expect(within(dialog).getByText("⌘/Ctrl C")).toBeInTheDocument();
     expect(within(dialog).getByText("⌘/Ctrl E")).toBeInTheDocument();
+    expect(within(dialog).getByText("⌘/Ctrl S")).toBeInTheDocument();
     expect(within(dialog).getByText("⌘/Ctrl A")).toBeInTheDocument();
     expect(within(dialog).getByText("⌘/Ctrl D")).toBeInTheDocument();
+    expect(within(dialog).getByText(/Edit details keeps Ctrl\/Cmd\+E and Ctrl\/Cmd\+S active inside its fields/)).toBeInTheDocument();
     expect(within(dialog).queryByText("Search the archive")).not.toBeInTheDocument();
   });
 
