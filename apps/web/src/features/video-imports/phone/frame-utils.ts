@@ -1,5 +1,6 @@
 export const MAX_FRAME_EDGE = 1_280;
 export const WEBP_QUALITY = 0.9;
+export const DEFAULT_FRAME_CAPTURE_TIMEOUT_MS = 15_000;
 
 export type FrameCanvas = HTMLCanvasElement | OffscreenCanvas;
 export type Frame2DContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -63,8 +64,12 @@ export function createFrameCanvas(width: number, height: number): FrameCanvas {
   return canvas;
 }
 
-export function getFrameContext(canvas: FrameCanvas, alpha = false): Frame2DContext | null {
-  return canvas.getContext("2d", { alpha });
+export function getFrameContext(
+  canvas: FrameCanvas,
+  alpha = false,
+  willReadFrequently = false,
+): Frame2DContext | null {
+  return canvas.getContext("2d", { alpha, willReadFrequently });
 }
 
 export async function encodeFrameWebp(canvas: FrameCanvas): Promise<Blob> {
@@ -100,7 +105,7 @@ export class FrameRasterizer {
     this.context = context;
 
     this.probe = createFrameCanvas(32, 32);
-    const probeContext = getFrameContext(this.probe, false);
+    const probeContext = getFrameContext(this.probe, false, true);
     if (!probeContext) throw new Error("The browser could not create a probe canvas for the frame.");
     this.probeContext = probeContext;
   }

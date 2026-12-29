@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { fitWithin, isBlankFrame, retryTimeMs } from "./frame-extractor";
+import { getFrameContext, type FrameCanvas } from "./frame-utils";
 
 describe("fitWithin", () => {
   test("scales a landscape frame to the maximum edge", () => {
@@ -16,6 +17,22 @@ describe("fitWithin", () => {
 
   test("returns a safe fallback for invalid dimensions", () => {
     expect(fitWithin(0, 0, 1_280)).toEqual({ width: 1, height: 1 });
+  });
+});
+
+describe("getFrameContext", () => {
+  test("requests willReadFrequently for repeated probe readbacks", () => {
+    const calls: unknown[][] = [];
+    const canvas = {
+      getContext: (...args: unknown[]) => {
+        calls.push(args);
+        return null;
+      },
+    } as unknown as FrameCanvas;
+
+    getFrameContext(canvas, false, true);
+
+    expect(calls).toEqual([["2d", { alpha: false, willReadFrequently: true }]]);
   });
 });
 

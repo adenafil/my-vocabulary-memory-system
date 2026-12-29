@@ -1290,7 +1290,9 @@ function phaseCopy(progress: PhoneImportProgress): string {
     case "creating":
       return "Creating the import…";
     case "starting":
-      return "Starting on the server…";
+      return "Starting the import…";
+    case "preparing":
+      return "Preparing frames on this device…";
     case "processing":
       return `Sending frames from this device · ${progress.processed} of ${progress.total || "?"}`;
     case "retrying":

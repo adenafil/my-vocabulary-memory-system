@@ -75,12 +75,16 @@ export type MkvVideoTrackInfo = {
   timecodeScaleFactor: number;
 };
 
-export type MkvVideoIndex = {
+export type MkvVideoHeader = {
   track: MkvVideoTrackInfo;
-  samples: MkvVideoSample[];
   timestampScaleNs: number;
   segmentDataStart: number;
   segmentEnd: number;
+  firstClusterOffset: number;
+};
+
+export type MkvVideoIndex = MkvVideoHeader & {
+  samples: MkvVideoSample[];
 };
 
 export type WebCodecsVideoConfig = {
@@ -138,12 +142,39 @@ class MkvVideoParseError extends Error {
   }
 }
 
+const headerCache = new WeakMap<Blob, Promise<MkvVideoHeader>>();
+const samplesCache = new WeakMap<Blob, Promise<MkvVideoSample[]>>();
 const indexCache = new WeakMap<Blob, Promise<MkvVideoIndex>>();
+
+export function readMkvVideoHeader(file: Blob): Promise<MkvVideoHeader> {
+  const cached = headerCache.get(file);
+  if (cached) return cached;
+  const promise = scanMkvVideoHeader(file);
+  headerCache.set(file, promise);
+  void promise.catch(() => headerCache.delete(file));
+  return promise;
+}
+
+export function readMkvVideoSamples(
+  file: Blob,
+  header: MkvVideoHeader,
+): Promise<MkvVideoSample[]> {
+  const cached = samplesCache.get(file);
+  if (cached) return cached;
+  const promise = scanMkvVideoSamples(file, header);
+  samplesCache.set(file, promise);
+  void promise.catch(() => samplesCache.delete(file));
+  return promise;
+}
 
 export function readMkvVideoIndex(file: Blob): Promise<MkvVideoIndex> {
   const cached = indexCache.get(file);
   if (cached) return cached;
-  const promise = scanMkvVideoIndex(file);
+  const promise = (async () => {
+    const header = await readMkvVideoHeader(file);
+    const samples = await readMkvVideoSamples(file, header);
+    return { ...header, samples };
+  })();
   indexCache.set(file, promise);
   void promise.catch(() => indexCache.delete(file));
   return promise;
@@ -187,43 +218,48 @@ export function webCodecsConfigForVideoTrack(
   }
 }
 
-async function scanMkvVideoIndex(file: Blob): Promise<MkvVideoIndex> {
+async function scanMkvVideoHeader(file: Blob): Promise<MkvVideoHeader> {
   const reader = new BlobReader(file);
   const structure = await readVideoStructure(reader);
   if (!structure.track) throw new MkvVideoUnsupportedError("This Matroska file has no video track.");
   if (structure.firstClusterOffset === null) {
     throw new MkvVideoParseError("This Matroska file has no video clusters.");
   }
+  return {
+    track: structure.track,
+    timestampScaleNs: structure.timestampScaleNs,
+    segmentDataStart: structure.segmentDataStart,
+    segmentEnd: structure.segmentEnd,
+    firstClusterOffset: structure.firstClusterOffset,
+  };
+}
 
+async function scanMkvVideoSamples(
+  file: Blob,
+  header: MkvVideoHeader,
+): Promise<MkvVideoSample[]> {
   const samples: MkvVideoSample[] = [];
-  const reader2 = new SequentialReader(
+  const reader = new SequentialReader(
     blobChunkSource(file),
-    structure.firstClusterOffset,
-    structure.segmentEnd,
+    header.firstClusterOffset,
+    header.segmentEnd,
   );
   try {
     await scanClusters(
-      reader2,
-      structure.timestampScaleNs,
-      structure.track,
+      reader,
+      header.timestampScaleNs,
+      header.track,
       samples,
-      structure.segmentEnd,
+      header.segmentEnd,
     );
   } finally {
-    await reader2.close().catch(() => undefined);
+    await reader.close().catch(() => undefined);
   }
 
   if (samples.length === 0) {
     throw new MkvVideoParseError("No video samples were found in this Matroska file.");
   }
-
-  return {
-    track: structure.track,
-    samples,
-    timestampScaleNs: structure.timestampScaleNs,
-    segmentDataStart: structure.segmentDataStart,
-    segmentEnd: structure.segmentEnd,
-  };
+  return samples;
 }
 
 async function readVideoStructure(reader: RandomAccessReader): Promise<VideoStructure> {

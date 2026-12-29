@@ -245,6 +245,39 @@ describe("phone import panel", () => {
     expect(toast.success).toHaveBeenCalled();
   });
 
+  test("shows local preparation status before the first frame is uploaded", async () => {
+    const user = await openDialog();
+    await chooseFilm(user);
+    await user.click(screen.getByRole("radio", { name: /SRT file/i }));
+    await user.upload(screen.getByLabelText("SRT file"), new File([srt], "film.srt", { type: "application/x-subrip" }));
+    expect(await screen.findByText("2 cues")).toBeInTheDocument();
+
+    let resolveRun!: (value: VideoImport) => void;
+    runPhoneImportMock.mockImplementationOnce((options: {
+      onProgress?: (progress: unknown) => void;
+    }) => {
+      options.onProgress?.({
+        phase: "preparing",
+        import: { ...completedImport, status: "processing", totalCues: 2, processedCues: 0 },
+        processed: 0,
+        total: 2,
+        failed: 0,
+        message: "",
+      });
+      return new Promise<VideoImport>((resolve) => {
+        resolveRun = resolve;
+      });
+    });
+
+    await user.click(screen.getByRole("button", { name: /start import/i }));
+
+    expect(await screen.findByText("Preparing frames on this device…")).toBeInTheDocument();
+    expect(screen.queryByText(/Starting on the server/i)).not.toBeInTheDocument();
+
+    resolveRun(completedImport);
+    expect(await screen.findByText(/import complete/i)).toBeInTheDocument();
+  });
+
   test("opens a decoded frame source from the SRT plan and closes it after the run", async () => {
     const user = await openDialog();
     await chooseFilm(user);
