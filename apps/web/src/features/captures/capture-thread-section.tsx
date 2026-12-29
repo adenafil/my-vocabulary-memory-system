@@ -113,12 +113,12 @@ function ThreadParagraphCard({
   return <ReadAloudPassage text={item.text}>
     <section data-thread-item={item.position} aria-label={`Paragraph p${item.position}`} className="overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-hard">
       <header className="border-b-2 border-ink bg-sticker-cyan/20 p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-3">
           <div className="min-w-0">
             <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">p{item.position}</p>
-            <p className="mt-1 whitespace-pre-wrap break-words text-base font-semibold leading-relaxed"><SpokenText text={item.text} /></p>
+            <p className="mt-1 max-w-[68ch] whitespace-pre-wrap break-words text-base font-semibold leading-relaxed"><SpokenText text={item.text} /></p>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
+          <div role="group" aria-label={`Actions for paragraph ${item.position}`} className="flex flex-wrap items-center gap-1.5">
             <ReadAloudButton />
             <Button
               type="button"
@@ -139,6 +139,7 @@ function ThreadParagraphCard({
               type="button"
               variant="ghost"
               size="icon"
+              className="ml-auto"
               aria-label={`Delete paragraph ${item.position}`}
               disabled={deleting}
               onClick={() => onDelete({ item, linkedCount: linkedEncounters.length })}

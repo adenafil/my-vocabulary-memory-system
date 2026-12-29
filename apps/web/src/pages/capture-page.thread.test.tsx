@@ -486,6 +486,28 @@ describe("capture page thread", () => {
     expect(first.querySelectorAll("[data-read-aloud-highlight]")).toHaveLength(1);
   });
 
+  test("stacks each paragraph above a wrapping action toolbar", async () => {
+    installSpeechMock();
+    currentCapture = makeTextCapture({
+      status: "in_progress",
+      threadItems: [threadItem({ id: "item-p1", position: 1, text: PARAGRAPH_ONE, translation: "Terjemahan paragraf pertama." })],
+    });
+    renderPage();
+
+    const section = await screen.findByRole("region", { name: "Paragraph p1" });
+    const paragraph = within(section).getByText(PARAGRAPH_ONE);
+    const toolbar = within(section).getByRole("group", { name: "Actions for paragraph 1" });
+    expect(toolbar).toHaveClass("flex-wrap");
+    expect(toolbar).not.toHaveClass("shrink-0");
+    expect(toolbar.parentElement).toHaveClass("flex-col");
+    expect(toolbar.parentElement).not.toHaveClass("sm:flex-row");
+    expect(paragraph).toHaveClass("max-w-[68ch]");
+    expect(paragraph.parentElement?.nextElementSibling).toBe(toolbar);
+    expect(toolbar).toContainElement(within(section).getByRole("button", { name: "Read aloud" }));
+    expect(toolbar).toContainElement(within(section).getByRole("button", { name: "Edit translation for paragraph 1" }));
+    expect(within(toolbar).getByRole("button", { name: "Delete paragraph 1" })).toHaveClass("ml-auto");
+  });
+
   test("confirms removing a linked paragraph in the editor before saving", async () => {
     currentCapture = makeTextCapture({
       status: "in_progress",
