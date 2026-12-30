@@ -2317,8 +2317,8 @@ describe("capture page stage visibility", () => {
 
     await user.click(await screen.findByRole("button", { name: "Paste AI result" }));
     const dialog = await screen.findByRole("dialog", { name: "Paste AI result" });
-    fireEvent.change(within(dialog).getByLabelText("AI answer"), { target: { value: "## 1. Terjemahan Bahasa Indonesia\n\nHalo." } });
-    expect(await within(dialog).findByText(/No vocabulary items were found in section 2/)).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText("AI answer"), { target: { value: "Halo tanpa bagian." } });
+    expect(await within(dialog).findByText(/No translation or vocabulary items were found/)).toBeInTheDocument();
   });
 
   test("folds and unfolds the desktop actions, preserves the vertical centre, and remembers the choice", async () => {

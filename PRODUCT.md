@@ -85,15 +85,18 @@ through a Pages Function proxy.
   that speaks the paragraph while highlighting the current word; paragraph
   translations are searchable.
 - The capture action rail and each Thread paragraph offer **Paste AI result**
-  to import several vocabulary items from a copied AI answer. Only the `###`
-  items in section 2 are read; the owner can edit fields, exclude items, and
-  see new, existing, or duplicate status before confirming. Fields map to
-  canonical term, form shown, part of speech (normalized to the base options,
-  with a warning when left unspecified), and meaning in this context; item-level
-  notes become the encounter note while section 4 notes are ignored. Existing
-  terms are reused by normalized form and part of speech, or the owner may pick
-  another same-form candidate or create a new term; duplicates at the same
-  capture frame and paragraph anchor are skipped. Imported encounters use
+  to import vocabulary items and the section 1 translation from a copied AI
+  answer. The `###` items in section 2 become encounters and section 1
+  Markdown (including its heading) becomes the capture- or paragraph-level
+  translation in the same transaction; the owner can edit fields, exclude
+  items or the translation, and see new, existing, or duplicate status before
+  confirming, with a warning before replacing an existing translation. Fields
+  map to canonical term, form shown, part of speech (normalized to the base
+  options, with a warning when left unspecified), and meaning in this context;
+  item-level notes become the encounter note while section 4 notes are ignored.
+  Existing terms are reused by normalized form and part of speech, or the owner
+  may pick another same-form candidate or create a new term; duplicates at the
+  same capture frame and paragraph anchor are skipped. Imported encounters use
   recognition `unknown`. No AI service is called automatically.
 - **Copy usage prompt** builds a CEFR-graded request for one Encounter's sense.
   An optional meaning breakdown adds Indonesian glosses for meaningful phrases

@@ -83,6 +83,7 @@ export type ImportEncountersResult = {
   reusedTerms: number;
   createdEncounters: number;
   skipped: number;
+  translationSaved: boolean;
   items: Array<{
     canonicalForm: string;
     termId: string;
@@ -92,7 +93,7 @@ export type ImportEncountersResult = {
   }>;
 };
 
-export function importEncounters(captureId: string, input: { captureMediaId?: string | null; threadItemId?: string | null; items: ImportEncountersItem[] }) {
+export function importEncounters(captureId: string, input: { captureMediaId?: string | null; threadItemId?: string | null; translation?: string; items: ImportEncountersItem[] }) {
   return api<ImportEncountersResult>(`/api/v1/captures/${captureId}/encounters/import`, { method: "POST", body: JSON.stringify(input) });
 }
 

@@ -30,7 +30,17 @@ export const importEncounterItemSchema = z.strictObject({
 export const importEncountersSchema = z.strictObject({
   captureMediaId: z.uuid().nullable().optional(),
   threadItemId: z.uuid().nullable().optional(),
-  items: z.array(importEncounterItemSchema).min(1).max(50),
+  /** Section 1 translation, saved to the paragraph when threadItemId is set, otherwise to the capture. */
+  translation: z.string().trim().min(1).max(10_000).optional(),
+  items: z.array(importEncounterItemSchema).max(50).default([]),
+}).superRefine((input, context) => {
+  if (input.items.length === 0 && input.translation === undefined) {
+    context.addIssue({
+      code: "custom",
+      path: ["items"],
+      message: "Add at least one vocabulary item or a translation.",
+    });
+  }
 });
 
 export type ImportEncountersInput = z.infer<typeof importEncountersSchema>;

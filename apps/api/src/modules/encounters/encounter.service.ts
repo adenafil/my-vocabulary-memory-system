@@ -73,9 +73,10 @@ export class EncounterService {
       captureId,
       captureMediaId: input.captureMediaId ?? null,
       threadItemId: input.threadItemId ?? null,
+      translation: input.translation?.trim() || null,
       items,
     });
-    if (capture.status === "inbox" && result.createdEncounters > 0) {
+    if (capture.status === "inbox" && (result.createdEncounters > 0 || result.translationSaved)) {
       await this.captures.update(captureId, { status: "in_progress" });
     }
     return result;

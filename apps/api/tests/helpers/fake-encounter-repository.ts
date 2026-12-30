@@ -20,7 +20,7 @@ export class FakeEncounterRepository implements EncounterRepository {
     const seen = new Set([...this.encounters.values()]
       .filter(encounter => encounter.captureId === input.captureId)
       .map(encounter => `${encounter.termId}|${encounter.captureMediaId ?? ""}|${encounter.threadItemId ?? ""}`));
-    const result: ImportEncountersResult = { createdTerms: 0, reusedTerms: 0, createdEncounters: 0, skipped: 0, items: [] };
+    const result: ImportEncountersResult = { createdTerms: 0, reusedTerms: 0, createdEncounters: 0, skipped: 0, translationSaved: false, items: [] };
     for (const item of input.items) {
       let termId = item.termId;
       let termStatus: "created" | "reused" = "reused";
@@ -51,6 +51,22 @@ export class FakeEncounterRepository implements EncounterRepository {
       seen.add(anchorKey);
       result.createdEncounters += 1;
       result.items.push({ canonicalForm: item.canonicalForm, termId, termStatus, encounterId, encounterStatus: "created" });
+    }
+    if (input.translation !== null) {
+      const now = new Date();
+      if (input.threadItemId) {
+        const rows = this.captures.threadItems.get(input.captureId) ?? [];
+        this.captures.threadItems.set(input.captureId, rows.map((row) => row.id === input.threadItemId ? { ...row, translation: input.translation, updatedAt: now } : row));
+      }
+      const capture = this.captures.captures.get(input.captureId);
+      if (capture) {
+        this.captures.captures.set(input.captureId, {
+          ...capture,
+          ...(input.threadItemId ? {} : { translation: input.translation }),
+          updatedAt: now,
+        });
+      }
+      result.translationSaved = true;
     }
     return result;
   }

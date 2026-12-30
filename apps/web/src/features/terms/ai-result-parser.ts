@@ -5,6 +5,7 @@ export const AI_IMPORT_MAX_CANONICAL = 200;
 export const AI_IMPORT_MAX_SURFACE = 200;
 export const AI_IMPORT_MAX_MEANING = 10_000;
 export const AI_IMPORT_MAX_NOTE = 10_000;
+export const AI_IMPORT_MAX_TRANSLATION = 10_000;
 
 export type ParsedAiVocabularyItem = {
   heading: string;
@@ -24,6 +25,8 @@ export type ParsedAiVocabularyItem = {
 export type ParseAiVocabularyResult = {
   items: ParsedAiVocabularyItem[];
   issues: string[];
+  /** Section 1 Markdown (including its heading), or null when section 1 is absent. */
+  translation: string | null;
 };
 
 type FieldKey = "canonical" | "surface" | "partOfSpeech" | "meaning" | "status" | "examples" | "synonyms" | "antonyms" | "perWord" | "overall" | "note" | "other";
@@ -128,6 +131,20 @@ function stripTransportFences(text: string): string[] {
     .replace(/\r\n?/g, "\n")
     .split("\n")
     .filter((line) => !/^\s*```/.test(line));
+}
+
+function sectionOneLines(lines: string[]): string | null {
+  const start = lines.findIndex((line) => /^##\s+1\b/.test(line.trim()));
+  if (start === -1) return null;
+  let end = lines.length;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    if (/^##\s/.test(lines[index]!.trim())) {
+      end = index;
+      break;
+    }
+  }
+  const markdown = trimBlankLines(lines.slice(start, end)).join("\n").trim();
+  return markdown || null;
 }
 
 function sectionTwoLines(lines: string[]): string[] {
@@ -263,13 +280,15 @@ function parseBlock(block: { heading: string; lines: string[] }): ParsedAiVocabu
 }
 
 /**
- * Reads the vocabulary items out of section 2 of a copied AI answer. The
- * transport code fences are optional; one item starts at each "###" heading.
+ * Reads section 1 (the Indonesian translation) and the vocabulary items out of
+ * section 2 of a copied AI answer. The transport code fences are optional; one
+ * item starts at each "###" heading.
  */
 export function parseAiVocabularyResult(input: string): ParseAiVocabularyResult {
-  if (!input.trim()) return { items: [], issues: [] };
+  if (!input.trim()) return { items: [], issues: [], translation: null };
 
   const lines = stripTransportFences(input);
+  const translation = sectionOneLines(lines);
   const section = sectionTwoLines(lines);
   const blocks = splitItemBlocks(section);
   const items: ParsedAiVocabularyItem[] = [];
@@ -280,15 +299,15 @@ export function parseAiVocabularyResult(input: string): ParseAiVocabularyResult 
     if (item) items.push(item);
   }
 
-  if (items.length === 0) {
-    issues.push("No vocabulary items were found in section 2. Paste the full AI answer, including the \"## 2.\" section.");
-    return { items, issues };
+  if (items.length === 0 && translation === null) {
+    issues.push("No translation or vocabulary items were found. Paste the full AI answer, including the \"## 1.\" or \"## 2.\" section.");
+    return { items, issues, translation };
   }
 
   if (items.length > AI_IMPORT_MAX_ITEMS) {
     issues.push(`Only the first ${AI_IMPORT_MAX_ITEMS} vocabulary items are shown.`);
-    return { items: items.slice(0, AI_IMPORT_MAX_ITEMS), issues };
+    return { items: items.slice(0, AI_IMPORT_MAX_ITEMS), issues, translation };
   }
 
-  return { items, issues };
+  return { items, issues, translation };
 }

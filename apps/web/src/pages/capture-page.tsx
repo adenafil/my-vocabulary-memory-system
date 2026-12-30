@@ -1005,6 +1005,7 @@ export function CapturePage() {
       captureId={captureId}
       frameId={frames.length > 1 ? activeFrame?.id ?? null : null}
       encounters={capture.encounters ?? []}
+      currentTranslation={capture.translation}
       trigger={null}
       open={aiImportOpen}
       onOpenChange={setAiImportOpen}
