@@ -92,7 +92,10 @@ through a Pages Function proxy.
   highlight on return — across devices and days — and ignored while searching;
   a missing saved encounter falls back to the top. Image previews open the zoom
   viewer on double-click/double-tap or from the **Enlarge image** button while a
-  single click still opens capture detail.
+  single click still opens capture detail. For a merged image capture the
+  preview shows the frame the encounter came from with a `1 / N` badge, and the
+  viewer opens on that frame and browses the other frames with swipe, chevrons,
+  or ←/→ at 100% zoom.
 - The capture action rail and each Thread paragraph offer **Paste AI result**
   to import vocabulary items and the section 1 translation from a copied AI
   answer. Opening the dialog reads the clipboard once and auto-fills the

@@ -137,7 +137,11 @@ A Session's terms list is one row per Encounter, sortable by newest linked or
 alphabetical. Each row resolves Context as anchored paragraph text first, then
 capture Context, shows it with the shared read-aloud control on image and
 moment captures, and shows the capture-level Translation when non-empty;
-paragraph translations stay on the paragraph card. The reader's place is stored
+paragraph translations stay on the paragraph card. A merged image Capture's row
+shows the frame the Encounter came from with a `1 / N` badge, and its zoom
+viewer opens on that frame and slides through the Capture's other image frames.
+The list page returns `frameId` per entry and presigned `framesByCapture` per
+page. The reader's place is stored
 in `session_reading_positions` keyed by `(session_id, sort)`, with
 `encounter_id` cascading on Session or Encounter deletion. Returning restores
 that encounter by fetching pages until it is found, scrolls to it, and briefly

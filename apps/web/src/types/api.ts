@@ -413,6 +413,8 @@ export type SessionTermEntry = {
   recognition: Recognition;
   note: string | null;
   createdAt: string;
+  /** Optional because older cached session term payloads predate frame linking. */
+  frameId?: string | null;
   term: Pick<Term, "id" | "canonicalForm" | "normalizedForm" | "partOfSpeech">;
   /** Paragraph this encounter is anchored to, when the capture has a Thread. */
   threadItem?: ThreadItemSummary | null;
@@ -427,6 +429,8 @@ export type SessionTermCounts = {
 
 export type SessionTermPage = {
   entries: SessionTermEntry[];
+  /** Optional because older cached session term payloads predate frame carousels. */
+  framesByCapture?: Record<string, CaptureFrame[]>;
   /** Null after the first page; counts describe the filtered list. */
   counts: SessionTermCounts | null;
   nextCursor: string | null;

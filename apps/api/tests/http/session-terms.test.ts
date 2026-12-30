@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { createApp } from "../../src/app";
 import { AuthService } from "../../src/modules/auth/auth.service";
 import type { CaptureSessionRecord } from "../../src/modules/capture-sessions/capture-session.repository";
+import type { CaptureFrameRecord } from "../../src/modules/captures/capture.repository";
 import { SessionTermService } from "../../src/modules/capture-sessions/session-term.service";
 import type { SessionReadingPosition, SessionTermCounts, SessionTermListInput, SessionTermRepository, SessionTermRow } from "../../src/modules/capture-sessions/session-term.repository";
 import { StaticReadinessCheck } from "../../src/modules/health/health.service";
@@ -70,7 +71,12 @@ const term = {
   partOfSpeech: "noun",
 };
 
-function makeRow(id: string, createdAt: string, capture: SessionTermRow["capture"] = captures.one): SessionTermRow {
+function makeRow(
+  id: string,
+  createdAt: string,
+  capture: SessionTermRow["capture"] = captures.one,
+  overrides: Partial<SessionTermRow> = {},
+): SessionTermRow {
   return {
     id,
     surfaceForm: "alpha form",
@@ -78,9 +84,11 @@ function makeRow(id: string, createdAt: string, capture: SessionTermRow["capture
     recognition: "unknown",
     note: null,
     createdAt: new Date(createdAt),
+    captureMediaId: null,
     threadItem: null,
     term,
     capture,
+    ...overrides,
   };
 }
 
@@ -148,6 +156,7 @@ const service = new SessionTermService(
     return `https://storage.test/${objectKey}?ttl=${ttlSeconds}`;
   } },
   60,
+  { listFramesByCaptureIds: async () => new Map() },
 );
 const authRepository = new FakeAuthRepository();
 const authService = new AuthService(authRepository, testConfig.SESSION_TTL_SECONDS);
@@ -305,5 +314,80 @@ describe("Session terms API", () => {
       body: JSON.stringify({ sort: "alpha", encounterId: "not-a-uuid" }),
     });
     expect(badBody.status).toBe(400);
+  });
+
+  test("resolves encounter frames and presigns each merged frame once", async () => {
+    const mergedSessionId = crypto.randomUUID();
+    const mergedSession: CaptureSessionRecord = { ...session, id: mergedSessionId };
+    const mergedObjectKey = "captures/test/merged.webp";
+    const mergedCapture: SessionTermRow["capture"] = {
+      ...captures.one,
+      id: crypto.randomUUID(),
+      objectKey: mergedObjectKey,
+    };
+    const primaryFrameId = crypto.randomUUID();
+    const secondFrameId = crypto.randomUUID();
+    const frame = (id: string, isPrimary: boolean, objectKey: string, contextText: string): CaptureFrameRecord => ({
+      id,
+      isPrimary,
+      sourceCaptureId: id,
+      objectKey,
+      originalFilename: `${id}.webp`,
+      mimeType: "image/webp",
+      byteSize: 100,
+      width: 100,
+      height: 50,
+      mediaVersion: 1,
+      subtitleStartMs: null,
+      subtitleEndMs: null,
+      contextText,
+      sourceUrl: null,
+    });
+    const frames = [
+      frame(primaryFrameId, true, mergedObjectKey, "First frame context"),
+      frame(secondFrameId, false, "captures/test/merged-2.webp", "Bonjour le monde"),
+    ];
+    const mergedRows = [
+      makeRow(crypto.randomUUID(), "2026-09-10T12:00:00.000Z", mergedCapture, { captureMediaId: secondFrameId }),
+      makeRow(crypto.randomUUID(), "2026-09-09T12:00:00.000Z", mergedCapture, { captureMediaId: null, surfaceForm: "bonjour" }),
+      makeRow(crypto.randomUUID(), "2026-09-08T12:00:00.000Z", mergedCapture, { captureMediaId: null, surfaceForm: "unknown" }),
+    ];
+    const mergedKeys: string[] = [];
+    const mergedService = new SessionTermService(
+      { findById: async (id: string) => id === mergedSessionId ? mergedSession : null },
+      new FakeTermRepository(mergedRows),
+      { createTemporaryReadUrl: async (objectKey: string, ttlSeconds: number) => {
+        mergedKeys.push(objectKey);
+        return `https://storage.test/${objectKey}?ttl=${ttlSeconds}`;
+      } },
+      60,
+      {
+        listFramesByCaptureIds: async (captureIds: string[]) => new Map(
+          captureIds.includes(mergedCapture.id) ? [[mergedCapture.id, frames]] : [],
+        ),
+      },
+    );
+    const mergedApp = createApp({
+      config: testConfig,
+      authService,
+      readiness: new StaticReadinessCheck(),
+      captureService: {} as never,
+      captureSessionService: {} as never,
+      sessionTermService: mergedService,
+    });
+
+    const response = await mergedApp.request(`/api/v1/capture-sessions/${mergedSessionId}/terms`, { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as {
+      entries: Array<{ id: string; frameId: string | null }>;
+      framesByCapture: Record<string, Array<{ id: string; imageUrl: string | null; isPrimary: boolean }>>;
+    };
+    expect(body.entries.map((entry) => entry.frameId)).toEqual([secondFrameId, secondFrameId, primaryFrameId]);
+    expect(body.framesByCapture[mergedCapture.id]?.map((item) => item.id)).toEqual([primaryFrameId, secondFrameId]);
+    expect(body.framesByCapture[mergedCapture.id]?.map((item) => item.imageUrl)).toEqual([
+      `https://storage.test/${mergedObjectKey}?ttl=60`,
+      "https://storage.test/captures/test/merged-2.webp?ttl=60",
+    ]);
+    expect(mergedKeys).toEqual([mergedObjectKey, "captures/test/merged-2.webp"]);
   });
 });

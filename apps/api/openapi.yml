@@ -3780,6 +3780,10 @@ components:
         createdAt:
           type: string
           format: date-time
+        frameId:
+          type: [string, "null"]
+          format: uuid
+          description: The frame the encounter came from, resolved to the primary frame when unknown; null when the capture has no frames.
         threadItem:
           oneOf:
             - $ref: "#/components/schemas/ThreadItemSummary"
@@ -3808,6 +3812,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SessionTermEntry"
+        framesByCapture:
+          type: object
+          description: Frames for every merged image Capture on this page, keyed by Capture id.
+          additionalProperties:
+            type: array
+            items:
+              $ref: "#/components/schemas/CaptureFrame"
         counts:
           oneOf:
             - $ref: "#/components/schemas/SessionTermCounts"

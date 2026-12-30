@@ -15,6 +15,7 @@ import { sessionSourceParts } from "@/features/sessions/session-display";
 import { SessionTermRow } from "@/features/sessions/session-term-row";
 import { useSessionReadingPosition } from "@/features/sessions/use-session-reading-position";
 import { usePageTitle } from "@/lib/use-page-title";
+import type { CaptureFrame } from "@/types/api";
 
 const PAGE_SIZE = 20;
 
@@ -44,6 +45,10 @@ export function SessionTermsPage() {
   });
   const pages = terms.data?.pages ?? [];
   const entries = pages.flatMap(page => page.entries);
+  const framesByCapture = pages.reduce<Record<string, CaptureFrame[]>>((merged, page) => {
+    for (const [captureId, frames] of Object.entries(page.framesByCapture ?? {})) merged[captureId] = frames;
+    return merged;
+  }, {});
   const searching = captureSearch.active;
   const { highlightId } = useSessionReadingPosition({
     sessionId,
@@ -152,7 +157,7 @@ export function SessionTermsPage() {
             </div>
             : <>
               <p className="sr-only" role="status">{highlightId ? "Resumed where you left off." : ""}</p>
-              <ol className="mt-6 grid gap-4">{entries.map(entry => <li key={entry.id} id={`session-term-${entry.id}`}><SessionTermRow entry={entry} sessionId={sessionId} sort={sort} query={captureSearch.search} highlighted={highlightId === entry.id} /></li>)}</ol>
+              <ol className="mt-6 grid gap-4">{entries.map(entry => <li key={entry.id} id={`session-term-${entry.id}`}><SessionTermRow entry={entry} frames={framesByCapture[entry.capture.id]} sessionId={sessionId} sort={sort} query={captureSearch.search} highlighted={highlightId === entry.id} /></li>)}</ol>
               <div className="mt-8 flex flex-col items-center gap-3">
                 {counts && <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground" role="status">Showing {entries.length} of {counts.encounterCount} encounters</p>}
                 {terms.isFetchNextPageError && <Alert>{terms.error instanceof Error ? terms.error.message : "Could not load more terms."}</Alert>}

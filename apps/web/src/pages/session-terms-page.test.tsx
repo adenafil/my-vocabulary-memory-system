@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { getSession, getSessionTermPosition, listSessionTerms, saveSessionTermPosition } from "@/features/sessions/session-api";
 import { SessionTermsPage } from "./session-terms-page";
-import type { SessionTermEntry } from "@/types/api";
+import type { CaptureFrame, SessionTermEntry } from "@/types/api";
 
 vi.mock("@/features/sessions/session-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/sessions/session-api")>();
@@ -84,6 +84,22 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.restoreAllMocks();
 });
+
+function makeFrame(id: string, imageUrl: string | null, isPrimary = false): CaptureFrame {
+  return {
+    id,
+    isPrimary,
+    sourceCaptureId: `source-${id}`,
+    imageUrl,
+    mimeType: imageUrl ? "image/webp" : null,
+    width: imageUrl ? 100 : null,
+    height: imageUrl ? 50 : null,
+    subtitleStartMs: null,
+    subtitleEndMs: null,
+    contextText: null,
+    sourceUrl: null,
+  };
+}
 
 function renderPage(initialEntry: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -266,6 +282,50 @@ describe("session terms page", () => {
     expect(await screen.findByRole("link", { name: "beta" })).toBeInTheDocument();
     expect(mockedTerms).toHaveBeenLastCalledWith({ sessionId: "session-1", sort: "recent", limit: 20, cursor: "cursor-1" });
     expect(screen.getByText("Showing 2 of 2 encounters")).toBeInTheDocument();
+  });
+
+  test("merges framesByCapture across loaded pages", async () => {
+    setupMocks();
+    const firstEntry = makeEntry({ id: "encounter-1", frameId: "frame-1b" });
+    const secondEntry = namedEntry("encounter-2", "beta");
+    secondEntry.frameId = "frame-2b";
+    secondEntry.capture = { ...secondEntry.capture, kind: "image", imageUrl: null };
+    mockedTerms
+      .mockResolvedValueOnce({
+        entries: [firstEntry],
+        framesByCapture: {
+          "cap-1": [
+            makeFrame("frame-1a", "https://cdn.example/frame-1a.webp", true),
+            makeFrame("frame-1b", "https://cdn.example/frame-1b.webp"),
+          ],
+        },
+        counts: { termCount: 2, encounterCount: 2, captureCount: 2 },
+        nextCursor: "cursor-1",
+      } as never)
+      .mockResolvedValueOnce({
+        entries: [secondEntry],
+        framesByCapture: {
+          "cap-encounter-2": [
+            makeFrame("frame-2a", "https://cdn.example/frame-2a.webp", true),
+            makeFrame("frame-2b", "https://cdn.example/frame-2b.webp"),
+          ],
+        },
+        counts: null,
+        nextCursor: null,
+      } as never);
+
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderPage("/sessions/session-1/terms");
+    await screen.findByRole("link", { name: "alpha" });
+    expect(within(document.querySelector('[data-session-term-id="encounter-1"]') as HTMLElement).getByLabelText("Frame 2 of 2")).toHaveTextContent("2 / 2");
+
+    await user.click(screen.getByRole("button", { name: "Load more encounters" }));
+    await screen.findByRole("link", { name: "beta" });
+    const firstRow = document.querySelector('[data-session-term-id="encounter-1"]') as HTMLElement;
+    const secondRow = document.querySelector('[data-session-term-id="encounter-2"]') as HTMLElement;
+    expect(within(firstRow).getByRole("img")).toHaveAttribute("src", "https://cdn.example/frame-1b.webp");
+    expect(within(secondRow).getByRole("img")).toHaveAttribute("src", "https://cdn.example/frame-2b.webp");
+    expect(within(secondRow).getByLabelText("Frame 2 of 2")).toHaveTextContent("2 / 2");
   });
 
   test("explains how terms appear when the Session has none yet", async () => {

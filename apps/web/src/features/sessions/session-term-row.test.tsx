@@ -1,8 +1,8 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { SessionTermEntry } from "@/types/api";
+import type { CaptureFrame, SessionTermEntry } from "@/types/api";
 import { SessionTermRow } from "./session-term-row";
 
 class MockUtterance {
@@ -67,11 +67,27 @@ function makeEntry(overrides: Partial<SessionTermEntry> = {}): SessionTermEntry 
   };
 }
 
-function renderRow(entry: SessionTermEntry) {
+function makeFrame(id: string, imageUrl: string | null, isPrimary = false): CaptureFrame {
+  return {
+    id,
+    isPrimary,
+    sourceCaptureId: `source-${id}`,
+    imageUrl,
+    mimeType: imageUrl ? "image/webp" : null,
+    width: imageUrl ? 100 : null,
+    height: imageUrl ? 50 : null,
+    subtitleStartMs: null,
+    subtitleEndMs: null,
+    contextText: null,
+    sourceUrl: null,
+  };
+}
+
+function renderRow(entry: SessionTermEntry, frames?: CaptureFrame[]) {
   return render(
     <MemoryRouter initialEntries={["/"]}>
       <Routes>
-        <Route path="/" element={<SessionTermRow entry={entry} sessionId="session-1" sort="recent" query="" />} />
+        <Route path="/" element={<SessionTermRow entry={entry} frames={frames} sessionId="session-1" sort="recent" query="" />} />
         <Route path="/captures/:captureId" element={<p>Capture detail</p>} />
       </Routes>
     </MemoryRouter>,
@@ -181,5 +197,51 @@ describe("SessionTermRow", () => {
       capture: { ...makeEntry().capture, kind: "text", textContent: "Passage body.", imageUrl: null },
     }));
     expect(screen.queryByRole("button", { name: "Enlarge image" })).not.toBeInTheDocument();
+  });
+
+  test("previews the encounter frame and browses merged frames in the viewer", async () => {
+    const user = userEvent.setup();
+    const frames = [
+      makeFrame("frame-1", "https://cdn.example/frame-1.webp", true),
+      makeFrame("frame-2", "https://cdn.example/frame-2.webp"),
+      makeFrame("frame-3", "https://cdn.example/frame-3.webp"),
+    ];
+    renderRow(makeEntry({ frameId: "frame-2", capture: { ...makeEntry().capture, imageUrl: null } }), frames);
+
+    expect(screen.getByAltText("The Committee thanks the witness. — frame 2 of 3")).toHaveAttribute("src", "https://cdn.example/frame-2.webp");
+    expect(screen.getByLabelText("Frame 2 of 3")).toHaveTextContent("2 / 3");
+
+    await user.click(screen.getByRole("button", { name: "Enlarge image" }));
+    const viewer = await screen.findByRole("dialog", { name: "Image detail viewer" });
+    expect(within(viewer).getByText("Frame 2 / 3")).toBeInTheDocument();
+    expect(within(viewer).getByRole("img")).toHaveAttribute("src", "https://cdn.example/frame-2.webp");
+
+    await user.click(within(viewer).getByRole("button", { name: "Next image" }));
+    expect(within(viewer).getByText("Frame 3 / 3")).toBeInTheDocument();
+    expect(within(viewer).getByRole("img")).toHaveAttribute("src", "https://cdn.example/frame-3.webp");
+    expect(within(viewer).getByRole("button", { name: "Next image" })).toBeDisabled();
+
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(within(viewer).getByText("Frame 2 / 3")).toBeInTheDocument();
+    await user.click(within(viewer).getByRole("button", { name: "Previous image" }));
+    expect(within(viewer).getByText("Frame 1 / 3")).toBeInTheDocument();
+    expect(within(viewer).getByRole("button", { name: "Previous image" })).toBeDisabled();
+  });
+
+  test("falls back to the primary frame and hides the badge for one image", () => {
+    const { unmount } = renderRow(
+      makeEntry({ frameId: "missing-frame", capture: { ...makeEntry().capture, imageUrl: null } }),
+      [
+        makeFrame("frame-1", "https://cdn.example/frame-1.webp"),
+        makeFrame("frame-2", "https://cdn.example/frame-2.webp", true),
+      ],
+    );
+    expect(screen.getByAltText("The Committee thanks the witness. — frame 2 of 2")).toHaveAttribute("src", "https://cdn.example/frame-2.webp");
+    expect(screen.getByLabelText("Frame 2 of 2")).toHaveTextContent("2 / 2");
+    unmount();
+
+    renderRow(makeEntry());
+    expect(screen.getByAltText("The Committee thanks the witness.")).toHaveAttribute("src", "https://cdn.example/cap-1.webp");
+    expect(screen.queryByText(/^\d+ \/ \d+$/)).not.toBeInTheDocument();
   });
 });

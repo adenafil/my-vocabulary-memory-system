@@ -15,8 +15,33 @@ import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { markdownToPlainText } from "@/lib/markdown";
 import { captureStatusLabel, captureStatusTone } from "@/lib/tones";
 import { cn, formatDate } from "@/lib/utils";
-import type { SessionTermEntry } from "@/types/api";
+import type { CaptureFrame, SessionTermEntry } from "@/types/api";
 import type { SessionTermSort } from "./session-api";
+
+type RowImageFrame = {
+  id: string;
+  imageUrl: string;
+  isPrimary: boolean;
+};
+
+function resolveImageFrames(entry: SessionTermEntry, frames: readonly CaptureFrame[] | undefined): RowImageFrame[] {
+  const loaded = (frames ?? [])
+    .filter((frame): frame is CaptureFrame & { imageUrl: string } => typeof frame.imageUrl === "string" && frame.imageUrl.length > 0)
+    .map(frame => ({ id: frame.id, imageUrl: frame.imageUrl, isPrimary: frame.isPrimary }));
+  if (loaded.length > 0) return loaded;
+  return entry.capture.imageUrl
+    ? [{ id: "primary", imageUrl: entry.capture.imageUrl, isPrimary: true }]
+    : [];
+}
+
+function resolveFrameIndex(imageFrames: readonly RowImageFrame[], frameId: string | null | undefined): number {
+  if (frameId) {
+    const match = imageFrames.findIndex(frame => frame.id === frameId);
+    if (match >= 0) return match;
+  }
+  const primary = imageFrames.findIndex(frame => frame.isPrimary);
+  return primary >= 0 ? primary : 0;
+}
 
 const textExcerpt = (value: string, limit = 220) => {
   const singleLine = value.replace(/\s+/g, " ").trim();
@@ -38,7 +63,7 @@ function sourceLabel(entry: SessionTermEntry) {
     || (capture.kind === "moment" ? "YouTube moment" : capture.kind === "text" ? "Text capture" : "Screenshot");
 }
 
-function capturePreview(entry: SessionTermEntry) {
+function capturePreview(entry: SessionTermEntry, imageUrl: string | null, imageAlt: string) {
   const label = previewText(entry);
   if (entry.capture.kind === "text") {
     return <div className="grid min-h-36 place-items-center bg-sticker-ivory p-4 text-sticker-ink">
@@ -63,13 +88,15 @@ function capturePreview(entry: SessionTermEntry) {
       <p className="relative mt-4 line-clamp-3 break-words text-sm font-bold leading-snug">{label || "Listen to this timestamped moment"}</p>
     </div>;
   }
-  return entry.capture.imageUrl
-    ? <img src={entry.capture.imageUrl} alt={label || "Saved screenshot"} loading="lazy" draggable={false} className="aspect-[16/10] w-full object-cover" />
+  return imageUrl
+    ? <img src={imageUrl} alt={imageAlt} loading="lazy" draggable={false} className="aspect-[16/10] w-full object-cover" />
     : <div className="grid aspect-[16/10] place-items-center bg-muted text-muted-foreground"><Image size={32} /></div>;
 }
 
-export function SessionTermRow({ entry, sessionId, sort, query, highlighted = false }: {
+export function SessionTermRow({ entry, frames, sessionId, sort, query, highlighted = false }: {
   entry: SessionTermEntry;
+  /** Frames for a merged image capture, from the Session terms page. */
+  frames?: readonly CaptureFrame[] | undefined;
   sessionId: string;
   sort: SessionTermSort;
   query: string;
@@ -85,8 +112,18 @@ export function SessionTermRow({ entry, sessionId, sort, query, highlighted = fa
   const playableMoment = entry.capture.kind === "moment" ? resolveYouTubeMoment(entry.capture) : null;
   const label = previewText(entry);
   const imageAlt = label || "Saved screenshot";
-  const imageUrl = entry.capture.imageUrl;
-  const canZoom = entry.capture.kind === "image" && Boolean(imageUrl);
+  const imageFrames = entry.capture.kind === "image" ? resolveImageFrames(entry, frames) : [];
+  const frameIndex = resolveFrameIndex(imageFrames, entry.frameId);
+  const hasMultipleFrames = imageFrames.length > 1;
+  const previewFrame = imageFrames[frameIndex] ?? null;
+  const previewAlt = hasMultipleFrames ? `${imageAlt} — frame ${frameIndex + 1} of ${imageFrames.length}` : imageAlt;
+  const canZoom = entry.capture.kind === "image" && previewFrame !== null;
+  const [viewerFrameIndex, setViewerFrameIndex] = useState(frameIndex);
+  const openViewer = () => {
+    setViewerFrameIndex(frameIndex);
+    setZoomOpen(true);
+  };
+  const viewerFrame = imageFrames[viewerFrameIndex] ?? imageFrames[0] ?? null;
   const context = entry.threadItem?.text.trim() || entry.capture.contextText?.trim() || "";
   // Text captures already show their passage in the preview card; Context is
   // the missing text layer on image and moment captures.
@@ -95,7 +132,7 @@ export function SessionTermRow({ entry, sessionId, sort, query, highlighted = fa
   const captureDate = formatDate(entry.capture.encounteredAt ?? entry.capture.uploadedAt, { dateStyle: "medium" });
   const captureLinkClass = "group block min-w-0 self-start overflow-hidden rounded-xl border-2 border-ink bg-card shadow-hard-sm transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-hard focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50";
   const captureLinkContent = <>
-    {capturePreview(entry)}
+    {capturePreview(entry, previewFrame?.imageUrl ?? null, previewAlt)}
     <div className="border-t-2 border-ink p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Sticker tone={captureStatusTone(entry.capture.status)}>{captureStatusLabel[entry.capture.status]}</Sticker>
@@ -173,11 +210,15 @@ export function SessionTermRow({ entry, sessionId, sort, query, highlighted = fa
         <DoubleTapLink
           to={captureHref}
           aria-label={`Open capture from ${captureDate}`}
-          onDoubleTap={() => setZoomOpen(true)}
+          onDoubleTap={openViewer}
           className={captureLinkClass}
         >
           {captureLinkContent}
         </DoubleTapLink>
+        {hasMultipleFrames && <span
+          aria-label={`Frame ${frameIndex + 1} of ${imageFrames.length}`}
+          className="pointer-events-none absolute bottom-2 left-2 z-10 rounded-full border-2 border-ink bg-card px-2 py-0.5 font-mono text-[0.6875rem] font-bold tabular-nums tracking-[0.08em] text-foreground shadow-hard-sm"
+        >{frameIndex + 1} / {imageFrames.length}</span>}
         <Button
           type="button"
           variant="secondary"
@@ -185,11 +226,24 @@ export function SessionTermRow({ entry, sessionId, sort, query, highlighted = fa
           aria-label="Enlarge image"
           title="Enlarge image — double-click or double-tap the preview"
           className="absolute right-2 top-2 z-10 shadow-hard-sm"
-          onClick={() => setZoomOpen(true)}
+          onClick={openViewer}
         >
           <Maximize2 strokeWidth={2.25} />
         </Button>
-        {zoomOpen && imageUrl && <ImageZoomViewer src={imageUrl} alt={imageAlt} onClose={() => setZoomOpen(false)} />}
+        {zoomOpen && viewerFrame && <ImageZoomViewer
+          src={viewerFrame.imageUrl}
+          alt={hasMultipleFrames ? `${imageAlt} — frame ${viewerFrameIndex + 1} of ${imageFrames.length}` : imageAlt}
+          onClose={() => setZoomOpen(false)}
+          {...(hasMultipleFrames
+            ? {
+              onPrevious: () => setViewerFrameIndex(index => Math.max(0, index - 1)),
+              onNext: () => setViewerFrameIndex(index => Math.min(imageFrames.length - 1, index + 1)),
+              previousDisabled: viewerFrameIndex === 0,
+              nextDisabled: viewerFrameIndex === imageFrames.length - 1,
+              positionLabel: `Frame ${viewerFrameIndex + 1} / ${imageFrames.length}`,
+            }
+            : {})}
+        />}
       </div>
       : <Link
         to={captureHref}

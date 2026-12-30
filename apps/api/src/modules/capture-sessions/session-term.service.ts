@@ -1,5 +1,7 @@
 import { AppError } from "../../http/errors";
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
+import { presignPublicFrames, resolveEncounterFrameId, type PublicCaptureFrame } from "../captures/capture-frames";
+import type { CaptureRepository } from "../captures/capture.repository";
 import type { CaptureSessionRepository } from "./capture-session.repository";
 import { decodeSessionTermCursor, encodeSessionTermCursor } from "./session-term-cursor";
 import type { SessionTermRepository, SessionTermRow, SessionTermSort } from "./session-term.repository";
@@ -10,7 +12,7 @@ function invalidCursor(message: string): AppError {
   ]);
 }
 
-function toEntry(row: SessionTermRow, imageUrl: string | null) {
+function toEntry(row: SessionTermRow, imageUrl: string | null, frameId: string | null) {
   return {
     id: row.id,
     surfaceForm: row.surfaceForm,
@@ -18,6 +20,7 @@ function toEntry(row: SessionTermRow, imageUrl: string | null) {
     recognition: row.recognition,
     note: row.note,
     createdAt: row.createdAt,
+    frameId,
     threadItem: row.threadItem,
     term: row.term,
     capture: {
@@ -53,6 +56,7 @@ export class SessionTermService {
     private readonly repository: SessionTermRepository,
     private readonly storage: Pick<ObjectStorage, "createTemporaryReadUrl">,
     private readonly temporaryUrlTtlSeconds: number,
+    private readonly captures: Pick<CaptureRepository, "listFramesByCaptureIds">,
   ) {}
 
   private async requireSession(sessionId: string) {
@@ -103,21 +107,45 @@ export class SessionTermService {
     const page = hasMore ? rows.slice(0, input.limit) : rows;
     const last = page.at(-1);
 
-    // One presigned URL per distinct capture, shared by every encounter row
-    // that landed on the same capture.
+    // One presigned URL per distinct capture and one bulk frame query keep
+    // merged image rows on the same frame data as Term detail and Review.
     const capturesById = new Map(page.map((row) => [row.capture.id, row.capture]));
-    const imageUrls = new Map<string, string | null>();
+    const frameRows = await this.captures.listFramesByCaptureIds([...capturesById.keys()]);
+    const views = new Map<string, { imageUrl: string | null; frames: PublicCaptureFrame[] }>();
     await Promise.all([...capturesById].map(async ([captureId, capture]) => {
-      imageUrls.set(
-        captureId,
-        capture.objectKey
-          ? await this.storage.createTemporaryReadUrl(capture.objectKey, this.temporaryUrlTtlSeconds)
-          : null,
-      );
+      const imageUrl = capture.objectKey
+        ? await this.storage.createTemporaryReadUrl(capture.objectKey, this.temporaryUrlTtlSeconds)
+        : null;
+      const rows = frameRows.get(captureId) ?? [];
+      const frames = rows.length > 0 && capture.kind === "image"
+        ? await presignPublicFrames({
+          frames: rows,
+          primaryImageUrl: imageUrl,
+          storage: this.storage,
+          temporaryUrlTtlSeconds: this.temporaryUrlTtlSeconds,
+        })
+        : [];
+      views.set(captureId, { imageUrl, frames });
     }));
 
     return {
-      entries: page.map((row) => toEntry(row, imageUrls.get(row.capture.id) ?? null)),
+      entries: page.map((row) => {
+        const view = views.get(row.capture.id)!;
+        return toEntry(
+          row,
+          view.imageUrl,
+          resolveEncounterFrameId({
+            frames: view.frames,
+            captureMediaId: row.captureMediaId,
+            forms: [row.surfaceForm, row.term.canonicalForm],
+          }),
+        );
+      }),
+      framesByCapture: Object.fromEntries(
+        [...views]
+          .filter(([, view]) => view.frames.length > 0)
+          .map(([captureId, view]) => [captureId, view.frames]),
+      ),
       // Counts describe the filtered list, so they stay on the first page only.
       counts: cursor
         ? null
