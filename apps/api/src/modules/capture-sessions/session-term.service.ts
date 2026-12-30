@@ -55,6 +55,25 @@ export class SessionTermService {
     private readonly temporaryUrlTtlSeconds: number,
   ) {}
 
+  private async requireSession(sessionId: string) {
+    if (!(await this.sessions.findById(sessionId))) {
+      throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);
+    }
+  }
+
+  async getReadingPosition(input: { sessionId: string; sort: SessionTermSort }) {
+    await this.requireSession(input.sessionId);
+    return this.repository.getReadingPosition(input);
+  }
+
+  async saveReadingPosition(input: { sessionId: string; sort: SessionTermSort; encounterId: string }) {
+    await this.requireSession(input.sessionId);
+    if (!(await this.repository.encounterInSession(input))) {
+      throw new AppError("ENCOUNTER_NOT_FOUND", "Encounter was not found.", 404);
+    }
+    return this.repository.saveReadingPosition(input);
+  }
+
   async list(input: {
     sessionId: string;
     sort: SessionTermSort;
@@ -62,9 +81,7 @@ export class SessionTermService {
     cursor?: string | undefined;
     query?: string | undefined;
   }) {
-    if (!(await this.sessions.findById(input.sessionId))) {
-      throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);
-    }
+    await this.requireSession(input.sessionId);
 
     const query = input.query?.trim() || undefined;
     const cursor = input.cursor ? decodeSessionTermCursor(input.cursor) : undefined;

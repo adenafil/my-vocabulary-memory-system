@@ -84,6 +84,15 @@ through a Pages Function proxy.
   independent of the capture-level translation) and a **Read aloud** control
   that speaks the paragraph while highlighting the current word; paragraph
   translations are searchable.
+- The **Session terms** list is built for reading. Image and moment rows show
+  the resolved Context (anchored paragraph first, then capture Context) with a
+  read-aloud control, and rows show the capture-level **Translation** in
+  expandable Markdown when present. The reading position (the topmost visible
+  row) is saved on the server per Session and sort, restored with a brief
+  highlight on return — across devices and days — and ignored while searching;
+  a missing saved encounter falls back to the top. Image previews open the zoom
+  viewer on double-click/double-tap or from the **Enlarge image** button while a
+  single click still opens capture detail.
 - The capture action rail and each Thread paragraph offer **Paste AI result**
   to import vocabulary items and the section 1 translation from a copied AI
   answer. Opening the dialog reads the clipboard once and auto-fills the

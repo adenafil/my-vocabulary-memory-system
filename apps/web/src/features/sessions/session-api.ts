@@ -1,5 +1,5 @@
 import { api } from "@/lib/api-client";
-import type { CaptureSession, SessionTermPage } from "@/types/api";
+import type { CaptureSession, SessionTermPage, SessionTermPositionResponse } from "@/types/api";
 
 export type SessionTermSort = "recent" | "alpha";
 
@@ -21,6 +21,19 @@ export function listSessionTerms(input: { sessionId: string; sort?: SessionTermS
   if (input.query) parameters.set("query", input.query);
   const suffix = parameters.size > 0 ? `?${parameters}` : "";
   return api<SessionTermPage>(`/api/v1/capture-sessions/${input.sessionId}/terms${suffix}`);
+}
+export function getSessionTermPosition(sessionId: string, sort: SessionTermSort, signal?: AbortSignal) {
+  const parameters = new URLSearchParams({ sort });
+  return api<SessionTermPositionResponse>(
+    `/api/v1/capture-sessions/${sessionId}/terms/position?${parameters}`,
+    signal ? { signal } : {},
+  );
+}
+export function saveSessionTermPosition(sessionId: string, input: { sort: SessionTermSort; encounterId: string }) {
+  return api<SessionTermPositionResponse>(`/api/v1/capture-sessions/${sessionId}/terms/position`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
 }
 export const createSession = (input: SessionInput) => api<{ session: CaptureSession }>("/api/v1/capture-sessions", { method: "POST", body: JSON.stringify(input) });
 export const updateSession = (id: string, input: Partial<SessionInput>) => api<{ session: CaptureSession }>(`/api/v1/capture-sessions/${id}`, { method: "PATCH", body: JSON.stringify(input) });

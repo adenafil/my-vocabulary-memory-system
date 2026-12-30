@@ -4,7 +4,7 @@ import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
 import type { CaptureService } from "../captures/capture.service";
-import { captureSessionIdSchema, captureSessionInputSchema, captureSessionListSchema, captureSessionPinSchema, createUploadBatchSchema, deleteCaptureSessionQuerySchema, sessionCaptureListSchema, sessionTermListSchema } from "./capture-session.schemas";
+import { captureSessionIdSchema, captureSessionInputSchema, captureSessionListSchema, captureSessionPinSchema, createUploadBatchSchema, deleteCaptureSessionQuerySchema, sessionCaptureListSchema, sessionTermListSchema, sessionTermPositionInputSchema, sessionTermPositionQuerySchema } from "./capture-session.schemas";
 import type { CaptureSessionService } from "./capture-session.service";
 import type { SessionTermService } from "./session-term.service";
 
@@ -38,6 +38,25 @@ export function createCaptureSessionRoutes(service: CaptureSessionService, captu
     return context.json(await captures.list({ ...(query.status !== "all" ? { status: query.status } : {}), limit: query.limit, captureSessionId: context.req.valid("param").sessionId, ...(query.cursor ? { cursor: query.cursor } : {}), sort: query.sort, ...(query.seed ? { seed: query.seed } : {}), ...(query.query ? { query: query.query } : {}) }));
   });
   if (terms) {
+    routes.get("/:sessionId/terms/position", zValidator("param", captureSessionIdSchema), zValidator("query", sessionTermPositionQuerySchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }), async (context) => {
+      const query = context.req.valid("query");
+      return context.json({
+        position: await terms.getReadingPosition({
+          sessionId: context.req.valid("param").sessionId,
+          sort: query.sort,
+        }),
+      });
+    });
+    routes.put("/:sessionId/terms/position", zValidator("param", captureSessionIdSchema), zValidator("json", sessionTermPositionInputSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }), async (context) => {
+      const input = context.req.valid("json");
+      return context.json({
+        position: await terms.saveReadingPosition({
+          sessionId: context.req.valid("param").sessionId,
+          sort: input.sort,
+          encounterId: input.encounterId,
+        }),
+      });
+    });
     routes.get("/:sessionId/terms", zValidator("param", captureSessionIdSchema), zValidator("query", sessionTermListSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }), async (context) => {
       const query = context.req.valid("query");
       return context.json(await terms.list({

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { SQL } from "bun";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
@@ -22,9 +22,10 @@ integrationTest("lists a session's term encounters with filters, counts, and sta
   const client = new SQL({ url: testDatabaseUrl, max: 1 });
   const db = drizzle({ client, schema });
   const sessions = new DrizzleCaptureSessionRepository(db);
+  const repository = new DrizzleSessionTermRepository(db);
   const service = new SessionTermService(
     sessions,
-    new DrizzleSessionTermRepository(db),
+    repository,
     { createTemporaryReadUrl: async (objectKey: string) => `https://storage.test/${objectKey}?ttl=60` },
     60,
   );
@@ -123,6 +124,29 @@ integrationTest("lists a session's term encounters with filters, counts, and sta
       .rejects.toBeInstanceOf(AppError);
     await expect(service.list({ sessionId: crypto.randomUUID(), sort: "recent", limit: 2 }))
       .rejects.toMatchObject({ code: "CAPTURE_SESSION_NOT_FOUND", status: 404 });
+
+    expect(await service.getReadingPosition({ sessionId: ids.session, sort: "recent" })).toBeNull();
+    const savedPosition = await service.saveReadingPosition({
+      sessionId: ids.session,
+      sort: "recent",
+      encounterId: ids.encounterTwo,
+    });
+    expect(savedPosition.encounterId).toBe(ids.encounterTwo);
+    expect((await service.getReadingPosition({ sessionId: ids.session, sort: "recent" }))?.encounterId)
+      .toBe(ids.encounterTwo);
+    await service.saveReadingPosition({ sessionId: ids.session, sort: "recent", encounterId: ids.encounterOne });
+    expect((await service.getReadingPosition({ sessionId: ids.session, sort: "recent" }))?.encounterId)
+      .toBe(ids.encounterOne);
+    expect(await service.getReadingPosition({ sessionId: ids.session, sort: "alpha" })).toBeNull();
+    await expect(service.saveReadingPosition({
+      sessionId: ids.session,
+      sort: "alpha",
+      encounterId: ids.encounterOutside,
+    })).rejects.toMatchObject({ code: "ENCOUNTER_NOT_FOUND", status: 404 });
+
+    await service.saveReadingPosition({ sessionId: ids.otherSession, sort: "recent", encounterId: ids.encounterOutside });
+    await db.delete(schema.encounters).where(eq(schema.encounters.id, ids.encounterOutside));
+    expect(await repository.getReadingPosition({ sessionId: ids.otherSession, sort: "recent" })).toBeNull();
   } finally {
     await db.delete(schema.captures).where(inArray(schema.captures.id, captureIds));
     await db.delete(schema.terms).where(inArray(schema.terms.id, termIds));

@@ -248,6 +248,17 @@ capture detail, term timelines, Review, Quick Review, notifications, Session
 terms, search, and usage prompts. The paragraph-scoped AI prompt uses only that
 paragraph's text.
 
+Session terms are listed by `GET /api/v1/capture-sessions/:sessionId/terms`
+with `sort=recent|alpha`, `limit`, `cursor`, and optional `query`; each entry
+carries the encounter's resolved paragraph anchor and the capture's Context and
+Translation. The reader's place in that list is stored per Session and sort:
+`GET /api/v1/capture-sessions/:sessionId/terms/position?sort=...` returns
+`{ "position": { "encounterId", "updatedAt" } | null }`, and
+`PUT /api/v1/capture-sessions/:sessionId/terms/position` with
+`{ "sort", "encounterId" }` upserts it. Saving validates that the encounter
+belongs to a capture in the Session; deleting the Session or encounter
+cascades to the saved position.
+
 `POST /api/v1/captures/:captureId/encounters/import` imports several terms and
 an optional section 1 translation from a pasted AI result in one transaction and
 responds with created and reused term counts, created and skipped encounter
@@ -1102,6 +1113,19 @@ choosing **Select all** stays silent until a card is tapped. Deleting the playin
 after the delete succeeds, while a failed delete leaves it running. Hover,
 focus, and double-click open the same preview outside selection mode, and only
 one moment preview is mounted at a time.
+
+The **Session terms** page is a reading flow. On image and moment captures each
+row shows the resolved Context (anchored paragraph first, then capture Context)
+with a read-aloud control, and shows the capture-level Translation in
+expandable Markdown when present. Image previews open the zoom viewer on
+double-click or double-tap, or from the **Enlarge image** button, while a single
+click still opens capture detail; closing the viewer returns focus to the
+trigger. The topmost visible row is saved on the server per Session and sort
+after scrolling settles, then restored on return — including on another device
+or the next day — by fetching pages until the saved encounter appears,
+scrolling to it, and briefly highlighting it. Searching and restoring never
+write a position, and a missing saved encounter falls back to the top before
+the next scroll replaces it.
 
 The web app is an installable PWA. `apps/web/scripts/generate-icons.py` writes a
 manifest for every skin and register under `public/manifests/`, with matching

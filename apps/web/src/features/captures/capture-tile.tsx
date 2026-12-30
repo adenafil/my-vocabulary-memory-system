@@ -1,6 +1,7 @@
 import { Check, Image, Play, LayersPlus, TextAlignStart } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { Link } from "react-router";
+import { DoubleTapLink } from "@/components/ui/double-tap-link";
 import { Sticker } from "@/components/ui/sticker";
 import { LoopContextButton } from "@/features/speech/loop-context-button";
 import { getLoopingSpeech, getLoopingSpeechPlaybackFor, startLoopingSpeech, stopLoopingSpeech, subscribeToLoopingSpeech, subscribeToLoopingSpeechPlayback, toggleLoopingSpeech } from "@/features/speech/looping-speech-session";
@@ -19,8 +20,6 @@ import { YouTubeMomentPlayer } from "./youtube-moment-player";
 
 /** Waits out a cursor crossing a card instead of mounting a player for it. */
 const HOVER_PREVIEW_DELAY_MS = 200;
-/** A second tap inside this window runs the card's sound action instead of opening detail. */
-const DOUBLE_TAP_WINDOW_MS = 260;
 
 function textExcerpt(value: string, limit = 140) {
   const singleLine = value.replace(/\s+/g, " ").trim();
@@ -55,43 +54,11 @@ type CaptureCardLinkProps = {
 
 /**
  * A card with a sound action keeps one click for curation and two for sound.
- * The first click waits out the double-tap window, so the second click can
- * cancel the trip instead of landing on the capture page. Keyboard activation
- * and modified clicks keep their native behavior.
+ * The shared double-tap link delays the first click so the second can cancel
+ * the trip instead of landing on the capture page.
  */
 function CaptureCardLink({ to, onOpen, onDoubleTap, className, id, children, interactionProps }: CaptureCardLinkProps) {
-  const navigate = useNavigate();
-  const timer = useRef<number | null>(null);
-
-  useEffect(() => () => {
-    if (timer.current !== null) window.clearTimeout(timer.current);
-  }, []);
-
-  const handleClick = (event: ReactMouseEvent<HTMLAnchorElement>) => {
-    const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
-    // Keyboard activation and modified clicks keep their native navigation and
-    // skip the double-tap window, but still record the visit like before.
-    if (modified || event.detail === 0) {
-      onOpen?.();
-      return;
-    }
-
-    event.preventDefault();
-    if (timer.current !== null) {
-      window.clearTimeout(timer.current);
-      timer.current = null;
-      onDoubleTap();
-      return;
-    }
-
-    timer.current = window.setTimeout(() => {
-      timer.current = null;
-      onOpen?.();
-      navigate(to);
-    }, DOUBLE_TAP_WINDOW_MS);
-  };
-
-  return <Link {...interactionProps} to={to} id={id} className={className} onClick={handleClick}>{children}</Link>;
+  return <DoubleTapLink {...interactionProps} to={to} id={id} className={className} onOpen={onOpen} onDoubleTap={onDoubleTap}>{children}</DoubleTapLink>;
 }
 
 type CaptureTileProps = {

@@ -1,15 +1,20 @@
-import { ArrowUpRight, Image, Play, TextAlignStart } from "lucide-react";
+import { ArrowUpRight, Image, Maximize2, Play, TextAlignStart } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router";
+import { Button } from "@/components/ui/button";
+import { DoubleTapLink } from "@/components/ui/double-tap-link";
 import { ExpandableMarkdown } from "@/components/ui/expandable-markdown";
 import { Sticker } from "@/components/ui/sticker";
+import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
 import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
 import { MomentTimestampBadge, YouTubeMomentThumbnail } from "@/features/captures/moment-thumbnail";
 import { formatMomentTimestamp, resolveYouTubeMoment } from "@/features/captures/youtube-moment";
+import { ContextSentence } from "@/features/speech/context-sentence";
 import { PronounceButton } from "@/features/speech/pronounce-button";
 import { RecognitionBadge } from "@/features/terms/recognition-badge";
 import { markdownToPlainText } from "@/lib/markdown";
 import { captureStatusLabel, captureStatusTone } from "@/lib/tones";
-import { formatDate } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 import type { SessionTermEntry } from "@/types/api";
 import type { SessionTermSort } from "./session-api";
 
@@ -63,12 +68,14 @@ function capturePreview(entry: SessionTermEntry) {
     : <div className="grid aspect-[16/10] place-items-center bg-muted text-muted-foreground"><Image size={32} /></div>;
 }
 
-export function SessionTermRow({ entry, sessionId, sort, query }: {
+export function SessionTermRow({ entry, sessionId, sort, query, highlighted = false }: {
   entry: SessionTermEntry;
   sessionId: string;
   sort: SessionTermSort;
   query: string;
+  highlighted?: boolean;
 }) {
+  const [zoomOpen, setZoomOpen] = useState(false);
   const termSearch = new URLSearchParams({ from: "session-terms", sessionId });
   if (query) termSearch.set("q", query);
   if (sort !== "recent") termSearch.set("sort", sort);
@@ -76,8 +83,39 @@ export function SessionTermRow({ entry, sessionId, sort, query }: {
   const surfaceForm = entry.surfaceForm?.trim() ?? "";
   const note = markdownToPlainText(entry.note ?? "").trim();
   const playableMoment = entry.capture.kind === "moment" ? resolveYouTubeMoment(entry.capture) : null;
+  const label = previewText(entry);
+  const imageAlt = label || "Saved screenshot";
+  const imageUrl = entry.capture.imageUrl;
+  const canZoom = entry.capture.kind === "image" && Boolean(imageUrl);
+  const context = entry.threadItem?.text.trim() || entry.capture.contextText?.trim() || "";
+  // Text captures already show their passage in the preview card; Context is
+  // the missing text layer on image and moment captures.
+  const showContext = entry.capture.kind !== "text" && Boolean(context);
+  const translation = entry.capture.translation?.trim() ?? "";
+  const captureDate = formatDate(entry.capture.encounteredAt ?? entry.capture.uploadedAt, { dateStyle: "medium" });
+  const captureLinkClass = "group block min-w-0 self-start overflow-hidden rounded-xl border-2 border-ink bg-card shadow-hard-sm transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-hard focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50";
+  const captureLinkContent = <>
+    {capturePreview(entry)}
+    <div className="border-t-2 border-ink p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Sticker tone={captureStatusTone(entry.capture.status)}>{captureStatusLabel[entry.capture.status]}</Sticker>
+        <span className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">{captureDate}</span>
+      </div>
+      <p className="mt-2 flex min-w-0 items-center gap-1 text-sm font-bold leading-snug">
+        <span className="min-w-0 break-words">{sourceLabel(entry)}</span>
+        <ArrowUpRight aria-hidden className="shrink-0 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+      </p>
+    </div>
+  </>;
 
-  return <article className="grid gap-4 rounded-2xl border-2 border-ink bg-card p-4 shadow-hard sm:p-5 md:grid-cols-[minmax(0,1fr)_minmax(13rem,18rem)] md:gap-6">
+  return <article
+    data-session-term-id={entry.id}
+    data-highlighted={highlighted ? "true" : undefined}
+    className={cn(
+      "grid gap-4 rounded-2xl border-2 border-ink bg-card p-4 shadow-hard sm:p-5 md:grid-cols-[minmax(0,1fr)_minmax(13rem,18rem)] md:gap-6",
+      highlighted && "bg-sticker-yellow/25 transition-colors motion-reduce:transition-none",
+    )}
+  >
     <div className="min-w-0">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h2 className="min-w-0 break-words text-xl font-black tracking-[-0.025em] sm:text-2xl">
@@ -98,6 +136,12 @@ export function SessionTermRow({ entry, sessionId, sort, query }: {
           <span>{entry.term.partOfSpeech}</span>
         </>}
       </p>
+      {showContext && <div className="mt-3 border-l-2 border-ink pl-3">
+        <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Context</p>
+        <div className="mt-1 flex min-w-0 items-start gap-2">
+          <ContextSentence text={context} className="min-w-0 flex-1 text-sm italic leading-relaxed text-muted-foreground" />
+        </div>
+      </div>}
       <div className="mt-3 rounded-xl border-2 border-ink bg-sticker-purple/15 p-3">
         <ExpandableMarkdown
           value={entry.meaningInContext}
@@ -106,6 +150,16 @@ export function SessionTermRow({ entry, sessionId, sort, query }: {
           collapsedClassName="max-h-28"
           fallback={<p className="text-sm text-muted-foreground">No contextual meaning recorded.</p>}
         />
+        {translation && <div className="mt-3 border-t-2 border-ink/20 pt-3">
+          <ExpandableMarkdown
+            value={translation}
+            label={<Sticker tone="ivory">Translation</Sticker>}
+            className="text-sm leading-relaxed text-foreground"
+            collapsedClassName="max-h-28"
+            expandLabel="Show full translation"
+            collapseLabel="Show less"
+          />
+        </div>}
         {note && <div className="mt-2 border-t-2 border-ink/20 pt-2">
           <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Encounter note</p>
           <p className="mt-1 line-clamp-3 break-words text-sm leading-relaxed text-muted-foreground">{note}</p>
@@ -114,22 +168,35 @@ export function SessionTermRow({ entry, sessionId, sort, query }: {
       {playableMoment && <div className="mt-3"><MomentPlayButton capture={entry.capture} label="Hear it" /></div>}
     </div>
 
-    <Link
-      to={captureHref}
-      aria-label={`Open capture from ${formatDate(entry.capture.encounteredAt ?? entry.capture.uploadedAt, { dateStyle: "medium" })}`}
-      className="group block min-w-0 self-start overflow-hidden rounded-xl border-2 border-ink bg-card shadow-hard-sm transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-hard focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
-    >
-      {capturePreview(entry)}
-      <div className="border-t-2 border-ink p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Sticker tone={captureStatusTone(entry.capture.status)}>{captureStatusLabel[entry.capture.status]}</Sticker>
-          <span className="font-mono text-[0.6875rem] uppercase tracking-wider text-muted-foreground">{formatDate(entry.capture.encounteredAt ?? entry.capture.uploadedAt, { dateStyle: "medium" })}</span>
-        </div>
-        <p className="mt-2 flex min-w-0 items-center gap-1 text-sm font-bold leading-snug">
-          <span className="min-w-0 break-words">{sourceLabel(entry)}</span>
-          <ArrowUpRight aria-hidden className="shrink-0 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-        </p>
+    {canZoom
+      ? <div className="group relative min-w-0 self-start">
+        <DoubleTapLink
+          to={captureHref}
+          aria-label={`Open capture from ${captureDate}`}
+          onDoubleTap={() => setZoomOpen(true)}
+          className={captureLinkClass}
+        >
+          {captureLinkContent}
+        </DoubleTapLink>
+        <Button
+          type="button"
+          variant="secondary"
+          size="iconSm"
+          aria-label="Enlarge image"
+          title="Enlarge image — double-click or double-tap the preview"
+          className="absolute right-2 top-2 z-10 shadow-hard-sm"
+          onClick={() => setZoomOpen(true)}
+        >
+          <Maximize2 strokeWidth={2.25} />
+        </Button>
+        {zoomOpen && imageUrl && <ImageZoomViewer src={imageUrl} alt={imageAlt} onClose={() => setZoomOpen(false)} />}
       </div>
-    </Link>
+      : <Link
+        to={captureHref}
+        aria-label={`Open capture from ${captureDate}`}
+        className={captureLinkClass}
+      >
+        {captureLinkContent}
+      </Link>}
   </article>;
 }

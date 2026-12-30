@@ -309,6 +309,13 @@
       "when": 1798513007373,
       "tag": "0043_thread_item_translation",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798606153985,
+      "tag": "0044_session_reading_positions",
+      "breakpoints": true
     }
   ]
 }

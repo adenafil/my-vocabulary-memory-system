@@ -432,6 +432,15 @@ export type SessionTermPage = {
   nextCursor: string | null;
 };
 
+export type SessionReadingPosition = {
+  encounterId: string;
+  updatedAt: string;
+};
+
+export type SessionTermPositionResponse = {
+  position: SessionReadingPosition | null;
+};
+
 export type SearchHit = {
   id: string;
   surfaceForm: string | null;
