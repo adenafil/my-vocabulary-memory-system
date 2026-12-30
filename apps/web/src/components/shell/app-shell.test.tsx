@@ -100,6 +100,11 @@ function scrollDocumentTo(scrollTop: number) {
 const originalInnerWidth = window.innerWidth;
 
 beforeEach(() => {
+  // jsdom now evaluates media queries against its 1024px viewport, which makes
+  // the Claude drawer close at the desktop breakpoint. Default to the mobile
+  // viewport where that drawer is used; tests that need another viewport
+  // override matchMedia themselves.
+  stubDrawerMobileViewport();
   setDocumentScroll(0);
 });
 
