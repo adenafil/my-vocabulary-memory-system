@@ -73,6 +73,7 @@ const sessionTermService = new SessionTermService(
   new DrizzleSessionTermRepository(database.db),
   objectStorage,
   config.S3_PRESIGNED_URL_TTL_SECONDS,
+  captureRepository,
 );
 const subtitleImportService = new SubtitleImportService(
   new DrizzleSubtitleImportRepository(database.db),

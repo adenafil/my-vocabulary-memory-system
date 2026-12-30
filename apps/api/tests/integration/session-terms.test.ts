@@ -8,6 +8,7 @@ import { AppError } from "../../src/http/errors";
 import { DrizzleCaptureSessionRepository } from "../../src/modules/capture-sessions/capture-session.repository";
 import { DrizzleSessionTermRepository } from "../../src/modules/capture-sessions/session-term.repository";
 import { SessionTermService } from "../../src/modules/capture-sessions/session-term.service";
+import { DrizzleCaptureRepository } from "../../src/modules/captures/capture.repository";
 
 const testDatabaseUrl = Bun.env.TEST_DATABASE_URL;
 const integrationTest = testDatabaseUrl ? test : test.skip;
@@ -28,6 +29,7 @@ integrationTest("lists a session's term encounters with filters, counts, and sta
     repository,
     { createTemporaryReadUrl: async (objectKey: string) => `https://storage.test/${objectKey}?ttl=60` },
     60,
+    new DrizzleCaptureRepository(db),
   );
 
   const suffix = crypto.randomUUID().slice(0, 8);
@@ -44,6 +46,8 @@ integrationTest("lists a session's term encounters with filters, counts, and sta
     encounterTwo: crypto.randomUUID(),
     encounterThree: crypto.randomUUID(),
     encounterOutside: crypto.randomUUID(),
+    primaryFrame: crypto.randomUUID(),
+    secondFrame: crypto.randomUUID(),
   };
   const captureIds = [ids.captureOne, ids.captureTwo, ids.captureOutside];
   const termIds = [ids.termAlpha, ids.termBeta, ids.termGamma];
@@ -83,6 +87,34 @@ integrationTest("lists a session's term encounters with filters, counts, and sta
         status: "curated",
       },
     ]);
+    await db.insert(schema.captureMedia).values([
+      {
+        id: ids.primaryFrame,
+        captureId: ids.captureTwo,
+        sourceCaptureId: ids.captureTwo,
+        isPrimary: true,
+        objectKey: `captures/test/${ids.captureTwo}/display.webp`,
+        originalFilename: "page.webp",
+        mimeType: "image/webp",
+        byteSize: 100,
+        width: 100,
+        height: 50,
+        contextText: "First frame cue.",
+      },
+      {
+        id: ids.secondFrame,
+        captureId: ids.captureTwo,
+        sourceCaptureId: crypto.randomUUID(),
+        isPrimary: false,
+        objectKey: `captures/test/${ids.captureTwo}/second.webp`,
+        originalFilename: "second.webp",
+        mimeType: "image/webp",
+        byteSize: 100,
+        width: 100,
+        height: 50,
+        contextText: "Alpha appears again here.",
+      },
+    ]);
     await db.insert(schema.terms).values([
       { id: ids.termAlpha, canonicalForm: `alpha ${suffix}`, normalizedForm: `alpha ${suffix}`, partOfSpeech: "noun" },
       { id: ids.termBeta, canonicalForm: `beta ${suffix}`, normalizedForm: `beta ${suffix}`, partOfSpeech: "" },
@@ -90,7 +122,7 @@ integrationTest("lists a session's term encounters with filters, counts, and sta
     ]);
     await db.insert(schema.encounters).values([
       { id: ids.encounterOne, captureId: ids.captureOne, termId: ids.termAlpha, meaningInContext: "first alpha", createdAt: new Date("2026-01-01T00:00:00.000Z") },
-      { id: ids.encounterTwo, captureId: ids.captureTwo, termId: ids.termAlpha, meaningInContext: "second alpha", createdAt: new Date("2026-01-02T00:00:00.000Z") },
+      { id: ids.encounterTwo, captureId: ids.captureTwo, termId: ids.termAlpha, captureMediaId: ids.secondFrame, meaningInContext: "second alpha", createdAt: new Date("2026-01-02T00:00:00.000Z") },
       { id: ids.encounterThree, captureId: ids.captureOne, termId: ids.termBeta, meaningInContext: "only beta", createdAt: new Date("2026-01-03T00:00:00.000Z") },
       { id: ids.encounterOutside, captureId: ids.captureOutside, termId: ids.termGamma, meaningInContext: "outside gamma", createdAt: new Date("2026-01-04T00:00:00.000Z") },
     ]);
@@ -101,6 +133,13 @@ integrationTest("lists a session's term encounters with filters, counts, and sta
     expect(first.nextCursor).not.toBeNull();
     expect(first.entries.find((entry) => entry.id === ids.encounterTwo)?.capture.imageUrl)
       .toBe(`https://storage.test/captures/test/${ids.captureTwo}/display.webp?ttl=60`);
+    expect(first.entries.find((entry) => entry.id === ids.encounterTwo)?.frameId).toBe(ids.secondFrame);
+    expect(first.entries.find((entry) => entry.id === ids.encounterThree)?.frameId).toBeNull();
+    expect(first.framesByCapture?.[ids.captureTwo]?.map((frame) => frame.id)).toEqual([ids.primaryFrame, ids.secondFrame]);
+    expect(first.framesByCapture?.[ids.captureTwo]?.map((frame) => frame.imageUrl)).toEqual([
+      `https://storage.test/captures/test/${ids.captureTwo}/display.webp?ttl=60`,
+      `https://storage.test/captures/test/${ids.captureTwo}/second.webp?ttl=60`,
+    ]);
 
     const second = await service.list({ sessionId: ids.session, sort: "recent", limit: 2, cursor: first.nextCursor! });
     expect(second.entries.map((entry) => entry.id)).toEqual([ids.encounterOne]);

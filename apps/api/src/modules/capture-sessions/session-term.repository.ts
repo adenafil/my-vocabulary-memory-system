@@ -15,6 +15,7 @@ export type SessionTermRow = {
   recognition: typeof encounters.$inferSelect.recognition;
   note: string | null;
   createdAt: Date;
+  captureMediaId: string | null;
   threadItem: ThreadItemSummary | null;
   term: Pick<typeof terms.$inferSelect, "id" | "canonicalForm" | "normalizedForm" | "partOfSpeech">;
   capture: Pick<
@@ -109,6 +110,7 @@ export class DrizzleSessionTermRepository implements SessionTermRepository {
         recognition: encounters.recognition,
         note: encounters.note,
         createdAt: createdAtMs,
+        captureMediaId: encounters.captureMediaId,
         threadItem: {
           id: captureThreadItems.id,
           position: captureThreadItems.position,

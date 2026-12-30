@@ -250,8 +250,10 @@ paragraph's text.
 
 Session terms are listed by `GET /api/v1/capture-sessions/:sessionId/terms`
 with `sort=recent|alpha`, `limit`, `cursor`, and optional `query`; each entry
-carries the encounter's resolved paragraph anchor and the capture's Context and
-Translation. The reader's place in that list is stored per Session and sort:
+carries the encounter's resolved paragraph anchor and frame (`frameId`), and
+each page carries presigned `framesByCapture` for its merged image captures
+alongside the capture's Context and Translation. The reader's place in that
+list is stored per Session and sort:
 `GET /api/v1/capture-sessions/:sessionId/terms/position?sort=...` returns
 `{ "position": { "encounterId", "updatedAt" } | null }`, and
 `PUT /api/v1/capture-sessions/:sessionId/terms/position` with
@@ -566,9 +568,9 @@ images and Moments. See
 for the worker cron and queue inspection.
 
 A term linked from a merged image frame remembers that frame, so Review, Term
-detail, and Quick Review open on it and let you slide through the rest of the
-moment. The context line stays the merged moment's Context while the carousel
-moves. Encounters created before frame linking fall back to matching their
+detail, Quick Review, and Session terms open on it and let you slide through the
+rest of the moment. The context line stays the merged moment's Context while the
+carousel or viewer moves. Encounters created before frame linking fall back to matching their
 surface form against each frame's subtitle text, then to the primary frame. To
 persist the unambiguous matches, run the backfill on the API host:
 
@@ -1120,7 +1122,9 @@ with a read-aloud control, and shows the capture-level Translation in
 expandable Markdown when present. Image previews open the zoom viewer on
 double-click or double-tap, or from the **Enlarge image** button, while a single
 click still opens capture detail; closing the viewer returns focus to the
-trigger. The topmost visible row is saved on the server per Session and sort
+trigger. A merged image preview shows the frame the encounter came from with a
+`1 / N` badge, and its viewer opens on that frame and slides through the rest
+with swipe, chevrons, or ←/→ while at 100% zoom. The topmost visible row is saved on the server per Session and sort
 after scrolling settles, then restored on return — including on another device
 or the next day — by fetching pages until the saved encounter appears,
 scrolling to it, and briefly highlighting it. Searching and restoring never
