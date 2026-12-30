@@ -113,6 +113,19 @@ describe("MarkdownTextarea", () => {
     expect(screen.getByRole("textbox")).toHaveValue("**Makna:**\n1. Harfiah");
   });
 
+  test("starts in Preview when asked and still allows switching to Write", async () => {
+    const user = userEvent.setup();
+    render(<MarkdownTextarea id="meaning" initialMode="preview" value="**Makna:** rahasia" previewValue="**Makna:** rahasia" />);
+
+    expect(screen.getByRole("tab", { name: "Preview" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Write" })).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Makna: rahasia");
+    expect(screen.getByRole("tabpanel").querySelector("strong")).toHaveTextContent("Makna:");
+
+    await user.click(screen.getByRole("tab", { name: "Write" }));
+    expect(screen.getByRole("textbox")).toHaveValue("**Makna:** rahasia");
+  });
+
   test("switches modes with the arrow keys and keeps one tab stop", async () => {
     const user = userEvent.setup();
     render(<MarkdownTextarea id="meaning" defaultValue="**Makna:**" />);

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { normalizeAiPartOfSpeech } from "./part-of-speech";
-import { parseAiVocabularyResult } from "./ai-result-parser";
+import { looksLikeAiVocabularyResult, parseAiVocabularyResult } from "./ai-result-parser";
 
 const geminiStyle = "```markdown\n## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** Utang budi juga saya miliki.\n```\n```markdown\n## 2. Bedah Kosakata dan Frasa Penting\n```\n```markdown\n### nagged\n\n- **Canonical form:** nag\n- **Exact form shown:** nagged\n- **Part of speech:** verb (transitive)\n- **Makna Kamus:**\n  - **Cambridge Dictionary:** \"to criticize or complain repeatedly\" (mengkritik atau mengeluh berulang kali). Padanan: mengomeli.\n  - **Oxford Learner's Dictionary:** \"to keep complaining to somebody\" (terus mengeluh). Padanan: mengomeli.\n- **Status Kamus:** terverifikasi\n- **Contoh Penggunaan:**\n  - \"He keeps nagging me to paint the fence.\" — **Oxford Learner's Dictionary**\n- **Sinonim:**\n  - **pester** = mengganggu terus-menerus\n- **Antonim:**\n  - **leave alone** = membiarkan\n```\n```markdown\n### fold\n\n- **Canonical form:** fold\n- **Exact form shown:** fold\n- **Part of speech:** noun (countable / singular with *the*)\n- **Makna Kamus:**\n  - **Oxford Learner's Dictionary:** \"a group of people who share the same ideas\" (sekelompok orang). Padanan: kelompok.\n- **Status Kamus:** terverifikasi\n- **Sinonim:**\n  - **group** = kelompok\n- **Antonim:**\n  - Tidak ada antonim yang jelas.\n```\n```markdown\n## 3. Tingkat Keyakinan dan Verifikasi Kamus\n\n- **Tingkat Keyakinan Makna Kamus:** Tinggi.\n```\n```markdown\n## 4. Catatan Konteks (untuk kolom Note — bukan definisi kamus)\n\n- **Catatan:** Global note that must not become an encounter note.\n```";
 
@@ -191,6 +191,22 @@ describe("parseAiVocabularyResult", () => {
       issues: ["No translation or vocabulary items were found. Paste the full AI answer, including the \"## 1.\" or \"## 2.\" section."],
       translation: null,
     });
+  });
+});
+
+describe("looksLikeAiVocabularyResult", () => {
+  test("accepts copied answers with section 1, section 2, or both", () => {
+    expect(looksLikeAiVocabularyResult(geminiStyle)).toBe(true);
+    expect(looksLikeAiVocabularyResult(gptStyle)).toBe(true);
+    expect(looksLikeAiVocabularyResult("## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** halo")).toBe(true);
+    expect(looksLikeAiVocabularyResult("### vacuous\n\n- **Canonical form:** vacuous\n- **Part of speech:** adjective\n- **Makna Kamus:** kosong\n")).toBe(true);
+  });
+
+  test("rejects plain text and unrelated Markdown", () => {
+    expect(looksLikeAiVocabularyResult("")).toBe(false);
+    expect(looksLikeAiVocabularyResult("Just a copied paragraph from another app.")).toBe(false);
+    expect(looksLikeAiVocabularyResult("### Meeting notes\n\nSome **bold** text and a list:\n- one\n- two")).toBe(false);
+    expect(looksLikeAiVocabularyResult("## 3. Other section\n\n- **Foo:** bar")).toBe(false);
   });
 });
 

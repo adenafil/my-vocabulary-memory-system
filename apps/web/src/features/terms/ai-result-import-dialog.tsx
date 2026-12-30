@@ -1,6 +1,6 @@
 import { useQueries, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ClipboardPaste, LoaderCircle } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -9,9 +9,10 @@ import { MarkdownTextarea } from "@/components/ui/markdown-textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { PronounceButton } from "@/features/speech/pronounce-button";
 import { cn } from "@/lib/utils";
 import type { Encounter, Term } from "@/types/api";
-import { AI_IMPORT_MAX_TRANSLATION, parseAiVocabularyResult, unrecognizedPartOfSpeechWarning } from "./ai-result-parser";
+import { AI_IMPORT_MAX_TRANSLATION, looksLikeAiVocabularyResult, parseAiVocabularyResult, unrecognizedPartOfSpeechWarning } from "./ai-result-parser";
 import { partOfSpeechOptions } from "./part-of-speech";
 import { importEncounters, searchTerms, type ImportEncountersItem } from "./term-api";
 
@@ -96,6 +97,8 @@ export function AiResultImportDialog({
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [translationDraft, setTranslationDraft] = useState<string | null>(null);
   const [translationIncluded, setTranslationIncluded] = useState(false);
+  const [clipboardStatus, setClipboardStatus] = useState<string | null>(null);
+  const rawTextRef = useRef("");
 
   const termMatches = useQueries({
     queries: drafts.map((draft) => {
@@ -142,11 +145,13 @@ export function AiResultImportDialog({
   });
 
   function reset() {
+    rawTextRef.current = "";
     setRawText("");
     setIssues([]);
     setDrafts([]);
     setTranslationDraft(null);
     setTranslationIncluded(false);
+    setClipboardStatus(null);
     mutation.reset();
   }
 
@@ -155,7 +160,8 @@ export function AiResultImportDialog({
     if (!next) reset();
   }
 
-  function handleTextChange(value: string) {
+  const applyParsedText = useCallback((value: string) => {
+    rawTextRef.current = value;
     setRawText(value);
     const result = parseAiVocabularyResult(value);
     setIssues(result.issues);
@@ -172,7 +178,37 @@ export function AiResultImportDialog({
       warnings: item.warnings,
       termChoice: "auto",
     })));
+  }, []);
+
+  function handleTextChange(value: string) {
+    setClipboardStatus(null);
+    applyParsedText(value);
   }
+
+  // Offer the copied AI answer as soon as the dialog opens, but only when the
+  // clipboard really looks like one. Plain text, denied permissions, or a
+  // browser without the Clipboard API all fall back to manual paste.
+  useEffect(() => {
+    if (!open) return;
+    const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
+    if (!clipboard || typeof clipboard.readText !== "function") return;
+    let cancelled = false;
+    void clipboard.readText().then((text) => {
+      if (cancelled || rawTextRef.current.trim().length > 0) return;
+      if (!text.trim()) return;
+      if (!looksLikeAiVocabularyResult(text)) {
+        setClipboardStatus("Clipboard text isn't a formatted AI answer — paste it manually.");
+        return;
+      }
+      applyParsedText(text);
+      setClipboardStatus("AI answer pasted from your clipboard.");
+    }).catch(() => {
+      // Clipboard access can be denied or unavailable; manual paste still works.
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, applyParsedText]);
 
   function updateDraft(index: number, patch: Partial<Draft>) {
     setDrafts((current) => current.map((draft, draftIndex) => draftIndex === index ? { ...draft, ...patch } : draft));
@@ -264,6 +300,7 @@ export function AiResultImportDialog({
             onChange={(event) => handleTextChange(event.target.value)}
           />
           <p className="text-xs leading-relaxed text-muted-foreground">Copy the whole answer — section 1 fills the translation and the <strong>## 2.</strong> vocabulary items become terms. Code fences are optional.</p>
+          {clipboardStatus && <p role="status" className="text-xs font-semibold leading-relaxed text-muted-foreground">{clipboardStatus}</p>}
         </div>
 
         {issues.length > 0 && <Alert>{issues.join(" ")}</Alert>}
@@ -294,6 +331,7 @@ export function AiResultImportDialog({
                 <MarkdownTextarea
                   id={`${fieldPrefix}-translation`}
                   rows={7}
+                  initialMode="preview"
                   disabled={mutation.isPending}
                   value={translationDraft}
                   previewValue={translationDraft}
@@ -343,7 +381,10 @@ export function AiResultImportDialog({
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="font-mono text-[0.625rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Item {index + 1}</p>
-                        <h3 className="break-words text-lg font-black tracking-[-0.02em]">{canonical || "Untitled item"}</h3>
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <h3 className="min-w-0 break-words text-lg font-black tracking-[-0.02em]">{canonical || "Untitled item"}</h3>
+                          {canonical && <PronounceButton text={canonical} />}
+                        </div>
                       </div>
                       <span className={cn("shrink-0 rounded-full border-2 px-2 py-0.5 font-mono text-[0.625rem] font-bold uppercase tracking-[0.08em]", badgeClass(status))}>{statusLabel}</span>
                     </div>
@@ -414,6 +455,7 @@ export function AiResultImportDialog({
                           <MarkdownTextarea
                             id={`${idPrefix}-meaning`}
                             rows={8}
+                            initialMode="preview"
                             disabled={mutation.isPending}
                             value={draft.meaningInContext}
                             previewValue={draft.meaningInContext}
@@ -426,6 +468,7 @@ export function AiResultImportDialog({
                           <MarkdownTextarea
                             id={`${idPrefix}-note`}
                             rows={3}
+                            initialMode="preview"
                             disabled={mutation.isPending}
                             value={draft.note}
                             previewValue={draft.note}

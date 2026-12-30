@@ -5,12 +5,14 @@ import { MarkdownText } from "./markdown-text";
 import { Textarea } from "./textarea";
 
 type MarkdownTextareaProps = ComponentProps<"textarea"> & {
+  /** Which mode the editor starts in. Existing forms keep Write; import previews open rendered. */
+  initialMode?: "write" | "preview";
   /** The latest form value, used by Preview while the textarea stays uncontrolled. */
   previewValue?: string;
   previewFallback?: ReactNode;
 };
 
-export function MarkdownTextarea({ id, className, previewValue, previewFallback = "Nothing to preview yet.", onPaste, ...props }: MarkdownTextareaProps) {
+export function MarkdownTextarea({ id, className, initialMode = "write", previewValue, previewFallback = "Nothing to preview yet.", onPaste, ...props }: MarkdownTextareaProps) {
   const generatedId = useId();
   const fieldId = id ?? generatedId;
   const writeTabId = `${fieldId}-write-tab`;
@@ -19,7 +21,7 @@ export function MarkdownTextarea({ id, className, previewValue, previewFallback 
   const previewPanelId = `${fieldId}-preview-panel`;
   const writeTabRef = useRef<HTMLButtonElement>(null);
   const previewTabRef = useRef<HTMLButtonElement>(null);
-  const [mode, setMode] = useState<"write" | "preview">("write");
+  const [mode, setMode] = useState<"write" | "preview">(initialMode);
   const previewing = mode === "preview";
   const fallbackValue = typeof props.value === "string" ? props.value : typeof props.defaultValue === "string" ? props.defaultValue : "";
   const previewText = previewValue ?? fallbackValue;

@@ -311,3 +311,13 @@ export function parseAiVocabularyResult(input: string): ParseAiVocabularyResult 
 
   return { items, issues, translation };
 }
+
+/**
+ * True when text is recognizable as a copied AI vocabulary answer: section 1
+ * translation and/or at least one section 2 item with known fields. Plain text
+ * and unrelated Markdown return false so clipboard auto-paste leaves it alone.
+ */
+export function looksLikeAiVocabularyResult(input: string): boolean {
+  const result = parseAiVocabularyResult(input);
+  return result.items.length > 0 || result.translation !== null;
+}
