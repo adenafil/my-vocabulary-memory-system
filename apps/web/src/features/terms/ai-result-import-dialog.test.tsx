@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { toast } from "sonner";
@@ -18,6 +18,42 @@ const mockedImportEncounters = vi.mocked(importEncounters);
 const mockedSearchTerms = vi.mocked(searchTerms);
 
 const existingNag: Term = { id: "term-nag", canonicalForm: "nag", normalizedForm: "nag", partOfSpeech: "verb", generalNote: null };
+
+class MockUtterance {
+  lang = "";
+  rate = 0;
+  pitch = 0;
+  voice: SpeechSynthesisVoice | null = null;
+  onstart: (() => void) | null = null;
+  onend: (() => void) | null = null;
+  onerror: ((event: { error: string }) => void) | null = null;
+  constructor(public text: string) {}
+}
+
+function installSpeechMock() {
+  const googleUSEnglish: SpeechSynthesisVoice = { name: "Google US English", lang: "en-US", voiceURI: "Google US English", localService: false, default: true };
+  const utterances: MockUtterance[] = [];
+  const synth = {
+    speak: vi.fn((utterance: MockUtterance) => { utterances.push(utterance); }),
+    cancel: vi.fn(),
+    pause: vi.fn(),
+    resume: vi.fn(),
+    speaking: false,
+    pending: false,
+    getVoices: () => [googleUSEnglish],
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  };
+  vi.stubGlobal("SpeechSynthesisUtterance", MockUtterance);
+  vi.stubGlobal("speechSynthesis", synth);
+  return { utterances };
+}
+
+function installClipboard(readText?: () => Promise<string>) {
+  const clipboard = readText ? { readText: vi.fn(readText) } : undefined;
+  Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true });
+  return clipboard;
+}
 
 const answer = "```markdown\n## 2. Bedah Kosakata dan Frasa Penting\n```\n```markdown\n### nagged\n\n- **Canonical form:** nag\n- **Exact form shown:** nagged\n- **Part of speech:** verb (transitive)\n- **Makna Kamus:**\n  - **Cambridge Dictionary:** \"to criticize or complain repeatedly\" (mengkritik). Padanan: mengomeli.\n- **Status Kamus:** terverifikasi\n- **Catatan:** Nuansa bercanda dalam konteks ini.\n- **Sinonim:**\n  - **pester** = mengganggu\n```\n```markdown\n### fold\n\n- **Canonical form:** fold\n- **Exact form shown:** fold\n- **Part of speech:** noun, dalam ekspresi idiomatik *the fold*\n- **Makna Kamus:**\n  - **Oxford Learner's Dictionary:** \"a group of people who share the same ideas\" (kelompok). Padanan: kelompok.\n- **Status Kamus:** terverifikasi\n- **Sinonim:**\n  - **group** = kelompok\n```\n";
 
@@ -41,6 +77,9 @@ async function openAndPaste(text: string, options: Parameters<typeof renderDialo
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
+  Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+  window.localStorage.clear();
   mockedSearchTerms.mockImplementation(async () => ({ terms: [] }));
 });
 
@@ -266,5 +305,99 @@ describe("AiResultImportDialog", () => {
     fireEvent.change(screen.getByLabelText("Translation Markdown"), { target: { value: "## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** pendek" } });
     expect(screen.queryByText("Translation is longer than 10,000 characters.")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save translation" })).toBeEnabled();
+  });
+
+  test("auto-pastes a copied AI answer from the clipboard when the dialog opens", async () => {
+    const user = userEvent.setup();
+    const clipboard = installClipboard(async () => answer)!;
+    renderDialog();
+    await user.click(screen.getByRole("button", { name: /paste ai result/i }));
+
+    expect(await screen.findByRole("button", { name: "Import 2 terms" })).toBeEnabled();
+    expect(screen.getByLabelText("AI answer")).toHaveValue(answer);
+    expect(screen.getByRole("status")).toHaveTextContent("AI answer pasted from your clipboard.");
+    expect(clipboard.readText).toHaveBeenCalledTimes(1);
+  });
+
+  test("ignores plain text on the clipboard and still allows manual paste", async () => {
+    const user = userEvent.setup();
+    installClipboard(async () => "Just a copied paragraph from another app.");
+    renderDialog();
+    await user.click(screen.getByRole("button", { name: /paste ai result/i }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Clipboard text isn't a formatted AI answer — paste it manually.");
+    expect(screen.getByLabelText("AI answer")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Import 0 terms" })).toBeDisabled();
+    expect(screen.queryByRole("region", { name: "Translation preview" })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("AI answer"), { target: { value: answer } });
+    expect(await screen.findByRole("button", { name: "Import 2 terms" })).toBeInTheDocument();
+  });
+
+  test("falls back to manual paste when clipboard access is denied", async () => {
+    const user = userEvent.setup();
+    const clipboard = installClipboard(async () => { throw new Error("Clipboard permission denied"); })!;
+    renderDialog();
+    await user.click(screen.getByRole("button", { name: /paste ai result/i }));
+
+    await waitFor(() => expect(clipboard.readText).toHaveBeenCalled());
+    expect(screen.getByLabelText("AI answer")).toHaveValue("");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("AI answer"), { target: { value: answer } });
+    expect(await screen.findByRole("button", { name: "Import 2 terms" })).toBeInTheDocument();
+  });
+
+  test("never overwrites an answer typed before the clipboard resolves", async () => {
+    let resolveClipboard!: (value: string) => void;
+    const pending = new Promise<string>((resolve) => { resolveClipboard = resolve; });
+    const user = userEvent.setup();
+    const clipboard = installClipboard(() => pending)!;
+    renderDialog();
+    await user.click(screen.getByRole("button", { name: /paste ai result/i }));
+
+    fireEvent.change(screen.getByLabelText("AI answer"), { target: { value: "Typed manually" } });
+    await act(async () => {
+      resolveClipboard(answer);
+      await pending;
+    });
+
+    expect(clipboard.readText).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("AI answer")).toHaveValue("Typed manually");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  test("opens the pasted translation, meaning, and note in rendered Preview mode", async () => {
+    const user = await openAndPaste("## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** *halo*\n\n## 2. Bedah Kosakata dan Frasa Penting\n\n### vacuous\n\n- **Canonical form:** vacuous\n- **Exact form shown:** vacuous\n- **Part of speech:** adjective\n- **Makna Kamus:**\n  - **Cambridge Dictionary:** kosong\n- **Catatan:** Catatan *penting*.\n");
+
+    const translationRegion = screen.getByRole("region", { name: "Translation preview" });
+    const translationPreview = within(translationRegion).getByRole("tab", { name: "Preview" });
+    expect(translationPreview).toHaveAttribute("aria-selected", "true");
+    expect(within(translationRegion).getByText("Terjemahan Natural:").tagName).toBe("STRONG");
+    expect(within(translationRegion).getByText("halo").tagName).toBe("EM");
+
+    await user.click(screen.getByText(/Meaning & note/));
+    expect(screen.getAllByRole("tab", { name: "Preview" })).toHaveLength(3);
+    expect(screen.getAllByRole("tab", { name: "Preview" }).every(tab => tab.getAttribute("aria-selected") === "true")).toBe(true);
+    expect(screen.getByText("Makna Kamus:").tagName).toBe("STRONG");
+    expect(screen.getByText("Cambridge Dictionary:").tagName).toBe("STRONG");
+    expect(screen.getByText("penting").tagName).toBe("EM");
+
+    const meaningTextarea = screen.getByLabelText("Meaning in this context");
+    const meaningWrite = document.getElementById(`${meaningTextarea.id}-write-tab`);
+    expect(meaningWrite).not.toBeNull();
+    await user.click(meaningWrite!);
+    expect(meaningWrite).toHaveAttribute("aria-selected", "true");
+    expect(meaningTextarea).toBeVisible();
+  });
+
+  test("adds a pronunciation button beside the item heading", async () => {
+    const { utterances } = installSpeechMock();
+    const user = await openAndPaste("## 2. Bedah Kosakata dan Frasa Penting\n\n### vacuous\n\n- **Canonical form:** vacuous\n- **Exact form shown:** vacuous\n- **Part of speech:** adjective\n- **Makna Kamus:** kosong\n");
+
+    await user.click(screen.getByRole("button", { name: "Play pronunciation of “vacuous”" }));
+
+    expect(utterances).toHaveLength(1);
+    expect(utterances[0]).toMatchObject({ text: "vacuous", lang: "en-US" });
   });
 });
