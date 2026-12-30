@@ -1,0 +1,185 @@
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import type { SessionTermEntry } from "@/types/api";
+import { SessionTermRow } from "./session-term-row";
+
+class MockUtterance {
+  lang = "";
+  rate = 1;
+  pitch = 0;
+  voice: SpeechSynthesisVoice | null = null;
+  onstart: (() => void) | null = null;
+  onboundary: ((event: { name?: string; charIndex: number }) => void) | null = null;
+  onend: (() => void) | null = null;
+  onerror: ((event: { error: string }) => void) | null = null;
+  constructor(public text: string) {}
+}
+
+class FakeHighlight {
+  ranges: Range[];
+  constructor(...ranges: Range[]) { this.ranges = ranges; }
+}
+
+function installSpeechMock() {
+  const utterances: MockUtterance[] = [];
+  const speak = vi.fn((utterance: MockUtterance) => { utterances.push(utterance); });
+  const cancel = vi.fn();
+  const synth = { speak, cancel, pause: vi.fn(), resume: vi.fn(), speaking: false, pending: false, getVoices: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  vi.stubGlobal("SpeechSynthesisUtterance", MockUtterance);
+  vi.stubGlobal("speechSynthesis", synth);
+  const highlights = new Map<string, FakeHighlight>();
+  vi.stubGlobal("CSS", { highlights });
+  vi.stubGlobal("Highlight", FakeHighlight);
+  return { speak, cancel, utterances };
+}
+
+function makeEntry(overrides: Partial<SessionTermEntry> = {}): SessionTermEntry {
+  return {
+    id: "encounter-1",
+    surfaceForm: "alpha form",
+    meaningInContext: "A **meaning** recorded here.",
+    recognition: "familiar",
+    note: null,
+    createdAt: "2026-09-19T12:00:00.000Z",
+    term: { id: "term-1", canonicalForm: "alpha", normalizedForm: "alpha", partOfSpeech: "noun" },
+    capture: {
+      id: "cap-1",
+      status: "curated",
+      kind: "image",
+      textContent: null,
+      contextText: "The **Committee** thanks the witness.",
+      translation: null,
+      personalNote: null,
+      sourceType: null,
+      sourceTitle: "A film frame",
+      sourceDetail: null,
+      sourceUrl: null,
+      subtitleStartMs: null,
+      subtitleEndMs: null,
+      encounteredAt: null,
+      uploadedAt: "2026-09-19T12:00:00.000Z",
+      curatedAt: "2026-09-19T12:00:00.000Z",
+      imageUrl: "https://cdn.example/cap-1.webp",
+    },
+    ...overrides,
+  };
+}
+
+function renderRow(entry: SessionTermEntry) {
+  return render(
+    <MemoryRouter initialEntries={["/"]}>
+      <Routes>
+        <Route path="/" element={<SessionTermRow entry={entry} sessionId="session-1" sort="recent" query="" />} />
+        <Route path="/captures/:captureId" element={<p>Capture detail</p>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  window.localStorage.clear();
+});
+
+describe("SessionTermRow", () => {
+  test("shows resolved Context with read-aloud and capture Translation", async () => {
+    const { speak, cancel, utterances } = installSpeechMock();
+    const user = userEvent.setup();
+    const longTranslation = ["**Komite** berterima kasih kepada saksi.", ...Array.from({ length: 20 }, (_, index) => `Kalimat terjemahan ${index + 1} yang panjang.`)].join("\n\n");
+    renderRow(makeEntry({
+      capture: { ...makeEntry().capture, translation: longTranslation },
+    }));
+
+    expect(screen.getByText("Context")).toBeInTheDocument();
+    expect(screen.getByText("Committee").tagName).toBe("STRONG");
+    expect(screen.getByText("Komite").tagName).toBe("STRONG");
+
+    const play = screen.getByRole("button", { name: "Play context sentence" });
+    await user.click(play);
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect(utterances[0]!.text).toBe("The Committee thanks the witness.");
+    act(() => utterances[0]!.onstart?.());
+    await user.click(screen.getByRole("button", { name: "Play context sentence" }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "Show full translation" }));
+    expect(screen.getByRole("button", { name: "Show less" })).toBeInTheDocument();
+  });
+
+  test("prefers the anchored paragraph and hides Context on text captures", () => {
+    const image = makeEntry({
+      threadItem: { id: "p2", position: 2, text: "Anchored paragraph context." },
+      capture: { ...makeEntry().capture, contextText: "Capture fallback context." },
+    });
+    const { unmount } = renderRow(image);
+    expect(screen.getByText("Anchored paragraph context.")).toBeInTheDocument();
+    expect(screen.queryByText("Capture fallback context.")).not.toBeInTheDocument();
+    unmount();
+
+    renderRow(makeEntry({
+      capture: {
+        ...makeEntry().capture,
+        kind: "text",
+        textContent: "Passage body.",
+        contextText: "Text capture context should not repeat.",
+        imageUrl: null,
+      },
+    }));
+    expect(screen.queryByText("Context")).not.toBeInTheDocument();
+    expect(screen.queryByText("Text capture context should not repeat.")).not.toBeInTheDocument();
+  });
+
+  test("hides capture Translation when it is empty", () => {
+    renderRow(makeEntry({ capture: { ...makeEntry().capture, translation: "   " } }));
+    expect(screen.queryByText("Translation")).not.toBeInTheDocument();
+  });
+
+  test("opens capture detail on a single click", async () => {
+    const user = userEvent.setup();
+    renderRow(makeEntry());
+    await user.click(screen.getByRole("link", { name: /Open capture from/ }));
+    expect(screen.queryByText("Capture detail")).not.toBeInTheDocument();
+    expect(await screen.findByText("Capture detail", {}, { timeout: 1_000 })).toBeInTheDocument();
+  });
+
+  test("opens the image viewer on a double click without navigating", async () => {
+    const user = userEvent.setup();
+    renderRow(makeEntry());
+    await user.dblClick(screen.getByRole("link", { name: /Open capture from/ }));
+
+    expect(await screen.findByRole("dialog", { name: "Image detail viewer" })).toBeInTheDocument();
+    await new Promise(resolve => setTimeout(resolve, 350));
+    expect(screen.queryByText("Capture detail")).not.toBeInTheDocument();
+  });
+
+  test("opens the viewer from the enlarge button and returns focus on close", async () => {
+    const user = userEvent.setup();
+    renderRow(makeEntry());
+    const enlarge = screen.getByRole("button", { name: "Enlarge image" });
+    await user.click(enlarge);
+    expect(await screen.findByRole("dialog", { name: "Image detail viewer" })).toBeInTheDocument();
+    expect(screen.queryByText("Capture detail")).not.toBeInTheDocument();
+
+    act(() => { screen.getByRole("button", { name: "Close image viewer" }).click(); });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Image detail viewer" })).not.toBeInTheDocument());
+    expect(enlarge).toHaveFocus();
+  });
+
+  test("only offers the zoom affordance for image captures with a preview", () => {
+    const { unmount } = renderRow(makeEntry({
+      capture: { ...makeEntry().capture, kind: "image", imageUrl: null },
+    }));
+    expect(screen.queryByRole("button", { name: "Enlarge image" })).not.toBeInTheDocument();
+    unmount();
+
+    renderRow(makeEntry({
+      capture: { ...makeEntry().capture, kind: "text", textContent: "Passage body.", imageUrl: null },
+    }));
+    expect(screen.queryByRole("button", { name: "Enlarge image" })).not.toBeInTheDocument();
+  });
+});

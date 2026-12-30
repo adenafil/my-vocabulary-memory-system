@@ -133,6 +133,18 @@ book that gains a page each day keeps its place without being marked as
 recently edited. The Sessions page and the Session picker can search names and
 source metadata, and search results report each Session's full status counts.
 
+A Session's terms list is one row per Encounter, sortable by newest linked or
+alphabetical. Each row resolves Context as anchored paragraph text first, then
+capture Context, shows it with the shared read-aloud control on image and
+moment captures, and shows the capture-level Translation when non-empty;
+paragraph translations stay on the paragraph card. The reader's place is stored
+in `session_reading_positions` keyed by `(session_id, sort)`, with
+`encounter_id` cascading on Session or Encounter deletion. Returning restores
+that encounter by fetching pages until it is found, scrolls to it, and briefly
+highlights it; restoring and active searches never write a position. A missing
+or deleted marker falls back to the top of the list, and the next scroll
+replaces it.
+
 ## Inbox
 
 The Inbox is a cross-Session workflow view of Captures by curation status. It

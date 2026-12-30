@@ -1234,6 +1234,64 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/capture-sessions/{sessionId}/terms/position:
+    get:
+      tags: [Capture sessions]
+      operationId: captureSessionsGetTermPosition
+      summary: Get a session's saved terms reading position
+      description: |
+        Returns the last encounter the reader left off at for this session and
+        sort, or null when nothing has been saved yet.
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [recent, alpha]
+            default: recent
+      responses:
+        "200":
+          description: The saved reading position, if any.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionTermPositionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [Capture sessions]
+      operationId: captureSessionsSaveTermPosition
+      summary: Save a session's terms reading position
+      description: |
+        Upserts the encounter the reader left off at. The encounter must belong
+        to a capture in this session.
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionTermPositionInput"
+      responses:
+        "200":
+          description: The saved reading position.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionTermPositionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/capture-upload-batches:
     post:
       tags: [Capture sessions]
@@ -3756,6 +3814,37 @@ components:
             - type: "null"
         nextCursor:
           type: [string, "null"]
+
+    SessionTermPosition:
+      type: object
+      required: [encounterId, updatedAt]
+      properties:
+        encounterId:
+          type: string
+          format: uuid
+        updatedAt:
+          type: string
+          format: date-time
+
+    SessionTermPositionResponse:
+      type: object
+      required: [position]
+      properties:
+        position:
+          oneOf:
+            - $ref: "#/components/schemas/SessionTermPosition"
+            - type: "null"
+
+    SessionTermPositionInput:
+      type: object
+      required: [sort, encounterId]
+      properties:
+        sort:
+          type: string
+          enum: [recent, alpha]
+        encounterId:
+          type: string
+          format: uuid
 
     CreateUploadBatchRequest:
       type: object

@@ -2,17 +2,25 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { getSession, listSessionTerms } from "@/features/sessions/session-api";
+import { getSession, getSessionTermPosition, listSessionTerms, saveSessionTermPosition } from "@/features/sessions/session-api";
 import { SessionTermsPage } from "./session-terms-page";
 import type { SessionTermEntry } from "@/types/api";
 
 vi.mock("@/features/sessions/session-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/sessions/session-api")>();
-  return { ...actual, getSession: vi.fn(), listSessionTerms: vi.fn() };
+  return {
+    ...actual,
+    getSession: vi.fn(),
+    listSessionTerms: vi.fn(),
+    getSessionTermPosition: vi.fn(),
+    saveSessionTermPosition: vi.fn(),
+  };
 });
 
 const mockedSession = vi.mocked(getSession);
 const mockedTerms = vi.mocked(listSessionTerms);
+const mockedGetPosition = vi.mocked(getSessionTermPosition);
+const mockedSavePosition = vi.mocked(saveSessionTermPosition);
 
 function makeEntry(overrides: Partial<SessionTermEntry> = {}): SessionTermEntry {
   return {
@@ -65,6 +73,10 @@ function setupMocks() {
     counts: { termCount: 1, encounterCount: 1, captureCount: 1 },
     nextCursor: null,
   } as never);
+  mockedGetPosition.mockResolvedValue({ position: null });
+  mockedSavePosition.mockResolvedValue({
+    position: { encounterId: "encounter-1", updatedAt: "2026-09-19T12:00:00.000Z" },
+  });
 }
 
 afterEach(() => {
@@ -78,6 +90,30 @@ function renderPage(initialEntry: string) {
   const router = createMemoryRouter([{ path: "/sessions/:sessionId/terms", Component: SessionTermsPage }], { initialEntries: [initialEntry] });
   render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
   return router;
+}
+
+function namedEntry(id: string, label: string): SessionTermEntry {
+  return makeEntry({
+    id,
+    term: { id: `term-${id}`, canonicalForm: label, normalizedForm: label, partOfSpeech: "" },
+    capture: { ...makeEntry().capture, id: `cap-${id}`, sourceTitle: `${label} source` },
+  });
+}
+
+/** Lays rows out vertically so the hook's reading line can pick a top row. */
+function mockRowLayout() {
+  let bottoms: Record<string, number> = {};
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const id = this.getAttribute("data-session-term-id");
+    const bottom = (id && bottoms[id]) || 0;
+    const top = bottom - 100;
+    return { x: 0, y: top, top, bottom, left: 0, right: 800, width: 800, height: 100, toJSON: () => ({}) } as DOMRect;
+  });
+  return {
+    set(next: Record<string, number>) {
+      bottoms = next;
+    },
+  };
 }
 
 describe("session terms page", () => {
@@ -250,5 +286,133 @@ describe("session terms page", () => {
     expect(await screen.findByText("No matching terms.")).toBeInTheDocument();
     expect(screen.getByText(/No encounter in this Session matches “quiet”/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Clear search" })).toBeInTheDocument();
+  });
+
+  test("restores a saved position from a later page and suppresses saving while restoring", async () => {
+    setupMocks();
+    const firstPage = [namedEntry("encounter-1", "alpha"), namedEntry("encounter-2", "beta")];
+    const target = namedEntry("encounter-3", "gamma");
+    let resolveSecondPage: (value: unknown) => void = () => {};
+    const secondPage = new Promise(resolve => { resolveSecondPage = resolve; });
+    mockedTerms.mockImplementation(async input => {
+      if (input.cursor === "cursor-1") return secondPage as never;
+      return {
+        entries: firstPage,
+        counts: { termCount: 3, encounterCount: 3, captureCount: 3 },
+        nextCursor: "cursor-1",
+      } as never;
+    });
+    mockedGetPosition.mockResolvedValue({
+      position: { encounterId: "encounter-3", updatedAt: "2026-09-19T12:00:00.000Z" },
+    });
+    const layout = mockRowLayout();
+    layout.set({ "encounter-1": 300, "encounter-2": 500 });
+    const scrollSpy = vi.spyOn(Element.prototype, "scrollIntoView");
+    renderPage("/sessions/session-1/terms");
+
+    await screen.findByRole("link", { name: "alpha" });
+    await waitFor(() => expect(mockedTerms).toHaveBeenCalledWith(expect.objectContaining({ cursor: "cursor-1" })));
+    fireEvent.scroll(window);
+    await new Promise(resolve => setTimeout(resolve, 450));
+    expect(mockedSavePosition).not.toHaveBeenCalled();
+
+    resolveSecondPage({ entries: [target], counts: null, nextCursor: null });
+    await waitFor(() => {
+      expect(document.querySelector('[data-session-term-id="encounter-3"][data-highlighted="true"]')).not.toBeNull();
+    });
+    expect(screen.getByText("Resumed where you left off.")).toBeInTheDocument();
+    await waitFor(() => expect(scrollSpy).toHaveBeenCalledWith({ block: "start", behavior: "instant" }));
+    expect(scrollSpy.mock.contexts).toContain(document.getElementById("session-term-encounter-3"));
+    expect(mockedSavePosition).not.toHaveBeenCalled();
+
+    layout.set({ "encounter-1": 140, "encounter-2": 320, "encounter-3": 520 });
+    await new Promise(resolve => setTimeout(resolve, 450));
+    fireEvent.scroll(window);
+    await waitFor(
+      () => expect(mockedSavePosition).toHaveBeenCalledWith("session-1", { sort: "recent", encounterId: "encounter-2" }),
+      { timeout: 1_500 },
+    );
+  });
+
+  test("falls back to the top for a stale marker and debounces the replacement save", async () => {
+    setupMocks();
+    const entries = [namedEntry("encounter-1", "alpha"), namedEntry("encounter-2", "beta")];
+    mockedTerms.mockResolvedValue({
+      entries,
+      counts: { termCount: 2, encounterCount: 2, captureCount: 2 },
+      nextCursor: null,
+    } as never);
+    mockedGetPosition.mockResolvedValue({
+      position: { encounterId: "encounter-gone", updatedAt: "2026-09-19T12:00:00.000Z" },
+    });
+    const layout = mockRowLayout();
+    layout.set({ "encounter-1": 300, "encounter-2": 500 });
+    renderPage("/sessions/session-1/terms");
+
+    await screen.findByRole("link", { name: "alpha" });
+    await waitFor(() => expect(mockedGetPosition).toHaveBeenCalledWith("session-1", "recent", expect.anything()));
+    await new Promise(resolve => setTimeout(resolve, 400));
+    expect(document.querySelector('[data-highlighted="true"]')).toBeNull();
+
+    fireEvent.scroll(window);
+    await new Promise(resolve => setTimeout(resolve, 120));
+    layout.set({ "encounter-1": 120, "encounter-2": 280 });
+    fireEvent.scroll(window);
+    await waitFor(
+      () => expect(mockedSavePosition).toHaveBeenCalledWith("session-1", { sort: "recent", encounterId: "encounter-2" }),
+      { timeout: 1_500 },
+    );
+    expect(mockedSavePosition).toHaveBeenCalledTimes(1);
+
+    fireEvent.scroll(window);
+    await new Promise(resolve => setTimeout(resolve, 550));
+    expect(mockedSavePosition).toHaveBeenCalledTimes(1);
+  });
+
+  test("ignores reading position while searching and resumes after clearing the search", async () => {
+    setupMocks();
+    const alpha = namedEntry("encounter-1", "alpha");
+    const beta = namedEntry("encounter-2", "beta");
+    mockedTerms.mockImplementation(async input => input.query
+      ? { entries: [alpha], counts: { termCount: 1, encounterCount: 1, captureCount: 1 }, nextCursor: null } as never
+      : { entries: [alpha, beta], counts: { termCount: 2, encounterCount: 2, captureCount: 2 }, nextCursor: null } as never);
+    mockedGetPosition.mockResolvedValue({
+      position: { encounterId: "encounter-2", updatedAt: "2026-09-19T12:00:00.000Z" },
+    });
+    const layout = mockRowLayout();
+    layout.set({ "encounter-1": 300, "encounter-2": 500 });
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderPage("/sessions/session-1/terms?q=alpha");
+
+    await screen.findByRole("link", { name: "alpha" });
+    expect(screen.queryByRole("link", { name: "beta" })).not.toBeInTheDocument();
+    await new Promise(resolve => setTimeout(resolve, 500));
+    fireEvent.scroll(window);
+    await new Promise(resolve => setTimeout(resolve, 500));
+    expect(mockedGetPosition).not.toHaveBeenCalled();
+    expect(mockedSavePosition).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Clear search terms" }));
+    await waitFor(() => expect(mockedGetPosition).toHaveBeenCalledWith("session-1", "recent", expect.anything()));
+    await waitFor(() => {
+      expect(document.querySelector('[data-session-term-id="encounter-2"][data-highlighted="true"]')).not.toBeNull();
+    });
+    expect(mockedSavePosition).not.toHaveBeenCalled();
+  });
+
+  test("requests and saves the reading position for the active sort", async () => {
+    setupMocks();
+    const layout = mockRowLayout();
+    layout.set({ "encounter-1": 300 });
+    renderPage("/sessions/session-1/terms?sort=alpha");
+
+    await screen.findByRole("link", { name: "alpha" });
+    await waitFor(() => expect(mockedGetPosition).toHaveBeenCalledWith("session-1", "alpha", expect.anything()));
+    await new Promise(resolve => setTimeout(resolve, 400));
+    fireEvent.scroll(window);
+    await waitFor(
+      () => expect(mockedSavePosition).toHaveBeenCalledWith("session-1", { sort: "alpha", encounterId: "encounter-1" }),
+      { timeout: 1_500 },
+    );
   });
 });

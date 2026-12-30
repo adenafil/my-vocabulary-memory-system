@@ -3,7 +3,7 @@ import { createApp } from "../../src/app";
 import { AuthService } from "../../src/modules/auth/auth.service";
 import type { CaptureSessionRecord } from "../../src/modules/capture-sessions/capture-session.repository";
 import { SessionTermService } from "../../src/modules/capture-sessions/session-term.service";
-import type { SessionTermCounts, SessionTermListInput, SessionTermRepository, SessionTermRow } from "../../src/modules/capture-sessions/session-term.repository";
+import type { SessionReadingPosition, SessionTermCounts, SessionTermListInput, SessionTermRepository, SessionTermRow } from "../../src/modules/capture-sessions/session-term.repository";
 import { StaticReadinessCheck } from "../../src/modules/health/health.service";
 import { FakeAuthRepository } from "../helpers/fake-auth-repository";
 import { testConfig } from "../helpers/test-config";
@@ -92,6 +92,7 @@ const rows = [
 
 class FakeTermRepository implements SessionTermRepository {
   readonly requested: SessionTermListInput[] = [];
+  readonly positions = new Map<string, SessionReadingPosition>();
   constructor(private readonly values: SessionTermRow[]) {}
 
   async list(input: SessionTermListInput): Promise<SessionTermRow[]> {
@@ -120,6 +121,20 @@ class FakeTermRepository implements SessionTermRepository {
       encounterCount: matches.length,
       captureCount: new Set(matches.map(row => row.capture.id)).size,
     };
+  }
+
+  async getReadingPosition(input: { sessionId: string; sort: "recent" | "alpha" }): Promise<SessionReadingPosition | null> {
+    return this.positions.get(`${input.sessionId}:${input.sort}`) ?? null;
+  }
+
+  async saveReadingPosition(input: { sessionId: string; sort: "recent" | "alpha"; encounterId: string }): Promise<SessionReadingPosition> {
+    const position = { encounterId: input.encounterId, updatedAt: new Date("2026-10-01T00:00:00.000Z") };
+    this.positions.set(`${input.sessionId}:${input.sort}`, position);
+    return position;
+  }
+
+  async encounterInSession(input: { sessionId: string; encounterId: string }): Promise<boolean> {
+    return this.values.some(row => row.id === input.encounterId);
   }
 }
 
@@ -223,5 +238,72 @@ describe("Session terms API", () => {
   test("validates list parameters", async () => {
     const response = await app.request(`/api/v1/capture-sessions/${sessionId}/terms?limit=500&sort=sideways`, { headers: { cookie } });
     expect(response.status).toBe(400);
+  });
+
+  test("requires authentication for reading position", async () => {
+    const get = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/position`);
+    expect(get.status).toBe(401);
+    const put = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/position`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sort: "recent", encounterId: rows[0]!.id }),
+    });
+    expect(put.status).toBe(401);
+  });
+
+  test("stores a reading position per session and sort", async () => {
+    repository.positions.clear();
+    const empty = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/position?sort=recent`, { headers: { cookie } });
+    expect(empty.status).toBe(200);
+    expect(await empty.json()).toEqual({ position: null });
+
+    const save = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/position`, {
+      method: "PUT",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ sort: "recent", encounterId: rows[1]!.id }),
+    });
+    expect(save.status).toBe(200);
+    expect(await save.json()).toEqual({
+      position: { encounterId: rows[1]!.id, updatedAt: "2026-10-01T00:00:00.000Z" },
+    });
+
+    const recent = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/position?sort=recent`, { headers: { cookie } });
+    expect(await recent.json()).toMatchObject({ position: { encounterId: rows[1]!.id } });
+    const alpha = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/position?sort=alpha`, { headers: { cookie } });
+    expect(await alpha.json()).toEqual({ position: null });
+
+    const overwrite = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/position`, {
+      method: "PUT",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ sort: "recent", encounterId: rows[0]!.id }),
+    });
+    expect(overwrite.status).toBe(200);
+    expect(await overwrite.json()).toMatchObject({ position: { encounterId: rows[0]!.id } });
+  });
+
+  test("rejects reading positions for unknown sessions or foreign encounters", async () => {
+    const unknownSession = crypto.randomUUID();
+    const get = await app.request(`/api/v1/capture-sessions/${unknownSession}/terms/position`, { headers: { cookie } });
+    expect(get.status).toBe(404);
+    expect(await get.json()).toMatchObject({ error: { code: "CAPTURE_SESSION_NOT_FOUND" } });
+
+    const put = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/position`, {
+      method: "PUT",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ sort: "recent", encounterId: crypto.randomUUID() }),
+    });
+    expect(put.status).toBe(404);
+    expect(await put.json()).toMatchObject({ error: { code: "ENCOUNTER_NOT_FOUND" } });
+  });
+
+  test("validates reading position parameters", async () => {
+    const badSort = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/position?sort=sideways`, { headers: { cookie } });
+    expect(badSort.status).toBe(400);
+    const badBody = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/position`, {
+      method: "PUT",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ sort: "alpha", encounterId: "not-a-uuid" }),
+    });
+    expect(badBody.status).toBe(400);
   });
 });

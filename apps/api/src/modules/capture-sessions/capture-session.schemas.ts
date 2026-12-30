@@ -26,6 +26,13 @@ export const sessionTermListSchema = z.strictObject({
   cursor: z.string().min(1).optional(),
   query: z.string().trim().min(1).max(200).optional(),
 });
+export const sessionTermPositionQuerySchema = z.strictObject({
+  sort: z.enum(["recent", "alpha"]).default("recent"),
+});
+export const sessionTermPositionInputSchema = z.strictObject({
+  sort: z.enum(["recent", "alpha"]),
+  encounterId: z.uuid(),
+});
 export const sessionCaptureListSchema = z.strictObject({
   status: z.enum([...captureStatusValues, "all"]).default("all"),
   limit: z.coerce.number().int().min(1).max(50).default(20),

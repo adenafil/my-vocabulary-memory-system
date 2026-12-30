@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, ilike, lt, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { captures, captureThreadItems, encounters, terms } from "../../db/schema";
+import { captures, captureThreadItems, encounters, sessionReadingPositions, terms } from "../../db/schema";
 import { escapeLikePattern } from "../../lib/sql";
 import type { ThreadItemSummary } from "../encounters/encounter.repository";
 import type { SessionTermCursor } from "./session-term-cursor";
@@ -40,9 +40,17 @@ export type SessionTermListInput = {
   query?: string | undefined;
 };
 
+export type SessionReadingPosition = {
+  encounterId: string;
+  updatedAt: Date;
+};
+
 export interface SessionTermRepository {
   list(input: SessionTermListInput): Promise<SessionTermRow[]>;
   count(input: { sessionId: string; query?: string | undefined }): Promise<SessionTermCounts>;
+  getReadingPosition(input: { sessionId: string; sort: SessionTermSort }): Promise<SessionReadingPosition | null>;
+  saveReadingPosition(input: { sessionId: string; sort: SessionTermSort; encounterId: string }): Promise<SessionReadingPosition>;
+  encounterInSession(input: { sessionId: string; encounterId: string }): Promise<boolean>;
 }
 
 const createdAtMs = sql<Date>`date_trunc('milliseconds', ${encounters.createdAt})`;
@@ -171,5 +179,55 @@ export class DrizzleSessionTermRepository implements SessionTermRepository {
       encounterCount: row?.encounterCount ?? 0,
       captureCount: row?.captureCount ?? 0,
     };
+  }
+
+  async getReadingPosition(input: { sessionId: string; sort: SessionTermSort }): Promise<SessionReadingPosition | null> {
+    const [row] = await this.db
+      .select({
+        encounterId: sessionReadingPositions.encounterId,
+        updatedAt: sessionReadingPositions.updatedAt,
+      })
+      .from(sessionReadingPositions)
+      .where(and(
+        eq(sessionReadingPositions.sessionId, input.sessionId),
+        eq(sessionReadingPositions.sort, input.sort),
+      ))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async saveReadingPosition(input: { sessionId: string; sort: SessionTermSort; encounterId: string }): Promise<SessionReadingPosition> {
+    const now = new Date();
+    const [row] = await this.db
+      .insert(sessionReadingPositions)
+      .values({
+        sessionId: input.sessionId,
+        sort: input.sort,
+        encounterId: input.encounterId,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [sessionReadingPositions.sessionId, sessionReadingPositions.sort],
+        set: { encounterId: input.encounterId, updatedAt: now },
+      })
+      .returning({
+        encounterId: sessionReadingPositions.encounterId,
+        updatedAt: sessionReadingPositions.updatedAt,
+      });
+    if (!row) throw new Error("Session reading position was not saved.");
+    return row;
+  }
+
+  async encounterInSession(input: { sessionId: string; encounterId: string }): Promise<boolean> {
+    const [row] = await this.db
+      .select({ id: encounters.id })
+      .from(encounters)
+      .innerJoin(captures, eq(encounters.captureId, captures.id))
+      .where(and(
+        eq(encounters.id, input.encounterId),
+        eq(captures.captureSessionId, input.sessionId),
+      ))
+      .limit(1);
+    return Boolean(row);
   }
 }
