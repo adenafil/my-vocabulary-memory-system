@@ -19,7 +19,7 @@ type CaptureSelectionBarProps = {
   pending?: boolean;
   onDelete: () => void;
   onCancel: () => void;
-  /** Actions in a stable order: Merge, Generate stills, Detach, Select all. */
+  /** Actions in a stable order: Merge, In progress, Generate stills, Detach, Select all. */
   actions?: CaptureSelectionBarAction[];
   /** Explains why Merge is unavailable for the current selection. */
   hint?: string | null;

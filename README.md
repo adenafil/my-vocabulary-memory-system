@@ -1086,7 +1086,10 @@ is open, and `Ctrl/Cmd + C` leaves a selected passage to normal Copy.
 On the **Inbox** and **Session** pages, press and hold a capture to start a
 selection, then tap other captures to add them. The floating action bar deletes
 the selection after confirmation, and the Session bar also offers **Detach**.
-The bar's **Select all** picks every capture loaded so far (20 per page);
+When exactly one selected capture is not already in progress, **In progress**
+moves it there, clears the selection, and returns focus to the list header; a
+failed move keeps the selection so it can be retried. The bar's **Select all**
+picks every capture loaded so far (20 per page);
 **Load more** adds more captures to the list, and choosing **Select all** again
 includes them. **Deselect all** clears the selection without leaving the mode.
 On a phone, the bar replaces the workspace pill so the two controls never stack;

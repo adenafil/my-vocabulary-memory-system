@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { deleteCaptures, getCaptureCounts, listSessionCaptures, mergeCaptureFrames, setCaptureSession } from "@/features/captures/capture-api";
+import { toast } from "sonner";
+import { deleteCaptures, getCaptureCounts, listSessionCaptures, mergeCaptureFrames, setCaptureSession, updateCapture } from "@/features/captures/capture-api";
 import { getSession } from "@/features/sessions/session-api";
 import { LoopingSpeechDriver } from "@/features/speech/looping-speech-driver";
 import { getLoopingSpeech, stopLoopingSpeech } from "@/features/speech/looping-speech-session";
@@ -11,7 +12,7 @@ import type { Capture } from "@/types/api";
 
 vi.mock("@/features/captures/capture-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/captures/capture-api")>();
-  return { ...actual, deleteCaptures: vi.fn(), getCaptureCounts: vi.fn(), listSessionCaptures: vi.fn(), mergeCaptureFrames: vi.fn(), setCaptureSession: vi.fn() };
+  return { ...actual, deleteCaptures: vi.fn(), getCaptureCounts: vi.fn(), listSessionCaptures: vi.fn(), mergeCaptureFrames: vi.fn(), setCaptureSession: vi.fn(), updateCapture: vi.fn() };
 });
 
 vi.mock("@/features/sessions/session-api", async (importOriginal) => {
@@ -33,6 +34,7 @@ const mockedSession = vi.mocked(getSession);
 const mockedDelete = vi.mocked(deleteCaptures);
 const mockedMerge = vi.mocked(mergeCaptureFrames);
 const mockedSetSession = vi.mocked(setCaptureSession);
+const mockedUpdate = vi.mocked(updateCapture);
 
 function makeCapture(id: string): Capture {
   return {
@@ -624,6 +626,86 @@ describe("session page capture selection", () => {
 
     await waitFor(() => expect(mockedMerge).toHaveBeenCalledWith("cap-1", ["cap-2"]));
     await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Capture selection" })).not.toBeInTheDocument());
+  });
+
+  test("moves one selected capture to In progress, clears the selection, and focuses the list header", async () => {
+    setupMocks();
+    mockedUpdate.mockResolvedValue({ capture: { ...makeCapture("cap-1"), status: "in_progress" } } as never);
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderSession("/sessions/session-1?status=inbox");
+    const heading = await screen.findByRole("heading", { name: /inbox captures/i });
+
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select cap-1.jpeg" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "In progress" }));
+
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith("cap-1", { status: "in_progress" }));
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Capture selection" })).not.toBeInTheDocument());
+    expect(heading).toHaveFocus();
+    expect(toast.success).toHaveBeenCalledWith("Capture moved to in progress.");
+  });
+
+  test("hides In progress with no selection, several captures, or one already in progress", async () => {
+    setupMocks();
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderSession("/sessions/session-1");
+
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    const emptyToolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    expect(within(emptyToolbar).queryByRole("button", { name: "In progress" })).not.toBeInTheDocument();
+    cleanup();
+
+    mockedList.mockResolvedValue({ captures: [makeCapture("cap-1"), makeCapture("cap-2")], nextCursor: null } as never);
+    renderSession("/sessions/session-1");
+    await screen.findByRole("heading", { name: /captures/i });
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Select all 2" }));
+    expect(within(toolbar).queryByRole("button", { name: "In progress" })).not.toBeInTheDocument();
+    cleanup();
+
+    mockedList.mockResolvedValue({ captures: [{ ...makeCapture("cap-1"), status: "in_progress" }], nextCursor: null } as never);
+    renderSession("/sessions/session-1?status=in_progress");
+    await screen.findByRole("heading", { name: /captures/i });
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select cap-1.jpeg" }));
+    const progressToolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    expect(within(progressToolbar).queryByRole("button", { name: "In progress" })).not.toBeInTheDocument();
+  });
+
+  test("keeps the selection when moving a capture to In progress fails", async () => {
+    setupMocks();
+    mockedUpdate.mockRejectedValue(new Error("Could not update capture."));
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderSession("/sessions/session-1");
+    await screen.findByRole("heading", { name: /captures/i });
+
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select cap-1.jpeg" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "In progress" }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not update capture."));
+    expect(screen.getByRole("toolbar", { name: "Capture selection" })).toBeInTheDocument();
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName("1 selected");
+    expect(within(toolbar).getByRole("button", { name: "In progress" })).toBeEnabled();
+  });
+
+  test("orders In progress before Generate stills and Detach for one selected moment", async () => {
+    setupMocks();
+    mockedList.mockResolvedValue({ captures: [makeMomentCapture("cap-moment"), makeCapture("cap-2")], nextCursor: null } as never);
+    const user = (await import("@testing-library/user-event")).default.setup();
+    renderSession("/sessions/session-1");
+    await screen.findByRole("heading", { name: /captures/i });
+
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select Bonjour tout le monde" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    const actionLabels = within(toolbar).getAllByRole("button")
+      .map(button => button.getAttribute("aria-label"))
+      .filter(label => label && !label.startsWith("Delete ") && label !== "Cancel selection");
+    expect(actionLabels).toEqual(["In progress", "Generate stills", "Detach", "Select all 2"]);
   });
 
   test("hides Merge and explains a cue gap in the selection", async () => {
