@@ -12,6 +12,7 @@ describe("parseAiVocabularyResult", () => {
   test("reads only section 2 from fenced Gemini blocks and preserves every field", () => {
     const result = parseAiVocabularyResult(geminiStyle);
     expect(result.issues).toEqual([]);
+    expect(result.translation).toBe("## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** Utang budi juga saya miliki.");
     expect(result.items).toHaveLength(2);
 
     const [nag, fold] = result.items;
@@ -169,11 +170,26 @@ describe("parseAiVocabularyResult", () => {
     expect(result.items[0]!.errors).toContain("Meaning is longer than 10,000 characters.");
   });
 
-  test("returns clear issues when no section 2 items are present", () => {
-    expect(parseAiVocabularyResult("")).toEqual({ items: [], issues: [] });
-    expect(parseAiVocabularyResult("## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** halo\n")).toEqual({
+  test("extracts section 1 including its heading and nested word-by-word list", () => {
+    const result = parseAiVocabularyResult("```markdown\n## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** Saya percaya.\n\n- **Terjemahan Kata per Kata:**\n  - **I** = saya\n  - **a Golden Age** = sebuah Zaman Keemasan\n    - **Golden** = keemasan\n```\n```markdown\n## 2. Bedah Kosakata dan Frasa Penting\n\n### believe\n\n- **Canonical form:** believe\n- **Part of speech:** verb\n- **Makna Kamus:** percaya\n```\n");
+    expect(result.issues).toEqual([]);
+    expect(result.translation).toBe("## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** Saya percaya.\n\n- **Terjemahan Kata per Kata:**\n  - **I** = saya\n  - **a Golden Age** = sebuah Zaman Keemasan\n    - **Golden** = keemasan");
+    expect(result.items).toHaveLength(1);
+  });
+
+  test("allows a section 1 only paste and stops before later sections", () => {
+    const result = parseAiVocabularyResult("## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** halo\n\n## 3. Tingkat Keyakinan dan Verifikasi Kamus\n\n- **Tingkat Keyakinan Makna Kamus:** Tinggi.\n");
+    expect(result.issues).toEqual([]);
+    expect(result.items).toEqual([]);
+    expect(result.translation).toBe("## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** halo");
+  });
+
+  test("returns a clear issue when neither section 1 nor section 2 is present", () => {
+    expect(parseAiVocabularyResult("")).toEqual({ items: [], issues: [], translation: null });
+    expect(parseAiVocabularyResult("Halo.")).toEqual({
       items: [],
-      issues: ["No vocabulary items were found in section 2. Paste the full AI answer, including the \"## 2.\" section."],
+      issues: ["No translation or vocabulary items were found. Paste the full AI answer, including the \"## 1.\" or \"## 2.\" section."],
+      translation: null,
     });
   });
 });

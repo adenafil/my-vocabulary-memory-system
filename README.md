@@ -248,17 +248,22 @@ capture detail, term timelines, Review, Quick Review, notifications, Session
 terms, search, and usage prompts. The paragraph-scoped AI prompt uses only that
 paragraph's text.
 
-`POST /api/v1/captures/:captureId/encounters/import` imports several terms from
-a pasted AI vocabulary result in one transaction and responds with created and
-reused term counts, created and skipped encounter counts, and per-item results.
-The body is `{ "captureMediaId"?, "threadItemId"?, "items": [...] }` with 1–50
-items; each item carries `canonicalForm` and optional `termId`, `partOfSpeech`,
-`surfaceForm`, `meaningInContext`, `recognition`, and `note`. Items without
-`termId` reuse an existing term matching normalized canonical form and part of
-speech or create a new one; an item with `termId` reuses that term. An encounter
-already linked to the same term at the same frame and Thread paragraph anchor
-is skipped, including duplicates within the batch. The capture, frame, paragraph,
-and chosen term ids are validated before the import runs.
+`POST /api/v1/captures/:captureId/encounters/import` imports several terms and
+an optional section 1 translation from a pasted AI result in one transaction and
+responds with created and reused term counts, created and skipped encounter
+counts, `translationSaved`, and per-item results. The body is
+`{ "captureMediaId"?, "threadItemId"?, "translation"?, "items": [...] }` with up
+to 50 items; each item carries `canonicalForm` and optional `termId`,
+`partOfSpeech`, `surfaceForm`, `meaningInContext`, `recognition`, and `note`.
+`translation` is Markdown up to 10,000 characters (including its section 1
+heading) and is saved to the Thread paragraph when `threadItemId` is set,
+otherwise to the capture; provide at least one item or a translation, and an
+empty `items` array saves the translation alone. Items without `termId` reuse an
+existing term matching normalized canonical form and part of speech or create a
+new one; an item with `termId` reuses that term. An encounter already linked to
+the same term at the same frame and Thread paragraph anchor is skipped,
+including duplicates within the batch. The capture, frame, paragraph, and chosen
+term ids are validated before the import runs.
 
 `POST /api/v1/captures/:captureId/ocr` reads text from an image capture's crop.
 The JSON body is `{ "region": { "x", "y", "width", "height" } }` with
@@ -336,8 +341,9 @@ also splits the answer into separate `markdown` code blocks — one for each of
 the four section headings and one per vocabulary item — so ChatGPT and Gemini
 give each block its own copy button; WordKeep strips those transport fences
 automatically when a block or the whole answer is pasted back, and **Paste AI
-result** on a capture or Thread paragraph previews section 2 before importing
-its items. The API requires
+result** on a capture or Thread paragraph previews section 1 as the capture- or
+paragraph-level translation and section 2 as encounter items before saving both
+together. The API requires
 the `tesseract` CLI with the matching language data, runs at most one OCR
 process at a time with `OMP_THREAD_LIMIT=1` (a request may chain up to four
 sequential Tesseract runs), and enforces a 15-second deadline; a busy server
@@ -1013,8 +1019,13 @@ vocabulary suggestions, while the whole-page prompt is unchanged. Anchored
 encounters use their paragraph text as context in term detail, Review, Quick
 Review, notifications, Session terms, search, and usage prompts. The capture
 action rail and each Thread paragraph also offer **Paste AI result**: paste a
-copied AI answer, preview and edit only the `###` items from section 2, and see
-each as new, existing, or duplicate before importing. `Canonical form`
+copied AI answer, preview and edit the section 1 translation and the `###`
+items from section 2, and see each item as new, existing, or duplicate before
+importing. Section 1 Markdown (including its `## 1. Terjemahan Bahasa
+Indonesia` heading) saves to the capture's translation, or to the paragraph's
+translation when started from a Thread paragraph; it is checked by default,
+can be edited or skipped, and warns before replacing an existing translation,
+and a section 1-only paste can save the translation by itself. `Canonical form`
 (falling back to the heading) becomes the term, `Exact form shown` the form
 shown, and `Part of speech` is normalized to the base options (an unrecognized
 or bare `idiom` label falls back to unspecified with a warning); every other
@@ -1023,7 +1034,8 @@ item field stays in the meaning as Markdown except item-level `Catatan` /
 4. Existing terms match by normalized canonical form and part of speech, and
 the preview can choose another same-form candidate or create a new term;
 duplicates at the same capture frame and Thread paragraph anchor are skipped,
-and imported encounters start as `unknown`. Review shows
+imported encounters start as `unknown`, and encounters plus translation are
+saved in one transaction. Review shows
 each term once per review
 round and keeps a saved review out of the random pool for its configured review
 spacing (seven days by default); the empty state explains when a recent-review

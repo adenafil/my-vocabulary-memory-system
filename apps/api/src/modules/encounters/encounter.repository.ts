@@ -22,6 +22,7 @@ export type ImportEncountersInput = {
   captureId: string;
   captureMediaId: string | null;
   threadItemId: string | null;
+  translation: string | null;
   items: ImportEncounterItem[];
 };
 
@@ -38,6 +39,7 @@ export type ImportEncountersResult = {
   reusedTerms: number;
   createdEncounters: number;
   skipped: number;
+  translationSaved: boolean;
   items: ImportEncounterItemResult[];
 };
 
@@ -94,7 +96,7 @@ export class DrizzleEncounterRepository implements EncounterRepository {
         .from(encounters)
         .where(eq(encounters.captureId, input.captureId));
       const seen = new Set(existing.map((row) => encounterAnchorKey(row.termId, row.captureMediaId, row.threadItemId)));
-      const result: ImportEncountersResult = { createdTerms: 0, reusedTerms: 0, createdEncounters: 0, skipped: 0, items: [] };
+      const result: ImportEncountersResult = { createdTerms: 0, reusedTerms: 0, createdEncounters: 0, skipped: 0, translationSaved: false, items: [] };
 
       for (const item of input.items) {
         let termId = item.termId;
@@ -146,6 +148,20 @@ export class DrizzleEncounterRepository implements EncounterRepository {
         seen.add(anchorKey);
         result.createdEncounters += 1;
         result.items.push({ canonicalForm: item.canonicalForm, termId, termStatus, encounterId, encounterStatus: "created" });
+      }
+
+      if (input.translation !== null) {
+        const now = new Date();
+        if (input.threadItemId) {
+          await tx
+            .update(captureThreadItems)
+            .set({ translation: input.translation, updatedAt: now })
+            .where(and(eq(captureThreadItems.id, input.threadItemId), eq(captureThreadItems.captureId, input.captureId)));
+          await tx.update(captures).set({ updatedAt: now }).where(eq(captures.id, input.captureId));
+        } else {
+          await tx.update(captures).set({ translation: input.translation, updatedAt: now }).where(eq(captures.id, input.captureId));
+        }
+        result.translationSaved = true;
       }
 
       return result;

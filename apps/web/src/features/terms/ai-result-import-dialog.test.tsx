@@ -21,10 +21,10 @@ const existingNag: Term = { id: "term-nag", canonicalForm: "nag", normalizedForm
 
 const answer = "```markdown\n## 2. Bedah Kosakata dan Frasa Penting\n```\n```markdown\n### nagged\n\n- **Canonical form:** nag\n- **Exact form shown:** nagged\n- **Part of speech:** verb (transitive)\n- **Makna Kamus:**\n  - **Cambridge Dictionary:** \"to criticize or complain repeatedly\" (mengkritik). Padanan: mengomeli.\n- **Status Kamus:** terverifikasi\n- **Catatan:** Nuansa bercanda dalam konteks ini.\n- **Sinonim:**\n  - **pester** = mengganggu\n```\n```markdown\n### fold\n\n- **Canonical form:** fold\n- **Exact form shown:** fold\n- **Part of speech:** noun, dalam ekspresi idiomatik *the fold*\n- **Makna Kamus:**\n  - **Oxford Learner's Dictionary:** \"a group of people who share the same ideas\" (kelompok). Padanan: kelompok.\n- **Status Kamus:** terverifikasi\n- **Sinonim:**\n  - **group** = kelompok\n```\n";
 
-function renderDialog({ encounters = [], threadItemId = null, frameId = null }: { encounters?: Encounter[]; threadItemId?: string | null; frameId?: string | null } = {}) {
+function renderDialog({ encounters = [], threadItemId = null, frameId = null, currentTranslation = null }: { encounters?: Encounter[]; threadItemId?: string | null; frameId?: string | null; currentTranslation?: string | null } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(<QueryClientProvider client={queryClient}>
-    <AiResultImportDialog captureId="cap-1" frameId={frameId} threadItemId={threadItemId} encounters={encounters} />
+    <AiResultImportDialog captureId="cap-1" frameId={frameId} threadItemId={threadItemId} encounters={encounters} currentTranslation={currentTranslation} />
   </QueryClientProvider>);
   return queryClient;
 }
@@ -52,6 +52,7 @@ describe("AiResultImportDialog", () => {
       reusedTerms: 1,
       createdEncounters: 2,
       skipped: 0,
+      translationSaved: false,
       items: [
         { canonicalForm: "nag", termId: existingNag.id, termStatus: "reused", encounterId: "enc-1", encounterStatus: "created" },
         { canonicalForm: "fold", termId: "term-fold", termStatus: "created", encounterId: "enc-2", encounterStatus: "created" },
@@ -100,6 +101,7 @@ describe("AiResultImportDialog", () => {
       reusedTerms: 1,
       createdEncounters: 1,
       skipped: 0,
+      translationSaved: false,
       items: [{ canonicalForm: "fold", termId: foldVerb.id, termStatus: "reused", encounterId: "enc-1", encounterStatus: "created" }],
     });
     const user = await openAndPaste("## 2. Bedah Kosakata dan Frasa Penting\n\n### fold\n\n- **Canonical form:** fold\n- **Exact form shown:** fold\n- **Part of speech:** noun, dalam ekspresi idiomatik *the fold*\n- **Makna Kamus:** \"a group of people\" (kelompok).\n");
@@ -151,6 +153,7 @@ describe("AiResultImportDialog", () => {
       reusedTerms: 0,
       createdEncounters: 1,
       skipped: 0,
+      translationSaved: false,
       items: [{ canonicalForm: "nag", termId: "term-nag", termStatus: "created", encounterId: "enc-1", encounterStatus: "created" }],
     });
     const user = await openAndPaste("## 2. Bedah Kosakata dan Frasa Penting\n\n### nag\n\n- **Canonical form:** nag\n- **Exact form shown:** nagged\n- **Part of speech:** verb\n- **Makna Kamus:** mengomeli\n\n### nagging\n\n- **Canonical form:** nag\n- **Exact form shown:** nagging\n- **Part of speech:** verb\n- **Makna Kamus:** mengomeli terus\n");
@@ -170,18 +173,98 @@ describe("AiResultImportDialog", () => {
       reusedTerms: 0,
       createdEncounters: 1,
       skipped: 0,
+      translationSaved: false,
       items: [{ canonicalForm: "nag", termId: "term-nag", termStatus: "created", encounterId: "enc-1", encounterStatus: "created" }],
     });
     renderDialog({ threadItemId: "para-1" });
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /paste ai result/i }));
     const textarea = screen.getByLabelText("AI answer");
-    // Kept separate from openAndPaste so the no-section-2 state is visible before pasting items.
-    fireEvent.change(textarea, { target: { value: "## 1. Terjemahan Bahasa Indonesia\n\nHalo." } });
-    expect(await screen.findByText(/No vocabulary items were found in section 2/)).toBeInTheDocument();
+    // Kept separate from openAndPaste so the empty-answer state is visible before pasting items.
+    fireEvent.change(textarea, { target: { value: "Halo tanpa bagian." } });
+    expect(await screen.findByText(/No translation or vocabulary items were found/)).toBeInTheDocument();
 
     fireEvent.change(textarea, { target: { value: "## 2. Bedah Kosakata dan Frasa Penting\n\n### nagged\n\n- **Canonical form:** nag\n- **Exact form shown:** nagged\n- **Part of speech:** verb\n- **Makna Kamus:** mengomeli\n" } });
     await user.click(screen.getByRole("button", { name: "Import 1 term" }));
     await waitFor(() => expect(mockedImportEncounters).toHaveBeenCalledWith("cap-1", expect.objectContaining({ threadItemId: "para-1" })));
+  });
+
+  test("reads section 1 into the translation preview and imports terms and translation together", async () => {
+    const translation = "## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** Saya percaya.\n\n- **Terjemahan Kata per Kata:**\n  - **I** = saya\n  - **believe** = percaya";
+    mockedImportEncounters.mockResolvedValue({
+      createdTerms: 1,
+      reusedTerms: 0,
+      createdEncounters: 1,
+      skipped: 0,
+      translationSaved: true,
+      items: [{ canonicalForm: "believe", termId: "term-believe", termStatus: "created", encounterId: "enc-1", encounterStatus: "created" }],
+    });
+    const user = await openAndPaste("```markdown\n## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** Saya percaya.\n\n- **Terjemahan Kata per Kata:**\n  - **I** = saya\n  - **believe** = percaya\n```\n```markdown\n## 2. Bedah Kosakata dan Frasa Penting\n```\n```markdown\n### believe\n\n- **Canonical form:** believe\n- **Exact form shown:** believe\n- **Part of speech:** verb\n- **Makna Kamus:** percaya\n```\n");
+
+    expect(await screen.findByRole("region", { name: "Translation preview" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Save section 1 as capture translation" })).toBeChecked();
+    expect(screen.getByLabelText("Translation Markdown")).toHaveValue(translation);
+
+    await user.click(screen.getByRole("button", { name: "Import 1 term & translation" }));
+    await waitFor(() => expect(mockedImportEncounters).toHaveBeenCalledWith("cap-1", {
+      translation,
+      items: [expect.objectContaining({ canonicalForm: "believe", partOfSpeech: "verb", recognition: "unknown" })],
+    }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Imported 1 encounter (1 new term) and saved translation."));
+  });
+
+  test("saves a section 1 only paste as a paragraph translation", async () => {
+    const translation = "## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** Saya percaya.";
+    mockedImportEncounters.mockResolvedValue({
+      createdTerms: 0,
+      reusedTerms: 0,
+      createdEncounters: 0,
+      skipped: 0,
+      translationSaved: true,
+      items: [],
+    });
+    renderDialog({ threadItemId: "para-1" });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /paste ai result/i }));
+    fireEvent.change(screen.getByLabelText("AI answer"), { target: { value: translation } });
+
+    expect(await screen.findByRole("heading", { name: "Paragraph translation" })).toBeInTheDocument();
+    expect(screen.queryByText(/No translation or vocabulary items were found/)).not.toBeInTheDocument();
+    const checkbox = screen.getByRole("checkbox", { name: "Save section 1 as paragraph translation" });
+    expect(checkbox).toBeChecked();
+
+    await user.click(checkbox);
+    expect(screen.getByRole("button", { name: "Save translation" })).toBeDisabled();
+    await user.click(checkbox);
+    await user.click(screen.getByRole("button", { name: "Save translation" }));
+
+    await waitFor(() => expect(mockedImportEncounters).toHaveBeenCalledWith("cap-1", {
+      threadItemId: "para-1",
+      translation,
+      items: [],
+    }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Saved translation."));
+  });
+
+  test("warns before replacing an existing translation and lets the user keep it", async () => {
+    const translation = "## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** Terjemahan baru.";
+    const user = await openAndPaste(translation, { currentTranslation: "Terjemahan lama." });
+
+    expect(await screen.findByText("This replaces the translation already saved on this capture.")).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Save section 1 as capture translation" }));
+    expect(screen.queryByText("This replaces the translation already saved on this capture.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save translation" })).toBeDisabled();
+  });
+
+  test("blocks an oversized translation until it is shortened or excluded", async () => {
+    const tooLong = `## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** ${"x".repeat(10_001)}`;
+    const user = await openAndPaste(tooLong);
+
+    expect(await screen.findByText("Translation is longer than 10,000 characters.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save translation" })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("Translation Markdown"), { target: { value: "## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** pendek" } });
+    expect(screen.queryByText("Translation is longer than 10,000 characters.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save translation" })).toBeEnabled();
   });
 });

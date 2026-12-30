@@ -302,6 +302,7 @@ describe("capture page thread", () => {
         reusedTerms: 0,
         createdEncounters: 1,
         skipped: 0,
+        translationSaved: false,
         items: [{ canonicalForm: "fold", termId: foldTerm.id, termStatus: "created", encounterId: encounter.id, encounterStatus: "created" }],
       };
     });

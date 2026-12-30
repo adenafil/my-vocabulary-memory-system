@@ -957,8 +957,8 @@ paths:
     post:
       tags: [Encounters]
       operationId: capturesImportEncounters
-      summary: Import encounters from pasted AI vocabulary results
-      description: Resolves each item to an existing term by canonical form and part of speech (or a chosen termId), creates missing terms, and links encounters at the capture, frame, or Thread paragraph. Duplicate encounters at the same anchor are skipped.
+      summary: Import encounters and translation from pasted AI results
+      description: Resolves each item to an existing term by canonical form and part of speech (or a chosen termId), creates missing terms, and links encounters at the capture, frame, or Thread paragraph. Duplicate encounters at the same anchor are skipped. When section 1 translation is provided, it is saved in the same transaction to the chosen Thread paragraph or to the capture. Provide at least one item or a translation.
       parameters:
         - $ref: "#/components/parameters/CaptureId"
       requestBody:
@@ -3881,7 +3881,7 @@ components:
 
     ImportEncountersRequest:
       type: object
-      required: [items]
+      description: Provide at least one vocabulary item or a section 1 translation; translation-only imports send an empty items array.
       properties:
         captureMediaId:
           type: [string, "null"]
@@ -3889,9 +3889,13 @@ components:
         threadItemId:
           type: [string, "null"]
           format: uuid
+        translation:
+          type: string
+          minLength: 1
+          maxLength: 10000
+          description: Section 1 Markdown translation, including its heading. Saved to the Thread paragraph when threadItemId is set, otherwise to the capture.
         items:
           type: array
-          minItems: 1
           maxItems: 50
           items:
             $ref: "#/components/schemas/ImportEncounterItemRequest"
@@ -3917,7 +3921,7 @@ components:
 
     ImportEncountersResult:
       type: object
-      required: [createdTerms, reusedTerms, createdEncounters, skipped, items]
+      required: [createdTerms, reusedTerms, createdEncounters, skipped, translationSaved, items]
       properties:
         createdTerms:
           type: integer
@@ -3931,6 +3935,8 @@ components:
         skipped:
           type: integer
           minimum: 0
+        translationSaved:
+          type: boolean
         items:
           type: array
           items:

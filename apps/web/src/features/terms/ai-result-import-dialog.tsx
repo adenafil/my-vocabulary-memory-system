@@ -11,7 +11,7 @@ import { Sheet, SheetBody, SheetClose, SheetContent, SheetDescription, SheetFoot
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { Encounter, Term } from "@/types/api";
-import { parseAiVocabularyResult, unrecognizedPartOfSpeechWarning } from "./ai-result-parser";
+import { AI_IMPORT_MAX_TRANSLATION, parseAiVocabularyResult, unrecognizedPartOfSpeechWarning } from "./ai-result-parser";
 import { partOfSpeechOptions } from "./part-of-speech";
 import { importEncounters, searchTerms, type ImportEncountersItem } from "./term-api";
 
@@ -68,6 +68,7 @@ export function AiResultImportDialog({
   frameId,
   threadItemId,
   encounters,
+  currentTranslation,
   trigger,
   open: controlledOpen,
   onOpenChange,
@@ -78,6 +79,8 @@ export function AiResultImportDialog({
   threadItemId?: string | null;
   /** Encounters already on this capture, used to flag duplicates at the same anchor. */
   encounters: Encounter[];
+  /** Saved translation at this anchor, used to warn before replacing it. */
+  currentTranslation?: string | null;
   /** Optional custom trigger. Pass null when controlled from the parent. */
   trigger?: ReactNode;
   open?: boolean;
@@ -91,6 +94,8 @@ export function AiResultImportDialog({
   const [rawText, setRawText] = useState("");
   const [issues, setIssues] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [translationDraft, setTranslationDraft] = useState<string | null>(null);
+  const [translationIncluded, setTranslationIncluded] = useState(false);
 
   const termMatches = useQueries({
     queries: drafts.map((draft) => {
@@ -105,10 +110,11 @@ export function AiResultImportDialog({
   });
 
   const mutation = useMutation({
-    mutationFn: (items: ImportEncountersItem[]) => importEncounters(captureId, {
+    mutationFn: (input: { items: ImportEncountersItem[]; translation?: string }) => importEncounters(captureId, {
       ...(frameId ? { captureMediaId: frameId } : {}),
       ...(threadItemId ? { threadItemId } : {}),
-      items,
+      ...(input.translation ? { translation: input.translation } : {}),
+      items: input.items,
     }),
     onSuccess: async (result) => {
       await Promise.all([
@@ -125,7 +131,9 @@ export function AiResultImportDialog({
           result.createdTerms > 0 ? `${result.createdTerms} new ${result.createdTerms === 1 ? "term" : "terms"}` : null,
           result.skipped > 0 ? `${result.skipped} skipped` : null,
         ].filter(Boolean);
-        toast.success(`Imported ${linked} ${linked === 1 ? "encounter" : "encounters"}${detail.length ? ` (${detail.join(", ")})` : ""}.`);
+        toast.success(`Imported ${linked} ${linked === 1 ? "encounter" : "encounters"}${detail.length ? ` (${detail.join(", ")})` : ""}${result.translationSaved ? " and saved translation" : ""}.`);
+      } else if (result.translationSaved) {
+        toast.success(result.skipped > 0 ? `Saved translation — ${result.skipped} already linked here.` : "Saved translation.");
       } else {
         toast.success(result.skipped > 0 ? `No new encounters — ${result.skipped} already linked here.` : "Nothing was imported.");
       }
@@ -137,6 +145,8 @@ export function AiResultImportDialog({
     setRawText("");
     setIssues([]);
     setDrafts([]);
+    setTranslationDraft(null);
+    setTranslationIncluded(false);
     mutation.reset();
   }
 
@@ -149,6 +159,8 @@ export function AiResultImportDialog({
     setRawText(value);
     const result = parseAiVocabularyResult(value);
     setIssues(result.issues);
+    setTranslationDraft(result.translation);
+    setTranslationIncluded(result.translation !== null);
     setDrafts(result.items.map((item) => ({
       included: item.errors.length === 0,
       canonicalForm: item.canonicalForm,
@@ -190,9 +202,18 @@ export function AiResultImportDialog({
   });
 
   const actionable = evaluated.filter(({ draft, errors, duplicate }) => draft.included && errors.length === 0 && !duplicate);
+  const existingTranslation = currentTranslation?.trim() || null;
+  const translationError = translationDraft !== null && translationDraft.trim().length > AI_IMPORT_MAX_TRANSLATION
+    ? `Translation is longer than ${AI_IMPORT_MAX_TRANSLATION.toLocaleString("en-US")} characters.`
+    : null;
+  const includedTranslation = translationDraft !== null && translationIncluded && translationError === null
+    ? translationDraft.trim()
+    : "";
+  const translationWillSave = includedTranslation.length > 0;
+  const anchorLabel = threadItemId ? "paragraph" : "capture";
 
   const submit = () => {
-    if (actionable.length === 0 || mutation.isPending) return;
+    if ((actionable.length === 0 && !translationWillSave) || mutation.isPending) return;
     const items: ImportEncountersItem[] = actionable.map(({ draft, selectedTerm }) => ({
       ...(selectedTerm ? { termId: selectedTerm.id } : {}),
       canonicalForm: draft.canonicalForm.trim(),
@@ -202,12 +223,28 @@ export function AiResultImportDialog({
       recognition: "unknown",
       note: draft.note.trim() || null,
     }));
-    mutation.mutate(items);
+    mutation.mutate({
+      items,
+      ...(translationWillSave ? { translation: includedTranslation } : {}),
+    });
   };
 
   const description = threadItemId
-    ? "Paste an AI answer to add several terms to this paragraph at once. Only section 2 is read."
-    : "Paste an AI answer to add several terms to this capture at once. Only section 2 is read.";
+    ? "Paste an AI answer to add several terms and save the section 1 translation for this paragraph at once."
+    : "Paste an AI answer to add several terms and save the section 1 translation for this capture at once.";
+  const actionLabel = actionable.length > 0
+    ? `Import ${actionable.length} ${actionable.length === 1 ? "term" : "terms"}${translationWillSave ? " & translation" : ""}`
+    : translationDraft !== null
+      ? "Save translation"
+      : `Import ${actionable.length} terms`;
+  const submitLabel = mutation.isPending
+    ? actionable.length > 0 ? "Importing…" : "Saving…"
+    : actionLabel;
+  const summary = drafts.length > 0
+    ? `${actionable.length} of ${drafts.length} ready · recognition stays Unknown${translationWillSave ? " · translation included" : ""}`
+    : translationDraft !== null
+      ? translationWillSave ? "Translation ready to save." : "Check the translation box to save it."
+      : "Paste an answer to preview items.";
 
   return <Sheet open={open} onOpenChange={handleOpenChange}>
     {trigger === null ? null : <SheetTrigger asChild>{trigger ?? <Button type="button" variant="secondary"><ClipboardPaste strokeWidth={2.25} /> Paste AI result</Button>}</SheetTrigger>}
@@ -226,10 +263,48 @@ export function AiResultImportDialog({
             placeholder="Paste the copied AI answer here…"
             onChange={(event) => handleTextChange(event.target.value)}
           />
-          <p className="text-xs leading-relaxed text-muted-foreground">Copy the whole answer — only the <strong>## 2.</strong> vocabulary items are imported. Code fences are optional.</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">Copy the whole answer — section 1 fills the translation and the <strong>## 2.</strong> vocabulary items become terms. Code fences are optional.</p>
         </div>
 
         {issues.length > 0 && <Alert>{issues.join(" ")}</Alert>}
+
+        {translationDraft !== null && <section aria-label="Translation preview" className="rounded-2xl border-2 border-ink bg-sticker-sky/15 p-4 shadow-hard-sm">
+          <div className="flex items-start gap-3">
+            <input
+              type="checkbox"
+              checked={translationIncluded}
+              disabled={mutation.isPending}
+              onChange={(event) => setTranslationIncluded(event.target.checked)}
+              className="mt-1 size-4 shrink-0 accent-ink"
+              aria-label={`Save section 1 as ${anchorLabel} translation`}
+            />
+            <div className="min-w-0 flex-1 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="font-mono text-[0.625rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Section 1 · Translation</p>
+                  <h3 className="text-lg font-black tracking-[-0.02em]">{threadItemId ? "Paragraph translation" : "Capture translation"}</h3>
+                </div>
+                <span className={cn("shrink-0 rounded-full border-2 px-2 py-0.5 font-mono text-[0.625rem] font-bold uppercase tracking-[0.08em]", translationError ? "border-destructive bg-destructive/10 text-destructive" : translationIncluded ? "border-ink bg-sticker-lime/60 text-sticker-ink" : "border-ink/30 bg-muted text-muted-foreground")}>
+                  {translationError ? "Needs fixing" : translationIncluded ? "Will save" : "Excluded"}
+                </span>
+              </div>
+              {existingTranslation && translationIncluded && <p className="text-xs leading-relaxed text-muted-foreground">This replaces the translation already saved on this {anchorLabel}.</p>}
+              <div className="space-y-2">
+                <label htmlFor={`${fieldPrefix}-translation`} className="block font-mono text-[0.625rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">Translation Markdown</label>
+                <MarkdownTextarea
+                  id={`${fieldPrefix}-translation`}
+                  rows={7}
+                  disabled={mutation.isPending}
+                  value={translationDraft}
+                  previewValue={translationDraft}
+                  previewFallback="No translation yet."
+                  onChange={(event) => setTranslationDraft(event.target.value)}
+                />
+              </div>
+              {translationError && <p className="text-xs font-semibold text-destructive">{translationError}</p>}
+            </div>
+          </div>
+        </section>}
 
         {drafts.length > 0 && <>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -370,11 +445,11 @@ export function AiResultImportDialog({
       <SheetFooter>
         {mutation.isError && <Alert className="mb-3">{mutation.error.message}</Alert>}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-muted-foreground">{drafts.length > 0 ? `${actionable.length} of ${drafts.length} ready · recognition stays Unknown` : "Paste an answer to preview items."}</p>
+          <p className="text-xs text-muted-foreground">{summary}</p>
           <div className="flex flex-wrap justify-end gap-3">
             <SheetClose asChild><Button type="button" variant="ghost" disabled={mutation.isPending}>Cancel</Button></SheetClose>
-            <Button type="button" disabled={actionable.length === 0 || mutation.isPending} onClick={submit}>
-              {mutation.isPending ? "Importing…" : `Import ${actionable.length} ${actionable.length === 1 ? "term" : "terms"}`}
+            <Button type="button" disabled={(actionable.length === 0 && !translationWillSave) || mutation.isPending} onClick={submit}>
+              {submitLabel}
             </Button>
           </div>
         </div>

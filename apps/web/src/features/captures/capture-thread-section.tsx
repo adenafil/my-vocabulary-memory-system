@@ -140,6 +140,7 @@ function ThreadParagraphCard({
               frameId={activeFrameId}
               threadItemId={item.id}
               encounters={linkedEncounters}
+              currentTranslation={item.translation}
               trigger={<Button type="button" size="sm" variant="secondary"><ClipboardPaste /> Paste AI result</Button>}
             />
             <Button type="button" size="sm" variant="secondary" onClick={handleCopyPrompt} aria-label={`Copy AI prompt for paragraph ${item.position}`}><Copy /> Copy AI prompt</Button>

@@ -239,10 +239,17 @@ anchor, keeping the Encounter as a page-level term.
 ## AI result import
 
 **Paste AI result** on the capture action rail or on a Thread paragraph turns a
-copied AI answer into Encounters for that Capture (or that paragraph) after the
-owner previews and confirms them. It reads only the `###` item blocks in
-section 2 of the answer, ignoring transport code fences and every other
-section. `Canonical form` (falling back to the `###` heading) becomes the
+copied AI answer into Encounters and a saved translation for that Capture (or
+that paragraph) after the owner previews and confirms them. It reads section
+1's Markdown and the `###` item blocks in section 2 of the answer, ignoring
+transport code fences and every other section. Section 1, including its
+`## 1. Terjemahan Bahasa Indonesia` heading and the `Terjemahan Natural` and
+`Terjemahan Kata per Kata` lists, becomes the Thread paragraph's translation
+when imported from a paragraph, or the capture-level translation otherwise.
+The preview shows the translation with an enabled checkbox and editable
+Markdown; replacing an existing translation warns first, and unchecking skips
+the update. A section 1-only paste can save the translation without importing
+Encounters. `Canonical form` (falling back to the `###` heading) becomes the
 canonical Term, `Exact form shown` becomes the form shown, and `Part of
 speech` is normalized to the stored base options. An unrecognized label or a
 bare `idiom` is left unspecified with a warning. Every other item field,
@@ -259,10 +266,10 @@ normalized part of speech and reuses it; the owner can instead choose another
 same-form candidate or create a new Term. An Encounter already linked to the
 same Term at the same anchor (the same `capture_media_id` and
 `thread_item_id` combination) is skipped, including duplicates within the
-batch. The server imports the batch in one transaction, creating missing Terms
-and skipping duplicates; moving an inbox Capture to in progress follows the
-normal Encounter rule. The app never calls an AI service: the owner pastes the
-answer explicitly.
+batch. The server imports the Encounters and saves the translation in one
+transaction, creating missing Terms and skipping duplicates; an inbox Capture
+moves to in progress when an Encounter or translation is saved. The app never
+calls an AI service: the owner pastes the answer explicitly.
 
 ## Review
 

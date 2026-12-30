@@ -16,7 +16,8 @@ import { testConfig } from "../helpers/test-config";
 type CaptureJson = {
   id: string;
   status: string;
-  threadItems: Array<{ id: string; position: number; text: string }>;
+  translation: string | null;
+  threadItems: Array<{ id: string; position: number; text: string; translation: string | null }>;
   encounters: Array<{ id: string; termId: string; threadItemId: string | null; surfaceForm: string | null; meaningInContext: string | null; recognition: string; note: string | null }>;
 };
 
@@ -25,6 +26,7 @@ type ImportResultJson = {
   reusedTerms: number;
   createdEncounters: number;
   skipped: number;
+  translationSaved: boolean;
   items: Array<{ canonicalForm: string; termId: string; termStatus: string; encounterId: string | null; encounterStatus: string }>;
 };
 
@@ -221,9 +223,56 @@ describe("capture encounter import API", () => {
     expect(terms.terms.size).toBe(1);
   });
 
-  test("rejects invalid anchors, unknown terms, and empty item lists", async () => {
+  test("saves the section 1 translation together with imported encounters", async () => {
+    const capture = await createTextCapture();
+    const translation = "## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** Dia mengomeliku lagi.\n\n- **Terjemahan Kata per Kata:**\n  - **nagged** = mengomeli";
+    const response = await importEncounters(capture.id, {
+      translation,
+      items: [{ canonicalForm: "nag", partOfSpeech: "verb", surfaceForm: "nagged", meaningInContext: "mengomeli" }],
+    });
+    expect(response.status).toBe(201);
+    const result = await response.json() as ImportResultJson;
+    expect(result).toMatchObject({ createdEncounters: 1, translationSaved: true });
+
+    const updated = await getCapture(capture.id);
+    expect(updated.status).toBe("in_progress");
+    expect(updated.translation).toBe(translation);
+    expect(updated.encounters).toHaveLength(1);
+  });
+
+  test("saves a translation-only import and anchors paragraph translations independently", async () => {
+    const capture = await createTextCapture("First paragraph.\n\nSecond paragraph.");
+    const threadResponse = await app.request(`/api/v1/captures/${capture.id}/thread`, {
+      method: "PUT",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ items: [{ text: "First paragraph." }, { text: "Second paragraph." }] }),
+    });
+    expect(threadResponse.status).toBe(200);
+    const [first, second] = (await getCapture(capture.id)).threadItems.map(item => item.id) as [string, string];
+
+    const pageTranslation = "## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** Terjemahan halaman.";
+    const pageResponse = await importEncounters(capture.id, { translation: pageTranslation, items: [] });
+    expect(pageResponse.status).toBe(201);
+    expect(await pageResponse.json() as ImportResultJson).toMatchObject({ createdEncounters: 0, translationSaved: true });
+
+    const paragraphTranslation = "## 1. Terjemahan Bahasa Indonesia\n\n- **Terjemahan Natural:** Paragraf pertama.";
+    const paragraphResponse = await importEncounters(capture.id, { threadItemId: first, translation: paragraphTranslation, items: [] });
+    expect(paragraphResponse.status).toBe(201);
+    expect(await paragraphResponse.json() as ImportResultJson).toMatchObject({ createdEncounters: 0, translationSaved: true });
+
+    const updated = await getCapture(capture.id);
+    expect(updated.translation).toBe(pageTranslation);
+    expect(updated.threadItems.find(item => item.id === first)?.translation).toBe(paragraphTranslation);
+    expect(updated.threadItems.find(item => item.id === second)?.translation).toBeNull();
+    expect(updated.status).toBe("in_progress");
+  });
+
+  test("rejects invalid anchors, unknown terms, empty imports, and oversized translations", async () => {
     const capture = await createTextCapture();
     expect((await importEncounters(capture.id, { items: [] })).status).toBe(400);
+    expect((await importEncounters(capture.id, { items: [], translation: "   " })).status).toBe(400);
+    expect((await importEncounters(capture.id, { items: [], translation: "x".repeat(10_001) })).status).toBe(400);
+    expect((await importEncounters(capture.id, { items: [], translation: "Halo.", threadItemId: crypto.randomUUID() })).status).toBe(404);
     expect((await importEncounters(capture.id, { items: [{ canonicalForm: "nag", partOfSpeech: "verb" }], threadItemId: crypto.randomUUID() })).status).toBe(404);
     expect((await importEncounters(capture.id, { items: [{ canonicalForm: "nag", partOfSpeech: "verb" }], captureMediaId: crypto.randomUUID() })).status).toBe(404);
     expect((await importEncounters(capture.id, { items: [{ termId: crypto.randomUUID(), canonicalForm: "nag", partOfSpeech: "verb" }] })).status).toBe(404);
