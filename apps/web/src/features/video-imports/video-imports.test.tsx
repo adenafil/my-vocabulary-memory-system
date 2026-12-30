@@ -455,7 +455,7 @@ describe("video import dialog", () => {
 
     expect(await screen.findByRole("heading", { name: /import from device/i })).toBeInTheDocument();
     expect(screen.getByLabelText("Film")).toBeInTheDocument();
-    expect(screen.getByText(/31 MB once/i)).toBeInTheDocument();
+    expect(screen.getByText(/33 MB once/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /queue import/i })).not.toBeInTheDocument();
   });
 

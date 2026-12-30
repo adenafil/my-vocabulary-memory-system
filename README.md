@@ -616,7 +616,7 @@ Captures as a server-side import.
      MKV and WebM, the browser streams the Matroska clusters once in sequential
      chunks and collects the subtitle frames in memory, so a full track usually
      takes seconds. MP4, MOV, unusual codecs, and unsupported compression fall
-     back to a pinned ffmpeg.wasm engine of about 31 MB; the browser caches it
+     back to a pinned ffmpeg.wasm engine of about 33 MB; the browser caches it
      after the first download. English or the default full track is preferred,
      and forced or image-based tracks are called out.
    - **SRT file** uploads an external SubRip file (up to 10 MB) and skips the
@@ -658,7 +658,7 @@ anything is uploaded. The Termux client below remains the fallback for
 unsupported codecs, image subtitles, and films above the resolution limit.
 
 Production serves the pinned ESM `ffmpeg-core.js` and `ffmpeg-core.wasm` from
-the API origin at `/static/ffmpeg/0.12.10/esm/`. The wasm file is 30.7 MiB, so it
+the API origin at `/static/ffmpeg/0.13.0/esm/`. The wasm file is 33.1 MiB, so it
 cannot go through Cloudflare Pages' 25 MiB per-file limit; see
 [Deploy the frontend to Cloudflare Pages](#deploy-the-frontend-to-cloudflare-pages).
 
@@ -1185,13 +1185,13 @@ sudo deploy/scripts/install-ffmpeg-core.sh
 
 Production and preview builds read the checked-in
 `apps/web/.env.production`, which sets
-`VITE_FFMPEG_CORE_URL=https://api.wordkeep.my.id/static/ffmpeg/0.12.10/esm`.
+`VITE_FFMPEG_CORE_URL=https://api.wordkeep.my.id/static/ffmpeg/0.13.0/esm`.
 Update that file to point at a different host; it is the durable source for Git
 deployments because Cloudflare reconciles production plaintext variables from
 `wrangler.toml`. A Pages variable still overrides it for one build. Caddy serves
 those files with CORS and a one-year immutable cache. The ESM build is required
 because `@ffmpeg/ffmpeg` loads its worker as a module worker. Do not copy `ffmpeg-core.wasm` into
-`apps/web/public` or import it from Vite: it is 30.7 MiB and Cloudflare Pages
+`apps/web/public` or import it from Vite: it is 33.1 MiB and Cloudflare Pages
 rejects individual files above 25 MiB. Development defaults to the same pinned
 version on jsDelivr when the variable is unset; external SRT imports never
 download the engine.

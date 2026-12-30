@@ -217,13 +217,13 @@ describe("phone import panel", () => {
   test("keeps the film local and imports an external SRT", async () => {
     const user = await openDialog();
 
-    expect(screen.getByText(/31 MB once/i)).toBeInTheDocument();
+    expect(screen.getByText(/33 MB once/i)).toBeInTheDocument();
     await chooseFilm(user);
 
     expect(screen.getByText("Stays on this device")).toBeInTheDocument();
     expect(screen.getByText("1280 × 720")).toBeInTheDocument();
     expect(screen.getByText(/read directly from this device/i)).toBeInTheDocument();
-    expect(screen.queryByText(/31 MB once/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/33 MB once/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: /SRT file/i }));
     await user.upload(screen.getByLabelText("SRT file"), new File([srt], "film.srt", { type: "application/x-subrip" }));

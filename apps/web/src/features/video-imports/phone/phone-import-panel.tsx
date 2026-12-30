@@ -927,8 +927,8 @@ export function PhoneImportPanel({ captureSessionId, onClose, sourcePicker, ref 
               : <div className="rounded-xl border-2 border-ink/20 bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
                 <Download strokeWidth={2.25} className="mr-1 inline" />
                 {subtitleEngineDownloading
-                  ? "The subtitle engine is downloading about 31 MB once. Your browser caches it for later imports."
-                  : "The embedded-subtitle engine downloads about 31 MB once. External SRT skips the download and the wait."}
+                  ? "The subtitle engine is downloading about 33 MB once. Your browser caches it for later imports."
+                  : "The embedded-subtitle engine downloads about 33 MB once. External SRT skips the download and the wait."}
               </div>}
 
             {tracksStatus === "idle" && <Button type="button" variant="secondary" onClick={() => void readEmbeddedTracks()} disabled={!film || filmStatus !== "ready"}>
