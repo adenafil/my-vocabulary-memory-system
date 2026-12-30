@@ -1,5 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { markdownToPlainText } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { MarkdownText } from "./markdown-text";
@@ -15,6 +16,11 @@ type ExpandableMarkdownProps = {
   expandLabel?: ReactNode;
   collapseLabel?: ReactNode;
   fallback?: ReactNode;
+  /**
+   * Render the collapsed preview as plain text until the caller knows the
+   * block is on screen. Expanding always renders the full Markdown.
+   */
+  renderMarkdown?: boolean;
 };
 
 /**
@@ -31,6 +37,7 @@ export function ExpandableMarkdown({
   expandLabel = "Show full meaning",
   collapseLabel = "Show less",
   fallback,
+  renderMarkdown = true,
 }: ExpandableMarkdownProps) {
   const contentId = useId();
   const contentRef = useRef<HTMLDivElement>(null);
@@ -38,9 +45,12 @@ export function ExpandableMarkdown({
   const [measured, setMeasured] = useState(false);
   const [canExpand, setCanExpand] = useState(false);
   const text = value?.trim() ?? "";
+  const showMarkdown = renderMarkdown || expanded;
 
   useLayoutEffect(() => {
-    if (expanded || !text) return;
+    // A plain-text preview (renderMarkdown={false}) is only a placeholder for
+    // an offscreen row: it has no toggle and needs no layout measurement.
+    if (!showMarkdown || expanded || !text) return;
     const element = contentRef.current;
     if (!element) return;
 
@@ -53,11 +63,13 @@ export function ExpandableMarkdown({
     };
 
     measure();
+    // Plain previews returned before measuring; only rendered Markdown can
+    // resize when an image or table settles.
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [expanded, text]);
+  }, [expanded, text, showMarkdown]);
 
   if (!text) {
     if (fallback == null && label == null) return null;
@@ -81,7 +93,9 @@ export function ExpandableMarkdown({
     </div>}
     <div className="relative mt-2">
       <div id={contentId} ref={contentRef} inert={collapsed && showToggle} className={cn("overflow-hidden", clipped && collapsedClassName)}>
-        <MarkdownText value={value} fallback={fallback} {...(className ? { className } : {})} />
+        {showMarkdown
+          ? <MarkdownText value={value} fallback={fallback} {...(className ? { className } : {})} />
+          : <p className={cn("break-words", className)}>{markdownToPlainText(value ?? "") || text}</p>}
       </div>
       {collapsed && showToggle && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card to-transparent sm:h-14" />}
     </div>

@@ -1,6 +1,6 @@
 import { ArrowLeft, BookOpenText, Search, X } from "lucide-react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -80,12 +80,15 @@ export function SessionTermsPage() {
     getNextPageParam: page => page.nextCursor ?? undefined,
     enabled: Boolean(sessionId) && sortReady,
   });
-  const pages = terms.data?.pages ?? [];
-  const entries = pages.flatMap(page => page.entries);
-  const framesByCapture = pages.reduce<Record<string, CaptureFrame[]>>((merged, page) => {
-    for (const [captureId, frames] of Object.entries(page.framesByCapture ?? {})) merged[captureId] = frames;
+  const pages = terms.data?.pages;
+  const entries = useMemo(() => pages?.flatMap(page => page.entries) ?? [], [pages]);
+  const framesByCapture = useMemo(() => {
+    const merged: Record<string, CaptureFrame[]> = {};
+    for (const page of pages ?? []) {
+      for (const [captureId, frames] of Object.entries(page.framesByCapture ?? {})) merged[captureId] = frames;
+    }
     return merged;
-  }, {});
+  }, [pages]);
   const searching = captureSearch.active;
   const { highlightId } = useSessionReadingPosition({
     sessionId,
@@ -120,7 +123,7 @@ export function SessionTermsPage() {
 
   const value = session.data.session;
   const heading = sessionSourceParts(value).heading || "Untitled Session";
-  const counts = pages[0]?.counts ?? null;
+  const counts = pages?.[0]?.counts ?? null;
   const searchCount = searching && counts ? counts.encounterCount : null;
 
   return <main data-page="session-terms" className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
