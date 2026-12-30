@@ -33,22 +33,22 @@
     "video:frame-test": "bun --env-file=../../.env scripts/video-frame-test.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1187.0",
-    "@aws-sdk/s3-request-presigner": "^3.1187.0",
-    "@hono/bun": "^1.0.1",
-    "@hono/zod-validator": "^0.9.1",
+    "@aws-sdk/client-s3": "^3.1199.0",
+    "@aws-sdk/s3-request-presigner": "^3.1199.0",
+    "@hono/bun": "^1.0.3",
+    "@hono/zod-validator": "^0.9.3",
     "@vocabulary-memory/markdown": "workspace:*",
     "drizzle-orm": "^0.45.4",
-    "hono": "^5.0.0",
+    "hono": "^5.0.6",
     "sharp": "^0.35.6",
     "web-push": "^4.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@redocly/cli": "^2.89.0",
+    "@redocly/cli": "^2.99.0",
     "@types/bun": "^1.5.0",
     "@types/web-push": "^3.6.4",
     "drizzle-kit": "^0.31.11",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }
