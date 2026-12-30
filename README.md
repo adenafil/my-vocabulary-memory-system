@@ -1021,7 +1021,14 @@ Review, notifications, Session terms, search, and usage prompts. The capture
 action rail and each Thread paragraph also offer **Paste AI result**: paste a
 copied AI answer, preview and edit the section 1 translation and the `###`
 items from section 2, and see each item as new, existing, or duplicate before
-importing. Section 1 Markdown (including its `## 1. Terjemahan Bahasa
+importing. Opening the dialog reads the clipboard once and fills the answer
+automatically only when it parses as an AI result (a section 1 translation or
+section 2 items); plain text is ignored, a short status explains the result,
+and manual paste remains available when clipboard access is denied. The
+translation, meaning, and note Markdown editors open in Preview so formatted
+Markdown is rendered immediately, and each item heading shows a pronunciation
+button using the app's speech voice (hidden where speech synthesis is
+unavailable). Section 1 Markdown (including its `## 1. Terjemahan Bahasa
 Indonesia` heading) saves to the capture's translation, or to the paragraph's
 translation when started from a Thread paragraph; it is checked by default,
 can be edited or skipped, and warns before replacing an existing translation,

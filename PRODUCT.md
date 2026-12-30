@@ -86,7 +86,12 @@ through a Pages Function proxy.
   translations are searchable.
 - The capture action rail and each Thread paragraph offer **Paste AI result**
   to import vocabulary items and the section 1 translation from a copied AI
-  answer. The `###` items in section 2 become encounters and section 1
+  answer. Opening the dialog reads the clipboard once and auto-fills the
+  answer only when it recognizes the AI result format (a section 1 translation
+  or section 2 items); plain text is ignored and manual paste still works when
+  clipboard access is denied. The translation, meaning, and note Markdown
+  editors open in Preview with Write one click away, and each item heading has
+  a pronunciation button using the app's speech voice. The `###` items in section 2 become encounters and section 1
   Markdown (including its heading) becomes the capture- or paragraph-level
   translation in the same transaction; the owner can edit fields, exclude
   items or the translation, and see new, existing, or duplicate status before

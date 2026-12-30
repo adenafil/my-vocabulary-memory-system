@@ -240,7 +240,12 @@ anchor, keeping the Encounter as a page-level term.
 
 **Paste AI result** on the capture action rail or on a Thread paragraph turns a
 copied AI answer into Encounters and a saved translation for that Capture (or
-that paragraph) after the owner previews and confirms them. It reads section
+that paragraph) after the owner previews and confirms them. Opening the dialog
+reads the clipboard once and fills the answer automatically only when the text
+is a recognizable AI result — a section 1 translation or at least one section 2
+item with recognized fields. Plain text and unrelated Markdown are ignored, a
+short status explains the result, and manual paste still works when clipboard
+access is unavailable or denied. It reads section
 1's Markdown and the `###` item blocks in section 2 of the answer, ignoring
 transport code fences and every other section. Section 1, including its
 `## 1. Terjemahan Bahasa Indonesia` heading and the `Terjemahan Natural` and
@@ -248,7 +253,10 @@ transport code fences and every other section. Section 1, including its
 when imported from a paragraph, or the capture-level translation otherwise.
 The preview shows the translation with an enabled checkbox and editable
 Markdown; replacing an existing translation warns first, and unchecking skips
-the update. A section 1-only paste can save the translation without importing
+the update. The translation, meaning, and note Markdown editors open in Preview
+so pasted Markdown is rendered immediately, with Write one click away; each
+item heading also shows a pronunciation control beside it using the app's
+speech voice, hidden where speech synthesis is unavailable. A section 1-only paste can save the translation without importing
 Encounters. `Canonical form` (falling back to the `###` heading) becomes the
 canonical Term, `Exact form shown` becomes the form shown, and `Part of
 speech` is normalized to the stored base options. An unrecognized label or a
