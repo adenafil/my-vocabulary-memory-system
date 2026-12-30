@@ -1,4 +1,4 @@
-import { ArrowLeft, Bookmark, BookOpenText, SquareCheck, Ellipsis, Eye, Image, LinkBroken, Pencil, LayersPlus, Trash } from "lucide-react";
+import { ArrowLeft, Bookmark, BookOpenText, CirclePlay, SquareCheck, Ellipsis, Eye, Image, LinkBroken, Pencil, LayersPlus, Trash } from "lucide-react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -23,6 +23,7 @@ import { useCaptureListAnchor } from "@/features/captures/use-capture-list-ancho
 import { useCaptureSearch } from "@/features/captures/use-capture-search";
 import { useCaptureSelection } from "@/features/captures/use-capture-selection";
 import { useCaptureSelectionDismiss } from "@/features/captures/use-capture-selection-dismiss";
+import { useMoveCaptureToInProgress } from "@/features/captures/use-move-capture-to-in-progress";
 import { useCaptureSelectionChrome } from "@/components/shell/capture-selection-mode";
 import { UploadQueue } from "@/features/captures/upload-queue";
 import { YouTubeMomentThumbnail } from "@/features/captures/moment-thumbnail";
@@ -128,6 +129,11 @@ export function SessionPage() {
   const mergeEligibility = planCaptureSelectionMerge(selectedCaptures);
   const mergePlan = mergeEligibility.plan;
   const mergeHint = selected.length >= 2 ? mergeEligibility.reason : null;
+  const moveCandidate = selectedCaptures.length === 1 && selectedCaptures[0]!.status !== "in_progress" ? selectedCaptures[0]! : null;
+  const moveToInProgress = useMoveCaptureToInProgress(() => {
+    cancel();
+    returnToCaptureList();
+  });
   const allLoadedSelected = items.length > 0 && items.every(item => selected.includes(item.id));
   const frameRequests = useMutation({
     mutationFn: () => requestCaptureFrames(selectedMoments.map(item => item.id)),
@@ -155,14 +161,23 @@ export function SessionPage() {
       label: "Merge",
       icon: <LayersPlus strokeWidth={2.25} />,
       onClick: () => setMergeOpen(true),
-      disabled: bulkDelete.isPending || detach.isPending || frameRequests.isPending,
+      disabled: bulkDelete.isPending || detach.isPending || frameRequests.isPending || moveToInProgress.isPending,
+    }] : []),
+    ...(moveCandidate ? [{
+      key: "in-progress",
+      label: "In progress",
+      icon: <CirclePlay strokeWidth={2.25} />,
+      onClick: () => moveToInProgress.mutate(moveCandidate),
+      disabled: moveToInProgress.isPending || bulkDelete.isPending || detach.isPending || frameRequests.isPending,
+      pending: moveToInProgress.isPending,
+      pendingLabel: "Moving…",
     }] : []),
     ...(selectedMoments.length > 0 ? [{
       key: "frames",
       label: "Generate stills",
       icon: <Image strokeWidth={2.25} />,
       onClick: () => frameRequests.mutate(),
-      disabled: frameRequests.isPending || bulkDelete.isPending || detach.isPending,
+      disabled: frameRequests.isPending || bulkDelete.isPending || detach.isPending || moveToInProgress.isPending,
       pending: frameRequests.isPending,
       pendingLabel: "Queueing…",
     }] : []),
@@ -171,7 +186,7 @@ export function SessionPage() {
       label: "Detach",
       icon: <LinkBroken strokeWidth={2.25} />,
       onClick: () => detach.mutate(),
-      disabled: detach.isPending || bulkDelete.isPending || frameRequests.isPending,
+      disabled: detach.isPending || bulkDelete.isPending || frameRequests.isPending || moveToInProgress.isPending,
       pending: detach.isPending,
       pendingLabel: "Detaching…",
     }] : []),
@@ -180,7 +195,7 @@ export function SessionPage() {
       label: allLoadedSelected ? "Deselect all" : items.length === 1 ? "Select all" : `Select all ${items.length}`,
       icon: <SquareCheck strokeWidth={2.25} />,
       onClick: allLoadedSelected ? clear : () => selectAll(items.map(item => item.id)),
-      disabled: bulkDelete.isPending || detach.isPending || frameRequests.isPending,
+      disabled: bulkDelete.isPending || detach.isPending || frameRequests.isPending || moveToInProgress.isPending,
       showWhenEmpty: true,
     }] : []),
   ];
@@ -412,7 +427,7 @@ export function SessionPage() {
       </div>
     </nav>
     {selecting && <div aria-hidden className="h-16 md:h-24" />}
-    {selecting && <CaptureSelectionBar count={selected.length} pending={bulkDelete.isPending || detach.isPending || frameRequests.isPending} onDelete={() => setConfirmBulkDelete(true)} onCancel={cancel} actions={selectionActions} hint={mergeHint} />}
+    {selecting && <CaptureSelectionBar count={selected.length} pending={bulkDelete.isPending || detach.isPending || frameRequests.isPending || moveToInProgress.isPending} onDelete={() => setConfirmBulkDelete(true)} onCancel={cancel} actions={selectionActions} hint={mergeHint} />}
     {mergeOpen && mergePlan && <MergeSelectionDialog open onOpenChange={setMergeOpen} plan={mergePlan} onMerged={cancel} />}
     <ArticleToolbar title={heading} listenText={listenText} pinned={Boolean(value.pinnedAt)} pinPending={pin.isPending} onTogglePin={() => pin.mutate(!value.pinnedAt)} />
     <AlertDialog open={confirmBulkDelete} onOpenChange={setConfirmBulkDelete}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{selected.length === 1 ? "Permanently delete this capture?" : `Permanently delete ${selected.length} captures?`}</AlertDialogTitle><AlertDialogDescription>{selected.length === 1 ? "Its media, metadata, and linked encounters will be removed. Canonical terms remain." : "Their media, metadata, and linked encounters will be removed. Canonical terms remain."}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={bulkDelete.isPending} onClick={() => bulkDelete.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>

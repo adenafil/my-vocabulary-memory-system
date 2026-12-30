@@ -1,4 +1,4 @@
-import { SquareCheck, Search, LayersPlus, Inbox, Image } from "lucide-react";
+import { CirclePlay, SquareCheck, Search, LayersPlus, Inbox, Image } from "lucide-react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -24,6 +24,7 @@ import { useCaptureListAnchor } from "@/features/captures/use-capture-list-ancho
 import { useCaptureSearch } from "@/features/captures/use-capture-search";
 import { useCaptureSelection } from "@/features/captures/use-capture-selection";
 import { useCaptureSelectionDismiss } from "@/features/captures/use-capture-selection-dismiss";
+import { useMoveCaptureToInProgress } from "@/features/captures/use-move-capture-to-in-progress";
 import { useCaptureSelectionChrome } from "@/components/shell/capture-selection-mode";
 import { UploadQueue } from "@/features/captures/upload-queue";
 import { SubtitleImportProgress } from "@/features/subtitle-imports/subtitle-import-progress";
@@ -149,6 +150,11 @@ export function InboxPage() {
   const mergeEligibility = planCaptureSelectionMerge(selectedCaptures);
   const mergePlan = mergeEligibility.plan;
   const mergeHint = selected.length >= 2 ? mergeEligibility.reason : null;
+  const moveCandidate = selectedCaptures.length === 1 && selectedCaptures[0]!.status !== "in_progress" ? selectedCaptures[0]! : null;
+  const moveToInProgress = useMoveCaptureToInProgress(() => {
+    cancel();
+    returnToCaptureList();
+  });
   const allLoadedSelected = items.length > 0 && items.every(item => selected.includes(item.id));
   const frameRequests = useMutation({
     mutationFn: () => requestCaptureFrames(selectedMoments.map(item => item.id)),
@@ -176,14 +182,23 @@ export function InboxPage() {
       label: "Merge",
       icon: <LayersPlus strokeWidth={2.25} />,
       onClick: () => setMergeOpen(true),
-      disabled: deletion.isPending || frameRequests.isPending,
+      disabled: deletion.isPending || frameRequests.isPending || moveToInProgress.isPending,
+    }] : []),
+    ...(moveCandidate ? [{
+      key: "in-progress",
+      label: "In progress",
+      icon: <CirclePlay strokeWidth={2.25} />,
+      onClick: () => moveToInProgress.mutate(moveCandidate),
+      disabled: moveToInProgress.isPending || deletion.isPending || frameRequests.isPending,
+      pending: moveToInProgress.isPending,
+      pendingLabel: "Moving…",
     }] : []),
     ...(selectedMoments.length > 0 ? [{
       key: "frames",
       label: "Generate stills",
       icon: <Image strokeWidth={2.25} />,
       onClick: () => frameRequests.mutate(),
-      disabled: frameRequests.isPending || deletion.isPending,
+      disabled: frameRequests.isPending || deletion.isPending || moveToInProgress.isPending,
       pending: frameRequests.isPending,
       pendingLabel: "Queueing…",
     }] : []),
@@ -192,7 +207,7 @@ export function InboxPage() {
       label: allLoadedSelected ? "Deselect all" : items.length === 1 ? "Select all" : `Select all ${items.length}`,
       icon: <SquareCheck strokeWidth={2.25} />,
       onClick: allLoadedSelected ? clear : () => selectAll(items.map(item => item.id)),
-      disabled: deletion.isPending || frameRequests.isPending,
+      disabled: deletion.isPending || frameRequests.isPending || moveToInProgress.isPending,
       showWhenEmpty: true,
     }] : []),
   ];
@@ -236,7 +251,7 @@ export function InboxPage() {
       </div>
     </nav>
     {selecting && <div aria-hidden className="h-16 md:h-24" />}
-    {selecting && <CaptureSelectionBar count={selected.length} pending={deletion.isPending || frameRequests.isPending} onDelete={() => setConfirmDelete(true)} onCancel={cancel} actions={selectionActions} hint={mergeHint} />}
+    {selecting && <CaptureSelectionBar count={selected.length} pending={deletion.isPending || frameRequests.isPending || moveToInProgress.isPending} onDelete={() => setConfirmDelete(true)} onCancel={cancel} actions={selectionActions} hint={mergeHint} />}
     {mergeOpen && mergePlan && <MergeSelectionDialog open onOpenChange={setMergeOpen} plan={mergePlan} onMerged={cancel} />}
     <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{selected.length === 1 ? "Permanently delete this capture?" : `Permanently delete ${selected.length} captures?`}</AlertDialogTitle><AlertDialogDescription>{selected.length === 1 ? "This also removes its media, metadata, and linked encounters. Canonical terms remain available." : "This also removes their media, metadata, and linked encounters. Canonical terms remain available."}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={deletion.isPending} onClick={() => deletion.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </main>;

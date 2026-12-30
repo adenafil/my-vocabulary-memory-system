@@ -4,14 +4,15 @@ import userEvent from "@testing-library/user-event";
 import { transferableAbortController } from "node:util";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { deleteCaptures, getCaptureCounts, listCaptures, mergeCaptureFrames, requestCaptureFrames } from "@/features/captures/capture-api";
+import { toast } from "sonner";
+import { deleteCaptures, getCaptureCounts, listCaptures, mergeCaptureFrames, requestCaptureFrames, updateCapture } from "@/features/captures/capture-api";
 import { LoopingSpeechDriver } from "@/features/speech/looping-speech-driver";
 import { getLoopingSpeech, stopLoopingSpeech } from "@/features/speech/looping-speech-session";
 import { InboxPage } from "./inbox-page";
 
 vi.mock("@/features/captures/capture-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/captures/capture-api")>();
-  return { ...actual, deleteCaptures: vi.fn(), getCaptureCounts: vi.fn(), listCaptures: vi.fn(), mergeCaptureFrames: vi.fn(), requestCaptureFrames: vi.fn() };
+  return { ...actual, deleteCaptures: vi.fn(), getCaptureCounts: vi.fn(), listCaptures: vi.fn(), mergeCaptureFrames: vi.fn(), requestCaptureFrames: vi.fn(), updateCapture: vi.fn() };
 });
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
@@ -27,6 +28,7 @@ const mockedCounts = vi.mocked(getCaptureCounts);
 const mockedDelete = vi.mocked(deleteCaptures);
 const mockedMerge = vi.mocked(mergeCaptureFrames);
 const mockedRequestFrames = vi.mocked(requestCaptureFrames);
+const mockedUpdate = vi.mocked(updateCapture);
 
 function makeCapture(id: string) {
   return {
@@ -530,6 +532,82 @@ describe("inbox page capture selection", () => {
     const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
 
     expect(within(toolbar).queryByRole("button", { name: "Generate stills" })).not.toBeInTheDocument();
+  });
+
+  test("moves one selected capture to In progress, clears the selection, and focuses the filters", async () => {
+    setupMocks();
+    mockedUpdate.mockResolvedValue({ capture: { ...makeCapture("cap-1"), status: "in_progress" } } as never);
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    const anchor = await screen.findByLabelText("Capture filters");
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select hello" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "In progress" }));
+
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalledWith("cap-1", { status: "in_progress" }));
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Capture selection" })).not.toBeInTheDocument());
+    expect(anchor).toHaveFocus();
+    expect(toast.success).toHaveBeenCalledWith("Capture moved to in progress.");
+  });
+
+  test("offers In progress for one selected capture in any non-in-progress status", async () => {
+    mockedCounts.mockResolvedValue({ total: 1, byStatus: { inbox: 0, in_progress: 0, curated: 0, archived: 1 } } as never);
+    mockedList.mockResolvedValue({ captures: [{ ...makeCapture("cap-1"), status: "archived" }], nextCursor: null } as never);
+    const user = userEvent.setup();
+    renderInbox("/inbox?status=archived");
+
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select hello" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    expect(within(toolbar).getByRole("button", { name: "In progress" })).toBeInTheDocument();
+  });
+
+  test("hides In progress with no selection, several captures, or one already in progress", async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    const emptyToolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    expect(within(emptyToolbar).queryByRole("button", { name: "In progress" })).not.toBeInTheDocument();
+    await user.click(within(emptyToolbar).getByRole("button", { name: "Cancel selection" }));
+    cleanup();
+
+    mockedCounts.mockResolvedValue({ total: 2, byStatus: { inbox: 2, in_progress: 0, curated: 0, archived: 0 } } as never);
+    mockedList.mockResolvedValue({ captures: [makeCapture("cap-1"), makeCapture("cap-2")], nextCursor: null } as never);
+    renderInbox("/inbox");
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Select all 2" }));
+    expect(within(toolbar).queryByRole("button", { name: "In progress" })).not.toBeInTheDocument();
+    cleanup();
+
+    mockedCounts.mockResolvedValue({ total: 1, byStatus: { inbox: 0, in_progress: 1, curated: 0, archived: 0 } } as never);
+    mockedList.mockResolvedValue({ captures: [{ ...makeCapture("cap-1"), status: "in_progress" }], nextCursor: null } as never);
+    renderInbox("/inbox?status=in_progress");
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select hello" }));
+    const progressToolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    expect(within(progressToolbar).queryByRole("button", { name: "In progress" })).not.toBeInTheDocument();
+  });
+
+  test("keeps the selection when moving a capture to In progress fails", async () => {
+    setupMocks();
+    mockedUpdate.mockRejectedValue(new Error("Could not update capture."));
+    const user = userEvent.setup();
+    renderInbox("/inbox");
+
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    await user.click(await screen.findByRole("button", { name: "Select hello" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Capture selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "In progress" }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not update capture."));
+    expect(screen.getByRole("toolbar", { name: "Capture selection" })).toBeInTheDocument();
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName("1 selected");
+    expect(within(toolbar).getByRole("button", { name: "In progress" })).toBeEnabled();
   });
 
   test("keeps selection mode when the selection bar itself is tapped", async () => {
