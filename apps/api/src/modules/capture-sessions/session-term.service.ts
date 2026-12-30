@@ -78,6 +78,16 @@ export class SessionTermService {
     return this.repository.saveReadingPosition(input);
   }
 
+  async getSort(input: { sessionId: string }) {
+    await this.requireSession(input.sessionId);
+    return this.repository.getSort(input);
+  }
+
+  async saveSort(input: { sessionId: string; sort: SessionTermSort }) {
+    await this.requireSession(input.sessionId);
+    return this.repository.saveSort(input);
+  }
+
   async list(input: {
     sessionId: string;
     sort: SessionTermSort;

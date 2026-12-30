@@ -259,7 +259,11 @@ list is stored per Session and sort:
 `PUT /api/v1/capture-sessions/:sessionId/terms/position` with
 `{ "sort", "encounterId" }` upserts it. Saving validates that the encounter
 belongs to a capture in the Session; deleting the Session or encounter
-cascades to the saved position.
+cascades to the saved position. The last sort chosen for each Session is
+stored separately: `GET /api/v1/capture-sessions/:sessionId/terms/sort`
+returns `{ "sort": "recent" | "alpha" }` (default `recent`), and
+`PUT /api/v1/capture-sessions/:sessionId/terms/sort` with `{ "sort" }` upserts
+it; deleting the Session cascades to it too.
 
 `POST /api/v1/captures/:captureId/encounters/import` imports several terms and
 an optional section 1 translation from a pasted AI result in one transaction and
@@ -1130,9 +1134,14 @@ trigger. A merged image preview shows the frame the encounter came from with a
 with swipe, chevrons, or ←/→ while at 100% zoom. The topmost visible row is saved on the server per Session and sort
 after scrolling settles, then restored on return — including on another device
 or the next day — by fetching pages until the saved encounter appears,
-scrolling to it, and briefly highlighting it. Searching and restoring never
-write a position, and a missing saved encounter falls back to the top before
-the next scroll replaces it.
+scrolling to it, and briefly highlighting it. The page also remembers the
+last sort chosen for each Session on the server: entering without `?sort=`
+resolves the saved sort before loading the list and its reading position,
+then replaces the URL with that sort; choosing a sort saves it immediately,
+and an explicit `?sort=` still overrides the saved value for that visit. If
+the saved sort cannot be loaded, the page falls back to `recent`. Searching
+and restoring never write a position, and a missing saved encounter falls
+back to the top before the next scroll replaces it.
 
 The web app is an installable PWA. `apps/web/scripts/generate-icons.py` writes a
 manifest for every skin and register under `public/manifests/`, with matching

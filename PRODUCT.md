@@ -90,7 +90,9 @@ through a Pages Function proxy.
   expandable Markdown when present. The reading position (the topmost visible
   row) is saved on the server per Session and sort, restored with a brief
   highlight on return — across devices and days — and ignored while searching;
-  a missing saved encounter falls back to the top. Image previews open the zoom
+  a missing saved encounter falls back to the top. The last sort chosen for a
+  Session is also saved on the server and restored on return, with an explicit
+  `?sort=` overriding it for that visit. Image previews open the zoom
   viewer on double-click/double-tap or from the **Enlarge image** button while a
   single click still opens capture detail. For a merged image capture the
   preview shows the frame the encounter came from with a `1 / N` badge, and the

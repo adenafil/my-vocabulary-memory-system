@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { getSession, getSessionTermPosition, listSessionTerms, saveSessionTermPosition } from "@/features/sessions/session-api";
+import { getSession, getSessionTermPosition, getSessionTermSort, listSessionTerms, saveSessionTermPosition, saveSessionTermSort } from "@/features/sessions/session-api";
 import { SessionTermsPage } from "./session-terms-page";
 import type { CaptureFrame, SessionTermEntry } from "@/types/api";
 
@@ -14,6 +14,8 @@ vi.mock("@/features/sessions/session-api", async (importOriginal) => {
     listSessionTerms: vi.fn(),
     getSessionTermPosition: vi.fn(),
     saveSessionTermPosition: vi.fn(),
+    getSessionTermSort: vi.fn(),
+    saveSessionTermSort: vi.fn(),
   };
 });
 
@@ -21,6 +23,8 @@ const mockedSession = vi.mocked(getSession);
 const mockedTerms = vi.mocked(listSessionTerms);
 const mockedGetPosition = vi.mocked(getSessionTermPosition);
 const mockedSavePosition = vi.mocked(saveSessionTermPosition);
+const mockedGetSort = vi.mocked(getSessionTermSort);
+const mockedSaveSort = vi.mocked(saveSessionTermSort);
 
 function makeEntry(overrides: Partial<SessionTermEntry> = {}): SessionTermEntry {
   return {
@@ -77,6 +81,8 @@ function setupMocks() {
   mockedSavePosition.mockResolvedValue({
     position: { encounterId: "encounter-1", updatedAt: "2026-09-19T12:00:00.000Z" },
   });
+  mockedGetSort.mockResolvedValue({ sort: "recent" });
+  mockedSaveSort.mockImplementation(async (_sessionId, sort) => ({ sort }));
 }
 
 afterEach(() => {
@@ -138,7 +144,7 @@ describe("session terms page", () => {
     renderPage("/sessions/session-1/terms");
 
     expect(await screen.findByRole("heading", { level: 1, name: "Terms from this Session." })).toBeInTheDocument();
-    expect(screen.getByText("1 term")).toBeInTheDocument();
+    expect(await screen.findByText("1 term")).toBeInTheDocument();
     expect(screen.getByText("1 encounter")).toBeInTheDocument();
     expect(screen.getByText("1 capture")).toBeInTheDocument();
     expect(mockedTerms).toHaveBeenCalledWith({ sessionId: "session-1", sort: "recent", limit: 20 });
@@ -474,5 +480,76 @@ describe("session terms page", () => {
       () => expect(mockedSavePosition).toHaveBeenCalledWith("session-1", { sort: "alpha", encounterId: "encounter-1" }),
       { timeout: 1_500 },
     );
+  });
+
+  test("restores the saved sort, URL, and reading position when no sort is in the URL", async () => {
+    setupMocks();
+    mockedGetSort.mockResolvedValue({ sort: "alpha" });
+    const layout = mockRowLayout();
+    layout.set({ "encounter-1": 300 });
+    const router = renderPage("/sessions/session-1/terms");
+
+    await screen.findByRole("link", { name: "alpha" });
+    expect(mockedTerms).toHaveBeenCalledWith({ sessionId: "session-1", sort: "alpha", limit: 20 });
+    await waitFor(() => expect(new URLSearchParams(router.state.location.search).get("sort")).toBe("alpha"));
+    expect(screen.getByRole("combobox", { name: "Sort encounters" })).toHaveTextContent("A – Z");
+    await waitFor(() => expect(mockedGetPosition).toHaveBeenCalledWith("session-1", "alpha", expect.anything()));
+    expect(mockedSaveSort).not.toHaveBeenCalled();
+  });
+
+  test("keeps the search query while restoring the saved sort into the URL", async () => {
+    setupMocks();
+    mockedGetSort.mockResolvedValue({ sort: "alpha" });
+    const router = renderPage("/sessions/session-1/terms?q=alpha");
+
+    await screen.findByRole("link", { name: "alpha" });
+    await waitFor(() => expect(mockedTerms).toHaveBeenCalledWith({ sessionId: "session-1", sort: "alpha", limit: 20, query: "alpha" }));
+    await waitFor(() => {
+      const parameters = new URLSearchParams(router.state.location.search);
+      expect(parameters.get("sort")).toBe("alpha");
+      expect(parameters.get("q")).toBe("alpha");
+    });
+    expect(mockedGetPosition).not.toHaveBeenCalled();
+  });
+
+  test("persists the sort picked in the Select immediately, without scrolling", async () => {
+    setupMocks();
+    const user = (await import("@testing-library/user-event")).default.setup();
+    const router = renderPage("/sessions/session-1/terms");
+
+    await screen.findByRole("link", { name: "alpha" });
+    await user.click(screen.getByRole("combobox", { name: "Sort encounters" }));
+    await user.click(await screen.findByRole("option", { name: "A – Z" }));
+
+    await waitFor(() => expect(mockedSaveSort).toHaveBeenCalledWith("session-1", "alpha"));
+    await waitFor(() => expect(mockedTerms).toHaveBeenCalledWith({ sessionId: "session-1", sort: "alpha", limit: 20 }));
+    expect(new URLSearchParams(router.state.location.search).get("sort")).toBe("alpha");
+    expect(mockedSavePosition).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("combobox", { name: "Sort encounters" }));
+    await user.click(await screen.findByRole("option", { name: "Newest linked" }));
+    await waitFor(() => expect(mockedSaveSort).toHaveBeenCalledWith("session-1", "recent"));
+    expect(new URLSearchParams(router.state.location.search).get("sort")).toBe("recent");
+  });
+
+  test("remembers an explicit URL sort that differs from the saved one", async () => {
+    setupMocks();
+    renderPage("/sessions/session-1/terms?sort=alpha");
+
+    await screen.findByRole("link", { name: "alpha" });
+    expect(mockedTerms).toHaveBeenCalledWith({ sessionId: "session-1", sort: "alpha", limit: 20 });
+    await waitFor(() => expect(mockedSaveSort).toHaveBeenCalledWith("session-1", "alpha"));
+  });
+
+  test("falls back to recent when the saved sort cannot be loaded", async () => {
+    setupMocks();
+    mockedGetSort.mockRejectedValue(new Error("Not found"));
+    renderPage("/sessions/session-1/terms");
+
+    await screen.findByRole("link", { name: "alpha" });
+    expect(mockedTerms).toHaveBeenCalledWith({ sessionId: "session-1", sort: "recent", limit: 20 });
+    expect(screen.getByRole("combobox", { name: "Sort encounters" })).toHaveTextContent("Newest linked");
+    expect(mockedGetPosition).toHaveBeenCalledWith("session-1", "recent", expect.anything());
+    expect(mockedSaveSort).not.toHaveBeenCalled();
   });
 });

@@ -4,7 +4,7 @@ import { AuthService } from "../../src/modules/auth/auth.service";
 import type { CaptureSessionRecord } from "../../src/modules/capture-sessions/capture-session.repository";
 import type { CaptureFrameRecord } from "../../src/modules/captures/capture.repository";
 import { SessionTermService } from "../../src/modules/capture-sessions/session-term.service";
-import type { SessionReadingPosition, SessionTermCounts, SessionTermListInput, SessionTermRepository, SessionTermRow } from "../../src/modules/capture-sessions/session-term.repository";
+import type { SessionReadingPosition, SessionTermCounts, SessionTermListInput, SessionTermRepository, SessionTermRow, SessionTermSort } from "../../src/modules/capture-sessions/session-term.repository";
 import { StaticReadinessCheck } from "../../src/modules/health/health.service";
 import { FakeAuthRepository } from "../helpers/fake-auth-repository";
 import { testConfig } from "../helpers/test-config";
@@ -101,6 +101,7 @@ const rows = [
 class FakeTermRepository implements SessionTermRepository {
   readonly requested: SessionTermListInput[] = [];
   readonly positions = new Map<string, SessionReadingPosition>();
+  readonly sorts = new Map<string, SessionTermSort>();
   constructor(private readonly values: SessionTermRow[]) {}
 
   async list(input: SessionTermListInput): Promise<SessionTermRow[]> {
@@ -139,6 +140,15 @@ class FakeTermRepository implements SessionTermRepository {
     const position = { encounterId: input.encounterId, updatedAt: new Date("2026-10-01T00:00:00.000Z") };
     this.positions.set(`${input.sessionId}:${input.sort}`, position);
     return position;
+  }
+
+  async getSort(input: { sessionId: string }): Promise<SessionTermSort> {
+    return this.sorts.get(input.sessionId) ?? "recent";
+  }
+
+  async saveSort(input: { sessionId: string; sort: SessionTermSort }): Promise<SessionTermSort> {
+    this.sorts.set(input.sessionId, input.sort);
+    return input.sort;
   }
 
   async encounterInSession(input: { sessionId: string; encounterId: string }): Promise<boolean> {
@@ -314,6 +324,72 @@ describe("Session terms API", () => {
       body: JSON.stringify({ sort: "alpha", encounterId: "not-a-uuid" }),
     });
     expect(badBody.status).toBe(400);
+  });
+
+  test("requires authentication for terms sort", async () => {
+    const get = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/sort`);
+    expect(get.status).toBe(401);
+    const put = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/sort`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sort: "alpha" }),
+    });
+    expect(put.status).toBe(401);
+  });
+
+  test("stores a Session terms sort, defaulting to recent", async () => {
+    repository.sorts.clear();
+    const empty = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/sort`, { headers: { cookie } });
+    expect(empty.status).toBe(200);
+    expect(await empty.json()).toEqual({ sort: "recent" });
+
+    const save = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/sort`, {
+      method: "PUT",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ sort: "alpha" }),
+    });
+    expect(save.status).toBe(200);
+    expect(await save.json()).toEqual({ sort: "alpha" });
+
+    const alpha = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/sort`, { headers: { cookie } });
+    expect(await alpha.json()).toEqual({ sort: "alpha" });
+
+    const overwrite = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/sort`, {
+      method: "PUT",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ sort: "recent" }),
+    });
+    expect(overwrite.status).toBe(200);
+    expect(await overwrite.json()).toEqual({ sort: "recent" });
+    const recent = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/sort`, { headers: { cookie } });
+    expect(await recent.json()).toEqual({ sort: "recent" });
+  });
+
+  test("rejects terms sort for unknown sessions and invalid bodies", async () => {
+    const unknownSession = crypto.randomUUID();
+    const get = await app.request(`/api/v1/capture-sessions/${unknownSession}/terms/sort`, { headers: { cookie } });
+    expect(get.status).toBe(404);
+    expect(await get.json()).toMatchObject({ error: { code: "CAPTURE_SESSION_NOT_FOUND" } });
+
+    const putUnknown = await app.request(`/api/v1/capture-sessions/${unknownSession}/terms/sort`, {
+      method: "PUT",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ sort: "alpha" }),
+    });
+    expect(putUnknown.status).toBe(404);
+
+    const badSort = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/sort`, {
+      method: "PUT",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ sort: "sideways" }),
+    });
+    expect(badSort.status).toBe(400);
+    const extraField = await app.request(`/api/v1/capture-sessions/${sessionId}/terms/sort`, {
+      method: "PUT",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ sort: "alpha", encounterId: rows[0]!.id }),
+    });
+    expect(extraField.status).toBe(400);
   });
 
   test("resolves encounter frames and presigns each merged frame once", async () => {

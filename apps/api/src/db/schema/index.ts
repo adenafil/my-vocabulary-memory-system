@@ -5,6 +5,7 @@ export * from "./encounters";
 export * from "./enums";
 export * from "./notifications";
 export * from "./session-reading-positions";
+export * from "./session-term-sorts";
 export * from "./sessions";
 export * from "./subtitle-imports";
 export * from "./term-list-state";
