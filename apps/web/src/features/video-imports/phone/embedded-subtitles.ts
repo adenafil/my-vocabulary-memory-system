@@ -5,7 +5,7 @@ import { extractMkvSubtitleSrt, extractMkvSubtitleTracksSrt, listMkvSubtitleTrac
 import { summarizeSrt } from "./srt-summary";
 
 /**
- * ffmpeg-core is about 30.7 MB, which is above Cloudflare Pages' 25 MiB
+ * ffmpeg-core is about 33.1 MiB, which is above Cloudflare Pages' 25 MiB
  * per-file limit. Production serves it from the API origin through Caddy and
  * VITE_FFMPEG_CORE_URL; development falls back to jsDelivr at the pinned
  * version that matches @ffmpeg/ffmpeg.
@@ -13,7 +13,7 @@ import { summarizeSrt } from "./srt-summary";
  * The ESM build is required: @ffmpeg/ffmpeg creates a module worker, which
  * cannot load the UMD core with importScripts().
  */
-const DEFAULT_CORE_BASE = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm";
+const DEFAULT_CORE_BASE = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.13.0/dist/esm";
 const OUTPUT_DIR = "/wordkeep-out";
 
 const TEXT_SUBTITLE_CODECS = new Set([
@@ -87,8 +87,9 @@ export async function listEmbeddedTracks(
         "-o", probePath,
       ]);
 
-      // @ffmpeg/core 0.12.10 returns -1 from ffprobe even when it successfully
-      // writes the report, so the JSON file is the source of truth here.
+      // The JSON report is the source of truth: @ffmpeg/core 0.13.0 returns 0
+      // from ffprobe on success, while older releases returned -1 even when
+      // they wrote the report.
       const raw = await ffmpeg.readFile(probePath, "utf8");
       const parsed = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw)) as {
         streams?: Array<{
@@ -334,7 +335,7 @@ async function createEngine(
   };
 
   // The URLs are only needed while the worker loads and instantiates the
-  // core. Revoking them afterwards avoids pinning roughly 31 MB for every
+  // core. Revoking them afterwards avoids pinning roughly 33 MB for every
   // dialog session.
   const coreURL = await fetchAsBlobUrl(
     `${coreBase}/ffmpeg-core.js`,

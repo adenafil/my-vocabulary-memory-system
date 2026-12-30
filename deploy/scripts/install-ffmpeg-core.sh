@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Install the pinned ffmpeg.wasm core used by the phone importer for reading
-# embedded subtitles. The wasm binary is about 30.7 MiB, which is above the
+# embedded subtitles. The wasm binary is about 33.1 MiB, which is above the
 # 25 MiB per-file limit on Cloudflare Pages, so it is served by Caddy from the
 # API origin instead of the Vite bundle.
 #
@@ -11,7 +11,7 @@
 # Override FFMPEG_CORE_VERSION or FFMPEG_CORE_ROOT for a staged install.
 set -euo pipefail
 
-VERSION="${FFMPEG_CORE_VERSION:-0.12.10}"
+VERSION="${FFMPEG_CORE_VERSION:-0.13.0}"
 INSTALL_ROOT="${FFMPEG_CORE_ROOT:-/opt/wordkeep/static/ffmpeg}"
 # @ffmpeg/ffmpeg loads its worker as a module worker. The UMD core cannot be
 # dynamically imported from that worker, so install the ESM build.
@@ -20,8 +20,8 @@ DEST="${INSTALL_ROOT}/${VERSION}/esm"
 
 # Pin the exact bytes. Update these together with VERSION.
 declare -A CHECKSUMS=(
-  ["ffmpeg-core.js"]="67a48f11645f85439f3fde4f2119042c16b374b910206b7a7a24f342e28dcae3"
-  ["ffmpeg-core.wasm"]="9f57947a5bd530d8f00c5b3f2cb2a3492faa7e5d823315342d6a8656d0a6b7b7"
+  ["ffmpeg-core.js"]="3768cf6956aed622263e073851e8fbda70fc18edf6b4daa66d04ae55ed262b5f"
+  ["ffmpeg-core.wasm"]="835a6df221f059011db44c2d3a77bdfc3028518e505e9deb05c380ccc6fd5996"
 )
 
 if [[ "${EUID}" -eq 0 ]]; then

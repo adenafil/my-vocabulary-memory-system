@@ -91,7 +91,7 @@ cron `PATH` must include `/usr/bin` for FFmpeg.
 ### ffmpeg.wasm core for the phone importer
 
 The browser/PWA importer reads embedded subtitle tracks on the phone, and its
-ffmpeg.wasm core is about 30.7 MiB. That is above Cloudflare Pages' 25 MiB
+ffmpeg.wasm core is about 33.1 MiB. That is above Cloudflare Pages' 25 MiB
 per-file limit, so the files are served by Caddy from the API origin rather
 than deployed with the frontend. Install the pinned version on the API host:
 
@@ -101,19 +101,19 @@ sudo deploy/scripts/install-ffmpeg-core.sh
 ```
 
 The script downloads the ESM `ffmpeg-core.js` and `ffmpeg-core.wasm` for the
-pinned `0.12.10` core, verifies both SHA-256 hashes, and installs them under
-`/opt/wordkeep/static/ffmpeg/0.12.10/esm/` as `root:root` mode `644`. The
+pinned `0.13.0` core, verifies both SHA-256 hashes, and installs them under
+`/opt/wordkeep/static/ffmpeg/0.13.0/esm/` as `root:root` mode `644`. The
 checked-in Caddyfiles expose that directory at `/static/ffmpeg/*` with CORS and
 a one-year immutable cache. The ESM build is required because
 `@ffmpeg/ffmpeg` loads its worker as a module worker, which cannot use the UMD
 core. Verify the route after reloading Caddy:
 
 ```sh
-curl -fsSI https://api.wordkeep.my.id/static/ffmpeg/0.12.10/esm/ffmpeg-core.wasm
+curl -fsSI https://api.wordkeep.my.id/static/ffmpeg/0.13.0/esm/ffmpeg-core.wasm
 ```
 
 Production and preview builds read `apps/web/.env.production`, which sets
-`VITE_FFMPEG_CORE_URL=https://api.wordkeep.my.id/static/ffmpeg/0.12.10/esm`. Keep
+`VITE_FFMPEG_CORE_URL=https://api.wordkeep.my.id/static/ffmpeg/0.13.0/esm`. Keep
 that file as the source of truth: Cloudflare reconciles production plaintext
 variables from `wrangler.toml` on deploy, so a dashboard-only override is not
 durable. If you bump the core version, update `@ffmpeg/ffmpeg`, the checksum
