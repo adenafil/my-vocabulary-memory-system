@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, ilike, lt, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { captures, captureThreadItems, encounters, sessionReadingPositions, terms } from "../../db/schema";
+import { captures, captureThreadItems, encounters, sessionReadingPositions, sessionTermSorts, terms } from "../../db/schema";
 import { escapeLikePattern } from "../../lib/sql";
 import type { ThreadItemSummary } from "../encounters/encounter.repository";
 import type { SessionTermCursor } from "./session-term-cursor";
@@ -51,6 +51,8 @@ export interface SessionTermRepository {
   count(input: { sessionId: string; query?: string | undefined }): Promise<SessionTermCounts>;
   getReadingPosition(input: { sessionId: string; sort: SessionTermSort }): Promise<SessionReadingPosition | null>;
   saveReadingPosition(input: { sessionId: string; sort: SessionTermSort; encounterId: string }): Promise<SessionReadingPosition>;
+  getSort(input: { sessionId: string }): Promise<SessionTermSort>;
+  saveSort(input: { sessionId: string; sort: SessionTermSort }): Promise<SessionTermSort>;
   encounterInSession(input: { sessionId: string; encounterId: string }): Promise<boolean>;
 }
 
@@ -218,6 +220,33 @@ export class DrizzleSessionTermRepository implements SessionTermRepository {
       });
     if (!row) throw new Error("Session reading position was not saved.");
     return row;
+  }
+
+  async getSort(input: { sessionId: string }): Promise<SessionTermSort> {
+    const [row] = await this.db
+      .select({ sort: sessionTermSorts.sort })
+      .from(sessionTermSorts)
+      .where(eq(sessionTermSorts.sessionId, input.sessionId))
+      .limit(1);
+    return row?.sort === "alpha" ? "alpha" : "recent";
+  }
+
+  async saveSort(input: { sessionId: string; sort: SessionTermSort }): Promise<SessionTermSort> {
+    const now = new Date();
+    const [row] = await this.db
+      .insert(sessionTermSorts)
+      .values({
+        sessionId: input.sessionId,
+        sort: input.sort,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: sessionTermSorts.sessionId,
+        set: { sort: input.sort, updatedAt: now },
+      })
+      .returning({ sort: sessionTermSorts.sort });
+    if (!row) throw new Error("Session terms sort was not saved.");
+    return row.sort === "alpha" ? "alpha" : "recent";
   }
 
   async encounterInSession(input: { sessionId: string; encounterId: string }): Promise<boolean> {

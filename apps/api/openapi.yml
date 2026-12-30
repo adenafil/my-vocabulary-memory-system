@@ -1234,6 +1234,56 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/capture-sessions/{sessionId}/terms/sort:
+    get:
+      tags: [Capture sessions]
+      operationId: captureSessionsGetTermSort
+      summary: Get a session's saved terms sort
+      description: |
+        Returns the last sort the Session terms list was viewed with, defaulting
+        to recent when the session has no saved sort yet.
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: The saved terms sort.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionTermSortResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [Capture sessions]
+      operationId: captureSessionsSaveTermSort
+      summary: Save a session's terms sort
+      description: |
+        Upserts the last sort the Session terms list was viewed with. The sort
+        is remembered per session across devices and days.
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionTermSortInput"
+      responses:
+        "200":
+          description: The saved terms sort.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionTermSortResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/capture-sessions/{sessionId}/terms/position:
     get:
       tags: [Capture sessions]
@@ -3856,6 +3906,22 @@ components:
         encounterId:
           type: string
           format: uuid
+
+    SessionTermSortResponse:
+      type: object
+      required: [sort]
+      properties:
+        sort:
+          type: string
+          enum: [recent, alpha]
+
+    SessionTermSortInput:
+      type: object
+      required: [sort]
+      properties:
+        sort:
+          type: string
+          enum: [recent, alpha]
 
     CreateUploadBatchRequest:
       type: object

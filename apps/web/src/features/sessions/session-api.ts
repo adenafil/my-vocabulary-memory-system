@@ -1,7 +1,7 @@
 import { api } from "@/lib/api-client";
-import type { CaptureSession, SessionTermPage, SessionTermPositionResponse } from "@/types/api";
+import type { CaptureSession, SessionTermPage, SessionTermPositionResponse, SessionTermSort, SessionTermSortResponse } from "@/types/api";
 
-export type SessionTermSort = "recent" | "alpha";
+export type { SessionTermSort } from "@/types/api";
 
 export type SessionInput = Pick<CaptureSession, "name" | "sourceType" | "sourceTitle" | "sourceDetail" | "sourceUrl" | "encounteredAt">;
 export function listSessions(input: { cursor?: string; limit?: number; query?: string; signal?: AbortSignal } = {}) {
@@ -33,6 +33,18 @@ export function saveSessionTermPosition(sessionId: string, input: { sort: Sessio
   return api<SessionTermPositionResponse>(`/api/v1/capture-sessions/${sessionId}/terms/position`, {
     method: "PUT",
     body: JSON.stringify(input),
+  });
+}
+export function getSessionTermSort(sessionId: string, signal?: AbortSignal) {
+  return api<SessionTermSortResponse>(
+    `/api/v1/capture-sessions/${sessionId}/terms/sort`,
+    signal ? { signal } : {},
+  );
+}
+export function saveSessionTermSort(sessionId: string, sort: SessionTermSort) {
+  return api<SessionTermSortResponse>(`/api/v1/capture-sessions/${sessionId}/terms/sort`, {
+    method: "PUT",
+    body: JSON.stringify({ sort }),
   });
 }
 export const createSession = (input: SessionInput) => api<{ session: CaptureSession }>("/api/v1/capture-sessions", { method: "POST", body: JSON.stringify(input) });

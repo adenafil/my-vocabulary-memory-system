@@ -1,5 +1,6 @@
 import { ArrowLeft, BookOpenText, Search, X } from "lucide-react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { IconSticker, Sticker } from "@/components/ui/sticker";
 import { useCaptureSearch } from "@/features/captures/use-capture-search";
-import { getSession, listSessionTerms, type SessionTermSort } from "@/features/sessions/session-api";
+import { getSession, getSessionTermSort, listSessionTerms, saveSessionTermSort, type SessionTermSort } from "@/features/sessions/session-api";
 import { sessionSourceParts } from "@/features/sessions/session-display";
 import { SessionTermRow } from "@/features/sessions/session-term-row";
 import { useSessionReadingPosition } from "@/features/sessions/use-session-reading-position";
@@ -19,17 +20,53 @@ import type { CaptureFrame } from "@/types/api";
 
 const PAGE_SIZE = 20;
 
-function parseSort(value: string | null): SessionTermSort {
-  return value === "alpha" ? "alpha" : "recent";
+function parseSort(value: string | null): SessionTermSort | null {
+  return value === "alpha" || value === "recent" ? value : null;
+}
+
+function sortQueryKey(sessionId: string) {
+  return ["session-term-sort", sessionId] as const;
 }
 
 export function SessionTermsPage() {
   const { sessionId = "" } = useParams();
   const [params, setParams] = useSearchParams();
-  const sort = parseSort(params.get("sort"));
+  const queryClient = useQueryClient();
+  const explicitSort = parseSort(params.get("sort"));
+  const savedSort = useQuery({
+    queryKey: sortQueryKey(sessionId),
+    queryFn: ({ signal }) => getSessionTermSort(sessionId, signal),
+    enabled: Boolean(sessionId),
+    retry: false,
+  });
+  const sort = explicitSort ?? savedSort.data?.sort ?? "recent";
+  const sortReady = explicitSort !== null || !savedSort.isPending;
   const captureSearch = useCaptureSearch();
   const session = useQuery({ queryKey: ["session-detail", sessionId], queryFn: () => getSession(sessionId), enabled: Boolean(sessionId) });
   usePageTitle(session.data ? `${sessionSourceParts(session.data.session).heading || "Session"} terms` : "Session terms");
+  const saveSort = useMutation({
+    mutationFn: (next: SessionTermSort) => saveSessionTermSort(sessionId, next),
+    scope: { id: `session-term-sort:${sessionId}` },
+    onSuccess: (data) => {
+      queryClient.setQueryData(sortQueryKey(sessionId), data);
+    },
+  });
+  const { mutate: mutateSort } = saveSort;
+  useEffect(() => {
+    if (explicitSort !== null || !savedSort.isSuccess) return;
+    const resolved = savedSort.data.sort;
+    setParams(current => {
+      if (current.get("sort") === resolved) return current;
+      const next = new URLSearchParams(current);
+      next.set("sort", resolved);
+      return next;
+    }, { replace: true });
+  }, [explicitSort, savedSort.isSuccess, savedSort.data?.sort, setParams]);
+  useEffect(() => {
+    if (!savedSort.isSuccess || savedSort.data.sort === sort) return;
+    queryClient.setQueryData(sortQueryKey(sessionId), { sort });
+    mutateSort(sort);
+  }, [savedSort.isSuccess, savedSort.data?.sort, sort, sessionId, queryClient, mutateSort]);
   const terms = useInfiniteQuery({
     queryKey: ["session-terms", sessionId, sort, captureSearch.search],
     queryFn: ({ pageParam }) => listSessionTerms({
@@ -41,7 +78,7 @@ export function SessionTermsPage() {
     }),
     initialPageParam: "",
     getNextPageParam: page => page.nextCursor ?? undefined,
-    enabled: Boolean(sessionId),
+    enabled: Boolean(sessionId) && sortReady,
   });
   const pages = terms.data?.pages ?? [];
   const entries = pages.flatMap(page => page.entries);
@@ -53,6 +90,7 @@ export function SessionTermsPage() {
   const { highlightId } = useSessionReadingPosition({
     sessionId,
     sort,
+    ready: sortReady,
     searching,
     termsReady: terms.isSuccess,
     entries,
@@ -63,15 +101,17 @@ export function SessionTermsPage() {
   });
 
   const setSort = (next: SessionTermSort) => {
+    if (next === sort) return;
+    queryClient.setQueryData(sortQueryKey(sessionId), { sort: next });
+    mutateSort(next);
     setParams(current => {
       const updated = new URLSearchParams(current);
-      if (next === "recent") updated.delete("sort");
-      else updated.set("sort", next);
+      updated.set("sort", next);
       return updated;
     });
   };
 
-  if (session.isPending) {
+  if (session.isPending || !sortReady) {
     return <main className="mx-auto w-full max-w-[1100px] px-4 py-8 md:px-8 md:py-16"><Skeleton className="h-48" /><Skeleton className="mt-6 h-64" /></main>;
   }
   if (session.isError || !session.data) {

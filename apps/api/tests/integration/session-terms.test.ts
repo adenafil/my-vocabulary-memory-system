@@ -99,6 +99,7 @@ integrationTest("lists a session's term encounters with filters, counts, and sta
         byteSize: 100,
         width: 100,
         height: 50,
+        subtitleStartMs: 0,
         contextText: "First frame cue.",
       },
       {
@@ -112,6 +113,7 @@ integrationTest("lists a session's term encounters with filters, counts, and sta
         byteSize: 100,
         width: 100,
         height: 50,
+        subtitleStartMs: 1_000,
         contextText: "Alpha appears again here.",
       },
     ]);
@@ -186,6 +188,17 @@ integrationTest("lists a session's term encounters with filters, counts, and sta
     await service.saveReadingPosition({ sessionId: ids.otherSession, sort: "recent", encounterId: ids.encounterOutside });
     await db.delete(schema.encounters).where(eq(schema.encounters.id, ids.encounterOutside));
     expect(await repository.getReadingPosition({ sessionId: ids.otherSession, sort: "recent" })).toBeNull();
+
+    expect(await service.getSort({ sessionId: ids.session })).toBe("recent");
+    expect(await service.saveSort({ sessionId: ids.session, sort: "alpha" })).toBe("alpha");
+    expect(await service.getSort({ sessionId: ids.session })).toBe("alpha");
+    expect(await service.saveSort({ sessionId: ids.session, sort: "recent" })).toBe("recent");
+    await expect(service.getSort({ sessionId: crypto.randomUUID() }))
+      .rejects.toMatchObject({ code: "CAPTURE_SESSION_NOT_FOUND", status: 404 });
+
+    await service.saveSort({ sessionId: ids.otherSession, sort: "alpha" });
+    await db.delete(schema.captureSessions).where(eq(schema.captureSessions.id, ids.otherSession));
+    expect(await repository.getSort({ sessionId: ids.otherSession })).toBe("recent");
   } finally {
     await db.delete(schema.captures).where(inArray(schema.captures.id, captureIds));
     await db.delete(schema.terms).where(inArray(schema.terms.id, termIds));

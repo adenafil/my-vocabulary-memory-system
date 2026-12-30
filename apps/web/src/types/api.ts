@@ -445,6 +445,12 @@ export type SessionTermPositionResponse = {
   position: SessionReadingPosition | null;
 };
 
+export type SessionTermSort = "recent" | "alpha";
+
+export type SessionTermSortResponse = {
+  sort: SessionTermSort;
+};
+
 export type SearchHit = {
   id: string;
   surfaceForm: string | null;

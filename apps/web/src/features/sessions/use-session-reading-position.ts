@@ -40,6 +40,8 @@ function topVisibleEncounterId(): string | null {
 type UseSessionReadingPositionInput = {
   sessionId: string;
   sort: SessionTermSort;
+  /** True once the active sort is resolved and the list may fetch a position. */
+  ready: boolean;
   searching: boolean;
   /** True once the Session terms list has loaded at least one page. */
   termsReady: boolean;
@@ -58,6 +60,7 @@ type UseSessionReadingPositionInput = {
 export function useSessionReadingPosition({
   sessionId,
   sort,
+  ready,
   searching,
   termsReady,
   entries,
@@ -79,7 +82,7 @@ export function useSessionReadingPosition({
   const positionQuery = useQuery({
     queryKey: positionQueryKey(sessionId, sort),
     queryFn: ({ signal }) => getSessionTermPosition(sessionId, sort, signal),
-    enabled: Boolean(sessionId) && !searching,
+    enabled: Boolean(sessionId) && ready && !searching,
     retry: false,
   });
 
@@ -153,7 +156,7 @@ export function useSessionReadingPosition({
   }, []);
 
   useEffect(() => {
-    if (searching || !termsReady) return;
+    if (!ready || searching || !termsReady) return;
     if (!positionQuery.isSuccess && !positionQuery.isError) return;
     // Wait for a fresh server read before choosing where to land; a cached
     // position from another tab or device should not win.
@@ -191,6 +194,7 @@ export function useSessionReadingPosition({
     if (isFetchingNextPage) return;
     void fetchNextPage();
   }, [
+    ready,
     searching,
     termsReady,
     positionQuery.isSuccess,
@@ -209,7 +213,7 @@ export function useSessionReadingPosition({
   ]);
 
   useEffect(() => {
-    if (searching || !termsReady) return;
+    if (!ready || searching || !termsReady) return;
     const handleScroll = () => {
       if (!savingEnabled.current || restoring.current) return;
       clearTimer(scrollTimer);
@@ -224,7 +228,7 @@ export function useSessionReadingPosition({
     };
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
-  }, [searching, termsReady, sessionId, sort]);
+  }, [ready, searching, termsReady, sessionId, sort]);
 
   return { highlightId };
 }
