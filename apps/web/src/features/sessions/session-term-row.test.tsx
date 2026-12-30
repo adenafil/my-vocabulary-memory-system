@@ -244,4 +244,34 @@ describe("SessionTermRow", () => {
     expect(screen.getByAltText("The Committee thanks the witness.")).toHaveAttribute("src", "https://cdn.example/cap-1.webp");
     expect(screen.queryByText(/^\d+ \/ \d+$/)).not.toBeInTheDocument();
   });
+
+  test("keeps far rows as a light preview until they approach the viewport", () => {
+    installSpeechMock();
+    const observers: Array<{ callback: IntersectionObserverCallback; target: Element }> = [];
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(private readonly callback: IntersectionObserverCallback) {}
+      observe(target: Element) { observers.push({ callback: this.callback, target }); }
+      disconnect() {}
+    });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      top: 5000, bottom: 5600, left: 0, right: 300, width: 300, height: 600, x: 0, y: 5000, toJSON: () => ({}),
+    });
+
+    renderRow(makeEntry());
+
+    expect(document.querySelector("[data-markdown]")).toBeNull();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Play pronunciation of “alpha”" })).not.toBeInTheDocument();
+    expect(screen.getByText("A meaning recorded here.")).toBeInTheDocument();
+    expect(screen.getByText("The Committee thanks the witness.")).toBeInTheDocument();
+    expect(observers).toHaveLength(1);
+
+    act(() => {
+      observers[0]!.callback([{ target: observers[0]!.target, isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    });
+
+    expect(document.querySelectorAll("[data-markdown]").length).toBeGreaterThan(0);
+    expect(screen.getByRole("img")).toHaveAttribute("src", "https://cdn.example/cap-1.webp");
+    expect(screen.getByRole("button", { name: "Play pronunciation of “alpha”" })).toBeInTheDocument();
+  });
 });

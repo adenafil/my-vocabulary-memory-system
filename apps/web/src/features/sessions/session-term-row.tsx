@@ -1,5 +1,5 @@
 import { ArrowUpRight, Image, Maximize2, Play, TextAlignStart } from "lucide-react";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { DoubleTapLink } from "@/components/ui/double-tap-link";
@@ -17,6 +17,7 @@ import { captureStatusLabel, captureStatusTone } from "@/lib/tones";
 import { cn, formatDate } from "@/lib/utils";
 import type { CaptureFrame, SessionTermEntry } from "@/types/api";
 import type { SessionTermSort } from "./session-api";
+import { useNearViewport } from "./use-near-viewport";
 
 type RowImageFrame = {
   id: string;
@@ -63,7 +64,7 @@ function sourceLabel(entry: SessionTermEntry) {
     || (capture.kind === "moment" ? "YouTube moment" : capture.kind === "text" ? "Text capture" : "Screenshot");
 }
 
-function capturePreview(entry: SessionTermEntry, imageUrl: string | null, imageAlt: string) {
+function capturePreview(entry: SessionTermEntry, imageUrl: string | null, imageAlt: string, loadMedia: boolean) {
   const label = previewText(entry);
   if (entry.capture.kind === "text") {
     return <div className="grid min-h-36 place-items-center bg-sticker-ivory p-4 text-sticker-ink">
@@ -79,7 +80,7 @@ function capturePreview(entry: SessionTermEntry, imageUrl: string | null, imageA
       ? formatMomentTimestamp(entry.capture.subtitleStartMs)
       : null;
     return <div className="relative flex min-h-36 flex-col justify-between overflow-hidden bg-sticker-ink p-4 text-left text-sticker-ivory">
-      {moment && <YouTubeMomentThumbnail moment={moment} className="absolute inset-0 h-full w-full object-cover" />}
+      {loadMedia && moment && <YouTubeMomentThumbnail moment={moment} className="absolute inset-0 h-full w-full object-cover" />}
       <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-sticker-ink/80 via-sticker-ink/20 to-sticker-ink/25" />
       <div className="relative flex items-center justify-between gap-2">
         <Sticker tone="yellow"><Play fill="currentColor" /> Moment</Sticker>
@@ -88,12 +89,12 @@ function capturePreview(entry: SessionTermEntry, imageUrl: string | null, imageA
       <p className="relative mt-4 line-clamp-3 break-words text-sm font-bold leading-snug">{label || "Listen to this timestamped moment"}</p>
     </div>;
   }
-  return imageUrl
-    ? <img src={imageUrl} alt={imageAlt} loading="lazy" draggable={false} className="aspect-[16/10] w-full object-cover" />
-    : <div className="grid aspect-[16/10] place-items-center bg-muted text-muted-foreground"><Image size={32} /></div>;
+  if (!imageUrl) return <div className="grid aspect-[16/10] place-items-center bg-muted text-muted-foreground"><Image size={32} /></div>;
+  if (!loadMedia) return <div aria-hidden="true" className="aspect-[16/10] w-full bg-muted" />;
+  return <img src={imageUrl} alt={imageAlt} loading="lazy" draggable={false} className="aspect-[16/10] w-full object-cover" />;
 }
 
-export function SessionTermRow({ entry, frames, sessionId, sort, query, highlighted = false }: {
+type SessionTermRowProps = {
   entry: SessionTermEntry;
   /** Frames for a merged image capture, from the Session terms page. */
   frames?: readonly CaptureFrame[] | undefined;
@@ -101,7 +102,17 @@ export function SessionTermRow({ entry, frames, sessionId, sort, query, highligh
   sort: SessionTermSort;
   query: string;
   highlighted?: boolean;
-}) {
+};
+
+export const SessionTermRow = memo(function SessionTermRow({
+  entry,
+  frames,
+  sessionId,
+  sort,
+  query,
+  highlighted = false,
+}: SessionTermRowProps) {
+  const { ref: rowRef, near } = useNearViewport<HTMLElement>();
   const [zoomOpen, setZoomOpen] = useState(false);
   const termSearch = new URLSearchParams({ from: "session-terms", sessionId });
   if (query) termSearch.set("q", query);
@@ -128,11 +139,12 @@ export function SessionTermRow({ entry, frames, sessionId, sort, query, highligh
   // Text captures already show their passage in the preview card; Context is
   // the missing text layer on image and moment captures.
   const showContext = entry.capture.kind !== "text" && Boolean(context);
+  const plainContext = near ? "" : markdownToPlainText(context);
   const translation = entry.capture.translation?.trim() ?? "";
   const captureDate = formatDate(entry.capture.encounteredAt ?? entry.capture.uploadedAt, { dateStyle: "medium" });
   const captureLinkClass = "group block min-w-0 self-start overflow-hidden rounded-xl border-2 border-ink bg-card shadow-hard-sm transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-hard focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50";
   const captureLinkContent = <>
-    {capturePreview(entry, previewFrame?.imageUrl ?? null, previewAlt)}
+    {capturePreview(entry, previewFrame?.imageUrl ?? null, previewAlt, near)}
     <div className="border-t-2 border-ink p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Sticker tone={captureStatusTone(entry.capture.status)}>{captureStatusLabel[entry.capture.status]}</Sticker>
@@ -146,6 +158,7 @@ export function SessionTermRow({ entry, frames, sessionId, sort, query, highligh
   </>;
 
   return <article
+    ref={rowRef}
     data-session-term-id={entry.id}
     data-highlighted={highlighted ? "true" : undefined}
     className={cn(
@@ -158,7 +171,7 @@ export function SessionTermRow({ entry, frames, sessionId, sort, query, highligh
         <h2 className="min-w-0 break-words text-xl font-black tracking-[-0.025em] sm:text-2xl">
           <Link to={`/terms/${entry.term.id}?${termSearch}`} className="underline decoration-sticker-purple decoration-2 underline-offset-4 hover:bg-sticker-purple hover:text-sticker-ink">{entry.term.canonicalForm}</Link>
         </h2>
-        <PronounceButton text={entry.term.canonicalForm} />
+        {near && <PronounceButton text={entry.term.canonicalForm} />}
         <RecognitionBadge value={entry.recognition} />
       </div>
       <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
@@ -176,7 +189,9 @@ export function SessionTermRow({ entry, frames, sessionId, sort, query, highligh
       {showContext && <div className="mt-3 border-l-2 border-ink pl-3">
         <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">Context</p>
         <div className="mt-1 flex min-w-0 items-start gap-2">
-          <ContextSentence text={context} className="min-w-0 flex-1 text-sm italic leading-relaxed text-muted-foreground" />
+          {near
+            ? <ContextSentence text={context} className="min-w-0 flex-1 text-sm italic leading-relaxed text-muted-foreground" />
+            : <p className="line-clamp-3 min-w-0 flex-1 break-words text-sm italic leading-relaxed text-muted-foreground">{plainContext}</p>}
         </div>
       </div>}
       <div className="mt-3 rounded-xl border-2 border-ink bg-sticker-purple/15 p-3">
@@ -186,6 +201,7 @@ export function SessionTermRow({ entry, frames, sessionId, sort, query, highligh
           className="text-sm leading-relaxed text-foreground"
           collapsedClassName="max-h-28"
           fallback={<p className="text-sm text-muted-foreground">No contextual meaning recorded.</p>}
+          renderMarkdown={near}
         />
         {translation && <div className="mt-3 border-t-2 border-ink/20 pt-3">
           <ExpandableMarkdown
@@ -195,6 +211,7 @@ export function SessionTermRow({ entry, frames, sessionId, sort, query, highligh
             collapsedClassName="max-h-28"
             expandLabel="Show full translation"
             collapseLabel="Show less"
+            renderMarkdown={near}
           />
         </div>}
         {note && <div className="mt-2 border-t-2 border-ink/20 pt-2">
@@ -253,4 +270,4 @@ export function SessionTermRow({ entry, frames, sessionId, sort, query, highligh
         {captureLinkContent}
       </Link>}
   </article>;
-}
+});

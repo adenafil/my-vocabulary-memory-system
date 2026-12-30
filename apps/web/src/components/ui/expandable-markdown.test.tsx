@@ -8,6 +8,16 @@ afterEach(cleanup);
 const longMeaning = Array.from({ length: 24 }, (_, index) => `Dictionary sense ${index + 1}: a long explanation that keeps going.`).join("\n\n");
 
 describe("ExpandableMarkdown", () => {
+  test("renders a plain preview until Markdown is enabled", () => {
+    const { rerender } = render(<ExpandableMarkdown value="A **bold** meaning." renderMarkdown={false} />);
+    expect(document.querySelector("[data-markdown]")).not.toBeInTheDocument();
+    expect(screen.getByText("A bold meaning.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show full meaning" })).not.toBeInTheDocument();
+
+    rerender(<ExpandableMarkdown value="A **bold** meaning." />);
+    expect(screen.getByText("bold").tagName).toBe("STRONG");
+  });
+
   test("renders short content without a toggle", () => {
     render(<ExpandableMarkdown value="A short meaning." />);
 
