@@ -86,15 +86,15 @@ merged Capture's timestamps span the union of every frame (`start = min(start)`,
 `end = max(end)`), its Context is stitched in subtitle order, and translations
 and personal notes from source frames are appended with their timestamp ranges.
 Encounters linked to a source move to the merged Capture with provenance so they
-can return to their frame. An Encounter without a stored frame resolves its
-frame from its term and context: the surface form and canonical form are matched
-against each frame's subtitle text, and when several or no frames match, the
-anchored paragraph and capture Context choose a single strongest frame. Exact
-context text and whole-phrase containment score above token overlap; ties and
-weak matches fall back to the primary frame. The API returns this `frameId` from
-term detail, Session terms, Review, Quick Review, and search, and frame-aware
-capture links carry `?frame=<frameId>` so capture detail opens on the same
-frame.
+can return to their frame. An Encounter resolves its frame from its term and
+context: the surface form and canonical form are matched against each frame's
+subtitle text, and when several or no frames match, the anchored paragraph and
+capture Context choose a single strongest frame. Exact context text and
+whole-phrase containment score above token overlap; a confident match corrects a
+stale stored frame, otherwise a stored frame is kept and ties or weak matches
+fall back to the primary frame. The API returns this `frameId` from term detail,
+Session terms, Review, Quick Review, and search, and frame-aware capture links
+carry `?frame=<frameId>` so capture detail opens on the same frame.
 
 Only a video-import Frame or Moment can be a merge target or source, all
 captures must share one import and Session, and the selected cues must be
