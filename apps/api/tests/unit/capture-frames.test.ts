@@ -77,12 +77,30 @@ describe("resolveEncounterFrameId", () => {
     publicFrame("third", { contextText: "She ran into the door." }),
   ];
 
-  test("prefers the stored frame even when another frame also matches the form", () => {
-    expect(resolveEncounterFrameId({
+  test("keeps the stored frame when several frames match the form without context", () => {
+    expect(resolveEncounterFrame({
       frames,
       captureMediaId: "third",
       forms: ["ran into"],
-    })).toBe("third");
+    })).toEqual({ frameId: "third", reason: "stored" });
+  });
+
+  test("corrects a stale stored primary frame when the form appears in another frame", () => {
+    const staleFrames = [
+      publicFrame("slide-1", {
+        isPrimary: true,
+        contextText: "You're acting like a jilted lover, Charlie. You are.",
+      }),
+      publicFrame("slide-2", {
+        contextText: "I remember that, when you were briefing against me.",
+      }),
+    ];
+    expect(resolveEncounterFrame({
+      frames: staleFrames,
+      captureMediaId: "slide-1",
+      forms: ["briefing against", "brief against"],
+      contextTexts: ["You're acting like a jilted lover, Charlie. You are. I remember that, when you were briefing against me."],
+    })).toEqual({ frameId: "slide-2", reason: "form" });
   });
 
   test("uses a unique form match for legacy encounters without a stored frame", () => {

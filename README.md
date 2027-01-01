@@ -579,14 +579,17 @@ Term detail, Review, Quick Review, and search carry `?frame=<frameId>` so captur
 detail starts on the same frame. The context line stays the merged moment's
 Context while the carousel or viewer moves.
 
-Encounters created before frame linking resolve their frame from the term and
-context: a stored frame wins, then the surface form and canonical form are
-matched against each frame's subtitle text. When several frames contain the form
-or none does, the encounter's anchored paragraph and capture Context break the
-tie. Exact context text and whole-phrase containment score above partial token
-overlap, and only a unique strongest match above the threshold is used; ties and
-weak evidence fall back to the primary frame instead of guessing. To persist
-confident matches, run the backfill on the API host:
+Encounters resolve their frame from the term and context, whether or not one was
+stored when the encounter was created. The surface form and canonical form are
+matched against each frame's subtitle text first; when several frames contain
+the form or none does, the encounter's anchored paragraph and capture Context
+choose a single strongest frame. Exact context text and whole-phrase containment
+score above partial token overlap, and only a unique strongest match above the
+threshold is used. A confident match corrects a stale stored frame, such as a
+default primary frame saved before frame-aware links; otherwise the stored frame
+is kept, and ties or weak evidence fall back to the primary frame instead of
+guessing. To persist confident matches for legacy encounters, run the backfill on
+the API host:
 
 ```sh
 bun run encounters:backfill-frames

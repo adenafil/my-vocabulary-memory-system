@@ -92,44 +92,55 @@ const CONTEXT_STOP_WORDS = new Set([
 ]);
 
 /**
- * Resolves the frame an encounter belongs to. A stored frame always wins.
- * Legacy encounters match their form against each frame's context text; when
- * that leaves several candidates (or none), the encounter's own context is
- * compared to the frame context. Ties and weak evidence fall back to the
+ * Resolves the frame an encounter belongs to. Confident term/context evidence
+ * wins so a stale stored frame (often the default primary from an older link)
+ * can be corrected; the stored frame is kept when evidence is ambiguous or
+ * weak. Legacy encounters match their form against each frame's context text;
+ * when that leaves several candidates (or none), the encounter's own context
+ * is compared to the frame context. Ties and weak evidence fall back to the
  * primary frame rather than guessing.
  */
 export function resolveEncounterFrame(input: ResolveEncounterFrameInput): EncounterFrameResolution {
   const { frames } = input;
   if (frames.length === 0) return { frameId: null, reason: "none" };
-  if (input.captureMediaId && frames.some((frame) => frame.id === input.captureMediaId)) {
-    return { frameId: input.captureMediaId, reason: "stored" };
-  }
+  const stored = input.captureMediaId
+    ? frames.find((frame) => frame.id === input.captureMediaId) ?? null
+    : null;
+  const resolved = (frameId: string, reason: "form" | "form_context" | "context"): EncounterFrameResolution =>
+    stored?.id === frameId ? { frameId, reason: "stored" } : { frameId, reason };
 
   const contextTexts = uniqueContextTexts(input.contextTexts);
+  let ambiguousMatches: ResolvableFrame[] | null = null;
   for (const form of input.forms ?? []) {
     const matches = findFramesByForm(frames, form);
     if (matches.length === 0) continue;
     if (matches.length === 1) {
-      return { frameId: matches[0]!.id, reason: "form" };
+      return resolved(matches[0]!.id, "form");
     }
-    const resolved = chooseByContext(matches, contextTexts);
-    if (resolved) return { frameId: resolved.id, reason: "form_context" };
+    const byContext = chooseByContext(matches, contextTexts);
+    if (byContext) return resolved(byContext.id, "form_context");
+    ambiguousMatches ??= matches;
+  }
+
+  if (!ambiguousMatches) {
+    for (const contextText of contextTexts) {
+      const byContext = uniqueBestFrame(
+        frames,
+        (frame) => frame.contextText ? contextMatchScore(frame.contextText, contextText) : 0,
+        FRAME_CONTEXT_MIN_SCORE,
+      );
+      if (byContext) return resolved(byContext.id, "context");
+    }
+  }
+
+  if (stored) return { frameId: stored.id, reason: "stored" };
+  if (ambiguousMatches) {
     return {
       frameId: fallbackFrameId(frames),
       reason: "ambiguous",
-      candidateFrameIds: matches.map((frame) => frame.id),
+      candidateFrameIds: ambiguousMatches.map((frame) => frame.id),
     };
   }
-
-  for (const contextText of contextTexts) {
-    const resolved = uniqueBestFrame(
-      frames,
-      (frame) => frame.contextText ? contextMatchScore(frame.contextText, contextText) : 0,
-      FRAME_CONTEXT_MIN_SCORE,
-    );
-    if (resolved) return { frameId: resolved.id, reason: "context" };
-  }
-
   return { frameId: fallbackFrameId(frames), reason: "fallback" };
 }
 

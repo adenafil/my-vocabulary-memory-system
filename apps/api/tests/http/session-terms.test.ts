@@ -431,10 +431,11 @@ describe("Session terms API", () => {
     };
     const mergedRows = [
       makeRow(crypto.randomUUID(), "2026-09-10T12:00:00.000Z", mergedCapture, { captureMediaId: secondFrameId }),
-      makeRow(crypto.randomUUID(), "2026-09-09T12:00:00.000Z", mergedCapture, { captureMediaId: null, surfaceForm: "bonjour", threadItem: secondFrameThreadItem }),
-      makeRow(crypto.randomUUID(), "2026-09-08T12:00:00.000Z", mergedCapture, { captureMediaId: null, surfaceForm: "bonjour" }),
-      makeRow(crypto.randomUUID(), "2026-09-07T12:00:00.000Z", mergedCapture, { captureMediaId: null, surfaceForm: "unknown" }),
-      makeRow(crypto.randomUUID(), "2026-09-06T12:00:00.000Z", mergedCapture, { captureMediaId: null, surfaceForm: "missing", threadItem: secondFrameThreadItem }),
+      makeRow(crypto.randomUUID(), "2026-09-09T12:00:00.000Z", mergedCapture, { captureMediaId: primaryFrameId, surfaceForm: "second" }),
+      makeRow(crypto.randomUUID(), "2026-09-08T12:00:00.000Z", mergedCapture, { captureMediaId: null, surfaceForm: "bonjour", threadItem: secondFrameThreadItem }),
+      makeRow(crypto.randomUUID(), "2026-09-07T12:00:00.000Z", mergedCapture, { captureMediaId: null, surfaceForm: "bonjour" }),
+      makeRow(crypto.randomUUID(), "2026-09-06T12:00:00.000Z", mergedCapture, { captureMediaId: null, surfaceForm: "unknown" }),
+      makeRow(crypto.randomUUID(), "2026-09-05T12:00:00.000Z", mergedCapture, { captureMediaId: null, surfaceForm: "missing", threadItem: secondFrameThreadItem }),
     ];
     const mergedKeys: string[] = [];
     const mergedService = new SessionTermService(
@@ -467,6 +468,7 @@ describe("Session terms API", () => {
       framesByCapture: Record<string, Array<{ id: string; imageUrl: string | null; isPrimary: boolean }>>;
     };
     expect(body.entries.map((entry) => entry.frameId)).toEqual([
+      secondFrameId,
       secondFrameId,
       secondFrameId,
       primaryFrameId,

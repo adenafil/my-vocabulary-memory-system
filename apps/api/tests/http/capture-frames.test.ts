@@ -525,6 +525,34 @@ describe("encounter frames API", () => {
     });
   });
 
+  test("corrects a stored primary frame when the form belongs to another frame", async () => {
+    const { target, sourceFrame, targetFrame } = await mergePair();
+    const term = await terms.create({
+      id: crypto.randomUUID(),
+      canonicalForm: "source line",
+      normalizedForm: "source line",
+      partOfSpeech: "",
+      generalNote: null,
+    });
+    await encounters.create({
+      id: crypto.randomUUID(),
+      captureId: target,
+      termId: term.id,
+      captureMediaId: targetFrame.id,
+      surfaceForm: "source line",
+      meaningInContext: "stale primary link",
+      recognition: "unknown",
+      note: null,
+    });
+
+    const detail = await app.request(`/api/v1/terms/${term.id}`, { headers: { cookie } });
+    expect(detail.status).toBe(200);
+    const body = await detail.json() as {
+      encounters: Array<{ frameId: string | null }>;
+    };
+    expect(body.encounters[0]?.frameId).toBe(sourceFrame.id);
+  });
+
   test("resolves legacy encounters by form and falls back to the primary frame", async () => {
     const { target, sourceFrame, targetFrame } = await mergePair();
     const term = await terms.create({
