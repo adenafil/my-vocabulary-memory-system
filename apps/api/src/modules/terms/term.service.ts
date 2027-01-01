@@ -116,6 +116,7 @@ export class TermService {
           frames: view.frames,
           captureMediaId: encounter.captureMediaId,
           forms: [encounter.surfaceForm, term.canonicalForm],
+          contextTexts: [encounter.threadItem?.text, encounter.capture.contextText],
         }),
         threadItem: encounter.threadItem,
         capture: {

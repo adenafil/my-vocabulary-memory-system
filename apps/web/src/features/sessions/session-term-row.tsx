@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { DoubleTapLink } from "@/components/ui/double-tap-link";
 import { ExpandableMarkdown } from "@/components/ui/expandable-markdown";
 import { Sticker } from "@/components/ui/sticker";
+import { selectEncounterFrameIndex } from "@/features/captures/encounter-frame";
 import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
 import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
 import { MomentTimestampBadge, YouTubeMomentThumbnail } from "@/features/captures/moment-thumbnail";
@@ -33,15 +34,6 @@ function resolveImageFrames(entry: SessionTermEntry, frames: readonly CaptureFra
   return entry.capture.imageUrl
     ? [{ id: "primary", imageUrl: entry.capture.imageUrl, isPrimary: true }]
     : [];
-}
-
-function resolveFrameIndex(imageFrames: readonly RowImageFrame[], frameId: string | null | undefined): number {
-  if (frameId) {
-    const match = imageFrames.findIndex(frame => frame.id === frameId);
-    if (match >= 0) return match;
-  }
-  const primary = imageFrames.findIndex(frame => frame.isPrimary);
-  return primary >= 0 ? primary : 0;
 }
 
 const textExcerpt = (value: string, limit = 220) => {
@@ -117,14 +109,19 @@ export const SessionTermRow = memo(function SessionTermRow({
   const termSearch = new URLSearchParams({ from: "session-terms", sessionId });
   if (query) termSearch.set("q", query);
   if (sort !== "recent") termSearch.set("sort", sort);
-  const captureHref = `/captures/${entry.capture.id}?from=session&sessionId=${encodeURIComponent(sessionId)}`;
   const surfaceForm = entry.surfaceForm?.trim() ?? "";
   const note = markdownToPlainText(entry.note ?? "").trim();
   const playableMoment = entry.capture.kind === "moment" ? resolveYouTubeMoment(entry.capture) : null;
   const label = previewText(entry);
   const imageAlt = label || "Saved screenshot";
   const imageFrames = entry.capture.kind === "image" ? resolveImageFrames(entry, frames) : [];
-  const frameIndex = resolveFrameIndex(imageFrames, entry.frameId);
+  const frameIndex = selectEncounterFrameIndex(imageFrames, entry.frameId);
+  const captureSearch = new URLSearchParams({ from: "session", sessionId });
+  const linkFrameId = entry.frameId && ((frames?.length ?? 0) === 0 || frames?.some(frame => frame.id === entry.frameId))
+    ? entry.frameId
+    : null;
+  if (linkFrameId) captureSearch.set("frame", linkFrameId);
+  const captureHref = `/captures/${entry.capture.id}?${captureSearch}`;
   const hasMultipleFrames = imageFrames.length > 1;
   const previewFrame = imageFrames[frameIndex] ?? null;
   const previewAlt = hasMultipleFrames ? `${imageAlt} — frame ${frameIndex + 1} of ${imageFrames.length}` : imageAlt;

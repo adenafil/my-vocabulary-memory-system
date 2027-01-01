@@ -1,8 +1,8 @@
 import { asc, eq, isNull } from "drizzle-orm";
 import { getConfig } from "../src/config/env";
 import { createDatabase } from "../src/db/client";
-import { captureMedia, encounters, terms } from "../src/db/schema";
-import { findFramesByForm, type ResolvableFrame } from "../src/modules/captures/capture-frames";
+import { captures, captureMedia, captureThreadItems, encounters, terms } from "../src/db/schema";
+import { resolveEncounterFrame, type ResolvableFrame } from "../src/modules/captures/capture-frames";
 
 function usage(): never {
   console.log(`Usage: bun run encounters:backfill-frames [--apply]
@@ -11,11 +11,12 @@ Merged captures keep their frames in capture_media, and each encounter can
 point at the frame it came from. Encounters created before frame linking stay
 null, so the review card falls back to the primary frame.
 
-This script matches an encounter's surface form (then the term's canonical
-form) against the subtitle text of the non-primary frames. Only an
-unambiguous, whole-word match is written. Encounters whose text matches more
-than one frame are reported and left untouched, as are encounters that only
-match the primary frame.
+This script uses the same resolver as the API: it matches an encounter's
+surface form (then the term's canonical form) against each frame's subtitle
+text, and uses the encounter's anchored paragraph and capture context to break
+ties or find a frame when the form does not appear. Only confident,
+non-primary frame resolutions are written. Ambiguous encounters are reported
+and left untouched, as are encounters that resolve to the primary frame.
 
 Defaults to a dry run. Run it on the API host with DATABASE_URL set.`);
   process.exit(2);
@@ -34,6 +35,8 @@ type EncounterGroup = {
   captureId: string;
   surfaceForm: string | null;
   canonicalForm: string;
+  captureContextText: string | null;
+  threadItemText: string | null;
   frames: CandidateFrame[];
 };
 
@@ -46,14 +49,18 @@ try {
       captureId: encounters.captureId,
       surfaceForm: encounters.surfaceForm,
       canonicalForm: terms.canonicalForm,
+      captureContextText: captures.contextText,
+      threadItemText: captureThreadItems.text,
       frameId: captureMedia.id,
       isPrimary: captureMedia.isPrimary,
       contextText: captureMedia.contextText,
       subtitleStartMs: captureMedia.subtitleStartMs,
     })
     .from(encounters)
+    .innerJoin(captures, eq(captures.id, encounters.captureId))
     .innerJoin(captureMedia, eq(captureMedia.captureId, encounters.captureId))
     .innerJoin(terms, eq(terms.id, encounters.termId))
+    .leftJoin(captureThreadItems, eq(captureThreadItems.id, encounters.threadItemId))
     .where(isNull(encounters.captureMediaId))
     .orderBy(
       asc(encounters.id),
@@ -67,6 +74,8 @@ try {
       captureId: row.captureId,
       surfaceForm: row.surfaceForm,
       canonicalForm: row.canonicalForm,
+      captureContextText: row.captureContextText,
+      threadItemText: row.threadItemText,
       frames: [],
     };
     group.frames.push({
@@ -84,27 +93,30 @@ try {
   let unmatched = 0;
 
   for (const [encounterId, group] of groups) {
-    const sourceFrames = group.frames.filter((frame) => !frame.isPrimary);
-    let matches: CandidateFrame[] = [];
-    for (const form of [group.surfaceForm, group.canonicalForm]) {
-      matches = findFramesByForm(sourceFrames, form);
-      if (matches.length > 0) break;
-    }
+    const resolution = resolveEncounterFrame({
+      frames: group.frames,
+      captureMediaId: null,
+      forms: [group.surfaceForm, group.canonicalForm],
+      contextTexts: [group.threadItemText, group.captureContextText],
+    });
 
-    if (matches.length === 0) {
-      unmatched += 1;
+    if (resolution.reason === "ambiguous") {
+      ambiguous += 1;
+      console.log(`AMBIGUOUS ${encounterId} capture=${group.captureId} matches=${(resolution.candidateFrameIds ?? []).join(",")}`);
       continue;
     }
-    if (matches.length > 1) {
-      ambiguous += 1;
-      console.log(`AMBIGUOUS ${encounterId} capture=${group.captureId} matches=${matches.map((frame) => frame.id).join(",")}`);
+
+    const frame = resolution.frameId
+      ? group.frames.find((candidate) => candidate.id === resolution.frameId) ?? null
+      : null;
+    if (!frame || frame.isPrimary) {
+      unmatched += 1;
       continue;
     }
 
     matched += 1;
-    const frame = matches[0]!;
     const range = frame.subtitleStartMs === null ? "" : ` start=${frame.subtitleStartMs}ms`;
-    console.log(`${apply ? "APPLY" : "WOULD APPLY"} ${encounterId} -> ${frame.id}${range}`);
+    console.log(`${apply ? "APPLY" : "WOULD APPLY"} ${encounterId} -> ${frame.id}${range} reason=${resolution.reason}`);
     if (apply) {
       await database.db
         .update(encounters)

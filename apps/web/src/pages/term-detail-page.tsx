@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CaptureFrameCarousel } from "@/features/captures/capture-frame-carousel";
+import { selectEncounterFrame } from "@/features/captures/encounter-frame";
 import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
 import { MomentPreview } from "@/features/captures/moment-preview";
 import { AlsoRead } from "@/features/broadsheet/also-read";
@@ -72,8 +73,12 @@ export function TermDetailPage() {
   const listen = joinSpokenParts([value.term.canonicalForm, generalNotePlainText, value.term.partOfSpeech]);
   const termListenText = listen.text;
   const readingMinutes = estimateReadingMinutes(termListenText);
-  const heroEncounter = value.encounters.find(encounter => (value.framesByCapture?.[encounter.capture.id] ?? []).some(frame => frame.imageUrl)) ?? value.encounters.find(encounter => encounter.capture.imageUrl) ?? null;
-  const heroFrame = heroEncounter ? (value.framesByCapture?.[heroEncounter.capture.id] ?? []).find(frame => frame.imageUrl) ?? null : null;
+  const heroFrameFor = (captureId: string, frameId: string | null | undefined) => {
+    const imageFrames = (value.framesByCapture?.[captureId] ?? []).filter(frame => frame.imageUrl !== null);
+    return selectEncounterFrame(imageFrames, frameId);
+  };
+  const heroEncounter = value.encounters.find(encounter => heroFrameFor(encounter.capture.id, encounter.frameId)?.imageUrl || encounter.capture.imageUrl) ?? null;
+  const heroFrame = heroEncounter ? heroFrameFor(heroEncounter.capture.id, heroEncounter.frameId) : null;
   const heroImageUrl = heroFrame?.imageUrl ?? heroEncounter?.capture.imageUrl ?? null;
   const heroCaption = markdownToPlainText(heroEncounter?.threadItem?.text ?? heroFrame?.contextText ?? heroEncounter?.capture.contextText ?? heroEncounter?.surfaceForm ?? "") || "A moment from the archive";
   const heroSource = [heroEncounter?.capture.sourceTitle, heroEncounter?.capture.sourceDetail].filter(Boolean).join(" · ") || "Your archive";
@@ -197,7 +202,7 @@ export function TermDetailPage() {
         {value.encounters.map((encounter, index) => {
           const frames = value.framesByCapture?.[encounter.capture.id] ?? [];
           const frameId = encounter.frameId ?? null;
-          const encounterFrame = frames.find((frame) => frame.id === frameId) ?? frames.find((frame) => frame.isPrimary) ?? null;
+          const encounterFrame = selectEncounterFrame(frames, frameId);
           const contextText = encounter.threadItem?.text ?? encounterFrame?.contextText ?? encounter.capture.contextText;
           const passageText = encounter.threadItem?.text ?? encounter.capture.textContent ?? "";
           const imageAlt = markdownToPlainText(contextText ?? "") || "Saved screenshot";

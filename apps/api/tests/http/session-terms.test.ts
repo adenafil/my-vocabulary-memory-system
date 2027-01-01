@@ -400,6 +400,7 @@ describe("Session terms API", () => {
       ...captures.one,
       id: crypto.randomUUID(),
       objectKey: mergedObjectKey,
+      contextText: "Bonjour first frame. Bonjour second frame.",
     };
     const primaryFrameId = crypto.randomUUID();
     const secondFrameId = crypto.randomUUID();
@@ -420,13 +421,20 @@ describe("Session terms API", () => {
       sourceUrl: null,
     });
     const frames = [
-      frame(primaryFrameId, true, mergedObjectKey, "First frame context"),
-      frame(secondFrameId, false, "captures/test/merged-2.webp", "Bonjour le monde"),
+      frame(primaryFrameId, true, mergedObjectKey, "Bonjour first frame"),
+      frame(secondFrameId, false, "captures/test/merged-2.webp", "Bonjour second frame"),
     ];
+    const secondFrameThreadItem = {
+      id: crypto.randomUUID(),
+      position: 2,
+      text: "Bonjour second frame",
+    };
     const mergedRows = [
       makeRow(crypto.randomUUID(), "2026-09-10T12:00:00.000Z", mergedCapture, { captureMediaId: secondFrameId }),
-      makeRow(crypto.randomUUID(), "2026-09-09T12:00:00.000Z", mergedCapture, { captureMediaId: null, surfaceForm: "bonjour" }),
-      makeRow(crypto.randomUUID(), "2026-09-08T12:00:00.000Z", mergedCapture, { captureMediaId: null, surfaceForm: "unknown" }),
+      makeRow(crypto.randomUUID(), "2026-09-09T12:00:00.000Z", mergedCapture, { captureMediaId: null, surfaceForm: "bonjour", threadItem: secondFrameThreadItem }),
+      makeRow(crypto.randomUUID(), "2026-09-08T12:00:00.000Z", mergedCapture, { captureMediaId: null, surfaceForm: "bonjour" }),
+      makeRow(crypto.randomUUID(), "2026-09-07T12:00:00.000Z", mergedCapture, { captureMediaId: null, surfaceForm: "unknown" }),
+      makeRow(crypto.randomUUID(), "2026-09-06T12:00:00.000Z", mergedCapture, { captureMediaId: null, surfaceForm: "missing", threadItem: secondFrameThreadItem }),
     ];
     const mergedKeys: string[] = [];
     const mergedService = new SessionTermService(
@@ -458,7 +466,13 @@ describe("Session terms API", () => {
       entries: Array<{ id: string; frameId: string | null }>;
       framesByCapture: Record<string, Array<{ id: string; imageUrl: string | null; isPrimary: boolean }>>;
     };
-    expect(body.entries.map((entry) => entry.frameId)).toEqual([secondFrameId, secondFrameId, primaryFrameId]);
+    expect(body.entries.map((entry) => entry.frameId)).toEqual([
+      secondFrameId,
+      secondFrameId,
+      primaryFrameId,
+      primaryFrameId,
+      secondFrameId,
+    ]);
     expect(body.framesByCapture[mergedCapture.id]?.map((item) => item.id)).toEqual([primaryFrameId, secondFrameId]);
     expect(body.framesByCapture[mergedCapture.id]?.map((item) => item.imageUrl)).toEqual([
       `https://storage.test/${mergedObjectKey}?ttl=60`,

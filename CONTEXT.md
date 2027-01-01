@@ -86,7 +86,15 @@ merged Capture's timestamps span the union of every frame (`start = min(start)`,
 `end = max(end)`), its Context is stitched in subtitle order, and translations
 and personal notes from source frames are appended with their timestamp ranges.
 Encounters linked to a source move to the merged Capture with provenance so they
-can return to their frame.
+can return to their frame. An Encounter without a stored frame resolves its
+frame from its term and context: the surface form and canonical form are matched
+against each frame's subtitle text, and when several or no frames match, the
+anchored paragraph and capture Context choose a single strongest frame. Exact
+context text and whole-phrase containment score above token overlap; ties and
+weak matches fall back to the primary frame. The API returns this `frameId` from
+term detail, Session terms, Review, Quick Review, and search, and frame-aware
+capture links carry `?frame=<frameId>` so capture detail opens on the same
+frame.
 
 Only a video-import Frame or Moment can be a merge target or source, all
 captures must share one import and Session, and the selected cues must be
@@ -141,7 +149,7 @@ paragraph translations stay on the paragraph card. A merged image Capture's row
 shows the frame the Encounter came from with a `1 / N` badge, and its zoom
 viewer opens on that frame and slides through the Capture's other image frames.
 The list page returns `frameId` per entry and presigned `framesByCapture` per
-page. The reader's place is stored
+page, and each row's capture link carries the resolved frame. The reader's place is stored
 in `session_reading_positions` keyed by `(session_id, sort)`, with
 `encounter_id` cascading on Session or Encounter deletion. Returning restores
 that encounter by fetching pages until it is found, scrolls to it, and briefly

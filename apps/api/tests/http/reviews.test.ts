@@ -288,6 +288,52 @@ describe("review API", () => {
     expect(body.candidate?.encounter.capture.frames.every((frame) => frame.imageUrl !== null)).toBeTrue();
   });
 
+  test("chooses the review candidate's frame with encounter context for legacy links", async () => {
+    const seeded = await seedEncounter("uncertain", "shared word");
+    const primaryFrameId = crypto.randomUUID();
+    const secondFrameId = crypto.randomUUID();
+    const frame = (id: string, isPrimary: boolean, objectKey: string, contextText: string) => ({
+      id,
+      isPrimary,
+      sourceCaptureId: id,
+      objectKey,
+      originalFilename: `${id}.webp`,
+      mimeType: "image/webp",
+      byteSize: 20,
+      width: 100,
+      height: 100,
+      mediaVersion: 1,
+      subtitleStartMs: isPrimary ? 2_000 : 1_000,
+      subtitleEndMs: isPrimary ? 3_000 : 2_000,
+      contextText,
+      sourceUrl: null,
+    });
+    const primaryObjectKey = `primary-${crypto.randomUUID()}.webp`;
+    const secondObjectKey = `second-${crypto.randomUUID()}.webp`;
+    storage.objects.set(primaryObjectKey, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
+    storage.objects.set(secondObjectKey, { bytes: new Uint8Array(), metadata: { contentType: "image/webp" } });
+    captures.frames.set(seeded.capture.id, [
+      frame(primaryFrameId, true, primaryObjectKey, "The shared word appears first."),
+      frame(secondFrameId, false, secondObjectKey, "The shared word appears second."),
+    ]);
+    const [threadItem] = (await captures.saveThreadItems(seeded.capture.id, [
+      { text: "The shared word appears second." },
+    ]))!;
+    const storedEncounter = encounters.encounters.get(seeded.encounter.id)!;
+    encounters.encounters.set(storedEncounter.id, {
+      ...storedEncounter,
+      surfaceForm: "shared word",
+      threadItemId: threadItem!.id,
+    });
+
+    const response = await app.request("/api/v1/reviews/next?recognition=uncertain", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as {
+      candidate: { encounter: { frameId: string | null } } | null;
+    };
+    expect(body.candidate?.encounter.frameId).toBe(secondFrameId);
+  });
+
   test("excludes terms seen in the current session and terms still inside their review spacing", async () => {
     const recent = await seedEncounter("uncertain", "recent term");
     const seen = await seedEncounter("uncertain", "seen term");

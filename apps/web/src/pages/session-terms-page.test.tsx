@@ -330,8 +330,10 @@ describe("session terms page", () => {
     const firstRow = document.querySelector('[data-session-term-id="encounter-1"]') as HTMLElement;
     const secondRow = document.querySelector('[data-session-term-id="encounter-2"]') as HTMLElement;
     expect(within(firstRow).getByRole("img")).toHaveAttribute("src", "https://cdn.example/frame-1b.webp");
+    expect(within(firstRow).getByRole("link", { name: /Open capture from/ })).toHaveAttribute("href", "/captures/cap-1?from=session&sessionId=session-1&frame=frame-1b");
     expect(within(secondRow).getByRole("img")).toHaveAttribute("src", "https://cdn.example/frame-2b.webp");
     expect(within(secondRow).getByLabelText("Frame 2 of 2")).toHaveTextContent("2 / 2");
+    expect(within(secondRow).getByRole("link", { name: /Open capture from/ })).toHaveAttribute("href", "/captures/cap-encounter-2?from=session&sessionId=session-1&frame=frame-2b");
   });
 
   test("explains how terms appear when the Session has none yet", async () => {

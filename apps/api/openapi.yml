@@ -4782,7 +4782,7 @@ components:
 
     SearchHit:
       type: object
-      required: [id, recognition, createdAt, term, capture, threadItem]
+      required: [id, recognition, createdAt, frameId, term, capture, threadItem]
       properties:
         id:
           type: string
@@ -4798,6 +4798,10 @@ components:
         createdAt:
           type: string
           format: date-time
+        frameId:
+          type: [string, "null"]
+          format: uuid
+          description: Frame of a merged image capture for this encounter, or null for unmerged or text captures.
         threadItem:
           oneOf:
             - $ref: "#/components/schemas/ThreadItemSummary"

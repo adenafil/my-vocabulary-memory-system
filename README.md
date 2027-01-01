@@ -572,22 +572,30 @@ images and Moments. See
 for the worker cron and queue inspection.
 
 A term linked from a merged image frame remembers that frame, so Review, Term
-detail, Quick Review, and Session terms open on it and let you slide through the
-rest of the moment. The context line stays the merged moment's Context while the
-carousel or viewer moves. Encounters created before frame linking fall back to matching their
-surface form against each frame's subtitle text, then to the primary frame. To
-persist the unambiguous matches, run the backfill on the API host:
+detail, Quick Review, Session terms, and search results open on it and let you
+slide through the rest of the moment. Term detail uses the encounter's frame for
+its hero image, Session terms previews it, and capture links from Session terms,
+Term detail, Review, Quick Review, and search carry `?frame=<frameId>` so capture
+detail starts on the same frame. The context line stays the merged moment's
+Context while the carousel or viewer moves.
+
+Encounters created before frame linking resolve their frame from the term and
+context: a stored frame wins, then the surface form and canonical form are
+matched against each frame's subtitle text. When several frames contain the form
+or none does, the encounter's anchored paragraph and capture Context break the
+tie. Exact context text and whole-phrase containment score above partial token
+overlap, and only a unique strongest match above the threshold is used; ties and
+weak evidence fall back to the primary frame instead of guessing. To persist
+confident matches, run the backfill on the API host:
 
 ```sh
 bun run encounters:backfill-frames
 bun run encounters:backfill-frames --apply
 ```
 
-Omitting `--apply` is the dry run. The script matches the encounter's surface
-form first, then the term's canonical form, and only writes a result when
-exactly one non-primary frame contains that form as a whole word. Ambiguous
-frames are reported and left alone, and encounters that already point at a
-frame are never touched.
+Omitting `--apply` is the dry run. The script uses the same resolver, writes
+only confident non-primary matches, reports ambiguous encounters with their
+candidate frames, and never touches encounters that already point at a frame.
 
 ### Stitching split subtitle cues
 
@@ -1131,7 +1139,8 @@ double-click or double-tap, or from the **Enlarge image** button, while a single
 click still opens capture detail; closing the viewer returns focus to the
 trigger. A merged image preview shows the frame the encounter came from with a
 `1 / N` badge, and its viewer opens on that frame and slides through the rest
-with swipe, chevrons, or ←/→ while at 100% zoom. The topmost visible row is saved on the server per Session and sort
+with swipe, chevrons, or ←/→ while at 100% zoom. Opening capture detail from a
+row carries the same frame in its link so the capture page starts there. The topmost visible row is saved on the server per Session and sort
 after scrolling settles, then restored on return — including on another device
 or the next day — by fetching pages until the saved encounter appears,
 scrolling to it, and briefly highlighting it. The page also remembers the

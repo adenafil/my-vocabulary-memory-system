@@ -104,7 +104,7 @@ const videoImportService = new VideoImportService({
   }),
 });
 const ocrService = new OcrService({ repository: captureRepository, storage: objectStorage });
-const searchService = new SearchService(new DrizzleSearchRepository(database.db));
+const searchService = new SearchService(new DrizzleSearchRepository(database.db), captureRepository);
 const statsService = new StatsService(new DrizzleStatsRepository(database.db));
 const exportService = new ExportService(new DrizzleExportRepository(database.db));
 const reviewService = new ReviewService(

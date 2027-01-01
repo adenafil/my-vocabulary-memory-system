@@ -60,7 +60,7 @@ const authService = new AuthService(authRepository, 3600);
 const captureService = new CaptureService(captures, storage, new FakeImageProcessor(), 60, encounters, sessionsStub);
 const termService = new TermService(terms, { encounters, captures, storage, temporaryUrlTtlSeconds: 60 });
 const encounterService = new EncounterService(encounters, captures, terms);
-const searchService = new SearchService(new FakeSearchRepository(terms, encounters, captures));
+const searchService = new SearchService(new FakeSearchRepository(terms, encounters, captures), captures);
 const app = createApp({ config: testConfig, authService, captureService, termService, encounterService, searchService, readiness: new StaticReadinessCheck(), writeLog: () => {} });
 let cookie = "";
 

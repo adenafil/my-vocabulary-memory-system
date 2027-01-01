@@ -157,6 +157,7 @@ export class ReviewService {
       frames,
       captureMediaId: candidate.encounter.captureMediaId,
       forms: [candidate.encounter.surfaceForm, candidate.term.canonicalForm],
+      contextTexts: [candidate.threadItem?.text, candidate.capture.contextText],
     });
 
     return {

@@ -210,6 +210,7 @@ describe("SessionTermRow", () => {
 
     expect(screen.getByAltText("The Committee thanks the witness. — frame 2 of 3")).toHaveAttribute("src", "https://cdn.example/frame-2.webp");
     expect(screen.getByLabelText("Frame 2 of 3")).toHaveTextContent("2 / 3");
+    expect(screen.getByRole("link", { name: /Open capture from/ })).toHaveAttribute("href", "/captures/cap-1?from=session&sessionId=session-1&frame=frame-2");
 
     await user.click(screen.getByRole("button", { name: "Enlarge image" }));
     const viewer = await screen.findByRole("dialog", { name: "Image detail viewer" });
@@ -238,6 +239,7 @@ describe("SessionTermRow", () => {
     );
     expect(screen.getByAltText("The Committee thanks the witness. — frame 2 of 2")).toHaveAttribute("src", "https://cdn.example/frame-2.webp");
     expect(screen.getByLabelText("Frame 2 of 2")).toHaveTextContent("2 / 2");
+    expect(screen.getByRole("link", { name: /Open capture from/ })).toHaveAttribute("href", "/captures/cap-1?from=session&sessionId=session-1");
     unmount();
 
     renderRow(makeEntry());

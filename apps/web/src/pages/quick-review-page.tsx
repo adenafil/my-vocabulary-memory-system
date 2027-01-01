@@ -10,6 +10,7 @@ import { MarkdownText } from "@/components/ui/markdown-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
 import { CaptureFrameCarousel } from "@/features/captures/capture-frame-carousel";
+import { selectEncounterFrame } from "@/features/captures/encounter-frame";
 import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
 import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
 import { MomentPreview } from "@/features/captures/moment-preview";
@@ -104,7 +105,7 @@ export function QuickReviewPage() {
   const source = sourceLine(capture);
   const frames = termQuery.data?.framesByCapture?.[capture.id] ?? [];
   const frameId = encounter.frameId ?? null;
-  const encounterFrame = frames.find((frame) => frame.id === frameId) ?? frames.find((frame) => frame.isPrimary) ?? null;
+  const encounterFrame = selectEncounterFrame(frames, frameId);
   const contextText = encounter.threadItem?.text ?? encounterFrame?.contextText ?? capture.contextText;
   const passageText = encounter.threadItem?.text ?? capture.textContent ?? "";
   const imageAlt = markdownToPlainText(contextText ?? "") || "Saved screenshot";
