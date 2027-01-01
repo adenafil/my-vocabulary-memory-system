@@ -563,6 +563,74 @@ describe("encounter frames API", () => {
     expect(body.encounters.map((encounter) => encounter.frameId)).toEqual([sourceFrame.id, targetFrame.id]);
   });
 
+  test("uses the encounter's context to choose between frames that share a form", async () => {
+    const source = addVideoFrame({
+      position: 0,
+      startMs: 1_000,
+      endMs: 2_000,
+      text: "First caption.",
+      contextText: "The shared word appears first.",
+    });
+    const target = addVideoFrame({
+      position: 1,
+      startMs: 3_000,
+      endMs: 4_000,
+      text: "Target caption.",
+      contextText: "The shared word appears second.",
+    });
+    const merged = await mergeFrames(target, [source]);
+    expect(merged.status).toBe(200);
+    const mergedBody = await merged.json() as {
+      capture: { frames: Array<{ id: string; sourceCaptureId: string; contextText: string | null }> };
+    };
+    const sourceFrame = mergedBody.capture.frames.find((frame) => frame.sourceCaptureId === source)!;
+    const targetFrame = mergedBody.capture.frames.find((frame) => frame.sourceCaptureId === target)!;
+
+    const term = await terms.create({
+      id: crypto.randomUUID(),
+      canonicalForm: "shared word",
+      normalizedForm: "shared word",
+      partOfSpeech: "",
+      generalNote: null,
+    });
+    const [threadItem] = (await captureRepository.saveThreadItems(target, [
+      { text: "The shared word appears first." },
+    ]))!;
+    await encounters.create({
+      id: crypto.randomUUID(),
+      captureId: target,
+      termId: term.id,
+      captureMediaId: null,
+      threadItemId: threadItem!.id,
+      surfaceForm: "shared word",
+      meaningInContext: "context match",
+      recognition: "unknown",
+      note: null,
+    });
+    await encounters.create({
+      id: crypto.randomUUID(),
+      captureId: target,
+      termId: term.id,
+      captureMediaId: null,
+      surfaceForm: "shared word",
+      meaningInContext: "context match",
+      recognition: "known",
+      note: null,
+    });
+
+    const detail = await app.request(`/api/v1/terms/${term.id}`, { headers: { cookie } });
+    expect(detail.status).toBe(200);
+    const body = await detail.json() as {
+      encounters: Array<{ meaningInContext: string | null; frameId: string | null }>;
+    };
+    // The first encounter is anchored to the source frame's text; the second
+    // only has the merged capture context, which matches both frames equally.
+    expect(body.encounters.map((encounter) => encounter.frameId)).toEqual([
+      sourceFrame.id,
+      targetFrame.id,
+    ]);
+  });
+
   test("rejects a frame that belongs to another capture", async () => {
     const first = await mergePair();
     const second = await mergePair();

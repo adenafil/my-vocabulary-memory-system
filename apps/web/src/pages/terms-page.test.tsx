@@ -18,6 +18,7 @@ vi.mock("@/features/terms/term-api", () => ({
         recognition: "unknown" as const,
         note: null,
         createdAt: "2026-09-19T12:00:00.000Z",
+        frameId: "frame-2",
         term: { id: "term-1", canonicalForm: "run", normalizedForm: "run", partOfSpeech: "verb" },
         capture: { id: "capture-1", status: "curated" as const, contextText: "running late", translation: null, personalNote: null, sourceTitle: null, encounteredAt: null, uploadedAt: "2026-09-19T12:00:00.000Z" },
       },
@@ -68,6 +69,17 @@ describe("terms page search", () => {
     expect(screen.getByText("verb")).toBeInTheDocument();
     expect(screen.getByText("Unspecified")).toBeInTheDocument();
     expect(screen.getAllByText("unknown").length).toBeGreaterThan(0);
+  });
+
+  test("links each hit to its capture frame when the encounter has one", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const router = createMemoryRouter([{ path: "/terms", Component: TermsPage }], { initialEntries: ["/terms?q=run"] });
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+
+    const links = await screen.findAllByRole("link", { name: "Capture" });
+    expect(links).toHaveLength(2);
+    expect(links[0]).toHaveAttribute("href", "/captures/capture-1?frame=frame-2");
+    expect(links[1]).toHaveAttribute("href", "/captures/capture-2");
   });
 
   test("debounces rapid input into one search and one URL update", async () => {

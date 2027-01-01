@@ -95,9 +95,12 @@ through a Pages Function proxy.
   `?sort=` overriding it for that visit. Image previews open the zoom
   viewer on double-click/double-tap or from the **Enlarge image** button while a
   single click still opens capture detail. For a merged image capture the
-  preview shows the frame the encounter came from with a `1 / N` badge, and the
+  preview shows the frame the encounter came from with a `1 / N` badge, the
   viewer opens on that frame and browses the other frames with swipe, chevrons,
-  or ←/→ at 100% zoom.
+  or ←/→ at 100% zoom, and the capture link opens capture detail on that frame.
+  Term detail uses the encounter's resolved frame for its hero image, and
+  Review, Quick Review, Term detail, and search capture links carry the same
+  frame selection.
 - The capture action rail and each Thread paragraph offer **Paste AI result**
   to import vocabulary items and the section 1 translation from a copied AI
   answer. Opening the dialog reads the clipboard once and auto-fills the
@@ -160,7 +163,9 @@ through a Pages Function proxy.
   years, or a custom multi-year range (captures, curation, terms, encounters,
   reviews) where inactive days are normal, zero-filled values.
 - Search spans canonical forms, surface forms, meanings, notes, and capture
-  context. Export is a dated JSON archive; import does not exist yet.
+  context, and each hit resolves the encounter's frame on merged image captures
+  so its capture link opens that frame. Export is a dated JSON archive; import
+  does not exist yet.
 - No signup, OAuth, automatic translation, automatic tagging or term
   extraction, AI processing, or public password reset; single owner; password
   recovery is an administrative CLI command. OCR is local Tesseract and never

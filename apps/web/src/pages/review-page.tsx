@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { IconSticker, Sticker } from "@/components/ui/sticker";
 import { CaptureFrameCarousel } from "@/features/captures/capture-frame-carousel";
+import { selectEncounterFrame } from "@/features/captures/encounter-frame";
 import { ImageZoomViewer } from "@/features/captures/image-zoom-viewer";
 import { MomentPlayButton } from "@/features/captures/moment-play-dialog";
 import { MomentPreview } from "@/features/captures/moment-preview";
@@ -210,7 +211,7 @@ function ReviewRunner({ captureSessionId }: { captureSessionId: string | null })
   const isSavingCurrent = save.isPending && save.variables?.termId === item?.term.id;
   const frames = item?.encounter.capture.frames ?? [];
   const frameId = item?.encounter.frameId ?? null;
-  const encounterFrame = frames.find((frame) => frame.id === frameId) ?? frames.find((frame) => frame.isPrimary) ?? null;
+  const encounterFrame = selectEncounterFrame(frames, frameId);
   const contextText = item?.encounter.threadItem?.text ?? encounterFrame?.contextText ?? item?.encounter.capture.contextText ?? null;
   const passageText = item?.encounter.threadItem?.text ?? item?.encounter.capture.textContent ?? "";
   const translation = item?.encounter.capture.translation?.trim() ?? "";

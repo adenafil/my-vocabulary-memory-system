@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+  contextMatchScore,
   findFramesByForm,
   presignPublicFrames,
+  resolveEncounterFrame,
   resolveEncounterFrameId,
   type PublicCaptureFrame,
   type ResolvableFrame,
@@ -72,38 +74,115 @@ describe("resolveEncounterFrameId", () => {
   const frames = [
     publicFrame("primary", { isPrimary: true, contextText: "The target line." }),
     publicFrame("second", { contextText: "I ran into an old friend." }),
-    publicFrame("third", { contextText: "Another encounter with run into." }),
+    publicFrame("third", { contextText: "She ran into the door." }),
   ];
 
   test("prefers the stored frame even when another frame also matches the form", () => {
     expect(resolveEncounterFrameId({
       frames,
       captureMediaId: "third",
-      forms: ["run into"],
+      forms: ["ran into"],
     })).toBe("third");
   });
 
-  test("falls back to a form match for legacy encounters without a stored frame", () => {
-    expect(resolveEncounterFrameId({
+  test("uses a unique form match for legacy encounters without a stored frame", () => {
+    expect(resolveEncounterFrame({
       frames,
       captureMediaId: null,
-      forms: ["missing", "ran into"],
-    })).toBe("second");
+      forms: ["missing", "old friend"],
+    })).toEqual({ frameId: "second", reason: "form" });
+  });
+
+  test("uses encounter context to break a tie between frames sharing a form", () => {
+    expect(resolveEncounterFrame({
+      frames,
+      captureMediaId: null,
+      forms: ["ran into"],
+      contextTexts: ["I ran into an old friend yesterday."],
+    })).toEqual({ frameId: "second", reason: "form_context" });
+    expect(resolveEncounterFrame({
+      frames,
+      captureMediaId: null,
+      forms: ["ran into"],
+      contextTexts: ["She ran into the door."],
+    })).toEqual({ frameId: "third", reason: "form_context" });
+  });
+
+  test("falls back to the primary frame when a shared form stays ambiguous", () => {
+    expect(resolveEncounterFrame({
+      frames,
+      captureMediaId: null,
+      forms: ["ran into"],
+    })).toEqual({
+      frameId: "primary",
+      reason: "ambiguous",
+      candidateFrameIds: ["second", "third"],
+    });
+    expect(resolveEncounterFrame({
+      frames,
+      captureMediaId: null,
+      forms: ["ran into"],
+      contextTexts: ["This context mentions neither frame."],
+    })).toEqual({
+      frameId: "primary",
+      reason: "ambiguous",
+      candidateFrameIds: ["second", "third"],
+    });
+  });
+
+  test("uses a unique strong context match when no form appears in any frame", () => {
+    expect(resolveEncounterFrame({
+      frames,
+      captureMediaId: null,
+      forms: ["missing"],
+      contextTexts: ["I ran into an old friend yesterday."],
+    })).toEqual({ frameId: "second", reason: "context" });
+  });
+
+  test("does not guess when context matches several frames equally", () => {
+    expect(resolveEncounterFrame({
+      frames,
+      captureMediaId: null,
+      forms: ["missing"],
+      contextTexts: ["The target line. I ran into an old friend."],
+    })).toEqual({ frameId: "primary", reason: "fallback" });
+  });
+
+  test("falls back to the primary frame when context overlap is weak", () => {
+    expect(resolveEncounterFrame({
+      frames,
+      captureMediaId: null,
+      forms: ["missing"],
+      contextTexts: ["I ran into something else."],
+    })).toEqual({ frameId: "primary", reason: "fallback" });
   });
 
   test("ignores a stored frame that no longer belongs to the capture", () => {
-    expect(resolveEncounterFrameId({
+    expect(resolveEncounterFrame({
       frames,
       captureMediaId: "deleted-frame",
       forms: ["ran into"],
-    })).toBe("second");
+      contextTexts: ["She ran into the door."],
+    })).toEqual({ frameId: "third", reason: "form_context" });
   });
 
   test("falls back to the primary frame, then the first frame", () => {
     expect(resolveEncounterFrameId({ frames, captureMediaId: null })).toBe("primary");
     const noPrimary = frames.map((frame) => ({ ...frame, isPrimary: false }));
     expect(resolveEncounterFrameId({ frames: noPrimary, captureMediaId: null })).toBe("primary");
-    expect(resolveEncounterFrameId({ frames: [], captureMediaId: null })).toBeNull();
+    expect(resolveEncounterFrame({ frames: [], captureMediaId: null })).toEqual({ frameId: null, reason: "none" });
+  });
+});
+
+describe("contextMatchScore", () => {
+  test("ranks exact text above containment and containment above partial overlap", () => {
+    const exact = contextMatchScore("I ran into an old friend.", "I ran into an old friend.");
+    const contained = contextMatchScore("I ran into an old friend.", "Yesterday I ran into an old friend downtown.");
+    const partial = contextMatchScore("I ran into an old friend.", "She ran into the door.");
+    expect(exact).toBeGreaterThan(contained);
+    expect(contained).toBeGreaterThan(partial);
+    expect(partial).toBeGreaterThan(0);
+    expect(contextMatchScore("The target line.", "I ran into an old friend.")).toBe(0);
   });
 });
 

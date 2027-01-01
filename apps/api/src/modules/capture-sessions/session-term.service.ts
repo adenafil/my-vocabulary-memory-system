@@ -148,6 +148,7 @@ export class SessionTermService {
             frames: view.frames,
             captureMediaId: row.captureMediaId,
             forms: [row.surfaceForm, row.term.canonicalForm],
+            contextTexts: [row.threadItem?.text, row.capture.contextText],
           }),
         );
       }),

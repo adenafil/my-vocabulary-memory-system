@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Sticker } from "@/components/ui/sticker";
 import { formatSubtitleRange } from "@/lib/utils";
 import type { CaptureFrame } from "@/types/api";
+import { selectEncounterFrameIndex } from "./encounter-frame";
 
 const SWIPE_THRESHOLD = 56;
 
@@ -57,14 +58,10 @@ export function CaptureFrameCarousel({
     }];
   }, [fallbackImageUrl, frames, initialFrameId]);
 
-  const initialIndex = useMemo(() => {
-    if (initialFrameId) {
-      const match = imageFrames.findIndex((frame) => frame.id === initialFrameId);
-      if (match >= 0) return match;
-    }
-    const primary = imageFrames.findIndex((frame) => frame.isPrimary);
-    return primary >= 0 ? primary : 0;
-  }, [imageFrames, initialFrameId]);
+  const initialIndex = useMemo(
+    () => selectEncounterFrameIndex(imageFrames, initialFrameId),
+    [imageFrames, initialFrameId],
+  );
 
   const [index, setIndex] = useState(initialIndex);
   useEffect(() => setIndex(initialIndex), [initialIndex]);

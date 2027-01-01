@@ -272,7 +272,7 @@ const authService = new AuthService(authRepository, 3600);
 const captureService = new CaptureService(captures, storage, new FakeImageProcessor(), 60, encounters);
 const termService = new TermService(terms, { encounters, captures, storage, temporaryUrlTtlSeconds: 60 });
 const encounterService = new EncounterService(encounters, captures, terms);
-const searchService = new SearchService(new FakeSearchRepository(terms, encounters, captures));
+const searchService = new SearchService(new FakeSearchRepository(terms, encounters, captures), captures);
 const statsRepository = new FakeStatsRepository(terms, encounters, captures);
 const statsService = new StatsService(statsRepository);
 const app = createApp({ config: testConfig, authService, captureService, termService, encounterService, searchService, statsService, readiness: new StaticReadinessCheck(), writeLog: () => {} });
@@ -420,7 +420,7 @@ describe("timeline, search, and stats API", () => {
 
     const bySurface = await app.request("/api/v1/search?query=shelled", { headers: { cookie } });
     expect(bySurface.status).toBe(200);
-    expect(await bySurface.json()).toMatchObject({ encounters: [{ term: { canonicalForm: "shell out" }, capture: { contextText: "shelled out for pay-per-view" } }] });
+    expect(await bySurface.json()).toMatchObject({ encounters: [{ frameId: null, term: { canonicalForm: "shell out" }, capture: { contextText: "shelled out for pay-per-view" } }] });
 
     const byContext = await app.request("/api/v1/search?query=pay-per-view", { headers: { cookie } });
     expect((await byContext.json() as { encounters: unknown[] }).encounters).toHaveLength(1);
@@ -429,6 +429,51 @@ describe("timeline, search, and stats API", () => {
     expect((await missing.json() as { encounters: unknown[] }).encounters).toHaveLength(0);
 
     expect((await app.request("/api/v1/search", { headers: { cookie } })).status).toBe(400);
+  });
+
+  test("resolves the encounter frame on merged-capture search hits", async () => {
+    const term = await terms.create({ id: crypto.randomUUID(), canonicalForm: "shared word", normalizedForm: "shared word", partOfSpeech: "", generalNote: null });
+    const capture = await seedCapture("in_progress", { contextText: "The shared word appears first. The shared word appears second." });
+    const primaryFrameId = crypto.randomUUID();
+    const secondFrameId = crypto.randomUUID();
+    const frame = (id: string, isPrimary: boolean, objectKey: string, startMs: number, kindContext: string) => ({
+      id,
+      isPrimary,
+      sourceCaptureId: capture.id,
+      objectKey,
+      originalFilename: `${id}.webp`,
+      mimeType: "image/webp",
+      byteSize: 20,
+      width: 100,
+      height: 100,
+      mediaVersion: 1,
+      subtitleStartMs: startMs,
+      subtitleEndMs: startMs + 1_000,
+      contextText: kindContext,
+      sourceUrl: null,
+    });
+    captures.frames.set(capture.id, [
+      frame(primaryFrameId, true, capture.objectKey!, 1_000, "The shared word appears first."),
+      frame(secondFrameId, false, `second-${crypto.randomUUID()}.webp`, 3_000, "The shared word appears second."),
+    ]);
+    const [paragraph] = await captures.saveThreadItems(capture.id, [
+      { text: "The shared word appears second." },
+    ]) as Array<{ id: string }>;
+    await encounters.create({
+      id: crypto.randomUUID(),
+      captureId: capture.id,
+      termId: term.id,
+      threadItemId: paragraph!.id,
+      surfaceForm: "shared word",
+      meaningInContext: null,
+      recognition: "unknown",
+      note: null,
+    });
+
+    const response = await app.request("/api/v1/search?query=shared", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    const body = await response.json() as { encounters: Array<{ frameId: string | null }> };
+    expect(body.encounters[0]?.frameId).toBe(secondFrameId);
   });
 
   test("finds encounters through a Thread paragraph translation", async () => {

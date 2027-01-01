@@ -153,6 +153,41 @@ describe("term detail page", () => {
     }
   });
 
+  test("uses the encounter's merged frame for the hero and capture link", async () => {
+    const base = await getTermDetail("term-1");
+    const encounter = base.encounters[0]!;
+    const frame = (id: string, isPrimary: boolean, imageUrl: string) => ({
+      id,
+      isPrimary,
+      sourceCaptureId: id,
+      imageUrl,
+      mimeType: "image/webp",
+      width: 100,
+      height: 50,
+      subtitleStartMs: null,
+      subtitleEndMs: null,
+      contextText: null,
+      sourceUrl: null,
+    });
+    vi.mocked(getTermDetail).mockResolvedValueOnce({
+      ...base,
+      framesByCapture: {
+        [encounter.capture.id]: [
+          frame("frame-1", true, "https://cdn.example/frame-1.webp"),
+          frame("frame-2", false, "https://cdn.example/frame-2.webp"),
+        ],
+      },
+      encounters: [{ ...encounter, frameId: "frame-2" }, ...base.encounters.slice(1)],
+    });
+    renderPage();
+
+    await screen.findByText("Encounters");
+    const hero = document.querySelector("figure.broadsheet-article-hero img");
+    expect(hero).toHaveAttribute("src", "https://cdn.example/frame-2.webp");
+    const firstArticle = document.querySelector("ol > li > article") as HTMLElement;
+    expect(within(firstArticle).getByRole("link", { name: /Open capture/ })).toHaveAttribute("href", `/captures/${encounter.capture.id}?frame=frame-2`);
+  });
+
   test("renders saved passages as text panels", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const router = createMemoryRouter([{ path: "/terms/:termId", Component: TermDetailPage }], { initialEntries: ["/terms/term-1"] });

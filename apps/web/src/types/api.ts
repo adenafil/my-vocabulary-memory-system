@@ -458,6 +458,8 @@ export type SearchHit = {
   recognition: Recognition | null;
   note: string | null;
   createdAt: string;
+  /** Frame resolved for this encounter on a merged image capture. */
+  frameId?: string | null;
   term: Pick<Term, "id" | "canonicalForm" | "normalizedForm" | "partOfSpeech">;
   /** Paragraph this encounter is anchored to, when the capture has a Thread. */
   threadItem?: ThreadItemSummary | null;
