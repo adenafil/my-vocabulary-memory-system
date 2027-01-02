@@ -375,6 +375,19 @@ describe("explore page", () => {
     expect(footer).not.toHaveClass("absolute", "bottom-0");
   });
 
+  test("shows cleared placeholders for captures without content", async () => {
+    mockedList.mockResolvedValue({ nextCursor: null, captures: [
+      { id: "text-cleared", kind: "text", textContent: null, hasContent: false, encounters: [], uploadedAt: "2026-09-19T12:00:00Z" },
+      { id: "image-cleared", kind: "image", imageUrl: null, textContent: null, hasContent: false, encounters: [], uploadedAt: "2026-09-19T12:00:00Z" },
+    ] } as never);
+    renderExplore();
+
+    expect(await screen.findByRole("article", { name: "Moment 1" })).toHaveTextContent("Content cleared");
+    expect(screen.getByText("Open this capture to add text.")).toBeInTheDocument();
+    expect(screen.getByText("Open this capture to add an image.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open image viewer" })).not.toBeInTheDocument();
+  });
+
   test("shows the full-feed empty state without ordering controls", async () => {
     mockedList.mockResolvedValue({ captures: [], nextCursor: null } as never);
     renderExplore();

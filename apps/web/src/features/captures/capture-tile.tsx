@@ -1,4 +1,4 @@
-import { Check, Image, Play, LayersPlus, TextAlignStart } from "lucide-react";
+import { Check, Image, ImageOff, Play, LayersPlus, TextAlignStart } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { DoubleTapLink } from "@/components/ui/double-tap-link";
@@ -92,9 +92,11 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
   // only shows the original Context or a passage excerpt. Image and moment
   // cards keep the reveal behavior.
   const passageTitle = textExcerpt(capture.textContent ?? "");
+  const textContentCleared = isTextCapture && !passageTitle;
+  const imageContentCleared = capture.kind === "image" && !capture.imageUrl;
   const title = isTextCapture
-    ? contextTitle || passageTitle || "Uncurated encounter"
-    : contextTitle || (capture.kind === "moment" ? "YouTube moment" : capture.originalFilename) || "Uncurated encounter";
+    ? contextTitle || passageTitle || "Content cleared"
+    : contextTitle || (capture.kind === "moment" ? "YouTube moment" : capture.originalFilename) || (imageContentCleared ? "Content cleared" : "Uncurated encounter");
   const sessionLabel = showSession ? `${capture.sessionName || "No Session"} · ` : "";
   // The looping reader reads the Context typed on the capture page, so it only
   // offers itself when that field has text. YouTube captures already have a
@@ -327,7 +329,9 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
 
   const media = <div ref={mediaRef} data-capture-media className="relative aspect-[16/10] overflow-hidden rounded-2xl border-2 border-ink shadow-hard">
     {capture.kind === "text"
-      ? <div className="grid h-full place-items-center bg-sticker-ivory p-5 text-left text-sticker-ink"><div className="min-w-0"><Sticker tone="cyan"><TextAlignStart strokeWidth={2.25} /> Text</Sticker><p className="mt-3 line-clamp-4 text-sm font-bold leading-snug">{textExcerpt(capture.textContent, 220)}</p></div></div>
+      ? <div className="grid h-full place-items-center bg-sticker-ivory p-5 text-left text-sticker-ink"><div className="min-w-0"><Sticker tone="cyan"><TextAlignStart strokeWidth={2.25} /> Text</Sticker>{textContentCleared
+        ? <div className="mt-3"><p className="text-sm font-bold leading-snug">Content cleared</p><p className="mt-1 text-xs text-sticker-ink/70">Open to add text.</p></div>
+        : <p className="mt-3 line-clamp-4 text-sm font-bold leading-snug">{textExcerpt(capture.textContent ?? "", 220)}</p>}</div></div>
       : capture.kind === "moment"
         ? <div className="relative h-full overflow-hidden bg-sticker-ink text-left text-sticker-ivory">
             {moment && <YouTubeMomentThumbnail moment={moment} className="absolute inset-0 h-full w-full object-cover" />}
@@ -335,7 +339,7 @@ export function CaptureTile({ capture, selected, selecting, onToggle, onStartSel
             <span aria-hidden className="absolute left-1/2 top-1/2 grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-sticker-ink bg-sticker-yellow text-sticker-ink shadow-hard-sm"><Play size={18} fill="currentColor" /></span>
             {momentTimestamp && <MomentTimestampBadge timestamp={momentTimestamp} className="absolute bottom-3 right-3" />}
           </div>
-        : capture.imageUrl ? <img src={capture.imageUrl} alt="" width={capture.width ?? 1600} height={capture.height ?? 1000} loading="lazy" draggable={false} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" /> : <div className="grid h-full place-items-center bg-muted text-muted-foreground"><Image size={40} /></div>}
+        : capture.imageUrl ? <img src={capture.imageUrl} alt="" width={capture.width ?? 1600} height={capture.height ?? 1000} loading="lazy" draggable={false} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" /> : <div className="grid h-full place-items-center bg-muted p-4 text-center text-muted-foreground"><div><ImageOff size={36} className="mx-auto" /><p className="mt-2 text-sm font-bold text-foreground">Content cleared</p><p className="mt-1 text-xs">Open to add an image.</p></div></div>}
     {/* The selected wash covers the largest surface of the tile, so the state
         survives a busy screenshot and sunlit phone screens. It sits below the
         badges, which keep their own contrast. */}

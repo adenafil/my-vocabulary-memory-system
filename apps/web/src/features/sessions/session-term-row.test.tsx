@@ -199,6 +199,19 @@ describe("SessionTermRow", () => {
     expect(screen.queryByRole("button", { name: "Enlarge image" })).not.toBeInTheDocument();
   });
 
+  test("shows a cleared placeholder for image and text previews without content", () => {
+    const { unmount } = renderRow(makeEntry({
+      capture: { ...makeEntry().capture, kind: "image", imageUrl: null },
+    }));
+    expect(screen.getByText("Content cleared")).toBeInTheDocument();
+    unmount();
+
+    renderRow(makeEntry({
+      capture: { ...makeEntry().capture, kind: "text", textContent: null, contextText: null, imageUrl: null },
+    }));
+    expect(screen.getByText("Content cleared")).toBeInTheDocument();
+  });
+
   test("previews the encounter frame and browses merged frames in the viewer", async () => {
     const user = userEvent.setup();
     const frames = [

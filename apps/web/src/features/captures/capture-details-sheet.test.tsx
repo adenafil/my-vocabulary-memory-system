@@ -1,15 +1,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useForm } from "react-hook-form";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { CaptureDetailsSheet, CaptureDetailsSummary, CaptureDetailsViewSheet } from "./capture-details-sheet";
 import type { CaptureDetailsValues } from "./capture-details-schema";
 import { formatSubtitleTimecode } from "@/lib/utils";
+import { ApiError } from "@/lib/api-client";
 import { LoopingSpeechDriver } from "@/features/speech/looping-speech-driver";
 import { getLoopingSpeech, stopLoopingSpeech } from "@/features/speech/looping-speech-session";
 import { READ_ALOUD_HIGHLIGHT_NAME } from "@/lib/markdown-highlight";
-import type { Capture, ImageCapture, MomentCapture } from "@/types/api";
+import type { Capture, ImageCapture, MomentCapture, TextCapture } from "@/types/api";
 
 function installSpeechSupport() {
   vi.stubGlobal("speechSynthesis", { speak: vi.fn(), cancel: vi.fn(), getVoices: () => [] });
@@ -70,10 +72,24 @@ const momentCapture: MomentCapture = {
   frameStatus: null,
 };
 
-function SheetHarness({ capture }: { capture: Capture }) {
+function SheetHarness({
+  capture,
+  onSave = event => event.preventDefault(),
+  onReplaceImage,
+  onClearContent,
+  contentPending = false,
+  contentError = null,
+}: {
+  capture: Capture;
+  onSave?: (event: React.FormEvent<HTMLFormElement>) => void;
+  onReplaceImage?: (file: File) => void;
+  onClearContent?: () => void;
+  contentPending?: boolean;
+  contentError?: Error | null;
+}) {
   const form = useForm<CaptureDetailsValues>({
     defaultValues: {
-      textContent: "",
+      textContent: capture.kind === "text" ? capture.textContent ?? "" : "",
       contextText: "An unsaved draft.",
       translation: "",
       personalNote: "",
@@ -95,12 +111,27 @@ function SheetHarness({ capture }: { capture: Capture }) {
       contextDraft="An unsaved draft."
       pending={false}
       errorMessage={null}
-      onSave={event => event.preventDefault()}
+      onSave={onSave}
       onExtractFromScreenshot={() => {}}
       onAddSubtitleCue={() => {}}
+      {...(onReplaceImage ? { onReplaceImage } : {})}
+      {...(onClearContent ? { onClearContent } : {})}
+      contentPending={contentPending}
+      contentError={contentError}
     />
   </QueryClientProvider>;
 }
+
+const textCapture: TextCapture = {
+  ...baseCapture,
+  kind: "text",
+  textContent: "Saved passage.",
+  mimeType: null,
+  byteSize: null,
+  width: null,
+  height: null,
+  imageUrl: null,
+};
 
 afterEach(() => {
   cleanup();
@@ -293,5 +324,102 @@ describe("capture details moment timing", () => {
     render(<SheetHarness capture={imageCapture} />);
 
     expect(screen.queryByText("Moment timing")).not.toBeInTheDocument();
+  });
+});
+
+describe("capture details content lifecycle", () => {
+  test("blocks saving an empty replacement and points to Clear content", async () => {
+    const onSave = vi.fn();
+    const user = userEvent.setup();
+    render(<SheetHarness capture={textCapture} onSave={onSave} />);
+
+    await user.clear(screen.getByLabelText("Text", { selector: "textarea" }));
+    await user.click(screen.getByRole("button", { name: /Save changes/ }));
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByText("Enter replacement text, or use Clear content to remove the saved passage.")).toBeInTheDocument();
+  });
+
+  test("saves a cleared text capture with other field changes and allows refilling", async () => {
+    const onSave = vi.fn();
+    const user = userEvent.setup();
+    render(<SheetHarness capture={{ ...textCapture, textContent: null, hasContent: false }} onSave={onSave} />);
+
+    expect(screen.getByText("Content cleared. Enter replacement text below to refill this capture.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Save changes/ }));
+    expect(onSave).toHaveBeenCalledTimes(1);
+
+    await user.type(screen.getByLabelText("Text", { selector: "textarea" }), "Refilled passage.");
+    await user.click(screen.getByRole("button", { name: /Save changes/ }));
+    expect(onSave).toHaveBeenCalledTimes(2);
+  });
+
+  test("clears text content only after confirmation", async () => {
+    const onClearContent = vi.fn();
+    const user = userEvent.setup();
+    render(<SheetHarness capture={textCapture} onClearContent={onClearContent} />);
+
+    await user.click(screen.getByRole("button", { name: "Clear content" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Clear this content?")).toBeInTheDocument();
+    expect(onClearContent).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Clear content" }));
+
+    expect(onClearContent).toHaveBeenCalledTimes(1);
+  });
+
+  test("replaces an image in place through the file input", async () => {
+    const onReplaceImage = vi.fn();
+    render(<SheetHarness capture={imageCapture} onReplaceImage={onReplaceImage} />);
+
+    const file = new File(["replacement"], "replacement.png", { type: "image/png" });
+    fireEvent.change(screen.getByTestId("replace-capture-image-input"), { target: { files: [file] } });
+
+    expect(onReplaceImage).toHaveBeenCalledWith(file);
+  });
+
+  test("offers an Add image refill action after image content is cleared", async () => {
+    render(<SheetHarness capture={{ ...imageCapture, imageUrl: null, hasContent: false }} />);
+
+    expect(screen.getByText("Content cleared. Add a new image to refill this capture.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add image" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear content" })).not.toBeInTheDocument();
+  });
+
+  test("clears image content only after confirmation", async () => {
+    const onClearContent = vi.fn();
+    const user = userEvent.setup();
+    render(<SheetHarness capture={imageCapture} onClearContent={onClearContent} />);
+
+    await user.click(screen.getByRole("button", { name: "Clear content" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Clear content" }));
+
+    expect(onClearContent).toHaveBeenCalledTimes(1);
+  });
+
+  test("shows the duplicate capture link from an upload error", () => {
+    const error = new ApiError(409, "DUPLICATE_CAPTURE", "This image is already saved in another capture.", undefined, [
+      { path: "captureId", message: "cap-existing" },
+    ]);
+    render(<MemoryRouter><SheetHarness capture={imageCapture} contentError={error} /></MemoryRouter>);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("This image is already saved in another capture.");
+    expect(screen.getByRole("link", { name: "Open existing capture" })).toHaveAttribute("href", "/captures/cap-existing");
+  });
+
+  test("locks content actions for merged captures until they are split", () => {
+    render(<SheetHarness capture={{ ...imageCapture, frameCount: 2 }} />);
+
+    expect(screen.getByText("Split before replacing or clearing content")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Replace image" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Clear content" })).toBeDisabled();
+  });
+
+  test("does not offer content actions for raw YouTube moments", () => {
+    render(<SheetHarness capture={momentCapture} />);
+
+    expect(screen.queryByRole("button", { name: "Replace image" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear content" })).not.toBeInTheDocument();
   });
 });

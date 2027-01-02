@@ -1,4 +1,4 @@
-import type { ApiErrorPayload } from "@/types/api";
+import type { ApiErrorDetail, ApiErrorPayload } from "@/types/api";
 
 export class ApiError extends Error {
   constructor(
@@ -6,6 +6,7 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly requestId?: string,
+    readonly details?: ApiErrorDetail[],
   ) {
     super(message);
     this.name = "ApiError";
@@ -41,6 +42,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       payload.error?.code ?? "REQUEST_FAILED",
       payload.error?.message ?? "The request could not be completed.",
       payload.error?.requestId,
+      payload.error?.details,
     );
   }
 

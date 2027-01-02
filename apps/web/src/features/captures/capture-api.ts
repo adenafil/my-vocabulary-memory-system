@@ -174,10 +174,9 @@ export function deleteCaptureThreadItem(captureId: string, itemId: string) {
   return api<{ capture: Capture }>(`/api/v1/captures/${captureId}/thread/${itemId}`, { method: "DELETE" });
 }
 
-export function uploadCapture(file: File, batch?: { id: string; position: number }, pdf?: PdfPageUploadMetadata) {
+function imageUploadBody(file: File, pdf?: PdfPageUploadMetadata) {
   const body = new FormData();
   body.set("image", file);
-  if (batch) { body.set("uploadBatchId", batch.id); body.set("batchPosition", String(batch.position)); }
   if (pdf) {
     body.set("pdfPageNumber", String(pdf.pageNumber));
     body.set("pdfPageCount", String(pdf.pageCount));
@@ -185,7 +184,26 @@ export function uploadCapture(file: File, batch?: { id: string; position: number
     body.set("pdfPageText", pdf.pageText);
     body.set("pdfTextSpans", JSON.stringify(pdf.textSpans));
   }
+  return body;
+}
+
+export function uploadCapture(file: File, batch?: { id: string; position: number }, pdf?: PdfPageUploadMetadata) {
+  const body = imageUploadBody(file, pdf);
+  if (batch) { body.set("uploadBatchId", batch.id); body.set("batchPosition", String(batch.position)); }
   return api<{ capture: Capture; duplicate: boolean }>("/api/v1/captures", { method: "POST", body });
+}
+
+export type CaptureUploadSummary = Pick<Capture, "id" | "status" | "mimeType" | "byteSize" | "width" | "height" | "uploadedAt">;
+
+/** Replaces the content of an existing image capture in place, keeping its identity and metadata. */
+export function replaceCaptureImage(captureId: string, file: File, pdf?: PdfPageUploadMetadata) {
+  const body = imageUploadBody(file, pdf);
+  return api<{ capture: CaptureUploadSummary; duplicate: boolean }>(`/api/v1/captures/${captureId}/image`, { method: "PUT", body });
+}
+
+/** Clears the content of a capture while keeping the capture, metadata, and linked encounters. */
+export function clearCaptureContent(captureId: string) {
+  return api<{ capture: Capture }>(`/api/v1/captures/${captureId}/content`, { method: "DELETE" });
 }
 
 export const deleteCapture = (id: string) => api<void>(`/api/v1/captures/${id}`, { method: "DELETE" });

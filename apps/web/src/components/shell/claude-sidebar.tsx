@@ -471,10 +471,12 @@ function inboxCaptureLabel(capture: Capture): string {
   const context = markdownToPlainText(capture.contextText ?? "").trim();
   if (context) return context;
   if (capture.kind === "text") {
-    const passage = markdownToPlainText(capture.textContent).trim();
+    const passage = markdownToPlainText(capture.textContent ?? "").trim();
     if (passage) return passage;
   }
-  return capture.sourceTitle?.trim() || capture.originalFilename?.trim() || "Untitled capture";
+  return capture.sourceTitle?.trim()
+    || capture.originalFilename?.trim()
+    || (capture.kind === "moment" || capture.hasContent !== false ? "Untitled capture" : "Content cleared");
 }
 
 /** Inbox captures that are still waiting for curation, kept beside Recents so

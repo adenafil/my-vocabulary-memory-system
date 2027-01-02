@@ -1,0 +1,2 @@
+ALTER TABLE "captures" DROP CONSTRAINT "captures_kind_check";--> statement-breakpoint
+ALTER TABLE "captures" ADD CONSTRAINT "captures_kind_check" CHECK (("captures"."capture_kind" = 'image' AND "captures"."text_content" IS NULL) OR ("captures"."capture_kind" = 'text' AND "captures"."object_key" IS NULL) OR ("captures"."capture_kind" = 'moment' AND "captures"."text_content" IS NULL AND "captures"."object_key" IS NULL));

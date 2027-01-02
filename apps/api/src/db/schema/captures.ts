@@ -112,8 +112,9 @@ export const captures = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    // Image captures carry storage objects; text captures carry text content.
-    check("captures_kind_check", sql`(${table.kind} = 'image' AND ${table.objectKey} IS NOT NULL) OR (${table.kind} = 'text' AND ${table.textContent} IS NOT NULL AND ${table.objectKey} IS NULL) OR (${table.kind} = 'moment' AND ${table.textContent} IS NULL AND ${table.objectKey} IS NULL)`),
+    // Image and text captures may have their content cleared in place: the
+    // capture row, metadata, and encounters stay while its object/text is null.
+    check("captures_kind_check", sql`(${table.kind} = 'image' AND ${table.textContent} IS NULL) OR (${table.kind} = 'text' AND ${table.objectKey} IS NULL) OR (${table.kind} = 'moment' AND ${table.textContent} IS NULL AND ${table.objectKey} IS NULL)`),
     check(
       "captures_frame_status_check",
       sql`${table.frameStatus} IS NULL OR ${table.kind} = 'moment'`,

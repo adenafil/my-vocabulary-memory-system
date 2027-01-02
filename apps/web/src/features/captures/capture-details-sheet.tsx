@@ -1,5 +1,5 @@
-import { Split, Save, Images, WandSparkles, Play, Captions, FileText, Copy, Check } from "lucide-react";
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Split, Save, Images, WandSparkles, Play, Captions, FileText, Copy, Check, ImagePlus, Eraser } from "lucide-react";
+import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { Link } from "react-router";
 import { Alert } from "@/components/ui/alert";
@@ -22,6 +22,7 @@ import { cn, formatSubtitleRange, formatSubtitleTimecode, parseSubtitleTimecode 
 import type { Capture } from "@/types/api";
 import type { SubtitleContextCue } from "./capture-api";
 import type { CaptureDetailsValues } from "./capture-details-schema";
+import { captureContentSupport, captureHasContent, duplicateCaptureIdFromError, MERGED_CONTENT_LOCKED_MESSAGE, TEXT_CONTENT_EMPTY_ERROR } from "./capture-content";
 import type { StitchDirection } from "./context-text";
 import { SubtitleContextHelp } from "./subtitle-context-help";
 import { isYouTubeCapture, resolveYouTubeMoment, youtubeThumbnailUrl } from "./youtube-moment";
@@ -135,9 +136,15 @@ export function CaptureDetailsSheet(props: {
   onSelectFrame?: (frameId: string) => void;
   onSplitFrames?: () => void;
   splitPending?: boolean;
+  /** Replaces the image content of this capture in place. */
+  onReplaceImage?: (file: File) => void;
+  /** Clears the capture's content while keeping the capture and its details. */
+  onClearContent?: () => void;
+  contentPending?: boolean;
+  contentError?: Error | null;
   returnFocus?: React.RefObject<HTMLElement | null>;
 }) {
-  const { capture, form, open, onOpenChange, contextDraft, pending, errorMessage, onSave, onExtractFromScreenshot, onAddSubtitleCue, sessionControl, activeFrameId, onSelectFrame, onSplitFrames, splitPending = false, returnFocus } = props;
+  const { capture, form, open, onOpenChange, contextDraft, pending, errorMessage, onSave, onExtractFromScreenshot, onAddSubtitleCue, sessionControl, activeFrameId, onSelectFrame, onSplitFrames, splitPending = false, onReplaceImage, onClearContent, contentPending = false, contentError = null, returnFocus } = props;
   const frames = capture.kind === "text" ? [] : capture.frames ?? [];
   // Source moments stay image-less even after one still is generated for the
   // merged capture, so a single null URL is enough to switch the wording.
@@ -145,10 +152,47 @@ export function CaptureDetailsSheet(props: {
   const frameNoun = framesAreMoments ? "moments" : "frames";
   const frameTitle = framesAreMoments ? "Moments in this capture" : "Frames in this moment";
   const [pdfTextCopied, setPdfTextCopied] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const contentSupport = captureContentSupport(capture);
+  const contentMerged = contentSupport === "merged";
+  const hasContent = captureHasContent(capture);
+  const contentBusy = contentPending || pending;
+  const duplicateCaptureId = duplicateCaptureIdFromError(contentError);
   const copyPdfPageText = () => {
     if (capture.kind !== "image" || !capture.pdfPageText || !navigator.clipboard) return;
     void navigator.clipboard.writeText(capture.pdfPageText).then(() => setPdfTextCopied(true)).catch(() => {});
   };
+  const submitDetails = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (capture.kind === "text" && captureHasContent(capture) && !form.getValues("textContent").trim()) {
+      form.setError("textContent", { type: "manual", message: TEXT_CONTENT_EMPTY_ERROR });
+      return;
+    }
+    onSave(event);
+  };
+  const contentErrorAlert = contentError && <Alert role="alert">
+    <span>{contentError.message}</span>
+    {duplicateCaptureId && <Link to={`/captures/${duplicateCaptureId}`} className="ml-2 font-bold underline decoration-2 underline-offset-2">Open existing capture</Link>}
+  </Alert>;
+  const clearContentDialog = <AlertDialog>
+    <AlertDialogTrigger asChild>
+      <Button type="button" variant="secondary" size="sm" disabled={contentBusy}>
+        <Eraser strokeWidth={2.25} /> Clear content
+      </Button>
+    </AlertDialogTrigger>
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>Clear this content?</AlertDialogTitle>
+        <AlertDialogDescription>
+          This removes the saved {capture.kind === "text" ? "text" : "image"} and any Thread paragraphs. The capture itself, its details, Session, dates, and linked encounters stay.
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel disabled={contentBusy}>Cancel</AlertDialogCancel>
+        <AlertDialogAction disabled={contentBusy} onClick={() => onClearContent?.()}>Clear content</AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>;
   return <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetContent data-capture-shortcut-layer="edit-details" closeLabel="Close details" onCloseAutoFocus={event => {
       const target = returnFocus?.current;
@@ -160,11 +204,59 @@ export function CaptureDetailsSheet(props: {
         <SheetTitle>Curation details</SheetTitle>
         <SheetDescription>Optional context, source, and notes for this capture. Only this capture is changed.</SheetDescription>
       </SheetHeader>
-      <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSave}>
+      <form className="flex min-h-0 flex-1 flex-col" onSubmit={submitDetails}>
         <SheetBody className="grid content-start gap-6 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden">
           {sessionControl}
+          {contentErrorAlert}
 
-          {capture.kind === "text" && <div className="space-y-2"><HelpLabel htmlFor="textContent" label="text" help="The saved passage itself. It must not be empty.">Text</HelpLabel><Textarea id="textContent" rows={6} placeholder="The passage you saved" {...form.register("textContent")} {...fieldA11y("textContent", form.formState.errors.textContent)} /><FieldError id="textContent" error={form.formState.errors.textContent} /></div>}
+          {capture.kind === "text" && <section className="space-y-2" aria-labelledby="text-content-title">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <HelpLabel htmlFor="textContent" label="text" help={contentMerged ? MERGED_CONTENT_LOCKED_MESSAGE : hasContent ? "The saved passage itself. To remove it, use Clear content." : "This capture has no saved text. Enter a passage to refill it."}><span id="text-content-title">Text</span></HelpLabel>
+              {contentMerged
+                ? <Button type="button" variant="secondary" size="sm" disabled><Eraser strokeWidth={2.25} /> Clear content</Button>
+                : hasContent && clearContentDialog}
+            </div>
+            {contentMerged && <p className="rounded-lg border border-ink/20 bg-card px-3 py-2 text-sm text-muted-foreground">{MERGED_CONTENT_LOCKED_MESSAGE}</p>}
+            {!contentMerged && !hasContent && <p className="rounded-lg border border-dashed border-ink/30 bg-muted/30 px-3 py-2 text-sm text-muted-foreground">Content cleared. Enter replacement text below to refill this capture.</p>}
+            <Textarea id="textContent" rows={6} placeholder={hasContent ? "The passage you saved" : "Add the passage for this capture"} {...form.register("textContent", { onChange: () => { if (form.formState.errors.textContent?.type === "manual") form.clearErrors("textContent"); } })} {...fieldA11y("textContent", form.formState.errors.textContent)} />
+            <FieldError id="textContent" error={form.formState.errors.textContent} />
+          </section>}
+
+          {capture.kind === "image" && <section className="space-y-3 rounded-xl border-2 border-ink/15 bg-muted/20 p-3" aria-labelledby="capture-content-title">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p id="capture-content-title" className="flex items-center gap-1.5 font-mono text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground"><Images strokeWidth={2.25} /> Content</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {contentMerged
+                    ? MERGED_CONTENT_LOCKED_MESSAGE
+                    : hasContent
+                      ? "Replace this image with a new one, or clear it to add another later. Replacing or clearing removes the old image and any Thread paragraphs."
+                      : "Content cleared. Add a new image to refill this capture."}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {!contentMerged && <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  disabled={contentBusy}
+                  data-testid="replace-capture-image-input"
+                  onChange={event => {
+                    const file = event.target.files?.[0] ?? null;
+                    event.target.value = "";
+                    if (file) onReplaceImage?.(file);
+                  }}
+                />}
+                <Button type="button" variant="secondary" size="sm" disabled={contentMerged || contentBusy} onClick={() => imageInputRef.current?.click()}>
+                  <ImagePlus strokeWidth={2.25} /> {hasContent || contentMerged ? "Replace image" : "Add image"}
+                </Button>
+                {contentMerged
+                  ? <Button type="button" variant="secondary" size="sm" disabled><Eraser strokeWidth={2.25} /> Clear content</Button>
+                  : hasContent && clearContentDialog}
+              </div>
+            </div>
+          </section>}
 
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -334,10 +426,10 @@ export function CaptureDetailsSheet(props: {
         <SheetFooter>
           {errorMessage !== null && <Alert className="mb-3">{errorMessage}</Alert>}
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p aria-live="polite" className="font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">{pending ? "Saving…" : form.formState.isDirty ? "Unsaved changes" : "No unsaved changes"}</p>
+            <p aria-live="polite" className="font-mono text-[0.6875rem] font-bold uppercase tracking-wider text-muted-foreground">{pending || contentPending ? "Saving…" : form.formState.isDirty ? "Unsaved changes" : "No unsaved changes"}</p>
             <div className="flex flex-col-reverse gap-3 sm:flex-row">
               <SheetClose asChild><Button type="button" variant="secondary">Close</Button></SheetClose>
-              <Button type="submit" disabled={pending}><Save strokeWidth={2.25} /> Save changes</Button>
+              <Button type="submit" disabled={pending || contentPending}><Save strokeWidth={2.25} /> Save changes</Button>
             </div>
           </div>
         </SheetFooter>

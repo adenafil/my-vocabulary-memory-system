@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { SQL } from "bun";
-import { eq } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { runMigrations } from "../../src/db/migrate";
 import * as schema from "../../src/db/schema";
@@ -9,7 +9,7 @@ import { DrizzleCaptureRepository } from "../../src/modules/captures/capture.rep
 const testDatabaseUrl = Bun.env.TEST_DATABASE_URL;
 const integrationTest = testDatabaseUrl ? test : test.skip;
 
-integrationTest("enforces text and image capture invariants at the database level", async () => {
+integrationTest("allows cleared image and text content while enforcing capture kind invariants", async () => {
   if (!testDatabaseUrl) return;
   const databaseName = new URL(testDatabaseUrl).pathname.slice(1).toLocaleLowerCase("en-US");
   if (!databaseName.includes("test")) {
@@ -22,6 +22,12 @@ integrationTest("enforces text and image capture invariants at the database leve
   const ids = {
     text: "20000000-0000-4000-8000-000000000001",
     image: "20000000-0000-4000-8000-000000000002",
+    clearedText: "20000000-0000-4000-8000-000000000003",
+    clearedImage: "20000000-0000-4000-8000-000000000004",
+    invalidMomentText: "20000000-0000-4000-8000-000000000005",
+    invalidMomentImage: "20000000-0000-4000-8000-000000000006",
+    invalidImageText: "20000000-0000-4000-8000-000000000007",
+    invalidTextImage: "20000000-0000-4000-8000-000000000008",
   } as const;
 
   try {
@@ -45,30 +51,31 @@ integrationTest("enforces text and image capture invariants at the database leve
     expect(stored?.textContent).toContain("Brobbey");
     expect(stored?.objectKey).toBeNull();
 
-    let textViolation: unknown = null;
-    try {
-      await db.insert(schema.captures).values({
-        id: crypto.randomUUID(),
-        kind: "text",
-        textContent: null,
-        objectKey: null,
-      });
-    } catch (error) {
-      textViolation = error;
-    }
-    expect(textViolation).not.toBeNull();
+    // Cleared image and text captures keep their kind with null content.
+    await db.insert(schema.captures).values([
+      { id: ids.clearedText, kind: "text", textContent: null, objectKey: null },
+      { id: ids.clearedImage, kind: "image", textContent: null, objectKey: null },
+    ]);
+    const clearedText = await repository.findById(ids.clearedText);
+    expect(clearedText).toMatchObject({ kind: "text", textContent: null, objectKey: null });
+    const clearedImage = await repository.findById(ids.clearedImage);
+    expect(clearedImage).toMatchObject({ kind: "image", textContent: null, objectKey: null });
 
-    let imageViolation: unknown = null;
-    try {
-      await db.insert(schema.captures).values({
-        id: crypto.randomUUID(),
-        kind: "image",
-        objectKey: null,
-      });
-    } catch (error) {
-      imageViolation = error;
+    const invalidRows = [
+      { id: ids.invalidMomentText, kind: "moment" as const, textContent: "not allowed", objectKey: null },
+      { id: ids.invalidMomentImage, kind: "moment" as const, textContent: null, objectKey: `captures/test/${ids.invalidMomentImage}/display.webp` },
+      { id: ids.invalidImageText, kind: "image" as const, textContent: "not allowed", objectKey: null },
+      { id: ids.invalidTextImage, kind: "text" as const, textContent: null, objectKey: `captures/test/${ids.invalidTextImage}/display.webp` },
+    ];
+    for (const row of invalidRows) {
+      let violation: unknown = null;
+      try {
+        await db.insert(schema.captures).values(row);
+      } catch (error) {
+        violation = error;
+      }
+      expect(violation).not.toBeNull();
     }
-    expect(imageViolation).not.toBeNull();
 
     const image = await repository.create({
       id: ids.image,
@@ -85,8 +92,7 @@ integrationTest("enforces text and image capture invariants at the database leve
     });
     expect(image.kind).toBe("image");
   } finally {
-    await db.delete(schema.captures).where(eq(schema.captures.id, ids.text));
-    await db.delete(schema.captures).where(eq(schema.captures.id, ids.image));
+    await db.delete(schema.captures).where(inArray(schema.captures.id, Object.values(ids)));
     await client.close();
   }
 });

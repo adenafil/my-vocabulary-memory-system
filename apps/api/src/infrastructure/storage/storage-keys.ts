@@ -29,3 +29,21 @@ export function versionedObjectKey(objectKey: string, version: number): string {
   if (objectKey.endsWith(".webp")) return `${objectKey.slice(0, -".webp".length)}-v${version}.webp`;
   return `${objectKey}-v${version}`;
 }
+
+/**
+ * Replacement uploads are scoped to the attempt that processed them, so
+ * overlapping requests for the same capture never share an object key. A
+ * failed request can then only delete its own upload, never one another
+ * request has committed. `display.webp` at version 2 becomes
+ * `display-v2-<attemptId>.webp`.
+ */
+export function captureReplacementObjectKey(
+  captureId: string,
+  version: number,
+  attemptId: string,
+  date = new Date(),
+): string {
+  const base = versionedObjectKey(captureObjectKey(captureId, date), version);
+  if (base.endsWith(".webp")) return `${base.slice(0, -".webp".length)}-${attemptId}.webp`;
+  return `${base}-${attemptId}`;
+}

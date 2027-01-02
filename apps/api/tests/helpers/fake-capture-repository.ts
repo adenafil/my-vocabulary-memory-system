@@ -7,6 +7,7 @@ import type {
   CaptureThreadItemRecord,
   CaptureWithCuration,
   ClaimedFrameRequest,
+  ClearCaptureContentResult,
   CompleteFrameInput,
   CreateTextBatchInput,
   CreateTextBatchResult,
@@ -23,6 +24,8 @@ import type {
   RecordedOcrResult,
   RecordOcrResultInput,
   ReplacedMedia,
+  ReplaceCaptureImageInput,
+  ReplaceCaptureImageResult,
   ReplaceMediaInput,
   SaveThreadItemInput,
   SubtitleContext,
@@ -397,6 +400,10 @@ export class FakeCaptureRepository implements CaptureRepository {
   async update(id: string, input: UpdateCapture): Promise<CaptureWithCuration | null> {
     const current = this.captures.get(id);
     if (!current) return null;
+    if (input.textContent !== undefined && input.textContent !== current.textContent) {
+      for (const item of this.threadItems.get(id) ?? []) this.notifyThreadItemDeleted(item.id);
+      this.threadItems.delete(id);
+    }
     const updated = {
       ...current,
       ...input,
@@ -447,6 +454,100 @@ export class FakeCaptureRepository implements CaptureRepository {
       height: input.height,
       mediaVersion: input.mediaVersion,
     };
+  }
+
+  async replaceCaptureImage(id: string, input: ReplaceCaptureImageInput): Promise<ReplaceCaptureImageResult> {
+    const current = this.captures.get(id);
+    if (!current) return { kind: "not_found" };
+    if (current.kind !== "image") return { kind: "unsupported" };
+    if ((this.frames.get(id)?.length ?? 0) > 0) return { kind: "merged" };
+    const found = [...this.captures.values()].find(capture => capture.id !== id && capture.contentHash === input.contentHash);
+    if (found) {
+      const { id: duplicateId, status, mimeType, byteSize, width, height, uploadedAt } = found;
+      return { kind: "duplicate", duplicate: { id: duplicateId, status, mimeType, byteSize, width, height, uploadedAt } };
+    }
+    const updated: CaptureWithCuration = {
+      ...current,
+      status: current.status === "inbox" ? "in_progress" : current.status,
+      objectKey: input.objectKey,
+      originalFilename: input.originalFilename,
+      mimeType: input.mimeType,
+      byteSize: input.byteSize,
+      width: input.width,
+      height: input.height,
+      pdfPageNumber: input.pdfPageNumber,
+      pdfPageCount: input.pdfPageCount,
+      pdfDocumentName: input.pdfDocumentName,
+      pdfPageText: input.pdfPageText,
+      pdfTextSpans: input.pdfTextSpans,
+      mediaVersion: Math.max(input.mediaVersion, (current.mediaVersion ?? 1) + 1),
+      contentHash: input.contentHash,
+      ocrStatus: input.ocrStatus,
+      ocrText: null,
+      ocrConfidence: null,
+      ocrWeakWords: null,
+      ocrAttemptedAt: null,
+      updatedAt: new Date(),
+    };
+    this.captures.set(id, updated);
+    for (const item of this.threadItems.get(id) ?? []) this.notifyThreadItemDeleted(item.id);
+    this.threadItems.delete(id);
+    const deletionJobs = current.objectKey && current.objectKey !== input.objectKey
+      ? [{ jobId: `${id}-old-${crypto.randomUUID()}`, objectKey: current.objectKey }]
+      : [];
+    return {
+      kind: "replaced",
+      capture: {
+        id,
+        status: updated.status,
+        mimeType: updated.mimeType,
+        byteSize: updated.byteSize,
+        width: updated.width,
+        height: updated.height,
+        uploadedAt: updated.uploadedAt,
+      },
+      deletionJobs,
+    };
+  }
+
+  async clearCaptureContent(id: string): Promise<ClearCaptureContentResult> {
+    const current = this.captures.get(id);
+    if (!current) return { kind: "not_found" };
+    if (current.kind === "moment") return { kind: "unsupported" };
+    if (current.kind === "image" && (this.frames.get(id)?.length ?? 0) > 0) return { kind: "merged" };
+    const nextStatus = current.status === "inbox" ? "in_progress" : current.status;
+    for (const item of this.threadItems.get(id) ?? []) this.notifyThreadItemDeleted(item.id);
+    this.threadItems.delete(id);
+    if (current.kind === "text") {
+      this.captures.set(id, { ...current, status: nextStatus, textContent: null, updatedAt: new Date() });
+      return { kind: "cleared", deletionJobs: [] };
+    }
+    const deletionJobs = current.objectKey
+      ? [{ jobId: `${id}-clear-${crypto.randomUUID()}`, objectKey: current.objectKey }]
+      : [];
+    this.captures.set(id, {
+      ...current,
+      status: nextStatus,
+      objectKey: null,
+      originalFilename: null,
+      mimeType: null,
+      byteSize: null,
+      width: null,
+      height: null,
+      pdfPageNumber: null,
+      pdfPageCount: null,
+      pdfDocumentName: null,
+      pdfPageText: null,
+      pdfTextSpans: null,
+      contentHash: null,
+      ocrStatus: "pending",
+      ocrText: null,
+      ocrConfidence: null,
+      ocrWeakWords: null,
+      ocrAttemptedAt: null,
+      updatedAt: new Date(),
+    });
+    return { kind: "cleared", deletionJobs };
   }
 
   async listOcrCandidates(input: ListOcrCandidatesInput): Promise<OcrCandidate[]> {

@@ -1,10 +1,11 @@
-import { ArrowLeft, ArrowRight, ChevronDown, Check, Copy, ImageOff, LogOut, Scan, Share2, Captions } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, Check, Copy, ImageOff, ImagePlus, LogOut, Scan, Share2, Captions } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { ReadAloudButton } from "@/features/speech/read-aloud-button";
 import { ReadAloudPassage, SpokenText } from "@/features/speech/read-aloud-passage";
 import { formatSubtitleRange } from "@/lib/utils";
 import type { Capture, CaptureFrame } from "@/types/api";
+import { captureContentSupport } from "./capture-content";
 import { readCaptureMediaViewPreference, readCapturePdfViewPreference, writeCaptureMediaViewPreference, writeCapturePdfViewPreference, type CapturePdfView } from "./capture-media-view";
 import { isPdfPageCapture, splitPdfSpansIntoParagraphs, splitTextIntoThreadParagraphs } from "./thread-split";
 import { useCaptureSwipe, type CaptureSwipeDirection } from "./use-capture-swipe";
@@ -42,6 +43,8 @@ type CaptureStageProps = {
   onShareImage: () => void;
   onShareText: () => void;
   onOpenViewer: (trigger: HTMLElement) => void;
+  /** Opens the content editor to replace or refill cleared image/text content. */
+  onRefillContent?: () => void;
 };
 
 function hasPrimaryMedia(capture: Capture): boolean {
@@ -86,7 +89,7 @@ function resolveInitialMediaMode(capture: Capture, moment: YouTubeMoment | null)
  * control hands focus back to the stage, so a keyboard user is never dropped
  * onto the document.
  */
-export function CaptureStage({ capture, frames, activeFrameIndex, moment, momentPaused, isMobile, promptCopied, sharePhase, textSharePending, navEnabled, navIndex, navItemCount, navHasNextPage, showExit, onBack, onExit, onPrevious, onNext, onFrameChange, onCopyPrompt, copyPromptRef, onOpenOcr, onShareImage, onShareText, onOpenViewer }: CaptureStageProps) {
+export function CaptureStage({ capture, frames, activeFrameIndex, moment, momentPaused, isMobile, promptCopied, sharePhase, textSharePending, navEnabled, navIndex, navItemCount, navHasNextPage, showExit, onBack, onExit, onPrevious, onNext, onFrameChange, onCopyPrompt, copyPromptRef, onOpenOcr, onShareImage, onShareText, onOpenViewer, onRefillContent }: CaptureStageProps) {
   // A merged moment can hold image-less source cues after its still exists.
   // Only frames with an image become slides; the rest stay in Curation details.
   const imageFrames = capture.kind === "image" ? frames.filter((frame) => frame.imageUrl !== null) : [];
@@ -113,6 +116,7 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
   const momentPosterFallbackUrl = activeImageUrl || !moment ? null : youtubeThumbnailUrl(moment);
   const momentPosterFit = activeImageUrl ? "contain" as const : "cover" as const;
   const hasPrimary = hasPrimaryMedia(capture);
+  const canRefillContent = captureContentSupport(capture) === "supported";
   const momentKey = moment ? `${moment.videoId}:${moment.startMs}:${moment.endMs}` : "";
   const initialMediaMode = useMemo(
     () => resolveInitialMediaMode(capture, moment),
@@ -316,17 +320,24 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
               />
             </div>
             : capture.kind === "text"
-              ? <figure className="flex max-h-full w-full flex-col overflow-hidden rounded-2xl border-2 border-sticker-ink bg-sticker-ivory p-6 text-sticker-ink shadow-hard-lg md:p-8">
-                <ReadAloudPassage text={capture.textContent}>
-                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-                    <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-current/60">Text capture</p>
-                    <ReadAloudButton />
-                  </div>
-                  <div className="mt-3 min-h-0 overflow-y-auto">
-                    <blockquote className="whitespace-pre-wrap text-lg leading-relaxed md:text-xl"><SpokenText text={capture.textContent} /></blockquote>
-                  </div>
-                </ReadAloudPassage>
-              </figure>
+              ? hasPrimary
+                ? <figure className="flex max-h-full w-full flex-col overflow-hidden rounded-2xl border-2 border-sticker-ink bg-sticker-ivory p-6 text-sticker-ink shadow-hard-lg md:p-8">
+                  <ReadAloudPassage text={capture.textContent ?? ""}>
+                    <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+                      <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-current/60">Text capture</p>
+                      <ReadAloudButton />
+                    </div>
+                    <div className="mt-3 min-h-0 overflow-y-auto">
+                      <blockquote className="whitespace-pre-wrap text-lg leading-relaxed md:text-xl"><SpokenText text={capture.textContent ?? ""} /></blockquote>
+                    </div>
+                  </ReadAloudPassage>
+                </figure>
+                : <div className="flex max-w-md flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-white/35 bg-white/5 p-6 text-center">
+                  <ImageOff size={36} className="text-white/60" />
+                  <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-white/60">Content cleared</p>
+                  <p className="text-sm text-white/80">This capture has no saved text. Add a passage without losing its details or linked encounters.</p>
+                  {canRefillContent && onRefillContent && <Button type="button" variant="secondary" size="sm" onClick={onRefillContent}>Add text</Button>}
+                </div>
               : showPdfText
                 ? <figure data-testid="pdf-text-reader" aria-label="PDF page text" className="flex max-h-full w-full flex-col overflow-hidden rounded-2xl border-2 border-sticker-ink bg-sticker-ivory p-6 text-sticker-ink shadow-hard-lg md:p-8">
                   <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-2 border-sticker-ink/15 pb-3">
@@ -393,7 +404,14 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
                         </div>
                       </div>}
                     </>
-                    : <ImageOff size={52} className="text-white/55" />}
+                    : capture.kind === "image"
+                      ? <div className="flex max-w-md flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-white/35 bg-white/5 p-6 text-center">
+                        <ImageOff size={40} className="text-white/60" />
+                        <p className="font-mono text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-white/60">Content cleared</p>
+                        <p className="text-sm text-white/80">This capture has no image. Add a new image without losing its details or linked encounters.</p>
+                        {canRefillContent && onRefillContent && <Button type="button" variant="secondary" size="sm" onClick={onRefillContent}><ImagePlus strokeWidth={2.25} /> Add image</Button>}
+                      </div>
+                      : <ImageOff size={52} className="text-white/55" />}
                 </div>}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 lg:px-0">
@@ -461,12 +479,13 @@ export function CaptureStage({ capture, frames, activeFrameIndex, moment, moment
             <Button ref={copyPromptRef} type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onCopyPrompt}>{promptCopied ? <><Check strokeWidth={2.25} /> Copied</> : <><Copy strokeWidth={2.25} /> Copy AI prompt</>}</Button>
             {capture.kind === "image" && activeImageUrl && activeFrameIsPrimary && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onOpenOcr}><Scan strokeWidth={2.25} /> Copy AI prompt + OCR</Button>}
             {capture.kind === "image" && activeImageUrl && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onShareImage} disabled={sharePhase === "preparing"}>{sharePhase === "preparing" ? "Preparing image…" : sharePhase === "ready" ? "Tap to share" : <><Share2 strokeWidth={2.25} /> Share image</>}</Button>}
-            {capture.kind === "text" && capture.textContent && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onShareText} disabled={textSharePending}><Share2 strokeWidth={2.25} /> Share text</Button>}
+            {capture.kind === "text" && hasPrimary && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onShareText} disabled={textSharePending}><Share2 strokeWidth={2.25} /> Share text</Button>}
+            {capture.kind === "image" && !hasPrimary && effectiveMediaMode === "video" && canRefillContent && onRefillContent && <Button type="button" variant="ghost" size="sm" className="border-white/35 text-white hover:bg-white/10" onClick={onRefillContent}><ImagePlus strokeWidth={2.25} /> Add image</Button>}
           </div>
           <p className="sr-only" aria-live="polite">
             {promptCopied ? "AI prompt copied." : sharePhase === "preparing" ? "Preparing image to share." : sharePhase === "ready" ? "Image ready to share." : textSharePending ? "Preparing text to share." : ""}
           </p>
-          {!isMobile && (moment || (capture.kind === "image" && capture.imageUrl) || (capture.kind === "text" && capture.textContent))
+          {!isMobile && (moment || hasPrimary)
             ? <p className="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-white/60">{effectiveMediaMode === "video" ? "Loop the cue while you shadow the speaker, or open YouTube for the full player" : showPdfText ? "Read the page text, or switch to Page to check the scan" : capture.kind === "text" ? "Share the text to your AI chat — the prompt is included" : "Share the image for visual analysis, or use the OCR prompt without it"}</p>
             : null}
         </div>

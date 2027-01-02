@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { InstallPromptProvider } from "@/features/pwa/install-prompt";
-import { deleteCapture, getCapture, listCaptures, requestCaptureFrame, updateCapture } from "@/features/captures/capture-api";
+import { clearCaptureContent, deleteCapture, getCapture, listCaptures, replaceCaptureImage, requestCaptureFrame, updateCapture } from "@/features/captures/capture-api";
 import { deleteSession, listSessions, setSessionPinned } from "@/features/sessions/session-api";
 import { ThemeProvider } from "@/features/theme/theme-provider";
 import { AppShell } from "./app-shell";
@@ -44,8 +44,10 @@ vi.mock("@/features/captures/capture-api", async importOriginal => {
   return {
     ...actual,
     listCaptures: vi.fn(async () => ({ captures: [] as Capture[], nextCursor: null as string | null })),
+    clearCaptureContent: vi.fn(async () => { throw new Error("not used"); }),
     getCapture: vi.fn(async () => { throw new Error("not used"); }),
     updateCapture: vi.fn(async () => { throw new Error("not used"); }),
+    replaceCaptureImage: vi.fn(async () => { throw new Error("not used"); }),
     requestCaptureFrame: vi.fn(async () => { throw new Error("not used"); }),
     deleteCapture: vi.fn(async () => { throw new Error("not used"); }),
   };
@@ -748,6 +750,8 @@ test("labels inbox rows by context, passage, source, filename, and fallback", as
       imageCapture(3, { sourceTitle: "A saved source" }),
       imageCapture(4, { originalFilename: "scan-page.png" }),
       momentCapture(5),
+      imageCapture(6, { imageUrl: null, hasContent: false }),
+      textCapture(7, { textContent: null, hasContent: false }),
     ],
     nextCursor: null,
   });
@@ -755,12 +759,14 @@ test("labels inbox rows by context, passage, source, filename, and fallback", as
   renderShell("/inbox");
   const sidebar = document.querySelector("#claude-sidebar") as HTMLElement;
 
-  await waitFor(() => expect(inboxIn(sidebar)).toHaveLength(5));
+  await waitFor(() => expect(inboxIn(sidebar)).toHaveLength(7));
   expect(within(sidebar).getByRole("link", { name: "A typed context" })).toHaveAttribute("href", "/captures/c1");
   expect(within(sidebar).getByRole("link", { name: "A passage from the text" })).toHaveAttribute("href", "/captures/c2");
   expect(within(sidebar).getByRole("link", { name: "A saved source" })).toHaveAttribute("href", "/captures/c3");
   expect(within(sidebar).getByRole("link", { name: "scan-page.png" })).toHaveAttribute("href", "/captures/c4");
   expect(within(sidebar).getByRole("link", { name: "Untitled capture" })).toHaveAttribute("href", "/captures/c5");
+  const clearedLinks = within(sidebar).getAllByRole("link", { name: "Content cleared" });
+  expect(clearedLinks.map(link => link.getAttribute("href"))).toEqual(["/captures/c6", "/captures/c7"]);
 });
 
 test("changes status and curates an inbox capture from its desktop actions", async () => {
@@ -824,6 +830,74 @@ test("saves Curation details from an inbox row without leaving the page", async 
     contextText: "Updated sidebar context",
   })));
   await waitFor(() => expect(screen.queryByRole("heading", { name: "Curation details" })).not.toBeInTheDocument());
+});
+
+test("clears and refills image content from the sidebar edit sheet", async () => {
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  const capture = imageCapture(1, { contextText: "Sidebar image capture" });
+  const cleared: Capture = {
+    ...capture,
+    imageUrl: null,
+    hasContent: false,
+    originalFilename: null,
+    mimeType: null,
+    byteSize: null,
+    width: null,
+    height: null,
+  };
+  const refilled: Capture = {
+    ...cleared,
+    imageUrl: "/image-new.png",
+    hasContent: true,
+    mimeType: "image/png",
+    byteSize: 12,
+    width: 10,
+    height: 10,
+  };
+  vi.mocked(listCaptures).mockResolvedValueOnce({ captures: [capture], nextCursor: null });
+  vi.mocked(getCapture)
+    .mockResolvedValueOnce({ capture })
+    .mockResolvedValueOnce({ capture: cleared })
+    .mockResolvedValueOnce({ capture: refilled });
+  vi.mocked(clearCaptureContent).mockResolvedValueOnce({ capture: cleared });
+  vi.mocked(replaceCaptureImage).mockResolvedValueOnce({
+    capture: {
+      id: refilled.id,
+      status: refilled.status,
+      mimeType: refilled.mimeType,
+      byteSize: refilled.byteSize,
+      width: refilled.width,
+      height: refilled.height,
+      uploadedAt: refilled.uploadedAt,
+    },
+    duplicate: false,
+  });
+  window.localStorage.setItem("wordkeep-skin", "claude");
+  renderShell("/inbox");
+  const sidebar = document.querySelector("#claude-sidebar") as HTMLElement;
+  const user = userEvent.setup();
+
+  await user.click(await within(sidebar).findByRole("button", { name: "Actions for Sidebar image capture" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Edit details" }));
+  const dialog = await screen.findByRole("dialog", { name: "Curation details" });
+
+  await user.click(within(dialog).getByRole("button", { name: "Clear content" }));
+  const confirm = await screen.findByRole("alertdialog");
+  await user.click(within(confirm).getByRole("button", { name: "Clear content" }));
+
+  await waitFor(() => expect(clearCaptureContent).toHaveBeenCalledWith("c1"));
+  expect(await screen.findByText("Content cleared. Add a new image to refill this capture.")).toBeInTheDocument();
+  const clearedSheet = screen.getByRole("dialog", { name: "Curation details" });
+  expect(within(clearedSheet).getByRole("button", { name: "Add image" })).toBeInTheDocument();
+
+  const file = new File(["refill"], "refill.png", { type: "image/png" });
+  fireEvent.change(within(clearedSheet).getByTestId("replace-capture-image-input"), { target: { files: [file] } });
+
+  await waitFor(() => expect(replaceCaptureImage).toHaveBeenCalledWith("c1", file));
+  const refilledSheet = screen.getByRole("dialog", { name: "Curation details" });
+  expect(await within(refilledSheet).findByRole("button", { name: "Replace image" })).toBeInTheDocument();
+  expect(within(refilledSheet).getByText(/Replace this image with a new one/)).toBeInTheDocument();
+  expect(getCapture).toHaveBeenCalledTimes(3);
 });
 
 test("opens edit, details, and term sheets, then deletes an inbox capture from its desktop actions", async () => {

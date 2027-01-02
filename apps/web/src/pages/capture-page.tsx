@@ -12,7 +12,7 @@ import { focusFirstError } from "@/components/ui/form-field";
 import { HelpLabel } from "@/components/ui/field-help";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sticker } from "@/components/ui/sticker";
-import { deleteCapture, getCapture, listCaptures, listSessionCaptures, requestCaptureFrame, setCaptureSession, splitCaptureFrames, uniqueCaptures, updateCapture, type SubtitleContextCue } from "@/features/captures/capture-api";
+import { clearCaptureContent, deleteCapture, getCapture, listCaptures, listSessionCaptures, replaceCaptureImage, requestCaptureFrame, setCaptureSession, splitCaptureFrames, uniqueCaptures, updateCapture, type SubtitleContextCue } from "@/features/captures/capture-api";
 import { buildAiAnalysisPrompt, buildThreadParagraphAiPrompt, copyTextToClipboard, imageTextOnlySourceText } from "@/features/captures/ai-prompt";
 import { CaptureActionRail, CaptureDeleteDialog } from "@/features/captures/capture-action-rail";
 import { useCaptureDetailShortcuts } from "@/features/captures/capture-detail-shortcuts";
@@ -20,6 +20,7 @@ import { CaptureDetailsSheet, CaptureDetailsViewSheet, hasCaptureDetails } from 
 import { ThreadEditorSheet } from "@/features/captures/capture-thread-editor";
 import { CaptureThreadSection } from "@/features/captures/capture-thread-section";
 import { captureDetailsSchema, type CaptureDetailsValues } from "@/features/captures/capture-details-schema";
+import { captureHasContent, TEXT_CONTENT_EMPTY_ERROR, textContentPatch } from "@/features/captures/capture-content";
 import { CaptureStage } from "@/features/captures/capture-stage";
 import { CAPTURE_DETAIL_STALE_TIME, captureDetailQueryKey, captureImageObjectPath, preferCaptureImageUrl, preloadCaptureImage, prefetchCaptureDetail, useListImageSeenAt } from "@/features/captures/capture-prefetch";
 import { activeViewerSlotIndex, findAdjacentImageCapture, resolveViewerImageSlots } from "@/features/captures/capture-viewer-navigation";
@@ -83,7 +84,12 @@ export function CapturePage() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const openDetails = () => setDetailsOpen(true);
   const [detailsViewOpen, setDetailsViewOpen] = useState(false);
-  useEffect(() => { setDetailsOpen(false); setDetailsViewOpen(false); }, [captureId]);
+  const [contentError, setContentError] = useState<Error | null>(null);
+  const closeDetails = () => {
+    setDetailsOpen(false);
+    setContentError(null);
+  };
+  useEffect(() => { setDetailsOpen(false); setDetailsViewOpen(false); setContentError(null); }, [captureId]);
   // Moving to another capture or leaving the page must not leave a looping
   // reader running with no visible control.
   useEffect(() => () => stopLoopingSpeech(), [captureId]);
@@ -357,7 +363,7 @@ export function CapturePage() {
     hydratedCaptureId.current = capture.id;
     const timingEditable = canEditMomentTiming(capture);
     form.reset({
-      textContent: capture.kind === "text" ? capture.textContent : "",
+      textContent: capture.kind === "text" ? capture.textContent ?? "" : "",
       contextText: capture.contextText ?? "",
       translation: capture.translation ?? "",
       personalNote: capture.personalNote ?? "",
@@ -462,11 +468,13 @@ export function CapturePage() {
       const timing = capture && canEditMomentTiming(capture) && startMs !== null && endMs !== null
         ? { subtitleStartMs: startMs, subtitleEndMs: endMs }
         : {};
+      const text = capture ? textContentPatch(capture, values.textContent) : { patch: {} as { textContent?: string } };
+      if (text.error) throw new Error(text.error);
       return updateCapture(targetId, {
-        ...timing, ...(status ? { status } : {}), ...(capture?.kind === "text" ? { textContent: emptyToNull(values.textContent) } : {}), contextText: emptyToNull(values.contextText), translation: emptyToNull(values.translation), personalNote: emptyToNull(values.personalNote), sourceType: emptyToNull(values.sourceType), sourceTitle: emptyToNull(values.sourceTitle), sourceDetail: emptyToNull(values.sourceDetail), sourceUrl: emptyToNull(values.sourceUrl), encounteredAt: values.encounteredAt ? fromDateTimeLocalValue(values.encounteredAt, capture?.sourceOverrides.encounteredAt) : null,
+        ...timing, ...(status ? { status } : {}), ...text.patch, contextText: emptyToNull(values.contextText), translation: emptyToNull(values.translation), personalNote: emptyToNull(values.personalNote), sourceType: emptyToNull(values.sourceType), sourceTitle: emptyToNull(values.sourceTitle), sourceDetail: emptyToNull(values.sourceDetail), sourceUrl: emptyToNull(values.sourceUrl), encounteredAt: values.encounteredAt ? fromDateTimeLocalValue(values.encounteredAt, capture?.sourceOverrides.encounteredAt) : null,
       });
     },
-    onSuccess: async (data, variables) => { await queryClient.invalidateQueries({ queryKey: ["capture", variables.captureId] }); await queryClient.invalidateQueries({ queryKey: ["captures"] }); await queryClient.invalidateQueries({ queryKey: ["capture-counts"] }); await queryClient.invalidateQueries({ queryKey: ["sessions"] }); await queryClient.invalidateQueries({ queryKey: ["stats-activity"] }); if (variables.captureId === activeCaptureId.current) form.reset(form.getValues()); toast.success(!variables.status && capture?.status === "inbox" && data.capture.status === "in_progress" ? "Saved. Moved to in progress." : variables.status === "curated" ? "Capture marked as curated." : "Capture saved."); },
+    onSuccess: async (data, variables) => { await Promise.all([queryClient.invalidateQueries({ queryKey: ["capture", variables.captureId] }), queryClient.invalidateQueries({ queryKey: ["captures"] }), queryClient.invalidateQueries({ queryKey: ["capture-counts"] }), queryClient.invalidateQueries({ queryKey: ["capture-subtitle-context"] }), queryClient.invalidateQueries({ queryKey: ["sessions"] }), queryClient.invalidateQueries({ queryKey: ["stats-activity"] })]); if (variables.captureId === activeCaptureId.current) form.reset(form.getValues()); toast.success(!variables.status && capture?.status === "inbox" && data.capture.status === "in_progress" ? "Saved. Moved to in progress." : variables.status === "curated" ? "Capture marked as curated." : "Capture saved."); },
   });
   const mutationCaptureId = mutation.variables?.captureId;
   useEffect(() => { if (mutationCaptureId && mutationCaptureId !== captureId && !mutation.isPending) mutation.reset(); }, [captureId, mutationCaptureId, mutation.isPending]);
@@ -476,9 +484,26 @@ export function CapturePage() {
   const detailsSavePending = mutation.isPending && !mutation.variables?.status;
   const detailsSaveError = mutation.variables && !mutation.variables.status ? saveErrorMessage : null;
   const showSaveBar = form.formState.isDirty || detailsSavePending || detailsSaveError !== null;
-  const handleSave = form.handleSubmit(values => mutation.mutate({ values, captureId }), () => { openDetails(); });
-  const handleSaveFromSheet = form.handleSubmit(values => mutation.mutate({ values, captureId }, { onSuccess: () => setDetailsOpen(false) }), errors => focusFirstError(form, errors));
-  const handleMarkCurated = form.handleSubmit(values => mutation.mutate({ values, status: "curated", captureId }), () => { openDetails(); });
+  const validateTextBeforeSave = () => {
+    if (capture?.kind === "text" && captureHasContent(capture) && !form.getValues("textContent").trim()) {
+      form.setError("textContent", { type: "manual", message: TEXT_CONTENT_EMPTY_ERROR });
+      openDetails();
+      return false;
+    }
+    return true;
+  };
+  const handleSave = form.handleSubmit(values => {
+    if (!validateTextBeforeSave()) return;
+    mutation.mutate({ values, captureId });
+  }, () => { openDetails(); });
+  const handleSaveFromSheet = form.handleSubmit(values => {
+    if (!validateTextBeforeSave()) { form.setFocus("textContent"); return; }
+    mutation.mutate({ values, captureId }, { onSuccess: closeDetails });
+  }, errors => focusFirstError(form, errors));
+  const handleMarkCurated = form.handleSubmit(values => {
+    if (!validateTextBeforeSave()) return;
+    mutation.mutate({ values, status: "curated", captureId });
+  }, () => { openDetails(); });
   const statusMutation = useMutation({
     mutationFn: (status: CaptureStatus) => updateCapture(captureId, { status }),
     onSuccess: async data => {
@@ -493,6 +518,53 @@ export function CapturePage() {
       toast.success("Status updated. Your unsaved fields are still here.");
     },
     onError: error => toast.error(error.message),
+  });
+  const replaceImageMutation = useMutation({
+    mutationFn: (file: File) => replaceCaptureImage(captureId, file),
+    onSuccess: async data => {
+      setContentError(null);
+      if (data.duplicate) {
+        toast.success("This image is already on this capture.");
+        return;
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["capture", captureId] }),
+        queryClient.invalidateQueries({ queryKey: ["captures"] }),
+        queryClient.invalidateQueries({ queryKey: ["capture-counts"] }),
+        queryClient.invalidateQueries({ queryKey: ["capture-subtitle-context"] }),
+        queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+        queryClient.invalidateQueries({ queryKey: ["stats-activity"] }),
+      ]);
+      toast.success("Image replaced.");
+    },
+    onError: error => {
+      setContentError(error);
+      toast.error(error.message);
+    },
+  });
+  const clearContentMutation = useMutation({
+    mutationFn: () => clearCaptureContent(captureId),
+    onSuccess: async data => {
+      setContentError(null);
+      if (activeCaptureId.current === captureId && capture?.kind === "text") {
+        form.resetField("textContent", { defaultValue: "" });
+        form.clearErrors("textContent");
+      }
+      queryClient.setQueryData(["capture", captureId], { capture: data.capture });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["capture", captureId] }),
+        queryClient.invalidateQueries({ queryKey: ["captures"] }),
+        queryClient.invalidateQueries({ queryKey: ["capture-counts"] }),
+        queryClient.invalidateQueries({ queryKey: ["capture-subtitle-context"] }),
+        queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+        queryClient.invalidateQueries({ queryKey: ["stats-activity"] }),
+      ]);
+      toast.success("Content cleared. This capture is ready for new content.");
+    },
+    onError: error => {
+      setContentError(error);
+      toast.error(error.message);
+    },
   });
   const splitMutation = useMutation({
     mutationFn: () => splitCaptureFrames(captureId),
@@ -615,6 +687,8 @@ export function CapturePage() {
   const sessionMutation = useMutation({ mutationFn: (captureSessionId: string | null) => setCaptureSession([captureId], captureSessionId, captureSessionId ? "adopt_destination" : "preserve_current"), onSuccess: async () => { const wasInbox = capture?.status === "inbox"; await Promise.all([queryClient.invalidateQueries({ queryKey: ["capture", captureId] }), queryClient.invalidateQueries({ queryKey: ["captures"] }), queryClient.invalidateQueries({ queryKey: ["capture-counts"] }), queryClient.invalidateQueries({ queryKey: ["sessions"] })]); toast.success(wasInbox ? "Session membership updated. Moved to in progress." : "Session membership updated."); } });
   const captureShortcutBusy = mutation.isPending
     || statusMutation.isPending
+    || replaceImageMutation.isPending
+    || clearContentMutation.isPending
     || splitMutation.isPending
     || frameMutation.isPending
     || deleteMutation.isPending
@@ -629,7 +703,7 @@ export function CapturePage() {
     canCurate: captureDetail?.status !== "curated",
     onCurate: handleMarkCurated,
     onOpenEditDetails: openDetails,
-    onCloseEditDetails: () => setDetailsOpen(false),
+    onCloseEditDetails: closeDetails,
     onSaveEditDetails: () => { if (!mutation.isPending) void handleSaveFromSheet(); },
     onOpenAddTerm: () => setAddTermOpen(true),
     onCloseAddTerm: () => setAddTermOpen(false),
@@ -888,6 +962,7 @@ export function CapturePage() {
       onShareImage={() => void shareImage()}
       onShareText={() => void shareText()}
       onOpenViewer={openViewer}
+      onRefillContent={openDetails}
     />
 
     <CaptureActionRail
@@ -1034,7 +1109,13 @@ export function CapturePage() {
       capture={capture}
       form={form}
       open={detailsOpen}
-      onOpenChange={setDetailsOpen}
+      onOpenChange={open => {
+        if (!open) {
+          closeDetails();
+          return;
+        }
+        setDetailsOpen(true);
+      }}
       contextDraft={contextDraft}
       pending={detailsSavePending}
       errorMessage={detailsSaveError}
@@ -1046,6 +1127,16 @@ export function CapturePage() {
       onSelectFrame={setActiveFrameId}
       onSplitFrames={() => splitMutation.mutate()}
       splitPending={splitMutation.isPending}
+      onReplaceImage={file => {
+        setContentError(null);
+        replaceImageMutation.mutate(file);
+      }}
+      onClearContent={() => {
+        setContentError(null);
+        clearContentMutation.mutate();
+      }}
+      contentPending={replaceImageMutation.isPending || clearContentMutation.isPending}
+      contentError={contentError}
       returnFocus={detailsTrigger}
     />
   </main>;

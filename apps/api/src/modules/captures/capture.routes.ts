@@ -4,9 +4,84 @@ import { AppError } from "../../http/errors";
 import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
-import type { CaptureService } from "./capture.service";
+import type { CaptureService, CaptureUpload } from "./capture.service";
 import type { OcrService } from "./ocr.service";
 import { bulkDeleteCapturesSchema, captureCountsQuerySchema, captureFrameParamsSchema, captureIdSchema, captureListQuerySchema, captureThreadItemParamsSchema, captureUploadMetadataSchema, createTextBatchSchema, createTextCaptureSchema, exploreQuerySchema, extractCaptureTextSchema, mergeCaptureFramesSchema, requestCaptureFramesSchema, saveCaptureThreadSchema, setCaptureSessionSchema, subtitleContextQuerySchema, updateCaptureSchema } from "./capture.schemas";
+
+async function parseImageMultipart(context: Context<{ Variables: AppVariables }>): Promise<{
+  upload: CaptureUpload;
+  uploadBatchId: string | null;
+  batchPosition: number | null;
+}> {
+  let body: Record<string, string | File>;
+  try {
+    body = await context.req.parseBody({ all: false });
+  } catch {
+    throw new AppError("INVALID_MULTIPART_BODY", "A multipart image upload is required.", 400);
+  }
+  const image = body.image;
+  if (!(image instanceof File)) {
+    throw new AppError("IMAGE_REQUIRED", "The image field is required.", 400);
+  }
+  const metadata = captureUploadMetadataSchema.safeParse({
+    uploadBatchId: typeof body.uploadBatchId === "string" && body.uploadBatchId ? body.uploadBatchId : undefined,
+    batchPosition: typeof body.batchPosition === "string" && body.batchPosition ? body.batchPosition : undefined,
+    pdfPageNumber: typeof body.pdfPageNumber === "string" && body.pdfPageNumber ? body.pdfPageNumber : undefined,
+    pdfPageCount: typeof body.pdfPageCount === "string" && body.pdfPageCount ? body.pdfPageCount : undefined,
+    pdfDocumentName: typeof body.pdfDocumentName === "string" && body.pdfDocumentName ? body.pdfDocumentName : undefined,
+    pdfPageText: typeof body.pdfPageText === "string" ? body.pdfPageText : undefined,
+    pdfTextSpans: typeof body.pdfTextSpans === "string" && body.pdfTextSpans ? body.pdfTextSpans : undefined,
+  });
+  if (!metadata.success) {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "Request contains invalid fields.",
+      400,
+      metadata.error.issues.map(issue => ({ path: issue.path.join("."), message: issue.message })),
+    );
+  }
+
+  return {
+    upload: {
+      bytes: new Uint8Array(await image.arrayBuffer()),
+      contentType: image.type,
+      originalFilename: image.name || null,
+      uploadBatchId: metadata.data.uploadBatchId ?? null,
+      batchPosition: metadata.data.batchPosition ?? null,
+      ...(metadata.data.pdfPageNumber !== undefined ? {
+        pdf: {
+          pageNumber: metadata.data.pdfPageNumber,
+          pageCount: metadata.data.pdfPageCount!,
+          documentName: metadata.data.pdfDocumentName!,
+          pageText: metadata.data.pdfPageText!,
+          textSpans: metadata.data.pdfTextSpans!,
+        },
+      } : {}),
+    },
+    uploadBatchId: metadata.data.uploadBatchId ?? null,
+    batchPosition: metadata.data.batchPosition ?? null,
+  };
+}
+
+function uploadSummary(result: {
+  id: string;
+  status: string;
+  mimeType: string | null;
+  byteSize: number | null;
+  width: number | null;
+  height: number | null;
+  uploadedAt: Date;
+}) {
+  return {
+    id: result.id,
+    status: result.status,
+    mimeType: result.mimeType,
+    byteSize: result.byteSize,
+    width: result.width,
+    height: result.height,
+    uploadedAt: result.uploadedAt,
+  };
+}
 
 export function createCaptureRoutes(captureService: CaptureService, ocrService?: OcrService) {
   const routes = new Hono<{ Variables: AppVariables }>();
@@ -159,6 +234,35 @@ export function createCaptureRoutes(captureService: CaptureService, ocrService?:
     },
   );
 
+  routes.put(
+    "/:captureId/image",
+    requireSession,
+    zValidator("param", captureIdSchema, (result, context) => {
+      if (!result.success) {
+        return validationErrorResponse(
+          result,
+          context as unknown as Context<{ Variables: AppVariables }>,
+        );
+      }
+    }),
+    async (context) => {
+      const { upload } = await parseImageMultipart(context);
+      const result = await captureService.replaceImage(context.req.valid("param").captureId, upload);
+      return context.json({ capture: uploadSummary(result), duplicate: result.duplicate });
+    },
+  );
+
+  routes.delete(
+    "/:captureId/content",
+    requireSession,
+    zValidator("param", captureIdSchema, (result, context) => {
+      if (!result.success) return validationErrorResponse(result, context as never);
+    }),
+    async (context) => context.json(
+      await captureService.clearContent(context.req.valid("param").captureId),
+    ),
+  );
+
   routes.get(
     "/:captureId/frames/:frameId/image",
     requireSession,
@@ -287,62 +391,11 @@ export function createCaptureRoutes(captureService: CaptureService, ocrService?:
   });
 
   routes.post("/", requireSession, async (context) => {
-    let body: Record<string, string | File>;
-    try {
-      body = await context.req.parseBody({ all: false });
-    } catch {
-      throw new AppError("INVALID_MULTIPART_BODY", "A multipart image upload is required.", 400);
-    }
-    const image = body.image;
-    if (!(image instanceof File)) {
-      throw new AppError("IMAGE_REQUIRED", "The image field is required.", 400);
-    }
-    const metadata = captureUploadMetadataSchema.safeParse({
-      uploadBatchId: typeof body.uploadBatchId === "string" && body.uploadBatchId ? body.uploadBatchId : undefined,
-      batchPosition: typeof body.batchPosition === "string" && body.batchPosition ? body.batchPosition : undefined,
-      pdfPageNumber: typeof body.pdfPageNumber === "string" && body.pdfPageNumber ? body.pdfPageNumber : undefined,
-      pdfPageCount: typeof body.pdfPageCount === "string" && body.pdfPageCount ? body.pdfPageCount : undefined,
-      pdfDocumentName: typeof body.pdfDocumentName === "string" && body.pdfDocumentName ? body.pdfDocumentName : undefined,
-      pdfPageText: typeof body.pdfPageText === "string" ? body.pdfPageText : undefined,
-      pdfTextSpans: typeof body.pdfTextSpans === "string" && body.pdfTextSpans ? body.pdfTextSpans : undefined,
-    });
-    if (!metadata.success) {
-      throw new AppError(
-        "VALIDATION_ERROR",
-        "Request contains invalid fields.",
-        400,
-        metadata.error.issues.map(issue => ({ path: issue.path.join("."), message: issue.message })),
-      );
-    }
-
-    const result = await captureService.upload({
-      bytes: new Uint8Array(await image.arrayBuffer()),
-      contentType: image.type,
-      originalFilename: image.name || null,
-      uploadBatchId: metadata.data.uploadBatchId ?? null,
-      batchPosition: metadata.data.batchPosition ?? null,
-      ...(metadata.data.pdfPageNumber !== undefined ? {
-        pdf: {
-          pageNumber: metadata.data.pdfPageNumber,
-          pageCount: metadata.data.pdfPageCount!,
-          documentName: metadata.data.pdfDocumentName!,
-          pageText: metadata.data.pdfPageText!,
-          textSpans: metadata.data.pdfTextSpans!,
-        },
-      } : {}),
-    });
-
+    const { upload } = await parseImageMultipart(context);
+    const result = await captureService.upload(upload);
     return context.json(
       {
-        capture: {
-          id: result.id,
-          status: result.status,
-          mimeType: result.mimeType,
-          byteSize: result.byteSize,
-          width: result.width,
-          height: result.height,
-          uploadedAt: result.uploadedAt,
-        },
+        capture: uploadSummary(result),
         duplicate: result.duplicate,
       },
       result.duplicate ? 200 : 201,
