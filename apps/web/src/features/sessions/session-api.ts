@@ -51,4 +51,21 @@ export const createSession = (input: SessionInput) => api<{ session: CaptureSess
 export const updateSession = (id: string, input: Partial<SessionInput>) => api<{ session: CaptureSession }>(`/api/v1/capture-sessions/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 export const setSessionPinned = (id: string, pinned: boolean) => api<{ session: CaptureSession }>(`/api/v1/capture-sessions/${id}/pin`, { method: "PATCH", body: JSON.stringify({ pinned }) });
 export const deleteSession = (id: string, disposition: "detach" | "delete") => api<void>(`/api/v1/capture-sessions/${id}?captureDisposition=${disposition}`, { method: "DELETE" });
+/** Matches bulkDeleteCaptureSessionsSchema: at most 200 sessions per request. */
+const BULK_SESSION_BATCH_SIZE = 200;
+export async function deleteSessions(sessionIds: string[], disposition: "detach" | "delete") {
+  const ids = [...new Set(sessionIds)];
+  let deletedCount = 0;
+  for (let index = 0; index < ids.length; index += BULK_SESSION_BATCH_SIZE) {
+    const result = await api<{ deletedCount: number }>("/api/v1/capture-sessions/bulk-delete", {
+      method: "POST",
+      body: JSON.stringify({
+        sessionIds: ids.slice(index, index + BULK_SESSION_BATCH_SIZE),
+        captureDisposition: disposition,
+      }),
+    });
+    deletedCount += result.deletedCount;
+  }
+  return { deletedCount };
+}
 export const createUploadBatch = (expectedCount: number, captureSessionId: string | null) => api<{ batch: { id: string } }>("/api/v1/capture-upload-batches", { method: "POST", body: JSON.stringify({ expectedCount, captureSessionId }) });
