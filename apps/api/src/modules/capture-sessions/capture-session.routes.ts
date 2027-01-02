@@ -4,7 +4,7 @@ import type { AppVariables } from "../../http/request-context";
 import { validationErrorResponse } from "../../http/validation";
 import { requireSession } from "../auth/auth.middleware";
 import type { CaptureService } from "../captures/capture.service";
-import { captureSessionIdSchema, captureSessionInputSchema, captureSessionListSchema, captureSessionPinSchema, createUploadBatchSchema, deleteCaptureSessionQuerySchema, sessionCaptureListSchema, sessionTermListSchema, sessionTermPositionInputSchema, sessionTermPositionQuerySchema, sessionTermSortInputSchema } from "./capture-session.schemas";
+import { bulkDeleteCaptureSessionsSchema, captureSessionIdSchema, captureSessionInputSchema, captureSessionListSchema, captureSessionPinSchema, createUploadBatchSchema, deleteCaptureSessionQuerySchema, sessionCaptureListSchema, sessionTermListSchema, sessionTermPositionInputSchema, sessionTermPositionQuerySchema, sessionTermSortInputSchema } from "./capture-session.schemas";
 import type { CaptureSessionService } from "./capture-session.service";
 import type { SessionTermService } from "./session-term.service";
 
@@ -19,6 +19,10 @@ export function createCaptureSessionRoutes(service: CaptureSessionService, captu
     const input = context.req.valid("json");
     const session = await service.create({ name: input.name ?? null, sourceType: input.sourceType ?? null, sourceTitle: input.sourceTitle ?? null, sourceDetail: input.sourceDetail ?? null, sourceUrl: input.sourceUrl ?? null, encounteredAt: input.encounteredAt ? new Date(input.encounteredAt) : null });
     return context.json({ session }, 201);
+  });
+  routes.post("/bulk-delete", zValidator("json", bulkDeleteCaptureSessionsSchema, (result, context) => { if (!result.success) return validationErrorResponse(result, context as never); }), async (context) => {
+    const input = context.req.valid("json");
+    return context.json(await service.deleteMany(input.sessionIds, input.captureDisposition));
   });
   routes.get("/:sessionId", zValidator("param", captureSessionIdSchema), async (context) => context.json({ session: await service.get(context.req.valid("param").sessionId) }));
   routes.patch("/:sessionId/pin", zValidator("param", captureSessionIdSchema), zValidator("json", captureSessionPinSchema), async (context) => {

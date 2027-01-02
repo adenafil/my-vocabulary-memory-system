@@ -44,4 +44,11 @@ export class CaptureSessionService {
     if (!jobs) throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);
     await deleteMediaObjects(jobs, { storage: this.storage, repository: this.captures });
   }
+  async deleteMany(sessionIds: string[], disposition: "detach" | "delete") {
+    const ids = [...new Set(sessionIds)];
+    const jobs = await this.repository.deleteMany(ids, disposition);
+    if (!jobs) throw new AppError("CAPTURE_SESSION_NOT_FOUND", "One or more sessions were not found.", 404);
+    await deleteMediaObjects(jobs, { storage: this.storage, repository: this.captures });
+    return { deletedCount: ids.length };
+  }
 }

@@ -1,6 +1,6 @@
 import { and, desc, eq, ilike, inArray, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
-import { captures, captureSessions, captureUploadBatches, mediaDeletionJobs } from "../../db/schema";
+import { captureMedia, captures, captureSessions, captureUploadBatches, mediaDeletionJobs } from "../../db/schema";
 import { escapeLikePattern } from "../../lib/sql";
 import type { SessionListCursor } from "./capture-session-cursor";
 
@@ -31,6 +31,7 @@ export interface CaptureSessionRepository {
   createUploadBatch(input: { id: string; captureSessionId: string | null; expectedCount: number }): Promise<void>;
   findUploadBatch(id: string): Promise<{ id: string; captureSessionId: string | null; expectedCount: number } | null>;
   delete(id: string, disposition: "detach" | "delete"): Promise<Array<{ jobId: string; objectKey: string }> | null>;
+  deleteMany(ids: string[], disposition: "detach" | "delete"): Promise<Array<{ jobId: string; objectKey: string }> | null>;
 }
 
 const sessionSelection = {
@@ -148,10 +149,16 @@ export class DrizzleCaptureSessionRepository implements CaptureSessionRepository
   }
 
   async delete(id: string, disposition: "detach" | "delete") {
+    return this.deleteMany([id], disposition);
+  }
+
+  async deleteMany(ids: string[], disposition: "detach" | "delete") {
+    if (ids.length === 0) return [];
     return this.db.transaction(async (tx) => {
-      const [session] = await tx.select({ id: captureSessions.id }).from(captureSessions).where(eq(captureSessions.id, id)).limit(1);
-      if (!session) return null;
+      const sessions = await tx.select({ id: captureSessions.id }).from(captureSessions).where(inArray(captureSessions.id, ids));
+      if (sessions.length !== ids.length) return null;
       if (disposition === "detach") {
+        const idList = sql.join(ids.map((id) => sql`${id}`), sql`, `);
         await tx.execute(sql`
           update captures set
             source_type = coalesce(captures.source_type, ${captureSessions.sourceType}),
@@ -162,25 +169,27 @@ export class DrizzleCaptureSessionRepository implements CaptureSessionRepository
             capture_session_id = null,
             updated_at = now()
           from capture_sessions
-          where captures.capture_session_id = capture_sessions.id and capture_sessions.id = ${id}
+          where captures.capture_session_id = capture_sessions.id
+            and capture_sessions.id in (${idList})
         `);
         // Detaching keeps the captures, so their upload batches must outlive
-        // the session too. The batch time and id are what preserve the
+        // the sessions too. The batch time and id are what preserve the
         // confirmed screenshot story order once the session link is gone.
         // Clear the session link first so the session delete below no longer
         // cascades to the batches.
-        await tx.execute(sql`
-          update capture_upload_batches set capture_session_id = null
-          where capture_session_id = ${id}
-        `);
-        await tx.delete(captureSessions).where(eq(captureSessions.id, id));
+        await tx.update(captureUploadBatches).set({ captureSessionId: null }).where(inArray(captureUploadBatches.captureSessionId, ids));
+        await tx.delete(captureSessions).where(inArray(captureSessions.id, ids));
         return [];
       }
-      const rows = await tx.select({ id: captures.id, objectKey: captures.objectKey }).from(captures).where(eq(captures.captureSessionId, id));
-      const jobs = rows.flatMap((row) => [row.objectKey].filter((key): key is string => Boolean(key)).map((objectKey) => ({ id: crypto.randomUUID(), objectKey })));
+      const rows = await tx.select({ id: captures.id, objectKey: captures.objectKey }).from(captures).where(inArray(captures.captureSessionId, ids));
+      const frameRows = rows.length > 0
+        ? await tx.select({ objectKey: captureMedia.objectKey }).from(captureMedia).where(inArray(captureMedia.captureId, rows.map((row) => row.id)))
+        : [];
+      const objectKeys = [...new Set([...rows, ...frameRows].flatMap((row) => row.objectKey ? [row.objectKey] : []))];
+      const jobs = objectKeys.map((objectKey) => ({ id: crypto.randomUUID(), objectKey }));
       if (jobs.length > 0) await tx.insert(mediaDeletionJobs).values(jobs);
       if (rows.length > 0) await tx.delete(captures).where(inArray(captures.id, rows.map((row) => row.id)));
-      await tx.delete(captureSessions).where(eq(captureSessions.id, id));
+      await tx.delete(captureSessions).where(inArray(captureSessions.id, ids));
       return jobs.map(({ id: jobId, objectKey }) => ({ jobId, objectKey }));
     });
   }
