@@ -170,6 +170,20 @@ book that gains a page each day keeps its place without being marked as
 recently edited. The Sessions page and the Session picker can search names and
 source metadata, and search results report each Session's full status counts.
 
+The Sessions page can select one or many Sessions with **Select** or
+press-and-hold. Selection covers the current search results or all loaded list
+pages; changing the query, pressing Escape, or tapping outside the selection
+clears it, and **Select all** / **Deselect all** act on the loaded Sessions.
+Bulk deletion calls `POST /api/v1/capture-sessions/bulk-delete` with 1 to 200
+ids and `captureDisposition` `"detach"` or `"delete"`. The operation is atomic:
+if any id is missing it returns `404` and changes nothing. `detach` keeps
+captures, materializes their effective source metadata, clears session and
+upload-batch links, and keeps encounters; `delete` queues media deletion jobs
+for capture and frame objects, deletes the captures and Sessions (cascading
+encounters, upload batches, and reader positions), and keeps canonical terms.
+Success clears the selection and invalidates Sessions, captures, counts, and
+activity; failure keeps the selection and shows the error.
+
 A Session's terms list is one row per Encounter, sortable by newest linked or
 alphabetical. Each row resolves Context as anchored paragraph text first, then
 capture Context, shows it with the shared read-aloud control on image and
