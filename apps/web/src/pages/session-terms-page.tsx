@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { IconSticker, Sticker } from "@/components/ui/sticker";
 import { useCaptureSearch } from "@/features/captures/use-capture-search";
+import { CopySessionTermsPromptDialog } from "@/features/sessions/copy-session-terms-prompt-dialog";
 import { getSession, getSessionTermSort, listSessionTerms, saveSessionTermSort, type SessionTermSort } from "@/features/sessions/session-api";
 import { sessionSourceParts } from "@/features/sessions/session-display";
 import { SessionTermRow } from "@/features/sessions/session-term-row";
@@ -129,7 +130,10 @@ export function SessionTermsPage() {
   return <main data-page="session-terms" className="mx-auto w-full max-w-[1100px] overflow-x-clip px-4 py-8 md:px-8 md:py-16">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <Button asChild variant="ghost"><Link to={`/sessions/${sessionId}`}><ArrowLeft /> Session</Link></Button>
-      <Button asChild variant="secondary" size="sm"><Link to={`/review?session=${sessionId}`}>Review Session</Link></Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <CopySessionTermsPromptDialog sessionId={sessionId} sessionHeading={heading} searchQuery={captureSearch.search} />
+        <Button asChild variant="secondary" size="sm"><Link to={`/review?session=${sessionId}`}>Review Session</Link></Button>
+      </div>
     </div>
 
     <header data-page-header className="mt-6 border-b-2 border-ink pb-8 md:pb-9">

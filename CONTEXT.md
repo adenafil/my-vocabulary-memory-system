@@ -200,6 +200,19 @@ highlights it; restoring and active searches never write a position. A missing
 or deleted marker falls back to the top of the list, and the next scroll
 replaces it.
 
+**Copy AI prompt** on the Session terms page builds a clipboard prompt for an
+external AI chat from all unique terms in the Session or from the active search
+results (chosen in the dialog; search results default while searching). Terms
+load on dialog open by paging the Session term list to the end (50 per page,
+alphabetical), then deduplicating Encounters by Term and merging up to five
+unique plain-text contextual meanings. The prompt can request one essay
+(optional topic and Short/Medium/Long length) or one sentence per term at CEFR
+A1–C2 (Mixed spans levels for sentences), with optional Indonesian translation;
+terms without meanings are listed as unrecorded and treated as unanchored. No
+AI service is called. Copy success closes the dialog with a toast; clipboard
+failure keeps it open with an error. The chosen CEFR level shares the usage
+prompt preference, with Essay falling back from a stored Mixed choice to B2.
+
 ## Inbox
 
 The Inbox is a cross-Session workflow view of Captures by curation status. It

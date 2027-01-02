@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { getSession, getSessionTermPosition, getSessionTermSort, listSessionTerms, saveSessionTermPosition, saveSessionTermSort } from "@/features/sessions/session-api";
+import { getSession, getSessionTermPosition, getSessionTermSort, listAllSessionTerms, listSessionTerms, saveSessionTermPosition, saveSessionTermSort } from "@/features/sessions/session-api";
 import { SessionTermsPage } from "./session-terms-page";
 import type { CaptureFrame, SessionTermEntry } from "@/types/api";
 
@@ -12,6 +12,7 @@ vi.mock("@/features/sessions/session-api", async (importOriginal) => {
     ...actual,
     getSession: vi.fn(),
     listSessionTerms: vi.fn(),
+    listAllSessionTerms: vi.fn(),
     getSessionTermPosition: vi.fn(),
     saveSessionTermPosition: vi.fn(),
     getSessionTermSort: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock("@/features/sessions/session-api", async (importOriginal) => {
 
 const mockedSession = vi.mocked(getSession);
 const mockedTerms = vi.mocked(listSessionTerms);
+const mockedAllTerms = vi.mocked(listAllSessionTerms);
 const mockedGetPosition = vi.mocked(getSessionTermPosition);
 const mockedSavePosition = vi.mocked(saveSessionTermPosition);
 const mockedGetSort = vi.mocked(getSessionTermSort);
@@ -77,6 +79,7 @@ function setupMocks() {
     counts: { termCount: 1, encounterCount: 1, captureCount: 1 },
     nextCursor: null,
   } as never);
+  mockedAllTerms.mockResolvedValue([makeEntry()]);
   mockedGetPosition.mockResolvedValue({ position: null });
   mockedSavePosition.mockResolvedValue({
     position: { encounterId: "encounter-1", updatedAt: "2026-09-19T12:00:00.000Z" },
@@ -157,6 +160,21 @@ describe("session terms page", () => {
     expect(screen.getByAltText("The alpha passage.")).toBeInTheDocument();
     expect(screen.getByText("A source page")).toBeInTheDocument();
     expect(screen.getByText("meaning").tagName).toBe("STRONG");
+  });
+
+  test("offers the AI prompt dialog and follows the active search scope", async () => {
+    setupMocks();
+    renderPage("/sessions/session-1/terms?q=alpha");
+    await screen.findByRole("heading", { level: 1, name: "Terms from this Session." });
+    await waitFor(() => expect(mockedTerms).toHaveBeenCalledWith({ sessionId: "session-1", sort: "recent", limit: 20, query: "alpha" }));
+    const user = (await import("@testing-library/user-event")).default.setup();
+
+    await user.click(screen.getByRole("button", { name: "Copy AI prompt for this Session" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Copy AI prompt" });
+    expect(within(dialog).getByRole("radio", { name: "Search results for “alpha”" })).toBeChecked();
+    expect(within(dialog).getByRole("radio", { name: "All session terms" })).toBeInTheDocument();
+    await waitFor(() => expect(mockedAllTerms).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "session-1", query: "alpha" })));
   });
 
   test("previews the anchored paragraph instead of the full text capture", async () => {
