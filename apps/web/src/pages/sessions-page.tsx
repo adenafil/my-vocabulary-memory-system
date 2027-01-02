@@ -1,21 +1,26 @@
-import { FolderOpen, Search, X } from "lucide-react";
+import { FolderOpen, Search, SquareCheck, X } from "lucide-react";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { SakuraEmptySprig } from "@/components/brand/sakura-atmosphere";
 import { Alert } from "@/components/ui/alert";
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { IconSticker } from "@/components/ui/sticker";
+import { useCaptureSelectionChrome } from "@/components/shell/capture-selection-mode";
+import { CaptureSelectionBar, type CaptureSelectionBarAction } from "@/features/captures/capture-selection-bar";
+import { useCaptureSelectionDismiss } from "@/features/captures/use-capture-selection-dismiss";
 import { UploadQueue } from "@/features/captures/upload-queue";
 import { SessionCard } from "@/features/sessions/session-card";
 import { SessionForm } from "@/features/sessions/session-form";
-import { listSessions, setSessionPinned } from "@/features/sessions/session-api";
+import { deleteSessions, listSessions, setSessionPinned } from "@/features/sessions/session-api";
 import { listTermStats } from "@/features/terms/term-api";
 import { getReviewProgress } from "@/features/reviews/review-api";
+import { useItemSelection } from "@/lib/use-item-selection";
 import { markdownToPlainText } from "@/lib/markdown";
 import { usePageTitle } from "@/lib/use-page-title";
 import { formatDate, todayInAppTimeZone } from "@/lib/utils";
@@ -47,6 +52,10 @@ export function SessionsPage() {
   const [debounced, setDebounced] = useState(urlQuery);
   const searchValue = debounced.trim();
   const canSearch = searchValue.length >= SEARCH_MIN_LENGTH;
+  const { selecting, selected, begin, start, toggle, selectAll, clear, cancel } = useItemSelection();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  useCaptureSelectionChrome(selecting);
+  const dismissSelection = useCaptureSelectionDismiss(selecting, cancel);
 
   const sessionsQuery = useInfiniteQuery({ queryKey: ["sessions"], queryFn: ({ pageParam }) => listSessions(pageParam ? { cursor: pageParam } : {}), initialPageParam: "", getNextPageParam: page => page.nextCursor ?? undefined });
   // One word a day, chosen deterministically from the date rather than at
@@ -76,6 +85,11 @@ export function SessionsPage() {
   });
   const searchResults = searchQuery.data?.sessions ?? [];
   const searchBusy = canSearch && (debounced.trim() !== query.trim() || searchQuery.isPending || searchQuery.isFetching);
+  const visibleSessions = canSearch ? searchResults : sessions;
+  const selectedSessions = visibleSessions.filter(session => selected.includes(session.id));
+  const selectedIds = selectedSessions.map(session => session.id);
+  const selectedCaptureCount = selectedSessions.reduce((sum, session) => sum + (session.captureCount ?? 0), 0);
+  const allVisibleSelected = visibleSessions.length > 0 && visibleSessions.every(session => selected.includes(session.id));
   const pin = useMutation({
     mutationFn: ({ id, pinned }: { id: string; pinned: boolean }) => setSessionPinned(id, pinned),
     onSuccess: async (_session, variables) => {
@@ -85,11 +99,55 @@ export function SessionsPage() {
     onError: error => toast.error(error.message, { id: "session-pin" }),
   });
   const togglePin = (session: CaptureSession) => pin.mutate({ id: session.id, pinned: !session.pinnedAt });
+  const deletion = useMutation({
+    mutationFn: ({ ids, disposition }: { ids: string[]; disposition: "detach" | "delete" }) => deleteSessions(ids, disposition),
+    onSuccess: async (data, { ids }) => {
+      cancel();
+      setConfirmDelete(false);
+      for (const id of ids) client.removeQueries({ queryKey: ["session-detail", id] });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["sessions"] }),
+        client.invalidateQueries({ queryKey: ["captures"] }),
+        client.invalidateQueries({ queryKey: ["capture-counts"] }),
+        client.invalidateQueries({ queryKey: ["stats-activity"] }),
+      ]);
+      toast.success(data.deletedCount === 1 ? "Session deleted." : `${data.deletedCount} sessions deleted.`);
+    },
+    onError: error => {
+      setConfirmDelete(false);
+      toast.error(error.message);
+    },
+  });
+  const selectionActions: CaptureSelectionBarAction[] = visibleSessions.length > 0 ? [{
+    key: "select-all",
+    label: allVisibleSelected ? "Deselect all" : visibleSessions.length === 1 ? "Select all" : `Select all ${visibleSessions.length}`,
+    icon: <SquareCheck strokeWidth={2.25} />,
+    onClick: allVisibleSelected ? clear : () => selectAll(visibleSessions.map(session => session.id)),
+    disabled: deletion.isPending,
+    showWhenEmpty: true,
+  }] : [];
 
   useEffect(() => {
     setQuery(urlQuery);
     setDebounced(urlQuery);
   }, [urlQuery]);
+
+  useEffect(() => {
+    // A query change changes which sessions are on screen, so a selection made
+    // under the old view must not carry over to the new one.
+    cancel();
+  }, [query, searchValue, cancel]);
+
+  useEffect(() => {
+    if (!selecting) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || confirmDelete) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+      cancel();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [selecting, confirmDelete, cancel]);
 
   useEffect(() => {
     if (query === urlQuery) return;
@@ -128,7 +186,7 @@ export function SessionsPage() {
   }, [sessionsQuery.hasNextPage, sessionsQuery.isFetchingNextPage, sessionsQuery.isFetchNextPageError, sessionsQuery.fetchNextPage]);
 
   const renderCards = (items: CaptureSession[], className = "mt-10") => <div data-sessions-grid className={`${className} grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3`}>
-    {items.map((session, index) => <SessionCard key={session.id} session={session} index={index} lead={!canSearch && index === 0} onTogglePin={togglePin} pinPending={pin.isPending && pin.variables?.id === session.id} />)}
+    {items.map((session, index) => <SessionCard key={session.id} session={session} index={index} lead={!canSearch && index === 0} onTogglePin={togglePin} pinPending={pin.isPending && pin.variables?.id === session.id} selecting={selecting} selected={selected.includes(session.id)} onStartSelection={() => start(session.id)} onToggle={() => toggle(session.id)} />)}
   </div>;
   const captureTotal = sessions.reduce((sum, session) => sum + (session.captureCount ?? 0), 0);
   const pinnedTotal = sessions.filter(session => Boolean(session.pinnedAt)).length;
@@ -145,7 +203,7 @@ export function SessionsPage() {
   // keeps the edition honest until the last page arrives.
   const loadedSuffix = sessionsQuery.hasNextPage ? "+" : "";
 
-  return <main data-page="sessions" className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16">
+  return <main data-page="sessions" onClick={dismissSelection} className="mx-auto w-full max-w-[1500px] overflow-x-clip px-4 py-10 md:px-8 md:py-16">
     <header data-page-header className="flex flex-col gap-7 border-b-2 border-ink pb-9 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0">
         <div className="broadsheet-page-meta">
@@ -164,7 +222,7 @@ export function SessionsPage() {
           {query.trim().length === 1 && <p className="text-xs leading-relaxed text-muted-foreground">Type one more character to search.</p>}
         </search>
       </div>
-      <div className="broadsheet-sessions-actions grid w-full grid-cols-1 gap-3 sm:flex sm:w-auto sm:flex-wrap"><UploadQueue label="Quick upload" /><SessionForm open={newSessionOpen} onOpenChange={setNewSessionOpen} /></div>
+      <div className="broadsheet-sessions-actions grid w-full grid-cols-1 gap-3 sm:flex sm:w-auto sm:flex-wrap"><UploadQueue label="Quick upload" /><SessionForm open={newSessionOpen} onOpenChange={setNewSessionOpen} /><Button variant="secondary" title="Select several sessions. You can also hold any session." onClick={() => { if (selecting) cancel(); else begin(); }}>{selecting ? "Cancel selection" : "Select"}</Button></div>
     </header>
 
     <div className="broadsheet-tempo-rule" aria-hidden="true" />
@@ -280,5 +338,22 @@ export function SessionsPage() {
                 </section>
               </aside>
             </div>}
+    {selecting && <div aria-hidden className="h-16 md:h-24" />}
+    {selecting && <CaptureSelectionBar count={selectedIds.length} pending={deletion.isPending} onDelete={() => setConfirmDelete(true)} onCancel={cancel} actions={selectionActions} itemNoun={{ singular: "session", plural: "sessions" }} selectionLabel="Session selection" emptyLabel="Tap sessions to select" />}
+    <AlertDialog open={confirmDelete} onOpenChange={open => { if (!deletion.isPending) setConfirmDelete(open); }}>
+      <AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:w-[min(620px,calc(100%-2rem))]">
+        <AlertDialogHeader className="space-y-3">
+          <AlertDialogTitle>{selectedIds.length === 1 ? "Delete this session?" : `Delete ${selectedIds.length} sessions?`}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {selectedIds.length === 1 ? "1 session" : `${selectedIds.length} sessions`} with {selectedCaptureCount} {selectedCaptureCount === 1 ? "capture" : "captures"} selected. Keep captures as loose captures and preserve effective source metadata, or permanently delete the sessions and every capture inside them.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter className="mt-8 flex-col gap-4 sm:flex-row">
+          <AlertDialogCancel className="w-full sm:w-auto sm:flex-1" disabled={deletion.isPending}>Cancel</AlertDialogCancel>
+          <Button type="button" variant="secondary" className="w-full sm:w-auto sm:flex-1" disabled={deletion.isPending || selectedIds.length === 0} onClick={() => deletion.mutate({ ids: selectedIds, disposition: "detach" })}>Keep captures</Button>
+          <Button type="button" variant="destructive" className="w-full sm:w-auto sm:flex-1" disabled={deletion.isPending || selectedIds.length === 0} onClick={() => deletion.mutate({ ids: selectedIds, disposition: "delete" })}>Delete everything</Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </main>;
 }

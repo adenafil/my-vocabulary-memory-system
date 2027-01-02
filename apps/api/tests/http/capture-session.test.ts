@@ -14,6 +14,7 @@ import { testConfig } from "../helpers/test-config";
 
 class FakeSessions implements CaptureSessionRepository {
   sessions = new Map<string, CaptureSessionRecord>(); batches = new Map<string, { id: string; captureSessionId: string | null; expectedCount: number }>();
+  lastDeleteDisposition: "detach" | "delete" | null = null;
   async create(input: CaptureSessionInput & { id: string }) { const now = new Date(); const value = { ...input, pinnedAt: null, createdAt: now, updatedAt: now }; this.sessions.set(input.id, value); return value; }
   async list(input: { limit: number; cursor?: SessionListCursor }) {
     const rows = [...this.sessions.values()]
@@ -56,7 +57,13 @@ class FakeSessions implements CaptureSessionRepository {
   async setPinned(id: string, pinnedAt: Date | null) { const current = this.sessions.get(id); if (!current) return null; const value = { ...current, pinnedAt }; this.sessions.set(id, value); return value; }
   async createUploadBatch(input: { id: string; captureSessionId: string | null; expectedCount: number }) { this.batches.set(input.id, input); }
   async findUploadBatch(id: string) { return this.batches.get(id) ?? null; }
-  async delete(id: string) { return this.sessions.delete(id) ? [] : null; }
+  async delete(id: string, disposition: "detach" | "delete") { return this.deleteMany([id], disposition); }
+  async deleteMany(ids: string[], disposition: "detach" | "delete") {
+    if (ids.some(id => !this.sessions.has(id))) return null;
+    this.lastDeleteDisposition = disposition;
+    for (const id of ids) this.sessions.delete(id);
+    return [];
+  }
 }
 
 const sessions = new FakeSessions(); const captures = new FakeCaptureRepository(); const storage = new FakeObjectStorage(); const authRepository = new FakeAuthRepository(); const authService = new AuthService(authRepository, testConfig.SESSION_TTL_SECONDS); let cookie = "";
@@ -66,7 +73,7 @@ const app = createApp({ config: testConfig, authService, readiness: new StaticRe
 
 beforeAll(async () => { authRepository.users.set("owner", { id: crypto.randomUUID(), username: "owner", email: "owner@wordkeep.test", passwordHash: await Bun.password.hash("correct horse battery staple") }); const response = await app.request("/api/v1/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "owner@wordkeep.test", password: "correct horse battery staple" }) }); cookie = response.headers.get("set-cookie") ?? ""; });
 
-beforeEach(() => { sessions.sessions.clear(); sessions.batches.clear(); captures.captures.clear(); storage.reset(); });
+beforeEach(() => { sessions.sessions.clear(); sessions.batches.clear(); sessions.lastDeleteDisposition = null; captures.captures.clear(); storage.reset(); });
 
 describe("Capture Session API", () => {
   test("creates an entirely optional Session", async () => {
@@ -183,6 +190,73 @@ describe("Capture Session API", () => {
 
     const noMatch = await app.request("/api/v1/capture-sessions?query=does-not-exist", { headers: { cookie } });
     expect((await noMatch.json() as { sessions: unknown[] }).sessions).toEqual([]);
+  });
+  test("bulk deletes several sessions with either capture disposition", async () => {
+    const create = async (name: string) => {
+      const response = await app.request("/api/v1/capture-sessions", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ name }) });
+      return (await response.json() as { session: { id: string } }).session;
+    };
+    const first = await create("First session");
+    const second = await create("Second session");
+
+    const detach = await app.request("/api/v1/capture-sessions/bulk-delete", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ sessionIds: [first.id, second.id, first.id], captureDisposition: "detach" }),
+    });
+    expect(detach.status).toBe(200);
+    expect(await detach.json()).toEqual({ deletedCount: 2 });
+    expect(sessions.lastDeleteDisposition).toBe("detach");
+    expect(sessions.sessions.size).toBe(0);
+
+    const third = await create("Third session");
+    const remove = await app.request("/api/v1/capture-sessions/bulk-delete", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ sessionIds: [third.id], captureDisposition: "delete" }),
+    });
+    expect(remove.status).toBe(200);
+    expect(await remove.json()).toEqual({ deletedCount: 1 });
+    expect(sessions.lastDeleteDisposition).toBe("delete");
+    expect(sessions.sessions.size).toBe(0);
+  });
+  test("rejects invalid bulk deletes and leaves every session when one is missing", async () => {
+    const unauthorized = await app.request("/api/v1/capture-sessions/bulk-delete", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sessionIds: [crypto.randomUUID()], captureDisposition: "detach" }),
+    });
+    expect(unauthorized.status).toBe(401);
+
+    const invalidBodies = [
+      { sessionIds: [], captureDisposition: "detach" },
+      { sessionIds: ["not-a-uuid"], captureDisposition: "detach" },
+      { sessionIds: [crypto.randomUUID()], captureDisposition: "keep" },
+      { sessionIds: Array.from({ length: 201 }, () => crypto.randomUUID()), captureDisposition: "detach" },
+    ];
+    for (const body of invalidBodies) {
+      const invalid = await app.request("/api/v1/capture-sessions/bulk-delete", {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      expect(invalid.status).toBe(400);
+    }
+
+    const create = async (name: string) => {
+      const response = await app.request("/api/v1/capture-sessions", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ name }) });
+      return (await response.json() as { session: { id: string } }).session;
+    };
+    const kept = await create("Kept session");
+    const missing = await app.request("/api/v1/capture-sessions/bulk-delete", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ sessionIds: [kept.id, crypto.randomUUID()], captureDisposition: "delete" }),
+    });
+    expect(missing.status).toBe(404);
+    expect((await missing.json() as { error: { code: string } }).error.code).toBe("CAPTURE_SESSION_NOT_FOUND");
+    expect(sessions.sessions.has(kept.id)).toBe(true);
+    expect(sessions.lastDeleteDisposition).toBeNull();
   });
   test("rejects invalid session cursors and oversized limits", async () => {
     const invalidCursor = await app.request("/api/v1/capture-sessions?cursor=not-a-cursor", { headers: { cookie } });

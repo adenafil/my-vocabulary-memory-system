@@ -1,20 +1,23 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { transferableAbortController } from "node:util";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { toast } from "sonner";
+import { CaptureSelectionModeProvider, useCaptureSelectionMode } from "@/components/shell/capture-selection-mode";
 import { SessionsPage } from "./sessions-page";
-import { listSessions, setSessionPinned, updateSession } from "@/features/sessions/session-api";
+import { deleteSessions, listSessions, setSessionPinned, updateSession } from "@/features/sessions/session-api";
 
 vi.mock("@/features/sessions/session-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/sessions/session-api")>();
-  return { ...actual, listSessions: vi.fn(), setSessionPinned: vi.fn(), updateSession: vi.fn() };
+  return { ...actual, deleteSessions: vi.fn(), listSessions: vi.fn(), setSessionPinned: vi.fn(), updateSession: vi.fn() };
 });
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
 const mockedList = vi.mocked(listSessions);
+const mockedDeleteSessions = vi.mocked(deleteSessions);
 const mockedSetPinned = vi.mocked(setSessionPinned);
 
 const session = {
@@ -43,13 +46,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function SelectionModeProbe() {
+  const { active } = useCaptureSelectionMode();
+  return <span data-testid="selection-mode">{active ? "active" : "inactive"}</span>;
+}
+
 function renderSessions(initialEntry = "/sessions") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const router = createMemoryRouter([
     { path: "/sessions", Component: SessionsPage },
     { path: "/sessions/:sessionId", Component: () => <div>Detail page</div> },
   ], { initialEntries: [initialEntry] });
-  render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+  render(
+    <QueryClientProvider client={queryClient}>
+      <CaptureSelectionModeProvider>
+        <SelectionModeProbe />
+        <RouterProvider router={router} />
+      </CaptureSelectionModeProvider>
+    </QueryClientProvider>,
+  );
   return router;
 }
 
@@ -300,5 +315,226 @@ describe("sessions page load more", () => {
     expect(await screen.findByText("Sessions unavailable")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("heading", { name: "Quiet pages" })).toBeInTheDocument();
+  });
+});
+
+describe("sessions page selection", () => {
+  test("starts selection by holding a card, toggles cards without navigating, and Escape cancels", async () => {
+    mockedList.mockResolvedValue({ sessions: [session, secondSession], nextCursor: null } as never);
+    const user = userEvent.setup();
+    const router = renderSessions();
+
+    await screen.findByRole("heading", { name: "Shameless night" });
+    const firstLink = screen.getByRole("heading", { name: "Shameless night" }).closest("a")!;
+    fireEvent.pointerDown(firstLink, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+
+    const toolbar = await screen.findByRole("toolbar", { name: "Session selection" }, { timeout: 1500 });
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName("1 selected");
+    expect(screen.getByTestId("selection-mode")).toHaveTextContent("active");
+    expect(router.state.location.pathname).toBe("/sessions");
+
+    const firstCard = screen.getByRole("heading", { name: "Shameless night" }).closest("article")!;
+    expect(within(firstCard).queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pin Shameless night" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /edit shameless night/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Deselect Shameless night" })).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("button", { name: "Select Quiet pages" }));
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName("2 selected");
+    await user.click(screen.getByRole("button", { name: "Deselect Quiet pages" }));
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName("1 selected");
+    expect(router.state.location.pathname).toBe("/sessions");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Session selection" })).not.toBeInTheDocument());
+    expect(screen.getByTestId("selection-mode")).toHaveTextContent("inactive");
+    expect(screen.getByRole("button", { name: "Pin Shameless night" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/sessions");
+  });
+
+  test("enters selection from Select, selects all loaded sessions, clears all, and exits on outside click", async () => {
+    mockedList.mockResolvedValue({ sessions: [session, secondSession], nextCursor: null } as never);
+    const user = userEvent.setup();
+    renderSessions();
+
+    await screen.findByRole("heading", { name: "Shameless night" });
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Session selection" });
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName("Tap sessions to select");
+    expect(screen.getByTestId("selection-mode")).toHaveTextContent("active");
+
+    await user.click(within(toolbar).getByRole("button", { name: "Select all 2" }));
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName("2 selected");
+    expect(screen.getByRole("button", { name: "Deselect Shameless night" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Deselect Quiet pages" })).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(within(toolbar).getByRole("button", { name: "Deselect all" }));
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName("Tap sessions to select");
+    expect(within(toolbar).getByRole("button", { name: "Select all 2" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("heading", { name: "Sessions" }));
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Session selection" })).not.toBeInTheDocument());
+    expect(screen.getByTestId("selection-mode")).toHaveTextContent("inactive");
+
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    const reopened = await screen.findByRole("toolbar", { name: "Session selection" });
+    await user.click(within(reopened).getByRole("button", { name: "Cancel selection" }));
+    expect(screen.queryByRole("toolbar", { name: "Session selection" })).not.toBeInTheDocument();
+  });
+
+  test("confirms and bulk deletes several sessions with Keep captures", async () => {
+    const threeCaptureSession = { ...secondSession, captureCount: 3 };
+    mockedList.mockResolvedValue({ sessions: [session, threeCaptureSession], nextCursor: null } as never);
+    mockedDeleteSessions.mockResolvedValue({ deletedCount: 2 });
+    const user = userEvent.setup();
+    const router = renderSessions();
+
+    await screen.findByRole("heading", { name: "Shameless night" });
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Session selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Select all 2" }));
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 2 selected sessions" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Delete 2 sessions?")).toBeInTheDocument();
+    expect(within(dialog).getByText(/2 sessions with 5 captures selected/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Keep captures" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Delete everything" })).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Keep captures" }));
+
+    await waitFor(() => expect(mockedDeleteSessions).toHaveBeenCalledWith(["session-1", "session-2"], "detach"));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Session selection" })).not.toBeInTheDocument());
+    expect(toast.success).toHaveBeenCalledWith("2 sessions deleted.");
+    expect(mockedList.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(router.state.location.pathname).toBe("/sessions");
+  });
+
+  test("deletes one session and everything inside when Delete everything is chosen", async () => {
+    mockedList.mockResolvedValue({ sessions: [session], nextCursor: null } as never);
+    mockedDeleteSessions.mockResolvedValue({ deletedCount: 1 });
+    const user = userEvent.setup();
+    renderSessions();
+
+    await screen.findByRole("heading", { name: "Shameless night" });
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Session selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Select all" }));
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 1 selected session" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Delete this session?")).toBeInTheDocument();
+    expect(within(dialog).getByText(/1 session with 2 captures selected/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Delete everything" }));
+
+    await waitFor(() => expect(mockedDeleteSessions).toHaveBeenCalledWith(["session-1"], "delete"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Session deleted."));
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Session selection" })).not.toBeInTheDocument());
+  });
+
+  test("disables the dialog actions while bulk deletion is pending", async () => {
+    mockedList.mockResolvedValue({ sessions: [session], nextCursor: null } as never);
+    let resolveDelete: (value: { deletedCount: number }) => void = () => {};
+    mockedDeleteSessions.mockImplementation(() => new Promise(resolve => { resolveDelete = resolve; }));
+    const user = userEvent.setup();
+    renderSessions();
+
+    await screen.findByRole("heading", { name: "Shameless night" });
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Session selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Select all" }));
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 1 selected session" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Keep captures" }));
+
+    await waitFor(() => expect(mockedDeleteSessions).toHaveBeenCalledWith(["session-1"], "detach"));
+    expect(within(dialog).getByRole("button", { name: "Keep captures" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Delete everything" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
+    expect(toolbar).toHaveAttribute("aria-busy", "true");
+
+    await act(async () => {
+      resolveDelete({ deletedCount: 1 });
+    });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Session deleted."));
+  });
+
+  test("keeps the selection and reports the error when bulk deletion fails", async () => {
+    mockedList.mockResolvedValue({ sessions: [session, secondSession], nextCursor: null } as never);
+    mockedDeleteSessions.mockRejectedValue(new Error("One or more sessions were not found."));
+    const user = userEvent.setup();
+    renderSessions();
+
+    await screen.findByRole("heading", { name: "Shameless night" });
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Session selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Select all 2" }));
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 2 selected sessions" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete everything" }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("One or more sessions were not found."));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    const retained = screen.getByRole("toolbar", { name: "Session selection" });
+    expect(within(retained).getByRole("status")).toHaveAccessibleName("2 selected");
+    expect(screen.getByRole("button", { name: "Deselect Shameless night" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Deselect Quiet pages" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("clears selection when the query changes and deletes selected search results", async () => {
+    vi.stubGlobal("AbortController", transferableAbortController().constructor);
+    mockedList.mockImplementation(async (input = {}) => input.query
+      ? { sessions: [secondSession], nextCursor: null } as never
+      : { sessions: [session], nextCursor: null } as never);
+    mockedDeleteSessions.mockResolvedValue({ deletedCount: 1 });
+    const user = userEvent.setup();
+    renderSessions();
+
+    await screen.findByRole("heading", { name: "Shameless night" });
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Session selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Select all" }));
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName("1 selected");
+
+    await user.type(screen.getByLabelText("Search sessions"), "quiet");
+    expect(screen.queryByRole("toolbar", { name: "Session selection" })).not.toBeInTheDocument();
+    expect(await screen.findByText("Search results")).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "Quiet pages" });
+
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    const searchToolbar = await screen.findByRole("toolbar", { name: "Session selection" });
+    await user.click(within(searchToolbar).getByRole("button", { name: "Select all" }));
+    await user.click(within(searchToolbar).getByRole("button", { name: "Delete 1 selected session" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete everything" }));
+
+    await waitFor(() => expect(mockedDeleteSessions).toHaveBeenCalledWith(["session-2"], "delete"));
+  });
+
+  test("selects every session across loaded infinite-query pages", async () => {
+    const thirdSession = { ...session, id: "session-3", name: "Third story", captureCount: 1 };
+    mockedList.mockResolvedValueOnce({ sessions: [session], nextCursor: "cursor-next" } as never)
+      .mockResolvedValueOnce({ sessions: [secondSession, thirdSession], nextCursor: null } as never);
+    mockedDeleteSessions.mockResolvedValue({ deletedCount: 3 });
+    const user = userEvent.setup();
+    renderSessions();
+
+    await screen.findByRole("heading", { name: "Shameless night" });
+    await user.click(screen.getByRole("button", { name: "Load more sessions" }));
+    await screen.findByRole("heading", { name: "Third story" });
+
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Session selection" });
+    await user.click(within(toolbar).getByRole("button", { name: "Select all 3" }));
+    expect(within(toolbar).getByRole("status")).toHaveAccessibleName("3 selected");
+    await user.click(within(toolbar).getByRole("button", { name: "Delete 3 selected sessions" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText(/3 sessions with 5 captures selected/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Delete everything" }));
+
+    await waitFor(() => expect(mockedDeleteSessions).toHaveBeenCalledWith(["session-1", "session-2", "session-3"], "delete"));
   });
 });

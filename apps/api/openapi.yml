@@ -1110,6 +1110,36 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
+  /api/v1/capture-sessions/bulk-delete:
+    post:
+      tags: [Capture sessions]
+      operationId: captureSessionsBulkDelete
+      summary: Delete several sessions
+      description: Deletes every listed session atomically. Detach keeps and unlinks their captures with effective source metadata; delete removes the captures and queues their media for deletion.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkDeleteCaptureSessionsRequest"
+      responses:
+        "200":
+          description: Number of deleted sessions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deletedCount]
+                properties:
+                  deletedCount:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/capture-sessions/{sessionId}:
     get:
       tags: [Capture sessions]
@@ -3580,6 +3610,21 @@ components:
           items:
             type: string
             format: uuid
+
+    BulkDeleteCaptureSessionsRequest:
+      type: object
+      required: [sessionIds, captureDisposition]
+      properties:
+        sessionIds:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: string
+            format: uuid
+        captureDisposition:
+          type: string
+          enum: [detach, delete]
 
     CreateTextCaptureRequest:
       type: object

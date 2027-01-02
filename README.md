@@ -264,6 +264,17 @@ capture detail, term timelines, Review, Quick Review, notifications, Session
 terms, search, and usage prompts. The paragraph-scoped AI prompt uses only that
 paragraph's text.
 
+Sessions are created, edited, searched, and deleted through
+`/api/v1/capture-sessions`. `POST /api/v1/capture-sessions/bulk-delete` removes
+1 to 200 Sessions atomically with
+`{ "sessionIds": [...], "captureDisposition": "detach" | "delete" }` and
+returns `{ "deletedCount" }`; duplicate ids are ignored, and a missing Session
+returns `404` `CAPTURE_SESSION_NOT_FOUND` without changing anything. `detach`
+keeps each Capture with its effective source metadata materialized and unlinks
+upload batches; `delete` queues media deletion for capture and frame objects,
+removes the captures and Sessions, and keeps canonical terms. The
+single-session `DELETE` endpoint applies the same disposition semantics.
+
 Session terms are listed by `GET /api/v1/capture-sessions/:sessionId/terms`
 with `sort=recent|alpha`, `limit`, `cursor`, and optional `query`; each entry
 carries the encounter's resolved paragraph anchor and frame (`frameId`), and
@@ -1126,6 +1137,18 @@ includes them. **Deselect all** clears the selection without leaving the mode.
 On a phone, the bar replaces the workspace pill so the two controls never stack;
 on desktop, it floats at the bottom center. The **Select** button opens the same
 mode without a hold.
+
+On the **Sessions** page, choose **Select** or press and hold a Session card to
+select one or many Sessions. Tapping a card toggles its selection without
+opening it, and the bar offers **Select all** / **Deselect all**, Delete, and
+Cancel. Selection applies to the current search results or all loaded list
+pages; changing the search query, pressing Escape, or tapping outside the
+selection clears it. The **Keep captures** and **Delete everything** choice
+applies to every selected Session, with the number of Sessions and captures
+shown in the confirmation. Success clears the selection, refreshes Sessions and
+captures, and shows a toast; a failure keeps the selection and reports the
+error. On a phone, the bar replaces the workspace pill, matching capture
+selection.
 
 On the Inbox and Session grids, a capture that is not from YouTube and has
 Context can loop that Context aloud. Hover or focus a card to reveal its speaker
