@@ -18,7 +18,7 @@ export const USAGE_GLOSS_MODES = ["off", "phrases", "phrases-and-words"] as cons
 export type UsageGlossMode = (typeof USAGE_GLOSS_MODES)[number];
 export const DEFAULT_USAGE_GLOSS_MODE: UsageGlossMode = "off";
 
-const LEVEL_DESCRIPTIONS: Record<Exclude<UsagePromptLevel, "mixed">, string> = {
+export const USAGE_PROMPT_LEVEL_DESCRIPTIONS: Record<Exclude<UsagePromptLevel, "mixed">, string> = {
   a1: "very short, everyday phrases; the most common words; present tense and simple linking; avoid idioms",
   a2: "simple sentences about familiar, everyday topics; common vocabulary; basic past and future; avoid idioms",
   b1: "short, everyday sentences; common vocabulary; simple linking words; avoid idioms and rare phrasal verbs",
@@ -74,7 +74,7 @@ function otherSenses(current: string | null, encounters: UsagePromptInput["other
   return senses;
 }
 
-function levelLabel(level: UsagePromptLevel): string {
+export function usagePromptLevelLabel(level: UsagePromptLevel): string {
   return level === "mixed" ? "Mixed (A1, A2, B1, B2, C1, C2)" : level.toUpperCase();
 }
 
@@ -176,7 +176,7 @@ export function buildUsagePrompt({
 
   lines.push(
     "",
-    `Target CEFR level: ${levelLabel(level)}`,
+    `Target CEFR level: ${usagePromptLevelLabel(level)}`,
     "",
     "Task:",
   );
@@ -228,7 +228,7 @@ export function buildUsagePrompt({
     );
   } else {
     lines.push(
-      `- Write every example at CEFR ${level.toUpperCase()}: ${LEVEL_DESCRIPTIONS[level]}.`,
+      `- Write every example at CEFR ${level.toUpperCase()}: ${USAGE_PROMPT_LEVEL_DESCRIPTIONS[level]}.`,
     );
   }
   lines.push(

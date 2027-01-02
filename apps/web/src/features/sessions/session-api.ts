@@ -1,7 +1,10 @@
 import { api } from "@/lib/api-client";
-import type { CaptureSession, SessionTermPage, SessionTermPositionResponse, SessionTermSort, SessionTermSortResponse } from "@/types/api";
+import type { CaptureSession, SessionTermEntry, SessionTermPage, SessionTermPositionResponse, SessionTermSort, SessionTermSortResponse } from "@/types/api";
 
 export type { SessionTermSort } from "@/types/api";
+
+const SESSION_TERM_PROMPT_PAGE_SIZE = 50;
+const MAX_SESSION_TERM_PROMPT_PAGES = 100;
 
 export type SessionInput = Pick<CaptureSession, "name" | "sourceType" | "sourceTitle" | "sourceDetail" | "sourceUrl" | "encounteredAt">;
 export function listSessions(input: { cursor?: string; limit?: number; query?: string; signal?: AbortSignal } = {}) {
@@ -13,14 +16,44 @@ export function listSessions(input: { cursor?: string; limit?: number; query?: s
   return api<{ sessions: CaptureSession[]; nextCursor: string | null }>(`/api/v1/capture-sessions${suffix}`, input.signal ? { signal: input.signal } : {});
 }
 export const getSession = (id: string) => api<{ session: CaptureSession }>(`/api/v1/capture-sessions/${id}`);
-export function listSessionTerms(input: { sessionId: string; sort?: SessionTermSort; limit?: number; cursor?: string; query?: string }) {
+export function listSessionTerms(input: { sessionId: string; sort?: SessionTermSort; limit?: number; cursor?: string; query?: string; signal?: AbortSignal }) {
   const parameters = new URLSearchParams();
   if (input.sort) parameters.set("sort", input.sort);
   if (input.limit) parameters.set("limit", String(input.limit));
   if (input.cursor) parameters.set("cursor", input.cursor);
   if (input.query) parameters.set("query", input.query);
   const suffix = parameters.size > 0 ? `?${parameters}` : "";
-  return api<SessionTermPage>(`/api/v1/capture-sessions/${input.sessionId}/terms${suffix}`);
+  return api<SessionTermPage>(
+    `/api/v1/capture-sessions/${input.sessionId}/terms${suffix}`,
+    input.signal ? { signal: input.signal } : {},
+  );
+}
+
+/**
+ * Load every page of Session terms for the AI prompt dialog. The API caps one
+ * page at 50 rows, so a prompt scope loops the cursor and returns raw entries
+ * for the caller to deduplicate by Term.
+ */
+export async function listAllSessionTerms(input: { sessionId: string; query?: string; signal?: AbortSignal }): Promise<SessionTermEntry[]> {
+  const entries: SessionTermEntry[] = [];
+  const seenCursors = new Set<string>();
+  let cursor: string | undefined;
+  for (let pageIndex = 0; pageIndex < MAX_SESSION_TERM_PROMPT_PAGES; pageIndex += 1) {
+    const page = await listSessionTerms({
+      sessionId: input.sessionId,
+      sort: "alpha",
+      limit: SESSION_TERM_PROMPT_PAGE_SIZE,
+      ...(input.query ? { query: input.query } : {}),
+      ...(cursor ? { cursor } : {}),
+      ...(input.signal ? { signal: input.signal } : {}),
+    });
+    entries.push(...page.entries);
+    if (!page.nextCursor) return entries;
+    if (seenCursors.has(page.nextCursor)) throw new Error("Could not load Session terms: the page cursor repeated.");
+    seenCursors.add(page.nextCursor);
+    cursor = page.nextCursor;
+  }
+  throw new Error("This Session has too many terms to load into one prompt.");
 }
 export function getSessionTermPosition(sessionId: string, sort: SessionTermSort, signal?: AbortSignal) {
   const parameters = new URLSearchParams({ sort });
