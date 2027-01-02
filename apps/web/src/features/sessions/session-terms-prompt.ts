@@ -27,9 +27,12 @@ export type SessionPromptScope = (typeof SESSION_PROMPT_SCOPES)[number];
 export type SessionEssayLevel = Exclude<UsagePromptLevel, "mixed">;
 export const DEFAULT_SESSION_ESSAY_LEVEL: SessionEssayLevel = "b2";
 
+export const MAX_SESSION_PROMPT_TERMS = 30;
+
 const MAX_MEANINGS_PER_TERM = 5;
 
 export type SessionPromptTerm = {
+  id: string;
   canonicalForm: string;
   partOfSpeech: string | null;
   meanings: string[];
@@ -78,6 +81,7 @@ export function collectSessionPromptTerms(entries: readonly SessionTermEntry[]):
     if (!record) {
       record = {
         term: {
+          id: entry.term.id,
           canonicalForm: canonical,
           partOfSpeech: plain(entry.term.partOfSpeech),
           meanings: [],
@@ -96,6 +100,19 @@ export function collectSessionPromptTerms(entries: readonly SessionTermEntry[]):
   return [...byId.values()].map(record => record.term);
 }
 
+/**
+ * Filter collected terms for the dialog's local search box. Every whitespace
+ * token must appear in the canonical form, part of speech, or a meaning.
+ */
+export function filterSessionPromptTerms(terms: readonly SessionPromptTerm[], query: string): SessionPromptTerm[] {
+  const tokens = query.toLowerCase().replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  if (tokens.length === 0) return [...terms];
+  return terms.filter(term => {
+    const haystack = [term.canonicalForm, term.partOfSpeech ?? "", ...term.meanings].join(" ").toLowerCase();
+    return tokens.every(token => haystack.includes(token));
+  });
+}
+
 function cleanTerm(term: SessionPromptTerm): SessionPromptTerm {
   const canonicalForm = plain(term.canonicalForm) ?? term.canonicalForm.trim();
   const partOfSpeech = plain(term.partOfSpeech);
@@ -110,16 +127,16 @@ function cleanTerm(term: SessionPromptTerm): SessionPromptTerm {
     meanings.push(meaning);
     if (meanings.length === MAX_MEANINGS_PER_TERM) break;
   }
-  return { canonicalForm, partOfSpeech, meanings };
+  return { id: term.id, canonicalForm, partOfSpeech, meanings };
 }
 
 function scopeLine(scope: SessionPromptScope, searchQuery: string | null | undefined, count: number): string {
   const query = typeof searchQuery === "string" ? searchQuery.replace(/\s+/g, " ").trim() : "";
   const noun = count === 1 ? "term" : "terms";
   if (scope === "search" && query) {
-    return `Terms included: ${count} unique ${noun} from my search for "${query}".`;
+    return `Terms included: ${count} unique ${noun} I selected from my search for "${query}".`;
   }
-  return `Terms included: ${count} unique ${noun} from all terms in this Session.`;
+  return `Terms included: ${count} unique ${noun} I selected from all terms in this Session.`;
 }
 
 function termLine(term: SessionPromptTerm, index: number): string {

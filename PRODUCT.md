@@ -134,13 +134,16 @@ through a Pages Function proxy.
 - **Copy usage prompt** builds a CEFR-graded request for one Encounter's sense.
   An optional meaning breakdown adds Indonesian glosses for meaningful phrases
   and, when chosen, for content words only; phrasal verbs and idioms stay whole.
-- **Copy AI prompt** on Session terms builds a client-side clipboard prompt for
-  all unique terms in a Session or the active search results. It offers an
-  Essay (optional topic and length) or one sentence per term, CEFR levels A1–C2
-  (Mixed for sentences only), and optional Indonesian translations. Repeated
-  Encounters merge into one Term with up to five contextual meanings; terms
-  without a meaning stay listed and are marked unanchored. No AI service is
-  called.
+- **Copy AI prompt** on Session terms builds a client-side clipboard prompt from
+  up to 30 selected terms in a Session or the active search results. The dialog
+  loads all terms with checkboxes, a local search box, and **Select all shown**
+  / **Clear** controls; scopes of 30 or fewer terms start fully selected and
+  larger ones start empty, while changing scope keeps selected terms that still
+  exist and drops missing ones. It offers an Essay (optional topic and length)
+  or one sentence per term, CEFR levels A1–C2 (Mixed for sentences only), and
+  optional Indonesian translations. Repeated Encounters merge into one Term
+  with up to five contextual meanings; terms without a meaning stay listed and
+  are marked unanchored. No AI service is called.
 - A separate background backfill may read the display image of image captures
   whose Context is empty and fill it only when the reading is trustworthy:
   English, mean confidence at least 60, no weak words, 1–4 lines, at most 300

@@ -175,6 +175,7 @@ describe("session terms page", () => {
     expect(within(dialog).getByRole("radio", { name: "Search results for “alpha”" })).toBeChecked();
     expect(within(dialog).getByRole("radio", { name: "All session terms" })).toBeInTheDocument();
     await waitFor(() => expect(mockedAllTerms).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "session-1", query: "alpha" })));
+    expect(await within(dialog).findByRole("checkbox", { name: /alpha/ })).toBeChecked();
   });
 
   test("previews the anchored paragraph instead of the full text capture", async () => {

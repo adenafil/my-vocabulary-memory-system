@@ -1194,21 +1194,28 @@ the saved sort cannot be loaded, the page falls back to `recent`. Searching
 and restoring never write a position, and a missing saved encounter falls
 back to the top before the next scroll replaces it.
 
-**Copy AI prompt** on the Session terms page opens a dialog that turns the
-Session's collected terms into an essay or sentence prompt for an external AI
-chat. Terms load only when the dialog opens, fetching every page of the
-Session's term list (50 per page, alphabetical) and merging repeated
+**Copy AI prompt** on the Session terms page opens a dialog that turns a chosen
+subset of the Session's collected terms into an essay or sentence prompt for
+an external AI chat. Terms load only when the dialog opens, fetching every page
+of the Session's term list (50 per page, alphabetical) and merging repeated
 Encounters into one entry per Term with up to five unique plain-text contextual
-meanings. With no search, the prompt includes every unique term in the Session;
-while a search is active, the dialog offers **Search results** (the default)
-or **All session terms**. The prompt can be an **Essay** (optional topic and
-Short/Medium/Long length) or **Sentences** (one sentence per term, at a CEFR
-level from A1 to C2, or Mixed across levels for sentences), with an optional
-Indonesian translation. Terms without a recorded meaning are labeled
-unrecorded and treated as unanchored. Copying builds the prompt client-side
-with no AI service call; success closes the dialog with a toast, and clipboard
-failure keeps it open with an error. The dialog reuses the stored usage-prompt
-CEFR level, falling back to B2 in Essay mode when the saved choice is Mixed.
+meanings. With no search, the dialog loads every unique term in the Session;
+while a search is active, it offers **Search results** (the default) or **All
+session terms**. Scopes with up to 30 terms start with every term selected;
+larger scopes start with none selected. The Terms section shows a checkbox per
+term with its part of speech and meaning summary, a local search box filtering
+canonical forms, parts of speech, and meanings, a `selected / 30` counter,
+**Select all shown** (up to the limit), and **Clear**; changing scope keeps
+selected terms still present in the new scope and drops the rest. The prompt
+can be an **Essay** (optional topic and Short/Medium/Long length) or
+**Sentences** (one sentence per term, at a CEFR level from A1 to C2, or Mixed
+across levels for sentences), with an optional Indonesian translation. Only
+selected terms are sent, in list order. Terms without a recorded meaning are
+labeled unrecorded and treated as unanchored. Copying builds the prompt
+client-side with no AI service call; success closes the dialog with a toast,
+and clipboard failure keeps it open with an error. The dialog reuses the stored
+usage-prompt CEFR level, falling back to B2 in Essay mode when the saved choice
+is Mixed.
 
 The web app is an installable PWA. `apps/web/scripts/generate-icons.py` writes a
 manifest for every skin and register under `public/manifests/`, with matching

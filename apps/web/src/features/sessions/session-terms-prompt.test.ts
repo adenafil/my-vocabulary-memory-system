@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { SessionTermEntry } from "@/types/api";
-import { buildSessionTermsPrompt, collectSessionPromptTerms } from "./session-terms-prompt";
+import { buildSessionTermsPrompt, collectSessionPromptTerms, filterSessionPromptTerms } from "./session-terms-prompt";
 
 function makeEntry(overrides: Partial<SessionTermEntry> & { termId?: string; canonical?: string; partOfSpeech?: string; meaning?: string | null } = {}): SessionTermEntry {
   const { termId = "term-1", canonical = "run", partOfSpeech = "verb", meaning = "move quickly on foot", ...rest } = overrides;
@@ -43,8 +43,8 @@ describe("collectSessionPromptTerms", () => {
     ]);
 
     expect(terms).toEqual([
-      { canonicalForm: "take off", partOfSpeech: "phrasal verb", meanings: ["leave the ground", "become successful"] },
-      { canonicalForm: "odd", partOfSpeech: "adjective", meanings: ["unusual"] },
+      { id: "term-1", canonicalForm: "take off", partOfSpeech: "phrasal verb", meanings: ["leave the ground", "become successful"] },
+      { id: "term-2", canonicalForm: "odd", partOfSpeech: "adjective", meanings: ["unusual"] },
     ]);
   });
 
@@ -70,15 +70,35 @@ describe("collectSessionPromptTerms", () => {
   test("keeps terms with no recorded meaning", () => {
     const terms = collectSessionPromptTerms([makeEntry({ meaning: null })]);
 
-    expect(terms).toEqual([{ canonicalForm: "run", partOfSpeech: "verb", meanings: [] }]);
+    expect(terms).toEqual([{ id: "term-1", canonicalForm: "run", partOfSpeech: "verb", meanings: [] }]);
+  });
+});
+
+describe("filterSessionPromptTerms", () => {
+  const terms = [
+    { id: "term-1", canonicalForm: "run", partOfSpeech: "verb", meanings: ["move quickly on foot"] },
+    { id: "term-2", canonicalForm: "take off", partOfSpeech: "phrasal verb", meanings: ["leave the ground"] },
+    { id: "term-3", canonicalForm: "odd", partOfSpeech: "adjective", meanings: ["unusual"] },
+  ];
+
+  test("matches canonical form, part of speech, and meanings with every token", () => {
+    expect(filterSessionPromptTerms(terms, "take")).toEqual([terms[1]]);
+    expect(filterSessionPromptTerms(terms, "phrasal verb")).toEqual([terms[1]]);
+    expect(filterSessionPromptTerms(terms, "unusual")).toEqual([terms[2]]);
+    expect(filterSessionPromptTerms(terms, "run move")).toEqual([terms[0]]);
+    expect(filterSessionPromptTerms(terms, "take unusual")).toEqual([]);
+  });
+
+  test("returns every term for a blank filter", () => {
+    expect(filterSessionPromptTerms(terms, "   ")).toEqual(terms);
   });
 });
 
 describe("buildSessionTermsPrompt", () => {
   const terms = [
-    { canonicalForm: "run", partOfSpeech: "verb", meanings: ["move quickly on foot"] },
-    { canonicalForm: "take off", partOfSpeech: "phrasal verb", meanings: ["leave the ground", "become successful"] },
-    { canonicalForm: "odd", partOfSpeech: null, meanings: [] },
+    { id: "term-1", canonicalForm: "run", partOfSpeech: "verb", meanings: ["move quickly on foot"] },
+    { id: "term-2", canonicalForm: "take off", partOfSpeech: "phrasal verb", meanings: ["leave the ground", "become successful"] },
+    { id: "term-3", canonicalForm: "odd", partOfSpeech: null, meanings: [] },
   ];
 
   test("builds an essay prompt with session, terms, level, topic, length, and translation", () => {
@@ -94,7 +114,7 @@ describe("buildSessionTermsPrompt", () => {
     });
 
     expect(prompt).toContain("Session: Trip notes");
-    expect(prompt).toContain("Terms included: 3 unique terms from all terms in this Session.");
+    expect(prompt).toContain("Terms included: 3 unique terms I selected from all terms in this Session.");
     expect(prompt).toContain("1. run (verb) — move quickly on foot");
     expect(prompt).toContain("2. take off (phrasal verb) — leave the ground; become successful");
     expect(prompt).toContain("3. odd — meaning not recorded");
@@ -135,7 +155,7 @@ describe("buildSessionTermsPrompt", () => {
       includeTranslation: true,
     });
 
-    expect(prompt).toContain("Terms included: 3 unique terms from all terms in this Session.");
+    expect(prompt).toContain("Terms included: 3 unique terms I selected from all terms in this Session.");
     expect(prompt).toContain("Write one new, natural English sentence for each term above, in the same numbered order.");
     expect(prompt).toContain("2. Write every sentence at CEFR B1: short, everyday sentences");
     expect(prompt).toContain("4. Bold the target term in each sentence.");
@@ -168,7 +188,7 @@ describe("buildSessionTermsPrompt", () => {
       terms,
     });
 
-    expect(prompt).toContain('Terms included: 3 unique terms from my search for "take off".');
+    expect(prompt).toContain('Terms included: 3 unique terms I selected from my search for "take off".');
     expect(prompt).not.toContain("from all terms in this Session");
   });
 });
