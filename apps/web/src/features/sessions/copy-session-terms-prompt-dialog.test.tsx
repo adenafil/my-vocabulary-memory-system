@@ -54,6 +54,19 @@ function makeEntry({
   };
 }
 
+function makeTermEntries(count: number): SessionTermEntry[] {
+  return Array.from({ length: count }, (_, index) => {
+    const number = String(index + 1).padStart(2, "0");
+    return makeEntry({
+      id: `e-${number}`,
+      termId: `term-${number}`,
+      canonical: `term ${number}`,
+      partOfSpeech: "noun",
+      meaning: `meaning ${number}`,
+    });
+  });
+}
+
 function renderDialog(props: Partial<ComponentProps<typeof CopySessionTermsPromptDialog>> = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
@@ -84,14 +97,14 @@ afterEach(() => {
 });
 
 describe("CopySessionTermsPromptDialog", () => {
-  test("does not load terms until the dialog opens, then reports the unique term count", async () => {
+  test("does not load terms until the dialog opens, then selects a small scope by default", async () => {
     mockedListAll.mockResolvedValue([makeEntry()]);
     renderDialog();
     expect(mockedListAll).not.toHaveBeenCalled();
 
     const dialog = await openDialog();
 
-    expect(await within(dialog).findByText("1 unique term ready.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("1 of 1 term selected.")).toBeInTheDocument();
     expect(mockedListAll).toHaveBeenCalledTimes(1);
     const input = mockedListAll.mock.calls[0]?.[0];
     expect(input).toMatchObject({ sessionId: "session-1" });
@@ -99,11 +112,161 @@ describe("CopySessionTermsPromptDialog", () => {
     expect(input).not.toHaveProperty("query");
   });
 
+  test("shows term checkboxes with parts of speech and plain-text meanings", async () => {
+    mockedListAll.mockResolvedValue([
+      makeEntry({ id: "e1", termId: "term-1", canonical: "take off", partOfSpeech: "phrasal verb", meaning: "**leave the ground**" }),
+      makeEntry({ id: "e2", termId: "term-2", canonical: "odd", partOfSpeech: "adjective", meaning: "unusual" }),
+    ]);
+    renderDialog();
+    const dialog = await openDialog();
+    await within(dialog).findByText("2 of 2 terms selected.");
+
+    expect(within(dialog).getByText("2 / 30 selected")).toBeInTheDocument();
+    expect(within(dialog).getByRole("checkbox", { name: /take off/ })).toBeChecked();
+    expect(within(dialog).getByRole("checkbox", { name: /odd/ })).toBeChecked();
+    expect(within(dialog).getByText("phrasal verb")).toBeInTheDocument();
+    expect(within(dialog).getByText("leave the ground")).toBeInTheDocument();
+    expect(within(dialog).getByText("unusual")).toBeInTheDocument();
+  });
+
+  test("starts with nothing selected and disables copying when more than 30 terms load", async () => {
+    mockedListAll.mockResolvedValue(makeTermEntries(31));
+    renderDialog();
+    const dialog = await openDialog();
+
+    expect(await within(dialog).findByText("31 unique terms loaded. Select at least one to copy.")).toBeInTheDocument();
+    expect(within(dialog).getByText("0 / 30 selected")).toBeInTheDocument();
+    expect(within(dialog).getByRole("checkbox", { name: /^term 01/ })).not.toBeChecked();
+    expect(within(dialog).getByRole("button", { name: "Copy prompt" })).toBeDisabled();
+  });
+
+  test("enforces the 30-term limit with Select all shown and Clear", async () => {
+    mockedListAll.mockResolvedValue(makeTermEntries(35));
+    renderDialog();
+    const dialog = await openDialog();
+    await within(dialog).findByText("35 unique terms loaded. Select at least one to copy.");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Select all shown" }));
+
+    expect(within(dialog).getByText("30 / 30 selected")).toBeInTheDocument();
+    expect(within(dialog).getByRole("checkbox", { name: /^term 01/ })).toBeChecked();
+    expect(within(dialog).getByRole("checkbox", { name: /^term 30/ })).toBeChecked();
+    expect(within(dialog).getByRole("checkbox", { name: /^term 31/ })).toBeDisabled();
+    expect(within(dialog).getByRole("checkbox", { name: /^term 31/ })).not.toBeChecked();
+    expect(within(dialog).getByRole("button", { name: "Select all shown" })).toBeDisabled();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Clear" }));
+
+    expect(within(dialog).getByText("0 / 30 selected")).toBeInTheDocument();
+    expect(within(dialog).getByRole("checkbox", { name: /^term 01/ })).not.toBeChecked();
+    expect(within(dialog).getByRole("checkbox", { name: /^term 31/ })).toBeEnabled();
+    expect(within(dialog).getByRole("button", { name: "Copy prompt" })).toBeDisabled();
+  });
+
+  test("filters terms locally and keeps selected terms while filtering", async () => {
+    mockedListAll.mockResolvedValue([
+      makeEntry({ id: "e1", termId: "term-1", canonical: "take off", partOfSpeech: "phrasal verb", meaning: "leave the ground" }),
+      makeEntry({ id: "e2", termId: "term-2", canonical: "odd", partOfSpeech: "adjective", meaning: "unusual" }),
+      makeEntry({ id: "e3", termId: "term-3", canonical: "run", partOfSpeech: "verb", meaning: "move quickly" }),
+    ]);
+    renderDialog();
+    const dialog = await openDialog();
+    await within(dialog).findByText("3 of 3 terms selected.");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Clear" }));
+    const filter = within(dialog).getByRole("searchbox", { name: "Search terms" });
+    await userEvent.type(filter, "unusual");
+    expect(within(dialog).getByRole("checkbox", { name: /odd/ })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("checkbox", { name: /take off/ })).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: /odd/ }));
+    expect(within(dialog).getByText("1 / 30 selected")).toBeInTheDocument();
+
+    await userEvent.clear(filter);
+    await userEvent.type(filter, "take off");
+    expect(within(dialog).getByRole("checkbox", { name: /take off/ })).not.toBeChecked();
+    expect(within(dialog).getByText("1 / 30 selected")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("checkbox", { name: /odd/ })).not.toBeInTheDocument();
+
+    await userEvent.clear(filter);
+    await userEvent.type(filter, "missing");
+    expect(within(dialog).getByText("No terms match “missing”.")).toBeInTheDocument();
+    expect(mockedListAll).toHaveBeenCalledTimes(1);
+  });
+
+  test("copies only the selected terms in order", async () => {
+    const writeText = mockClipboard();
+    mockedListAll.mockResolvedValue([
+      makeEntry({ id: "e1", termId: "term-1", canonical: "apple", partOfSpeech: "noun", meaning: "a fruit" }),
+      makeEntry({ id: "e2", termId: "term-2", canonical: "banana", partOfSpeech: "noun", meaning: "a yellow fruit" }),
+      makeEntry({ id: "e3", termId: "term-3", canonical: "cherry", partOfSpeech: "noun", meaning: "a red fruit" }),
+    ]);
+    renderDialog();
+    const dialog = await openDialog();
+    await within(dialog).findByText("3 of 3 terms selected.");
+
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: /banana/ }));
+    expect(within(dialog).getByText("2 / 30 selected")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Copy prompt" }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const prompt = writeText.mock.calls[0]?.[0] as string;
+    expect(prompt).toContain("Terms included: 2 unique terms I selected from all terms in this Session.");
+    expect(prompt).toContain("1. apple (noun) — a fruit");
+    expect(prompt).toContain("2. cherry (noun) — a red fruit");
+    expect(prompt).not.toContain("banana");
+    expect(toast.success).toHaveBeenCalledWith(
+      "AI prompt copied for 2 terms at B2. Paste it into your AI chat.",
+      { id: "session-ai-prompt-session-1" },
+    );
+  });
+
+  test("keeps selections across scope changes and drops missing terms", async () => {
+    mockedListAll.mockImplementation(async (input) => {
+      if (input.query) {
+        return [
+          makeEntry({ id: "e1", termId: "term-1", canonical: "alpha", partOfSpeech: "noun", meaning: "first" }),
+          makeEntry({ id: "e2", termId: "term-2", canonical: "beta", partOfSpeech: "noun", meaning: "second" }),
+        ];
+      }
+      return [
+        makeEntry({ id: "e1", termId: "term-1", canonical: "alpha", partOfSpeech: "noun", meaning: "first" }),
+        makeEntry({ id: "e3", termId: "term-3", canonical: "gamma", partOfSpeech: "noun", meaning: "third" }),
+      ];
+    });
+    renderDialog({ searchQuery: "alpha" });
+    const dialog = await openDialog();
+    await within(dialog).findByText("2 of 2 terms selected.");
+
+    await userEvent.click(within(dialog).getByRole("radio", { name: "All session terms" }));
+
+    expect(await within(dialog).findByText("1 of 2 terms selected.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("checkbox", { name: /alpha/ })).toBeChecked();
+    expect(within(dialog).getByRole("checkbox", { name: /gamma/ })).not.toBeChecked();
+    expect(within(dialog).queryByRole("checkbox", { name: /beta/ })).not.toBeInTheDocument();
+  });
+
+  test("resets selections to the defaults when the dialog is reopened", async () => {
+    mockedListAll.mockResolvedValue([makeEntry()]);
+    renderDialog();
+    let dialog = await openDialog();
+    await within(dialog).findByText("1 of 1 term selected.");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Clear" }));
+    expect(within(dialog).getByRole("checkbox", { name: /take off/ })).not.toBeChecked();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    dialog = await openDialog();
+
+    expect(await within(dialog).findByText("1 of 1 term selected.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("checkbox", { name: /take off/ })).toBeChecked();
+  });
+
   test("shows every option and defaults to an essay at B2 with translation on", async () => {
     mockedListAll.mockResolvedValue([makeEntry()]);
     renderDialog();
     const dialog = await openDialog();
-    await within(dialog).findByText("1 unique term ready.");
+    await within(dialog).findByText("1 of 1 term selected.");
 
     expect(within(dialog).getByRole("radio", { name: "Essay" })).toBeChecked();
     expect(within(dialog).getByRole("radio", { name: "Sentences" })).toBeInTheDocument();
@@ -121,7 +284,7 @@ describe("CopySessionTermsPromptDialog", () => {
     mockedListAll.mockResolvedValue([makeEntry()]);
     renderDialog();
     const dialog = await openDialog();
-    await within(dialog).findByText("1 unique term ready.");
+    await within(dialog).findByText("1 of 1 term selected.");
 
     await userEvent.click(within(dialog).getByRole("radio", { name: "Sentences" }));
     expect(within(dialog).getByRole("radio", { name: "Mixed" })).toBeInTheDocument();
@@ -144,7 +307,7 @@ describe("CopySessionTermsPromptDialog", () => {
     mockedListAll.mockResolvedValue([makeEntry()]);
     renderDialog();
     const dialog = await openDialog();
-    await within(dialog).findByText("1 unique term ready.");
+    await within(dialog).findByText("1 of 1 term selected.");
 
     expect(within(dialog).getByRole("radio", { name: "B2" })).toBeChecked();
     expect(window.localStorage.getItem("wordkeep-usage-prompt-level")).toBe("mixed");
@@ -175,7 +338,7 @@ describe("CopySessionTermsPromptDialog", () => {
     ]);
     renderDialog();
     const dialog = await openDialog();
-    await within(dialog).findByText("2 unique terms ready.");
+    await within(dialog).findByText("2 of 2 terms selected.");
 
     await userEvent.type(within(dialog).getByRole("textbox", { name: "Essay topic (optional)" }), "a bumpy flight");
     await userEvent.click(within(dialog).getByRole("combobox", { name: "Essay length" }));
@@ -186,7 +349,7 @@ describe("CopySessionTermsPromptDialog", () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const prompt = writeText.mock.calls[0]?.[0] as string;
     expect(prompt).toContain("Session: Trip notes");
-    expect(prompt).toContain("Terms included: 2 unique terms from all terms in this Session.");
+    expect(prompt).toContain("Terms included: 2 unique terms I selected from all terms in this Session.");
     expect(prompt).toContain("1. take off (phrasal verb) — leave the ground");
     expect(prompt).toContain("2. odd (adjective) — meaning not recorded");
     expect(prompt).not.toContain("**leave the ground**");
@@ -208,7 +371,7 @@ describe("CopySessionTermsPromptDialog", () => {
     ]);
     renderDialog();
     const dialog = await openDialog();
-    await within(dialog).findByText("2 unique terms ready.");
+    await within(dialog).findByText("2 of 2 terms selected.");
 
     await userEvent.click(within(dialog).getByRole("radio", { name: "Sentences" }));
     await userEvent.click(within(dialog).getByRole("radio", { name: "Mixed" }));
@@ -232,7 +395,7 @@ describe("CopySessionTermsPromptDialog", () => {
     mockedListAll.mockResolvedValue([makeEntry()]);
     renderDialog();
     const dialog = await openDialog();
-    await within(dialog).findByText("1 unique term ready.");
+    await within(dialog).findByText("1 of 1 term selected.");
 
     expect(within(dialog).getByRole("radio", { name: "C1" })).toBeChecked();
     await userEvent.click(within(dialog).getByRole("button", { name: "Copy prompt" }));
@@ -255,7 +418,7 @@ describe("CopySessionTermsPromptDialog", () => {
     expect(within(dialog).getByRole("button", { name: "Copy prompt" })).toBeDisabled();
 
     resolveTerms([makeEntry()]);
-    expect(await within(dialog).findByText("1 unique term ready.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("1 of 1 term selected.")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Copy prompt" })).toBeEnabled();
   });
 
@@ -268,7 +431,7 @@ describe("CopySessionTermsPromptDialog", () => {
     expect(within(dialog).getByRole("button", { name: "Copy prompt" })).toBeDisabled();
     await userEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
 
-    expect(await within(dialog).findByText("1 unique term ready.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("1 of 1 term selected.")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Copy prompt" })).toBeEnabled();
   });
 
@@ -294,7 +457,7 @@ describe("CopySessionTermsPromptDialog", () => {
     mockedListAll.mockResolvedValue([makeEntry()]);
     renderDialog();
     const dialog = await openDialog();
-    await within(dialog).findByText("1 unique term ready.");
+    await within(dialog).findByText("1 of 1 term selected.");
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Copy prompt" }));
 
