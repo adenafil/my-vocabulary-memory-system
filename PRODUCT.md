@@ -63,6 +63,17 @@ through a Pages Function proxy.
 - Capture Sessions group captures by source; the Inbox is the cross-session
   curation queue. Capture statuses: `inbox`, `in_progress`, `curated`,
   `archived`.
+- Capture content can be replaced or cleared in place from capture detail and
+  the sidebar Edit details sheet. Replacing uploads a new image or saves a new
+  passage; clearing removes only the image or text and the Thread paragraphs
+  while keeping the capture, its metadata, Session, dates, and linked
+  encounters (anchored terms fall back to page level). A cleared capture shows
+  **Content cleared** in tiles, feeds, session previews, and the sidebar, and
+  offers to refill the same capture without leaving it. Raw YouTube moments are
+  not editable this way, and merged captures must be split before replacing or
+  clearing. Uploading an image already saved on another capture is rejected
+  with a link to that capture. Permanent delete still requires its own
+  confirmation and removes the capture and its linked encounters.
 - Image captures offer a manual subtitle reader: crop the subtitle area, review
   and edit the extracted text, then place it in Context or include it in a
   copied AI prompt. It never runs during upload and never applies a reading

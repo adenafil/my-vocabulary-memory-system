@@ -62,7 +62,7 @@ function capturePreview(entry: SessionTermEntry, imageUrl: string | null, imageA
     return <div className="grid min-h-36 place-items-center bg-sticker-ivory p-4 text-sticker-ink">
       <div className="min-w-0">
         <Sticker tone="cyan"><TextAlignStart strokeWidth={2.25} /> Text</Sticker>
-        <p className="mt-3 line-clamp-4 break-words text-sm font-bold leading-snug">{label || "Empty text capture"}</p>
+        <p className="mt-3 line-clamp-4 break-words text-sm font-bold leading-snug">{label || "Content cleared"}</p>
       </div>
     </div>;
   }
@@ -81,7 +81,7 @@ function capturePreview(entry: SessionTermEntry, imageUrl: string | null, imageA
       <p className="relative mt-4 line-clamp-3 break-words text-sm font-bold leading-snug">{label || "Listen to this timestamped moment"}</p>
     </div>;
   }
-  if (!imageUrl) return <div className="grid aspect-[16/10] place-items-center bg-muted text-muted-foreground"><Image size={32} /></div>;
+  if (!imageUrl) return <div className="grid aspect-[16/10] place-items-center bg-muted p-4 text-center text-muted-foreground"><div><Image size={32} className="mx-auto" /><p className="mt-2 text-xs font-bold text-foreground">Content cleared</p></div></div>;
   if (!loadMedia) return <div aria-hidden="true" className="aspect-[16/10] w-full bg-muted" />;
   return <img src={imageUrl} alt={imageAlt} loading="lazy" draggable={false} className="aspect-[16/10] w-full object-cover" />;
 }

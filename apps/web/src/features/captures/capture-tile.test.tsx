@@ -188,6 +188,21 @@ describe("capture tile", () => {
     expect(screen.getByText("Title context")).toBeInTheDocument();
   });
 
+  test("shows a cleared placeholder for a text capture without a passage", () => {
+    renderTile({ ...textCapture, textContent: null, hasContent: false });
+
+    expect(screen.getAllByText("Content cleared").length).toBeGreaterThan(0);
+    expect(screen.getByText("Open to add text.")).toBeInTheDocument();
+  });
+
+  test("shows a cleared placeholder for an image capture without an image", () => {
+    renderTile({ ...imageCapture, imageUrl: null, hasContent: false });
+
+    expect(screen.getAllByText("Content cleared").length).toBeGreaterThan(0);
+    expect(screen.getByText("Open to add an image.")).toBeInTheDocument();
+    expect(document.querySelector("img")).toBeNull();
+  });
+
   test("loops the context of a text capture", async () => {
     const { speak, utterances } = installSpeechMock();
     renderTile(textWithContext);

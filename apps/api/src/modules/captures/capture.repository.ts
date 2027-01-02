@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client";
 import {
   captures,
@@ -287,6 +287,47 @@ export type ReplacedMedia = Pick<
   "id" | "objectKey" | "byteSize" | "width" | "height" | "mediaVersion"
 >;
 
+export type ReplaceCaptureImageInput = {
+  objectKey: string;
+  originalFilename: string | null;
+  mimeType: string;
+  byteSize: number;
+  width: number;
+  height: number;
+  mediaVersion: number;
+  contentHash: string;
+  pdfPageNumber: number | null;
+  pdfPageCount: number | null;
+  pdfDocumentName: string | null;
+  pdfPageText: string | null;
+  pdfTextSpans: PdfTextSpan[] | null;
+  /** Automatic OCR state for the new image. */
+  ocrStatus: Extract<OcrStatus, "pending" | "skipped">;
+};
+
+export type ContentMutationFailure =
+  | { kind: "not_found" }
+  | { kind: "unsupported" }
+  | { kind: "merged" };
+
+export type ReplacedCaptureContent = {
+  kind: "replaced";
+  capture: Pick<
+    CaptureRecord,
+    "id" | "status" | "mimeType" | "byteSize" | "width" | "height" | "uploadedAt"
+  >;
+  deletionJobs: Array<{ jobId: string; objectKey: string }>;
+};
+
+export type ReplaceCaptureImageResult =
+  | ReplacedCaptureContent
+  | { kind: "duplicate"; duplicate: DuplicateCapture }
+  | ContentMutationFailure;
+
+export type ClearCaptureContentResult =
+  | { kind: "cleared"; deletionJobs: Array<{ jobId: string; objectKey: string }> }
+  | ContentMutationFailure;
+
 /** An image capture that background OCR may still read. */
 export type OcrCandidate = {
   id: string;
@@ -386,6 +427,8 @@ export interface CaptureRepository {
   setSession(ids: string[], captureSessionId: string | null, preserveCurrent: boolean): Promise<number>;
   listMediaBatch(input: { maxMediaVersion: number; limit: number; afterId?: string }): Promise<MediaBatchRow[]>;
   replaceMedia(id: string, input: ReplaceMediaInput): Promise<ReplacedMedia | null>;
+  replaceCaptureImage(id: string, input: ReplaceCaptureImageInput): Promise<ReplaceCaptureImageResult>;
+  clearCaptureContent(id: string): Promise<ClearCaptureContentResult>;
   listOcrCandidates(input: ListOcrCandidatesInput): Promise<OcrCandidate[]>;
   recordOcrResult(id: string, input: RecordOcrResultInput): Promise<RecordedOcrResult | null>;
   requestFrames(ids: string[]): Promise<number>;
@@ -1430,11 +1473,26 @@ export class DrizzleCaptureRepository implements CaptureRepository {
       : input.status
         ? { curatedAt: null }
         : {};
-    const [updated] = await this.db
-      .update(captures)
-      .set({ ...input, ...statusDates, updatedAt: new Date() })
-      .where(eq(captures.id, id))
-      .returning({ id: captures.id });
+    const updated = await this.db.transaction(async (tx) => {
+      const [current] = await tx
+        .select({ id: captures.id, textContent: captures.textContent })
+        .from(captures)
+        .where(eq(captures.id, id))
+        .for("update")
+        .limit(1);
+      if (!current) return null;
+      const [row] = await tx
+        .update(captures)
+        .set({ ...input, ...statusDates, updatedAt: new Date() })
+        .where(eq(captures.id, id))
+        .returning({ id: captures.id });
+      // Replacing a text passage invalidates its paragraph anchors. Encounter
+      // links fall back to page level via the foreign key's `on delete set null`.
+      if (input.textContent !== undefined && input.textContent !== current.textContent) {
+        await tx.delete(captureThreadItems).where(eq(captureThreadItems.captureId, id));
+      }
+      return row ?? null;
+    });
     return updated ? this.findById(updated.id) : null;
   }
 
@@ -1534,6 +1592,156 @@ export class DrizzleCaptureRepository implements CaptureRepository {
         await tx.insert(mediaDeletionJobs).values(oldKeys.map((objectKey) => ({ id: crypto.randomUUID(), objectKey })));
       }
       return updated;
+    });
+  }
+
+  async replaceCaptureImage(id: string, input: ReplaceCaptureImageInput): Promise<ReplaceCaptureImageResult> {
+    return this.db.transaction(async (tx) => {
+      const [current] = await tx
+        .select()
+        .from(captures)
+        .where(eq(captures.id, id))
+        .for("update")
+        .limit(1);
+      if (!current) return { kind: "not_found" };
+      if (current.kind !== "image") return { kind: "unsupported" };
+      const [frame] = await tx
+        .select({ id: captureMedia.id })
+        .from(captureMedia)
+        .where(eq(captureMedia.captureId, id))
+        .limit(1);
+      if (frame) return { kind: "merged" };
+      const [duplicate] = await tx
+        .select({
+          id: captures.id,
+          status: captures.status,
+          mimeType: captures.mimeType,
+          byteSize: captures.byteSize,
+          width: captures.width,
+          height: captures.height,
+          uploadedAt: captures.uploadedAt,
+        })
+        .from(captures)
+        .where(and(eq(captures.contentHash, input.contentHash), ne(captures.id, id)))
+        .limit(1);
+      if (duplicate) return { kind: "duplicate", duplicate };
+
+      const now = new Date();
+      // Concurrent replacements may both have read the same starting version.
+      // The row lock serializes them, and keeping the version monotonic here
+      // makes the committed row reflect the latest replacement attempt.
+      const mediaVersion = Math.max(input.mediaVersion, (current.mediaVersion ?? 1) + 1);
+      const [updated] = await tx
+        .update(captures)
+        .set({
+          status: current.status === "inbox" ? "in_progress" : current.status,
+          objectKey: input.objectKey,
+          originalFilename: input.originalFilename,
+          mimeType: input.mimeType,
+          byteSize: input.byteSize,
+          width: input.width,
+          height: input.height,
+          pdfPageNumber: input.pdfPageNumber,
+          pdfPageCount: input.pdfPageCount,
+          pdfDocumentName: input.pdfDocumentName,
+          pdfPageText: input.pdfPageText,
+          pdfTextSpans: input.pdfTextSpans,
+          mediaVersion,
+          contentHash: input.contentHash,
+          ocrStatus: input.ocrStatus,
+          ocrText: null,
+          ocrConfidence: null,
+          ocrWeakWords: null,
+          ocrAttemptedAt: null,
+          updatedAt: now,
+        })
+        .where(eq(captures.id, id))
+        .returning({
+          id: captures.id,
+          status: captures.status,
+          mimeType: captures.mimeType,
+          byteSize: captures.byteSize,
+          width: captures.width,
+          height: captures.height,
+          uploadedAt: captures.uploadedAt,
+        });
+      if (!updated) return { kind: "not_found" };
+
+      await tx.delete(captureThreadItems).where(eq(captureThreadItems.captureId, id));
+      const jobs = current.objectKey && current.objectKey !== input.objectKey
+        ? [{ id: crypto.randomUUID(), objectKey: current.objectKey }]
+        : [];
+      if (jobs.length > 0) await tx.insert(mediaDeletionJobs).values(jobs);
+      return {
+        kind: "replaced",
+        capture: updated,
+        deletionJobs: jobs.map(({ id: jobId, objectKey }) => ({ jobId, objectKey })),
+      };
+    });
+  }
+
+  async clearCaptureContent(id: string): Promise<ClearCaptureContentResult> {
+    return this.db.transaction(async (tx) => {
+      const [current] = await tx
+        .select()
+        .from(captures)
+        .where(eq(captures.id, id))
+        .for("update")
+        .limit(1);
+      if (!current) return { kind: "not_found" };
+      if (current.kind === "moment") return { kind: "unsupported" };
+      if (current.kind === "image") {
+        const [frame] = await tx
+          .select({ id: captureMedia.id })
+          .from(captureMedia)
+          .where(eq(captureMedia.captureId, id))
+          .limit(1);
+        if (frame) return { kind: "merged" };
+      }
+
+      const now = new Date();
+      const nextStatus = current.status === "inbox" ? "in_progress" : current.status;
+      await tx.delete(captureThreadItems).where(eq(captureThreadItems.captureId, id));
+      if (current.kind === "text") {
+        await tx
+          .update(captures)
+          .set({ status: nextStatus, textContent: null, updatedAt: now })
+          .where(eq(captures.id, id));
+        return { kind: "cleared", deletionJobs: [] };
+      }
+
+      const jobs = current.objectKey
+        ? [{ id: crypto.randomUUID(), objectKey: current.objectKey }]
+        : [];
+      if (jobs.length > 0) await tx.insert(mediaDeletionJobs).values(jobs);
+      await tx
+        .update(captures)
+        .set({
+          status: nextStatus,
+          objectKey: null,
+          originalFilename: null,
+          mimeType: null,
+          byteSize: null,
+          width: null,
+          height: null,
+          pdfPageNumber: null,
+          pdfPageCount: null,
+          pdfDocumentName: null,
+          pdfPageText: null,
+          pdfTextSpans: null,
+          contentHash: null,
+          ocrStatus: "pending",
+          ocrText: null,
+          ocrConfidence: null,
+          ocrWeakWords: null,
+          ocrAttemptedAt: null,
+          updatedAt: now,
+        })
+        .where(eq(captures.id, id));
+      return {
+        kind: "cleared",
+        deletionJobs: jobs.map(({ id: jobId, objectKey }) => ({ jobId, objectKey })),
+      };
     });
   }
 

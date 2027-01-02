@@ -1,9 +1,9 @@
 import { AppError } from "../../http/errors";
-import type { ImageProcessor } from "../../infrastructure/image/image-processor";
+import type { ImageProcessor, ProcessedImageSet } from "../../infrastructure/image/image-processor";
 import { imagePolicy } from "../../infrastructure/image/image-policy";
 import { detectImageMimeType } from "../../infrastructure/image/image-signature";
 import type { ObjectStorage } from "../../infrastructure/storage/object-storage";
-import { captureObjectKey } from "../../infrastructure/storage/storage-keys";
+import { captureObjectKey, captureReplacementObjectKey } from "../../infrastructure/storage/storage-keys";
 import { decodeCaptureCursor, encodeCaptureCursor, INBOX_DEFAULT_CURSOR_VERSION } from "./capture-cursor";
 import { presignPublicFrames, type PublicCaptureFrame } from "./capture-frames";
 import { appendSourceNotes, DEFAULT_SUBTITLE_CONTEXT_LIMIT, mergeFrameContexts } from "./capture-merge";
@@ -17,6 +17,7 @@ import type {
   CaptureWithCuration,
   DuplicateCapture,
   PdfTextSpan,
+  ReplacedCaptureContent,
   SaveThreadItemInput,
   UpdateCapture,
 } from "./capture.repository";
@@ -100,7 +101,11 @@ export class CaptureService {
     private readonly captureSessions?: CaptureSessionRepository,
   ) {}
 
-  async upload(input: CaptureUpload): Promise<CaptureUploadResult> {
+  private async processImageUpload(input: CaptureUpload): Promise<{
+    pdf: PdfPageMetadata | null;
+    processed: ProcessedImageSet;
+    contentHash: string;
+  }> {
     if (input.bytes.byteLength === 0) {
       throw new AppError("EMPTY_IMAGE", "The uploaded image is empty.", 400);
     }
@@ -125,6 +130,11 @@ export class CaptureService {
     // identity in the stored hash so each page is distinct while re-uploading
     // the same page still deduplicates.
     const contentHash = pdf ? await pdfPageContentHash(processed.contentHash, pdf) : processed.contentHash;
+    return { pdf, processed, contentHash };
+  }
+
+  async upload(input: CaptureUpload): Promise<CaptureUploadResult> {
+    const { pdf, processed, contentHash } = await this.processImageUpload(input);
     const duplicate = await this.findDuplicate(contentHash, processed.contentHash, pdf);
     if (duplicate) return { ...duplicate, duplicate: true };
     let membership = { captureSessionId: null as string | null, uploadBatchId: null as string | null, batchPosition: null as number | null };
@@ -807,6 +817,97 @@ export class CaptureService {
     return this.withImageUrl(capture);
   }
 
+  async replaceImage(id: string, input: CaptureUpload): Promise<CaptureUploadResult> {
+    const existing = await this.repository.findById(id);
+    if (!existing) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+    if (existing.kind !== "image") {
+      throw new AppError("CAPTURE_CONTENT_UNSUPPORTED", "Only image captures can replace their image.", 400);
+    }
+    if ((existing.frameCount ?? 0) > 1) {
+      throw new AppError("CAPTURE_CONTENT_MERGED", "Split this merged capture before replacing its image.", 409);
+    }
+
+    const { pdf, processed, contentHash } = await this.processImageUpload(input);
+    const duplicate = await this.findDuplicate(contentHash, processed.contentHash, pdf);
+    if (duplicate) {
+      if (duplicate.id === id) return { ...duplicate, duplicate: true };
+      throw duplicateCaptureError(duplicate.id);
+    }
+
+    const nextMediaVersion = Math.max(1, existing.mediaVersion ?? 1) + 1;
+    const objectKey = captureReplacementObjectKey(id, nextMediaVersion, crypto.randomUUID());
+    let replaced: ReplacedCaptureContent;
+    try {
+      await this.storage.put(objectKey, processed.display.bytes, {
+        contentType: processed.display.mimeType,
+      });
+      try {
+        const result = await this.repository.replaceCaptureImage(id, {
+          objectKey,
+          originalFilename: input.originalFilename,
+          mimeType: processed.display.mimeType,
+          byteSize: processed.display.bytes.byteLength,
+          width: processed.display.width,
+          height: processed.display.height,
+          mediaVersion: nextMediaVersion,
+          contentHash,
+          pdfPageNumber: pdf?.pageNumber ?? null,
+          pdfPageCount: pdf?.pageCount ?? null,
+          pdfDocumentName: pdf?.documentName ?? null,
+          pdfPageText: pdf?.pageText ?? null,
+          pdfTextSpans: pdf?.textSpans ?? null,
+          ocrStatus: pdf ? "skipped" : "pending",
+        });
+        if (result.kind === "not_found") {
+          throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+        }
+        if (result.kind === "unsupported") {
+          throw new AppError("CAPTURE_CONTENT_UNSUPPORTED", "Only image captures can replace their image.", 400);
+        }
+        if (result.kind === "merged") {
+          throw new AppError("CAPTURE_CONTENT_MERGED", "Split this merged capture before replacing its image.", 409);
+        }
+        if (result.kind === "duplicate") throw duplicateCaptureError(result.duplicate.id);
+        replaced = result;
+      } catch (error) {
+        // Another replacement may have committed the same content hash while
+        // this request was processing; report that capture instead of a 500.
+        const concurrentDuplicate = await this.findDuplicate(contentHash, processed.contentHash, pdf).catch(() => null);
+        if (concurrentDuplicate && concurrentDuplicate.id !== id) {
+          throw duplicateCaptureError(concurrentDuplicate.id);
+        }
+        throw error;
+      }
+    } catch (error) {
+      await this.cleanupUploadedObjects([objectKey]);
+      throw error;
+    }
+
+    await deleteMediaObjects(replaced.deletionJobs, { storage: this.storage, repository: this.repository });
+    return { ...replaced.capture, duplicate: false };
+  }
+
+  async clearContent(id: string) {
+    const existing = await this.repository.findById(id);
+    if (!existing) throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+    if (existing.kind === "moment") {
+      throw new AppError("CAPTURE_CONTENT_UNSUPPORTED", "Only image and text captures have clearable content.", 400);
+    }
+    if (existing.kind === "image" && (existing.frameCount ?? 0) > 1) {
+      throw new AppError("CAPTURE_CONTENT_MERGED", "Split this merged capture before clearing its content.", 409);
+    }
+    const result = await this.repository.clearCaptureContent(id);
+    if (result.kind === "not_found") throw new AppError("CAPTURE_NOT_FOUND", "Capture was not found.", 404);
+    if (result.kind === "unsupported") {
+      throw new AppError("CAPTURE_CONTENT_UNSUPPORTED", "Only image and text captures have clearable content.", 400);
+    }
+    if (result.kind === "merged") {
+      throw new AppError("CAPTURE_CONTENT_MERGED", "Split this merged capture before clearing its content.", 409);
+    }
+    await deleteMediaObjects(result.deletionJobs, { storage: this.storage, repository: this.repository });
+    return { capture: await this.getById(id) };
+  }
+
   async setSession(ids: string[], captureSessionId: string | null, sourceStrategy: "adopt_destination" | "preserve_current") {
     if (captureSessionId && !(await this.captureSessions?.findById(captureSessionId))) throw new AppError("CAPTURE_SESSION_NOT_FOUND", "Session was not found.", 404);
     const count = await this.repository.setSession(ids, captureSessionId, sourceStrategy === "preserve_current" || captureSessionId === null);
@@ -843,6 +944,8 @@ type PublicCaptureBase = {
   ocrText: string | null;
   ocrConfidence: number | null;
   ocrWeakWords: number | null;
+  /** False after image/text content was cleared; metadata and encounters remain. */
+  hasContent: boolean;
   translation: string | null;
   personalNote: string | null;
   sourceType: string | null;
@@ -886,7 +989,7 @@ export type PublicImageCapture = PublicCaptureBase & {
 
 export type PublicTextCapture = PublicCaptureBase & {
   kind: "text";
-  textContent: string;
+  textContent: string | null;
   imageUrl: null;
   mimeType: null;
   byteSize: null;
@@ -954,6 +1057,15 @@ function normalizePdfMetadata(pdf: PdfPageMetadata): PdfPageMetadata {
   return { ...pdf, documentName, pageText, textSpans };
 }
 
+function duplicateCaptureError(captureId: string): AppError {
+  return new AppError(
+    "DUPLICATE_CAPTURE",
+    "This image is already saved in another capture.",
+    409,
+    [{ path: "captureId", message: captureId }],
+  );
+}
+
 function extensionForImageContentType(contentType: string): string {
   switch (contentType.toLowerCase().split(";")[0]?.trim()) {
     case "image/jpeg": return "jpg";
@@ -979,6 +1091,11 @@ function toPublicCapture(capture: CaptureWithCuration): PublicCapture {
     ocrText: capture.ocrText,
     ocrConfidence: capture.ocrConfidence,
     ocrWeakWords: capture.ocrWeakWords,
+    hasContent: capture.kind === "image"
+      ? capture.objectKey !== null
+      : capture.kind === "text"
+        ? capture.textContent !== null
+        : false,
     translation: capture.translation,
     personalNote: capture.personalNote,
     sourceType: capture.sourceType,
@@ -1005,7 +1122,7 @@ function toPublicCapture(capture: CaptureWithCuration): PublicCapture {
     return {
       ...base,
       kind: "text",
-      textContent: capture.textContent ?? "",
+      textContent: capture.textContent,
       imageUrl: null,
       mimeType: null,
       byteSize: null,

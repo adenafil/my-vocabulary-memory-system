@@ -512,6 +512,8 @@ type CaptureBase = {
   id: string;
   status: CaptureStatus;
   kind: CaptureKind;
+  /** False when the capture has been cleared and has no image or text content. Older cached payloads may omit it. */
+  hasContent?: boolean;
   originalFilename: string | null;
   subtitleStartMs: number | null;
   subtitleEndMs: number | null;
@@ -587,7 +589,8 @@ export type ImageCapture = CaptureBase & {
 
 export type TextCapture = CaptureBase & {
   kind: "text";
-  textContent: string;
+  /** Null when the saved passage has been cleared and awaits refilling. */
+  textContent: string | null;
   mimeType: null;
   byteSize: null;
   width: null;
@@ -791,6 +794,11 @@ export type ApiKey = {
   createdAt: string;
 };
 
+export type ApiErrorDetail = {
+  path?: string;
+  message?: string;
+};
+
 export type ApiErrorPayload = {
-  error?: { code?: string; message?: string; requestId?: string };
+  error?: { code?: string; message?: string; requestId?: string; details?: ApiErrorDetail[] };
 };

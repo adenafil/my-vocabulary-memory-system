@@ -216,6 +216,22 @@ files concurrently through independent requests, and the upload manifest
 preserves the selected order. Run `bun run media:cleanup` from a scheduled VPS
 job to retry any object-storage deletion that failed after its database transaction.
 
+Capture content can be replaced or cleared in place without deleting the
+capture. `PUT /api/v1/captures/:captureId/image` accepts the same multipart
+image (and optional PDF metadata) as upload and returns
+`{ "capture": <upload summary>, "duplicate" }`. Replacing with an image already
+saved on another capture returns `409` `DUPLICATE_CAPTURE` with the existing
+capture id in `details`; uploading the capture's own image returns the duplicate
+summary without changing it. `DELETE /api/v1/captures/:captureId/content`
+clears an image or text capture and returns the full capture. Both remove Thread
+paragraphs and keep metadata, Session, dates, and linked encounters; clearing
+resets OCR state, PDF content fields, and queues the old stored object for
+deletion. An `inbox` capture moves to `in_progress`, raw YouTube moments return
+`400` `CAPTURE_CONTENT_UNSUPPORTED`, and merged captures return `409`
+`CAPTURE_CONTENT_MERGED` until they are split. Capture responses expose
+`hasContent`, and a cleared text capture returns `textContent: null`; `PATCH`
+still requires non-empty text to replace a passage and never clears one.
+
 The Add text dialog saves a pasted passage as a text Capture without a
 screenshot. **Split into cards** turns one pasted page into several text
 Captures, split by sentence (the default) or by paragraph, where blank lines

@@ -668,6 +668,80 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+    put:
+      tags: [Captures]
+      operationId: capturesReplaceImage
+      summary: Replace a capture's image
+      description: |
+        Replaces the image content of a single (unmerged) image capture in
+        place, keeping the capture id, metadata, and linked encounters. The
+        previous stored object is queued for deletion. Thread paragraphs are
+        removed and linked encounters fall back to capture level; PDF metadata
+        is replaced when supplied or cleared otherwise; OCR state is reset.
+        Uploading an image already stored on another capture returns 409
+        `DUPLICATE_CAPTURE` with the existing capture id in the error details and
+        leaves this capture unchanged. A capture with no content also accepts
+        a new image. An `inbox` capture moves to `in_progress`.
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/ReplaceCaptureImageRequest"
+      responses:
+        "200":
+          description: "Image replaced (or the same existing content returned with duplicate: true)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptureUploadResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+
+  /api/v1/captures/{captureId}/content:
+    delete:
+      tags: [Captures]
+      operationId: capturesClearContent
+      summary: Clear a capture's content
+      description: |
+        Clears image or text content in place while keeping the capture row,
+        metadata, and linked encounters. Image objects are queued for deletion;
+        PDF and OCR fields reset; text content becomes null. Thread paragraphs
+        are removed so linked encounters fall back to capture level. A cleared
+        capture has `hasContent: false` and can receive new image or text
+        content afterwards. An `inbox` capture moves to `in_progress`. Moments
+        are unsupported; merged image captures must be split first.
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      responses:
+        "200":
+          description: Capture with its content cleared.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [capture]
+                properties:
+                  capture:
+                    $ref: "#/components/schemas/CaptureDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/captures/{captureId}/frames/{frameId}/image:
     get:
@@ -3023,6 +3097,7 @@ components:
         - uploadedAt
         - updatedAt
         - ocrStatus
+        - hasContent
       properties:
         id:
           type: string
@@ -3035,6 +3110,9 @@ components:
           type: [string, "null"]
         textContent:
           type: [string, "null"]
+        hasContent:
+          type: boolean
+          description: False when an image or text capture has had its content cleared; moments are always false.
         subtitleStartMs:
           type: [integer, "null"]
         subtitleEndMs:
@@ -3345,6 +3423,34 @@ components:
         total:
           type: integer
 
+    ReplaceCaptureImageRequest:
+      type: object
+      required: [image]
+      properties:
+        image:
+          type: string
+          format: binary
+        pdfPageNumber:
+          type: string
+          pattern: "^[1-9][0-9]*$"
+          description: PDF imports only. 1-based page rendered into this image; must be sent with the other pdf* fields.
+        pdfPageCount:
+          type: string
+          pattern: "^[1-9][0-9]*$"
+          description: PDF imports only. Total pages in the source document.
+        pdfDocumentName:
+          type: string
+          maxLength: 500
+          description: PDF imports only. PDF title, or the filename when the PDF has none.
+        pdfPageText:
+          type: string
+          maxLength: 100000
+          description: PDF imports only. The page's extracted text layer, possibly empty for scanned pages.
+        pdfTextSpans:
+          type: string
+          maxLength: 2000000
+          description: PDF imports only. JSON-encoded array of {x, y, width, height, text} runs in normalized page coordinates (0-1).
+
     CaptureUploadResponse:
       type: object
       required: [capture, duplicate]
@@ -3549,6 +3655,7 @@ components:
         textContent:
           type: [string, "null"]
           maxLength: 10000
+          description: Replacement text for a text capture. Must be non-empty when provided; clearing text uses `DELETE /api/v1/captures/{captureId}/content`. Replacing a cleared text capture refills it.
         contextText:
           type: [string, "null"]
           maxLength: 10000

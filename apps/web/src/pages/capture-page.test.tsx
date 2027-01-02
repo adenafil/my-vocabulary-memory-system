@@ -6,11 +6,12 @@ import { createMemoryRouter, RouterProvider, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ChromeVisibilityProvider } from "@/components/shell/chrome-visibility";
-import { deleteCapture, extractCaptureText, getCapture, getSubtitleContext, listCaptures, listSessionCaptures, mergeCaptureFrames, setCaptureSession, updateCapture } from "@/features/captures/capture-api";
+import { clearCaptureContent, deleteCapture, extractCaptureText, getCapture, getSubtitleContext, listCaptures, listSessionCaptures, mergeCaptureFrames, replaceCaptureImage, setCaptureSession, updateCapture } from "@/features/captures/capture-api";
 import { CAPTURE_ACTION_RAIL_OPEN_STORAGE_KEY, CAPTURE_ACTION_RAIL_STORAGE_KEY } from "@/features/captures/capture-action-rail-dock";
 import { CAPTURE_MEDIA_VIEW_STORAGE_KEY } from "@/features/captures/capture-media-view";
 import { getSession, listSessions } from "@/features/sessions/session-api";
 import { getLoopingSpeech, startLoopingSpeech, stopLoopingSpeech } from "@/features/speech/looping-speech-session";
+import { ApiError } from "@/lib/api-client";
 import { CapturePage } from "./capture-page";
 import type { Capture, CaptureSession } from "@/types/api";
 
@@ -21,7 +22,7 @@ vi.mock("react-router", async (importOriginal) => {
 
 vi.mock("@/features/captures/capture-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/captures/capture-api")>();
-  return { ...actual, deleteCapture: vi.fn(), getCapture: vi.fn(), getSubtitleContext: vi.fn(), listCaptures: vi.fn(), listSessionCaptures: vi.fn(), mergeCaptureFrames: vi.fn(), updateCapture: vi.fn(), extractCaptureText: vi.fn(), setCaptureSession: vi.fn() };
+  return { ...actual, clearCaptureContent: vi.fn(), deleteCapture: vi.fn(), getCapture: vi.fn(), getSubtitleContext: vi.fn(), listCaptures: vi.fn(), listSessionCaptures: vi.fn(), mergeCaptureFrames: vi.fn(), replaceCaptureImage: vi.fn(), updateCapture: vi.fn(), extractCaptureText: vi.fn(), setCaptureSession: vi.fn() };
 });
 
 vi.mock("@/features/sessions/session-api", async (importOriginal) => {
@@ -32,8 +33,10 @@ vi.mock("@/features/sessions/session-api", async (importOriginal) => {
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
 const mockedNavigateHook = vi.mocked(useNavigate);
+const mockedClearContent = vi.mocked(clearCaptureContent);
 const mockedDelete = vi.mocked(deleteCapture);
 const mockedGet = vi.mocked(getCapture);
+const mockedReplaceImage = vi.mocked(replaceCaptureImage);
 const mockedSubtitleContext = vi.mocked(getSubtitleContext);
 const mockedMerge = vi.mocked(mergeCaptureFrames);
 const mockedUpdate = vi.mocked(updateCapture);
@@ -3380,6 +3383,173 @@ describe("capture page curation details sheet", () => {
     expect(screen.getByText(/Auto-generated captions/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add previous cue" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add next cue" })).not.toBeInTheDocument();
+  });
+});
+
+describe("capture page content lifecycle", () => {
+  function uploadSummaryOf(capture: Capture) {
+    return {
+      id: capture.id,
+      status: capture.status,
+      mimeType: capture.mimeType,
+      byteSize: capture.byteSize,
+      width: capture.width,
+      height: capture.height,
+      uploadedAt: capture.uploadedAt,
+    };
+  }
+
+  test("replaces the image in place and shows the fresh capture image URL", async () => {
+    setupMocks();
+    let current: Capture = inbox2;
+    mockedGet.mockImplementation(async () => ({ capture: current }) as never);
+    mockedReplaceImage.mockImplementation(async () => {
+      current = { ...inbox2, imageUrl: "https://cdn.example/replacement.webp" } as Capture;
+      return { capture: uploadSummaryOf(current), duplicate: false };
+    });
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const sheet = await openCaptureDetails(user);
+    const file = new File(["replacement"], "replacement.png", { type: "image/png" });
+    fireEvent.change(within(sheet).getByTestId("replace-capture-image-input"), { target: { files: [file] } });
+
+    await waitFor(() => expect(mockedReplaceImage).toHaveBeenCalledWith("cap-inbox-2", file));
+    await waitFor(() => expect(screen.getByAltText("Screenshot being curated")).toHaveAttribute("src", "https://cdn.example/replacement.webp"));
+    expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Image replaced.");
+    expect(mockedGet.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  test("keeps the current image when the chosen file is already saved on this capture", async () => {
+    setupMocks();
+    mockedReplaceImage.mockResolvedValue({ capture: uploadSummaryOf(inbox2), duplicate: true });
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const sheet = await openCaptureDetails(user);
+    const callsBeforeReplace = mockedGet.mock.calls.length;
+    const file = new File(["same"], "same.png", { type: "image/png" });
+    fireEvent.change(within(sheet).getByTestId("replace-capture-image-input"), { target: { files: [file] } });
+
+    await waitFor(() => expect(mockedReplaceImage).toHaveBeenCalledWith("cap-inbox-2", file));
+    await waitFor(() => expect(vi.mocked(toast.success)).toHaveBeenCalledWith("This image is already on this capture."));
+    expect(mockedGet).toHaveBeenCalledTimes(callsBeforeReplace);
+  });
+
+  test("clears image content in place, offers a refill action, and uploads a new image to the same capture", async () => {
+    setupMocks();
+    const cleared: Capture = {
+      ...inbox2,
+      status: "in_progress",
+      imageUrl: null,
+      hasContent: false,
+      originalFilename: null,
+      mimeType: null,
+      byteSize: null,
+      width: null,
+      height: null,
+    };
+    let current: Capture = inbox2;
+    mockedGet.mockImplementation(async () => ({ capture: current }) as never);
+    mockedClearContent.mockImplementation(async () => {
+      current = cleared;
+      return { capture: cleared };
+    });
+    mockedReplaceImage.mockImplementation(async () => {
+      current = { ...cleared, hasContent: true, imageUrl: "https://cdn.example/refilled.webp", mimeType: "image/webp", byteSize: 100, width: 100, height: 50 } as Capture;
+      return { capture: uploadSummaryOf(current), duplicate: false };
+    });
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const sheet = await openCaptureDetails(user);
+    await user.click(within(sheet).getByRole("button", { name: "Clear content" }));
+    const confirm = await screen.findByRole("alertdialog");
+    await user.click(within(confirm).getByRole("button", { name: "Clear content" }));
+
+    await waitFor(() => expect(mockedClearContent).toHaveBeenCalledWith("cap-inbox-2"));
+    await waitFor(() => expect(screen.queryByAltText("Screenshot being curated")).not.toBeInTheDocument());
+    expect(screen.getByText("This capture has no image. Add a new image without losing its details or linked encounters.")).toBeInTheDocument();
+
+    await closeCaptureDetails(user);
+    await user.click(await screen.findByRole("button", { name: "Add image" }));
+    const reopened = await screen.findByRole("dialog", { name: "Curation details" });
+    expect(within(reopened).getByText("Content cleared. Add a new image to refill this capture.")).toBeInTheDocument();
+    const file = new File(["refill"], "refill.png", { type: "image/png" });
+    fireEvent.change(within(reopened).getByTestId("replace-capture-image-input"), { target: { files: [file] } });
+
+    await waitFor(() => expect(mockedReplaceImage).toHaveBeenCalledWith("cap-inbox-2", file));
+    await waitFor(() => expect(screen.getByAltText("Screenshot being curated")).toHaveAttribute("src", "https://cdn.example/refilled.webp"));
+  });
+
+  test("clears text content, then saves other details without sending an empty replacement", async () => {
+    setupMocks();
+    const textCapture: Capture = {
+      ...makeCapture("cap-inbox-2"),
+      kind: "text",
+      textContent: "Saved passage.",
+      imageUrl: null,
+      mimeType: null,
+      byteSize: null,
+      width: null,
+      height: null,
+    };
+    const cleared: Capture = { ...textCapture, status: "in_progress", textContent: null, hasContent: false };
+    let current: Capture = textCapture;
+    mockedGet.mockImplementation(async () => ({ capture: current }) as never);
+    mockedClearContent.mockImplementation(async () => {
+      current = cleared;
+      return { capture: cleared };
+    });
+    mockedUpdate.mockResolvedValue({ capture: { ...cleared, contextText: "Context after clearing" } } as never);
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const sheet = await openCaptureDetails(user);
+    const textField = within(sheet).getByLabelText("Text", { selector: "textarea" });
+    expect(textField).toHaveValue("Saved passage.");
+    await user.click(within(sheet).getByRole("button", { name: "Clear content" }));
+    const confirm = await screen.findByRole("alertdialog");
+    await user.click(within(confirm).getByRole("button", { name: "Clear content" }));
+
+    await waitFor(() => expect(mockedClearContent).toHaveBeenCalledWith("cap-inbox-2"));
+    await waitFor(() => expect(within(sheet).getByLabelText("Text", { selector: "textarea" })).toHaveValue(""));
+    expect(within(sheet).getByText("Content cleared. Enter replacement text below to refill this capture.")).toBeInTheDocument();
+
+    fireEvent.change(within(sheet).getByLabelText("Context"), { target: { value: "Context after clearing" } });
+    await user.click(within(sheet).getByRole("button", { name: /Save changes/ }));
+
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalled());
+    const payload = mockedUpdate.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(payload.contextText).toBe("Context after clearing");
+    expect(payload).not.toHaveProperty("textContent");
+  });
+
+  test("links to the existing capture on a duplicate image error and clears the alert after closing", async () => {
+    setupMocks();
+    mockedReplaceImage.mockRejectedValue(new ApiError(
+      409,
+      "DUPLICATE_CAPTURE",
+      "This image is already saved in another capture.",
+      undefined,
+      [{ path: "captureId", message: "cap-existing" }],
+    ));
+    const user = userEvent.setup();
+    renderCapture("/captures/cap-inbox-2");
+
+    const sheet = await openCaptureDetails(user);
+    const file = new File(["duplicate"], "duplicate.png", { type: "image/png" });
+    fireEvent.change(within(sheet).getByTestId("replace-capture-image-input"), { target: { files: [file] } });
+
+    const alert = await within(sheet).findByRole("alert");
+    expect(alert).toHaveTextContent("This image is already saved in another capture.");
+    const link = within(alert).getByRole("link", { name: "Open existing capture" });
+    expect(link).toHaveAttribute("href", "/captures/cap-existing");
+    expect(vi.mocked(toast.error)).toHaveBeenCalledWith("This image is already saved in another capture.");
+
+    await closeCaptureDetails(user);
+    const reopened = await openCaptureDetails(user);
+    expect(within(reopened).queryByText("This image is already saved in another capture.")).not.toBeInTheDocument();
   });
 });
 

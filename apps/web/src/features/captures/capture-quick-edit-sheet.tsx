@@ -8,8 +8,9 @@ import { focusFirstError } from "@/components/ui/form-field";
 import { SessionCombobox } from "@/features/sessions/session-combobox";
 import { emptyToNull, formatSubtitleTimecode, fromDateTimeLocalValue, parseSubtitleTimecode, toDateTimeLocalValue } from "@/lib/utils";
 import type { Capture } from "@/types/api";
-import { getCapture, setCaptureSession, splitCaptureFrames, updateCapture, type SubtitleContextCue } from "./capture-api";
+import { clearCaptureContent, getCapture, replaceCaptureImage, setCaptureSession, splitCaptureFrames, updateCapture, type SubtitleContextCue } from "./capture-api";
 import { CAPTURE_DETAIL_STALE_TIME, captureDetailQueryKey } from "./capture-prefetch";
+import { textContentPatch } from "./capture-content";
 import { captureDetailsSchema, type CaptureDetailsValues } from "./capture-details-schema";
 import { CaptureDetailsSheet, CaptureDetailsViewSheet } from "./capture-details-sheet";
 import { stitchCueContext, type StitchDirection } from "./context-text";
@@ -19,7 +20,7 @@ import { canEditMomentTiming } from "./youtube-moment";
 function detailsDefaults(capture: Capture): CaptureDetailsValues {
   const timingEditable = canEditMomentTiming(capture);
   return {
-    textContent: capture.kind === "text" ? capture.textContent : "",
+    textContent: capture.kind === "text" ? capture.textContent ?? "" : "",
     contextText: capture.contextText ?? "",
     translation: capture.translation ?? "",
     personalNote: capture.personalNote ?? "",
@@ -75,6 +76,7 @@ export function CaptureQuickEditSheet({ capture: initialCapture, open, onOpenCha
   const [activeFrameId, setActiveFrameId] = useState<string | null>(null);
   const [ocrOpen, setOcrOpen] = useState(false);
   const [ocrExistingContext, setOcrExistingContext] = useState("");
+  const [contentError, setContentError] = useState<Error | null>(null);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -90,9 +92,11 @@ export function CaptureQuickEditSheet({ capture: initialCapture, open, onOpenCha
       const timing = canEditMomentTiming(capture) && startMs !== null && endMs !== null
         ? { subtitleStartMs: startMs, subtitleEndMs: endMs }
         : {};
+      const text = textContentPatch(capture, values.textContent);
+      if (text.error) throw new Error(text.error);
       return updateCapture(capture.id, {
         ...timing,
-        ...(capture.kind === "text" ? { textContent: emptyToNull(values.textContent) } : {}),
+        ...text.patch,
         contextText: emptyToNull(values.contextText),
         translation: emptyToNull(values.translation),
         personalNote: emptyToNull(values.personalNote),
@@ -108,6 +112,7 @@ export function CaptureQuickEditSheet({ capture: initialCapture, open, onOpenCha
         queryClient.invalidateQueries({ queryKey: ["capture", capture.id] }),
         queryClient.invalidateQueries({ queryKey: ["captures"] }),
         queryClient.invalidateQueries({ queryKey: ["capture-counts"] }),
+        queryClient.invalidateQueries({ queryKey: ["capture-subtitle-context"] }),
         queryClient.invalidateQueries({ queryKey: ["sessions"] }),
         queryClient.invalidateQueries({ queryKey: ["stats-activity"] }),
       ]);
@@ -115,6 +120,55 @@ export function CaptureQuickEditSheet({ capture: initialCapture, open, onOpenCha
       onOpenChange(false);
     },
     onError: error => toast.error(error.message),
+  });
+
+  const replaceImageMutation = useMutation({
+    mutationFn: (file: File) => replaceCaptureImage(capture.id, file),
+    onSuccess: async data => {
+      setContentError(null);
+      if (data.duplicate) {
+        toast.success("This image is already on this capture.");
+        return;
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["capture", capture.id] }),
+        queryClient.invalidateQueries({ queryKey: ["captures"] }),
+        queryClient.invalidateQueries({ queryKey: ["capture-counts"] }),
+        queryClient.invalidateQueries({ queryKey: ["capture-subtitle-context"] }),
+        queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+        queryClient.invalidateQueries({ queryKey: ["stats-activity"] }),
+      ]);
+      toast.success("Image replaced.");
+    },
+    onError: error => {
+      setContentError(error);
+      toast.error(error.message);
+    },
+  });
+
+  const clearContentMutation = useMutation({
+    mutationFn: () => clearCaptureContent(capture.id),
+    onSuccess: async data => {
+      setContentError(null);
+      if (capture.kind === "text") {
+        form.resetField("textContent", { defaultValue: "" });
+        form.clearErrors("textContent");
+      }
+      queryClient.setQueryData(captureDetailQueryKey(capture.id), { capture: data.capture });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["capture", capture.id] }),
+        queryClient.invalidateQueries({ queryKey: ["captures"] }),
+        queryClient.invalidateQueries({ queryKey: ["capture-counts"] }),
+        queryClient.invalidateQueries({ queryKey: ["capture-subtitle-context"] }),
+        queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+        queryClient.invalidateQueries({ queryKey: ["stats-activity"] }),
+      ]);
+      toast.success("Content cleared. This capture is ready for new content.");
+    },
+    onError: error => {
+      setContentError(error);
+      toast.error(error.message);
+    },
   });
 
   const sessionMutation = useMutation({
@@ -185,7 +239,10 @@ export function CaptureQuickEditSheet({ capture: initialCapture, open, onOpenCha
       capture={capture}
       form={form}
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={nextOpen => {
+        if (!nextOpen) setContentError(null);
+        onOpenChange(nextOpen);
+      }}
       contextDraft={contextDraft}
       pending={mutation.isPending}
       errorMessage={mutation.isError ? mutation.error.message : null}
@@ -200,6 +257,16 @@ export function CaptureQuickEditSheet({ capture: initialCapture, open, onOpenCha
       onSelectFrame={setActiveFrameId}
       onSplitFrames={() => splitMutation.mutate()}
       splitPending={splitMutation.isPending}
+      onReplaceImage={file => {
+        setContentError(null);
+        replaceImageMutation.mutate(file);
+      }}
+      onClearContent={() => {
+        setContentError(null);
+        clearContentMutation.mutate();
+      }}
+      contentPending={replaceImageMutation.isPending || clearContentMutation.isPending}
+      contentError={contentError}
     />
     {capture.kind === "image" && capture.imageUrl && <OcrCropDialog
       open={ocrOpen}

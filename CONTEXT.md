@@ -8,6 +8,35 @@ A Capture is a private screenshot, saved text passage, or video frame and its
 optional curation metadata. A Capture can belong to one Capture Session or
 remain ungrouped.
 
+## Capture content lifecycle
+
+An image or text Capture's content can be replaced or cleared in place without
+deleting the Capture. Replacing an image uploads a new display image; replacing
+text saves a new passage through the normal text update. Clearing removes the
+saved image or passage while keeping the Capture row, status rules, Session,
+Context, translation, personal note, source fields, dates, and linked
+encounters. A cleared Capture has `hasContent = false` (`object_key = null` for
+an image, `text_content = null` for text), stays visible in its lists, and can
+receive new image or text content later. The Capture keeps its `kind`.
+
+Replacing or clearing content also removes the Capture's Thread paragraphs;
+encounters anchored to them fall back to page-level terms. OCR state and
+content-specific fields reset: replacing an image clears old OCR suggestions
+and PDF page metadata, or replaces the PDF metadata when supplied; clearing an
+image resets `ocr_status` to `pending`. Image replacement or clearing queues the
+previous stored object for deletion in the same transaction. An `inbox`
+Capture moves to `in_progress`; other statuses stay unchanged. Re-uploading the
+same image after it was cleared does not deduplicate against the emptied
+Capture, while uploading an image already saved on another Capture is rejected
+as a duplicate. Text is cleared through the content-clear operation; the
+ordinary details update still requires non-empty text and never clears a
+passage.
+
+Raw YouTube Moments have no replaceable content, and merged image or moment
+Captures must be split first so each source Capture returns before its content
+changes. Permanent Capture deletion is unchanged and still removes the Capture
+and its linked encounters.
+
 ## Text split
 
 A Text split is the **Split into cards** mode of the Add text dialog. It turns

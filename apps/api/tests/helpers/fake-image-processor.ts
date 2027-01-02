@@ -8,6 +8,13 @@ import type {
 export class FakeImageProcessor implements ImageProcessor {
   /** Bound requested by the most recent call, so tests can see PDF uploads pass theirs. */
   lastMaximumDimension: number | null = null;
+  /** Default content hash; tests can queue different hashes for distinct images. */
+  contentHash = "fixture-content-hash";
+  private readonly queuedContentHashes: string[] = [];
+
+  queueContentHashes(...hashes: string[]): void {
+    this.queuedContentHashes.push(...hashes);
+  }
 
   async createVariants(_input: Uint8Array, options?: ProcessImageOptions): Promise<ResizedImageSet> {
     this.lastMaximumDimension = options?.maximumDimension ?? null;
@@ -22,6 +29,9 @@ export class FakeImageProcessor implements ImageProcessor {
   }
 
   async process(input: Uint8Array, options?: ProcessImageOptions): Promise<ProcessedImageSet> {
-    return { ...(await this.createVariants(input, options)), contentHash: "fixture-content-hash" };
+    return {
+      ...(await this.createVariants(input, options)),
+      contentHash: this.queuedContentHashes.shift() ?? this.contentHash,
+    };
   }
 }
